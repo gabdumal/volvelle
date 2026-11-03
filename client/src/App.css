@@ -1,6 +1,68 @@
 @import "tailwindcss";
 
 :root {
+  --color-red-50: oklch(97.1% 0.013 17.38);
+  --color-red-100: oklch(93.6% 0.032 17.717);
+  --color-red-200: oklch(88.5% 0.062 18.334);
+  --color-red-300: oklch(80.8% 0.114 19.571);
+  --color-red-400: oklch(70.4% 0.191 22.216);
+  --color-red-500: oklch(63.7% 0.237 25.331);
+  --color-red-600: oklch(57.7% 0.245 27.325);
+  --color-red-700: oklch(50.5% 0.213 27.518);
+  --color-red-800: oklch(44.4% 0.177 26.899);
+  --color-red-900: oklch(39.6% 0.141 25.723);
+  --color-red-950: oklch(25.8% 0.092 26.042);
+
+  --color-amber-50: oklch(98.7% 0.022 95.277);
+  --color-amber-100: oklch(96.2% 0.059 95.617);
+  --color-amber-200: oklch(92.4% 0.12 95.746);
+  --color-amber-300: oklch(87.9% 0.169 91.605);
+  --color-amber-400: oklch(82.8% 0.189 84.429);
+  --color-amber-500: oklch(76.9% 0.188 70.08);
+  --color-amber-600: oklch(66.6% 0.179 58.318);
+  --color-amber-700: oklch(55.5% 0.163 48.998);
+  --color-amber-800: oklch(47.3% 0.137 46.201);
+  --color-amber-900: oklch(41.4% 0.112 45.904);
+  --color-amber-950: oklch(27.9% 0.077 45.635);
+
+  --color-violet-50: oklch(96.9% 0.016 293.756);
+  --color-violet-100: oklch(94.3% 0.029 294.588);
+  --color-violet-200: oklch(89.4% 0.057 293.283);
+  --color-violet-300: oklch(81.1% 0.111 293.571);
+  --color-violet-400: oklch(70.2% 0.183 293.541);
+  --color-violet-500: oklch(60.6% 0.25 292.717);
+  --color-violet-600: oklch(54.1% 0.281 293.009);
+  --color-violet-700: oklch(49.1% 0.27 292.581);
+  --color-violet-800: oklch(43.2% 0.232 292.759);
+  --color-violet-900: oklch(38% 0.189 293.745);
+  --color-violet-950: oklch(28.3% 0.141 291.089);
+
+  --color-rose-50: oklch(96.9% 0.015 12.422);
+  --color-rose-100: oklch(94.1% 0.03 12.58);
+  --color-rose-200: oklch(89.2% 0.058 10.001);
+  --color-rose-300: oklch(81% 0.117 11.638);
+  --color-rose-400: oklch(71.2% 0.194 13.428);
+  --color-rose-500: oklch(64.5% 0.246 16.439);
+  --color-rose-600: oklch(58.6% 0.253 17.585);
+  --color-rose-700: oklch(51.4% 0.222 16.935);
+  --color-rose-800: oklch(45.5% 0.188 13.697);
+  --color-rose-900: oklch(41% 0.159 10.272);
+  --color-rose-950: oklch(27.1% 0.105 12.094);
+
+  --color-neutral-50: oklch(98.5% 0 0);
+  --color-neutral-100: oklch(97% 0 0);
+  --color-neutral-200: oklch(92.2% 0 0);
+  --color-neutral-300: oklch(87% 0 0);
+  --color-neutral-400: oklch(70.8% 0 0);
+  --color-neutral-500: oklch(55.6% 0 0);
+  --color-neutral-600: oklch(43.9% 0 0);
+  --color-neutral-700: oklch(37.1% 0 0);
+  --color-neutral-800: oklch(26.9% 0 0);
+  --color-neutral-900: oklch(20.5% 0 0);
+  --color-neutral-950: oklch(14.5% 0 0);
+}
+
+:root {
   /* Hyphenation and word breaking*/
   hyphens: auto;
   -webkit-hyphens: auto;
@@ -19,39 +81,37 @@
   --radius: 0.625rem;
 
   /* Colors */
-  --border: var(--color-neutral-950);
+  --background: #ffffff;
+  --background-accent: var(--color-neutral-50);
+  --background-muted: var(--color-neutral-100);
 
-  --background: oklch(0.99 0.01 123);
-  --background-accent: oklch(1 0.001 123);
-  --background-muted: var(--color-mauve-100);
+  --foreground: #000000;
 
-  --foreground: oklch(0.06 0.01 123);
-
-  --primary: oklch(0.8416 0.08125000000000002 123);
-  --primary-darker: oklch(0.8126 0.09687500000000002 123);
-  --primary-darkest: oklch(0.7831 0.11250000000000003 123);
+  --primary: var(--color-rose-300);
+  --primary-darker: var(--color-rose-400);
+  --primary-darkest: var(--color-rose-500);
   --primary-foreground: var(--foreground);
 
-  --secondary: oklch(0.8566 0.08125000000000002 20);
-  --secondary-darker: oklch(0.8235 0.09687500000000002 20);
-  --secondary-darkest: oklch(0.8036 0.11250000000000003 20);
+  --secondary: var(--color-violet-300);
+  --secondary-darker: var(--color-violet-400);
+  --secondary-darkest: var(--color-violet-500);
   --secondary-foreground: var(--foreground);
 
-  --accent: oklch(0.9527 0.08437500000000002 290);
-  --accent-darker: oklch(0.9261 0.10156250000000003 290);
-  --accent-darkest: oklch(0.8986 0.11875000000000004 290);
+  --accent: var(--color-amber-300);
+  --accent-darker: var(--color-amber-400);
+  --accent-darkest: var(--color-amber-500);
   --accent-foreground: var(--foreground);
 
-  --destructive: oklch(0.7218 0.2 27);
-  --destructive-darker: oklch(0.6818 0.2 27);
-  --destructive-darkest: oklch(0.6418 0.2 27);
+  --destructive: var(--color-red-300);
+  --destructive-darker: var(--color-red-400);
+  --destructive-darkest: var(--color-red-500);
   --destructive-foreground: var(--foreground);
-  --destructive-loose: oklch(54.529% 0.23 27.298);
+  --destructive-loose: var(--color-red-600);
 
-  --muted: oklch(0.8606 0.0266 290);
-  --muted-darkest: oklch(0.8244 0.0266 290);
+  --muted: var(--color-neutral-300);
+  --muted-darkest: var(--color-neutral-400);
   --muted-foreground: var(--foreground);
-  --muted-loose: oklch(0.4244 0.0266 290);
+  --muted-loose: var(--color-neutral-500);
 
   --card: var(--background-accent);
   --card-foreground: var(--foreground);
@@ -101,17 +161,6 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 
   --color-*: initial;
-  --color-mauve-50: oklch(98.5% 0 0);
-  --color-mauve-100: oklch(96% 0.003 325.6);
-  --color-mauve-200: oklch(92.2% 0.005 325.62);
-  --color-mauve-300: oklch(86.5% 0.012 325.68);
-  --color-mauve-400: oklch(71.1% 0.019 323.02);
-  --color-mauve-500: oklch(54.2% 0.034 322.5);
-  --color-mauve-600: oklch(43.5% 0.029 321.78);
-  --color-mauve-700: oklch(36.4% 0.029 323.89);
-  --color-mauve-800: oklch(26.3% 0.024 320.12);
-  --color-mauve-900: oklch(21.2% 0.019 322.12);
-  --color-mauve-950: oklch(14.5% 0.008 326);
 
   --color-background: var(--background);
   --color-background-accent: var(--background-accent);
@@ -193,6 +242,7 @@
   body > div#root > main {
     @apply w-full grow flex-col;
     @apply gap-4 px-3 py-2;
+    @apply items-center-safe justify-center-safe;
   }
 
   body > header,
