@@ -1,9 +1,10 @@
 import "./App.css";
+import { Button } from "@/components/ui/button";
 
 const App = () => (
   <main>
     <h1>Volvelle</h1>
-    <button>Load game</button>
+    <Button>Load game</Button>
   </main>
 );
 
