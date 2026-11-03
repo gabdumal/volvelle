@@ -61,7 +61,4 @@ fun main() {
     val result = simulation.runOneGame(game)
 
     println(result)
-
-    val args = emptyArray<String>()
-    StartDesktopApp.main(args)
 }
