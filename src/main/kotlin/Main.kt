@@ -1,5 +1,6 @@
-package com.gabdumal
+package com.gabdumal.volvelle
 
+import app.StartDesktopApp
 import game.Game
 import other.AI
 import other.GameLoader
@@ -48,6 +49,7 @@ class LudiiSimulation {
             gameName = game.name(), rankings = (1 .. game.players()
                 .count()).map { rankings[it] })
     }
+
 }
 
 fun main() {
@@ -59,4 +61,7 @@ fun main() {
     val result = simulation.runOneGame(game)
 
     println(result)
+
+    val args = emptyArray<String>()
+    StartDesktopApp.main(args)
 }
