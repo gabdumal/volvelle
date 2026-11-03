@@ -1,8 +1,10 @@
 /* eslint-disable no-undefined */
 /* eslint-disable @typescript-eslint/strict-boolean-expressions */
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import process from "node:process";
 import { defineConfig } from "vite";
+
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
@@ -12,7 +14,7 @@ export default defineConfig(() => ({
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
 
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     hmr: host

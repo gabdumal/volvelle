@@ -1,5 +1,4 @@
 import eslint from "@eslint/js";
-import astroPlugin from "eslint-plugin-astro";
 import perfectionistPlugin from "eslint-plugin-perfectionist";
 import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
@@ -57,7 +56,7 @@ const config = defineConfig(
       parser: tseslint.parser,
       parserOptions: {
         projectService: {
-          allowDefaultProject: ["eslint.config.js"],
+          allowDefaultProject: ["eslint.config.js", "prettier.config.js"],
         },
       },
     },
@@ -320,13 +319,6 @@ const config = defineConfig(
         },
       ],
     },
-  },
-
-  /* Astro plugin rules */
-  ...astroPlugin.configs.recommended,
-  {
-    files: ["**/*.astro"],
-    processor: "astro/client-side-ts",
   },
 );
 
