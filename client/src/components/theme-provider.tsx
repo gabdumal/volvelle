@@ -6,8 +6,8 @@
 
 import * as React from "react";
 
+export type Theme = "dark" | "light" | "system";
 type ResolvedTheme = "dark" | "light";
-type Theme = "dark" | "light" | "system";
 
 interface ThemeProviderProps {
   children: React.ReactNode;
