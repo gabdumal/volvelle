@@ -1,7 +1,7 @@
-/* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-/* eslint-disable no-undefined */
 /* eslint-disable func-style */
+/* eslint-disable no-undefined */
+/* eslint-disable react-hooks/set-state-in-effect */
 
 import * as React from "react";
 

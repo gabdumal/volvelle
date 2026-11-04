@@ -181,3 +181,11 @@
     cursor: pointer;
   }
 }
+
+@utility feature-page {
+  @apply flex w-full flex-1 flex-col gap-4 px-4 pt-2 pb-4;
+}
+
+@utility heading-1 {
+  @apply text-3xl font-extrabold;
+}

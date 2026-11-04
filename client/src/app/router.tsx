@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router";
 
 import { Dashboard } from "@/features/dashboard";
 import { NotFoundPage } from "@/features/not-found";
+import { Settings } from "@/features/settings";
 import { ApplicationLayout } from "@/layouts/application-layout";
 
 const router = createBrowserRouter([
@@ -13,6 +14,13 @@ const router = createBrowserRouter([
           breadcrumb: "Overview",
         },
         index: true,
+      },
+      {
+        Component: Settings,
+        handle: {
+          breadcrumb: "Settings",
+        },
+        path: "/settings",
       },
       {
         Component: NotFoundPage,

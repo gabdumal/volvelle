@@ -1,8 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion */
+/* eslint-disable @typescript-eslint/no-use-before-define */
 /* eslint-disable func-style */
 /* eslint-disable no-nested-ternary */
- 
-/* eslint-disable @typescript-eslint/no-use-before-define */
 /* eslint-disable no-undefined */
 
 import * as React from "react";
