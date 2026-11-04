@@ -37,7 +37,7 @@ const AppDescription = () => (
 const AppBranding = () => (
   <SidebarMenu>
     <SidebarMenuItem>
-      <div className="flex items-center gap-3 px-2 py-2 transition-[width,height,padding] group-data-[collapsible=icon]:px-0">
+      <div className="flex items-center gap-3 px-2 py-2 transition-[width,height,padding] duration-200 ease-linear group-data-[collapsible=icon]:px-0">
         <Logotype />
         <AppDescription />
       </div>
