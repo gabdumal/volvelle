@@ -4,9 +4,8 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 
-import { ThemeProvider } from "@/components/themeProvider";
-
-import { router } from "./router";
+import { router } from "@/app/router";
+import { ThemeProvider } from "@/components/ThemeProvider";
 
 // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
 const root = document.getElementById("root")!;
