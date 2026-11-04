@@ -165,7 +165,6 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    /* @apply focus-visible:outline-4; */
   }
 
   html {
@@ -175,46 +174,6 @@
   body {
     @apply bg-background text-foreground;
     @apply flex min-h-dvh min-w-dvw flex-col flex-wrap;
-  }
-
-  body > div#root {
-    @apply grow;
-  }
-
-  body > div#root > main {
-    @apply w-full grow flex-col;
-    @apply gap-4 px-3 py-2;
-    @apply items-center-safe justify-center-safe;
-  }
-
-  body > header,
-  body > footer {
-    @apply px-3 py-2 md:px-2 md:py-2.25;
-  }
-
-  article,
-  body,
-  div,
-  footer,
-  form,
-  header,
-  main,
-  section {
-    @apply flex;
-  }
-
-  /* tr {
-    @apply bg-background;
-  } */
-
-  /* input,
-  select,
-  textarea {
-    @apply bg-background placeholder:text-muted-darkest;
-  } */
-
-  h1 {
-    @apply text-3xl font-extrabold;
   }
 
   button:not(:disabled),

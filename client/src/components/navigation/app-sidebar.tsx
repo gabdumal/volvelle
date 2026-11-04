@@ -1,0 +1,113 @@
+import {
+  IconFolder,
+  IconLayoutDashboard,
+  IconOrbit,
+  IconSettings,
+} from "@tabler/icons-react";
+import { NavLink, useLocation } from "react-router";
+
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@/components/ui/sidebar";
+
+const Logotype = () => (
+  <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+    <IconOrbit className="size-5" stroke={1.75} />
+  </div>
+);
+
+const AppDescription = () => (
+  <div className="grid flex-1 text-left leading-tight">
+    <span className="truncate text-sm font-semibold">Volvelle</span>
+    <span className="truncate text-xs text-sidebar-foreground/70">
+      Game design workspace
+    </span>
+  </div>
+);
+
+const AppBranding = () => (
+  <SidebarMenu>
+    <SidebarMenuItem>
+      <div className="flex items-center gap-3 px-2 py-2 transition-[width,height,padding] group-data-[collapsible=icon]:px-0">
+        <Logotype />
+        <AppDescription />
+      </div>
+    </SidebarMenuItem>
+  </SidebarMenu>
+);
+
+const AppSidebar = () => {
+  const { pathname } = useLocation();
+
+  const isOverviewActive = pathname === "/";
+  const isProjectsActive =
+    pathname === "/projects" || pathname.startsWith("/projects/");
+  const isSettingsActive =
+    pathname === "/settings" || pathname.startsWith("/settings/");
+
+  return (
+    <Sidebar collapsible="icon" variant="sidebar">
+      <SidebarHeader>
+        <AppBranding />
+      </SidebarHeader>
+
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={isOverviewActive}
+                  render={<NavLink end to="/" />}
+                  tooltip="Overview"
+                >
+                  <IconLayoutDashboard />
+                  <span>Overview</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={isProjectsActive}
+                  render={<NavLink to="/projects" />}
+                  tooltip="Projects"
+                >
+                  <IconFolder />
+                  <span>Projects</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={isSettingsActive}
+              render={<NavLink to="/settings" />}
+              tooltip="Settings"
+            >
+              <IconSettings />
+              <span>Settings</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+    </Sidebar>
+  );
+};
+
+export { AppSidebar };

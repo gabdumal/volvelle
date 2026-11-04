@@ -8,6 +8,9 @@ const router = createBrowserRouter([
     children: [
       {
         Component: Dashboard,
+        handle: {
+          breadcrumb: "Overview",
+        },
         index: true,
       },
     ],
