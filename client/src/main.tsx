@@ -1,15 +1,20 @@
+import "./index.css";
+
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { RouterProvider } from "react-router/dom";
 
-import { ThemeProvider } from "@/components/theme-provider.tsx";
+import { ThemeProvider } from "@/components/themeProvider";
 
-import App from "./App";
+import { router } from "./router";
 
 // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-ReactDOM.createRoot(document.getElementById("root")!).render(
+const root = document.getElementById("root")!;
+
+ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <ThemeProvider>
-      <App />
+      <RouterProvider router={router} />
     </ThemeProvider>
   </React.StrictMode>,
 );

@@ -10,7 +10,7 @@ const config = {
   singleQuote: false,
   tabWidth: 2,
   tailwindFunctions: ["clsx", "cx", "cn", "cva", "tw"],
-  tailwindStylesheet: "src/App.css",
+  tailwindStylesheet: "src/index.css",
   trailingComma: "all",
 };
 

@@ -13,7 +13,15 @@ import tseslint from "typescript-eslint";
  * @type {import("eslint").Linter.Config[]}
  * */
 const config = defineConfig(
-  globalIgnores(["build", "dist", "node_modules", "target"]),
+  globalIgnores([
+    ".vscode",
+    "build",
+    "dist",
+    "node_modules",
+    "public",
+    "src-tauri",
+    "target",
+  ]),
 
   /* ESLint rules */
   eslint.configs.all,
@@ -189,8 +197,9 @@ const config = defineConfig(
       "perfectionist/sort-imports": [
         "error",
         {
-          fallbackSort: { order: "desc", type: "line-length" },
+          fallbackSort: { order: "asc", type: "natural" },
           groups: [
+            "side-effect",
             "type-import",
             ["value-builtin", "value-external"],
             "type-internal",
@@ -201,7 +210,9 @@ const config = defineConfig(
             "unknown",
           ],
           ignoreCase: false,
+          newlinesBetween: 1,
           order: "asc",
+          sortSideEffects: true,
           type: "natural",
         },
       ],

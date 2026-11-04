@@ -1,25 +1,25 @@
 {
   "$schema": "https://ui.shadcn.com/schema.json",
-  "style": "base-luma",
+  "aliases": {
+    "components": "@/components",
+    "hooks": "@/hooks",
+    "lib": "@/lib",
+    "ui": "@/components/ui",
+    "utils": "@/lib/utils"
+  },
+  "iconLibrary": "tabler",
+  "menuAccent": "subtle",
+  "menuColor": "default",
+  "registries": {},
   "rsc": false,
-  "tsx": true,
+  "rtl": false,
+  "style": "base-luma",
   "tailwind": {
-    "config": "",
-    "css": "src/App.css",
     "baseColor": "neutral",
+    "config": "",
+    "css": "src/index.css",
     "cssVariables": true,
     "prefix": ""
   },
-  "iconLibrary": "tabler",
-  "rtl": false,
-  "aliases": {
-    "components": "@/components",
-    "utils": "@/lib/utils",
-    "ui": "@/components/ui",
-    "lib": "@/lib",
-    "hooks": "@/hooks"
-  },
-  "menuColor": "default",
-  "menuAccent": "subtle",
-  "registries": {}
+  "tsx": true
 }
