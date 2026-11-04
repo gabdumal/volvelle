@@ -33,9 +33,10 @@ const config = defineConfig(
       "class-methods-use-this": "off",
       // Disable, in order to use @typescript-eslint/default-param-last
       "default-param-last": "off",
+      "func-style": "warn",
       "id-length": ["error", { exceptions: ["_"] }],
       "max-lines": "off",
-      "max-lines-per-function": ["warn", 70],
+      "max-lines-per-function": ["off", 70],
       "max-statements": ["error", 20],
       "no-alert": "off",
       "no-console": ["warn", { allow: ["error"] }],
@@ -418,7 +419,12 @@ const config = defineConfig(
       // Disabled, since this is responsibility of the formatter (Prettier).
       "react/no-adjacent-inline-elements": "off",
       "react/no-array-index-key": "error",
-      "react/no-multi-comp": "warn",
+      "react/no-multi-comp": [
+        "warn",
+        {
+          ignoreStateless: true,
+        },
+      ],
       "react/no-namespace": "error",
       "react/no-object-type-as-default-prop": "error",
       "react/no-string-refs": "error",

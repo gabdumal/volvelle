@@ -1,13 +1,13 @@
 import { createBrowserRouter } from "react-router";
 
-import { Root } from "@/features/Root";
-import { ApplicationLayout } from "@/layouts/ApplicationLayout";
+import { Dashboard } from "@/features/dashboard";
+import { ApplicationLayout } from "@/layouts/application-layout";
 
 const router = createBrowserRouter([
   {
     children: [
       {
-        element: <Root />,
+        Component: Dashboard,
         index: true,
       },
     ],

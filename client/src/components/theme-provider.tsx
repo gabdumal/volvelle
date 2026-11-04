@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion */
 /* eslint-disable func-style */
 /* eslint-disable no-nested-ternary */
-/* eslint-disable max-lines-per-function */
+ 
 /* eslint-disable @typescript-eslint/no-use-before-define */
 /* eslint-disable no-undefined */
 
