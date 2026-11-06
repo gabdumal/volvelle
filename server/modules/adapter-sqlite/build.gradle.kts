@@ -12,7 +12,7 @@ dependencies {
 sqldelight {
     databases {
         create("VolvelleDatabase") {
-            packageName.set("com.volvelle.adapter.sqlite")
+            packageName.set("com.gabdumal.volvelle.adapter.sqlite")
             dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.4.0")
         }
     }

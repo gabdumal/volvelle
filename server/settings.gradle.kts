@@ -23,5 +23,14 @@ include(
     ":adapter-ludii",
     ":ludii-worker",
     ":transport-stdio",
-    ":app"
+    ":app",
 )
+
+project(":domain").projectDir = file("modules/domain")
+project(":application").projectDir = file("modules/application")
+project(":adapter-sqlite").projectDir = file("modules/adapter-sqlite")
+project(":adapter-ludii").projectDir = file("modules/adapter-ludii")
+project(":ludii-protocol").projectDir = file("modules/ludii-protocol")
+project(":ludii-worker").projectDir = file("modules/ludii-worker")
+project(":transport-stdio").projectDir = file("modules/transport-stdio")
+project(":app").projectDir = file("modules/app")
