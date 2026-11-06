@@ -9,6 +9,14 @@
         <option name="modules">
           <set>
             <option value="$PROJECT_DIR$" />
+            <option value="$PROJECT_DIR$/adapter-ludii" />
+            <option value="$PROJECT_DIR$/adapter-sqlite" />
+            <option value="$PROJECT_DIR$/app" />
+            <option value="$PROJECT_DIR$/application" />
+            <option value="$PROJECT_DIR$/domain" />
+            <option value="$PROJECT_DIR$/ludii-protocol" />
+            <option value="$PROJECT_DIR$/ludii-worker" />
+            <option value="$PROJECT_DIR$/transport-stdio" />
           </set>
         </option>
       </GradleProjectSettings>
