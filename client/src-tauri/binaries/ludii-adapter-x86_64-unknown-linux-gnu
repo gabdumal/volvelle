@@ -1,0 +1,2 @@
+#!/usr/bin/env sh
+exec "/home/gabriel/dev/volvelle/ludii-adapter/modules/app/build/install/ludii-adapter/bin/ludii-adapter" "$@"

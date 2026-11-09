@@ -1,11 +1,14 @@
 # Volvelle client
 
-## Environment variables
-
-Crete a `.env.development.local` file based on `.env.example`.
+## Build ludii-adapter
 
 ```bash
-cp .env.example .env.development.local
+cd ../ludii-adapter
+./gradlew :app:installDist
 ```
 
-Fill the needed properties.
+## Link ludii-adapter
+
+```bash
+./linking.sh
+```
