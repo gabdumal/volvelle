@@ -1,7 +1,11 @@
-# Tauri + React + Typescript
+# Volvelle client
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+## Environment variables
 
-## Recommended IDE Setup
+Crete a `.env.development.local` file based on `.env.example`.
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+```bash
+cp .env.example .env.development.local
+```
+
+Fill the needed properties.

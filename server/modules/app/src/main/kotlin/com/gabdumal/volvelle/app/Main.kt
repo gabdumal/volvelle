@@ -1,16 +1,29 @@
 package com.gabdumal.volvelle.app
 
-import com.gabdumal.volvelle.transport.stdio.StdioTransport
-import kotlinx.coroutines.runBlocking
+import com.gabdumal.volvelle.application.simulation.SimulationManager
+import com.gabdumal.volvelle.transport.jsonrpc.JsonRpcServer
+import com.gabdumal.volvelle.transport.jsonrpc.JsonRpcSimulationEventPublisher
+import com.gabdumal.volvelle.transport.jsonrpc.SimulationRpcService
 
-fun main() =
-    runBlocking {
-        val requestHandler = BootstrapRequestHandler()
+fun main() {
+    val eventPublisher = JsonRpcSimulationEventPublisher()
 
-        val transport =
-            StdioTransport(
-                requestHandler = requestHandler,
-            )
+    val simulationManager =
+        SimulationManager(
+            simulationExecutor = DemoSimulationExecutor(),
+            maxConcurrentRuns = 2,
+            onSnapshot = eventPublisher::publish,
+        )
 
-        transport.run()
+    val rpcServer =
+        JsonRpcServer(
+            service = SimulationRpcService(simulationManager),
+            eventPublisher = eventPublisher,
+        )
+
+    try {
+        rpcServer.run()
+    } finally {
+        simulationManager.close()
     }
+}

@@ -16,7 +16,7 @@
             <option value="$PROJECT_DIR$/modules/domain" />
             <option value="$PROJECT_DIR$/modules/ludii-protocol" />
             <option value="$PROJECT_DIR$/modules/ludii-worker" />
-            <option value="$PROJECT_DIR$/modules/transport-stdio" />
+            <option value="$PROJECT_DIR$/modules/transport-jsonrpc" />
           </set>
         </option>
       </GradleProjectSettings>

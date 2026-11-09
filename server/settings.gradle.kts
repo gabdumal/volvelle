@@ -22,7 +22,7 @@ include(
     ":ludii-protocol",
     ":adapter-ludii",
     ":ludii-worker",
-    ":transport-stdio",
+    ":transport-jsonrpc",
     ":app",
 )
 
@@ -32,5 +32,5 @@ project(":adapter-sqlite").projectDir = file("modules/adapter-sqlite")
 project(":adapter-ludii").projectDir = file("modules/adapter-ludii")
 project(":ludii-protocol").projectDir = file("modules/ludii-protocol")
 project(":ludii-worker").projectDir = file("modules/ludii-worker")
-project(":transport-stdio").projectDir = file("modules/transport-stdio")
+project(":transport-jsonrpc").projectDir = file("modules/transport-jsonrpc")
 project(":app").projectDir = file("modules/app")

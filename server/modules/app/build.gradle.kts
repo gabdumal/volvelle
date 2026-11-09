@@ -4,11 +4,12 @@ plugins {
 
 dependencies {
     implementation(project(":application"))
-    implementation(project(":adapter-sqlite"))
-    implementation(project(":adapter-ludii"))
-    implementation(project(":transport-stdio"))
+    implementation(project(":domain"))
+    implementation(project(":transport-jsonrpc"))
 
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    implementation(
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0",
+    )
 }
 
 application {
