@@ -5,6 +5,7 @@ import ReactDOM from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 import { setupDevInvoke } from "tauri-plugin-dev-invoke-api";
 
+import { AppProviders } from "@/app/providers";
 import { router } from "@/app/router";
 import { ThemeProvider } from "@/components/theme-provider";
 
@@ -17,8 +18,10 @@ const root = document.getElementById("root")!;
 
 ReactDOM.createRoot(root).render(
   <React.StrictMode>
-    <ThemeProvider>
-      <RouterProvider router={router} />
-    </ThemeProvider>
+    <AppProviders>
+      <ThemeProvider>
+        <RouterProvider router={router} />
+      </ThemeProvider>
+    </AppProviders>
   </React.StrictMode>,
 );
