@@ -1,5 +1,7 @@
+use caseless::Caseless;
 use nutype::nutype;
 use thiserror::Error;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::shared::domain::text::grapheme_count;
 
@@ -7,6 +9,9 @@ use crate::shared::domain::text::grapheme_count;
 pub const MAX_PROJECT_NAME_GRAPHEMES: usize = 120;
 
 /// A non-empty, trimmed, validated project name.
+///
+/// Names are unique according to [`Self::uniqueness_key`]: Unicode canonical
+/// caseless matching, independent of the user's locale.
 ///
 /// Length is measured in extended grapheme clusters, not bytes, code points,
 /// or UTF-16 code units.
@@ -16,6 +21,21 @@ pub const MAX_PROJECT_NAME_GRAPHEMES: usize = 120;
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
 pub struct ProjectName(String);
+
+impl ProjectName {
+    /// Returns the canonical, locale-independent key used to enforce name uniqueness.
+    ///
+    /// The key uses Unicode canonical caseless matching: names differing only by
+    /// case or canonical Unicode representation are considered the same name.
+    /// For example, `"Chess"` and `"chess"`, or composed and decomposed `é`,
+    /// produce the same key. The key is for comparison/storage only; it must not
+    /// replace the user-facing name.
+    pub fn uniqueness_key(&self) -> String {
+        let value: &str = self.as_ref();
+
+        value.chars().nfd().default_case_fold().nfd().collect()
+    }
+}
 
 fn validate_project_name(value: &str) -> Result<(), ProjectNameError> {
     if value.is_empty() {
@@ -89,5 +109,29 @@ mod tests {
         let value = "👨‍👩‍👧‍👦".repeat(MAX_PROJECT_NAME_GRAPHEMES);
 
         assert!(ProjectName::try_new(value).is_ok());
+    }
+
+    #[test]
+    fn uniqueness_key_ignores_case() {
+        let first = ProjectName::try_new("Chess Research").expect("valid name");
+        let second = ProjectName::try_new("chess research").expect("valid name");
+
+        assert_eq!(first.uniqueness_key(), second.uniqueness_key());
+    }
+
+    #[test]
+    fn uniqueness_key_uses_canonical_unicode_equivalence() {
+        let composed = ProjectName::try_new("Café").expect("valid name");
+        let decomposed = ProjectName::try_new("Cafe\u{301}").expect("valid name");
+
+        assert_eq!(composed.uniqueness_key(), decomposed.uniqueness_key());
+    }
+
+    #[test]
+    fn uniqueness_key_uses_full_unicode_case_folding() {
+        let sharp_s = ProjectName::try_new("Straße").expect("valid name");
+        let expanded = ProjectName::try_new("STRASSE").expect("valid name");
+
+        assert_eq!(sharp_s.uniqueness_key(), expanded.uniqueness_key());
     }
 }

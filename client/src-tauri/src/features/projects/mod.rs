@@ -1,5 +1,6 @@
 //! Project feature.
 
+pub mod application;
 pub mod domain;
 
 pub use domain::{
