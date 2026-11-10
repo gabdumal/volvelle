@@ -1,0 +1,9 @@
+//! Domain model for game-development projects.
+
+mod project;
+mod project_id;
+mod project_name;
+
+pub use project::{Project, ProjectError};
+pub use project_id::ProjectId;
+pub use project_name::{ProjectName, ProjectNameError};
