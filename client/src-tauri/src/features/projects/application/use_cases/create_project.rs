@@ -9,7 +9,7 @@ use super::ensure_name_available;
 ///
 /// The repository write must still enforce uniqueness atomically to protect
 /// against concurrent creates between the lookup and insert.
-pub async fn execute<R: ProjectRepository>(
+pub async fn execute<R: ProjectRepository + ?Sized>(
     repository: &R,
     name: impl AsRef<str>,
     description: impl AsRef<str>,

@@ -47,14 +47,15 @@
   "name": "client",
   "private": true,
   "scripts": {
-    "build": "tsc && vite build",
+    "build": "pnpm tauri:bindings && tsc && vite build",
     "dev": "vite",
     "format": "prettier . -w",
     "inspect": "PORT=${ESLINT_INSPECTOR_PORT} pnpm dlx @eslint/config-inspector@latest",
     "lint": "eslint",
     "lint:fix": "eslint --fix",
     "preview": "vite preview",
-    "tauri": "DEV_INVOKE_HEADLESS=1 tauri"
+    "tauri": "DEV_INVOKE_HEADLESS=1 tauri",
+    "tauri:bindings": "cd src-tauri && cargo run --quiet --bin export_bindings"
   },
   "type": "module",
   "version": "0.1.0"

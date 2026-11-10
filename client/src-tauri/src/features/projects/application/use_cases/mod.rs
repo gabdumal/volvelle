@@ -13,7 +13,7 @@ use super::{errors::ProjectApplicationError, ports::ProjectRepository};
 /// Checks name availability, allowing the current aggregate during updates.
 ///
 /// The repository must use the same canonical comparison policy as the domain.
-pub(crate) async fn ensure_name_available<R: ProjectRepository>(
+pub(crate) async fn ensure_name_available<R: ProjectRepository + ?Sized>(
     repository: &R,
     name: &ProjectName,
     excluding: Option<ProjectId>,

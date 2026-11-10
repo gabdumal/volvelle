@@ -4,7 +4,7 @@ use crate::features::projects::domain::ProjectId;
 
 use super::super::{errors::ProjectApplicationError, ports::ProjectRepository};
 
-pub async fn execute<R: ProjectRepository>(
+pub async fn execute<R: ProjectRepository + ?Sized>(
     repository: &R,
     id: ProjectId,
 ) -> Result<(), ProjectApplicationError> {

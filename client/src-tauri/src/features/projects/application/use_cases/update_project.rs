@@ -5,7 +5,7 @@ use crate::features::projects::domain::{Project, ProjectId};
 use super::super::{errors::ProjectApplicationError, ports::ProjectRepository};
 use super::ensure_name_available;
 
-pub async fn execute<R: ProjectRepository>(
+pub async fn execute<R: ProjectRepository + ?Sized>(
     repository: &R,
     id: ProjectId,
     name: impl AsRef<str>,

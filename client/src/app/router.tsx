@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router";
 
 import { Dashboard } from "@/features/dashboard";
 import { NotFoundPage } from "@/features/not-found";
+import { ListProjects } from "@/features/projects/list";
 import { Settings } from "@/features/settings";
 import { ApplicationLayout } from "@/layouts/application-layout";
 
@@ -14,6 +15,18 @@ const router = createBrowserRouter([
           breadcrumb: "Overview",
         },
         index: true,
+      },
+      {
+        children: [
+          {
+            Component: ListProjects,
+            handle: {
+              breadcrumb: "Projects",
+            },
+            index: true,
+          },
+        ],
+        path: "/projects",
       },
       {
         Component: Settings,

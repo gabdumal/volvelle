@@ -64,6 +64,7 @@ impl LudiiRuntime {
 
 /// Sends a JSON-RPC Ping request to the Kotlin adapter.
 #[tauri::command]
+#[specta::specta]
 pub async fn ludii_ping(state: State<'_, LudiiRuntime>) -> Result<String, String> {
     // Clone the peer before awaiting so the Tauri state lock is not held while
     // the JSON-RPC request is in flight.
