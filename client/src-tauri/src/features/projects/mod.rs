@@ -2,4 +2,7 @@
 
 pub mod domain;
 
-pub use domain::{Project, ProjectError, ProjectId, ProjectName, ProjectNameError};
+pub use domain::{
+    Project, ProjectDescription, ProjectDescriptionError, ProjectError, ProjectId, ProjectName,
+    ProjectNameError,
+};

@@ -1,50 +1,36 @@
-use std::fmt;
-
+use nutype::nutype;
 use thiserror::Error;
 
-/// A validated project name.
+use crate::shared::domain::text::grapheme_count;
+
+/// Maximum number of user-perceived characters in a project name.
+pub const MAX_PROJECT_NAME_GRAPHEMES: usize = 120;
+
+/// A non-empty, trimmed, validated project name.
 ///
-/// Names are trimmed at construction. Length is measured in Unicode scalar
-/// values (Rust `char`s), not UTF-8 bytes.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// Length is measured in extended grapheme clusters, not bytes, code points,
+/// or UTF-16 code units.
+#[nutype(
+    sanitize(trim),
+    validate(with = validate_project_name, error = ProjectNameError),
+    derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
+)]
 pub struct ProjectName(String);
 
-impl ProjectName {
-    /// Maximum number of Unicode scalar values in a project name.
-    pub const MAX_LENGTH: usize = 120;
-
-    /// Creates a project name after applying its domain validation rules.
-    pub fn new(value: impl AsRef<str>) -> Result<Self, ProjectNameError> {
-        let value = value.as_ref().trim();
-
-        if value.is_empty() {
-            return Err(ProjectNameError::Empty);
-        }
-
-        if value.chars().count() > Self::MAX_LENGTH {
-            return Err(ProjectNameError::TooLong {
-                max_chars: Self::MAX_LENGTH,
-            });
-        }
-
-        Ok(Self(value.to_owned()))
+fn validate_project_name(value: &str) -> Result<(), ProjectNameError> {
+    if value.is_empty() {
+        return Err(ProjectNameError::Empty);
     }
 
-    /// Returns the validated name as a string slice.
-    pub fn as_str(&self) -> &str {
-        &self.0
+    let length = grapheme_count(value);
+
+    if length > MAX_PROJECT_NAME_GRAPHEMES {
+        return Err(ProjectNameError::TooLong {
+            max_graphemes: MAX_PROJECT_NAME_GRAPHEMES,
+        });
     }
 
-    /// Consumes the value object and returns its inner string.
-    pub fn into_string(self) -> String {
-        self.0
-    }
-}
-
-impl fmt::Display for ProjectName {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
-    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -52,49 +38,56 @@ pub enum ProjectNameError {
     #[error("Project name cannot be empty.")]
     Empty,
 
-    #[error("Project name cannot exceed {max_chars} characters.")]
-    TooLong { max_chars: usize },
+    #[error("Project name cannot exceed {max_graphemes} characters.")]
+    TooLong { max_graphemes: usize },
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ProjectName, ProjectNameError};
+    use super::{MAX_PROJECT_NAME_GRAPHEMES, ProjectName, ProjectNameError};
 
     #[test]
     fn trims_surrounding_whitespace() {
-        let name = ProjectName::new("  My project  ").expect("valid project name");
+        let name = ProjectName::try_new("  My project  ").expect("valid project name");
 
-        assert_eq!(name.as_str(), "My project");
+        assert_eq!(name.as_ref(), "My project");
     }
 
     #[test]
-    fn rejects_an_empty_name() {
-        assert_eq!(ProjectName::new(" \t\n"), Err(ProjectNameError::Empty));
+    fn rejects_a_name_that_is_empty_after_trimming() {
+        assert_eq!(ProjectName::try_new(" \t\n"), Err(ProjectNameError::Empty));
     }
 
     #[test]
-    fn accepts_name_at_maximum_length() {
-        let value = "a".repeat(ProjectName::MAX_LENGTH);
+    fn accepts_name_at_maximum_grapheme_length() {
+        let value = "a".repeat(MAX_PROJECT_NAME_GRAPHEMES);
 
-        assert!(ProjectName::new(value).is_ok());
+        assert!(ProjectName::try_new(value).is_ok());
     }
 
     #[test]
-    fn rejects_name_over_maximum_length() {
-        let value = "a".repeat(ProjectName::MAX_LENGTH + 1);
+    fn rejects_name_over_maximum_grapheme_length() {
+        let value = "a".repeat(MAX_PROJECT_NAME_GRAPHEMES + 1);
 
         assert_eq!(
-            ProjectName::new(value),
+            ProjectName::try_new(value),
             Err(ProjectNameError::TooLong {
-                max_chars: ProjectName::MAX_LENGTH,
+                max_graphemes: MAX_PROJECT_NAME_GRAPHEMES,
             })
         );
     }
 
     #[test]
-    fn counts_unicode_characters_instead_of_bytes() {
-        let value = "界".repeat(ProjectName::MAX_LENGTH);
+    fn counts_combining_sequences_as_one_character() {
+        let value = "e\u{301}".repeat(MAX_PROJECT_NAME_GRAPHEMES);
 
-        assert!(ProjectName::new(value).is_ok());
+        assert!(ProjectName::try_new(value).is_ok());
+    }
+
+    #[test]
+    fn counts_joined_emoji_sequences_as_one_character() {
+        let value = "👨‍👩‍👧‍👦".repeat(MAX_PROJECT_NAME_GRAPHEMES);
+
+        assert!(ProjectName::try_new(value).is_ok());
     }
 }

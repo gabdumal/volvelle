@@ -1,5 +1,6 @@
 pub mod features;
 mod ludii;
+pub mod shared;
 
 use tauri::Manager;
 
@@ -26,10 +27,10 @@ pub fn run() {
         .expect("failed to build Tauri application");
 
     app.run(|app_handle, event| {
-        if let tauri::RunEvent::Exit = event {
-            if let Some(runtime) = app_handle.try_state::<ludii::LudiiRuntime>() {
-                runtime.shutdown();
-            }
+        if let tauri::RunEvent::Exit = event
+            && let Some(runtime) = app_handle.try_state::<ludii::LudiiRuntime>()
+        {
+            runtime.shutdown();
         }
     });
 }

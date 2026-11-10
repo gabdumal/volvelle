@@ -429,10 +429,10 @@ fn stop_child(child: &SharedChild) {
         }
     };
 
-    if let Some(process) = process {
-        if let Err(error) = process.kill() {
-            eprintln!("Could not terminate the Ludii adapter: {error}");
-        }
+    if let Some(process) = process
+        && let Err(error) = process.kill()
+    {
+        eprintln!("Could not terminate the Ludii adapter: {error}");
     }
 }
 
