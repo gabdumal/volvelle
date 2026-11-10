@@ -2,6 +2,7 @@ pub mod features;
 mod ludii;
 pub mod shared;
 
+use crate::features::projects::infrastructure::SqliteProjectRepository;
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -11,6 +12,14 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            let app_data_dir = app.path().app_data_dir()?;
+            let database_path = app_data_dir.join("volvelle.sqlite3");
+
+            let projects_repository =
+                tauri::async_runtime::block_on(SqliteProjectRepository::connect(&database_path))?;
+
+            app.manage(projects_repository);
+
             let runtime = ludii::LudiiRuntime::start(app.handle());
 
             if let Some(reason) = runtime.unavailable_reason() {
