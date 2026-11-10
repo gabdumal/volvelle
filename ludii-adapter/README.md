@@ -1,19 +1,17 @@
 # Volvelle server
 
-## Gradle properties
+## Ludii dependency
 
-Create a file for defining **Gradle properties** on your local machine.
+Volvelle uses Ludii 1.3.14.
 
-```bash
-mkdir -p ~/.gradle
-touch ~/.gradle/gradle.properties
-```
+The Ludii JAR is maintained locally in the adapter module:
 
-Add the property to the Ludii library JAR Path on this `gradle.properties` file.
+modules/adapter/libs/Ludii-1.3.14.jar
 
-```properties
-LUDII_JAR_PATH=/home/gabriel/Aplicativos/Ludii/Ludii-1.3.14.jar
-```
+The JAR is a required dependency of the adapter module.
+Gradle resolves it automatically.
+
+No additional Gradle properties are required.
 
 ## Environment variables
 

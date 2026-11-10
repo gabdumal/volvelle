@@ -1,13 +1,16 @@
-val ludiiJarPath =
-    providers
-        .gradleProperty("LUDII_JAR_PATH")
-        .orNull
-        ?: error("Missing Gradle property: LUDII_JAR_PATH")
+val ludiiJar =
+    layout.projectDirectory
+        .file("libs/Ludii-1.3.14.jar")
+        .asFile
 
-val ludiiJar = file(ludiiJarPath.trim().removeSurrounding("\""))
+check(ludiiJar.isFile) {
+    """
+    Ludii dependency not found:
+    ${ludiiJar.absolutePath}
 
-require(ludiiJar.isFile) {
-    "Ludii JAR does not exist: ${ludiiJar.absolutePath}"
+    Expected location:
+    modules/adapter/libs/Ludii-1.3.14.jar
+    """.trimIndent()
 }
 
 dependencies {

@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "com.gabriel.volvelle.client",
   "build": {
-    "beforeDevCommand": "./linking.sh && pnpm dev",
+    "beforeDevCommand": "./prepare-adapter.sh && pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "./linking.sh && pnpm build",
+    "beforeBuildCommand": "./prepare-adapter.sh && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -22,7 +22,7 @@
     }
   },
   "bundle": {
-    "externalBin": ["binaries/ludii-adapter"],
+    "resources": ["resources/ludii-adapter/"],
     "active": true,
     "targets": "all",
     "icon": [

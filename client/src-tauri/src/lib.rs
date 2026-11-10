@@ -9,8 +9,15 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let ludii = ludii::LudiiState::start(app.handle())?;
-            app.manage(ludii);
+            let runtime = ludii::LudiiRuntime::start(app.handle());
+
+            if let Some(reason) = runtime.unavailable_reason() {
+                // Keep the desktop app usable so the UI can explain the
+                // missing/incompatible Java runtime to the user.
+                eprintln!("Ludii adapter is unavailable: {reason}");
+            }
+
+            app.manage(runtime);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![ludii::ludii_ping])
@@ -19,8 +26,8 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            if let Some(ludii) = app_handle.try_state::<ludii::LudiiState>() {
-                ludii.shutdown();
+            if let Some(runtime) = app_handle.try_state::<ludii::LudiiRuntime>() {
+                runtime.shutdown();
             }
         }
     });
