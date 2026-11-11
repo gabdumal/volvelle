@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 
+import type { ProjectDto } from "@/shared/api/tauri";
+
 import { NewEntityButton } from "@/components/new-entity-button";
 import { Page } from "@/components/page/page";
 import {
@@ -17,13 +19,11 @@ import {
 } from "@/components/results/search-input";
 import { useProjectsQuery } from "@/features/projects/api/project-queries";
 import { capitalizeFirst } from "@/lib/capitalize";
+import { NO_RESULTS } from "@/lib/definitions";
 
-const NO_RESULTS = 0;
-const ROUTE_NAME = "project";
-const ENTITY_NAME_IN_SINGULAR = "project";
-const ENTITY_NAME_IN_PLURAL = "projects";
-const ENTITY_DESCRIPTION =
-  "Projects keep your game ideas, prototypes, and experiments organized in one place.";
+import { definitionsOfProject } from "./lib/definitions";
+
+const PAGE_SUBTITLE = "Your game design workspaces.";
 
 const ListProjects = () => {
   const [searchQuery, setSearchQuery] = useState("");
@@ -54,6 +54,7 @@ const ListProjects = () => {
   //       name: "Uno Go",
   //     },
   //   ] satisfies ProjectDto[];
+
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
 
   const filteredProjects = useMemo(
@@ -82,7 +83,7 @@ const ListProjects = () => {
   } else if (projectsQuery.isError) {
     renderedComponent = (
       <ResultsNotLoaded
-        entityNameInPlural={ENTITY_NAME_IN_PLURAL}
+        entityNameInPlural={definitionsOfProject.entityNameInPlural}
         propsOfButton={{
           onClick: () => {
             void projectsQuery.refetch();
@@ -95,10 +96,10 @@ const ListProjects = () => {
     if (projects.length === NO_RESULTS) {
       renderedComponent = (
         <ResultsEmpty
-          entityDescription={ENTITY_DESCRIPTION}
-          entityNameInSingular={ENTITY_NAME_IN_SINGULAR}
+          entityDescription={definitionsOfProject.entityDescription}
+          entityNameInSingular={definitionsOfProject.entityNameInSingular}
           propsOfButton={{
-            routeName: ROUTE_NAME,
+            routeName: definitionsOfProject.routeName,
           }}
         />
       );
@@ -114,7 +115,7 @@ const ListProjects = () => {
       if (filteredProjects.length === NO_RESULTS) {
         renderedComponent = (
           <ResultsNotFound
-            entityNameInPlural={ENTITY_NAME_IN_PLURAL}
+            entityNameInPlural={definitionsOfProject.entityNameInPlural}
             searchQuery={searchQuery}
           />
         );
@@ -137,20 +138,19 @@ const ListProjects = () => {
   return (
     <Page
       propsOfHeader={{
-        propsOfButtonsSection: {
-          children: [
-            <NewEntityButton
-              entityNameInSingular={ENTITY_NAME_IN_SINGULAR}
-              key="new-entity-button"
-              routeName={ROUTE_NAME}
-            />,
-          ],
-        },
+        buttons: [
+          <NewEntityButton
+            entityNameInSingular={definitionsOfProject.entityNameInSingular}
+            key="new-entity-button"
+            routeName={definitionsOfProject.routeName}
+          />,
+        ],
         propsOfHeadingSection: {
-          subtitle: "Your game design workspaces, all in one place.",
-          title: capitalizeFirst(ENTITY_NAME_IN_PLURAL),
+          subtitle: PAGE_SUBTITLE,
+          title: capitalizeFirst(definitionsOfProject.entityNameInPlural),
         },
       }}
+      width="full"
     >
       <div className="flex flex-col gap-3">
         {searchInput}

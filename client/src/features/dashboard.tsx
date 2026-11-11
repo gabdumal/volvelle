@@ -16,13 +16,11 @@ const Dashboard = () => {
   return (
     <Page
       propsOfHeader={{
-        propsOfButtonsSection: {
-          children: [
-            <Button key="ping" onClick={ping}>
-              Ping Ludii
-            </Button>,
-          ],
-        },
+        buttons: [
+          <Button key="ping" onClick={ping}>
+            Ping Ludii
+          </Button>,
+        ],
         propsOfHeadingSection: {
           subtitle: "Welcome to Volvelle.",
           title: "Overview",

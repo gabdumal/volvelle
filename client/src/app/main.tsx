@@ -8,6 +8,7 @@ import { setupDevInvoke } from "tauri-plugin-dev-invoke-api";
 import { AppProviders } from "@/app/providers";
 import { router } from "@/app/router";
 import { ThemeProvider } from "@/components/theme-provider";
+import { Toaster } from "@/components/ui/toast";
 
 if (import.meta.env.DEV) {
   await setupDevInvoke();
@@ -21,6 +22,7 @@ ReactDOM.createRoot(root).render(
     <AppProviders>
       <ThemeProvider>
         <RouterProvider router={router} />
+        <Toaster />
       </ThemeProvider>
     </AppProviders>
   </React.StrictMode>,

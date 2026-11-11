@@ -3,9 +3,11 @@ import { createBrowserRouter } from "react-router";
 import { Dashboard } from "@/features/dashboard";
 import { NotFoundPage } from "@/features/not-found";
 import { CreateProject } from "@/features/projects/create";
+import { definitionsOfProject } from "@/features/projects/lib/definitions";
 import { ListProjects } from "@/features/projects/list";
 import { Settings } from "@/features/settings";
 import { ApplicationLayout } from "@/layouts/application-layout";
+import { capitalizeFirst } from "@/lib/capitalize";
 
 const router = createBrowserRouter([
   {
@@ -26,15 +28,15 @@ const router = createBrowserRouter([
           {
             Component: CreateProject,
             handle: {
-              breadcrumb: "New project",
+              breadcrumb: `New ${definitionsOfProject.entityNameInSingular}`,
             },
             path: "new",
           },
         ],
         handle: {
-          breadcrumb: "Projects",
+          breadcrumb: capitalizeFirst(definitionsOfProject.entityNameInPlural),
         },
-        path: "/projects",
+        path: `/${definitionsOfProject.routeName}`,
       },
       {
         Component: Settings,

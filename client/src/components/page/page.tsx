@@ -1,15 +1,35 @@
 import type { PropsWithChildren } from "react";
 
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "cn";
+
 import { Header, type PropsOfHeader } from "./header";
 
-interface PropsOfPage extends PropsWithChildren {
-  propsOfHeader: PropsOfHeader;
+const pageVariants = cva(cn("@container/page flex flex-col gap-3", "w-full"), {
+  defaultVariants: {
+    width: "xl",
+  },
+  variants: {
+    width: {
+      full: "",
+      xl: "lg:w-max lg:max-w-xl lg:min-w-xl",
+    },
+  },
+});
+
+interface PropsOfPage
+  extends PropsWithChildren, VariantProps<typeof pageVariants> {
+  propsOfHeader?: PropsOfHeader;
 }
 
-const Page = ({ children, propsOfHeader }: PropsOfPage) => (
-  <section className="flex w-full flex-1 flex-col gap-3 px-4 pt-2 pb-4">
-    <Header {...propsOfHeader} />
-    <div className="flex flex-col">{children}</div>
+const Page = ({ children, propsOfHeader, width }: PropsOfPage) => (
+  <section className="flex w-full grow justify-center px-4 pt-2 pb-4">
+    <div className={pageVariants({ width })}>
+      {typeof propsOfHeader === "undefined" ? null : (
+        <Header {...propsOfHeader} />
+      )}
+      <div className="flex flex-col">{children}</div>
+    </div>
   </section>
 );
 

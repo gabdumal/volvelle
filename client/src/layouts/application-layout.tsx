@@ -7,10 +7,8 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 const ApplicationLayout = () => (
   <SidebarProvider>
     <AppSidebar />
-
     <SidebarInset>
       <AppHeader />
-
       <div className="flex flex-1 flex-col items-center-safe justify-center-safe overflow-auto">
         <Outlet />
       </div>

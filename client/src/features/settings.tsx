@@ -59,7 +59,7 @@ const AppearanceSection = () => {
 
         <RadioGroup
           aria-label="Theme"
-          className="grid grid-cols-1 sm:grid-cols-3"
+          className="grid grid-cols-1 lg:grid-cols-3"
           onValueChange={handleThemeChange}
           value={theme}
         >

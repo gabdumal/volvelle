@@ -1,6 +1,7 @@
 import { IconCompass, IconHome } from "@tabler/icons-react";
 import { Link } from "react-router";
 
+import { Page } from "@/components/page/page";
 import { Button } from "@/components/ui/button";
 
 const Illustration = () => (
@@ -41,11 +42,13 @@ const ReturnButton = () => (
 );
 
 const NotFoundPage = () => (
-  <section className="flex flex-col items-center gap-4 text-center">
-    <Illustration />
-    <Message />
-    <ReturnButton />
-  </section>
+  <Page>
+    <div className="flex grow flex-col items-center justify-center gap-3 text-center">
+      <Illustration />
+      <Message />
+      <ReturnButton />
+    </div>
+  </Page>
 );
 
 export { NotFoundPage };

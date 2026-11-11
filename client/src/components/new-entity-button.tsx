@@ -11,11 +11,13 @@ interface PropsOfNewEntityButton extends ButtonProps {
 const NewEntityButton = ({
   entityNameInSingular,
   routeName,
+  size = "sm",
   ...props
 }: PropsOfNewEntityButton) => (
   <Button
     nativeButton={false}
     render={<Link to={`/${routeName}/new`} />}
+    size={size}
     {...props}
   >
     <IconPlus />

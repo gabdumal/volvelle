@@ -167,13 +167,14 @@
     @apply border-border outline-ring/50;
   }
 
-  html {
+  body {
     @apply font-sans;
+    @apply bg-background text-foreground;
+    @apply flex max-h-dvh min-h-dvh max-w-dvw min-w-dvw flex-col flex-wrap;
   }
 
-  body {
-    @apply bg-background text-foreground;
-    @apply flex min-h-dvh min-w-dvw flex-col flex-wrap;
+  #root {
+    @apply w-full;
   }
 
   button:not(:disabled),

@@ -1,23 +1,21 @@
+import type { ReactNode } from "react";
+
 import { cn } from "cn";
 
-import { ButtonsSection, type PropsOfButtonsSection } from "./buttons-section";
 import { HeadingSection, type PropsOfHeadingSection } from "./heading-section";
 
 interface PropsOfHeader {
-  propsOfButtonsSection?: PropsOfButtonsSection;
+  buttons?: ReactNode[];
   propsOfHeadingSection: PropsOfHeadingSection;
 }
 
-const Header = ({
-  propsOfButtonsSection,
-  propsOfHeadingSection,
-}: PropsOfHeader) => (
-  <header
-    className={cn("flex flex-col gap-2", "lg:flex-row lg:justify-between")}
-  >
+const Header = ({ buttons, propsOfHeadingSection }: PropsOfHeader) => (
+  <header className={cn("flex flex-col gap-2")}>
     <HeadingSection {...propsOfHeadingSection} />
-    {typeof propsOfButtonsSection === "undefined" ? null : (
-      <ButtonsSection {...propsOfButtonsSection} />
+    {typeof buttons === "undefined" ? null : (
+      <section className={cn("grid gap-1", "@lg/page:grid-flow-col")}>
+        {buttons}
+      </section>
     )}
   </header>
 );
