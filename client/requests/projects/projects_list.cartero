@@ -1,0 +1,7 @@
+version = 1
+url = "{{ SERVER_URL }}/projects_list"
+method = "POST"
+
+[headers]
+Content-Type = "application/json"
+Origin = "{{ ORIGIN_URL }}"

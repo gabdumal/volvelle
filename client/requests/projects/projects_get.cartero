@@ -1,0 +1,15 @@
+version = 1
+url = "{{ SERVER_URL }}/projects_get"
+method = "POST"
+
+[body]
+type = "raw"
+format = "json"
+body = """
+{
+  "id": "4e49e346-63e2-4654-97a6-6374e151f75c"
+}"""
+
+[headers]
+Content-Type = "application/json"
+Origin = "{{ ORIGIN_URL }}"

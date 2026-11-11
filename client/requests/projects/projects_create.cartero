@@ -1,0 +1,18 @@
+version = 1
+url = "{{ SERVER_URL }}/projects_create"
+method = "POST"
+
+[body]
+type = "raw"
+format = "json"
+body = """
+{
+  "request": {
+    "name": "Chess Research",
+    "description": "Exploring chess variants"
+  }
+}"""
+
+[headers]
+Content-Type = "application/json"
+Origin = "{{ ORIGIN_URL }}"
