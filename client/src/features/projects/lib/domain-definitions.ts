@@ -7,6 +7,8 @@ export const definitionsOfProjectDomain = {
   },
   entityNameInPlural: "projects",
   entityNameInSingular: "project",
+  entityRouteName: "projects",
+  entityTableName: "projects",
   name: {
     maxGraphemes: 120,
     minGraphemes: 1,

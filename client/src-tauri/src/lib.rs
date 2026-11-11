@@ -71,6 +71,8 @@ export const definitionsOfProjectDomain = {{
   }},
   entityNameInPlural: "{entity_name_in_plural}",
   entityNameInSingular: "{entity_name_in_singular}",
+  entityRouteName: "{entity_route_name}",
+  entityTableName: "{entity_table_name}",
   name: {{
     maxGraphemes: {max_name_graphemes},
     minGraphemes: {min_name_graphemes},
@@ -79,6 +81,8 @@ export const definitionsOfProjectDomain = {{
 "#,
         entity_name_in_singular = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR,
         entity_name_in_plural = ProjectDefinitions::ENTITY_NAME_IN_PLURAL,
+        entity_table_name = ProjectDefinitions::ENTITY_TABLE_NAME,
+        entity_route_name = ProjectDefinitions::ENTITY_ROUTE_NAME,
         min_name_graphemes = ProjectDefinitions::MIN_NAME_GRAPHEMES,
         max_name_graphemes = ProjectDefinitions::MAX_NAME_GRAPHEMES,
         max_description_graphemes = ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES,
@@ -156,6 +160,14 @@ mod binding_tests {
         assert!(definitions.contains(&format!(
             "entityNameInPlural: \"{}\"",
             ProjectDefinitions::ENTITY_NAME_IN_PLURAL
+        )));
+        assert!(definitions.contains(&format!(
+            "entityTableName: \"{}\"",
+            ProjectDefinitions::ENTITY_TABLE_NAME
+        )));
+        assert!(definitions.contains(&format!(
+            "entityRouteName: \"{}\"",
+            ProjectDefinitions::ENTITY_ROUTE_NAME
         )));
         assert!(definitions.contains(&format!(
             "maxGraphemes: {}",

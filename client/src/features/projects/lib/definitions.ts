@@ -2,7 +2,7 @@ import { capitalizeFirst } from "@/lib/capitalize";
 
 import { definitionsOfProjectDomain } from "./domain-definitions";
 
-const routeName = definitionsOfProjectDomain.entityNameInPlural;
+const routeName = definitionsOfProjectDomain.entityRouteName;
 const { entityNameInSingular } = definitionsOfProjectDomain;
 const { entityNameInPlural } = definitionsOfProjectDomain;
 const entityDescription = `${capitalizeFirst(entityNameInPlural)} keep your game ideas, prototypes, and experiments organized in one place.`;
