@@ -28,7 +28,7 @@ const Page = ({ children, propsOfHeader, width }: PropsOfPage) => (
       {typeof propsOfHeader === "undefined" ? null : (
         <Header {...propsOfHeader} />
       )}
-      <div className="flex flex-col">{children}</div>
+      <div className="flex flex-col pt-3">{children}</div>
     </div>
   </section>
 );

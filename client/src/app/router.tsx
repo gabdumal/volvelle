@@ -5,6 +5,7 @@ import { NotFoundPage } from "@/features/not-found";
 import { CreateProject } from "@/features/projects/create";
 import { definitionsOfProject } from "@/features/projects/lib/definitions";
 import { ListProjects } from "@/features/projects/list";
+import { ViewProject } from "@/features/projects/view";
 import { Settings } from "@/features/settings";
 import { ApplicationLayout } from "@/layouts/application-layout";
 import { capitalizeFirst } from "@/lib/capitalize";
@@ -31,6 +32,15 @@ const router = createBrowserRouter([
               breadcrumb: `New ${definitionsOfProject.entityNameInSingular}`,
             },
             path: "new",
+          },
+          {
+            Component: ViewProject,
+            handle: {
+              breadcrumb: capitalizeFirst(
+                definitionsOfProject.entityNameInSingular,
+              ),
+            },
+            path: ":projectId",
           },
         ],
         handle: {

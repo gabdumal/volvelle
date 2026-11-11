@@ -1,3 +1,4 @@
 const noResults = 0;
+const emptyText = 0;
 
-export { noResults as NO_RESULTS };
+export { emptyText, noResults };

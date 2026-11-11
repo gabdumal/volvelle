@@ -89,7 +89,6 @@ const ProjectForm = () => {
   return (
     <form
       aria-busy={form.formState.isSubmitting}
-      className="pt-4"
       id={idOfProjectForm}
       onSubmit={form.handleSubmit(onSubmit)}
     >
@@ -183,7 +182,9 @@ const ProjectForm = () => {
             form={idOfProjectForm}
             type="submit"
           >
-            {form.formState.isSubmitting ? "Creating..." : `Create`}
+            {form.formState.isSubmitting
+              ? "Creating..."
+              : `Create ${definitionsOfProject.entityNameInSingular}`}
           </Button>
         </Field>
       </FieldGroup>

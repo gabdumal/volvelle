@@ -4,10 +4,10 @@ import { NewEntityButton } from "@/components/new-entity-button";
 import { Page } from "@/components/page/page";
 import {
   AMOUNT_OF_SKELETON_CARDS,
-  EntityCard,
-  EntityCardSkeleton,
-} from "@/components/results/entity-card";
-import { EntityCardsSection } from "@/components/results/entity-cards-section";
+  EntityItem,
+  EntityItemsGroup,
+  EntityItemSkeleton,
+} from "@/components/results/entity-item";
 import { ResultsEmpty } from "@/components/results/results-empty";
 import { ResultsNotFound } from "@/components/results/results-not-found";
 import { ResultsNotLoaded } from "@/components/results/results-not-loaded";
@@ -18,11 +18,11 @@ import {
 import { toast } from "@/components/ui/toast";
 import { useProjectsQuery } from "@/features/projects/api/project-queries";
 import { capitalizeFirst } from "@/lib/capitalize";
-import { NO_RESULTS } from "@/lib/definitions";
+import { noResults } from "@/lib/definitions";
 
 import { definitionsOfProject } from "./lib/definitions";
 
-const PAGE_SUBTITLE = "Your game design workspaces.";
+const pageSubtitle = "Your game design workspaces.";
 
 const ListProjects = () => {
   const [searchQuery, setSearchQuery] = useState("");
@@ -74,11 +74,11 @@ const ListProjects = () => {
   if (projectsQuery.isPending) {
     searchInput = <SearchInputSkeleton />;
     renderedComponent = (
-      <EntityCardsSection>
+      <EntityItemsGroup>
         {Array.from({ length: AMOUNT_OF_SKELETON_CARDS }, (_, index) => (
-          <EntityCardSkeleton key={index} />
+          <EntityItemSkeleton key={index} />
         ))}
-      </EntityCardsSection>
+      </EntityItemsGroup>
     );
   } else if (projectsQuery.isError) {
     renderedComponent = (
@@ -91,7 +91,7 @@ const ListProjects = () => {
     );
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   } else if (projectsQuery.isSuccess) {
-    if (projects.length === NO_RESULTS) {
+    if (projects.length === noResults) {
       renderedComponent = (
         <ResultsEmpty
           entityDescription={definitionsOfProject.entityDescription}
@@ -110,7 +110,7 @@ const ListProjects = () => {
           }}
         />
       );
-      if (filteredProjects.length === NO_RESULTS) {
+      if (filteredProjects.length === noResults) {
         renderedComponent = (
           <ResultsNotFound
             entityNameInPlural={definitionsOfProject.entityNameInPlural}
@@ -119,15 +119,16 @@ const ListProjects = () => {
         );
       } else {
         renderedComponent = (
-          <EntityCardsSection>
+          <EntityItemsGroup>
             {filteredProjects.map((project) => (
-              <EntityCard
+              <EntityItem
                 description={project.description}
                 key={project.id}
                 name={project.name}
+                to={`/${definitionsOfProject.routeName}/${project.id}`}
               />
             ))}
-          </EntityCardsSection>
+          </EntityItemsGroup>
         );
       }
     }
@@ -144,11 +145,10 @@ const ListProjects = () => {
           />,
         ],
         propsOfHeadingSection: {
-          subtitle: PAGE_SUBTITLE,
+          subtitle: pageSubtitle,
           title: capitalizeFirst(definitionsOfProject.entityNameInPlural),
         },
       }}
-      width="full"
     >
       <div className="flex flex-col gap-3">
         {searchInput}

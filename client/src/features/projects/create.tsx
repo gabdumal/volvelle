@@ -3,14 +3,14 @@ import { ProjectForm } from "@/features/projects/components/project-form";
 
 import { definitionsOfProject } from "./lib/definitions";
 
-const PAGE_SUBTITLE =
+const pageSubtitle =
   "Start a new workspace for your game design and development ideas.";
 
 const CreateProject = () => (
   <Page
     propsOfHeader={{
       propsOfHeadingSection: {
-        subtitle: PAGE_SUBTITLE,
+        subtitle: pageSubtitle,
         title: `New ${definitionsOfProject.entityNameInSingular}`,
       },
     }}
