@@ -9,7 +9,7 @@ interface PropsOfPage extends PropsWithChildren {
 const Page = ({ children, propsOfHeader }: PropsOfPage) => (
   <section className="flex w-full flex-1 flex-col gap-3 px-4 pt-2 pb-4">
     <Header {...propsOfHeader} />
-    <div className="flex">{children}</div>
+    <div className="flex flex-col">{children}</div>
   </section>
 );
 

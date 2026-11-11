@@ -21,7 +21,7 @@ const HeadingSection = ({
 
   const subHeading =
     typeof subtitle === "undefined" ? null : (
-      <p className="subheading">{subtitle}</p>
+      <p className="muted-caption">{subtitle}</p>
     );
 
   return (

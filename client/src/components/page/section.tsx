@@ -9,7 +9,7 @@ interface PropsOfSection extends PropsWithChildren {
 const Section = ({ children, propsOfHeader }: PropsOfSection) => (
   <section className="flex flex-col gap-2">
     <Header {...propsOfHeader} />
-    <div className="flex">{children}</div>
+    <div className="flex flex-col">{children}</div>
   </section>
 );
 
