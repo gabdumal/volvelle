@@ -99,7 +99,7 @@ pub enum ProjectError {
 mod tests {
     use super::{Project, ProjectError};
     use crate::features::projects::domain::{
-        MAX_PROJECT_DESCRIPTION_GRAPHEMES, ProjectDescriptionError, ProjectId, ProjectNameError,
+        ProjectDefinitions, ProjectDescriptionError, ProjectId, ProjectNameError,
     };
 
     #[test]
@@ -120,13 +120,13 @@ mod tests {
 
     #[test]
     fn rejects_a_description_over_the_grapheme_limit() {
-        let description = "x".repeat(MAX_PROJECT_DESCRIPTION_GRAPHEMES + 1);
+        let description = "x".repeat(ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES + 1);
 
         assert_eq!(
             Project::create("Chess variants", description),
             Err(ProjectError::InvalidDescription(
                 ProjectDescriptionError::TooLong {
-                    max_graphemes: MAX_PROJECT_DESCRIPTION_GRAPHEMES,
+                    max_graphemes: ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES,
                 }
             ))
         );
@@ -170,14 +170,14 @@ mod tests {
 
         let result = project.update(
             "Changed name",
-            "x".repeat(MAX_PROJECT_DESCRIPTION_GRAPHEMES + 1),
+            "x".repeat(ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES + 1),
         );
 
         assert_eq!(
             result,
             Err(ProjectError::InvalidDescription(
                 ProjectDescriptionError::TooLong {
-                    max_graphemes: MAX_PROJECT_DESCRIPTION_GRAPHEMES,
+                    max_graphemes: ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES,
                 }
             ))
         );

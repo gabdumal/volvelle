@@ -1,4 +1,6 @@
-const projectRoot = ["projects"] as const;
+import { definitionsOfProjectDomain } from "@/features/projects/lib/domain-definitions";
+
+const projectRoot = [definitionsOfProjectDomain.entityNameInPlural] as const;
 
 const projectKeys = {
   all: projectRoot,

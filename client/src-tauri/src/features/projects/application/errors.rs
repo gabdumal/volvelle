@@ -2,7 +2,7 @@
 
 use thiserror::Error;
 
-use crate::features::projects::domain::{ProjectError, ProjectId};
+use crate::features::projects::domain::{ProjectDefinitions, ProjectError, ProjectId};
 
 use super::ports::ProjectRepositoryError;
 
@@ -14,11 +14,17 @@ pub enum ProjectApplicationError {
     InvalidProject(#[from] ProjectError),
 
     /// Another Project already owns the same canonical name.
-    #[error("A project with this name already exists.")]
+    #[error(
+        "Some {entity_name} with this name already exists.",
+        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+    )]
     DuplicateName,
 
     /// The requested Project does not exist.
-    #[error("Project not found: {0}")]
+    #[error(
+        "The {entity_name} was not found: {0}",
+        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+    )]
     NotFound(ProjectId),
 
     /// Persistence failed for a reason other than a uniqueness conflict.

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { projectKeys } from "@/features/projects/api/project-query-keys";
 import { projectsApi } from "@/features/projects/api/projects";
+import { definitionsOfProjectDomain } from "@/features/projects/lib/domain-definitions";
 
 const useProjectsQuery = () =>
   useQuery({
@@ -14,7 +15,9 @@ const useProjectQuery = (projectId: null | string | undefined) =>
     enabled: projectId !== null && typeof projectId !== "undefined",
     queryFn: () => {
       if (projectId === null || typeof projectId === "undefined") {
-        throw new Error("A project identifier is required.");
+        throw new Error(
+          `A ${definitionsOfProjectDomain.entityNameInSingular} identifier is required.`,
+        );
       }
 
       return projectsApi.get(projectId);

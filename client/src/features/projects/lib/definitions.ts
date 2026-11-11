@@ -1,10 +1,11 @@
-import { projectDomainDefinitions } from "./project-domain-definitions";
+import { capitalizeFirst } from "@/lib/capitalize";
 
-const routeName = "projects";
-const entityNameInSingular = projectDomainDefinitions.entityName.toLowerCase();
-const entityNameInPlural = "projects";
-const entityDescription =
-  "Projects keep your game ideas, prototypes, and experiments organized in one place.";
+import { definitionsOfProjectDomain } from "./domain-definitions";
+
+const routeName = definitionsOfProjectDomain.entityNameInPlural;
+const { entityNameInSingular } = definitionsOfProjectDomain;
+const { entityNameInPlural } = definitionsOfProjectDomain;
+const entityDescription = `${capitalizeFirst(entityNameInPlural)} keep your game ideas, prototypes, and experiments organized in one place.`;
 
 const definitionsOfProject = {
   entityDescription,

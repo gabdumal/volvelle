@@ -10,7 +10,7 @@ use specta::Type;
 
 use crate::features::projects::{
     application::{errors::ProjectApplicationError, ports::ProjectRepositoryError},
-    domain::{PROJECT_ENTITY_NAME, ProjectDescriptionError, ProjectError, ProjectNameError},
+    domain::{ProjectDefinitions, ProjectDescriptionError, ProjectError, ProjectNameError},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -37,7 +37,10 @@ impl ProjectCommandError {
     pub fn invalid_project_id() -> Self {
         Self::new(
             ProjectCommandErrorCode::InvalidProjectId,
-            "The project identifier is invalid.",
+            format!(
+                "The {entity_name} identifier is invalid.",
+                entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+            ),
             None,
         )
     }
@@ -60,11 +63,9 @@ impl ProjectCommandError {
 
     fn from_project_name_error(error: ProjectNameError) -> Self {
         match error {
-            ProjectNameError::Empty => Self::field_error(
-                ProjectCommandErrorCode::ProjectNameRequired,
-                format!("{PROJECT_ENTITY_NAME} name is required."),
-                "name",
-            ),
+            error @ ProjectNameError::Empty => {
+                Self::field_error(ProjectCommandErrorCode::ProjectNameRequired, error, "name")
+            }
             error @ ProjectNameError::TooLong { .. } => {
                 Self::field_error(ProjectCommandErrorCode::ProjectNameTooLong, error, "name")
             }
@@ -102,9 +103,9 @@ impl From<ProjectApplicationError> for ProjectCommandError {
                 )
             }
 
-            ProjectApplicationError::NotFound(id) => Self::new(
+            error @ ProjectApplicationError::NotFound(_) => Self::new(
                 ProjectCommandErrorCode::ProjectNotFound,
-                format!("Project '{id}' was not found."),
+                error.to_string(),
                 None,
             ),
 
@@ -113,7 +114,10 @@ impl From<ProjectApplicationError> for ProjectCommandError {
 
                 Self::new(
                     ProjectCommandErrorCode::StorageError,
-                    "The project operation could not be completed because of a storage error.",
+                    format!(
+                        "The {entity_name} operation could not be completed because of a storage error.",
+                        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+                    ),
                     None,
                 )
             }
@@ -122,7 +126,10 @@ impl From<ProjectApplicationError> for ProjectCommandError {
 }
 
 fn log_repository_error(error: &ProjectRepositoryError) {
-    eprintln!("Project repository operation failed: {error}");
+    eprintln!(
+        "The {entity_name} repository operation failed: {error}",
+        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+    );
 }
 
 #[cfg(test)]
@@ -132,13 +139,23 @@ mod tests {
             errors::ProjectApplicationError,
             ports::{ProjectRepositoryError, ProjectRepositoryOperation},
         },
-        domain::{
-            MAX_PROJECT_DESCRIPTION_GRAPHEMES, MAX_PROJECT_NAME_GRAPHEMES, ProjectDescriptionError,
-            ProjectError, ProjectNameError,
-        },
+        domain::{ProjectDefinitions, ProjectDescriptionError, ProjectError, ProjectNameError},
     };
 
     use super::{ProjectCommandError, ProjectCommandErrorCode};
+
+    #[test]
+    fn reuses_the_domain_message_for_an_empty_name() {
+        let domain_error = ProjectNameError::Empty;
+        let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
+            ProjectError::InvalidName(domain_error),
+        ));
+
+        assert_eq!(error.code, ProjectCommandErrorCode::ProjectNameRequired);
+        assert_eq!(error.message, domain_error.to_string());
+        assert_eq!(error.message, "The project name cannot be empty.");
+        assert_eq!(error.field.as_deref(), Some("name"));
+    }
 
     #[test]
     fn maps_name_validation_errors_to_name_field() {
@@ -153,7 +170,7 @@ mod tests {
     #[test]
     fn reuses_the_domain_message_for_a_name_length_error() {
         let domain_error = ProjectNameError::TooLong {
-            max_graphemes: MAX_PROJECT_NAME_GRAPHEMES,
+            max_graphemes: ProjectDefinitions::MAX_NAME_GRAPHEMES,
         };
         let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
             ProjectError::InvalidName(domain_error),
@@ -168,7 +185,7 @@ mod tests {
     fn maps_description_validation_errors_to_description_field() {
         let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
             ProjectError::InvalidDescription(ProjectDescriptionError::TooLong {
-                max_graphemes: MAX_PROJECT_DESCRIPTION_GRAPHEMES,
+                max_graphemes: ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES,
             }),
         ));
 
@@ -179,7 +196,7 @@ mod tests {
         assert_eq!(
             error.message,
             ProjectDescriptionError::TooLong {
-                max_graphemes: MAX_PROJECT_DESCRIPTION_GRAPHEMES,
+                max_graphemes: ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES,
             }
             .to_string()
         );
@@ -215,10 +232,12 @@ mod tests {
         use crate::features::projects::domain::ProjectId;
 
         let id = ProjectId::new_v4();
-        let error = ProjectCommandError::from(ProjectApplicationError::NotFound(id));
+        let application_error = ProjectApplicationError::NotFound(id);
+        let expected_message = application_error.to_string();
+        let error = ProjectCommandError::from(application_error);
 
         assert_eq!(error.code, ProjectCommandErrorCode::ProjectNotFound);
-        assert!(error.message.contains(&id.to_string()));
+        assert_eq!(error.message, expected_message);
     }
 
     #[test]

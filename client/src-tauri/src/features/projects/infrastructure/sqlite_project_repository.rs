@@ -6,7 +6,7 @@ use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 
 use crate::features::projects::{
     application::ports::{ProjectRepository, ProjectRepositoryError, ProjectRepositoryOperation},
-    domain::{Project, ProjectId, ProjectName},
+    domain::{Project, ProjectDefinitions, ProjectId, ProjectName},
 };
 
 use super::database::{DatabaseInitializationError, connect_database};
@@ -163,22 +163,30 @@ fn decode_project(
     let id = ProjectId::from_str(&id_value).map_err(|error| {
         invalid_persisted_data(
             operation,
-            format!("invalid Project identifier '{id_value}': {error}"),
+            format!(
+                "invalid {entity_name} identifier '{id_value}': {error}",
+                entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+            ),
         )
     })?;
 
     let project = Project::reconstitute(id, name, description).map_err(|error| {
         invalid_persisted_data(
             operation,
-            format!("stored Project violates domain rules: {error}"),
+            format!(
+                "stored {entity_name} violates domain rules: {error}",
+                entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+            ),
         )
     })?;
 
     if project.name().uniqueness_key() != name_key {
         return Err(invalid_persisted_data(
             operation,
-            "stored name_key does not match the canonical key derived from the Project name"
-                .to_owned(),
+            format!(
+                "stored name_key does not match the canonical key derived from the {entity_name} name",
+                entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+            ),
         ));
     }
 
@@ -220,7 +228,10 @@ fn invalid_persisted_data(
 ) -> ProjectRepositoryError {
     ProjectRepositoryError::OperationFailed {
         operation,
-        message: format!("invalid persisted Project data: {message}"),
+        message: format!(
+            "invalid persisted {entity_name} data: {message}",
+            entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+        ),
     }
 }
 
@@ -405,9 +416,7 @@ mod tests {
         repository.insert(&original).await.unwrap();
 
         let mut updated = original.clone();
-        updated
-            .update("CHESS", "after")
-            .expect("valid update");
+        updated.update("CHESS", "after").expect("valid update");
 
         assert!(repository.update(&updated).await.unwrap());
         assert_eq!(

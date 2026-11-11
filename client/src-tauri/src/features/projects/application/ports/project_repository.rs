@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use thiserror::Error;
 
-use crate::features::projects::domain::{Project, ProjectId, ProjectName};
+use crate::features::projects::domain::{Project, ProjectDefinitions, ProjectId, ProjectName};
 
 /// Repository operations, also used to identify infrastructure failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -20,16 +20,25 @@ pub enum ProjectRepositoryOperation {
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ProjectRepositoryError {
     /// A different Project already uses the requested canonical name.
-    #[error("A project with this name already exists.")]
+    #[error(
+        "Some {entity_name} with this name already exists.",
+        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+    )]
     DuplicateName,
 
     /// The generated or restored identifier is already present.
-    #[error("A project with this identifier already exists.")]
+    #[error(
+        "Some {entity_name} with this identifier already exists.",
+        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+    )]
     DuplicateId,
 
     /// An unexpected persistence failure. The message is intended for diagnostics,
     /// not as a stable frontend error contract.
-    #[error("Project repository operation {operation:?} failed: {message}")]
+    #[error(
+        "The {entity_name} repository operation {operation:?} failed: {message}",
+        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+    )]
     OperationFailed {
         operation: ProjectRepositoryOperation,
         message: String,

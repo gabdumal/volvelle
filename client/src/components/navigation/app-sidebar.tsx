@@ -18,6 +18,8 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import { definitionsOfProject } from "@/features/projects/lib/definitions";
+import { capitalizeFirst } from "@/lib/capitalize";
 
 const Logotype = () => (
   <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
@@ -49,8 +51,12 @@ const AppSidebar = () => {
   const { pathname } = useLocation();
 
   const isOverviewActive = pathname === "/";
+  const projectsPath = `/${definitionsOfProject.routeName}`;
+  const projectsLabel = capitalizeFirst(
+    definitionsOfProject.entityNameInPlural,
+  );
   const isProjectsActive =
-    pathname === "/projects" || pathname.startsWith("/projects/");
+    pathname === projectsPath || pathname.startsWith(`${projectsPath}/`);
   const isSettingsActive =
     pathname === "/settings" || pathname.startsWith("/settings/");
 
@@ -80,11 +86,11 @@ const AppSidebar = () => {
               <SidebarMenuItem>
                 <SidebarMenuButton
                   isActive={isProjectsActive}
-                  render={<NavLink to="/projects" />}
-                  tooltip="Projects"
+                  render={<NavLink to={projectsPath} />}
+                  tooltip={projectsLabel}
                 >
                   <IconFolder />
-                  <span>Projects</span>
+                  <span>{projectsLabel}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>

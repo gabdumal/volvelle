@@ -18,12 +18,17 @@ import {
   InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { toast } from "@/components/ui/toast";
-import { projectDomainDefinitions } from "@/features/projects/lib/project-domain-definitions";
+import { definitionsOfProject } from "@/features/projects/lib/definitions";
+import { definitionsOfProjectDomain } from "@/features/projects/lib/domain-definitions";
 import {
   projectFormSchema,
   type ProjectFormValues,
 } from "@/features/projects/schemas/project-form.schema";
 import { graphemeCount } from "@/lib/graphemes";
+
+const idOfProjectForm = `create-${definitionsOfProject.entityNameInSingular}-form`;
+const idOfNameField = `${definitionsOfProject.entityNameInSingular}-name`;
+const idOfDescriptionField = `${definitionsOfProject.entityNameInSingular}-description`;
 
 const ProjectForm = () => {
   const form = useForm<ProjectFormValues>({
@@ -48,7 +53,7 @@ const ProjectForm = () => {
   return (
     <form
       className="pt-4"
-      id="create-project-form"
+      id={idOfProjectForm}
       onSubmit={form.handleSubmit(onSubmit)}
     >
       <FieldGroup>
@@ -58,16 +63,17 @@ const ProjectForm = () => {
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldContent>
-                <FieldLabel htmlFor="project-name">Name</FieldLabel>
+                <FieldLabel htmlFor={idOfNameField}>Name</FieldLabel>
                 <FieldDescription>
-                  Choose a unique name for your project.
+                  Choose a unique name for your{" "}
+                  {definitionsOfProject.entityNameInSingular}.
                 </FieldDescription>
               </FieldContent>
               <Input
                 {...field}
                 aria-invalid={fieldState.invalid}
                 autoComplete="off"
-                id="project-name"
+                id={idOfNameField}
                 placeholder="Chess"
                 type="text"
               />
@@ -83,23 +89,25 @@ const ProjectForm = () => {
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldContent>
-                <FieldLabel htmlFor="project-description">
+                <FieldLabel htmlFor={idOfDescriptionField}>
                   Description
                 </FieldLabel>
-                <FieldDescription>Describe your project.</FieldDescription>
+                <FieldDescription>
+                  Describe your {definitionsOfProject.entityNameInSingular}.
+                </FieldDescription>
               </FieldContent>
               <InputGroup>
                 <InputGroupTextarea
                   {...field}
                   aria-invalid={fieldState.invalid}
-                  id="project-description"
+                  id={idOfDescriptionField}
                   placeholder="Tabletop game for 2 players, on a square board of 8x8 slots. Each player has a specific set of pieces."
                   rows={4}
                 />
                 <InputGroupAddon align="block-end">
                   <InputGroupText className="tabular-nums">
                     {graphemeCount(field.value)}/
-                    {projectDomainDefinitions.description.maxGraphemes}{" "}
+                    {definitionsOfProjectDomain.description.maxGraphemes}{" "}
                     characters
                   </InputGroupText>
                 </InputGroupAddon>
@@ -120,7 +128,7 @@ const ProjectForm = () => {
           >
             Reset
           </Button>
-          <Button form="create-project-form" type="submit">
+          <Button form={idOfProjectForm} type="submit">
             Submit
           </Button>
         </Field>

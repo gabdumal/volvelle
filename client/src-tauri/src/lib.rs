@@ -10,7 +10,7 @@ use std::{
 
 use features::projects::{
     application::ports::ProjectRepository,
-    domain::{MAX_PROJECT_DESCRIPTION_GRAPHEMES, MAX_PROJECT_NAME_GRAPHEMES, PROJECT_ENTITY_NAME},
+    domain::ProjectDefinitions,
     infrastructure::SqliteProjectRepository,
     interface::{
         ProjectCommandState, projects_create, projects_delete, projects_get, projects_list,
@@ -50,13 +50,13 @@ pub fn export_typescript_bindings() {
         .export(Typescript::default(), &output_path)
         .expect("could not export Tauri TypeScript bindings");
 
-    let project_definitions_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../src/features/projects/lib/project-domain-definitions.ts");
-    write_project_domain_definitions(&project_definitions_path)
+    let domain_definitions_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../src/features/projects/lib/domain-definitions.ts");
+    write_domain_definitions(&domain_definitions_path)
         .expect("could not export Project domain definitions");
 }
 
-fn write_project_domain_definitions(output_path: &Path) -> std::io::Result<()> {
+fn write_domain_definitions(output_path: &Path) -> std::io::Result<()> {
     if let Some(parent) = output_path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -65,16 +65,23 @@ fn write_project_domain_definitions(output_path: &Path) -> std::io::Result<()> {
         r#"// This file is generated from the Rust Project domain definitions.
 // Do not edit manually; run `pnpm tauri:bindings` to regenerate it.
 
-export const projectDomainDefinitions = {{
-  entityName: "{PROJECT_ENTITY_NAME}",
-  name: {{
-    maxGraphemes: {MAX_PROJECT_NAME_GRAPHEMES},
-  }},
+export const definitionsOfProjectDomain = {{
   description: {{
-    maxGraphemes: {MAX_PROJECT_DESCRIPTION_GRAPHEMES},
+    maxGraphemes: {max_description_graphemes},
+  }},
+  entityNameInPlural: "{entity_name_in_plural}",
+  entityNameInSingular: "{entity_name_in_singular}",
+  name: {{
+    maxGraphemes: {max_name_graphemes},
+    minGraphemes: {min_name_graphemes},
   }},
 }} as const;
-"#
+"#,
+        entity_name_in_singular = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR,
+        entity_name_in_plural = ProjectDefinitions::ENTITY_NAME_IN_PLURAL,
+        min_name_graphemes = ProjectDefinitions::MIN_NAME_GRAPHEMES,
+        max_name_graphemes = ProjectDefinitions::MAX_NAME_GRAPHEMES,
+        max_description_graphemes = ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES,
     );
 
     fs::write(output_path, typescript)
@@ -131,25 +138,32 @@ mod binding_tests {
 
     use specta_typescript::Typescript;
 
-    use super::{
-        MAX_PROJECT_DESCRIPTION_GRAPHEMES, MAX_PROJECT_NAME_GRAPHEMES, PROJECT_ENTITY_NAME,
-        specta_builder, write_project_domain_definitions,
-    };
+    use super::{ProjectDefinitions, specta_builder, write_domain_definitions};
 
     #[test]
     fn exports_project_domain_definitions_from_rust_constants() {
         let directory = tempfile::tempdir().expect("temporary directory");
-        let output = directory.path().join("project-domain-definitions.ts");
+        let output = directory.path().join("domain-definitions.ts");
 
-        write_project_domain_definitions(&output)
-            .expect("Project domain definitions should be exported");
+        write_domain_definitions(&output).expect("Project domain definitions should be exported");
 
         let definitions = fs::read_to_string(output).expect("definitions should be written");
 
-        assert!(definitions.contains(&format!("entityName: \"{PROJECT_ENTITY_NAME}\"")));
-        assert!(definitions.contains(&format!("maxGraphemes: {MAX_PROJECT_NAME_GRAPHEMES}")));
         assert!(definitions.contains(&format!(
-            "maxGraphemes: {MAX_PROJECT_DESCRIPTION_GRAPHEMES}"
+            "entityNameInSingular: \"{}\"",
+            ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+        )));
+        assert!(definitions.contains(&format!(
+            "entityNameInPlural: \"{}\"",
+            ProjectDefinitions::ENTITY_NAME_IN_PLURAL
+        )));
+        assert!(definitions.contains(&format!(
+            "maxGraphemes: {}",
+            ProjectDefinitions::MAX_NAME_GRAPHEMES
+        )));
+        assert!(definitions.contains(&format!(
+            "maxGraphemes: {}",
+            ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES
         )));
     }
 
