@@ -1,15 +1,7 @@
-import { Segmenter } from "@formatjs/intl-segmenter";
+import { segmentGraphemes } from "@/lib/graphemes";
 
 const capitalizeFirst = (text: string, locale = "en"): string => {
-  const segmenter = new Segmenter(locale, {
-    granularity: "grapheme",
-  });
-
-  const segments = Array.from(
-    segmenter.segment(text),
-    ({ segment }) => segment,
-  );
-
+  const segments = segmentGraphemes(text, locale);
   const firstSegment = segments.shift();
 
   if (typeof firstSegment !== "string") {

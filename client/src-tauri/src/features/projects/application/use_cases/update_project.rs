@@ -16,7 +16,7 @@ pub async fn execute<R: ProjectRepository + ?Sized>(
     };
 
     // The aggregate validates both values before mutating either field.
-    project.update_details(name, description)?;
+    project.update(name, description)?;
 
     // The current Project may retain its own name, but cannot take another
     // Project's canonical name.

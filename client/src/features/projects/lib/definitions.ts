@@ -1,5 +1,7 @@
+import { projectDomainDefinitions } from "./project-domain-definitions";
+
 const routeName = "projects";
-const entityNameInSingular = "project";
+const entityNameInSingular = projectDomainDefinitions.entityName.toLowerCase();
 const entityNameInPlural = "projects";
 const entityDescription =
   "Projects keep your game ideas, prototypes, and experiments organized in one place.";

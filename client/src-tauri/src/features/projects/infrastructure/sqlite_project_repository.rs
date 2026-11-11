@@ -364,7 +364,7 @@ mod tests {
 
         let mut updated = original.clone();
         updated
-            .update_details("Updated", "New description")
+            .update("Updated", "New description")
             .expect("valid update");
 
         assert!(repository.update(&updated).await.unwrap());
@@ -385,7 +385,7 @@ mod tests {
 
         let mut conflicting = second.clone();
         conflicting
-            .update_details("CHESS", "changed")
+            .update("CHESS", "changed")
             .expect("valid update");
 
         assert_eq!(
@@ -406,7 +406,7 @@ mod tests {
 
         let mut updated = original.clone();
         updated
-            .update_details("CHESS", "after")
+            .update("CHESS", "after")
             .expect("valid update");
 
         assert!(repository.update(&updated).await.unwrap());

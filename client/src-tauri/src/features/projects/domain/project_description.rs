@@ -1,10 +1,9 @@
 use nutype::nutype;
 use thiserror::Error;
 
-use crate::shared::domain::text::grapheme_count;
+use crate::shared::domain::text::exceeds_grapheme_limit;
 
-/// Maximum number of user-perceived characters in a project description.
-pub const MAX_PROJECT_DESCRIPTION_GRAPHEMES: usize = 4_000;
+use super::definitions::{MAX_PROJECT_DESCRIPTION_GRAPHEMES, PROJECT_ENTITY_NAME};
 
 /// A validated project description.
 ///
@@ -17,9 +16,7 @@ pub const MAX_PROJECT_DESCRIPTION_GRAPHEMES: usize = 4_000;
 pub struct ProjectDescription(String);
 
 fn validate_project_description(value: &str) -> Result<(), ProjectDescriptionError> {
-    let length = grapheme_count(value);
-
-    if length > MAX_PROJECT_DESCRIPTION_GRAPHEMES {
+    if exceeds_grapheme_limit(value, MAX_PROJECT_DESCRIPTION_GRAPHEMES) {
         return Err(ProjectDescriptionError::TooLong {
             max_graphemes: MAX_PROJECT_DESCRIPTION_GRAPHEMES,
         });
@@ -30,7 +27,10 @@ fn validate_project_description(value: &str) -> Result<(), ProjectDescriptionErr
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ProjectDescriptionError {
-    #[error("Project description cannot exceed {max_graphemes} characters.")]
+    #[error(
+        "{entity_name} description cannot exceed {max_graphemes} characters.",
+        entity_name = PROJECT_ENTITY_NAME
+    )]
     TooLong { max_graphemes: usize },
 }
 

@@ -1,5 +1,3 @@
-import type { z } from "zod";
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 
@@ -20,10 +18,15 @@ import {
   InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { toast } from "@/components/ui/toast";
-import { projectFormSchema } from "@/features/projects/schemas/project-form.schema";
+import { projectDomainDefinitions } from "@/features/projects/lib/project-domain-definitions";
+import {
+  projectFormSchema,
+  type ProjectFormValues,
+} from "@/features/projects/schemas/project-form.schema";
+import { graphemeCount } from "@/lib/graphemes";
 
 const ProjectForm = () => {
-  const form = useForm<z.infer<typeof projectFormSchema>>({
+  const form = useForm<ProjectFormValues>({
     defaultValues: {
       description: "",
       name: "",
@@ -31,7 +34,7 @@ const ProjectForm = () => {
     resolver: zodResolver(projectFormSchema),
   });
 
-  const onSubmit = (data: z.infer<typeof projectFormSchema>) => {
+  const onSubmit = (data: ProjectFormValues) => {
     toast.add({
       description: (
         <pre className="bg-code text-code-foreground mt-2 w-[320px] overflow-x-auto rounded-md p-4">
@@ -95,8 +98,9 @@ const ProjectForm = () => {
                 />
                 <InputGroupAddon align="block-end">
                   <InputGroupText className="tabular-nums">
-                    {field.value.length}/
-                    {projectFormSchema.shape.description.maxLength} characters
+                    {graphemeCount(field.value)}/
+                    {projectDomainDefinitions.description.maxGraphemes}{" "}
+                    characters
                   </InputGroupText>
                 </InputGroupAddon>
               </InputGroup>

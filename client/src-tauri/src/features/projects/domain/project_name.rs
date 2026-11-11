@@ -3,10 +3,9 @@ use nutype::nutype;
 use thiserror::Error;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::shared::domain::text::grapheme_count;
+use crate::shared::domain::text::exceeds_grapheme_limit;
 
-/// Maximum number of user-perceived characters in a project name.
-pub const MAX_PROJECT_NAME_GRAPHEMES: usize = 120;
+use super::definitions::{MAX_PROJECT_NAME_GRAPHEMES, PROJECT_ENTITY_NAME};
 
 /// A non-empty, trimmed, validated project name.
 ///
@@ -42,9 +41,7 @@ fn validate_project_name(value: &str) -> Result<(), ProjectNameError> {
         return Err(ProjectNameError::Empty);
     }
 
-    let length = grapheme_count(value);
-
-    if length > MAX_PROJECT_NAME_GRAPHEMES {
+    if exceeds_grapheme_limit(value, MAX_PROJECT_NAME_GRAPHEMES) {
         return Err(ProjectNameError::TooLong {
             max_graphemes: MAX_PROJECT_NAME_GRAPHEMES,
         });
@@ -55,10 +52,13 @@ fn validate_project_name(value: &str) -> Result<(), ProjectNameError> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ProjectNameError {
-    #[error("Project name cannot be empty.")]
+    #[error("{entity_name} name cannot be empty.", entity_name = PROJECT_ENTITY_NAME)]
     Empty,
 
-    #[error("Project name cannot exceed {max_graphemes} characters.")]
+    #[error(
+        "{entity_name} name cannot exceed {max_graphemes} characters.",
+        entity_name = PROJECT_ENTITY_NAME
+    )]
     TooLong { max_graphemes: usize },
 }
 

@@ -1,32 +1,27 @@
 import { z } from "zod";
 
-const minimumLengthOfName = 1;
-const maximumLengthOfName = 120;
-const minimumLengthOfDescription = 0;
-const maximumLengthOfDescription = 4000;
+import { projectDomainDefinitions } from "@/features/projects/lib/project-domain-definitions";
+import { graphemeCount } from "@/lib/graphemes";
+
+const maximumGraphemesOfName =
+  projectDomainDefinitions.name.maxGraphemes;
+const maximumGraphemesOfDescription =
+  projectDomainDefinitions.description.maxGraphemes;
 
 const projectFormSchema = z.object({
-  description: z
-    .string()
-    .min(
-      minimumLengthOfDescription,
-      `Description must be at least ${minimumLengthOfDescription} characters.`,
-    )
-    .max(
-      maximumLengthOfDescription,
-      `Description must be at most ${maximumLengthOfDescription} characters.`,
-    ),
+  description: z.string().refine(
+    (value) => graphemeCount(value) <= maximumGraphemesOfDescription,
+    {
+      message: `${projectDomainDefinitions.entityName} description cannot exceed ${maximumGraphemesOfDescription} characters.`,
+    },
+  ),
   name: z
     .string()
     .trim()
-    .min(
-      minimumLengthOfName,
-      `Name must be at least ${minimumLengthOfName} characters.`,
-    )
-    .max(
-      maximumLengthOfName,
-      `Name must be at most ${maximumLengthOfName} characters.`,
-    ),
+    .min(1, `${projectDomainDefinitions.entityName} name is required.`)
+    .refine((value) => graphemeCount(value) <= maximumGraphemesOfName, {
+      message: `${projectDomainDefinitions.entityName} name cannot exceed ${maximumGraphemesOfName} characters.`,
+    }),
 });
 
 type ProjectFormValues = z.infer<typeof projectFormSchema>;

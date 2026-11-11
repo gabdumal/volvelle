@@ -2,10 +2,15 @@ pub mod features;
 mod ludii;
 pub mod shared;
 
-use std::{fs, path::PathBuf, sync::Arc};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use features::projects::{
     application::ports::ProjectRepository,
+    domain::{MAX_PROJECT_DESCRIPTION_GRAPHEMES, MAX_PROJECT_NAME_GRAPHEMES, PROJECT_ENTITY_NAME},
     infrastructure::SqliteProjectRepository,
     interface::{
         ProjectCommandState, projects_create, projects_delete, projects_get, projects_list,
@@ -44,6 +49,35 @@ pub fn export_typescript_bindings() {
     specta_builder()
         .export(Typescript::default(), &output_path)
         .expect("could not export Tauri TypeScript bindings");
+
+    let project_definitions_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../src/features/projects/lib/project-domain-definitions.ts");
+    write_project_domain_definitions(&project_definitions_path)
+        .expect("could not export Project domain definitions");
+}
+
+fn write_project_domain_definitions(output_path: &Path) -> std::io::Result<()> {
+    if let Some(parent) = output_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    let typescript = format!(
+        r#"// This file is generated from the Rust Project domain definitions.
+// Do not edit manually; run `pnpm tauri:bindings` to regenerate it.
+
+export const projectDomainDefinitions = {{
+  entityName: "{PROJECT_ENTITY_NAME}",
+  name: {{
+    maxGraphemes: {MAX_PROJECT_NAME_GRAPHEMES},
+  }},
+  description: {{
+    maxGraphemes: {MAX_PROJECT_DESCRIPTION_GRAPHEMES},
+  }},
+}} as const;
+"#
+    );
+
+    fs::write(output_path, typescript)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -97,7 +131,27 @@ mod binding_tests {
 
     use specta_typescript::Typescript;
 
-    use super::specta_builder;
+    use super::{
+        MAX_PROJECT_DESCRIPTION_GRAPHEMES, MAX_PROJECT_NAME_GRAPHEMES, PROJECT_ENTITY_NAME,
+        specta_builder, write_project_domain_definitions,
+    };
+
+    #[test]
+    fn exports_project_domain_definitions_from_rust_constants() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let output = directory.path().join("project-domain-definitions.ts");
+
+        write_project_domain_definitions(&output)
+            .expect("Project domain definitions should be exported");
+
+        let definitions = fs::read_to_string(output).expect("definitions should be written");
+
+        assert!(definitions.contains(&format!("entityName: \"{PROJECT_ENTITY_NAME}\"")));
+        assert!(definitions.contains(&format!("maxGraphemes: {MAX_PROJECT_NAME_GRAPHEMES}")));
+        assert!(definitions.contains(&format!(
+            "maxGraphemes: {MAX_PROJECT_DESCRIPTION_GRAPHEMES}"
+        )));
+    }
 
     #[test]
     fn exports_project_and_ludii_command_bindings() {

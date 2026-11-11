@@ -15,9 +15,14 @@ pub fn grapheme_count(value: &str) -> usize {
     value.graphemes(true).count()
 }
 
+/// Returns whether `value` contains more than `max_graphemes` grapheme clusters.
+pub fn exceeds_grapheme_limit(value: &str, max_graphemes: usize) -> bool {
+    grapheme_count(value) > max_graphemes
+}
+
 #[cfg(test)]
 mod tests {
-    use super::grapheme_count;
+    use super::{exceeds_grapheme_limit, grapheme_count};
 
     #[test]
     fn counts_ascii_characters() {
@@ -37,5 +42,11 @@ mod tests {
     #[test]
     fn counts_a_flag_as_one_grapheme() {
         assert_eq!(grapheme_count("🇧🇷"), 1);
+    }
+
+    #[test]
+    fn only_exceeds_the_limit_when_count_is_greater() {
+        assert!(!exceeds_grapheme_limit("abc", 3));
+        assert!(exceeds_grapheme_limit("abcd", 3));
     }
 }

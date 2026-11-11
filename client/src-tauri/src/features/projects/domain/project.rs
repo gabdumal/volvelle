@@ -36,6 +36,7 @@ impl Project {
         Self::build(id, name, description)
     }
 
+    /// Shared validated construction path for new and restored Projects.
     fn build(
         id: ProjectId,
         name: impl AsRef<str>,
@@ -55,7 +56,7 @@ impl Project {
     ///
     /// Both new values are validated before any state is changed. A failed
     /// update therefore leaves the aggregate unchanged.
-    pub fn update_details(
+    pub fn update(
         &mut self,
         name: impl AsRef<str>,
         description: impl AsRef<str>,
@@ -97,7 +98,9 @@ pub enum ProjectError {
 #[cfg(test)]
 mod tests {
     use super::{Project, ProjectError};
-    use crate::features::projects::domain::{ProjectDescriptionError, ProjectId, ProjectNameError};
+    use crate::features::projects::domain::{
+        MAX_PROJECT_DESCRIPTION_GRAPHEMES, ProjectDescriptionError, ProjectId, ProjectNameError,
+    };
 
     #[test]
     fn creates_project_with_generated_identity() {
@@ -117,13 +120,13 @@ mod tests {
 
     #[test]
     fn rejects_a_description_over_the_grapheme_limit() {
-        let description = "x".repeat(4_001);
+        let description = "x".repeat(MAX_PROJECT_DESCRIPTION_GRAPHEMES + 1);
 
         assert_eq!(
             Project::create("Chess variants", description),
             Err(ProjectError::InvalidDescription(
                 ProjectDescriptionError::TooLong {
-                    max_graphemes: 4_000,
+                    max_graphemes: MAX_PROJECT_DESCRIPTION_GRAPHEMES,
                 }
             ))
         );
@@ -136,7 +139,7 @@ mod tests {
         let original_id = *project.id();
 
         project
-            .update_details("Updated name", "Updated description")
+            .update("Updated name", "Updated description")
             .expect("valid update");
 
         assert_eq!(project.id(), &original_id);
@@ -150,7 +153,7 @@ mod tests {
             Project::create("Original", "Original description").expect("valid project");
         let original = project.clone();
 
-        let result = project.update_details("  ", "Changed description");
+        let result = project.update("  ", "Changed description");
 
         assert_eq!(
             result,
@@ -165,13 +168,16 @@ mod tests {
             Project::create("Original", "Original description").expect("valid project");
         let original = project.clone();
 
-        let result = project.update_details("Changed name", "x".repeat(4_001));
+        let result = project.update(
+            "Changed name",
+            "x".repeat(MAX_PROJECT_DESCRIPTION_GRAPHEMES + 1),
+        );
 
         assert_eq!(
             result,
             Err(ProjectError::InvalidDescription(
                 ProjectDescriptionError::TooLong {
-                    max_graphemes: 4_000,
+                    max_graphemes: MAX_PROJECT_DESCRIPTION_GRAPHEMES,
                 }
             ))
         );

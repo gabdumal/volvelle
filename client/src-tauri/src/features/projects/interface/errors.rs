@@ -3,12 +3,14 @@
 //! Internal repository diagnostics are logged locally and never returned
 //! to the frontend.
 
+use std::fmt::Display;
+
 use serde::Serialize;
 use specta::Type;
 
 use crate::features::projects::{
     application::{errors::ProjectApplicationError, ports::ProjectRepositoryError},
-    domain::{ProjectDescriptionError, ProjectError, ProjectNameError},
+    domain::{PROJECT_ENTITY_NAME, ProjectDescriptionError, ProjectError, ProjectNameError},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -47,54 +49,64 @@ impl ProjectCommandError {
             field: field.map(str::to_owned),
         }
     }
+
+    fn field_error(
+        code: ProjectCommandErrorCode,
+        message: impl Display,
+        field: &'static str,
+    ) -> Self {
+        Self::new(code, message.to_string(), Some(field))
+    }
+
+    fn from_project_name_error(error: ProjectNameError) -> Self {
+        match error {
+            ProjectNameError::Empty => Self::field_error(
+                ProjectCommandErrorCode::ProjectNameRequired,
+                format!("{PROJECT_ENTITY_NAME} name is required."),
+                "name",
+            ),
+            error @ ProjectNameError::TooLong { .. } => {
+                Self::field_error(ProjectCommandErrorCode::ProjectNameTooLong, error, "name")
+            }
+        }
+    }
+
+    fn from_project_description_error(error: ProjectDescriptionError) -> Self {
+        match error {
+            error @ ProjectDescriptionError::TooLong { .. } => Self::field_error(
+                ProjectCommandErrorCode::ProjectDescriptionTooLong,
+                error,
+                "description",
+            ),
+        }
+    }
 }
 
 impl From<ProjectApplicationError> for ProjectCommandError {
     fn from(error: ProjectApplicationError) -> Self {
         match error {
-            ProjectApplicationError::InvalidProject(ProjectError::InvalidName(
-                ProjectNameError::Empty,
-            )) => Self::new(
-                ProjectCommandErrorCode::ProjectNameRequired,
-                "Project name is required.",
-                Some("name"),
-            ),
+            ProjectApplicationError::InvalidProject(ProjectError::InvalidName(error)) => {
+                Self::from_project_name_error(error)
+            }
 
-            ProjectApplicationError::InvalidProject(ProjectError::InvalidName(
-                ProjectNameError::TooLong { max_graphemes },
-            )) => Self::new(
-                ProjectCommandErrorCode::ProjectNameTooLong,
-                format!("Project name cannot exceed {max_graphemes} characters."),
-                Some("name"),
-            ),
+            ProjectApplicationError::InvalidProject(ProjectError::InvalidDescription(error)) => {
+                Self::from_project_description_error(error)
+            }
 
-            ProjectApplicationError::InvalidProject(ProjectError::InvalidDescription(
-                ProjectDescriptionError::TooLong { max_graphemes },
-            )) => Self::new(
-                ProjectCommandErrorCode::ProjectDescriptionTooLong,
-                format!("Project description cannot exceed {max_graphemes} characters."),
-                Some("description"),
-            ),
-
-            ProjectApplicationError::DuplicateName => Self::new(
-                ProjectCommandErrorCode::ProjectNameAlreadyExists,
-                "A project with this name already exists.",
-                Some("name"),
-            ),
+            ProjectApplicationError::DuplicateName
+            | ProjectApplicationError::Repository(ProjectRepositoryError::DuplicateName) => {
+                Self::field_error(
+                    ProjectCommandErrorCode::ProjectNameAlreadyExists,
+                    ProjectApplicationError::DuplicateName,
+                    "name",
+                )
+            }
 
             ProjectApplicationError::NotFound(id) => Self::new(
                 ProjectCommandErrorCode::ProjectNotFound,
                 format!("Project '{id}' was not found."),
                 None,
             ),
-
-            ProjectApplicationError::Repository(ProjectRepositoryError::DuplicateName) => {
-                Self::new(
-                    ProjectCommandErrorCode::ProjectNameAlreadyExists,
-                    "A project with this name already exists.",
-                    Some("name"),
-                )
-            }
 
             ProjectApplicationError::Repository(error) => {
                 log_repository_error(&error);
@@ -120,7 +132,10 @@ mod tests {
             errors::ProjectApplicationError,
             ports::{ProjectRepositoryError, ProjectRepositoryOperation},
         },
-        domain::{ProjectDescriptionError, ProjectError, ProjectNameError},
+        domain::{
+            MAX_PROJECT_DESCRIPTION_GRAPHEMES, MAX_PROJECT_NAME_GRAPHEMES, ProjectDescriptionError,
+            ProjectError, ProjectNameError,
+        },
     };
 
     use super::{ProjectCommandError, ProjectCommandErrorCode};
@@ -136,10 +151,24 @@ mod tests {
     }
 
     #[test]
+    fn reuses_the_domain_message_for_a_name_length_error() {
+        let domain_error = ProjectNameError::TooLong {
+            max_graphemes: MAX_PROJECT_NAME_GRAPHEMES,
+        };
+        let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
+            ProjectError::InvalidName(domain_error),
+        ));
+
+        assert_eq!(error.code, ProjectCommandErrorCode::ProjectNameTooLong);
+        assert_eq!(error.message, domain_error.to_string());
+        assert_eq!(error.field.as_deref(), Some("name"));
+    }
+
+    #[test]
     fn maps_description_validation_errors_to_description_field() {
         let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
             ProjectError::InvalidDescription(ProjectDescriptionError::TooLong {
-                max_graphemes: 4_000,
+                max_graphemes: MAX_PROJECT_DESCRIPTION_GRAPHEMES,
             }),
         ));
 
@@ -147,12 +176,32 @@ mod tests {
             error.code,
             ProjectCommandErrorCode::ProjectDescriptionTooLong
         );
+        assert_eq!(
+            error.message,
+            ProjectDescriptionError::TooLong {
+                max_graphemes: MAX_PROJECT_DESCRIPTION_GRAPHEMES,
+            }
+            .to_string()
+        );
         assert_eq!(error.field.as_deref(), Some("description"));
     }
 
     #[test]
     fn maps_duplicate_names_to_name_field() {
         let error = ProjectCommandError::from(ProjectApplicationError::DuplicateName);
+
+        assert_eq!(
+            error.code,
+            ProjectCommandErrorCode::ProjectNameAlreadyExists
+        );
+        assert_eq!(error.field.as_deref(), Some("name"));
+    }
+
+    #[test]
+    fn maps_repository_duplicate_names_to_the_same_field_error() {
+        let error = ProjectCommandError::from(ProjectApplicationError::Repository(
+            ProjectRepositoryError::DuplicateName,
+        ));
 
         assert_eq!(
             error.code,
