@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
+import { useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -18,12 +19,15 @@ import {
   InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { toast } from "@/components/ui/toast";
+import { useCreateProjectMutation } from "@/features/projects/api/project-mutations";
+import { ProjectApiError } from "@/features/projects/api/projects";
 import { definitionsOfProject } from "@/features/projects/lib/definitions";
 import { definitionsOfProjectDomain } from "@/features/projects/lib/domain-definitions";
 import {
   projectFormSchema,
   type ProjectFormValues,
 } from "@/features/projects/schemas/project-form.schema";
+import { capitalizeFirst } from "@/lib/capitalize";
 import { graphemeCount } from "@/lib/graphemes";
 
 const idOfProjectForm = `create-${definitionsOfProject.entityNameInSingular}-form`;
@@ -31,6 +35,8 @@ const idOfNameField = `${definitionsOfProject.entityNameInSingular}-name`;
 const idOfDescriptionField = `${definitionsOfProject.entityNameInSingular}-description`;
 
 const ProjectForm = () => {
+  const createProjectMutation = useCreateProjectMutation();
+  const navigate = useNavigate();
   const form = useForm<ProjectFormValues>({
     defaultValues: {
       description: "",
@@ -39,19 +45,50 @@ const ProjectForm = () => {
     resolver: zodResolver(projectFormSchema),
   });
 
-  const onSubmit = (data: ProjectFormValues) => {
+  const onSubmit = async (data: ProjectFormValues) => {
+    const project = await createProjectMutation
+      .mutateAsync(data)
+      .catch((error: unknown) => {
+        if (
+          error instanceof ProjectApiError &&
+          (error.field === "name" || error.field === "description")
+        ) {
+          form.setError(error.field, {
+            message: error.message,
+            type: "server",
+          });
+
+          return null;
+        }
+
+        toast.add({
+          description:
+            error instanceof Error
+              ? error.message
+              : `An unexpected error occurred while creating the ${definitionsOfProject.entityNameInSingular}. Please try again.`,
+          title: `Unable to create ${definitionsOfProject.entityNameInSingular}`,
+          type: "error",
+        });
+
+        return null;
+      });
+
+    if (project === null) {
+      return;
+    }
+
     toast.add({
-      description: (
-        <pre className="bg-code text-code-foreground mt-2 w-[320px] overflow-x-auto rounded-md p-4">
-          <code>{JSON.stringify(data, null, 2)}</code>
-        </pre>
-      ),
-      title: "You submitted the following values:",
+      description: `“${project.name}” has been created successfully.`,
+      title: `${capitalizeFirst(definitionsOfProject.entityNameInSingular)} created`,
+      type: "success",
     });
+
+    await navigate(`/${definitionsOfProject.routeName}`);
   };
 
   return (
     <form
+      aria-busy={form.formState.isSubmitting}
       className="pt-4"
       id={idOfProjectForm}
       onSubmit={form.handleSubmit(onSubmit)}
@@ -74,6 +111,12 @@ const ProjectForm = () => {
                 aria-invalid={fieldState.invalid}
                 autoComplete="off"
                 id={idOfNameField}
+                onChange={(event) => {
+                  field.onChange(event);
+                  if (fieldState.error?.type === "server") {
+                    form.clearErrors("name");
+                  }
+                }}
                 placeholder="Chess"
                 type="text"
               />
@@ -101,6 +144,12 @@ const ProjectForm = () => {
                   {...field}
                   aria-invalid={fieldState.invalid}
                   id={idOfDescriptionField}
+                  onChange={(event) => {
+                    field.onChange(event);
+                    if (fieldState.error?.type === "server") {
+                      form.clearErrors("description");
+                    }
+                  }}
                   placeholder="Tabletop game for 2 players, on a square board of 8x8 slots. Each player has a specific set of pieces."
                   rows={4}
                 />
@@ -120,6 +169,7 @@ const ProjectForm = () => {
         />
         <Field className="grid grid-flow-col" orientation="horizontal">
           <Button
+            disabled={form.formState.isSubmitting}
             onClick={() => {
               form.reset();
             }}
@@ -128,8 +178,12 @@ const ProjectForm = () => {
           >
             Reset
           </Button>
-          <Button form={idOfProjectForm} type="submit">
-            Submit
+          <Button
+            disabled={form.formState.isSubmitting}
+            form={idOfProjectForm}
+            type="submit"
+          >
+            {form.formState.isSubmitting ? "Creating..." : `Create`}
           </Button>
         </Field>
       </FieldGroup>
