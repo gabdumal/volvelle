@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "com.gabdumal.volvelle.client",
   "build": {
-    "beforeDevCommand": "./prepare-adapter.sh && pnpm tauri:bindings && pnpm dev",
+    "beforeDevCommand": "./prepare-adapter.sh && pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "./prepare-adapter.sh && pnpm tauri:bindings && pnpm build",
+    "beforeBuildCommand": "./prepare-adapter.sh && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {

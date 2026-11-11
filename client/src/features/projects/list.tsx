@@ -1,7 +1,5 @@
 import { useMemo, useState } from "react";
 
-import type { ProjectDto } from "@/shared/api/tauri";
-
 import { NewEntityButton } from "@/components/new-entity-button";
 import { Page } from "@/components/page/page";
 import {
@@ -30,30 +28,6 @@ const ListProjects = () => {
   const projectsQuery = useProjectsQuery();
 
   const projects = projectsQuery.data ?? [];
-  //   const projects = [
-  //     {
-  //       description:
-  //         "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Ut ornare justo in felis gravida consequat.",
-  //       id: "1",
-  //       name: "Chess",
-  //     },
-  //     {
-  //       description:
-  //         "Ut dapibus quam nec tellus rutrum, eget aliquet massa eleifend.",
-  //       id: "2",
-  //       name: "Go",
-  //     },
-  //     {
-  //       description: "Ut enim mi, cursus et orci at, pulvinar tempor leo.",
-  //       id: "3",
-  //       name: "Connect4",
-  //     },
-  //     {
-  //       description: "",
-  //       id: "4",
-  //       name: "Uno Go",
-  //     },
-  //   ] satisfies ProjectDto[];
 
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
 

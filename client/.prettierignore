@@ -6,3 +6,4 @@ package-lock.json
 pnpm-lock.yaml
 yarn.lock
 src-tauri/target/
+src/shared/api/tauri.ts

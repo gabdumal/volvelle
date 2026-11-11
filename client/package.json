@@ -53,7 +53,7 @@
   "private": true,
   "scripts": {
     "build": "pnpm tauri:bindings && tsc && vite build",
-    "dev": "vite",
+    "dev": "pnpm tauri:bindings && vite",
     "format": "prettier . -w",
     "inspect": "PORT=${ESLINT_INSPECTOR_PORT} pnpm dlx @eslint/config-inspector@latest",
     "lint": "eslint",
