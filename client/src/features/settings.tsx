@@ -1,3 +1,5 @@
+import { Page } from "@/components/page/page";
+import { Section } from "@/components/page/section";
 import { type Theme, useTheme } from "@/components/theme-provider";
 import {
   Field,
@@ -41,46 +43,57 @@ const AppearanceSection = () => {
   };
 
   return (
-    <FieldSet className="gap-3">
-      <FieldLegend>Appearance</FieldLegend>
-      <FieldDescription>
-        Customize how Volvelle looks on your device.
-      </FieldDescription>
+    <Section
+      propsOfHeader={{
+        propsOfHeadingSection: {
+          level: "h2",
+          title: "Appearance",
+        },
+      }}
+    >
+      <FieldSet>
+        <FieldLegend>Theme</FieldLegend>
+        <FieldDescription>
+          Customize how Volvelle looks on your device.
+        </FieldDescription>
 
-      <RadioGroup
-        aria-label="Theme"
-        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
-        onValueChange={handleThemeChange}
-        value={theme}
-      >
-        <ThemeOption
-          optionDescription="Follow your operating system preference."
-          optionName="System"
-          optionValue="system"
-        />
-        <ThemeOption
-          optionDescription="Always use the light appearance."
-          optionName="Light"
-          optionValue="light"
-        />
-        <ThemeOption
-          optionDescription="Always use the dark appearance."
-          optionName="Dark"
-          optionValue="dark"
-        />
-      </RadioGroup>
-    </FieldSet>
+        <RadioGroup
+          aria-label="Theme"
+          className="grid grid-cols-1 sm:grid-cols-3"
+          onValueChange={handleThemeChange}
+          value={theme}
+        >
+          <ThemeOption
+            optionDescription="Follow your operating system preference."
+            optionName="System"
+            optionValue="system"
+          />
+          <ThemeOption
+            optionDescription="Always use the light appearance."
+            optionName="Light"
+            optionValue="light"
+          />
+          <ThemeOption
+            optionDescription="Always use the dark appearance."
+            optionName="Dark"
+            optionValue="dark"
+          />
+        </RadioGroup>
+      </FieldSet>
+    </Section>
   );
 };
 
 const Settings = () => (
-  <section className="feature-page">
-    <header className="feature-page-header">
-      <h1 className="heading-1">Settings</h1>
-    </header>
-
+  <Page
+    propsOfHeader={{
+      propsOfHeadingSection: {
+        title: "Settings",
+      },
+    }}
+  >
     <AppearanceSection />
-  </section>
+  </Page>
 );
 
 export { Settings };

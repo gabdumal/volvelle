@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import { Page } from "@/components/page/page";
 import { Button } from "@/components/ui/button";
 
 const Dashboard = () => {
@@ -13,14 +14,23 @@ const Dashboard = () => {
   };
 
   return (
-    <section className="feature-page">
-      <header className="feature-page-header">
-        <h1 className="heading-1">Overview</h1>
-        <p className="description">Welcome to Volvelle.</p>
-      </header>
-
-      <Button onClick={ping}>Ping Ludii</Button>
-    </section>
+    <Page
+      propsOfHeader={{
+        propsOfButtonsSection: {
+          children: [
+            <Button key="ping" onClick={ping}>
+              Ping Ludii
+            </Button>,
+          ],
+        },
+        propsOfHeadingSection: {
+          subtitle: "Welcome to Volvelle.",
+          title: "Overview",
+        },
+      }}
+    >
+      Lorem ipsum
+    </Page>
   );
 };
 
