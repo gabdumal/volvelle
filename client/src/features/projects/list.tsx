@@ -15,6 +15,7 @@ import {
   SearchInput,
   SearchInputSkeleton,
 } from "@/components/results/search-input";
+import { toast } from "@/components/ui/toast";
 import { useProjectsQuery } from "@/features/projects/api/project-queries";
 import { capitalizeFirst } from "@/lib/capitalize";
 import { NO_RESULTS } from "@/lib/definitions";
@@ -27,7 +28,32 @@ const ListProjects = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const projectsQuery = useProjectsQuery();
 
-  const projects = projectsQuery.data ?? [];
+  const handleRetry = () => {
+    const toastDefinitions = {
+      description: "An unexpected error occurred. Please try again.",
+      title: `Unable to load ${definitionsOfProject.entityNameInPlural}`,
+      type: "error",
+    };
+
+    projectsQuery.refetch().then(
+      (result) => {
+        if (result.isError) {
+          if (result.error instanceof Error) {
+            toastDefinitions.description = result.error.message;
+          }
+          toast.add(toastDefinitions);
+        }
+      },
+      () => {
+        toast.add(toastDefinitions);
+      },
+    );
+  };
+
+  const projects = useMemo(
+    () => projectsQuery.data ?? [],
+    [projectsQuery.data],
+  );
 
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
 
@@ -59,9 +85,7 @@ const ListProjects = () => {
       <ResultsNotLoaded
         entityNameInPlural={definitionsOfProject.entityNameInPlural}
         propsOfButton={{
-          onClick: () => {
-            void projectsQuery.refetch();
-          },
+          onClick: handleRetry,
         }}
       />
     );

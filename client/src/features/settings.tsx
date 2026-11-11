@@ -59,15 +59,10 @@ const AppearanceSection = () => {
 
         <RadioGroup
           aria-label="Theme"
-          className="grid grid-cols-1 lg:grid-cols-3"
+          className="grid grid-cols-1 @lg/page:grid-cols-2 @2xl/page:grid-cols-3"
           onValueChange={handleThemeChange}
           value={theme}
         >
-          <ThemeOption
-            optionDescription="Follow your operating system preference."
-            optionName="System"
-            optionValue="system"
-          />
           <ThemeOption
             optionDescription="Always use the light appearance."
             optionName="Light"
@@ -77,6 +72,11 @@ const AppearanceSection = () => {
             optionDescription="Always use the dark appearance."
             optionName="Dark"
             optionValue="dark"
+          />
+          <ThemeOption
+            optionDescription="Follow your operating system preference."
+            optionName="System"
+            optionValue="system"
           />
         </RadioGroup>
       </FieldSet>

@@ -31,7 +31,7 @@ const ResultsNotLoaded = ({
         {capitalizeFirst(entityNameInPlural)} could not be loaded
       </EmptyTitle>
       <EmptyDescription>
-        it was not possible to read your {entityNameInPlural}. Check the
+        It was not possible to read your {entityNameInPlural}. Check the
         application status and try again.
       </EmptyDescription>
     </EmptyHeader>
