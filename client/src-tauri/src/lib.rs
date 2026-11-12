@@ -21,6 +21,8 @@ use specta_typescript::Typescript;
 use tauri::Manager;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
+use crate::features::projects::domain::{MAX_DESCRIPTION_GRAPHEMES, MAX_NAME_GRAPHEMES};
+
 fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
@@ -68,16 +70,20 @@ fn write_domain_definitions(output_path: &Path) -> std::io::Result<()> {
 import type {{ DomainDefinitions }} from "@/lib/domain-definitions";
 
 const domainDefinitionsOfProject = {{
-  entityNameInPlural: "{entity_name_in_plural}",
-  entityNameInSingular: "{entity_name_in_singular}",
-  fields: {{
-    description: {{
-      maxGraphemes: {max_description_graphemes},
+  entity: {{
+    fields: {{
+      description: {{
+        maxGraphemes: {max_description_graphemes},
       }},
       name: {{
-          maxGraphemes: {max_name_graphemes},
-          minGraphemes: {min_name_graphemes},
+        maxGraphemes: {max_name_graphemes},
+        minGraphemes: {min_name_graphemes},
       }},
+    }},
+    name: {{
+      plural: "{entity_name_in_plural}",
+      singular: "{entity_name_in_singular}",
+    }},
   }},
   routeName: "{route_name}",
   tableName: "{table_name}",
@@ -87,11 +93,11 @@ export {{ domainDefinitionsOfProject }};
 "#,
         table_name = ProjectDefinitions::TABLE_NAME,
         route_name = ProjectDefinitions::ROUTE_NAME,
-        entity_name_in_singular = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR,
-        entity_name_in_plural = ProjectDefinitions::ENTITY_NAME_IN_PLURAL,
-        min_name_graphemes = ProjectDefinitions::MIN_NAME_GRAPHEMES,
-        max_name_graphemes = ProjectDefinitions::MAX_NAME_GRAPHEMES,
-        max_description_graphemes = ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES,
+        entity_name_in_singular = ProjectDefinitions::ENTITY.name.singular,
+        entity_name_in_plural = ProjectDefinitions::ENTITY.name.plural,
+        min_name_graphemes = MIN_NAME_GRAPHEMES,
+        max_name_graphemes = MAX_NAME_GRAPHEMES,
+        max_description_graphemes = MAX_DESCRIPTION_GRAPHEMES,
     );
 
     fs::write(output_path, typescript)
@@ -161,11 +167,11 @@ mod binding_tests {
 
         assert!(definitions.contains(&format!(
             "entityNameInSingular: \"{}\"",
-            ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+            ProjectDefinitions::ENTITY.name.singular
         )));
         assert!(definitions.contains(&format!(
             "entityNameInPlural: \"{}\"",
-            ProjectDefinitions::ENTITY_NAME_IN_PLURAL
+            ProjectDefinitions::ENTITY.name.plural
         )));
         assert!(definitions.contains(&format!(
             "tableName: \"{}\"",
@@ -175,14 +181,8 @@ mod binding_tests {
             "routeName: \"{}\"",
             ProjectDefinitions::ROUTE_NAME
         )));
-        assert!(definitions.contains(&format!(
-            "maxGraphemes: {}",
-            ProjectDefinitions::MAX_NAME_GRAPHEMES
-        )));
-        assert!(definitions.contains(&format!(
-            "maxGraphemes: {}",
-            ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES
-        )));
+        assert!(definitions.contains(&format!("maxGraphemes: {}", MAX_NAME_GRAPHEMES)));
+        assert!(definitions.contains(&format!("maxGraphemes: {}", MAX_DESCRIPTION_GRAPHEMES)));
     }
 
     #[test]

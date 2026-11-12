@@ -39,7 +39,7 @@ impl ProjectCommandError {
             ProjectCommandErrorCode::InvalidProjectId,
             format!(
                 "The {entity_name} identifier is invalid.",
-                entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+                entity_name = ProjectDefinitions::ENTITY.name.singular
             ),
             None,
         )
@@ -116,7 +116,7 @@ impl From<ProjectApplicationError> for ProjectCommandError {
                     ProjectCommandErrorCode::StorageError,
                     format!(
                         "The {entity_name} operation could not be completed because of a storage error.",
-                        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+                        entity_name = ProjectDefinitions::ENTITY.name.singular
                     ),
                     None,
                 )
@@ -128,7 +128,7 @@ impl From<ProjectApplicationError> for ProjectCommandError {
 fn log_repository_error(error: &ProjectRepositoryError) {
     eprintln!(
         "The {entity_name} repository operation failed: {error}",
-        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+        entity_name = ProjectDefinitions::ENTITY.name.singular
     );
 }
 
@@ -139,7 +139,10 @@ mod tests {
             errors::ProjectApplicationError,
             ports::{ProjectRepositoryError, ProjectRepositoryOperation},
         },
-        domain::{ProjectDefinitions, ProjectDescriptionError, ProjectError, ProjectNameError},
+        domain::{
+            MAX_DESCRIPTION_GRAPHEMES, MAX_NAME_GRAPHEMES, ProjectDescriptionError, ProjectError,
+            ProjectNameError,
+        },
     };
 
     use super::{ProjectCommandError, ProjectCommandErrorCode};
@@ -170,7 +173,7 @@ mod tests {
     #[test]
     fn reuses_the_domain_message_for_a_name_length_error() {
         let domain_error = ProjectNameError::TooLong {
-            max_graphemes: ProjectDefinitions::MAX_NAME_GRAPHEMES,
+            max_graphemes: MAX_NAME_GRAPHEMES,
         };
         let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
             ProjectError::InvalidName(domain_error),
@@ -185,7 +188,7 @@ mod tests {
     fn maps_description_validation_errors_to_description_field() {
         let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
             ProjectError::InvalidDescription(ProjectDescriptionError::TooLong {
-                max_graphemes: ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES,
+                max_graphemes: MAX_DESCRIPTION_GRAPHEMES,
             }),
         ));
 
@@ -196,7 +199,7 @@ mod tests {
         assert_eq!(
             error.message,
             ProjectDescriptionError::TooLong {
-                max_graphemes: ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES,
+                max_graphemes: MAX_DESCRIPTION_GRAPHEMES,
             }
             .to_string()
         );

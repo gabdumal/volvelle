@@ -165,7 +165,7 @@ fn decode_project(
             operation,
             format!(
                 "invalid {entity_name} identifier '{id_value}': {error}",
-                entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+                entity_name = ProjectDefinitions::ENTITY.name.singular
             ),
         )
     })?;
@@ -175,7 +175,7 @@ fn decode_project(
             operation,
             format!(
                 "stored {entity_name} violates domain rules: {error}",
-                entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+                entity_name = ProjectDefinitions::ENTITY.name.singular
             ),
         )
     })?;
@@ -185,7 +185,7 @@ fn decode_project(
             operation,
             format!(
                 "stored name_key does not match the canonical key derived from the {entity_name} name",
-                entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+                entity_name = ProjectDefinitions::ENTITY.name.singular
             ),
         ));
     }
@@ -230,7 +230,7 @@ fn invalid_persisted_data(
         operation,
         message: format!(
             "invalid persisted {entity_name} data: {message}",
-            entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+            entity_name = ProjectDefinitions::ENTITY.name.singular
         ),
     }
 }

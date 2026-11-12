@@ -5,7 +5,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::shared::domain::text::exceeds_grapheme_limit;
 
-use super::ProjectDefinitions;
+use super::{MAX_NAME_GRAPHEMES, ProjectDefinitions};
 
 /// A non-empty, trimmed, validated project name.
 ///
@@ -41,9 +41,9 @@ fn validate_project_name(value: &str) -> Result<(), ProjectNameError> {
         return Err(ProjectNameError::Empty);
     }
 
-    if exceeds_grapheme_limit(value, ProjectDefinitions::MAX_NAME_GRAPHEMES) {
+    if exceeds_grapheme_limit(value, MAX_NAME_GRAPHEMES) {
         return Err(ProjectNameError::TooLong {
-            max_graphemes: ProjectDefinitions::MAX_NAME_GRAPHEMES,
+            max_graphemes: MAX_NAME_GRAPHEMES,
         });
     }
 
@@ -54,20 +54,20 @@ fn validate_project_name(value: &str) -> Result<(), ProjectNameError> {
 pub enum ProjectNameError {
     #[error(
         "The {entity_name} name cannot be empty.",
-        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+        entity_name = ProjectDefinitions::ENTITY.name.singular
     )]
     Empty,
 
     #[error(
-        "The {entity_name} name cannot exceed {max_graphemes} characters.",
-        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+        "The {entity_name} name cannot exceed {MAX_NAME_GRAPHEMES} characters.",
+        entity_name = ProjectDefinitions::ENTITY.name.singular
     )]
     TooLong { max_graphemes: usize },
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ProjectDefinitions, ProjectName, ProjectNameError};
+    use super::{MAX_NAME_GRAPHEMES, ProjectName, ProjectNameError};
 
     #[test]
     fn trims_surrounding_whitespace() {
@@ -83,33 +83,33 @@ mod tests {
 
     #[test]
     fn accepts_name_at_maximum_grapheme_length() {
-        let value = "a".repeat(ProjectDefinitions::MAX_NAME_GRAPHEMES);
+        let value = "a".repeat(MAX_NAME_GRAPHEMES);
 
         assert!(ProjectName::try_new(value).is_ok());
     }
 
     #[test]
     fn rejects_name_over_maximum_grapheme_length() {
-        let value = "a".repeat(ProjectDefinitions::MAX_NAME_GRAPHEMES + 1);
+        let value = "a".repeat(MAX_NAME_GRAPHEMES + 1);
 
         assert_eq!(
             ProjectName::try_new(value),
             Err(ProjectNameError::TooLong {
-                max_graphemes: ProjectDefinitions::MAX_NAME_GRAPHEMES,
+                max_graphemes: MAX_NAME_GRAPHEMES,
             })
         );
     }
 
     #[test]
     fn counts_combining_sequences_as_one_character() {
-        let value = "e\u{301}".repeat(ProjectDefinitions::MAX_NAME_GRAPHEMES);
+        let value = "e\u{301}".repeat(MAX_NAME_GRAPHEMES);
 
         assert!(ProjectName::try_new(value).is_ok());
     }
 
     #[test]
     fn counts_joined_emoji_sequences_as_one_character() {
-        let value = "👨‍👩‍👧‍👦".repeat(ProjectDefinitions::MAX_NAME_GRAPHEMES);
+        let value = "👨‍👩‍👧‍👦".repeat(MAX_NAME_GRAPHEMES);
 
         assert!(ProjectName::try_new(value).is_ok());
     }

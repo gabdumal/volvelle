@@ -1,29 +1,72 @@
 //! Authoritative definitions for the Project domain.
 
+/// Description of the name of an entity in singular and plural forms.
+pub struct EntityName {
+    pub singular: &'static str,
+    pub plural: &'static str,
+}
+
+/// Definitions associated to a field.
+pub struct FieldDefinition {
+    pub name: &'static str,
+    pub min_graphemes: Option<usize>,
+    pub max_graphemes: Option<usize>,
+}
+
+pub struct ProjectFields {
+    pub name: FieldDefinition,
+    pub description: FieldDefinition,
+}
+
+pub struct EntityDefinition<N, F> {
+    pub name: N,
+    pub fields: F,
+}
+
+static PROJECT_ENTITY: EntityDefinition<EntityName, ProjectFields> = EntityDefinition {
+    name: EntityName {
+        // Lowercase singular entity name used in messages and frontend labels.
+        singular: "project",
+        // Lowercase plural entity name used in frontend labels.
+        plural: "projects",
+    },
+    fields: ProjectFields {
+        name: FieldDefinition {
+            name: "name",
+            min_graphemes: Some(1),
+            max_graphemes: Some(120),
+        },
+        description: FieldDefinition {
+            name: "description",
+            min_graphemes: None,
+            max_graphemes: Some(4_000),
+        },
+    },
+};
+
+pub const MAX_NAME_GRAPHEMES: usize = ProjectDefinitions::ENTITY
+    .fields
+    .name
+    .max_graphemes
+    .expect("project name must have a maximum length");
+
+pub const MAX_DESCRIPTION_GRAPHEMES: usize = ProjectDefinitions::ENTITY
+    .fields
+    .description
+    .max_graphemes
+    .expect("project description must have a maximum length");
+
 /// Central definitions for the Project entity and its domain constraints.
 pub struct ProjectDefinitions;
 
 impl ProjectDefinitions {
-    /// Lowercase singular entity name used in messages and frontend labels.
-    pub const ENTITY_NAME_IN_SINGULAR: &'static str = "project";
-
-    /// Lowercase plural entity name used in frontend labels.
-    pub const ENTITY_NAME_IN_PLURAL: &'static str = "projects";
+    pub const ENTITY: &'static EntityDefinition<EntityName, ProjectFields> = &PROJECT_ENTITY;
 
     /// Stable, SQL-safe SQLite table identifier for this entity.
     pub const TABLE_NAME: &'static str = "projects";
 
     /// Stable, URL-safe route segment for this entity.
     pub const ROUTE_NAME: &'static str = "projects";
-
-    /// Minimum number of extended grapheme clusters in the entity name.
-    pub const MIN_NAME_GRAPHEMES: usize = 1;
-
-    /// Maximum number of extended grapheme clusters in the entity name.
-    pub const MAX_NAME_GRAPHEMES: usize = 120;
-
-    /// Maximum number of extended grapheme clusters in the entity description.
-    pub const MAX_DESCRIPTION_GRAPHEMES: usize = 4_000;
 }
 
 #[cfg(test)]
@@ -46,10 +89,10 @@ mod tests {
 
     #[test]
     fn stores_entity_names_in_lowercase() {
-        assert_eq!(ProjectDefinitions::ENTITY_NAME_IN_SINGULAR, "project");
-        assert_eq!(ProjectDefinitions::ENTITY_NAME_IN_PLURAL, "projects");
+        assert_eq!(ProjectDefinitions::ENTITY.name.singular, "project");
+        assert_eq!(ProjectDefinitions::ENTITY.name.plural, "projects");
         assert_eq!(
-            ProjectDefinitions::ENTITY_NAME_IN_SINGULAR.to_uppercase(),
+            ProjectDefinitions::ENTITY.name.singular.to_uppercase(),
             "PROJECT"
         );
     }
