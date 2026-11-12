@@ -7,3 +7,4 @@ pnpm-lock.yaml
 yarn.lock
 src-tauri/target/
 src/shared/api/tauri.ts
+src/features/**/lib/definitions-of-domain.ts

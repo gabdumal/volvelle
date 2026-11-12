@@ -1,6 +1,9 @@
+use serde::Serialize;
+
 /// A lowercase, ASCII identifier safe to interpolate as an SQLite identifier
 /// or a single URL path segment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(transparent)]
 pub struct SafeIdentifier(&'static str);
 
 impl SafeIdentifier {

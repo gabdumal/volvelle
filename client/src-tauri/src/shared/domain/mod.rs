@@ -1,9 +1,4 @@
-//! Cross-feature domain primitives.
+//! Domain-specific primitives shared by feature domains.
 
-pub mod definitions;
 pub mod ids;
-pub mod safe_identifier;
 pub mod text;
-
-pub use definitions::{DefinitionsOfDomain, Entity, NameOfEntity};
-pub use safe_identifier::SafeIdentifier;

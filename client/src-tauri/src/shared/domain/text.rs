@@ -21,20 +21,16 @@ pub fn exceeds_grapheme_limit(value: &str, max_graphemes: usize) -> bool {
 }
 
 /// Builds the standard message for a field exceeding its grapheme limit.
-pub fn grapheme_limit_error_message(
-    entity_name: &str,
-    field_name: &str,
-    max_graphemes: usize,
-) -> String {
+pub fn grapheme_limit_error_message(entity_name: &str, name: &str, max_graphemes: usize) -> String {
     format!(
-        "{} {field_name} cannot exceed {max_graphemes} characters.",
+        "{} {name} cannot exceed {max_graphemes} characters.",
         capitalize_first(entity_name)
     )
 }
 
 /// Builds a consistent message when an entity field value must be unique.
-pub fn duplicate_field_value_error_message(entity_name: &str, field_name: &str) -> String {
-    format!("A {entity_name} with this {field_name} already exists.")
+pub fn duplicate_field_value_error_message(entity_name: &str, name: &str) -> String {
+    format!("A {entity_name} with this {name} already exists.")
 }
 
 fn capitalize_first(value: &str) -> String {

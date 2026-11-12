@@ -1,6 +1,8 @@
-interface DefinitionsOfDomain {
+interface DefinitionsOfDomain<
+  F extends Record<string, FieldDefinition> = Record<string, FieldDefinition>,
+> {
   entity: {
-    fields: Record<string, { [key: string]: unknown; name: string }>;
+    fields: F;
     name: {
       plural: string;
       singular: string;
@@ -8,6 +10,12 @@ interface DefinitionsOfDomain {
   };
   routeName: string;
   tableName: string;
+}
+
+/** Metadata for one form control; `name` is its HTML `name` attribute. */
+interface FieldDefinition {
+  [metadata: string]: unknown;
+  name: string;
 }
 
 export type { DefinitionsOfDomain };

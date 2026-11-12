@@ -4,7 +4,10 @@ use async_trait::async_trait;
 use thiserror::Error;
 
 use crate::{
-    features::projects::domain::{DEFINITIONS_OF_PROJECT, Project, ProjectId, ProjectName},
+    features::projects::{
+        DEFINITIONS_OF_PROJECT,
+        domain::{Project, ProjectId, ProjectName},
+    },
     shared::domain::text::duplicate_field_value_error_message,
 };
 
@@ -27,7 +30,7 @@ pub enum ProjectRepositoryError {
         "{}",
         duplicate_field_value_error_message(
             DEFINITIONS_OF_PROJECT.entity.name.singular,
-            DEFINITIONS_OF_PROJECT.entity.fields.name.field_name,
+            DEFINITIONS_OF_PROJECT.entity.fields.name.name,
         )
     )]
     DuplicateName,

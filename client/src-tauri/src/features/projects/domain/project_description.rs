@@ -3,7 +3,7 @@ use thiserror::Error;
 
 use crate::shared::domain::text::{exceeds_grapheme_limit, grapheme_limit_error_message};
 
-use super::DEFINITIONS_OF_PROJECT;
+use crate::features::projects::DEFINITIONS_OF_PROJECT;
 
 /// A validated project description.
 ///
@@ -42,7 +42,7 @@ pub enum ProjectDescriptionError {
         "{}",
         grapheme_limit_error_message(
             DEFINITIONS_OF_PROJECT.entity.name.singular,
-            DEFINITIONS_OF_PROJECT.entity.fields.description.field_name,
+            DEFINITIONS_OF_PROJECT.entity.fields.description.name,
             *(.max_graphemes),
         )
     )]

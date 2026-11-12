@@ -98,8 +98,9 @@ pub enum ProjectError {
 #[cfg(test)]
 mod tests {
     use super::{Project, ProjectError};
-    use crate::features::projects::domain::{
-        DEFINITIONS_OF_PROJECT, ProjectDescriptionError, ProjectId, ProjectNameError,
+    use crate::features::projects::{
+        DEFINITIONS_OF_PROJECT,
+        domain::{ProjectDescriptionError, ProjectId, ProjectNameError},
     };
 
     #[test]

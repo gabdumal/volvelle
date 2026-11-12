@@ -7,7 +7,7 @@ use crate::shared::domain::text::{
     exceeds_grapheme_limit, grapheme_count, grapheme_limit_error_message,
 };
 
-use super::DEFINITIONS_OF_PROJECT;
+use crate::features::projects::DEFINITIONS_OF_PROJECT;
 
 /// A non-empty, trimmed, validated project name.
 ///
@@ -58,9 +58,9 @@ fn validate_project_name(value: &str) -> Result<(), ProjectNameError> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ProjectNameError {
     #[error(
-        "The {entity_name} {field_name} cannot be empty.",
+        "The {entity_name} {name} cannot be empty.",
         entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular,
-        field_name = DEFINITIONS_OF_PROJECT.entity.fields.name.field_name
+        name = DEFINITIONS_OF_PROJECT.entity.fields.name.name
     )]
     Empty,
 
@@ -68,7 +68,7 @@ pub enum ProjectNameError {
         "{}",
         grapheme_limit_error_message(
             DEFINITIONS_OF_PROJECT.entity.name.singular,
-            DEFINITIONS_OF_PROJECT.entity.fields.name.field_name,
+            DEFINITIONS_OF_PROJECT.entity.fields.name.name,
             *(.max_graphemes),
         )
     )]

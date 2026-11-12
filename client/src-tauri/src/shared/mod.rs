@@ -1,3 +1,4 @@
-//! Shared building blocks used by multiple domain features.
+//! Shared building blocks used across application layers.
 
 pub mod domain;
+pub mod registry;

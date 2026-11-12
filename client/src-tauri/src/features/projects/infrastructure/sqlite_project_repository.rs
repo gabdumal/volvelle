@@ -2,11 +2,17 @@
 
 use std::{path::Path, str::FromStr};
 
-use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
+use sqlx::{QueryBuilder, Row, Sqlite, SqlitePool, sqlite::SqliteRow};
 
-use crate::features::projects::{
-    application::ports::{ProjectRepository, ProjectRepositoryError, ProjectRepositoryOperation},
-    domain::{DEFINITIONS_OF_PROJECT, Project, ProjectId, ProjectName},
+use crate::{
+    features::projects::{
+        DEFINITIONS_OF_PROJECT,
+        application::ports::{
+            ProjectRepository, ProjectRepositoryError, ProjectRepositoryOperation,
+        },
+        domain::{Project, ProjectId, ProjectName},
+    },
+    shared::registry::SafeIdentifier,
 };
 
 use super::database::{DatabaseInitializationError, connect_database};
@@ -37,19 +43,38 @@ impl SqliteProjectRepository {
     }
 }
 
+/// Appends a validated SQLite identifier, surrounded by double quotes.
+///
+/// Only `SafeIdentifier` values can be passed to this helper. Its constructor
+/// restricts identifiers to `[a-z_][a-z0-9_]*`, so the value cannot contain a
+/// quote or any SQL syntax that could escape the quoted identifier position.
+/// Keep all other SQL fragments passed to `QueryBuilder::push` as source-code
+/// string literals; bind runtime data with `push_bind` instead.
+fn push_quoted_identifier(query: &mut QueryBuilder<Sqlite>, identifier: SafeIdentifier) {
+    query.push("\"");
+    query.push(identifier.as_str());
+    query.push("\"");
+}
+
 #[async_trait::async_trait]
 impl ProjectRepository for SqliteProjectRepository {
     async fn insert(&self, project: &Project) -> Result<(), ProjectRepositoryError> {
-        let query = format!(
-            "INSERT INTO \"{}\" (id, name, name_key, description) VALUES (?, ?, ?, ?)",
-            DEFINITIONS_OF_PROJECT.table_name.as_str()
-        );
+        let mut query = QueryBuilder::<Sqlite>::new("INSERT INTO ");
+        push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
 
-        sqlx::query(&query)
-            .bind(project.id().to_string())
-            .bind(project.name().as_ref().to_owned())
-            .bind(project.name().uniqueness_key())
-            .bind(project.description().as_ref().to_owned())
+        query
+            .push(" (id, name, name_key, description) VALUES (")
+            .push_bind(project.id().to_string())
+            .push(", ")
+            .push_bind(project.name().as_ref().to_owned())
+            .push(", ")
+            .push_bind(project.name().uniqueness_key())
+            .push(", ")
+            .push_bind(project.description().as_ref().to_owned())
+            .push(")");
+
+        query
+            .build()
             .execute(&self.pool)
             .await
             .map_err(|error| map_write_error(error, ProjectRepositoryOperation::Insert))?;
@@ -58,13 +83,12 @@ impl ProjectRepository for SqliteProjectRepository {
     }
 
     async fn find_by_id(&self, id: &ProjectId) -> Result<Option<Project>, ProjectRepositoryError> {
-        let query = format!(
-            "SELECT id, name, name_key, description FROM \"{}\" WHERE id = ?",
-            DEFINITIONS_OF_PROJECT.table_name.as_str()
-        );
+        let mut query = QueryBuilder::<Sqlite>::new("SELECT id, name, name_key, description FROM ");
+        push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
+        query.push(" WHERE id = ").push_bind(id.to_string());
 
-        let row = sqlx::query(&query)
-            .bind(id.to_string())
+        let row = query
+            .build()
             .fetch_optional(&self.pool)
             .await
             .map_err(|error| map_error(error, ProjectRepositoryOperation::FindById))?;
@@ -77,13 +101,14 @@ impl ProjectRepository for SqliteProjectRepository {
         &self,
         name: &ProjectName,
     ) -> Result<Option<ProjectId>, ProjectRepositoryError> {
-        let query = format!(
-            "SELECT id, name, name_key, description FROM \"{}\" WHERE name_key = ?",
-            DEFINITIONS_OF_PROJECT.table_name.as_str()
-        );
+        let mut query = QueryBuilder::<Sqlite>::new("SELECT id, name, name_key, description FROM ");
+        push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
+        query
+            .push(" WHERE name_key = ")
+            .push_bind(name.uniqueness_key());
 
-        let row = sqlx::query(&query)
-            .bind(name.uniqueness_key())
+        let row = query
+            .build()
             .fetch_optional(&self.pool)
             .await
             .map_err(|error| map_error(error, ProjectRepositoryOperation::FindByName))?;
@@ -95,12 +120,12 @@ impl ProjectRepository for SqliteProjectRepository {
     }
 
     async fn find_all(&self) -> Result<Vec<Project>, ProjectRepositoryError> {
-        let query = format!(
-            "SELECT id, name, name_key, description FROM \"{}\" ORDER BY name_key COLLATE BINARY ASC, id ASC",
-            DEFINITIONS_OF_PROJECT.table_name.as_str()
-        );
+        let mut query = QueryBuilder::<Sqlite>::new("SELECT id, name, name_key, description FROM ");
+        push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
+        query.push(" ORDER BY name_key COLLATE BINARY ASC, id ASC");
 
-        let rows = sqlx::query(&query)
+        let rows = query
+            .build()
             .fetch_all(&self.pool)
             .await
             .map_err(|error| map_error(error, ProjectRepositoryOperation::FindAll))?;
@@ -111,16 +136,21 @@ impl ProjectRepository for SqliteProjectRepository {
     }
 
     async fn update(&self, project: &Project) -> Result<bool, ProjectRepositoryError> {
-        let query = format!(
-            "UPDATE \"{}\" SET name = ?, name_key = ?, description = ? WHERE id = ?",
-            DEFINITIONS_OF_PROJECT.table_name.as_str()
-        );
+        let mut query = QueryBuilder::<Sqlite>::new("UPDATE ");
+        push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
 
-        let result = sqlx::query(&query)
-            .bind(project.name().as_ref().to_owned())
-            .bind(project.name().uniqueness_key())
-            .bind(project.description().as_ref().to_owned())
-            .bind(project.id().to_string())
+        query
+            .push(" SET name = ")
+            .push_bind(project.name().as_ref().to_owned())
+            .push(", name_key = ")
+            .push_bind(project.name().uniqueness_key())
+            .push(", description = ")
+            .push_bind(project.description().as_ref().to_owned())
+            .push(" WHERE id = ")
+            .push_bind(project.id().to_string());
+
+        let result = query
+            .build()
             .execute(&self.pool)
             .await
             .map_err(|error| map_write_error(error, ProjectRepositoryOperation::Update))?;
@@ -129,13 +159,12 @@ impl ProjectRepository for SqliteProjectRepository {
     }
 
     async fn delete(&self, id: &ProjectId) -> Result<bool, ProjectRepositoryError> {
-        let query = format!(
-            "DELETE FROM \"{}\" WHERE id = ?",
-            DEFINITIONS_OF_PROJECT.table_name.as_str()
-        );
+        let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM ");
+        push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
+        query.push(" WHERE id = ").push_bind(id.to_string());
 
-        let result = sqlx::query(&query)
-            .bind(id.to_string())
+        let result = query
+            .build()
             .execute(&self.pool)
             .await
             .map_err(|error| map_error(error, ProjectRepositoryOperation::Delete))?;
@@ -246,8 +275,9 @@ mod tests {
     use tempfile::TempDir;
 
     use crate::features::projects::{
+        DEFINITIONS_OF_PROJECT,
         application::ports::{ProjectRepository, ProjectRepositoryError},
-        domain::{DEFINITIONS_OF_PROJECT, Project, ProjectId, ProjectName},
+        domain::{Project, ProjectId, ProjectName},
     };
 
     use super::SqliteProjectRepository;

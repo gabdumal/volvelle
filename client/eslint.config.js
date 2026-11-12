@@ -20,6 +20,7 @@ const config = defineConfig(
     "node_modules",
     "public",
     "src-tauri",
+    "src/features/**/lib/definitions-of-domain.ts",
     "src/shared/api/tauri.ts",
     "target",
   ]),

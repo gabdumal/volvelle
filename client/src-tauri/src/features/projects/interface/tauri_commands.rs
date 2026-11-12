@@ -117,8 +117,9 @@ fn parse_project_id(value: &str) -> Result<ProjectId, ProjectCommandError> {
 #[cfg(test)]
 mod tests {
     use crate::features::projects::{
+        DEFINITIONS_OF_PROJECT,
         application::{ports::ProjectRepository, testing::FakeProjectRepository},
-        domain::{DEFINITIONS_OF_PROJECT, Project},
+        domain::Project,
     };
 
     use super::{
@@ -169,7 +170,7 @@ mod tests {
         );
         assert_eq!(
             error.field.as_deref(),
-            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name)
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.name)
         );
     }
 

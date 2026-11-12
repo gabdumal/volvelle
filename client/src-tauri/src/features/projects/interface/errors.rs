@@ -9,8 +9,9 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::features::projects::{
+    DEFINITIONS_OF_PROJECT,
     application::{errors::ProjectApplicationError, ports::ProjectRepositoryError},
-    domain::{DEFINITIONS_OF_PROJECT, ProjectDescriptionError, ProjectError, ProjectNameError},
+    domain::{ProjectDescriptionError, ProjectError, ProjectNameError},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -66,12 +67,12 @@ impl ProjectCommandError {
             error @ ProjectNameError::Empty => Self::field_error(
                 ProjectCommandErrorCode::ProjectNameRequired,
                 error,
-                DEFINITIONS_OF_PROJECT.entity.fields.name.field_name,
+                DEFINITIONS_OF_PROJECT.entity.fields.name.name,
             ),
             error @ ProjectNameError::TooLong { .. } => Self::field_error(
                 ProjectCommandErrorCode::ProjectNameTooLong,
                 error,
-                DEFINITIONS_OF_PROJECT.entity.fields.name.field_name,
+                DEFINITIONS_OF_PROJECT.entity.fields.name.name,
             ),
         }
     }
@@ -81,7 +82,7 @@ impl ProjectCommandError {
             error @ ProjectDescriptionError::TooLong { .. } => Self::field_error(
                 ProjectCommandErrorCode::ProjectDescriptionTooLong,
                 error,
-                DEFINITIONS_OF_PROJECT.entity.fields.description.field_name,
+                DEFINITIONS_OF_PROJECT.entity.fields.description.name,
             ),
         }
     }
@@ -103,7 +104,7 @@ impl From<ProjectApplicationError> for ProjectCommandError {
                 Self::field_error(
                     ProjectCommandErrorCode::ProjectNameAlreadyExists,
                     ProjectApplicationError::DuplicateName,
-                    DEFINITIONS_OF_PROJECT.entity.fields.name.field_name,
+                    DEFINITIONS_OF_PROJECT.entity.fields.name.name,
                 )
             }
 
@@ -139,11 +140,12 @@ fn log_repository_error(error: &ProjectRepositoryError) {
 #[cfg(test)]
 mod tests {
     use crate::features::projects::{
+        DEFINITIONS_OF_PROJECT,
         application::{
             errors::ProjectApplicationError,
             ports::{ProjectRepositoryError, ProjectRepositoryOperation},
         },
-        domain::{DEFINITIONS_OF_PROJECT, ProjectDescriptionError, ProjectError, ProjectNameError},
+        domain::{ProjectDescriptionError, ProjectError, ProjectNameError},
     };
 
     use super::{ProjectCommandError, ProjectCommandErrorCode};
@@ -160,7 +162,7 @@ mod tests {
         assert_eq!(error.message, "The project name cannot be empty.");
         assert_eq!(
             error.field.as_deref(),
-            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name)
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.name)
         );
     }
 
@@ -173,7 +175,7 @@ mod tests {
         assert_eq!(error.code, ProjectCommandErrorCode::ProjectNameRequired);
         assert_eq!(
             error.field.as_deref(),
-            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name)
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.name)
         );
     }
 
@@ -190,7 +192,7 @@ mod tests {
         assert_eq!(error.message, domain_error.to_string());
         assert_eq!(
             error.field.as_deref(),
-            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name)
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.name)
         );
     }
 
@@ -223,7 +225,7 @@ mod tests {
         );
         assert_eq!(
             error.field.as_deref(),
-            Some(DEFINITIONS_OF_PROJECT.entity.fields.description.field_name)
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.description.name)
         );
     }
 
@@ -237,7 +239,7 @@ mod tests {
         );
         assert_eq!(
             error.field.as_deref(),
-            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name)
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.name)
         );
     }
 
@@ -253,7 +255,7 @@ mod tests {
         );
         assert_eq!(
             error.field.as_deref(),
-            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name)
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.name)
         );
     }
 

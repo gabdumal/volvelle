@@ -30,16 +30,16 @@ import { capitalizeFirst } from "@/lib/capitalize";
 import { graphemeCount } from "@/lib/graphemes";
 
 const idOfProjectForm = `create-${definitionsOfProject.routeName}-form`;
-const idOfNameField = `${definitionsOfProject.routeName}-name`;
-const idOfDescriptionField = `${definitionsOfProject.routeName}-description`;
+const idOfNameField = `${definitionsOfProject.routeName}-${definitionsOfProject.entity.fields.name.name}`;
+const idOfDescriptionField = `${definitionsOfProject.routeName}-${definitionsOfProject.entity.fields.description.name}`;
 
 const ProjectForm = () => {
   const createProjectMutation = useCreateProjectMutation();
   const navigate = useNavigate();
   const form = useForm<ProjectFormValues>({
     defaultValues: {
-      description: "",
-      name: "",
+      [definitionsOfProject.entity.fields.description.name]: "",
+      [definitionsOfProject.entity.fields.name.name]: "",
     },
     resolver: zodResolver(projectFormSchema),
   });
@@ -95,7 +95,7 @@ const ProjectForm = () => {
       <FieldGroup>
         <Controller
           control={form.control}
-          name="name"
+          name={definitionsOfProject.entity.fields.name.name}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldContent>
@@ -113,7 +113,9 @@ const ProjectForm = () => {
                 onChange={(event) => {
                   field.onChange(event);
                   if (fieldState.error?.type === "server") {
-                    form.clearErrors("name");
+                    form.clearErrors(
+                      definitionsOfProject.entity.fields.name.name,
+                    );
                   }
                 }}
                 placeholder="Chess"
@@ -127,7 +129,7 @@ const ProjectForm = () => {
         />
         <Controller
           control={form.control}
-          name="description"
+          name={definitionsOfProject.entity.fields.description.name}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldContent>
@@ -146,7 +148,9 @@ const ProjectForm = () => {
                   onChange={(event) => {
                     field.onChange(event);
                     if (fieldState.error?.type === "server") {
-                      form.clearErrors("description");
+                      form.clearErrors(
+                        definitionsOfProject.entity.fields.description.name,
+                      );
                     }
                   }}
                   placeholder="Tabletop game for 2 players, on a square board of 8x8 slots. Each player has a specific set of pieces."

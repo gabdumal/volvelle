@@ -12,12 +12,12 @@ const maximumGraphemesOfDescription =
   definitionsOfProject.entity.fields.description.maxGraphemes;
 
 const projectFormSchema = z.object({
-  description: z
+  [definitionsOfProject.entity.fields.description.name]: z
     .string()
     .refine((value) => graphemeCount(value) <= maximumGraphemesOfDescription, {
       message: `${capitalizeFirst(definitionsOfProject.entity.name.singular)} ${definitionsOfProject.entity.fields.description.name} cannot exceed ${maximumGraphemesOfDescription} characters.`,
     }),
-  name: z
+  [definitionsOfProject.entity.fields.name.name]: z
     .string()
     .trim()
     .min(
