@@ -3,9 +3,11 @@ use nutype::nutype;
 use thiserror::Error;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::shared::domain::text::exceeds_grapheme_limit;
+use crate::shared::domain::text::{
+    exceeds_grapheme_limit, grapheme_count, grapheme_limit_error_message,
+};
 
-use super::{MAX_NAME_GRAPHEMES, ProjectDefinitions};
+use super::DEFINITIONS_OF_PROJECT;
 
 /// A non-empty, trimmed, validated project name.
 ///
@@ -37,13 +39,16 @@ impl ProjectName {
 }
 
 fn validate_project_name(value: &str) -> Result<(), ProjectNameError> {
-    if value.is_empty() {
+    if grapheme_count(value) < DEFINITIONS_OF_PROJECT.entity.fields.name.min_graphemes {
         return Err(ProjectNameError::Empty);
     }
 
-    if exceeds_grapheme_limit(value, MAX_NAME_GRAPHEMES) {
+    if exceeds_grapheme_limit(
+        value,
+        DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes,
+    ) {
         return Err(ProjectNameError::TooLong {
-            max_graphemes: MAX_NAME_GRAPHEMES,
+            max_graphemes: DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes,
         });
     }
 
@@ -53,21 +58,26 @@ fn validate_project_name(value: &str) -> Result<(), ProjectNameError> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ProjectNameError {
     #[error(
-        "The {entity_name} name cannot be empty.",
-        entity_name = ProjectDefinitions::ENTITY.name.singular
+        "The {entity_name} {field_name} cannot be empty.",
+        entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular,
+        field_name = DEFINITIONS_OF_PROJECT.entity.fields.name.field_name
     )]
     Empty,
 
     #[error(
-        "The {entity_name} name cannot exceed {MAX_NAME_GRAPHEMES} characters.",
-        entity_name = ProjectDefinitions::ENTITY.name.singular
+        "{}",
+        grapheme_limit_error_message(
+            DEFINITIONS_OF_PROJECT.entity.name.singular,
+            DEFINITIONS_OF_PROJECT.entity.fields.name.field_name,
+            *(.max_graphemes),
+        )
     )]
     TooLong { max_graphemes: usize },
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_NAME_GRAPHEMES, ProjectName, ProjectNameError};
+    use super::{DEFINITIONS_OF_PROJECT, ProjectName, ProjectNameError};
 
     #[test]
     fn trims_surrounding_whitespace() {
@@ -83,33 +93,33 @@ mod tests {
 
     #[test]
     fn accepts_name_at_maximum_grapheme_length() {
-        let value = "a".repeat(MAX_NAME_GRAPHEMES);
+        let value = "a".repeat(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes);
 
         assert!(ProjectName::try_new(value).is_ok());
     }
 
     #[test]
     fn rejects_name_over_maximum_grapheme_length() {
-        let value = "a".repeat(MAX_NAME_GRAPHEMES + 1);
+        let value = "a".repeat(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes + 1);
 
         assert_eq!(
             ProjectName::try_new(value),
             Err(ProjectNameError::TooLong {
-                max_graphemes: MAX_NAME_GRAPHEMES,
+                max_graphemes: DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes,
             })
         );
     }
 
     #[test]
     fn counts_combining_sequences_as_one_character() {
-        let value = "e\u{301}".repeat(MAX_NAME_GRAPHEMES);
+        let value = "e\u{301}".repeat(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes);
 
         assert!(ProjectName::try_new(value).is_ok());
     }
 
     #[test]
     fn counts_joined_emoji_sequences_as_one_character() {
-        let value = "👨‍👩‍👧‍👦".repeat(MAX_NAME_GRAPHEMES);
+        let value = "👨‍👩‍👧‍👦".repeat(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes);
 
         assert!(ProjectName::try_new(value).is_ok());
     }

@@ -53,7 +53,7 @@ const AppSidebar = () => {
   const isOverviewActive = pathname === "/";
   const projectsPath = `/${definitionsOfProject.routeName}`;
   const projectsLabel = capitalizeFirst(
-    definitionsOfProject.entityNameInPlural,
+    definitionsOfProject.entity.name.plural,
   );
   const isProjectsActive =
     pathname === projectsPath || pathname.startsWith(`${projectsPath}/`);

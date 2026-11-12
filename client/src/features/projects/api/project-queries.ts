@@ -16,7 +16,7 @@ const useProjectQuery = (projectId: null | string | undefined) =>
     queryFn: () => {
       if (projectId === null || typeof projectId === "undefined") {
         throw new Error(
-          `A ${definitionsOfProject.entityNameInSingular} identifier is required.`,
+          `A ${definitionsOfProject.entity.name.singular} identifier is required.`,
         );
       }
 

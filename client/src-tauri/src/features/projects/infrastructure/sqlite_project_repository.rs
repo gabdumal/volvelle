@@ -6,7 +6,7 @@ use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 
 use crate::features::projects::{
     application::ports::{ProjectRepository, ProjectRepositoryError, ProjectRepositoryOperation},
-    domain::{Project, ProjectDefinitions, ProjectId, ProjectName},
+    domain::{DEFINITIONS_OF_PROJECT, Project, ProjectId, ProjectName},
 };
 
 use super::database::{DatabaseInitializationError, connect_database};
@@ -40,35 +40,34 @@ impl SqliteProjectRepository {
 #[async_trait::async_trait]
 impl ProjectRepository for SqliteProjectRepository {
     async fn insert(&self, project: &Project) -> Result<(), ProjectRepositoryError> {
-        sqlx::query(
-            r#"
-            INSERT INTO projects (id, name, name_key, description)
-            VALUES (?, ?, ?, ?)
-            "#,
-        )
-        .bind(project.id().to_string())
-        .bind(project.name().as_ref().to_owned())
-        .bind(project.name().uniqueness_key())
-        .bind(project.description().as_ref().to_owned())
-        .execute(&self.pool)
-        .await
-        .map_err(|error| map_write_error(error, ProjectRepositoryOperation::Insert))?;
+        let query = format!(
+            "INSERT INTO \"{}\" (id, name, name_key, description) VALUES (?, ?, ?, ?)",
+            DEFINITIONS_OF_PROJECT.table_name.as_str()
+        );
+
+        sqlx::query(&query)
+            .bind(project.id().to_string())
+            .bind(project.name().as_ref().to_owned())
+            .bind(project.name().uniqueness_key())
+            .bind(project.description().as_ref().to_owned())
+            .execute(&self.pool)
+            .await
+            .map_err(|error| map_write_error(error, ProjectRepositoryOperation::Insert))?;
 
         Ok(())
     }
 
     async fn find_by_id(&self, id: &ProjectId) -> Result<Option<Project>, ProjectRepositoryError> {
-        let row = sqlx::query(
-            r#"
-            SELECT id, name, name_key, description
-            FROM projects
-            WHERE id = ?
-            "#,
-        )
-        .bind(id.to_string())
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|error| map_error(error, ProjectRepositoryOperation::FindById))?;
+        let query = format!(
+            "SELECT id, name, name_key, description FROM \"{}\" WHERE id = ?",
+            DEFINITIONS_OF_PROJECT.table_name.as_str()
+        );
+
+        let row = sqlx::query(&query)
+            .bind(id.to_string())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|error| map_error(error, ProjectRepositoryOperation::FindById))?;
 
         row.map(|row| decode_project(row, ProjectRepositoryOperation::FindById))
             .transpose()
@@ -78,17 +77,16 @@ impl ProjectRepository for SqliteProjectRepository {
         &self,
         name: &ProjectName,
     ) -> Result<Option<ProjectId>, ProjectRepositoryError> {
-        let row = sqlx::query(
-            r#"
-            SELECT id, name, name_key, description
-            FROM projects
-            WHERE name_key = ?
-            "#,
-        )
-        .bind(name.uniqueness_key())
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|error| map_error(error, ProjectRepositoryOperation::FindByName))?;
+        let query = format!(
+            "SELECT id, name, name_key, description FROM \"{}\" WHERE name_key = ?",
+            DEFINITIONS_OF_PROJECT.table_name.as_str()
+        );
+
+        let row = sqlx::query(&query)
+            .bind(name.uniqueness_key())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|error| map_error(error, ProjectRepositoryOperation::FindByName))?;
 
         row.map(|row| {
             decode_project(row, ProjectRepositoryOperation::FindByName).map(|project| *project.id())
@@ -97,16 +95,15 @@ impl ProjectRepository for SqliteProjectRepository {
     }
 
     async fn find_all(&self) -> Result<Vec<Project>, ProjectRepositoryError> {
-        let rows = sqlx::query(
-            r#"
-            SELECT id, name, name_key, description
-            FROM projects
-            ORDER BY name_key COLLATE BINARY ASC, id ASC
-            "#,
-        )
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| map_error(error, ProjectRepositoryOperation::FindAll))?;
+        let query = format!(
+            "SELECT id, name, name_key, description FROM \"{}\" ORDER BY name_key COLLATE BINARY ASC, id ASC",
+            DEFINITIONS_OF_PROJECT.table_name.as_str()
+        );
+
+        let rows = sqlx::query(&query)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|error| map_error(error, ProjectRepositoryOperation::FindAll))?;
 
         rows.into_iter()
             .map(|row| decode_project(row, ProjectRepositoryOperation::FindAll))
@@ -114,26 +111,30 @@ impl ProjectRepository for SqliteProjectRepository {
     }
 
     async fn update(&self, project: &Project) -> Result<bool, ProjectRepositoryError> {
-        let result = sqlx::query(
-            r#"
-            UPDATE projects
-            SET name = ?, name_key = ?, description = ?
-            WHERE id = ?
-            "#,
-        )
-        .bind(project.name().as_ref().to_owned())
-        .bind(project.name().uniqueness_key())
-        .bind(project.description().as_ref().to_owned())
-        .bind(project.id().to_string())
-        .execute(&self.pool)
-        .await
-        .map_err(|error| map_write_error(error, ProjectRepositoryOperation::Update))?;
+        let query = format!(
+            "UPDATE \"{}\" SET name = ?, name_key = ?, description = ? WHERE id = ?",
+            DEFINITIONS_OF_PROJECT.table_name.as_str()
+        );
+
+        let result = sqlx::query(&query)
+            .bind(project.name().as_ref().to_owned())
+            .bind(project.name().uniqueness_key())
+            .bind(project.description().as_ref().to_owned())
+            .bind(project.id().to_string())
+            .execute(&self.pool)
+            .await
+            .map_err(|error| map_write_error(error, ProjectRepositoryOperation::Update))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     async fn delete(&self, id: &ProjectId) -> Result<bool, ProjectRepositoryError> {
-        let result = sqlx::query("DELETE FROM projects WHERE id = ?")
+        let query = format!(
+            "DELETE FROM \"{}\" WHERE id = ?",
+            DEFINITIONS_OF_PROJECT.table_name.as_str()
+        );
+
+        let result = sqlx::query(&query)
             .bind(id.to_string())
             .execute(&self.pool)
             .await
@@ -165,7 +166,7 @@ fn decode_project(
             operation,
             format!(
                 "invalid {entity_name} identifier '{id_value}': {error}",
-                entity_name = ProjectDefinitions::ENTITY.name.singular
+                entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
             ),
         )
     })?;
@@ -175,7 +176,7 @@ fn decode_project(
             operation,
             format!(
                 "stored {entity_name} violates domain rules: {error}",
-                entity_name = ProjectDefinitions::ENTITY.name.singular
+                entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
             ),
         )
     })?;
@@ -185,7 +186,7 @@ fn decode_project(
             operation,
             format!(
                 "stored name_key does not match the canonical key derived from the {entity_name} name",
-                entity_name = ProjectDefinitions::ENTITY.name.singular
+                entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
             ),
         ));
     }
@@ -203,11 +204,14 @@ fn map_write_error(
         // SQLite reports the columns involved in a UNIQUE constraint
         // failure in its message. These are the two unique constraints
         // defined by the Projects migration.
-        if message.contains("projects.name_key") {
+        let name_key_column = format!("{}.name_key", DEFINITIONS_OF_PROJECT.table_name.as_str());
+        let id_column = format!("{}.id", DEFINITIONS_OF_PROJECT.table_name.as_str());
+
+        if message.contains(&name_key_column) {
             return ProjectRepositoryError::DuplicateName;
         }
 
-        if message.contains("projects.id") {
+        if message.contains(&id_column) {
             return ProjectRepositoryError::DuplicateId;
         }
     }
@@ -230,7 +234,7 @@ fn invalid_persisted_data(
         operation,
         message: format!(
             "invalid persisted {entity_name} data: {message}",
-            entity_name = ProjectDefinitions::ENTITY.name.singular
+            entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
         ),
     }
 }
@@ -243,7 +247,7 @@ mod tests {
 
     use crate::features::projects::{
         application::ports::{ProjectRepository, ProjectRepositoryError},
-        domain::{Project, ProjectId, ProjectName},
+        domain::{DEFINITIONS_OF_PROJECT, Project, ProjectId, ProjectName},
     };
 
     use super::SqliteProjectRepository;
@@ -265,20 +269,29 @@ mod tests {
     #[tokio::test]
     async fn connection_creates_parent_directories_and_runs_migrations() {
         let (_directory, repository) = repository().await;
+        let table_name = DEFINITIONS_OF_PROJECT.table_name.as_str();
 
         let table_exists: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'projects'",
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
         )
+        .bind(table_name)
         .fetch_one(&repository.pool)
         .await
         .expect("schema query should work");
 
+        let index_name = format!("ux_{table_name}_name_key");
         let index_exists: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'ux_projects_name_key'",
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?",
         )
+        .bind(index_name)
         .fetch_one(&repository.pool)
         .await
-        .expect("index query should work");
+        .expect("schema query should work");
+
+        const PROJECT_MIGRATION: &str =
+            include_str!("../../../../migrations/0001_create_projects.sql");
+        assert!(PROJECT_MIGRATION.contains(&format!("CREATE TABLE {table_name} (")));
+        assert!(PROJECT_MIGRATION.contains(&format!("ON {table_name} (name_key)")));
 
         assert_eq!(table_exists, 1);
         assert_eq!(index_exists, 1);

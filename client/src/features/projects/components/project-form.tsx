@@ -50,7 +50,8 @@ const ProjectForm = () => {
       .catch((error: unknown) => {
         if (
           error instanceof ProjectApiError &&
-          (error.field === "name" || error.field === "description")
+          (error.field === definitionsOfProject.entity.fields.name.name ||
+            error.field === definitionsOfProject.entity.fields.description.name)
         ) {
           form.setError(error.field, {
             message: error.message,
@@ -64,8 +65,8 @@ const ProjectForm = () => {
           description:
             error instanceof Error
               ? error.message
-              : `An unexpected error occurred while creating the ${definitionsOfProject.entityNameInSingular}. Please try again.`,
-          title: `Unable to create ${definitionsOfProject.entityNameInSingular}`,
+              : `An unexpected error occurred while creating the ${definitionsOfProject.entity.name.singular}. Please try again.`,
+          title: `Unable to create ${definitionsOfProject.entity.name.singular}`,
           type: "error",
         });
 
@@ -78,7 +79,7 @@ const ProjectForm = () => {
 
     toast.add({
       description: `“${project.name}” has been created successfully.`,
-      title: `${capitalizeFirst(definitionsOfProject.entityNameInSingular)} created`,
+      title: `${capitalizeFirst(definitionsOfProject.entity.name.singular)} created`,
       type: "success",
     });
 
@@ -101,7 +102,7 @@ const ProjectForm = () => {
                 <FieldLabel htmlFor={idOfNameField}>Name</FieldLabel>
                 <FieldDescription>
                   Choose a unique name for your{" "}
-                  {definitionsOfProject.entityNameInSingular}.
+                  {definitionsOfProject.entity.name.singular}.
                 </FieldDescription>
               </FieldContent>
               <Input
@@ -134,7 +135,7 @@ const ProjectForm = () => {
                   Description
                 </FieldLabel>
                 <FieldDescription>
-                  Describe your {definitionsOfProject.entityNameInSingular}.
+                  Describe your {definitionsOfProject.entity.name.singular}.
                 </FieldDescription>
               </FieldContent>
               <InputGroup>
@@ -154,7 +155,10 @@ const ProjectForm = () => {
                 <InputGroupAddon align="block-end">
                   <InputGroupText className="tabular-nums">
                     {graphemeCount(field.value)}/
-                    {definitionsOfProject.fields.description.maxGraphemes}{" "}
+                    {
+                      definitionsOfProject.entity.fields.description
+                        .maxGraphemes
+                    }{" "}
                     characters
                   </InputGroupText>
                 </InputGroupAddon>
@@ -183,7 +187,7 @@ const ProjectForm = () => {
           >
             {form.formState.isSubmitting
               ? "Creating..."
-              : `Create ${definitionsOfProject.entityNameInSingular}`}
+              : `Create ${definitionsOfProject.entity.name.singular}`}
           </Button>
         </Field>
       </FieldGroup>

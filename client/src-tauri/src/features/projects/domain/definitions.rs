@@ -1,99 +1,99 @@
-//! Authoritative definitions for the Project domain.
+//! Authoritative, statically defined constraints and identifiers for Project.
 
-/// Description of the name of an entity in singular and plural forms.
-pub struct EntityName {
-    pub singular: &'static str,
-    pub plural: &'static str,
+use crate::shared::domain::{DefinitionsOfDomain, Entity, NameOfEntity, SafeIdentifier};
+
+/// Constraints specific to a Project name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DefinitionsOfProjectName {
+    /// Stable field key used by command errors and frontend form mapping.
+    pub field_name: &'static str,
+    pub min_graphemes: usize,
+    pub max_graphemes: usize,
 }
 
-/// Definitions associated to a field.
-pub struct FieldDefinition {
-    pub name: &'static str,
-    pub min_graphemes: Option<usize>,
-    pub max_graphemes: Option<usize>,
+/// Constraints specific to a Project description.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DefinitionsOfProjectDescription {
+    /// Stable field key used by command errors and frontend form mapping.
+    pub field_name: &'static str,
+    pub max_graphemes: usize,
 }
 
-pub struct ProjectFields {
-    pub name: FieldDefinition,
-    pub description: FieldDefinition,
+/// The concrete field record for Project.
+///
+/// Each field has its own structure, so fields do not need to share a fixed
+/// set of optional properties.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FieldsOfProject {
+    pub name: DefinitionsOfProjectName,
+    pub description: DefinitionsOfProjectDescription,
 }
 
-pub struct EntityDefinition<N, F> {
-    pub name: N,
-    pub fields: F,
-}
+/// The common domain-definition record specialized for Project.
+pub type DefinitionsOfProject = DefinitionsOfDomain<FieldsOfProject>;
 
-static PROJECT_ENTITY: EntityDefinition<EntityName, ProjectFields> = EntityDefinition {
-    name: EntityName {
-        // Lowercase singular entity name used in messages and frontend labels.
-        singular: "project",
-        // Lowercase plural entity name used in frontend labels.
-        plural: "projects",
-    },
-    fields: ProjectFields {
-        name: FieldDefinition {
-            name: "name",
-            min_graphemes: Some(1),
-            max_graphemes: Some(120),
+/// The single authoritative definition for the Project domain.
+///
+/// Display names are lowercase. `table_name` and `route_name` are separate
+/// technical identifiers, even though they currently have the same value.
+pub const DEFINITIONS_OF_PROJECT: DefinitionsOfProject = DefinitionsOfDomain {
+    entity: Entity {
+        name: NameOfEntity {
+            singular: "project",
+            plural: "projects",
         },
-        description: FieldDefinition {
-            name: "description",
-            min_graphemes: None,
-            max_graphemes: Some(4_000),
+        fields: FieldsOfProject {
+            name: DefinitionsOfProjectName {
+                field_name: "name",
+                min_graphemes: 1,
+                max_graphemes: 120,
+            },
+            description: DefinitionsOfProjectDescription {
+                field_name: "description",
+                max_graphemes: 4_000,
+            },
         },
     },
+    table_name: SafeIdentifier::new("projects"),
+    route_name: SafeIdentifier::new("projects"),
 };
-
-pub const MAX_NAME_GRAPHEMES: usize = ProjectDefinitions::ENTITY
-    .fields
-    .name
-    .max_graphemes
-    .expect("project name must have a maximum length");
-
-pub const MAX_DESCRIPTION_GRAPHEMES: usize = ProjectDefinitions::ENTITY
-    .fields
-    .description
-    .max_graphemes
-    .expect("project description must have a maximum length");
-
-/// Central definitions for the Project entity and its domain constraints.
-pub struct ProjectDefinitions;
-
-impl ProjectDefinitions {
-    pub const ENTITY: &'static EntityDefinition<EntityName, ProjectFields> = &PROJECT_ENTITY;
-
-    /// Stable, SQL-safe SQLite table identifier for this entity.
-    pub const TABLE_NAME: &'static str = "projects";
-
-    /// Stable, URL-safe route segment for this entity.
-    pub const ROUTE_NAME: &'static str = "projects";
-}
 
 #[cfg(test)]
 mod tests {
-    use super::ProjectDefinitions;
+    use super::DEFINITIONS_OF_PROJECT;
 
     #[test]
-    fn entity_table_and_route_names_are_safe() {
-        for name in [
-            ProjectDefinitions::TABLE_NAME,
-            ProjectDefinitions::ROUTE_NAME,
-        ] {
-            assert!(!name.is_empty());
-            assert!(name.bytes().all(|byte| {
-                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_'
-            }));
-            assert!(!name.as_bytes()[0].is_ascii_digit());
-        }
+    fn table_and_route_names_are_safe_identifiers() {
+        assert_eq!(DEFINITIONS_OF_PROJECT.table_name.as_str(), "projects");
+        assert_eq!(DEFINITIONS_OF_PROJECT.route_name.as_str(), "projects");
     }
 
     #[test]
-    fn stores_entity_names_in_lowercase() {
-        assert_eq!(ProjectDefinitions::ENTITY.name.singular, "project");
-        assert_eq!(ProjectDefinitions::ENTITY.name.plural, "projects");
+    fn stores_entity_display_names_in_lowercase() {
+        assert_eq!(DEFINITIONS_OF_PROJECT.entity.name.singular, "project");
+        assert_eq!(DEFINITIONS_OF_PROJECT.entity.name.plural, "projects");
         assert_eq!(
-            ProjectDefinitions::ENTITY.name.singular.to_uppercase(),
+            DEFINITIONS_OF_PROJECT.entity.name.singular.to_uppercase(),
             "PROJECT"
+        );
+    }
+
+    #[test]
+    fn keeps_field_constraints_inside_the_project_definition() {
+        assert_eq!(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name, "name");
+        assert_eq!(
+            DEFINITIONS_OF_PROJECT.entity.fields.description.field_name,
+            "description"
+        );
+        assert_eq!(DEFINITIONS_OF_PROJECT.entity.fields.name.min_graphemes, 1);
+        assert_eq!(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes, 120);
+        assert_eq!(
+            DEFINITIONS_OF_PROJECT
+                .entity
+                .fields
+                .description
+                .max_graphemes,
+            4_000
         );
     }
 }

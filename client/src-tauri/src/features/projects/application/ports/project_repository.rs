@@ -3,7 +3,10 @@
 use async_trait::async_trait;
 use thiserror::Error;
 
-use crate::features::projects::domain::{Project, ProjectDefinitions, ProjectId, ProjectName};
+use crate::{
+    features::projects::domain::{DEFINITIONS_OF_PROJECT, Project, ProjectId, ProjectName},
+    shared::domain::text::duplicate_field_value_error_message,
+};
 
 /// Repository operations, also used to identify infrastructure failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -21,15 +24,18 @@ pub enum ProjectRepositoryOperation {
 pub enum ProjectRepositoryError {
     /// A different Project already uses the requested canonical name.
     #[error(
-        "Some {entity_name} with this name already exists.",
-        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+        "{}",
+        duplicate_field_value_error_message(
+            DEFINITIONS_OF_PROJECT.entity.name.singular,
+            DEFINITIONS_OF_PROJECT.entity.fields.name.field_name,
+        )
     )]
     DuplicateName,
 
     /// The generated or restored identifier is already present.
     #[error(
         "Some {entity_name} with this identifier already exists.",
-        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+        entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
     )]
     DuplicateId,
 
@@ -37,7 +43,7 @@ pub enum ProjectRepositoryError {
     /// not as a stable frontend error contract.
     #[error(
         "The {entity_name} repository operation {operation:?} failed: {message}",
-        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+        entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
     )]
     OperationFailed {
         operation: ProjectRepositoryOperation,

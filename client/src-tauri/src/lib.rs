@@ -10,7 +10,7 @@ use std::{
 
 use features::projects::{
     application::ports::ProjectRepository,
-    domain::ProjectDefinitions,
+    domain::DEFINITIONS_OF_PROJECT,
     infrastructure::SqliteProjectRepository,
     interface::{
         ProjectCommandState, projects_create, projects_delete, projects_get, projects_list,
@@ -20,8 +20,6 @@ use features::projects::{
 use specta_typescript::Typescript;
 use tauri::Manager;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
-
-use crate::features::projects::domain::{MAX_DESCRIPTION_GRAPHEMES, MAX_NAME_GRAPHEMES};
 
 fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
@@ -52,52 +50,71 @@ pub fn export_typescript_bindings() {
         .export(Typescript::default(), &output_path)
         .expect("could not export Tauri TypeScript bindings");
 
-    let domain_definitions_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../src/features/projects/lib/domain-definitions.ts");
-    write_domain_definitions(&domain_definitions_path)
+    let path_of_project_domain_definitions = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../src/features/projects/lib/definitions-of-domain.ts");
+    write_definitions_of_project_domain(&path_of_project_domain_definitions)
         .expect("could not export Project domain definitions");
 }
 
-fn write_domain_definitions(output_path: &Path) -> std::io::Result<()> {
+fn write_definitions_of_project_domain(output_path: &Path) -> std::io::Result<()> {
     if let Some(parent) = output_path.parent() {
         fs::create_dir_all(parent)?;
     }
+
+    let definitions = DEFINITIONS_OF_PROJECT;
+    let entity_name_in_singular = serde_json::to_string(definitions.entity.name.singular)
+        .expect("entity singular name should serialize");
+    let entity_name_in_plural = serde_json::to_string(definitions.entity.name.plural)
+        .expect("entity plural name should serialize");
+    let table_name = serde_json::to_string(definitions.table_name.as_str())
+        .expect("table name should serialize");
+    let route_name = serde_json::to_string(definitions.route_name.as_str())
+        .expect("route name should serialize");
+    let name_field_name = serde_json::to_string(definitions.entity.fields.name.field_name)
+        .expect("Project name field key should serialize");
+    let description_field_name =
+        serde_json::to_string(definitions.entity.fields.description.field_name)
+            .expect("Project description field key should serialize");
 
     let typescript = format!(
         r#"// This file is generated from the Rust Project domain definitions.
 // Do not edit manually; run `pnpm tauri:bindings` to regenerate it.
 
-import type {{ DomainDefinitions }} from "@/lib/domain-definitions";
+import type {{ DefinitionsOfDomain }} from "@/lib/definitions-of-domain";
 
-const domainDefinitionsOfProject = {{
+const definitionsOfProjectDomain = {{
   entity: {{
     fields: {{
       description: {{
+        name: {description_field_name},
         maxGraphemes: {max_description_graphemes},
       }},
       name: {{
+        name: {name_field_name},
         maxGraphemes: {max_name_graphemes},
         minGraphemes: {min_name_graphemes},
       }},
     }},
     name: {{
-      plural: "{entity_name_in_plural}",
-      singular: "{entity_name_in_singular}",
+      plural: {entity_name_in_plural},
+      singular: {entity_name_in_singular},
     }},
   }},
-  routeName: "{route_name}",
-  tableName: "{table_name}",
-}} as const satisfies DomainDefinitions;
+  routeName: {route_name},
+  tableName: {table_name},
+}} as const satisfies DefinitionsOfDomain;
 
-export {{ domainDefinitionsOfProject }};
+export {{ definitionsOfProjectDomain }};
 "#,
-        table_name = ProjectDefinitions::TABLE_NAME,
-        route_name = ProjectDefinitions::ROUTE_NAME,
-        entity_name_in_singular = ProjectDefinitions::ENTITY.name.singular,
-        entity_name_in_plural = ProjectDefinitions::ENTITY.name.plural,
-        min_name_graphemes = MIN_NAME_GRAPHEMES,
-        max_name_graphemes = MAX_NAME_GRAPHEMES,
-        max_description_graphemes = MAX_DESCRIPTION_GRAPHEMES,
+        entity_name_in_plural = entity_name_in_plural,
+        entity_name_in_singular = entity_name_in_singular,
+        description_field_name = description_field_name,
+        max_description_graphemes = definitions.entity.fields.description.max_graphemes,
+        name_field_name = name_field_name,
+        max_name_graphemes = definitions.entity.fields.name.max_graphemes,
+        min_name_graphemes = definitions.entity.fields.name.min_graphemes,
+        route_name = route_name,
+        table_name = table_name,
     );
 
     fs::write(output_path, typescript)
@@ -154,35 +171,47 @@ mod binding_tests {
 
     use specta_typescript::Typescript;
 
-    use super::{ProjectDefinitions, specta_builder, write_domain_definitions};
+    use super::{DEFINITIONS_OF_PROJECT, specta_builder, write_definitions_of_project_domain};
 
     #[test]
-    fn exports_project_domain_definitions_from_rust_constants() {
+    fn exports_definitions_of_project_domain_from_rust_constants() {
         let directory = tempfile::tempdir().expect("temporary directory");
-        let output = directory.path().join("domain-definitions.ts");
+        let output = directory.path().join("definitions-of-domain.ts");
 
-        write_domain_definitions(&output).expect("Project domain definitions should be exported");
+        write_definitions_of_project_domain(&output)
+            .expect("Project domain definitions should be exported");
 
         let definitions = fs::read_to_string(output).expect("definitions should be written");
 
+        assert!(definitions.contains("const definitionsOfProjectDomain = {"));
         assert!(definitions.contains(&format!(
             "entityNameInSingular: \"{}\"",
-            ProjectDefinitions::ENTITY.name.singular
+            DEFINITIONS_OF_PROJECT.entity.name.singular
         )));
         assert!(definitions.contains(&format!(
             "entityNameInPlural: \"{}\"",
-            ProjectDefinitions::ENTITY.name.plural
+            DEFINITIONS_OF_PROJECT.entity.name.plural
         )));
         assert!(definitions.contains(&format!(
             "tableName: \"{}\"",
-            ProjectDefinitions::TABLE_NAME
+            DEFINITIONS_OF_PROJECT.table_name.as_str()
         )));
         assert!(definitions.contains(&format!(
             "routeName: \"{}\"",
-            ProjectDefinitions::ROUTE_NAME
+            DEFINITIONS_OF_PROJECT.route_name.as_str()
         )));
-        assert!(definitions.contains(&format!("maxGraphemes: {}", MAX_NAME_GRAPHEMES)));
-        assert!(definitions.contains(&format!("maxGraphemes: {}", MAX_DESCRIPTION_GRAPHEMES)));
+        assert!(definitions.contains(&format!(
+            "maxGraphemes: {}",
+            DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes
+        )));
+        assert!(definitions.contains(&format!(
+            "maxGraphemes: {}",
+            DEFINITIONS_OF_PROJECT.entity.fields.description.max_graphemes
+        )));
+        assert!(definitions.contains(&format!(
+            "fieldName: \"{}\"",
+            DEFINITIONS_OF_PROJECT.entity.fields.name.field_name
+        )));
     }
 
     #[test]

@@ -10,7 +10,7 @@ use specta::Type;
 
 use crate::features::projects::{
     application::{errors::ProjectApplicationError, ports::ProjectRepositoryError},
-    domain::{ProjectDefinitions, ProjectDescriptionError, ProjectError, ProjectNameError},
+    domain::{DEFINITIONS_OF_PROJECT, ProjectDescriptionError, ProjectError, ProjectNameError},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -39,7 +39,7 @@ impl ProjectCommandError {
             ProjectCommandErrorCode::InvalidProjectId,
             format!(
                 "The {entity_name} identifier is invalid.",
-                entity_name = ProjectDefinitions::ENTITY.name.singular
+                entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
             ),
             None,
         )
@@ -63,12 +63,16 @@ impl ProjectCommandError {
 
     fn from_project_name_error(error: ProjectNameError) -> Self {
         match error {
-            error @ ProjectNameError::Empty => {
-                Self::field_error(ProjectCommandErrorCode::ProjectNameRequired, error, "name")
-            }
-            error @ ProjectNameError::TooLong { .. } => {
-                Self::field_error(ProjectCommandErrorCode::ProjectNameTooLong, error, "name")
-            }
+            error @ ProjectNameError::Empty => Self::field_error(
+                ProjectCommandErrorCode::ProjectNameRequired,
+                error,
+                DEFINITIONS_OF_PROJECT.entity.fields.name.field_name,
+            ),
+            error @ ProjectNameError::TooLong { .. } => Self::field_error(
+                ProjectCommandErrorCode::ProjectNameTooLong,
+                error,
+                DEFINITIONS_OF_PROJECT.entity.fields.name.field_name,
+            ),
         }
     }
 
@@ -77,7 +81,7 @@ impl ProjectCommandError {
             error @ ProjectDescriptionError::TooLong { .. } => Self::field_error(
                 ProjectCommandErrorCode::ProjectDescriptionTooLong,
                 error,
-                "description",
+                DEFINITIONS_OF_PROJECT.entity.fields.description.field_name,
             ),
         }
     }
@@ -99,7 +103,7 @@ impl From<ProjectApplicationError> for ProjectCommandError {
                 Self::field_error(
                     ProjectCommandErrorCode::ProjectNameAlreadyExists,
                     ProjectApplicationError::DuplicateName,
-                    "name",
+                    DEFINITIONS_OF_PROJECT.entity.fields.name.field_name,
                 )
             }
 
@@ -116,7 +120,7 @@ impl From<ProjectApplicationError> for ProjectCommandError {
                     ProjectCommandErrorCode::StorageError,
                     format!(
                         "The {entity_name} operation could not be completed because of a storage error.",
-                        entity_name = ProjectDefinitions::ENTITY.name.singular
+                        entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
                     ),
                     None,
                 )
@@ -128,7 +132,7 @@ impl From<ProjectApplicationError> for ProjectCommandError {
 fn log_repository_error(error: &ProjectRepositoryError) {
     eprintln!(
         "The {entity_name} repository operation failed: {error}",
-        entity_name = ProjectDefinitions::ENTITY.name.singular
+        entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
     );
 }
 
@@ -139,10 +143,7 @@ mod tests {
             errors::ProjectApplicationError,
             ports::{ProjectRepositoryError, ProjectRepositoryOperation},
         },
-        domain::{
-            MAX_DESCRIPTION_GRAPHEMES, MAX_NAME_GRAPHEMES, ProjectDescriptionError, ProjectError,
-            ProjectNameError,
-        },
+        domain::{DEFINITIONS_OF_PROJECT, ProjectDescriptionError, ProjectError, ProjectNameError},
     };
 
     use super::{ProjectCommandError, ProjectCommandErrorCode};
@@ -157,7 +158,10 @@ mod tests {
         assert_eq!(error.code, ProjectCommandErrorCode::ProjectNameRequired);
         assert_eq!(error.message, domain_error.to_string());
         assert_eq!(error.message, "The project name cannot be empty.");
-        assert_eq!(error.field.as_deref(), Some("name"));
+        assert_eq!(
+            error.field.as_deref(),
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name)
+        );
     }
 
     #[test]
@@ -167,13 +171,16 @@ mod tests {
         ));
 
         assert_eq!(error.code, ProjectCommandErrorCode::ProjectNameRequired);
-        assert_eq!(error.field.as_deref(), Some("name"));
+        assert_eq!(
+            error.field.as_deref(),
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name)
+        );
     }
 
     #[test]
     fn reuses_the_domain_message_for_a_name_length_error() {
         let domain_error = ProjectNameError::TooLong {
-            max_graphemes: MAX_NAME_GRAPHEMES,
+            max_graphemes: DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes,
         };
         let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
             ProjectError::InvalidName(domain_error),
@@ -181,14 +188,21 @@ mod tests {
 
         assert_eq!(error.code, ProjectCommandErrorCode::ProjectNameTooLong);
         assert_eq!(error.message, domain_error.to_string());
-        assert_eq!(error.field.as_deref(), Some("name"));
+        assert_eq!(
+            error.field.as_deref(),
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name)
+        );
     }
 
     #[test]
     fn maps_description_validation_errors_to_description_field() {
         let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
             ProjectError::InvalidDescription(ProjectDescriptionError::TooLong {
-                max_graphemes: MAX_DESCRIPTION_GRAPHEMES,
+                max_graphemes: DEFINITIONS_OF_PROJECT
+                    .entity
+                    .fields
+                    .description
+                    .max_graphemes,
             }),
         ));
 
@@ -199,11 +213,18 @@ mod tests {
         assert_eq!(
             error.message,
             ProjectDescriptionError::TooLong {
-                max_graphemes: MAX_DESCRIPTION_GRAPHEMES,
+                max_graphemes: DEFINITIONS_OF_PROJECT
+                    .entity
+                    .fields
+                    .description
+                    .max_graphemes,
             }
             .to_string()
         );
-        assert_eq!(error.field.as_deref(), Some("description"));
+        assert_eq!(
+            error.field.as_deref(),
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.description.field_name)
+        );
     }
 
     #[test]
@@ -214,7 +235,10 @@ mod tests {
             error.code,
             ProjectCommandErrorCode::ProjectNameAlreadyExists
         );
-        assert_eq!(error.field.as_deref(), Some("name"));
+        assert_eq!(
+            error.field.as_deref(),
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name)
+        );
     }
 
     #[test]
@@ -227,7 +251,10 @@ mod tests {
             error.code,
             ProjectCommandErrorCode::ProjectNameAlreadyExists
         );
-        assert_eq!(error.field.as_deref(), Some("name"));
+        assert_eq!(
+            error.field.as_deref(),
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name)
+        );
     }
 
     #[test]

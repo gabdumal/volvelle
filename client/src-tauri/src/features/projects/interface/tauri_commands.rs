@@ -118,7 +118,7 @@ fn parse_project_id(value: &str) -> Result<ProjectId, ProjectCommandError> {
 mod tests {
     use crate::features::projects::{
         application::{ports::ProjectRepository, testing::FakeProjectRepository},
-        domain::Project,
+        domain::{DEFINITIONS_OF_PROJECT, Project},
     };
 
     use super::{
@@ -167,7 +167,10 @@ mod tests {
             error.code,
             ProjectCommandErrorCode::ProjectNameAlreadyExists
         );
-        assert_eq!(error.field.as_deref(), Some("name"));
+        assert_eq!(
+            error.field.as_deref(),
+            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.field_name)
+        );
     }
 
     #[tokio::test]

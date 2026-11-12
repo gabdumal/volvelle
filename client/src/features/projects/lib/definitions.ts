@@ -1,11 +1,11 @@
 import { capitalizeFirst } from "@/lib/capitalize";
 
-import { domainDefinitionsOfProject } from "./domain-definitions";
+import { definitionsOfProjectDomain } from "./definitions-of-domain";
 
-const entityDescription = `${capitalizeFirst(domainDefinitionsOfProject.entityNameInPlural)} keep your game ideas, prototypes, and experiments organized in one place.`;
+const entityDescription = `${capitalizeFirst(definitionsOfProjectDomain.entity.name.plural)} keep your game ideas, prototypes, and experiments organized in one place.`;
 
 const definitionsOfProject = {
-  ...domainDefinitionsOfProject,
+  ...definitionsOfProjectDomain,
   entityDescription,
 } as const;
 

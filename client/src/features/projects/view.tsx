@@ -19,8 +19,7 @@ import { ProjectApiError } from "./api/projects";
 import { definitionsOfProject } from "./lib/definitions";
 
 const ViewProject = () => {
-  const entityDefinitions = definitionsOfProject;
-  const pageTitle = capitalizeFirst(entityDefinitions.entityNameInSingular);
+  const pageTitle = capitalizeFirst(definitionsOfProject.entity.name.singular);
 
   const { projectId: entityId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
@@ -30,8 +29,8 @@ const ViewProject = () => {
 
   const handleRetry = () => {
     const toastDefinitions = {
-      description: `An unexpected error occurred while loading the ${entityDefinitions.entityNameInSingular}. Please try again.`,
-      title: `Unable to load ${entityDefinitions.entityNameInSingular}`,
+      description: `An unexpected error occurred while loading the ${definitionsOfProject.entity.name.singular}. Please try again.`,
+      title: `Unable to load ${definitionsOfProject.entity.name.singular}`,
       type: "error",
     };
 
@@ -89,7 +88,7 @@ const ViewProject = () => {
         }}
       >
         <ResultsNotLoaded
-          entityNameInPlural={entityDefinitions.entityNameInPlural}
+          entityNameInPlural={definitionsOfProject.entity.name.plural}
           propsOfButton={{
             onClick: handleRetry,
           }}
@@ -110,21 +109,21 @@ const ViewProject = () => {
         buttons: [
           <Button
             disabled
-            key={`edit-${entityDefinitions.routeName}-button`}
+            key={`edit-${definitionsOfProject.routeName}-button`}
             size="sm"
-            title={`${capitalizeFirst(entityDefinitions.entityNameInSingular)} editing is not available yet.`}
+            title={`${capitalizeFirst(definitionsOfProject.entity.name.singular)} editing is not available yet.`}
             variant="outline"
           >
             <IconPencil />
             Edit
           </Button>,
           <DeleteEntityDialog
+            definitionsOfDomain={definitionsOfProject}
             deleteProjectMutation={deleteEntityMutation}
-            domainDefinitions={entityDefinitions}
             entityId={entityId}
             entityName={entity.name}
             isDeleteDialogOpen={isDeleteDialogOpen}
-            key={`delete-${entityDefinitions.routeName}-button`}
+            key={`delete-${definitionsOfProject.routeName}-button`}
             navigate={navigate}
             setIsDeleteDialogOpen={setIsDeleteDialogOpen}
           />,

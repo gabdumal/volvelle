@@ -11,7 +11,7 @@ const CreateProject = () => (
     propsOfHeader={{
       propsOfHeadingSection: {
         subtitle: pageSubtitle,
-        title: `New ${definitionsOfProject.entityNameInSingular}`,
+        title: `New ${definitionsOfProject.entity.name.singular}`,
       },
     }}
   >

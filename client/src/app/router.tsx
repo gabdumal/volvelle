@@ -29,7 +29,7 @@ const router = createBrowserRouter([
           {
             Component: CreateProject,
             handle: {
-              breadcrumb: `New ${definitionsOfProject.entityNameInSingular}`,
+              breadcrumb: `New ${definitionsOfProject.entity.name.singular}`,
             },
             path: "new",
           },
@@ -37,14 +37,14 @@ const router = createBrowserRouter([
             Component: ViewProject,
             handle: {
               breadcrumb: capitalizeFirst(
-                definitionsOfProject.entityNameInSingular,
+                definitionsOfProject.entity.name.singular,
               ),
             },
             path: ":projectId",
           },
         ],
         handle: {
-          breadcrumb: capitalizeFirst(definitionsOfProject.entityNameInPlural),
+          breadcrumb: capitalizeFirst(definitionsOfProject.entity.name.plural),
         },
         path: `/${definitionsOfProject.routeName}`,
       },

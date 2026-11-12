@@ -31,7 +31,7 @@ const ListProjects = () => {
   const handleRetry = () => {
     const toastDefinitions = {
       description: "An unexpected error occurred. Please try again.",
-      title: `Unable to load ${definitionsOfProject.entityNameInPlural}`,
+      title: `Unable to load ${definitionsOfProject.entity.name.plural}`,
       type: "error",
     };
 
@@ -83,7 +83,7 @@ const ListProjects = () => {
   } else if (projectsQuery.isError) {
     renderedComponent = (
       <ResultsNotLoaded
-        entityNameInPlural={definitionsOfProject.entityNameInPlural}
+        entityNameInPlural={definitionsOfProject.entity.name.plural}
         propsOfButton={{
           onClick: handleRetry,
         }}
@@ -95,7 +95,7 @@ const ListProjects = () => {
       renderedComponent = (
         <ResultsEmpty
           entityDescription={definitionsOfProject.entityDescription}
-          entityNameInSingular={definitionsOfProject.entityNameInSingular}
+          entityNameInSingular={definitionsOfProject.entity.name.singular}
           propsOfButton={{
             routeName: definitionsOfProject.routeName,
           }}
@@ -113,7 +113,7 @@ const ListProjects = () => {
       if (filteredProjects.length === noResults) {
         renderedComponent = (
           <ResultsNotFound
-            entityNameInPlural={definitionsOfProject.entityNameInPlural}
+            entityNameInPlural={definitionsOfProject.entity.name.plural}
             searchQuery={searchQuery}
           />
         );
@@ -139,14 +139,14 @@ const ListProjects = () => {
       propsOfHeader={{
         buttons: [
           <NewEntityButton
-            entityNameInSingular={definitionsOfProject.entityNameInSingular}
+            entityNameInSingular={definitionsOfProject.entity.name.singular}
             key="new-entity-button"
             routeName={definitionsOfProject.routeName}
           />,
         ],
         propsOfHeadingSection: {
           subtitle: pageSubtitle,
-          title: capitalizeFirst(definitionsOfProject.entityNameInPlural),
+          title: capitalizeFirst(definitionsOfProject.entity.name.plural),
         },
       }}
     >

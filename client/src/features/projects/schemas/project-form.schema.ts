@@ -1,28 +1,31 @@
 import { z } from "zod";
 
 import { definitionsOfProject } from "@/features/projects/lib/definitions";
+import { capitalizeFirst } from "@/lib/capitalize";
 import { graphemeCount } from "@/lib/graphemes";
 
-const minimumGraphemesOfName = definitionsOfProject.fields.name.minGraphemes;
-const maximumGraphemesOfName = definitionsOfProject.fields.name.maxGraphemes;
+const minimumGraphemesOfName =
+  definitionsOfProject.entity.fields.name.minGraphemes;
+const maximumGraphemesOfName =
+  definitionsOfProject.entity.fields.name.maxGraphemes;
 const maximumGraphemesOfDescription =
-  definitionsOfProject.fields.description.maxGraphemes;
+  definitionsOfProject.entity.fields.description.maxGraphemes;
 
 const projectFormSchema = z.object({
   description: z
     .string()
     .refine((value) => graphemeCount(value) <= maximumGraphemesOfDescription, {
-      message: `The ${definitionsOfProject.entityNameInSingular} description cannot exceed ${maximumGraphemesOfDescription} characters.`,
+      message: `${capitalizeFirst(definitionsOfProject.entity.name.singular)} ${definitionsOfProject.entity.fields.description.name} cannot exceed ${maximumGraphemesOfDescription} characters.`,
     }),
   name: z
     .string()
     .trim()
     .min(
       minimumGraphemesOfName,
-      `The ${definitionsOfProject.entityNameInSingular} name cannot be empty.`,
+      `The ${definitionsOfProject.entity.name.singular} ${definitionsOfProject.entity.fields.name.name} cannot be empty.`,
     )
     .refine((value) => graphemeCount(value) <= maximumGraphemesOfName, {
-      message: `The ${definitionsOfProject.entityNameInSingular} name cannot exceed ${maximumGraphemesOfName} characters.`,
+      message: `${capitalizeFirst(definitionsOfProject.entity.name.singular)} ${definitionsOfProject.entity.fields.name.name} cannot exceed ${maximumGraphemesOfName} characters.`,
     }),
 });
 

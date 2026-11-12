@@ -2,7 +2,10 @@
 
 use thiserror::Error;
 
-use crate::features::projects::domain::{ProjectDefinitions, ProjectError, ProjectId};
+use crate::{
+    features::projects::domain::{DEFINITIONS_OF_PROJECT, ProjectError, ProjectId},
+    shared::domain::text::duplicate_field_value_error_message,
+};
 
 use super::ports::ProjectRepositoryError;
 
@@ -15,15 +18,18 @@ pub enum ProjectApplicationError {
 
     /// Another Project already owns the same canonical name.
     #[error(
-        "Some {entity_name} with this name already exists.",
-        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+        "{}",
+        duplicate_field_value_error_message(
+            DEFINITIONS_OF_PROJECT.entity.name.singular,
+            DEFINITIONS_OF_PROJECT.entity.fields.name.field_name,
+        )
     )]
     DuplicateName,
 
     /// The requested Project does not exist.
     #[error(
         "The {entity_name} was not found: {0}",
-        entity_name = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR
+        entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
     )]
     NotFound(ProjectId),
 
