@@ -22,7 +22,6 @@ import { toast } from "@/components/ui/toast";
 import { useCreateProjectMutation } from "@/features/projects/api/project-mutations";
 import { ProjectApiError } from "@/features/projects/api/projects";
 import { definitionsOfProject } from "@/features/projects/lib/definitions";
-import { definitionsOfProjectDomain } from "@/features/projects/lib/domain-definitions";
 import {
   projectFormSchema,
   type ProjectFormValues,
@@ -30,9 +29,9 @@ import {
 import { capitalizeFirst } from "@/lib/capitalize";
 import { graphemeCount } from "@/lib/graphemes";
 
-const idOfProjectForm = `create-${definitionsOfProject.entityNameInSingular}-form`;
-const idOfNameField = `${definitionsOfProject.entityNameInSingular}-name`;
-const idOfDescriptionField = `${definitionsOfProject.entityNameInSingular}-description`;
+const idOfProjectForm = `create-${definitionsOfProject.routeName}-form`;
+const idOfNameField = `${definitionsOfProject.routeName}-name`;
+const idOfDescriptionField = `${definitionsOfProject.routeName}-description`;
 
 const ProjectForm = () => {
   const createProjectMutation = useCreateProjectMutation();
@@ -155,7 +154,7 @@ const ProjectForm = () => {
                 <InputGroupAddon align="block-end">
                   <InputGroupText className="tabular-nums">
                     {graphemeCount(field.value)}/
-                    {definitionsOfProjectDomain.description.maxGraphemes}{" "}
+                    {definitionsOfProject.fields.description.maxGraphemes}{" "}
                     characters
                   </InputGroupText>
                 </InputGroupAddon>

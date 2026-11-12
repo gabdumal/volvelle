@@ -3,7 +3,7 @@ import { IconFolderPlus } from "@tabler/icons-react";
 import {
   NewEntityButton,
   type PropsOfNewEntityButton,
-} from "@/components/new-entity-button";
+} from "@/components/entity/new-entity-button";
 import {
   Empty,
   EmptyContent,

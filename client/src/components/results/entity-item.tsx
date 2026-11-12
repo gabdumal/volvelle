@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const AMOUNT_OF_SKELETON_CARDS = 6;
+const AMOUNT_OF_SKELETON_ITEMS = 6;
 
 const EntityItemSkeleton = () => (
   <Item size="sm" variant="outline">
@@ -25,13 +25,13 @@ const EntityItemSkeleton = () => (
   </Item>
 );
 
-interface PropsOfEntityCard {
+interface PropsOfEntityItem {
   description: string;
   name: string;
   to: string;
 }
 
-const EntityItem = ({ description, name, to }: PropsOfEntityCard) => (
+const EntityItem = ({ description, name, to }: PropsOfEntityItem) => (
   <Item render={<Link to={to} />} role="listitem" size="sm" variant="outline">
     <ItemContent>
       <ItemTitle className="truncate">{name}</ItemTitle>
@@ -49,9 +49,9 @@ const EntityItemsGroup = ({ children }: PropsWithChildren) => (
   <ItemGroup className="grid @2xl/page:grid-cols-2">{children}</ItemGroup>
 );
 
-export type { PropsOfEntityCard };
+export type { PropsOfEntityItem };
 export {
-  AMOUNT_OF_SKELETON_CARDS,
+  AMOUNT_OF_SKELETON_ITEMS,
   EntityItem,
   EntityItemsGroup,
   EntityItemSkeleton,

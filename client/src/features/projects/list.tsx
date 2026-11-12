@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 
-import { NewEntityButton } from "@/components/new-entity-button";
+import { NewEntityButton } from "@/components/entity/new-entity-button";
 import { Page } from "@/components/page/page";
 import {
-  AMOUNT_OF_SKELETON_CARDS,
+  AMOUNT_OF_SKELETON_ITEMS,
   EntityItem,
   EntityItemsGroup,
   EntityItemSkeleton,
@@ -75,7 +75,7 @@ const ListProjects = () => {
     searchInput = <SearchInputSkeleton />;
     renderedComponent = (
       <EntityItemsGroup>
-        {Array.from({ length: AMOUNT_OF_SKELETON_CARDS }, (_, index) => (
+        {Array.from({ length: AMOUNT_OF_SKELETON_ITEMS }, (_, index) => (
           <EntityItemSkeleton key={index} />
         ))}
       </EntityItemsGroup>

@@ -65,24 +65,30 @@ fn write_domain_definitions(output_path: &Path) -> std::io::Result<()> {
         r#"// This file is generated from the Rust Project domain definitions.
 // Do not edit manually; run `pnpm tauri:bindings` to regenerate it.
 
-export const definitionsOfProjectDomain = {{
-  description: {{
-    maxGraphemes: {max_description_graphemes},
-  }},
+import type {{ DomainDefinitions }} from "@/lib/domain-definitions";
+
+const domainDefinitionsOfProject = {{
   entityNameInPlural: "{entity_name_in_plural}",
   entityNameInSingular: "{entity_name_in_singular}",
-  entityRouteName: "{entity_route_name}",
-  entityTableName: "{entity_table_name}",
-  name: {{
-    maxGraphemes: {max_name_graphemes},
-    minGraphemes: {min_name_graphemes},
+  fields: {{
+    description: {{
+      maxGraphemes: {max_description_graphemes},
+      }},
+      name: {{
+          maxGraphemes: {max_name_graphemes},
+          minGraphemes: {min_name_graphemes},
+      }},
   }},
-}} as const;
+  routeName: "{route_name}",
+  tableName: "{table_name}",
+}} as const satisfies DomainDefinitions;
+
+export {{ domainDefinitionsOfProject }};
 "#,
+        table_name = ProjectDefinitions::TABLE_NAME,
+        route_name = ProjectDefinitions::ROUTE_NAME,
         entity_name_in_singular = ProjectDefinitions::ENTITY_NAME_IN_SINGULAR,
         entity_name_in_plural = ProjectDefinitions::ENTITY_NAME_IN_PLURAL,
-        entity_table_name = ProjectDefinitions::ENTITY_TABLE_NAME,
-        entity_route_name = ProjectDefinitions::ENTITY_ROUTE_NAME,
         min_name_graphemes = ProjectDefinitions::MIN_NAME_GRAPHEMES,
         max_name_graphemes = ProjectDefinitions::MAX_NAME_GRAPHEMES,
         max_description_graphemes = ProjectDefinitions::MAX_DESCRIPTION_GRAPHEMES,
@@ -162,12 +168,12 @@ mod binding_tests {
             ProjectDefinitions::ENTITY_NAME_IN_PLURAL
         )));
         assert!(definitions.contains(&format!(
-            "entityTableName: \"{}\"",
-            ProjectDefinitions::ENTITY_TABLE_NAME
+            "tableName: \"{}\"",
+            ProjectDefinitions::TABLE_NAME
         )));
         assert!(definitions.contains(&format!(
-            "entityRouteName: \"{}\"",
-            ProjectDefinitions::ENTITY_ROUTE_NAME
+            "routeName: \"{}\"",
+            ProjectDefinitions::ROUTE_NAME
         )));
         assert!(definitions.contains(&format!(
             "maxGraphemes: {}",

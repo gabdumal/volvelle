@@ -1,16 +1,22 @@
 // This file is generated from the Rust Project domain definitions.
 // Do not edit manually; run `pnpm tauri:bindings` to regenerate it.
 
-export const definitionsOfProjectDomain = {
-  description: {
-    maxGraphemes: 4000,
-  },
+import type { DomainDefinitions } from "@/lib/domain-definitions";
+
+const domainDefinitionsOfProject = {
   entityNameInPlural: "projects",
   entityNameInSingular: "project",
-  entityRouteName: "projects",
-  entityTableName: "projects",
-  name: {
-    maxGraphemes: 120,
-    minGraphemes: 1,
+  fields: {
+    description: {
+      maxGraphemes: 4000,
+      },
+      name: {
+          maxGraphemes: 120,
+          minGraphemes: 1,
+      },
   },
-} as const;
+  routeName: "projects",
+  tableName: "projects",
+} as const satisfies DomainDefinitions;
+
+export { domainDefinitionsOfProject };

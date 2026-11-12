@@ -1,49 +1,41 @@
-import { IconPencil, IconTrash } from "@tabler/icons-react";
+import { IconPencil } from "@tabler/icons-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
+import { DeleteEntityDialog } from "@/components/entity/delete-entity-dialog";
 import { Page } from "@/components/page/page";
 import { Section } from "@/components/page/section";
 import { ResultsNotLoaded } from "@/components/results/results-not-loaded";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { NotFoundPage } from "@/features/not-found";
-import { useDeleteProjectMutation } from "@/features/projects/api/project-mutations";
-import { useProjectQuery } from "@/features/projects/api/project-queries";
-import { ProjectApiError } from "@/features/projects/api/projects";
-import { definitionsOfProject } from "@/features/projects/lib/definitions";
 import { capitalizeFirst } from "@/lib/capitalize";
 import { emptyText } from "@/lib/definitions";
 
-const pageTitle = capitalizeFirst(definitionsOfProject.entityNameInSingular);
+import { useDeleteProjectMutation } from "./api/project-mutations";
+import { useProjectQuery } from "./api/project-queries";
+import { ProjectApiError } from "./api/projects";
+import { definitionsOfProject } from "./lib/definitions";
 
 const ViewProject = () => {
-  const { projectId } = useParams<{ projectId: string }>();
+  const entityDefinitions = definitionsOfProject;
+  const pageTitle = capitalizeFirst(entityDefinitions.entityNameInSingular);
+
+  const { projectId: entityId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
-  const projectQuery = useProjectQuery(projectId);
-  const deleteProjectMutation = useDeleteProjectMutation();
+  const entityQuery = useProjectQuery(entityId);
+  const deleteEntityMutation = useDeleteProjectMutation();
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
   const handleRetry = () => {
     const toastDefinitions = {
-      description: `An unexpected error occurred while loading the ${definitionsOfProject.entityNameInSingular}. Please try again.`,
-      title: `Unable to load ${definitionsOfProject.entityNameInSingular}`,
+      description: `An unexpected error occurred while loading the ${entityDefinitions.entityNameInSingular}. Please try again.`,
+      title: `Unable to load ${entityDefinitions.entityNameInSingular}`,
       type: "error",
     };
 
-    projectQuery.refetch().then(
+    entityQuery.refetch().then(
       (result) => {
         if (result.isError) {
           if (result.error instanceof Error) {
@@ -58,50 +50,11 @@ const ViewProject = () => {
     );
   };
 
-  const handleDelete = () => {
-    if (typeof projectId !== "string" || projectId.length === emptyText) {
-      return;
-    }
-
-    deleteProjectMutation.mutate(projectId, {
-      onError: (error: unknown) => {
-        toast.add({
-          description:
-            error instanceof Error
-              ? error.message
-              : `An unexpected error occurred while deleting the ${definitionsOfProject.entityNameInSingular}. Please try again.`,
-          title: `Unable to delete ${definitionsOfProject.entityNameInSingular}`,
-          type: "error",
-        });
-      },
-      onSuccess: () => {
-        setIsDeleteDialogOpen(false);
-
-        toast.add({
-          description: `The ${definitionsOfProject.entityNameInSingular} has been deleted successfully.`,
-          title: `${capitalizeFirst(definitionsOfProject.entityNameInSingular)} deleted`,
-          type: "success",
-        });
-
-        Promise.resolve(navigate(`/${definitionsOfProject.routeName}`)).catch(
-          () => {
-            toast.add({
-              description:
-                "The project was deleted, but navigation failed. Please return to the project list.",
-              title: "Navigation failed",
-              type: "error",
-            });
-          },
-        );
-      },
-    });
-  };
-
-  if (typeof projectId !== "string" || projectId.length === emptyText) {
+  if (typeof entityId !== "string" || entityId.length === emptyText) {
     return <NotFoundPage />;
   }
 
-  if (projectQuery.isPending) {
+  if (entityQuery.isPending) {
     return (
       <Page
         propsOfHeader={{
@@ -117,13 +70,13 @@ const ViewProject = () => {
     );
   }
 
-  if (projectQuery.isError) {
-    const projectDoesNotExist =
-      projectQuery.error instanceof ProjectApiError &&
-      (projectQuery.error.code === "PROJECT_NOT_FOUND" ||
-        projectQuery.error.code === "INVALID_PROJECT_ID");
+  if (entityQuery.isError) {
+    const entityDoesNotExist =
+      entityQuery.error instanceof ProjectApiError &&
+      (entityQuery.error.code === "PROJECT_NOT_FOUND" ||
+        entityQuery.error.code === "INVALID_PROJECT_ID");
 
-    if (projectDoesNotExist) {
+    if (entityDoesNotExist) {
       return <NotFoundPage />;
     }
 
@@ -136,7 +89,7 @@ const ViewProject = () => {
         }}
       >
         <ResultsNotLoaded
-          entityNameInPlural={definitionsOfProject.entityNameInPlural}
+          entityNameInPlural={entityDefinitions.entityNameInPlural}
           propsOfButton={{
             onClick: handleRetry,
           }}
@@ -145,10 +98,10 @@ const ViewProject = () => {
     );
   }
 
-  const project = projectQuery.data;
+  const entity = entityQuery.data;
   const description =
-    project.description.length > emptyText
-      ? project.description
+    entity.description.length > emptyText
+      ? entity.description
       : "No description provided.";
 
   return (
@@ -157,54 +110,27 @@ const ViewProject = () => {
         buttons: [
           <Button
             disabled
-            key="edit-entity-button"
+            key={`edit-${entityDefinitions.routeName}-button`}
             size="sm"
-            title={`${capitalizeFirst(definitionsOfProject.entityNameInSingular)} editing is not available yet.`}
+            title={`${capitalizeFirst(entityDefinitions.entityNameInSingular)} editing is not available yet.`}
             variant="outline"
           >
             <IconPencil />
             Edit
           </Button>,
-          <AlertDialog
-            key="delete-entity-button"
-            onOpenChange={setIsDeleteDialogOpen}
-            open={isDeleteDialogOpen}
-          >
-            <AlertDialogTrigger
-              render={
-                <Button size="sm" variant="destructive">
-                  <IconTrash />
-                  Delete
-                </Button>
-              }
-            />
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete “{project.name}”?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This will permanently delete this{" "}
-                  {definitionsOfProject.entityNameInSingular}. This action
-                  cannot be undone.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel disabled={deleteProjectMutation.isPending}>
-                  Cancel
-                </AlertDialogCancel>
-                <AlertDialogAction
-                  disabled={deleteProjectMutation.isPending}
-                  onClick={handleDelete}
-                  variant="destructive"
-                >
-                  <IconTrash />
-                  {deleteProjectMutation.isPending ? "Deleting..." : "Delete"}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>,
+          <DeleteEntityDialog
+            deleteProjectMutation={deleteEntityMutation}
+            domainDefinitions={entityDefinitions}
+            entityId={entityId}
+            entityName={entity.name}
+            isDeleteDialogOpen={isDeleteDialogOpen}
+            key={`delete-${entityDefinitions.routeName}-button`}
+            navigate={navigate}
+            setIsDeleteDialogOpen={setIsDeleteDialogOpen}
+          />,
         ],
         propsOfHeadingSection: {
-          title: project.name,
+          title: entity.name,
         },
       }}
     >
