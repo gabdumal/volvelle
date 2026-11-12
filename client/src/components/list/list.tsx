@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const AMOUNT_OF_SKELETON_ITEMS = 6;
 
-const EntityItemSkeleton = () => (
+const SkeletonOfListItem = () => (
   <Item size="sm" variant="outline">
     <ItemContent>
       <Skeleton className="h-5 w-1/3" />
@@ -25,13 +25,13 @@ const EntityItemSkeleton = () => (
   </Item>
 );
 
-interface PropsOfEntityItem {
+interface PropsOfListItem {
   description: string;
   name: string;
   to: string;
 }
 
-const EntityItem = ({ description, name, to }: PropsOfEntityItem) => (
+const ListItem = ({ description, name, to }: PropsOfListItem) => (
   <Item render={<Link to={to} />} role="listitem" size="sm" variant="outline">
     <ItemContent>
       <ItemTitle className="truncate">{name}</ItemTitle>
@@ -45,14 +45,9 @@ const EntityItem = ({ description, name, to }: PropsOfEntityItem) => (
   </Item>
 );
 
-const EntityItemsGroup = ({ children }: PropsWithChildren) => (
+const List = ({ children }: PropsWithChildren) => (
   <ItemGroup className="grid @2xl/page:grid-cols-2">{children}</ItemGroup>
 );
 
-export type { PropsOfEntityItem };
-export {
-  AMOUNT_OF_SKELETON_ITEMS,
-  EntityItem,
-  EntityItemsGroup,
-  EntityItemSkeleton,
-};
+export type { PropsOfListItem };
+export { AMOUNT_OF_SKELETON_ITEMS, List, ListItem, SkeletonOfListItem };

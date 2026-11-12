@@ -3,9 +3,9 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { DeleteEntityDialog } from "@/components/entity/delete-entity-dialog";
+import { NotLoadedEntity } from "@/components/entity/not-loaded-entity";
 import { Page } from "@/components/page/page";
 import { Section } from "@/components/page/section";
-import { ResultsNotLoaded } from "@/components/results/results-not-loaded";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
@@ -19,8 +19,6 @@ import { ProjectApiError } from "./api/projects";
 import { definitionsOfProject } from "./lib/definitions";
 
 const ViewProject = () => {
-  const pageTitle = capitalizeFirst(definitionsOfProject.entity.name.singular);
-
   const { projectId: entityId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
   const entityQuery = useProjectQuery(entityId);
@@ -49,90 +47,62 @@ const ViewProject = () => {
     );
   };
 
+  let pageTitle = capitalizeFirst(definitionsOfProject.entity.name.singular);
+  let buttons = null;
+  let renderedComponent = null;
+
   if (typeof entityId !== "string" || entityId.length === emptyText) {
-    return <NotFoundPage />;
-  }
-
-  if (entityQuery.isPending) {
-    return (
-      <Page
-        propsOfHeader={{
-          propsOfHeadingSection: {
-            title: pageTitle,
-          },
-        }}
-      >
-        <div className="pt-3">
-          <Skeleton className="h-24 w-full" />
-        </div>
-      </Page>
-    );
-  }
-
-  if (entityQuery.isError) {
+    renderedComponent = <NotFoundPage />;
+  } else if (entityQuery.isPending) {
+    renderedComponent = <Skeleton className="h-24" />;
+  } else if (entityQuery.isError) {
     const entityDoesNotExist =
       entityQuery.error instanceof ProjectApiError &&
       (entityQuery.error.code === "PROJECT_NOT_FOUND" ||
         entityQuery.error.code === "INVALID_PROJECT_ID");
-
     if (entityDoesNotExist) {
-      return <NotFoundPage />;
-    }
-
-    return (
-      <Page
-        propsOfHeader={{
-          propsOfHeadingSection: {
-            title: pageTitle,
-          },
-        }}
-      >
-        <ResultsNotLoaded
-          entityNameInPlural={definitionsOfProject.entity.name.plural}
+      renderedComponent = <NotFoundPage />;
+    } else {
+      renderedComponent = (
+        <NotLoadedEntity
+          itemNameInSingular={definitionsOfProject.entity.name.singular}
           propsOfButton={{
             onClick: handleRetry,
           }}
         />
-      </Page>
-    );
-  }
-
-  const entity = entityQuery.data;
-  const description =
-    entity.description.length > emptyText
-      ? entity.description
-      : "No description provided.";
-
-  return (
-    <Page
-      propsOfHeader={{
-        buttons: [
-          <Button
-            disabled
-            key={`edit-${definitionsOfProject.routeName}-button`}
-            size="sm"
-            title={`${capitalizeFirst(definitionsOfProject.entity.name.singular)} editing is not available yet.`}
-            variant="outline"
-          >
-            <IconPencil />
-            Edit
-          </Button>,
-          <DeleteEntityDialog
-            definitionsOfDomain={definitionsOfProject}
-            deleteProjectMutation={deleteEntityMutation}
-            entityId={entityId}
-            entityName={entity.name}
-            isDeleteDialogOpen={isDeleteDialogOpen}
-            key={`delete-${definitionsOfProject.routeName}-button`}
-            navigate={navigate}
-            setIsDeleteDialogOpen={setIsDeleteDialogOpen}
-          />,
-        ],
-        propsOfHeadingSection: {
-          title: entity.name,
-        },
-      }}
-    >
+      );
+    }
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  } else if (entityQuery.isSuccess) {
+    const entity = entityQuery.data;
+    const description =
+      entity.description.length > emptyText
+        ? entity.description
+        : "No description provided.";
+    pageTitle = entity.name;
+    buttons = [
+      <Button
+        disabled
+        key={`edit-${definitionsOfProject.routeName}-button`}
+        size="sm"
+        title={`${capitalizeFirst(definitionsOfProject.entity.name.singular)} editing is not available yet.`}
+        variant="outline"
+      >
+        <IconPencil />
+        Edit
+      </Button>,
+      <DeleteEntityDialog
+        definitionsOfDomain={definitionsOfProject}
+        deleteProjectMutation={deleteEntityMutation}
+        entityId={entityId}
+        entityName={entity.name}
+        isDeleteDialogOpen={isDeleteDialogOpen}
+        key={`delete-${definitionsOfProject.routeName}-button`}
+        navigate={navigate}
+        setIsDeleteDialogOpen={setIsDeleteDialogOpen}
+      />,
+    ];
+    renderedComponent = (
       <Section
         propsOfHeader={{
           propsOfHeadingSection: {
@@ -143,6 +113,19 @@ const ViewProject = () => {
       >
         <p>{description}</p>
       </Section>
+    );
+  }
+
+  return (
+    <Page
+      propsOfHeader={{
+        buttons: [buttons],
+        propsOfHeadingSection: {
+          title: pageTitle,
+        },
+      }}
+    >
+      {renderedComponent}
     </Page>
   );
 };

@@ -13,17 +13,19 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 
-interface PropsOfResultsEmpty {
+interface PropsOfEmptyList extends Pick<
+  PropsOfNewEntityButton,
+  "entityNameInSingular"
+> {
   entityDescription: string;
-  entityNameInSingular: PropsOfNewEntityButton["entityNameInSingular"];
-  propsOfButton: Omit<PropsOfNewEntityButton, "entityNameInSingular">;
+  propsOfButton?: Omit<PropsOfNewEntityButton, "entityNameInSingular">;
 }
 
-const ResultsEmpty = ({
+const EmptyList = ({
   entityDescription,
   entityNameInSingular,
   propsOfButton,
-}: PropsOfResultsEmpty) => (
+}: PropsOfEmptyList) => (
   <Empty className="border border-dashed">
     <EmptyHeader>
       <EmptyMedia className="bg-primary/10 text-primary" variant="icon">
@@ -32,15 +34,17 @@ const ResultsEmpty = ({
       <EmptyTitle>Create your first {entityNameInSingular}</EmptyTitle>
       <EmptyDescription>{entityDescription}</EmptyDescription>
     </EmptyHeader>
-    <EmptyContent>
-      <NewEntityButton
-        entityNameInSingular={entityNameInSingular}
-        size="sm"
-        {...propsOfButton}
-      />
-    </EmptyContent>
+    {typeof propsOfButton === "undefined" ? null : (
+      <EmptyContent>
+        <NewEntityButton
+          entityNameInSingular={entityNameInSingular}
+          size="sm"
+          {...propsOfButton}
+        />
+      </EmptyContent>
+    )}
   </Empty>
 );
 
-export type { PropsOfResultsEmpty };
-export { ResultsEmpty };
+export type { PropsOfEmptyList };
+export { EmptyList };

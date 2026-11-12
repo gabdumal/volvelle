@@ -8,27 +8,27 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 
-interface PropsOfResultsNotFound {
-  entityNameInPlural: string;
+interface PropsOfNotFoundResultsInList {
+  itemNameInPlural: string;
   searchQuery: string;
 }
 
-const ResultsNotFound = ({
-  entityNameInPlural,
+const NotFoundResultsInList = ({
+  itemNameInPlural,
   searchQuery,
-}: PropsOfResultsNotFound) => (
+}: PropsOfNotFoundResultsInList) => (
   <Empty className="border border-dashed">
     <EmptyHeader>
       <EmptyMedia variant="icon">
         <IconSearch />
       </EmptyMedia>
-      <EmptyTitle>No matching {entityNameInPlural}</EmptyTitle>
+      <EmptyTitle>No matching {itemNameInPlural}</EmptyTitle>
       <EmptyDescription>
-        No {entityNameInPlural} match “{searchQuery}”. Try a different search.
+        No {itemNameInPlural} match “{searchQuery}”. Try a different search.
       </EmptyDescription>
     </EmptyHeader>
   </Empty>
 );
 
-export type { PropsOfResultsNotFound };
-export { ResultsNotFound };
+export type { PropsOfNotFoundResultsInList };
+export { NotFoundResultsInList };
