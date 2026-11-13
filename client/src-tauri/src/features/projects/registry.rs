@@ -12,7 +12,7 @@ use crate::shared::registry::{
 /// Constraints and HTML `name` attribute for the Project name input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DefinitionsOfProjectName {
+pub struct DefinitionsOfNameOfProject {
     /// HTML `name` attribute used by the input and form-error mapping.
     pub name: &'static str,
     pub min_graphemes: usize,
@@ -22,7 +22,7 @@ pub struct DefinitionsOfProjectName {
 /// Constraints and HTML `name` attribute for the Project description input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DefinitionsOfProjectDescription {
+pub struct DefinitionsOfDescriptionOfProject {
     /// HTML `name` attribute used by the input and form-error mapping.
     pub name: &'static str,
     pub max_graphemes: usize,
@@ -34,8 +34,8 @@ pub struct DefinitionsOfProjectDescription {
 /// set of optional properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct FieldsOfProject {
-    pub name: DefinitionsOfProjectName,
-    pub description: DefinitionsOfProjectDescription,
+    pub name: DefinitionsOfNameOfProject,
+    pub description: DefinitionsOfDescriptionOfProject,
 }
 
 /// The common registry record specialized for Project.
@@ -49,12 +49,12 @@ pub const DEFINITIONS_OF_PROJECT: DefinitionsOfProject = DefinitionsOfDomain {
             plural: "projects",
         },
         fields: FieldsOfProject {
-            name: DefinitionsOfProjectName {
+            name: DefinitionsOfNameOfProject {
                 name: "name",
                 min_graphemes: 1,
                 max_graphemes: 120,
             },
-            description: DefinitionsOfProjectDescription {
+            description: DefinitionsOfDescriptionOfProject {
                 name: "description",
                 max_graphemes: 4_000,
             },

@@ -7,10 +7,10 @@ pub mod interface;
 pub mod registry;
 
 pub use domain::{
-    Project, ProjectDescription, ProjectDescriptionError, ProjectError, ProjectId, ProjectName,
-    ProjectNameError,
+    DescriptionOfProject, DescriptionOfProjectError, IdOfProject, NameOfProject,
+    NameOfProjectError, Project, ProjectError,
 };
 pub use registry::{
-    DEFINITIONS_OF_PROJECT, DefinitionsOfProject, DefinitionsOfProjectDescription,
-    DefinitionsOfProjectName, FieldsOfProject,
+    DEFINITIONS_OF_PROJECT, DefinitionsOfDescriptionOfProject, DefinitionsOfNameOfProject,
+    DefinitionsOfProject, FieldsOfProject,
 };

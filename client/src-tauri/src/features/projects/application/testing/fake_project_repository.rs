@@ -7,12 +7,12 @@ use async_trait::async_trait;
 
 use crate::features::projects::{
     application::ports::{ProjectRepository, ProjectRepositoryError, ProjectRepositoryOperation},
-    domain::{Project, ProjectId, ProjectName},
+    domain::{IdOfProject, NameOfProject, Project},
 };
 
 #[derive(Default)]
 struct FakeRepositoryState {
-    projects: HashMap<ProjectId, Project>,
+    projects: HashMap<IdOfProject, Project>,
     failures: HashSet<ProjectRepositoryOperation>,
     duplicate_on_next_write: HashSet<ProjectRepositoryOperation>,
 }
@@ -73,8 +73,8 @@ impl FakeProjectRepository {
 
     fn contains_name(
         state: &FakeRepositoryState,
-        name: &ProjectName,
-        excluding: Option<ProjectId>,
+        name: &NameOfProject,
+        excluding: Option<IdOfProject>,
     ) -> bool {
         let key = name.uniqueness_key();
 
@@ -105,15 +105,18 @@ impl ProjectRepository for FakeProjectRepository {
         Ok(())
     }
 
-    async fn find_by_id(&self, id: &ProjectId) -> Result<Option<Project>, ProjectRepositoryError> {
+    async fn find_by_id(
+        &self,
+        id: &IdOfProject,
+    ) -> Result<Option<Project>, ProjectRepositoryError> {
         let state = self.begin_operation(ProjectRepositoryOperation::FindById)?;
         Ok(state.projects.get(id).cloned())
     }
 
     async fn find_by_name(
         &self,
-        name: &ProjectName,
-    ) -> Result<Option<ProjectId>, ProjectRepositoryError> {
+        name: &NameOfProject,
+    ) -> Result<Option<IdOfProject>, ProjectRepositoryError> {
         let state = self.begin_operation(ProjectRepositoryOperation::FindByName)?;
         let key = name.uniqueness_key();
 
@@ -150,7 +153,7 @@ impl ProjectRepository for FakeProjectRepository {
         Ok(true)
     }
 
-    async fn delete(&self, id: &ProjectId) -> Result<bool, ProjectRepositoryError> {
+    async fn delete(&self, id: &IdOfProject) -> Result<bool, ProjectRepositoryError> {
         let mut state = self.begin_operation(ProjectRepositoryOperation::Delete)?;
         Ok(state.projects.remove(id).is_some())
     }

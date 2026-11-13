@@ -135,7 +135,7 @@ mod binding_tests {
             );
         }
 
-        assert!(bindings.contains("PROJECT_NAME_ALREADY_EXISTS"));
+        assert!(bindings.contains("NAME_OF_PROJECT_ALREADY_EXISTS"));
         assert!(bindings.contains("PROJECT_NOT_FOUND"));
     }
 }

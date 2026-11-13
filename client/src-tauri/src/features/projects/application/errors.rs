@@ -5,7 +5,7 @@ use thiserror::Error;
 use crate::{
     features::projects::{
         DEFINITIONS_OF_PROJECT,
-        domain::{ProjectError, ProjectId},
+        domain::{IdOfProject, ProjectError},
     },
     shared::domain::text::duplicate_field_value_error_message,
 };
@@ -34,7 +34,7 @@ pub enum ProjectApplicationError {
         "The {entity_name} was not found: {0}",
         entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
     )]
-    NotFound(ProjectId),
+    NotFound(IdOfProject),
 
     /// Persistence failed for a reason other than a uniqueness conflict.
     #[error(transparent)]

@@ -45,7 +45,8 @@ const unwrapCommandResult = <T>(result: CommandResult<T>): T => {
  */
 const isProjectNotFoundError = (error: unknown): boolean =>
   error instanceof ProjectApiError &&
-  (error.code === "PROJECT_NOT_FOUND" || error.code === "INVALID_PROJECT_ID");
+  (error.code === "PROJECT_NOT_FOUND" ||
+    error.code === "INVALID_ID_OF_PROJECT");
 
 const projectsApi = {
   create: async (request: CreateProjectRequest): Promise<ProjectDto> =>

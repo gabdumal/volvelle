@@ -18,12 +18,12 @@ use crate::features::projects::DEFINITIONS_OF_PROJECT;
 /// or UTF-16 code units.
 #[nutype(
     sanitize(trim),
-    validate(with = validate_project_name, error = ProjectNameError),
+    validate(with = validate_name_of_project, error = NameOfProjectError),
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
-pub struct ProjectName(String);
+pub struct NameOfProject(String);
 
-impl ProjectName {
+impl NameOfProject {
     /// Returns the canonical, locale-independent key used to enforce name uniqueness.
     ///
     /// The key uses Unicode canonical caseless matching: names differing only by
@@ -38,16 +38,16 @@ impl ProjectName {
     }
 }
 
-fn validate_project_name(value: &str) -> Result<(), ProjectNameError> {
+fn validate_name_of_project(value: &str) -> Result<(), NameOfProjectError> {
     if grapheme_count(value) < DEFINITIONS_OF_PROJECT.entity.fields.name.min_graphemes {
-        return Err(ProjectNameError::Empty);
+        return Err(NameOfProjectError::Empty);
     }
 
     if exceeds_grapheme_limit(
         value,
         DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes,
     ) {
-        return Err(ProjectNameError::TooLong {
+        return Err(NameOfProjectError::TooLong {
             max_graphemes: DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes,
         });
     }
@@ -56,7 +56,7 @@ fn validate_project_name(value: &str) -> Result<(), ProjectNameError> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum ProjectNameError {
+pub enum NameOfProjectError {
     #[error(
         "The {entity_name} {name} cannot be empty.",
         entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular,
@@ -77,25 +77,28 @@ pub enum ProjectNameError {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFINITIONS_OF_PROJECT, ProjectName, ProjectNameError};
+    use super::{DEFINITIONS_OF_PROJECT, NameOfProject, NameOfProjectError};
 
     #[test]
     fn trims_surrounding_whitespace() {
-        let name = ProjectName::try_new("  My project  ").expect("valid project name");
+        let name = NameOfProject::try_new("  My project  ").expect("valid project name");
 
         assert_eq!(name.as_ref(), "My project");
     }
 
     #[test]
     fn rejects_a_name_that_is_empty_after_trimming() {
-        assert_eq!(ProjectName::try_new(" \t\n"), Err(ProjectNameError::Empty));
+        assert_eq!(
+            NameOfProject::try_new(" \t\n"),
+            Err(NameOfProjectError::Empty)
+        );
     }
 
     #[test]
     fn accepts_name_at_maximum_grapheme_length() {
         let value = "a".repeat(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes);
 
-        assert!(ProjectName::try_new(value).is_ok());
+        assert!(NameOfProject::try_new(value).is_ok());
     }
 
     #[test]
@@ -103,8 +106,8 @@ mod tests {
         let value = "a".repeat(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes + 1);
 
         assert_eq!(
-            ProjectName::try_new(value),
-            Err(ProjectNameError::TooLong {
+            NameOfProject::try_new(value),
+            Err(NameOfProjectError::TooLong {
                 max_graphemes: DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes,
             })
         );
@@ -114,36 +117,36 @@ mod tests {
     fn counts_combining_sequences_as_one_character() {
         let value = "e\u{301}".repeat(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes);
 
-        assert!(ProjectName::try_new(value).is_ok());
+        assert!(NameOfProject::try_new(value).is_ok());
     }
 
     #[test]
     fn counts_joined_emoji_sequences_as_one_character() {
         let value = "👨‍👩‍👧‍👦".repeat(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes);
 
-        assert!(ProjectName::try_new(value).is_ok());
+        assert!(NameOfProject::try_new(value).is_ok());
     }
 
     #[test]
     fn uniqueness_key_ignores_case() {
-        let first = ProjectName::try_new("Chess Research").expect("valid name");
-        let second = ProjectName::try_new("chess research").expect("valid name");
+        let first = NameOfProject::try_new("Chess Research").expect("valid name");
+        let second = NameOfProject::try_new("chess research").expect("valid name");
 
         assert_eq!(first.uniqueness_key(), second.uniqueness_key());
     }
 
     #[test]
     fn uniqueness_key_uses_canonical_unicode_equivalence() {
-        let composed = ProjectName::try_new("Café").expect("valid name");
-        let decomposed = ProjectName::try_new("Cafe\u{301}").expect("valid name");
+        let composed = NameOfProject::try_new("Café").expect("valid name");
+        let decomposed = NameOfProject::try_new("Cafe\u{301}").expect("valid name");
 
         assert_eq!(composed.uniqueness_key(), decomposed.uniqueness_key());
     }
 
     #[test]
     fn uniqueness_key_uses_full_unicode_case_folding() {
-        let sharp_s = ProjectName::try_new("Straße").expect("valid name");
-        let expanded = ProjectName::try_new("STRASSE").expect("valid name");
+        let sharp_s = NameOfProject::try_new("Straße").expect("valid name");
+        let expanded = NameOfProject::try_new("STRASSE").expect("valid name");
 
         assert_eq!(sharp_s.uniqueness_key(), expanded.uniqueness_key());
     }

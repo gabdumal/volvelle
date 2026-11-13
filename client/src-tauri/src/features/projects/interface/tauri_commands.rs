@@ -7,7 +7,7 @@ use crate::features::projects::{
         ports::ProjectRepository,
         use_cases::{create_project, delete_project, get_project, list_projects, update_project},
     },
-    domain::ProjectId,
+    domain::IdOfProject,
 };
 
 use super::{
@@ -73,7 +73,7 @@ async fn handle_get(
     repository: &dyn ProjectRepository,
     id: &str,
 ) -> Result<ProjectDto, ProjectCommandError> {
-    let id = parse_project_id(id)?;
+    let id = parse_id_of_project(id)?;
     let project = get_project::execute(repository, id).await?;
 
     Ok(project.into())
@@ -91,7 +91,7 @@ async fn handle_update(
     repository: &dyn ProjectRepository,
     request: UpdateProjectRequest,
 ) -> Result<ProjectDto, ProjectCommandError> {
-    let id = parse_project_id(&request.id)?;
+    let id = parse_id_of_project(&request.id)?;
     let project =
         update_project::execute(repository, id, request.name, request.description).await?;
 
@@ -102,16 +102,16 @@ async fn handle_delete(
     repository: &dyn ProjectRepository,
     id: &str,
 ) -> Result<(), ProjectCommandError> {
-    let id = parse_project_id(id)?;
+    let id = parse_id_of_project(id)?;
     delete_project::execute(repository, id).await?;
 
     Ok(())
 }
 
-fn parse_project_id(value: &str) -> Result<ProjectId, ProjectCommandError> {
+fn parse_id_of_project(value: &str) -> Result<IdOfProject, ProjectCommandError> {
     value
-        .parse::<ProjectId>()
-        .map_err(|_| ProjectCommandError::invalid_project_id())
+        .parse::<IdOfProject>()
+        .map_err(|_| ProjectCommandError::invalid_id_of_project())
 }
 
 #[cfg(test)]
@@ -123,7 +123,7 @@ mod tests {
     };
 
     use super::{
-        handle_create, handle_delete, handle_get, handle_list, handle_update, parse_project_id,
+        handle_create, handle_delete, handle_get, handle_list, handle_update, parse_id_of_project,
     };
     use crate::features::projects::interface::{
         CreateProjectRequest, ProjectCommandErrorCode, UpdateProjectRequest,
@@ -147,8 +147,8 @@ mod tests {
         assert_eq!(project.description, "Opening ideas");
         assert!(!project.id.is_empty());
 
-        let project_id = parse_project_id(&project.id).unwrap();
-        let persisted = repository.find_by_id(&project_id).await.unwrap();
+        let id_of_project = parse_id_of_project(&project.id).unwrap();
+        let persisted = repository.find_by_id(&id_of_project).await.unwrap();
         assert!(persisted.is_some());
     }
 
@@ -166,7 +166,7 @@ mod tests {
 
         assert_eq!(
             error.code,
-            ProjectCommandErrorCode::ProjectNameAlreadyExists
+            ProjectCommandErrorCode::NameOfProjectAlreadyExists
         );
         assert_eq!(
             error.field.as_deref(),
@@ -188,12 +188,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rejects_malformed_project_ids() {
+    async fn rejects_malformed_id_of_projects() {
         let repository = FakeProjectRepository::new();
 
         let error = handle_get(&repository, "not-a-uuid").await.unwrap_err();
 
-        assert_eq!(error.code, ProjectCommandErrorCode::InvalidProjectId);
+        assert_eq!(error.code, ProjectCommandErrorCode::InvalidIdOfProject);
     }
 
     #[tokio::test]
@@ -256,7 +256,7 @@ mod tests {
 
         assert_eq!(
             error.code,
-            ProjectCommandErrorCode::ProjectNameAlreadyExists
+            ProjectCommandErrorCode::NameOfProjectAlreadyExists
         );
     }
 
@@ -271,8 +271,14 @@ mod tests {
             .await
             .expect("delete should succeed");
 
-        let project_id = *created.id();
-        assert!(repository.find_by_id(&project_id).await.unwrap().is_none());
+        let id_of_project = *created.id();
+        assert!(
+            repository
+                .find_by_id(&id_of_project)
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]

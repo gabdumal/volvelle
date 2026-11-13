@@ -11,18 +11,18 @@ use specta::Type;
 use crate::features::projects::{
     DEFINITIONS_OF_PROJECT,
     application::{errors::ProjectApplicationError, ports::ProjectRepositoryError},
-    domain::{ProjectDescriptionError, ProjectError, ProjectNameError},
+    domain::{DescriptionOfProjectError, NameOfProjectError, ProjectError},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ProjectCommandErrorCode {
-    InvalidProjectId,
+    InvalidIdOfProject,
     ProjectNotFound,
-    ProjectNameRequired,
-    ProjectNameTooLong,
-    ProjectDescriptionTooLong,
-    ProjectNameAlreadyExists,
+    NameOfProjectRequired,
+    NameOfProjectTooLong,
+    DescriptionOfProjectTooLong,
+    NameOfProjectAlreadyExists,
     StorageError,
 }
 
@@ -35,9 +35,9 @@ pub struct ProjectCommandError {
 }
 
 impl ProjectCommandError {
-    pub fn invalid_project_id() -> Self {
+    pub fn invalid_id_of_project() -> Self {
         Self::new(
-            ProjectCommandErrorCode::InvalidProjectId,
+            ProjectCommandErrorCode::InvalidIdOfProject,
             format!(
                 "The {entity_name} identifier is invalid.",
                 entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
@@ -62,25 +62,25 @@ impl ProjectCommandError {
         Self::new(code, message.to_string(), Some(field))
     }
 
-    fn from_project_name_error(error: ProjectNameError) -> Self {
+    fn from_name_of_project_error(error: NameOfProjectError) -> Self {
         match error {
-            error @ ProjectNameError::Empty => Self::field_error(
-                ProjectCommandErrorCode::ProjectNameRequired,
+            error @ NameOfProjectError::Empty => Self::field_error(
+                ProjectCommandErrorCode::NameOfProjectRequired,
                 error,
                 DEFINITIONS_OF_PROJECT.entity.fields.name.name,
             ),
-            error @ ProjectNameError::TooLong { .. } => Self::field_error(
-                ProjectCommandErrorCode::ProjectNameTooLong,
+            error @ NameOfProjectError::TooLong { .. } => Self::field_error(
+                ProjectCommandErrorCode::NameOfProjectTooLong,
                 error,
                 DEFINITIONS_OF_PROJECT.entity.fields.name.name,
             ),
         }
     }
 
-    fn from_project_description_error(error: ProjectDescriptionError) -> Self {
+    fn from_description_of_project_error(error: DescriptionOfProjectError) -> Self {
         match error {
-            error @ ProjectDescriptionError::TooLong { .. } => Self::field_error(
-                ProjectCommandErrorCode::ProjectDescriptionTooLong,
+            error @ DescriptionOfProjectError::TooLong { .. } => Self::field_error(
+                ProjectCommandErrorCode::DescriptionOfProjectTooLong,
                 error,
                 DEFINITIONS_OF_PROJECT.entity.fields.description.name,
             ),
@@ -92,17 +92,17 @@ impl From<ProjectApplicationError> for ProjectCommandError {
     fn from(error: ProjectApplicationError) -> Self {
         match error {
             ProjectApplicationError::InvalidProject(ProjectError::InvalidName(error)) => {
-                Self::from_project_name_error(error)
+                Self::from_name_of_project_error(error)
             }
 
             ProjectApplicationError::InvalidProject(ProjectError::InvalidDescription(error)) => {
-                Self::from_project_description_error(error)
+                Self::from_description_of_project_error(error)
             }
 
             ProjectApplicationError::DuplicateName
             | ProjectApplicationError::Repository(ProjectRepositoryError::DuplicateName) => {
                 Self::field_error(
-                    ProjectCommandErrorCode::ProjectNameAlreadyExists,
+                    ProjectCommandErrorCode::NameOfProjectAlreadyExists,
                     ProjectApplicationError::DuplicateName,
                     DEFINITIONS_OF_PROJECT.entity.fields.name.name,
                 )
@@ -145,19 +145,19 @@ mod tests {
             errors::ProjectApplicationError,
             ports::{ProjectRepositoryError, ProjectRepositoryOperation},
         },
-        domain::{ProjectDescriptionError, ProjectError, ProjectNameError},
+        domain::{DescriptionOfProjectError, NameOfProjectError, ProjectError},
     };
 
     use super::{ProjectCommandError, ProjectCommandErrorCode};
 
     #[test]
     fn reuses_the_domain_message_for_an_empty_name() {
-        let domain_error = ProjectNameError::Empty;
+        let domain_error = NameOfProjectError::Empty;
         let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
             ProjectError::InvalidName(domain_error),
         ));
 
-        assert_eq!(error.code, ProjectCommandErrorCode::ProjectNameRequired);
+        assert_eq!(error.code, ProjectCommandErrorCode::NameOfProjectRequired);
         assert_eq!(error.message, domain_error.to_string());
         assert_eq!(error.message, "The project name cannot be empty.");
         assert_eq!(
@@ -169,10 +169,10 @@ mod tests {
     #[test]
     fn maps_name_validation_errors_to_name_field() {
         let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
-            ProjectError::InvalidName(ProjectNameError::Empty),
+            ProjectError::InvalidName(NameOfProjectError::Empty),
         ));
 
-        assert_eq!(error.code, ProjectCommandErrorCode::ProjectNameRequired);
+        assert_eq!(error.code, ProjectCommandErrorCode::NameOfProjectRequired);
         assert_eq!(
             error.field.as_deref(),
             Some(DEFINITIONS_OF_PROJECT.entity.fields.name.name)
@@ -181,14 +181,14 @@ mod tests {
 
     #[test]
     fn reuses_the_domain_message_for_a_name_length_error() {
-        let domain_error = ProjectNameError::TooLong {
+        let domain_error = NameOfProjectError::TooLong {
             max_graphemes: DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes,
         };
         let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
             ProjectError::InvalidName(domain_error),
         ));
 
-        assert_eq!(error.code, ProjectCommandErrorCode::ProjectNameTooLong);
+        assert_eq!(error.code, ProjectCommandErrorCode::NameOfProjectTooLong);
         assert_eq!(error.message, domain_error.to_string());
         assert_eq!(
             error.field.as_deref(),
@@ -199,7 +199,7 @@ mod tests {
     #[test]
     fn maps_description_validation_errors_to_description_field() {
         let error = ProjectCommandError::from(ProjectApplicationError::InvalidProject(
-            ProjectError::InvalidDescription(ProjectDescriptionError::TooLong {
+            ProjectError::InvalidDescription(DescriptionOfProjectError::TooLong {
                 max_graphemes: DEFINITIONS_OF_PROJECT
                     .entity
                     .fields
@@ -210,11 +210,11 @@ mod tests {
 
         assert_eq!(
             error.code,
-            ProjectCommandErrorCode::ProjectDescriptionTooLong
+            ProjectCommandErrorCode::DescriptionOfProjectTooLong
         );
         assert_eq!(
             error.message,
-            ProjectDescriptionError::TooLong {
+            DescriptionOfProjectError::TooLong {
                 max_graphemes: DEFINITIONS_OF_PROJECT
                     .entity
                     .fields
@@ -235,7 +235,7 @@ mod tests {
 
         assert_eq!(
             error.code,
-            ProjectCommandErrorCode::ProjectNameAlreadyExists
+            ProjectCommandErrorCode::NameOfProjectAlreadyExists
         );
         assert_eq!(
             error.field.as_deref(),
@@ -251,7 +251,7 @@ mod tests {
 
         assert_eq!(
             error.code,
-            ProjectCommandErrorCode::ProjectNameAlreadyExists
+            ProjectCommandErrorCode::NameOfProjectAlreadyExists
         );
         assert_eq!(
             error.field.as_deref(),
@@ -261,9 +261,9 @@ mod tests {
 
     #[test]
     fn maps_missing_projects_to_not_found() {
-        use crate::features::projects::domain::ProjectId;
+        use crate::features::projects::domain::IdOfProject;
 
-        let id = ProjectId::new_v4();
+        let id = IdOfProject::new_v4();
         let application_error = ProjectApplicationError::NotFound(id);
         let expected_message = application_error.to_string();
         let error = ProjectCommandError::from(application_error);
@@ -288,8 +288,8 @@ mod tests {
 
     #[test]
     fn represents_invalid_ids_as_a_stable_error() {
-        let error = ProjectCommandError::invalid_project_id();
+        let error = ProjectCommandError::invalid_id_of_project();
 
-        assert_eq!(error.code, ProjectCommandErrorCode::InvalidProjectId);
+        assert_eq!(error.code, ProjectCommandErrorCode::InvalidIdOfProject);
     }
 }

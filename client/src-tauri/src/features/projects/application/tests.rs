@@ -7,7 +7,7 @@ use crate::features::projects::{
         testing::FakeProjectRepository,
         use_cases::{create_project, delete_project, get_project, list_projects, update_project},
     },
-    domain::{Project, ProjectId},
+    domain::{IdOfProject, Project},
 };
 
 fn project(name: &str, description: &str) -> Project {
@@ -113,7 +113,7 @@ fn get_project_returns_an_existing_project() {
 #[test]
 fn get_project_returns_not_found_for_a_missing_id() {
     let repository = FakeProjectRepository::new();
-    let id = ProjectId::new_v4();
+    let id = IdOfProject::new_v4();
 
     assert_eq!(
         block_on(get_project::execute(&repository, id)),
@@ -264,7 +264,7 @@ fn update_maps_a_write_time_name_conflict_to_duplicate_name() {
 #[test]
 fn update_project_returns_not_found_when_project_does_not_exist() {
     let repository = FakeProjectRepository::new();
-    let id = ProjectId::new_v4();
+    let id = IdOfProject::new_v4();
 
     assert_eq!(
         block_on(update_project::execute(
@@ -292,7 +292,7 @@ fn delete_project_removes_an_existing_project() {
 #[test]
 fn delete_project_returns_not_found_for_a_missing_project() {
     let repository = FakeProjectRepository::new();
-    let id = ProjectId::new_v4();
+    let id = IdOfProject::new_v4();
 
     assert_eq!(
         block_on(delete_project::execute(&repository, id)),

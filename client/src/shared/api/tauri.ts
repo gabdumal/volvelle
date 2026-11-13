@@ -21,7 +21,7 @@ export type CreateProjectRequest = {
 
 export type ProjectCommandError = ProjectCommandError_Serialize | ProjectCommandError_Deserialize;
 
-export type ProjectCommandErrorCode = "INVALID_PROJECT_ID" | "PROJECT_NOT_FOUND" | "PROJECT_NAME_REQUIRED" | "PROJECT_NAME_TOO_LONG" | "PROJECT_DESCRIPTION_TOO_LONG" | "PROJECT_NAME_ALREADY_EXISTS" | "STORAGE_ERROR";
+export type ProjectCommandErrorCode = "INVALID_ID_OF_PROJECT" | "PROJECT_NOT_FOUND" | "NAME_OF_PROJECT_REQUIRED" | "NAME_OF_PROJECT_TOO_LONG" | "DESCRIPTION_OF_PROJECT_TOO_LONG" | "NAME_OF_PROJECT_ALREADY_EXISTS" | "STORAGE_ERROR";
 
 export type ProjectCommandError_Deserialize = {
 	code: ProjectCommandErrorCode,

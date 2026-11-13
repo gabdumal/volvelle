@@ -6,7 +6,7 @@ use thiserror::Error;
 use crate::{
     features::projects::{
         DEFINITIONS_OF_PROJECT,
-        domain::{Project, ProjectId, ProjectName},
+        domain::{IdOfProject, NameOfProject, Project},
     },
     shared::domain::text::duplicate_field_value_error_message,
 };
@@ -56,7 +56,7 @@ pub enum ProjectRepositoryError {
 
 /// Persistence port for the Project aggregate.
 ///
-/// Implementations must compare names using [`ProjectName::uniqueness_key`].
+/// Implementations must compare names using [`NameOfProject::uniqueness_key`].
 /// `insert` and `update` must enforce that uniqueness atomically and return
 /// [`ProjectRepositoryError::DuplicateName`] when a conflict occurs. The
 /// application layer performs an earlier lookup for a friendly error, but that
@@ -65,12 +65,13 @@ pub enum ProjectRepositoryError {
 pub trait ProjectRepository: Send + Sync {
     async fn insert(&self, project: &Project) -> Result<(), ProjectRepositoryError>;
 
-    async fn find_by_id(&self, id: &ProjectId) -> Result<Option<Project>, ProjectRepositoryError>;
+    async fn find_by_id(&self, id: &IdOfProject)
+    -> Result<Option<Project>, ProjectRepositoryError>;
 
     async fn find_by_name(
         &self,
-        name: &ProjectName,
-    ) -> Result<Option<ProjectId>, ProjectRepositoryError>;
+        name: &NameOfProject,
+    ) -> Result<Option<IdOfProject>, ProjectRepositoryError>;
 
     /// Returns all Projects ordered by their canonical name key.
     async fn find_all(&self) -> Result<Vec<Project>, ProjectRepositoryError>;
@@ -79,5 +80,5 @@ pub trait ProjectRepository: Send + Sync {
     async fn update(&self, project: &Project) -> Result<bool, ProjectRepositoryError>;
 
     /// Returns `false` when the Project did not exist.
-    async fn delete(&self, id: &ProjectId) -> Result<bool, ProjectRepositoryError>;
+    async fn delete(&self, id: &IdOfProject) -> Result<bool, ProjectRepositoryError>;
 }

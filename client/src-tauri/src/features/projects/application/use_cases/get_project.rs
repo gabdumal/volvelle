@@ -1,12 +1,12 @@
 //! Retrieve a Project by its identifier.
 
-use crate::features::projects::domain::{Project, ProjectId};
+use crate::features::projects::domain::{IdOfProject, Project};
 
 use super::super::{errors::ProjectApplicationError, ports::ProjectRepository};
 
 pub async fn execute<R: ProjectRepository + ?Sized>(
     repository: &R,
-    id: ProjectId,
+    id: IdOfProject,
 ) -> Result<Project, ProjectApplicationError> {
     repository
         .find_by_id(&id)

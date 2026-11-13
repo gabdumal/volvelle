@@ -1,13 +1,13 @@
 //! Update a Project's editable details.
 
-use crate::features::projects::domain::{Project, ProjectId};
+use crate::features::projects::domain::{IdOfProject, Project};
 
 use super::super::{errors::ProjectApplicationError, ports::ProjectRepository};
 use super::ensure_name_available;
 
 pub async fn execute<R: ProjectRepository + ?Sized>(
     repository: &R,
-    id: ProjectId,
+    id: IdOfProject,
     name: impl AsRef<str>,
     description: impl AsRef<str>,
 ) -> Result<Project, ProjectApplicationError> {

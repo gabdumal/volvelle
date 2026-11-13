@@ -1,12 +1,12 @@
 //! Delete a Project by its identifier.
 
-use crate::features::projects::domain::ProjectId;
+use crate::features::projects::domain::IdOfProject;
 
 use super::super::{errors::ProjectApplicationError, ports::ProjectRepository};
 
 pub async fn execute<R: ProjectRepository + ?Sized>(
     repository: &R,
-    id: ProjectId,
+    id: IdOfProject,
 ) -> Result<(), ProjectApplicationError> {
     if repository.delete(&id).await? {
         Ok(())

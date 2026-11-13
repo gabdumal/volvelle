@@ -10,12 +10,12 @@ use crate::features::projects::DEFINITIONS_OF_PROJECT;
 /// Unlike a project name, a description is not trimmed: whitespace and
 /// line breaks are meaningful content. An empty description is valid.
 #[nutype(
-    validate(with = validate_project_description, error = ProjectDescriptionError),
+    validate(with = validate_description_of_project, error = DescriptionOfProjectError),
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
-pub struct ProjectDescription(String);
+pub struct DescriptionOfProject(String);
 
-fn validate_project_description(value: &str) -> Result<(), ProjectDescriptionError> {
+fn validate_description_of_project(value: &str) -> Result<(), DescriptionOfProjectError> {
     if exceeds_grapheme_limit(
         value,
         DEFINITIONS_OF_PROJECT
@@ -24,7 +24,7 @@ fn validate_project_description(value: &str) -> Result<(), ProjectDescriptionErr
             .description
             .max_graphemes,
     ) {
-        return Err(ProjectDescriptionError::TooLong {
+        return Err(DescriptionOfProjectError::TooLong {
             max_graphemes: DEFINITIONS_OF_PROJECT
                 .entity
                 .fields
@@ -37,7 +37,7 @@ fn validate_project_description(value: &str) -> Result<(), ProjectDescriptionErr
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum ProjectDescriptionError {
+pub enum DescriptionOfProjectError {
     #[error(
         "{}",
         grapheme_limit_error_message(
@@ -51,11 +51,11 @@ pub enum ProjectDescriptionError {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFINITIONS_OF_PROJECT, ProjectDescription, ProjectDescriptionError};
+    use super::{DEFINITIONS_OF_PROJECT, DescriptionOfProject, DescriptionOfProjectError};
 
     #[test]
     fn allows_an_empty_description() {
-        let description = ProjectDescription::try_new("").expect("empty description is valid");
+        let description = DescriptionOfProject::try_new("").expect("empty description is valid");
 
         assert_eq!(description.as_ref(), "");
     }
@@ -63,7 +63,7 @@ mod tests {
     #[test]
     fn preserves_whitespace_and_line_breaks() {
         let value = "  First line\n  Second line  ";
-        let description = ProjectDescription::try_new(value).expect("valid description");
+        let description = DescriptionOfProject::try_new(value).expect("valid description");
 
         assert_eq!(description.as_ref(), value);
     }
@@ -78,7 +78,7 @@ mod tests {
                 .max_graphemes,
         );
 
-        assert!(ProjectDescription::try_new(value).is_ok());
+        assert!(DescriptionOfProject::try_new(value).is_ok());
     }
 
     #[test]
@@ -93,8 +93,8 @@ mod tests {
         );
 
         assert_eq!(
-            ProjectDescription::try_new(value),
-            Err(ProjectDescriptionError::TooLong {
+            DescriptionOfProject::try_new(value),
+            Err(DescriptionOfProjectError::TooLong {
                 max_graphemes: DEFINITIONS_OF_PROJECT
                     .entity
                     .fields
@@ -114,6 +114,6 @@ mod tests {
                 .max_graphemes,
         );
 
-        assert!(ProjectDescription::try_new(value).is_ok());
+        assert!(DescriptionOfProject::try_new(value).is_ok());
     }
 }

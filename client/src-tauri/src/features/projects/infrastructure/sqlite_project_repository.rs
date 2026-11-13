@@ -10,7 +10,7 @@ use crate::{
         application::ports::{
             ProjectRepository, ProjectRepositoryError, ProjectRepositoryOperation,
         },
-        domain::{Project, ProjectId, ProjectName},
+        domain::{IdOfProject, NameOfProject, Project},
     },
     shared::registry::SafeIdentifier,
 };
@@ -82,7 +82,10 @@ impl ProjectRepository for SqliteProjectRepository {
         Ok(())
     }
 
-    async fn find_by_id(&self, id: &ProjectId) -> Result<Option<Project>, ProjectRepositoryError> {
+    async fn find_by_id(
+        &self,
+        id: &IdOfProject,
+    ) -> Result<Option<Project>, ProjectRepositoryError> {
         let mut query = QueryBuilder::<Sqlite>::new("SELECT id, name, name_key, description FROM ");
         push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
         query.push(" WHERE id = ").push_bind(id.to_string());
@@ -99,8 +102,8 @@ impl ProjectRepository for SqliteProjectRepository {
 
     async fn find_by_name(
         &self,
-        name: &ProjectName,
-    ) -> Result<Option<ProjectId>, ProjectRepositoryError> {
+        name: &NameOfProject,
+    ) -> Result<Option<IdOfProject>, ProjectRepositoryError> {
         let mut query = QueryBuilder::<Sqlite>::new("SELECT id, name, name_key, description FROM ");
         push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
         query
@@ -158,7 +161,7 @@ impl ProjectRepository for SqliteProjectRepository {
         Ok(result.rows_affected() > 0)
     }
 
-    async fn delete(&self, id: &ProjectId) -> Result<bool, ProjectRepositoryError> {
+    async fn delete(&self, id: &IdOfProject) -> Result<bool, ProjectRepositoryError> {
         let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM ");
         push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
         query.push(" WHERE id = ").push_bind(id.to_string());
@@ -190,7 +193,7 @@ fn decode_project(
         .try_get("description")
         .map_err(|error| map_error(error, operation))?;
 
-    let id = ProjectId::from_str(&id_value).map_err(|error| {
+    let id = IdOfProject::from_str(&id_value).map_err(|error| {
         invalid_persisted_data(
             operation,
             format!(
@@ -277,7 +280,7 @@ mod tests {
     use crate::features::projects::{
         DEFINITIONS_OF_PROJECT,
         application::ports::{ProjectRepository, ProjectRepositoryError},
-        domain::{Project, ProjectId, ProjectName},
+        domain::{IdOfProject, NameOfProject, Project},
     };
 
     use super::SqliteProjectRepository;
@@ -353,7 +356,7 @@ mod tests {
     #[tokio::test]
     async fn find_by_id_returns_none_for_a_missing_project() {
         let (_directory, repository) = repository().await;
-        let missing_id = ProjectId::new_v4();
+        let missing_id = IdOfProject::new_v4();
 
         assert_eq!(repository.find_by_id(&missing_id).await.unwrap(), None);
     }
@@ -548,17 +551,17 @@ mod tests {
     }
 
     #[test]
-    fn project_id_storage_uses_the_identifier_parser() {
-        let id = ProjectId::new_v4();
+    fn id_of_project_storage_uses_the_identifier_parser() {
+        let id = IdOfProject::new_v4();
         let stored = id.to_string();
-        let restored = ProjectId::from_str(&stored).expect("stored UUID should parse");
+        let restored = IdOfProject::from_str(&stored).expect("stored UUID should parse");
 
         assert_eq!(restored, id);
     }
 
     #[test]
     fn canonical_name_keys_are_non_empty_for_valid_names() {
-        let name = ProjectName::try_new("Volvelle").expect("valid name");
+        let name = NameOfProject::try_new("Volvelle").expect("valid name");
         assert!(!name.uniqueness_key().is_empty());
     }
 }

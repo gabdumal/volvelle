@@ -1,7 +1,7 @@
 use thiserror::Error;
 
 use super::{
-    ProjectDescription, ProjectDescriptionError, ProjectId, ProjectName, ProjectNameError,
+    DescriptionOfProject, DescriptionOfProjectError, IdOfProject, NameOfProject, NameOfProjectError,
 };
 
 /// A game-development project.
@@ -10,9 +10,9 @@ use super::{
 /// identity and controls changes to its name and description.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
-    id: ProjectId,
-    name: ProjectName,
-    description: ProjectDescription,
+    id: IdOfProject,
+    name: NameOfProject,
+    description: DescriptionOfProject,
 }
 
 impl Project {
@@ -21,7 +21,7 @@ impl Project {
         name: impl AsRef<str>,
         description: impl AsRef<str>,
     ) -> Result<Self, ProjectError> {
-        Self::build(ProjectId::new_v4(), name, description)
+        Self::build(IdOfProject::new_v4(), name, description)
     }
 
     /// Reconstitutes a project with an existing identifier.
@@ -29,7 +29,7 @@ impl Project {
     /// This is intended for persistence and backup restoration. The supplied
     /// values pass through the same validation as newly created projects.
     pub fn reconstitute(
-        id: ProjectId,
+        id: IdOfProject,
         name: impl AsRef<str>,
         description: impl AsRef<str>,
     ) -> Result<Self, ProjectError> {
@@ -38,12 +38,12 @@ impl Project {
 
     /// Shared validated construction path for new and restored Projects.
     fn build(
-        id: ProjectId,
+        id: IdOfProject,
         name: impl AsRef<str>,
         description: impl AsRef<str>,
     ) -> Result<Self, ProjectError> {
-        let name = ProjectName::try_new(name.as_ref().to_owned())?;
-        let description = ProjectDescription::try_new(description.as_ref().to_owned())?;
+        let name = NameOfProject::try_new(name.as_ref().to_owned())?;
+        let description = DescriptionOfProject::try_new(description.as_ref().to_owned())?;
 
         Ok(Self {
             id,
@@ -61,8 +61,8 @@ impl Project {
         name: impl AsRef<str>,
         description: impl AsRef<str>,
     ) -> Result<(), ProjectError> {
-        let name = ProjectName::try_new(name.as_ref().to_owned())?;
-        let description = ProjectDescription::try_new(description.as_ref().to_owned())?;
+        let name = NameOfProject::try_new(name.as_ref().to_owned())?;
+        let description = DescriptionOfProject::try_new(description.as_ref().to_owned())?;
 
         self.name = name;
         self.description = description;
@@ -71,17 +71,17 @@ impl Project {
     }
 
     /// Returns this project's stable identifier.
-    pub fn id(&self) -> &ProjectId {
+    pub fn id(&self) -> &IdOfProject {
         &self.id
     }
 
     /// Returns this project's validated name.
-    pub fn name(&self) -> &ProjectName {
+    pub fn name(&self) -> &NameOfProject {
         &self.name
     }
 
     /// Returns this project's validated description.
-    pub fn description(&self) -> &ProjectDescription {
+    pub fn description(&self) -> &DescriptionOfProject {
         &self.description
     }
 }
@@ -89,10 +89,10 @@ impl Project {
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ProjectError {
     #[error(transparent)]
-    InvalidName(#[from] ProjectNameError),
+    InvalidName(#[from] NameOfProjectError),
 
     #[error(transparent)]
-    InvalidDescription(#[from] ProjectDescriptionError),
+    InvalidDescription(#[from] DescriptionOfProjectError),
 }
 
 #[cfg(test)]
@@ -100,7 +100,7 @@ mod tests {
     use super::{Project, ProjectError};
     use crate::features::projects::{
         DEFINITIONS_OF_PROJECT,
-        domain::{ProjectDescriptionError, ProjectId, ProjectNameError},
+        domain::{DescriptionOfProjectError, IdOfProject, NameOfProjectError},
     };
 
     #[test]
@@ -133,7 +133,7 @@ mod tests {
         assert_eq!(
             Project::create("Chess variants", description),
             Err(ProjectError::InvalidDescription(
-                ProjectDescriptionError::TooLong {
+                DescriptionOfProjectError::TooLong {
                     max_graphemes: DEFINITIONS_OF_PROJECT
                         .entity
                         .fields
@@ -169,7 +169,7 @@ mod tests {
 
         assert_eq!(
             result,
-            Err(ProjectError::InvalidName(ProjectNameError::Empty))
+            Err(ProjectError::InvalidName(NameOfProjectError::Empty))
         );
         assert_eq!(project, original);
     }
@@ -195,7 +195,7 @@ mod tests {
         assert_eq!(
             result,
             Err(ProjectError::InvalidDescription(
-                ProjectDescriptionError::TooLong {
+                DescriptionOfProjectError::TooLong {
                     max_graphemes: DEFINITIONS_OF_PROJECT
                         .entity
                         .fields
@@ -209,7 +209,7 @@ mod tests {
 
     #[test]
     fn reconstitutes_a_project_with_an_existing_identity() {
-        let id = ProjectId::new_v4();
+        let id = IdOfProject::new_v4();
         let project = Project::reconstitute(id, "Restored", "From backup").expect("valid project");
 
         assert_eq!(project.id(), &id);
