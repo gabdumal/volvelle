@@ -11,19 +11,19 @@ const useProjectsQuery = () =>
     queryKey: projectKeys.list(),
   });
 
-const useProjectQuery = (projectId: null | string | undefined) =>
+const useProjectQuery = (idOfProject: null | string | undefined) =>
   useQuery({
-    enabled: typeof projectId === "string" && projectId.length > emptyText,
+    enabled: typeof idOfProject === "string" && idOfProject.length > emptyText,
     queryFn: () => {
-      if (typeof projectId !== "string" || projectId.length === emptyText) {
+      if (typeof idOfProject !== "string" || idOfProject.length === emptyText) {
         throw new Error(
           `A ${definitionsOfProject.entity.name.singular} identifier is required.`,
         );
       }
 
-      return projectsApi.get(projectId);
+      return projectsApi.get(idOfProject);
     },
-    queryKey: projectKeys.detail(projectId ?? ""),
+    queryKey: projectKeys.detail(idOfProject ?? ""),
   });
 
 export { useProjectQuery, useProjectsQuery };

@@ -25,9 +25,9 @@ import { navigateWithErrorToast } from "@/lib/navigate-with-error-toast";
 interface PropsOfDeleteEntityDialog {
   definitionsOfDomain: DefinitionsOfDomain;
   deleteProjectMutation: ReturnType<typeof useDeleteProjectMutation>;
-  entityId: string;
-  entityName: string;
+  idOfRecord: string;
   isDeleteDialogOpen: boolean;
+  nameOfRecord: string;
   navigate: ReturnType<typeof useNavigate>;
   setIsDeleteDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }
@@ -35,18 +35,18 @@ interface PropsOfDeleteEntityDialog {
 const DeleteEntityDialog = ({
   definitionsOfDomain,
   deleteProjectMutation,
-  entityId,
-  entityName,
+  idOfRecord,
   isDeleteDialogOpen,
+  nameOfRecord,
   navigate,
   setIsDeleteDialogOpen,
 }: PropsOfDeleteEntityDialog) => {
   const handleDelete = () => {
-    if (typeof entityId !== "string" || entityId.length === emptyText) {
+    if (typeof idOfRecord !== "string" || idOfRecord.length === emptyText) {
       return;
     }
 
-    deleteProjectMutation.mutate(entityId, {
+    deleteProjectMutation.mutate(idOfRecord, {
       onError: (error: unknown) => {
         toast.add({
           description:
@@ -89,7 +89,7 @@ const DeleteEntityDialog = ({
       />
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete “{entityName}”?</AlertDialogTitle>
+          <AlertDialogTitle>Delete “{nameOfRecord}”?</AlertDialogTitle>
           <AlertDialogDescription>
             This will permanently delete this{" "}
             {definitionsOfDomain.entity.name.singular}. This action cannot be

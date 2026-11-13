@@ -39,7 +39,7 @@ const router = createBrowserRouter([
             handle: {
               breadcrumb: `Edit ${capitalizeFirst(definitionsOfProject.entity.name.singular)}`,
             },
-            path: ":projectId/edit",
+            path: ":idOfProject/edit",
           },
           {
             Component: ViewProject,
@@ -48,7 +48,7 @@ const router = createBrowserRouter([
                 definitionsOfProject.entity.name.singular,
               ),
             },
-            path: ":projectId",
+            path: ":idOfProject",
           },
         ],
         handle: {

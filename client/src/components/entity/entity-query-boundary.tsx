@@ -8,49 +8,50 @@ import { retryQueryWithErrorToast } from "@/lib/retry-query-with-error-toast";
 
 interface PropsOfEntityQueryBoundary<TEntity> {
   children: (entity: TEntity) => ReactNode;
-  entityId: string | undefined;
+  domainQuery: UseQueryResult<TEntity>;
+  entityNameInSingular: string;
+  idOfRecord: string | undefined;
   isNotFoundError: (error: Error) => boolean;
-  itemNameInSingular: string;
   notFoundFallback: ReactNode;
-  query: UseQueryResult<TEntity>;
 }
 
 /** Shared loading, not-found, and retry behavior for entity detail pages. */
 const EntityQueryBoundary = <TEntity,>({
   children,
-  entityId,
+  domainQuery,
+  entityNameInSingular,
+  idOfRecord,
   isNotFoundError,
-  itemNameInSingular,
   notFoundFallback,
-  query,
 }: PropsOfEntityQueryBoundary<TEntity>) => {
-  const handleRetry = () =>
-    retryQueryWithErrorToast(() => query.refetch(), itemNameInSingular);
+  const handleRetry = () => {
+    retryQueryWithErrorToast(() => domainQuery.refetch(), entityNameInSingular);
+  };
 
-  if (typeof entityId !== "string" || entityId.length === emptyText) {
+  if (typeof idOfRecord !== "string" || idOfRecord.length === emptyText) {
     return notFoundFallback;
   }
 
-  if (query.isError && isNotFoundError(query.error)) {
+  if (domainQuery.isError && isNotFoundError(domainQuery.error)) {
     return notFoundFallback;
   }
 
   // Preserve cached data when a background refetch fails with a transient
   // error. A confirmed not-found error still takes precedence over stale data.
-  if (typeof query.data !== "undefined") {
-    return children(query.data);
+  if (typeof domainQuery.data !== "undefined") {
+    return children(domainQuery.data);
   }
 
-  if (query.isPending) {
+  if (domainQuery.isPending) {
     return <Skeleton className="h-24" />;
   }
 
-  if (query.isError) {
+  if (domainQuery.isError) {
     return (
       <NotLoadedEntity
-        itemNameInSingular={itemNameInSingular}
+        entityNameInSingular={entityNameInSingular}
         propsOfButton={{
-          disabled: query.isFetching,
+          disabled: domainQuery.isFetching,
           onClick: handleRetry,
         }}
       />

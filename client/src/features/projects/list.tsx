@@ -1,5 +1,7 @@
+import { IconRefresh } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 
+import { DestructiveAlert } from "@/components/destructive-alert";
 import { ListPage } from "@/components/entity/page/list";
 import { EmptyList } from "@/components/list/empty-list";
 import {
@@ -14,11 +16,23 @@ import {
   SearchInput,
   SearchInputSkeleton,
 } from "@/components/list/search-input";
+import { Button } from "@/components/ui/button";
 import { useProjectsQuery } from "@/features/projects/api/project-queries";
 import { noResults } from "@/lib/definitions";
 import { retryQueryWithErrorToast } from "@/lib/retry-query-with-error-toast";
 
 import { definitionsOfProject } from "./lib/definitions";
+
+const LoadingResults = () => (
+  <>
+    <SearchInputSkeleton />
+    <List>
+      {Array.from({ length: AMOUNT_OF_SKELETON_ITEMS }, (_, index) => (
+        <SkeletonOfListItem key={index} />
+      ))}
+    </List>
+  </>
+);
 
 const ListProjects = () => {
   const [searchQuery, setSearchQuery] = useState("");
@@ -39,37 +53,15 @@ const ListProjects = () => {
     [normalizedSearch, entities],
   );
 
-  const handleRetry = () =>
+  const handleRetry = () => {
     retryQueryWithErrorToast(
       () => domainQuery.refetch(),
       definitionsOfProject.entity.name.plural,
     );
+  };
 
-  const renderedComponent = (() => {
-    if (domainQuery.isPending) {
-      return (
-        <>
-          <SearchInputSkeleton />
-          <List>
-            {Array.from({ length: AMOUNT_OF_SKELETON_ITEMS }, (_, index) => (
-              <SkeletonOfListItem key={index} />
-            ))}
-          </List>
-        </>
-      );
-    } else if (
-      domainQuery.isError &&
-      typeof domainQuery.data === "undefined"
-    ) {
-      return (
-        <NotLoadedResultsInList
-          itemNameInPlural={definitionsOfProject.entity.name.plural}
-          propsOfButton={{
-            onClick: handleRetry,
-          }}
-        />
-      );
-    } else if (!thereAreEntities) {
+  const renderProjectResults = () => {
+    if (!thereAreEntities) {
       return (
         <EmptyList
           entityDescription={definitionsOfProject.entityDescription}
@@ -80,6 +72,7 @@ const ListProjects = () => {
         />
       );
     }
+
     const searchInput = (
       <SearchInput
         amountOfFilteredResults={filteredEntities.length}
@@ -88,6 +81,7 @@ const ListProjects = () => {
         }}
       />
     );
+
     if (filteredEntities.length === noResults) {
       return (
         <>
@@ -99,6 +93,7 @@ const ListProjects = () => {
         </>
       );
     }
+
     return (
       <>
         {searchInput}
@@ -114,6 +109,56 @@ const ListProjects = () => {
         </List>
       </>
     );
+  };
+
+  const renderedComponent = (() => {
+    switch (domainQuery.status) {
+      case "error": {
+        if (domainQuery.isLoadingError) {
+          return (
+            <NotLoadedResultsInList
+              itemNameInPlural={definitionsOfProject.entity.name.plural}
+              propsOfButton={{
+                onClick: handleRetry,
+              }}
+            />
+          );
+        }
+
+        return (
+          <>
+            <DestructiveAlert
+              action={
+                <Button
+                  disabled={domainQuery.isFetching}
+                  onClick={handleRetry}
+                  size="sm"
+                  variant="outline"
+                >
+                  <IconRefresh />
+                  {domainQuery.isFetching ? "Refreshing..." : "Try again"}
+                </Button>
+              }
+              description={`Could not refresh your ${definitionsOfProject.entity.name.plural}. Showing the last loaded results.`}
+              title="Refresh error"
+            />
+            {renderProjectResults()}
+          </>
+        );
+      }
+
+      case "pending": {
+        return <LoadingResults />;
+      }
+
+      case "success": {
+        return renderProjectResults();
+      }
+
+      default: {
+        return null;
+      }
+    }
   })();
 
   return (

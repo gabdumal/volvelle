@@ -17,9 +17,9 @@ import { isProjectNotFoundError } from "./api/projects";
 import { definitionsOfProject } from "./lib/definitions";
 
 const ViewProject = () => {
-  const { projectId } = useParams<{ projectId: string }>();
+  const { idOfProject } = useParams<{ idOfProject: string }>();
   const navigate = useNavigate();
-  const projectQuery = useProjectQuery(projectId);
+  const projectQuery = useProjectQuery(idOfProject);
   const deleteProjectMutation = useDeleteProjectMutation();
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const project =
@@ -48,10 +48,10 @@ const ViewProject = () => {
           <DeleteEntityDialog
             definitionsOfDomain={definitionsOfProject}
             deleteProjectMutation={deleteProjectMutation}
-            entityId={project.id}
-            entityName={project.name}
+            idOfRecord={project.id}
             isDeleteDialogOpen={isDeleteDialogOpen}
             key={`delete-${definitionsOfProject.routeName}-button`}
+            nameOfRecord={project.name}
             navigate={navigate}
             setIsDeleteDialogOpen={setIsDeleteDialogOpen}
           />,
@@ -70,11 +70,11 @@ const ViewProject = () => {
       }}
     >
       <EntityQueryBoundary
-        entityId={projectId}
+        domainQuery={projectQuery}
+        entityNameInSingular={definitionsOfProject.entity.name.singular}
+        idOfRecord={idOfProject}
         isNotFoundError={isProjectNotFoundError}
-        itemNameInSingular={definitionsOfProject.entity.name.singular}
         notFoundFallback={<NotFoundPage />}
-        query={projectQuery}
       >
         {(loadedProject) => {
           const description =

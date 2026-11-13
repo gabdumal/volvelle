@@ -10,8 +10,8 @@ import { definitionsOfProject } from "@/features/projects/lib/definitions";
 import { capitalizeFirst } from "@/lib/capitalize";
 
 const EditProject = () => {
-  const { projectId } = useParams<{ projectId: string }>();
-  const projectQuery = useProjectQuery(projectId);
+  const { idOfProject } = useParams<{ idOfProject: string }>();
+  const projectQuery = useProjectQuery(idOfProject);
   const project =
     projectQuery.isError && isProjectNotFoundError(projectQuery.error)
       ? undefined
@@ -28,11 +28,11 @@ const EditProject = () => {
       }}
     >
       <EntityQueryBoundary
-        entityId={projectId}
+        domainQuery={projectQuery}
+        entityNameInSingular={definitionsOfProject.entity.name.singular}
+        idOfRecord={idOfProject}
         isNotFoundError={isProjectNotFoundError}
-        itemNameInSingular={definitionsOfProject.entity.name.singular}
         notFoundFallback={<NotFoundPage />}
-        query={projectQuery}
       >
         {(project) => <EditProjectForm key={project.id} project={project} />}
       </EntityQueryBoundary>

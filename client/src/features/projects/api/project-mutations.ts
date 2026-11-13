@@ -41,10 +41,10 @@ const useDeleteProjectMutation = () => {
   return useMutation({
     mutationFn: projectsApi.delete,
     mutationKey: [...projectKeys.all, "delete"],
-    onSuccess: async (_data, projectId) => {
+    onSuccess: async (_data, idOfProject) => {
       queryClient.removeQueries({
         exact: true,
-        queryKey: projectKeys.detail(projectId),
+        queryKey: projectKeys.detail(idOfProject),
       });
 
       await queryClient.invalidateQueries({
