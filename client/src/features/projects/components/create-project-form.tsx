@@ -11,6 +11,7 @@ import {
   type ProjectFormValues,
 } from "@/features/projects/schemas/project-form.schema";
 import { capitalizeFirst } from "@/lib/capitalize";
+import { navigateWithErrorToast } from "@/lib/navigate-with-error-toast";
 
 import { ProjectFormFields } from "./project-form-fields";
 
@@ -49,21 +50,31 @@ const CreateProjectForm = () => {
       return;
     }
 
+    form.reset();
+
     toast.add({
       description: `“${project.name}” has been created successfully.`,
       title: `${capitalizeFirst(definitionsOfProject.entity.name.singular)} created`,
       type: "success",
     });
 
-    await navigate(`/${definitionsOfProject.routeName}`);
+    await navigateWithErrorToast(
+      navigate,
+      `/${definitionsOfProject.routeName}`,
+      {
+        description: `“${project.name}” was created, but navigation failed. Please return to the ${definitionsOfProject.entity.name.plural} list.`,
+      },
+    );
   };
 
   return (
     <ProjectFormFields
       form={form}
-      onCancel={() => {
-        void navigate(`/${definitionsOfProject.routeName}`);
-      }}
+      onCancel={() =>
+        navigateWithErrorToast(navigate, `/${definitionsOfProject.routeName}`, {
+          description: `Unable to return to the ${definitionsOfProject.entity.name.plural} list. Please try navigating again.`,
+        })
+      }
       onSubmit={onSubmit}
       submitLabel="Create"
       submittingLabel="Creating..."

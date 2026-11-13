@@ -43,6 +43,10 @@ const unwrapCommandResult = <T>(result: CommandResult<T>): T => {
  * Keep direct `commands.*` calls inside this module so React components and
  * hooks don't depend on the IPC implementation.
  */
+const isProjectNotFoundError = (error: unknown): boolean =>
+  error instanceof ProjectApiError &&
+  (error.code === "PROJECT_NOT_FOUND" || error.code === "INVALID_PROJECT_ID");
+
 const projectsApi = {
   create: async (request: CreateProjectRequest): Promise<ProjectDto> =>
     unwrapCommandResult(await commands.projectsCreate(request)),
@@ -61,4 +65,4 @@ const projectsApi = {
     unwrapCommandResult(await commands.projectsUpdate(request)),
 };
 
-export { ProjectApiError, projectsApi };
+export { isProjectNotFoundError, ProjectApiError, projectsApi };

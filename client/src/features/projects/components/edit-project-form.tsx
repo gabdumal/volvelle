@@ -13,6 +13,7 @@ import {
   type ProjectFormValues,
 } from "@/features/projects/schemas/project-form.schema";
 import { capitalizeFirst } from "@/lib/capitalize";
+import { navigateWithErrorToast } from "@/lib/navigate-with-error-toast";
 
 import { ProjectFormFields } from "./project-form-fields";
 
@@ -68,16 +69,28 @@ const EditProjectForm = ({ project }: PropsOfEditProjectForm) => {
       type: "success",
     });
 
-    await navigate(`/${definitionsOfProject.routeName}/${updatedProject.id}`);
+    await navigateWithErrorToast(
+      navigate,
+      `/${definitionsOfProject.routeName}/${updatedProject.id}`,
+      {
+        description: `“${updatedProject.name}” was updated, but navigation failed. Please return to the ${definitionsOfProject.entity.name.singular} details page.`,
+      },
+    );
   };
 
   return (
     <ProjectFormFields
       form={form}
       isSubmitDisabled={!form.formState.isDirty}
-      onCancel={() => {
-        void navigate(`/${definitionsOfProject.routeName}/${project.id}`);
-      }}
+      onCancel={() =>
+        navigateWithErrorToast(
+          navigate,
+          `/${definitionsOfProject.routeName}/${project.id}`,
+          {
+            description: `Unable to return to the ${definitionsOfProject.entity.name.singular} details page. Please try navigating again.`,
+          },
+        )
+      }
       onSubmit={onSubmit}
       submitLabel="Save changes"
       submittingLabel="Saving..."

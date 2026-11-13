@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { capitalizeFirst } from "@/lib/capitalize";
 import { emptyText } from "@/lib/definitions";
+import { navigateWithErrorToast } from "@/lib/navigate-with-error-toast";
 
 interface PropsOfDeleteEntityDialog {
   definitionsOfDomain: DefinitionsOfDomain;
@@ -56,7 +57,7 @@ const DeleteEntityDialog = ({
           type: "error",
         });
       },
-      onSuccess: () => {
+      onSuccess: async () => {
         setIsDeleteDialogOpen(false);
 
         toast.add({
@@ -65,13 +66,11 @@ const DeleteEntityDialog = ({
           type: "success",
         });
 
-        Promise.resolve(navigate(`/${definitionsOfDomain.routeName}`)).catch(
-          () => {
-            toast.add({
-              description: `The ${definitionsOfDomain.entity.name.singular} was deleted, but navigation failed. Please return to the ${definitionsOfDomain.entity.name.plural} list.`,
-              title: "Navigation failed",
-              type: "error",
-            });
+        await navigateWithErrorToast(
+          navigate,
+          `/${definitionsOfDomain.routeName}`,
+          {
+            description: `The ${definitionsOfDomain.entity.name.singular} was deleted, but navigation failed. Please return to the ${definitionsOfDomain.entity.name.plural} list.`,
           },
         );
       },

@@ -29,7 +29,7 @@ import { graphemeCount } from "@/lib/graphemes";
 interface PropsOfProjectFormFields {
   form: UseFormReturn<ProjectFormValues>;
   isSubmitDisabled?: boolean;
-  onCancel?: () => void;
+  onCancel?: () => Promise<void> | void;
   onSubmit: SubmitHandler<ProjectFormValues>;
   submitLabel: string;
   submittingLabel: string;

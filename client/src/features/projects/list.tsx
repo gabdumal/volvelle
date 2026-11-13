@@ -14,9 +14,9 @@ import {
   SearchInput,
   SearchInputSkeleton,
 } from "@/components/list/search-input";
-import { toast } from "@/components/ui/toast";
 import { useProjectsQuery } from "@/features/projects/api/project-queries";
 import { noResults } from "@/lib/definitions";
+import { retryQueryWithErrorToast } from "@/lib/retry-query-with-error-toast";
 
 import { definitionsOfProject } from "./lib/definitions";
 
@@ -39,27 +39,11 @@ const ListProjects = () => {
     [normalizedSearch, entities],
   );
 
-  const handleRetry = () => {
-    const toastDefinitions = {
-      description: "An unexpected error occurred. Please try again.",
-      title: `Unable to load ${definitionsOfProject.entity.name.plural}`,
-      type: "error",
-    };
-
-    domainQuery.refetch().then(
-      (result) => {
-        if (result.isError) {
-          if (result.error instanceof Error) {
-            toastDefinitions.description = result.error.message;
-          }
-          toast.add(toastDefinitions);
-        }
-      },
-      () => {
-        toast.add(toastDefinitions);
-      },
+  const handleRetry = () =>
+    retryQueryWithErrorToast(
+      () => domainQuery.refetch(),
+      definitionsOfProject.entity.name.plural,
     );
-  };
 
   const renderedComponent = (() => {
     if (domainQuery.isPending) {
@@ -73,7 +57,10 @@ const ListProjects = () => {
           </List>
         </>
       );
-    } else if (domainQuery.isError) {
+    } else if (
+      domainQuery.isError &&
+      typeof domainQuery.data === "undefined"
+    ) {
       return (
         <NotLoadedResultsInList
           itemNameInPlural={definitionsOfProject.entity.name.plural}
