@@ -1,8 +1,6 @@
-import type { useNavigate } from "react-router";
+import type { NavigateFunction, To } from "react-router";
 
 import { toast } from "@/components/ui/toast";
-
-type NavigateFunction = ReturnType<typeof useNavigate>;
 
 interface PropsOfNavigateWithErrorToast {
   description: string;
@@ -15,7 +13,7 @@ interface PropsOfNavigateWithErrorToast {
  */
 const navigateWithErrorToast = (
   navigate: NavigateFunction,
-  target: string,
+  target: number | To,
   { description, title = "Navigation failed" }: PropsOfNavigateWithErrorToast,
 ): void => {
   const showErrorToast = (): void => {
@@ -27,11 +25,10 @@ const navigateWithErrorToast = (
   };
 
   try {
-    const navigationResult = navigate(target);
+    const navigationResult =
+      typeof target === "number" ? navigate(target) : navigate(target);
 
-    if (navigationResult instanceof Promise) {
-      navigationResult.catch(showErrorToast);
-    }
+    Promise.resolve(navigationResult).catch(showErrorToast);
   } catch {
     showErrorToast();
   }

@@ -492,7 +492,7 @@ const SidebarTrigger = ({
         toggleSidebar();
       }}
       size="icon-sm"
-      variant="ghost"
+      variant="outline"
       {...props}
     >
       <IconLayoutSidebar />

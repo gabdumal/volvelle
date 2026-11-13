@@ -59,7 +59,8 @@
     "lint": "eslint",
     "lint:fix": "eslint --fix",
     "preview": "vite preview",
-    "tauri": "DEV_INVOKE_HEADLESS=1 tauri",
+    "tauri": "tauri",
+    "tauri:headless": "DEV_INVOKE_HEADLESS=1 tauri",
     "tauri:bindings": "cd src-tauri && cargo run --quiet --bin export_bindings"
   },
   "type": "module",

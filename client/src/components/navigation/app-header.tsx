@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 
-import { Fragment } from "react";
-import { Link, useMatches } from "react-router";
+import { Fragment, useEffect, useRef } from "react";
+import { Link, useLocation, useMatches } from "react-router";
 
 import {
   Breadcrumb,
@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+
+import { HistoryNavigator } from "./history-navigator";
 
 // Routes can provide either a static breadcrumb or a dynamic one.
 interface BreadcrumbHandle {
@@ -36,6 +38,16 @@ const isBreadcrumbHandle = (value: unknown): value is BreadcrumbHandle => {
 
 const AppHeader = () => {
   const matches = useMatches();
+  const location = useLocation();
+  const lastBreadcrumbRef = useRef<HTMLLIElement>(null);
+
+  useEffect(() => {
+    lastBreadcrumbRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+      inline: "end",
+    });
+  }, [location.pathname]);
 
   const breadcrumbs = matches.flatMap((match) => {
     if (!isBreadcrumbHandle(match.handle)) {
@@ -57,43 +69,51 @@ const AppHeader = () => {
   });
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 transition-[width,height] ease-linear">
-      <div className="flex items-center gap-2 px-4">
-        <SidebarTrigger className="-ml-1" />
+    <header className="flex h-12 w-full min-w-0 shrink-0 items-center gap-2 transition-[width,height] ease-linear">
+      <div className="flex w-full min-w-0 items-stretch gap-2 px-4">
+        <div className="mr-2 -ml-1 flex shrink-0 items-center gap-2">
+          <SidebarTrigger />
+          <HistoryNavigator />
+        </div>
 
         <Separator
-          className="mr-2 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
+          className="mr-2 shrink-0 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
           orientation="vertical"
         />
 
-        <Breadcrumb className="min-w-0">
-          <BreadcrumbList className="flex-nowrap gap-2">
-            {breadcrumbs.map((breadcrumb, index) => {
-              const isLast = index === breadcrumbs.length - 1;
+        <div
+          className="flex min-w-0 flex-1 scrollbar-thin items-center overflow-x-auto overflow-y-hidden overscroll-x-contain"
+          tabIndex={0}
+        >
+          <Breadcrumb className="w-max">
+            <BreadcrumbList className="w-max flex-nowrap gap-2">
+              {breadcrumbs.map((breadcrumb, index) => {
+                const isLast = index === breadcrumbs.length - 1;
 
-              return (
-                <Fragment key={breadcrumb.id}>
-                  {index > 0 && <BreadcrumbSeparator />}
-
-                  <BreadcrumbItem className="min-w-0">
-                    {isLast ? (
-                      <BreadcrumbPage className="max-w-[min(24rem,45vw)] truncate">
-                        {breadcrumb.label}
-                      </BreadcrumbPage>
-                    ) : (
-                      <BreadcrumbLink
-                        className="max-w-[min(12rem,25vw)] truncate"
-                        render={<Link to={breadcrumb.pathname} />}
-                      >
-                        {breadcrumb.label}
-                      </BreadcrumbLink>
-                    )}
-                  </BreadcrumbItem>
-                </Fragment>
-              );
-            })}
-          </BreadcrumbList>
-        </Breadcrumb>
+                return (
+                  <Fragment key={breadcrumb.id}>
+                    {index > 0 && <BreadcrumbSeparator className="shrink-0" />}
+                    <BreadcrumbItem
+                      className="shrink-0 whitespace-nowrap"
+                      ref={isLast ? lastBreadcrumbRef : null}
+                    >
+                      {isLast ? (
+                        <BreadcrumbPage>{breadcrumb.label}</BreadcrumbPage>
+                      ) : (
+                        <BreadcrumbLink
+                          className="whitespace-nowrap"
+                          render={<Link to={breadcrumb.pathname} />}
+                        >
+                          {breadcrumb.label}
+                        </BreadcrumbLink>
+                      )}
+                    </BreadcrumbItem>
+                  </Fragment>
+                );
+              })}
+            </BreadcrumbList>
+          </Breadcrumb>
+        </div>
       </div>
     </header>
   );

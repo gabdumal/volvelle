@@ -7,6 +7,7 @@ import {
 
 import type { ProjectFormValues } from "@/features/projects/schemas/project-form.schema";
 
+import { ButtonsContainer } from "@/components/page/buttons-container";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -137,33 +138,35 @@ const ProjectFormFields = ({
           )}
         />
         <Field className="grid grid-flow-col" orientation="horizontal">
-          {onCancel ? (
+          <ButtonsContainer>
+            {onCancel ? (
+              <Button
+                disabled={isSubmitting}
+                onClick={onCancel}
+                type="button"
+                variant="outline"
+              >
+                Cancel
+              </Button>
+            ) : null}
             <Button
               disabled={isSubmitting}
-              onClick={onCancel}
+              onClick={() => {
+                form.reset();
+              }}
               type="button"
               variant="outline"
             >
-              Cancel
+              Reset
             </Button>
-          ) : null}
-          <Button
-            disabled={isSubmitting}
-            onClick={() => {
-              form.reset();
-            }}
-            type="button"
-            variant="outline"
-          >
-            Reset
-          </Button>
-          <Button
-            disabled={isSubmitting || isSubmitDisabled}
-            form={formId}
-            type="submit"
-          >
-            {isSubmitting ? submittingLabel : submitLabel}
-          </Button>
+            <Button
+              disabled={isSubmitting || isSubmitDisabled}
+              form={formId}
+              type="submit"
+            >
+              {isSubmitting ? submittingLabel : submitLabel}
+            </Button>
+          </ButtonsContainer>
         </Field>
       </FieldGroup>
     </form>
