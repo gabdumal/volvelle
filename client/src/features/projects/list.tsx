@@ -1,5 +1,5 @@
 import { IconRefresh } from "@tabler/icons-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { DestructiveAlert } from "@/components/destructive-alert";
 import { ListPage } from "@/components/entity/page/list";
@@ -38,21 +38,6 @@ const ListProjects = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const domainQuery = useProjectsQuery();
 
-  const entities = useMemo(() => domainQuery.data ?? [], [domainQuery.data]);
-  const thereAreEntities = entities.length !== noResults;
-
-  const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
-  const filteredEntities = useMemo(
-    () =>
-      entities.filter((project) => {
-        const searchableText =
-          `${project.name} ${project.description}`.toLocaleLowerCase();
-
-        return searchableText.includes(normalizedSearch);
-      }),
-    [normalizedSearch, entities],
-  );
-
   const handleRetry = () => {
     retryQueryWithErrorToast(
       () => domainQuery.refetch(),
@@ -61,6 +46,9 @@ const ListProjects = () => {
   };
 
   const renderProjectResults = () => {
+    const entities = domainQuery.data ?? [];
+    const thereAreEntities = entities.length !== noResults;
+
     if (!thereAreEntities) {
       return (
         <EmptyList
@@ -72,6 +60,14 @@ const ListProjects = () => {
         />
       );
     }
+
+    const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
+    const filteredEntities = entities.filter((project) => {
+      const searchableText =
+        `${project.name} ${project.description}`.toLocaleLowerCase();
+
+      return searchableText.includes(normalizedSearch);
+    });
 
     const searchInput = (
       <SearchInput
@@ -140,7 +136,7 @@ const ListProjects = () => {
                 </Button>
               }
               description={`Could not refresh your ${definitionsOfProject.entity.name.plural}. Showing the last loaded results.`}
-              title="Refresh error"
+              title="Unable to refresh"
             />
             {renderProjectResults()}
           </>

@@ -69,7 +69,7 @@ const EditProjectForm = ({ project }: PropsOfEditProjectForm) => {
       type: "success",
     });
 
-    await navigateWithErrorToast(
+    navigateWithErrorToast(
       navigate,
       `/${definitionsOfProject.routeName}/${updatedProject.id}`,
       {
@@ -82,15 +82,15 @@ const EditProjectForm = ({ project }: PropsOfEditProjectForm) => {
     <ProjectFormFields
       form={form}
       isSubmitDisabled={!form.formState.isDirty}
-      onCancel={() =>
+      onCancel={() => {
         navigateWithErrorToast(
           navigate,
           `/${definitionsOfProject.routeName}/${project.id}`,
           {
             description: `Unable to return to the ${definitionsOfProject.entity.name.singular} details page. Please try navigating again.`,
           },
-        )
-      }
+        );
+      }}
       onSubmit={onSubmit}
       submitLabel="Save changes"
       submittingLabel="Saving..."

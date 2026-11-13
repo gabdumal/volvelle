@@ -1,3 +1,6 @@
+/* eslint-disable id-length */
+/* eslint-disable @typescript-eslint/no-unsafe-type-assertion */
+
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";

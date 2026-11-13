@@ -12,12 +12,39 @@ import { capitalizeFirst } from "@/lib/capitalize";
 const EditProject = () => {
   const { idOfProject } = useParams<{ idOfProject: string }>();
   const projectQuery = useProjectQuery(idOfProject);
-  const project =
-    projectQuery.isError && isProjectNotFoundError(projectQuery.error)
-      ? undefined
-      : projectQuery.data;
-  const defaultPageTitle = `Edit ${capitalizeFirst(definitionsOfProject.entity.name.singular)}`;
-  const pageTitle = project ? `Edit ${project.name}` : defaultPageTitle;
+
+  const defaultPageHeader = {
+    pageTitle: `Edit ${capitalizeFirst(definitionsOfProject.entity.name.singular)}`,
+  };
+
+  const createPageHeader = (
+    project: NonNullable<typeof projectQuery.data>,
+  ) => ({
+    pageTitle: `Edit ${project.name}`,
+  });
+
+  const { pageTitle } = (() => {
+    switch (projectQuery.status) {
+      case "error": {
+        if (isProjectNotFoundError(projectQuery.error)) {
+          return defaultPageHeader;
+        }
+
+        const project = projectQuery.data ?? null;
+
+        return project === null ? defaultPageHeader : createPageHeader(project);
+      }
+
+      case "success": {
+        return createPageHeader(projectQuery.data);
+      }
+
+      case "pending":
+      default: {
+        return defaultPageHeader;
+      }
+    }
+  })();
 
   return (
     <Page
@@ -34,7 +61,9 @@ const EditProject = () => {
         isNotFoundError={isProjectNotFoundError}
         notFoundFallback={<NotFoundPage />}
       >
-        {(project) => <EditProjectForm key={project.id} project={project} />}
+        {(loadedProject) => (
+          <EditProjectForm key={loadedProject.id} project={loadedProject} />
+        )}
       </EntityQueryBoundary>
     </Page>
   );

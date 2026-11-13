@@ -57,7 +57,7 @@ const DeleteEntityDialog = ({
           type: "error",
         });
       },
-      onSuccess: async () => {
+      onSuccess: () => {
         setIsDeleteDialogOpen(false);
 
         toast.add({
@@ -66,13 +66,9 @@ const DeleteEntityDialog = ({
           type: "success",
         });
 
-        await navigateWithErrorToast(
-          navigate,
-          `/${definitionsOfDomain.routeName}`,
-          {
-            description: `The ${definitionsOfDomain.entity.name.singular} was deleted, but navigation failed. Please return to the ${definitionsOfDomain.entity.name.plural} list.`,
-          },
-        );
+        navigateWithErrorToast(navigate, `/${definitionsOfDomain.routeName}`, {
+          description: `The ${definitionsOfDomain.entity.name.singular} was deleted, but navigation failed. Please return to the ${definitionsOfDomain.entity.name.plural} list.`,
+        });
       },
     });
   };

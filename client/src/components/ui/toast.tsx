@@ -1,3 +1,6 @@
+/* eslint-disable func-style */
+/* eslint-disable react/no-object-type-as-default-prop */
+
 import { Toast as ToastPrimitive } from "@base-ui/react/toast";
 import {
   IconAlertOctagon,

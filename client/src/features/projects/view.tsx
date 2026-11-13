@@ -21,44 +21,66 @@ const ViewProject = () => {
   const navigate = useNavigate();
   const projectQuery = useProjectQuery(idOfProject);
   const deleteProjectMutation = useDeleteProjectMutation();
+
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-  const project =
-    projectQuery.isError && isProjectNotFoundError(projectQuery.error)
-      ? undefined
-      : projectQuery.data;
 
-  const buttons =
-    typeof project === "undefined"
-      ? undefined
-      : [
-          <Button
-            key={`edit-${definitionsOfProject.routeName}-button`}
-            nativeButton={false}
-            render={
-              <Link
-                to={`/${definitionsOfProject.routeName}/${project.id}/edit`}
-              />
-            }
-            size="sm"
-            variant="outline"
-          >
-            <IconPencil />
-            Edit
-          </Button>,
-          <DeleteEntityDialog
-            definitionsOfDomain={definitionsOfProject}
-            deleteProjectMutation={deleteProjectMutation}
-            idOfRecord={project.id}
-            isDeleteDialogOpen={isDeleteDialogOpen}
-            key={`delete-${definitionsOfProject.routeName}-button`}
-            nameOfRecord={project.name}
-            navigate={navigate}
-            setIsDeleteDialogOpen={setIsDeleteDialogOpen}
-          />,
-        ];
+  const defaultPageHeader = {
+    buttons: [],
+    pageTitle: capitalizeFirst(definitionsOfProject.entity.name.singular),
+  };
 
-  const pageTitle =
-    project?.name ?? capitalizeFirst(definitionsOfProject.entity.name.singular);
+  const createPageHeader = (
+    project: NonNullable<typeof projectQuery.data>,
+  ) => ({
+    buttons: [
+      <Button
+        key={`edit-${definitionsOfProject.routeName}-button`}
+        nativeButton={false}
+        render={
+          <Link to={`/${definitionsOfProject.routeName}/${project.id}/edit`} />
+        }
+        size="sm"
+        variant="outline"
+      >
+        <IconPencil />
+        Edit
+      </Button>,
+      <DeleteEntityDialog
+        definitionsOfDomain={definitionsOfProject}
+        deleteProjectMutation={deleteProjectMutation}
+        idOfRecord={project.id}
+        isDeleteDialogOpen={isDeleteDialogOpen}
+        key={`delete-${definitionsOfProject.routeName}-button`}
+        nameOfRecord={project.name}
+        navigate={navigate}
+        setIsDeleteDialogOpen={setIsDeleteDialogOpen}
+      />,
+    ],
+    pageTitle: project.name,
+  });
+
+  const { buttons, pageTitle } = (() => {
+    switch (projectQuery.status) {
+      case "error": {
+        if (isProjectNotFoundError(projectQuery.error)) {
+          return defaultPageHeader;
+        }
+
+        const project = projectQuery.data ?? null;
+
+        return project === null ? defaultPageHeader : createPageHeader(project);
+      }
+
+      case "success": {
+        return createPageHeader(projectQuery.data);
+      }
+
+      case "pending":
+      default: {
+        return defaultPageHeader;
+      }
+    }
+  })();
 
   return (
     <Page

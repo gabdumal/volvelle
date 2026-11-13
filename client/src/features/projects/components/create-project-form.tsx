@@ -58,23 +58,19 @@ const CreateProjectForm = () => {
       type: "success",
     });
 
-    await navigateWithErrorToast(
-      navigate,
-      `/${definitionsOfProject.routeName}`,
-      {
-        description: `“${project.name}” was created, but navigation failed. Please return to the ${definitionsOfProject.entity.name.plural} list.`,
-      },
-    );
+    navigateWithErrorToast(navigate, `/${definitionsOfProject.routeName}`, {
+      description: `“${project.name}” was created, but navigation failed. Please return to the ${definitionsOfProject.entity.name.plural} list.`,
+    });
   };
 
   return (
     <ProjectFormFields
       form={form}
-      onCancel={() =>
+      onCancel={() => {
         navigateWithErrorToast(navigate, `/${definitionsOfProject.routeName}`, {
           description: `Unable to return to the ${definitionsOfProject.entity.name.plural} list. Please try navigating again.`,
-        })
-      }
+        });
+      }}
       onSubmit={onSubmit}
       submitLabel="Create"
       submittingLabel="Creating..."
