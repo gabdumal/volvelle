@@ -170,11 +170,11 @@
   body {
     @apply font-sans;
     @apply bg-background text-foreground;
-    @apply flex max-h-dvh min-h-dvh max-w-dvw min-w-dvw flex-col flex-wrap;
+    @apply h-dvh w-dvw overflow-hidden;
   }
 
   #root {
-    @apply w-full;
+    @apply h-full min-h-0 w-full;
   }
 
   button:not(:disabled),
