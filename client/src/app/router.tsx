@@ -3,6 +3,7 @@ import { createBrowserRouter } from "react-router";
 import { Dashboard } from "@/features/dashboard";
 import { NotFoundPage } from "@/features/not-found";
 import { CreateProject } from "@/features/projects/create";
+import { EditProject } from "@/features/projects/edit";
 import { definitionsOfProject } from "@/features/projects/lib/definitions";
 import { ListProjects } from "@/features/projects/list";
 import { ViewProject } from "@/features/projects/view";
@@ -32,6 +33,13 @@ const router = createBrowserRouter([
               breadcrumb: `New ${definitionsOfProject.entity.name.singular}`,
             },
             path: "new",
+          },
+          {
+            Component: EditProject,
+            handle: {
+              breadcrumb: `Edit ${capitalizeFirst(definitionsOfProject.entity.name.singular)}`,
+            },
+            path: ":projectId/edit",
           },
           {
             Component: ViewProject,

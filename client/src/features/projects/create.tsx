@@ -1,5 +1,5 @@
 import { Page } from "@/components/page/page";
-import { ProjectForm } from "@/features/projects/components/project-form";
+import { CreateProjectForm } from "@/features/projects/components/create-project-form";
 
 import { definitionsOfProject } from "./lib/definitions";
 
@@ -15,7 +15,7 @@ const CreateProject = () => (
       },
     }}
   >
-    <ProjectForm />
+    <CreateProjectForm />
   </Page>
 );
 

@@ -1,6 +1,11 @@
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Controller, useForm } from "react-hook-form";
-import { useNavigate } from "react-router";
+import { useId } from "react";
+import {
+  Controller,
+  type SubmitHandler,
+  type UseFormReturn,
+} from "react-hook-form";
+
+import type { ProjectFormValues } from "@/features/projects/schemas/project-form.schema";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -18,88 +23,50 @@ import {
   InputGroupText,
   InputGroupTextarea,
 } from "@/components/ui/input-group";
-import { toast } from "@/components/ui/toast";
-import { useCreateProjectMutation } from "@/features/projects/api/project-mutations";
-import { ProjectApiError } from "@/features/projects/api/projects";
 import { definitionsOfProject } from "@/features/projects/lib/definitions";
-import {
-  projectFormSchema,
-  type ProjectFormValues,
-} from "@/features/projects/schemas/project-form.schema";
-import { capitalizeFirst } from "@/lib/capitalize";
 import { graphemeCount } from "@/lib/graphemes";
 
-const idOfProjectForm = `create-${definitionsOfProject.routeName}-form`;
-const idOfNameField = `${definitionsOfProject.routeName}-${definitionsOfProject.entity.fields.name.name}`;
-const idOfDescriptionField = `${definitionsOfProject.routeName}-${definitionsOfProject.entity.fields.description.name}`;
+interface PropsOfProjectFormFields {
+  form: UseFormReturn<ProjectFormValues>;
+  isSubmitDisabled?: boolean;
+  onCancel?: () => void;
+  onSubmit: SubmitHandler<ProjectFormValues>;
+  submitLabel: string;
+  submittingLabel: string;
+}
 
-const ProjectForm = () => {
-  const createProjectMutation = useCreateProjectMutation();
-  const navigate = useNavigate();
-  const form = useForm<ProjectFormValues>({
-    defaultValues: {
-      [definitionsOfProject.entity.fields.description.name]: "",
-      [definitionsOfProject.entity.fields.name.name]: "",
-    },
-    resolver: zodResolver(projectFormSchema),
-  });
+const nameFieldName = definitionsOfProject.entity.fields.name.name;
+const descriptionFieldName =
+  definitionsOfProject.entity.fields.description.name;
 
-  const onSubmit = async (data: ProjectFormValues) => {
-    const project = await createProjectMutation
-      .mutateAsync(data)
-      .catch((error: unknown) => {
-        if (
-          error instanceof ProjectApiError &&
-          (error.field === definitionsOfProject.entity.fields.name.name ||
-            error.field === definitionsOfProject.entity.fields.description.name)
-        ) {
-          form.setError(error.field, {
-            message: error.message,
-            type: "server",
-          });
-
-          return null;
-        }
-
-        toast.add({
-          description:
-            error instanceof Error
-              ? error.message
-              : `An unexpected error occurred while creating the ${definitionsOfProject.entity.name.singular}. Please try again.`,
-          title: `Unable to create ${definitionsOfProject.entity.name.singular}`,
-          type: "error",
-        });
-
-        return null;
-      });
-
-    if (project === null) {
-      return;
-    }
-
-    toast.add({
-      description: `“${project.name}” has been created successfully.`,
-      title: `${capitalizeFirst(definitionsOfProject.entity.name.singular)} created`,
-      type: "success",
-    });
-
-    await navigate(`/${definitionsOfProject.routeName}`);
-  };
+const ProjectFormFields = ({
+  form,
+  isSubmitDisabled = false,
+  onCancel,
+  onSubmit,
+  submitLabel,
+  submittingLabel,
+}: PropsOfProjectFormFields) => {
+  const id = useId();
+  const formId = `${id}-project-form`;
+  const nameFieldId = `${id}-${nameFieldName}`;
+  const descriptionFieldId = `${id}-${descriptionFieldName}`;
+  const { isSubmitting } = form.formState;
 
   return (
     <form
-      aria-busy={form.formState.isSubmitting}
-      id={idOfProjectForm}
+      aria-busy={isSubmitting}
+      id={formId}
       onSubmit={form.handleSubmit(onSubmit)}
     >
       <FieldGroup>
         <Controller
           control={form.control}
-          name={definitionsOfProject.entity.fields.name.name}
+          name={nameFieldName}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldContent>
-                <FieldLabel htmlFor={idOfNameField}>Name</FieldLabel>
+                <FieldLabel htmlFor={nameFieldId}>Name</FieldLabel>
                 <FieldDescription>
                   Choose a unique name for your{" "}
                   {definitionsOfProject.entity.name.singular}.
@@ -109,13 +76,11 @@ const ProjectForm = () => {
                 {...field}
                 aria-invalid={fieldState.invalid}
                 autoComplete="off"
-                id={idOfNameField}
+                id={nameFieldId}
                 onChange={(event) => {
                   field.onChange(event);
                   if (fieldState.error?.type === "server") {
-                    form.clearErrors(
-                      definitionsOfProject.entity.fields.name.name,
-                    );
+                    form.clearErrors(nameFieldName);
                   }
                 }}
                 placeholder="Chess"
@@ -129,11 +94,11 @@ const ProjectForm = () => {
         />
         <Controller
           control={form.control}
-          name={definitionsOfProject.entity.fields.description.name}
+          name={descriptionFieldName}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldContent>
-                <FieldLabel htmlFor={idOfDescriptionField}>
+                <FieldLabel htmlFor={descriptionFieldId}>
                   Description
                 </FieldLabel>
                 <FieldDescription>
@@ -144,13 +109,11 @@ const ProjectForm = () => {
                 <InputGroupTextarea
                   {...field}
                   aria-invalid={fieldState.invalid}
-                  id={idOfDescriptionField}
+                  id={descriptionFieldId}
                   onChange={(event) => {
                     field.onChange(event);
                     if (fieldState.error?.type === "server") {
-                      form.clearErrors(
-                        definitionsOfProject.entity.fields.description.name,
-                      );
+                      form.clearErrors(descriptionFieldName);
                     }
                   }}
                   placeholder="Tabletop game for 2 players, on a square board of 8x8 slots. Each player has a specific set of pieces."
@@ -174,8 +137,18 @@ const ProjectForm = () => {
           )}
         />
         <Field className="grid grid-flow-col" orientation="horizontal">
+          {onCancel ? (
+            <Button
+              disabled={isSubmitting}
+              onClick={onCancel}
+              type="button"
+              variant="outline"
+            >
+              Cancel
+            </Button>
+          ) : null}
           <Button
-            disabled={form.formState.isSubmitting}
+            disabled={isSubmitting}
             onClick={() => {
               form.reset();
             }}
@@ -185,13 +158,11 @@ const ProjectForm = () => {
             Reset
           </Button>
           <Button
-            disabled={form.formState.isSubmitting}
-            form={idOfProjectForm}
+            disabled={isSubmitting || isSubmitDisabled}
+            form={formId}
             type="submit"
           >
-            {form.formState.isSubmitting
-              ? "Creating..."
-              : `Create ${definitionsOfProject.entity.name.singular}`}
+            {isSubmitting ? submittingLabel : submitLabel}
           </Button>
         </Field>
       </FieldGroup>
@@ -199,4 +170,5 @@ const ProjectForm = () => {
   );
 };
 
-export { ProjectForm };
+export type { PropsOfProjectFormFields };
+export { ProjectFormFields };

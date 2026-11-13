@@ -1,6 +1,6 @@
 import { IconPencil } from "@tabler/icons-react";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { DeleteEntityDialog } from "@/components/entity/delete-entity-dialog";
 import { NotLoadedEntity } from "@/components/entity/not-loaded-entity";
@@ -82,10 +82,12 @@ const ViewProject = () => {
     pageTitle = entity.name;
     buttons = [
       <Button
-        disabled
         key={`edit-${definitionsOfProject.routeName}-button`}
+        nativeButton={false}
+        render={
+          <Link to={`/${definitionsOfProject.routeName}/${entityId}/edit`} />
+        }
         size="sm"
-        title={`${capitalizeFirst(definitionsOfProject.entity.name.singular)} editing is not available yet.`}
         variant="outline"
       >
         <IconPencil />
