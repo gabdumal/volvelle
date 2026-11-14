@@ -17,13 +17,16 @@ import {
   SearchInputSkeleton,
 } from "@/components/list/search-input";
 import { Button } from "@/components/ui/button";
-import { useProjectsQuery } from "@/features/projects/api/project-queries";
 import { noResults } from "@/lib/definitions";
 import { retryQueryWithErrorToast } from "@/lib/retry-query-with-error-toast";
 
-import { presentationOfProject } from "./presentation/presentation";
+import { useListQueryOfProject } from "./api/queries-of-project";
+import {
+  pathsOfProject,
+  presentationOfProject,
+} from "./presentation/presentation-of-project";
 
-const LoadingResults = () => (
+const LoadingResultsOfProject = () => (
   <>
     <SearchInputSkeleton />
     <List>
@@ -34,9 +37,9 @@ const LoadingResults = () => (
   </>
 );
 
-const ListProjects = () => {
+const ListPageOfProject = () => {
   const [searchQuery, setSearchQuery] = useState("");
-  const domainQuery = useProjectsQuery();
+  const domainQuery = useListQueryOfProject();
 
   const handleRetry = () => {
     retryQueryWithErrorToast(
@@ -99,7 +102,7 @@ const ListProjects = () => {
               description={project.description}
               key={project.id}
               name={project.name}
-              to={`/${presentationOfProject.routeName}/${project.id}`}
+              to={pathsOfProject.detail(project.id)}
             />
           ))}
         </List>
@@ -135,7 +138,10 @@ const ListProjects = () => {
                   {domainQuery.isFetching ? "Refreshing..." : "Try again"}
                 </Button>
               }
-              description={`Could not refresh your ${presentationOfProject.entity.name.plural}. Showing the last loaded results.`}
+              description={
+                `Could not refresh your ${presentationOfProject.entity.name.plural}. ` +
+                "Showing the last loaded results."
+              }
               title="Unable to refresh"
             />
             {renderProjectResults()}
@@ -144,7 +150,7 @@ const ListProjects = () => {
       }
 
       case "pending": {
-        return <LoadingResults />;
+        return <LoadingResultsOfProject />;
       }
 
       case "success": {
@@ -169,4 +175,4 @@ const ListProjects = () => {
   );
 };
 
-export { ListProjects };
+export { ListPageOfProject };

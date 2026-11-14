@@ -1,16 +1,15 @@
-//! Delete a Project by its identifier.
-
 use crate::features::projects::domain::IdOfProject;
 
-use super::super::{errors::ProjectApplicationError, ports::ProjectRepository};
+use super::super::{errors::ApplicationErrorOfProject, ports::RepositoryOfProject};
 
-pub async fn execute<R: ProjectRepository + ?Sized>(
+/// Deletes the project matching `id`, or returns `NotFound` when absent.
+pub async fn execute<R: RepositoryOfProject + ?Sized>(
     repository: &R,
     id: IdOfProject,
-) -> Result<(), ProjectApplicationError> {
+) -> Result<(), ApplicationErrorOfProject> {
     if repository.delete(&id).await? {
         Ok(())
     } else {
-        Err(ProjectApplicationError::NotFound(id))
+        Err(ApplicationErrorOfProject::NotFound(id))
     }
 }

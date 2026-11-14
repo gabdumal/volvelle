@@ -1,4 +1,4 @@
-//! Application use cases and ports for the Projects feature.
+//! Project use cases and their required persistence port.
 
 pub mod errors;
 pub mod ports;

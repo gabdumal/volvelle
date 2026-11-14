@@ -1,19 +1,16 @@
-//! Tauri-managed state required by Project command handlers.
+//! Tauri-managed state shared by Project command handlers.
 
 use std::sync::Arc;
 
-use crate::features::projects::application::ports::ProjectRepository;
+use crate::features::projects::application::ports::RepositoryOfProject;
 
-/// Application repository exposed to Project IPC commands.
-///
-/// The concrete SQLite implementation is hidden behind the application
-/// repository port.
-pub struct ProjectCommandState {
-    pub(super) repository: Arc<dyn ProjectRepository>,
+/// Exposes the application repository through Tauri-managed state.
+pub struct CommandStateOfProject {
+    pub(super) repository: Arc<dyn RepositoryOfProject>,
 }
 
-impl ProjectCommandState {
-    pub fn new(repository: Arc<dyn ProjectRepository>) -> Self {
+impl CommandStateOfProject {
+    pub fn new(repository: Arc<dyn RepositoryOfProject>) -> Self {
         Self { repository }
     }
 }

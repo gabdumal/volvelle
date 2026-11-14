@@ -1,4 +1,4 @@
-//! SQLite schema identifiers owned by the Projects persistence adapter.
+//! SQLite schema identifiers owned by the Project adapter.
 
 use crate::infrastructure::persistence::sqlite::SqliteIdentifier;
 

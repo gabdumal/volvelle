@@ -34,9 +34,6 @@ pub enum DatabaseInitializationError {
 
 /// Opens the SQLite database at `path`, creates it when needed, and applies
 /// all embedded migrations before returning the connection pool.
-///
-/// SQLite is bundled by SQLx's `sqlite` feature, so end users do not need
-/// to install SQLite separately.
 pub async fn connect_database(
     path: impl AsRef<Path>,
 ) -> Result<SqlitePool, DatabaseInitializationError> {

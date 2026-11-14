@@ -1,14 +1,10 @@
-//! Business validation rules for the Project domain entity.
+//! Validation rules owned by the Project domain.
 
 use serde::Serialize;
 
 use crate::shared::domain::text::GraphemeLengthRule;
 
-/// Validation rules for Project domain attributes.
-///
-/// These rules describe domain constraints only. IPC field names, HTML input
-/// names, persistence identifiers, and frontend routes belong to their own
-/// layers and are intentionally absent.
+/// Length constraints for a project's name and description.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RulesOfProject {

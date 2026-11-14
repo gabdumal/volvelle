@@ -5,19 +5,16 @@ use crate::shared::domain::text::{exceeds_grapheme_limit, grapheme_limit_error_m
 
 use super::{NAMES_OF_PROJECT, RULES_OF_PROJECT};
 
-/// A validated project description.
-///
-/// Unlike a project name, a description is not trimmed: whitespace and
-/// line breaks are meaningful content. An empty description is valid.
+/// A project description. Whitespace is preserved and an empty value is valid.
 #[nutype(
-    validate(with = validate_description_of_project, error = DescriptionOfProjectError),
+    validate(with = validate_description_of_project, error = ErrorOfDescriptionOfProject),
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
 pub struct DescriptionOfProject(String);
 
-fn validate_description_of_project(value: &str) -> Result<(), DescriptionOfProjectError> {
+fn validate_description_of_project(value: &str) -> Result<(), ErrorOfDescriptionOfProject> {
     if exceeds_grapheme_limit(value, RULES_OF_PROJECT.description.max_graphemes) {
-        return Err(DescriptionOfProjectError::TooLong {
+        return Err(ErrorOfDescriptionOfProject::TooLong {
             max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
         });
     }
@@ -26,7 +23,7 @@ fn validate_description_of_project(value: &str) -> Result<(), DescriptionOfProje
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum DescriptionOfProjectError {
+pub enum ErrorOfDescriptionOfProject {
     #[error(
         "{}",
         grapheme_limit_error_message(
@@ -40,7 +37,7 @@ pub enum DescriptionOfProjectError {
 
 #[cfg(test)]
 mod tests {
-    use super::{DescriptionOfProject, DescriptionOfProjectError, RULES_OF_PROJECT};
+    use super::{DescriptionOfProject, ErrorOfDescriptionOfProject, RULES_OF_PROJECT};
 
     #[test]
     fn allows_an_empty_description() {
@@ -70,7 +67,7 @@ mod tests {
 
         assert_eq!(
             DescriptionOfProject::try_new(value),
-            Err(DescriptionOfProjectError::TooLong {
+            Err(ErrorOfDescriptionOfProject::TooLong {
                 max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
             })
         );

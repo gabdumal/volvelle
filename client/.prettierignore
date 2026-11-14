@@ -5,7 +5,7 @@ package-lock.json
 pnpm-lock.yaml
 pnpm-lock.yaml
 src-tauri/target/
-src/features/**/domain/names.ts
-src/features/**/domain/rules.ts
+src/features/**/domain/names-of-*.ts
+src/features/**/domain/rules-of-*.ts
 src/shared/api/tauri.ts
 yarn.lock

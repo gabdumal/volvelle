@@ -1,13 +1,11 @@
 use thiserror::Error;
 
 use super::{
-    DescriptionOfProject, DescriptionOfProjectError, IdOfProject, NameOfProject, NameOfProjectError,
+    DescriptionOfProject, ErrorOfDescriptionOfProject, ErrorOfNameOfProject, IdOfProject,
+    NameOfProject,
 };
 
-/// A game-development project.
-///
-/// `Project` is the aggregate root for project-level information. It owns its
-/// identity and controls changes to its name and description.
+/// Aggregate root for a game-development project.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
     id: IdOfProject,
@@ -16,34 +14,29 @@ pub struct Project {
 }
 
 impl Project {
-    /// Creates a project with a newly generated UUID v4 identifier.
+    /// Creates a project with a new UUID v4 identifier.
     pub fn create(
         name: impl AsRef<str>,
         description: impl AsRef<str>,
-    ) -> Result<Self, ProjectError> {
+    ) -> Result<Self, ErrorOfProject> {
         Self::build(IdOfProject::new_v4(), name, description)
     }
 
-    /// Reconstitutes a project with an existing identifier.
-    ///
-    /// This is intended for persistence and backup restoration. The supplied
-    /// values pass through the same validation as newly created projects.
+    /// Rebuilds a persisted project and validates its stored fields.
     pub fn reconstitute(
         id: IdOfProject,
         name: impl AsRef<str>,
         description: impl AsRef<str>,
-    ) -> Result<Self, ProjectError> {
+    ) -> Result<Self, ErrorOfProject> {
         Self::build(id, name, description)
     }
 
-    /// Shared validated construction path for new and restored Projects.
     fn build(
         id: IdOfProject,
         name: impl AsRef<str>,
         description: impl AsRef<str>,
-    ) -> Result<Self, ProjectError> {
-        let name = NameOfProject::try_new(name.as_ref().to_owned())?;
-        let description = DescriptionOfProject::try_new(description.as_ref().to_owned())?;
+    ) -> Result<Self, ErrorOfProject> {
+        let (name, description) = validate_details(name, description)?;
 
         Ok(Self {
             id,
@@ -52,54 +45,55 @@ impl Project {
         })
     }
 
-    /// Updates the editable details without changing the project's identity.
-    ///
-    /// Both new values are validated before any state is changed. A failed
-    /// update therefore leaves the aggregate unchanged.
+    /// Validates both fields before changing either one.
     pub fn update(
         &mut self,
         name: impl AsRef<str>,
         description: impl AsRef<str>,
-    ) -> Result<(), ProjectError> {
-        let name = NameOfProject::try_new(name.as_ref().to_owned())?;
-        let description = DescriptionOfProject::try_new(description.as_ref().to_owned())?;
-
+    ) -> Result<(), ErrorOfProject> {
+        let (name, description) = validate_details(name, description)?;
         self.name = name;
         self.description = description;
-
         Ok(())
     }
 
-    /// Returns this project's stable identifier.
     pub fn id(&self) -> &IdOfProject {
         &self.id
     }
 
-    /// Returns this project's validated name.
     pub fn name(&self) -> &NameOfProject {
         &self.name
     }
 
-    /// Returns this project's validated description.
     pub fn description(&self) -> &DescriptionOfProject {
         &self.description
     }
 }
 
+fn validate_details(
+    name: impl AsRef<str>,
+    description: impl AsRef<str>,
+) -> Result<(NameOfProject, DescriptionOfProject), ErrorOfProject> {
+    let name = NameOfProject::try_new(name.as_ref().to_owned())?;
+    let description = DescriptionOfProject::try_new(description.as_ref().to_owned())?;
+
+    Ok((name, description))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-pub enum ProjectError {
+pub enum ErrorOfProject {
     #[error(transparent)]
-    InvalidName(#[from] NameOfProjectError),
+    InvalidName(#[from] ErrorOfNameOfProject),
 
     #[error(transparent)]
-    InvalidDescription(#[from] DescriptionOfProjectError),
+    InvalidDescription(#[from] ErrorOfDescriptionOfProject),
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Project, ProjectError};
+    use super::{ErrorOfProject, Project};
     use crate::features::projects::domain::{
-        DescriptionOfProjectError, IdOfProject, NameOfProjectError, RULES_OF_PROJECT,
+        ErrorOfDescriptionOfProject, ErrorOfNameOfProject, IdOfProject, RULES_OF_PROJECT,
     };
 
     #[test]
@@ -124,8 +118,8 @@ mod tests {
 
         assert_eq!(
             Project::create("Chess variants", description),
-            Err(ProjectError::InvalidDescription(
-                DescriptionOfProjectError::TooLong {
+            Err(ErrorOfProject::InvalidDescription(
+                ErrorOfDescriptionOfProject::TooLong {
                     max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
                 }
             ))
@@ -157,7 +151,7 @@ mod tests {
 
         assert_eq!(
             result,
-            Err(ProjectError::InvalidName(NameOfProjectError::Empty))
+            Err(ErrorOfProject::InvalidName(ErrorOfNameOfProject::Empty))
         );
         assert_eq!(project, original);
     }
@@ -175,8 +169,8 @@ mod tests {
 
         assert_eq!(
             result,
-            Err(ProjectError::InvalidDescription(
-                DescriptionOfProjectError::TooLong {
+            Err(ErrorOfProject::InvalidDescription(
+                ErrorOfDescriptionOfProject::TooLong {
                     max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
                 }
             ))
@@ -185,12 +179,20 @@ mod tests {
     }
 
     #[test]
-    fn reconstitutes_a_project_with_an_existing_identity() {
+    fn reconstitutes_a_project_with_an_existing_identifier() {
         let id = IdOfProject::new_v4();
         let project = Project::reconstitute(id, "Restored", "From backup").expect("valid project");
 
         assert_eq!(project.id(), &id);
         assert_eq!(project.name().as_ref(), "Restored");
         assert_eq!(project.description().as_ref(), "From backup");
+    }
+
+    #[test]
+    fn reports_invalid_names() {
+        assert_eq!(
+            Project::create(" \t\n", "Description"),
+            Err(ErrorOfProject::InvalidName(ErrorOfNameOfProject::Empty))
+        );
     }
 }

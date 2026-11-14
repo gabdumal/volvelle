@@ -1,17 +1,14 @@
 //! Validated identifiers for SQLite statements.
 
-/// A lowercase ASCII identifier safe to interpolate in an SQLite identifier
-/// position, such as a table name.
+/// A validated SQLite identifier matching `[a-z_][a-z0-9_]*`.
 ///
-/// Accepted values match `[a-z_][a-z0-9_]*`. This type is intentionally
-/// SQLite-specific; it must not be used for URLs or frontend route segments.
+/// This type is for SQL identifiers only, never URLs or route segments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SqliteIdentifier(&'static str);
 
 impl SqliteIdentifier {
-    /// Creates an identifier after validating its characters.
-    ///
-    /// When called from a constant definition, validation happens at compile time.
+    /// Validates a lowercase ASCII identifier; invalid constants fail at compile
+    /// time.
     pub const fn new(value: &'static str) -> Self {
         let bytes = value.as_bytes();
         assert!(!bytes.is_empty(), "SQLite identifier cannot be empty");
@@ -35,6 +32,7 @@ impl SqliteIdentifier {
         Self(value)
     }
 
+    /// Exposes the validated text for quoting in SQL statements.
     pub const fn as_str(&self) -> &'static str {
         self.0
     }

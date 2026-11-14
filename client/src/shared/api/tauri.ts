@@ -4,52 +4,46 @@ import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	projectsCreate: (request: CreateProjectRequest) => typedError<ProjectDto, ProjectCommandError_Serialize>(__TAURI_INVOKE("projects_create", { request })),
-	projectsGet: (id: string) => typedError<ProjectDto, ProjectCommandError_Serialize>(__TAURI_INVOKE("projects_get", { id })),
-	projectsList: () => typedError<ProjectDto[], ProjectCommandError_Serialize>(__TAURI_INVOKE("projects_list")),
-	projectsUpdate: (request: UpdateProjectRequest) => typedError<ProjectDto, ProjectCommandError_Serialize>(__TAURI_INVOKE("projects_update", { request })),
-	projectsDelete: (id: string) => typedError<null, ProjectCommandError_Serialize>(__TAURI_INVOKE("projects_delete", { id })),
+	projectsCreate: (request: CreateRequestOfProject) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_create", { request })),
+	projectsGet: (id: string) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_get", { id })),
+	projectsList: () => typedError<DtoOfProject[], CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_list")),
+	projectsUpdate: (request: UpdateRequestOfProject) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_update", { request })),
+	projectsDelete: (id: string) => typedError<null, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_delete", { id })),
 	/**  Sends a JSON-RPC Ping request to the Kotlin adapter. */
 	ludiiPing: () => typedError<string, string>(__TAURI_INVOKE("ludii_ping")),
 };
 
 /* Types */
-export type CreateProjectRequest = {
-	name: string,
-	description: string,
-};
+export type CommandErrorCodeOfProject = "INVALID_ID_OF_PROJECT" | "PROJECT_NOT_FOUND" | "NAME_OF_PROJECT_REQUIRED" | "NAME_OF_PROJECT_TOO_LONG" | "DESCRIPTION_OF_PROJECT_TOO_LONG" | "NAME_OF_PROJECT_ALREADY_EXISTS" | "STORAGE_ERROR";
 
-/**
- *  A field in the Project IPC request contract.
- * 
- *  Error responses use this enum instead of arbitrary strings, keeping their
- *  field references aligned with the form-facing IPC contract.
- */
-export type FieldOfProject = "name" | "description";
+export type CommandErrorOfProject = CommandErrorOfProject_Serialize | CommandErrorOfProject_Deserialize;
 
-export type ProjectCommandError = ProjectCommandError_Serialize | ProjectCommandError_Deserialize;
-
-export type ProjectCommandErrorCode = "INVALID_ID_OF_PROJECT" | "PROJECT_NOT_FOUND" | "NAME_OF_PROJECT_REQUIRED" | "NAME_OF_PROJECT_TOO_LONG" | "DESCRIPTION_OF_PROJECT_TOO_LONG" | "NAME_OF_PROJECT_ALREADY_EXISTS" | "STORAGE_ERROR";
-
-export type ProjectCommandError_Deserialize = {
-	code: ProjectCommandErrorCode,
+export type CommandErrorOfProject_Deserialize = {
+	code: CommandErrorCodeOfProject,
 	message: string,
 	field?: FieldOfProject | null,
 };
 
-export type ProjectCommandError_Serialize = {
-	code: ProjectCommandErrorCode,
+export type CommandErrorOfProject_Serialize = {
+	code: CommandErrorCodeOfProject,
 	message: string,
 	field: FieldOfProject | null,
 };
 
-export type ProjectDto = {
+export type CreateRequestOfProject = {
+	name: string,
+	description: string,
+};
+
+export type DtoOfProject = {
 	id: string,
 	name: string,
 	description: string,
 };
 
-export type UpdateProjectRequest = {
+export type FieldOfProject = "name" | "description";
+
+export type UpdateRequestOfProject = {
 	id: string,
 	name: string,
 	description: string,

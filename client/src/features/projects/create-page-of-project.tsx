@@ -1,12 +1,12 @@
 import { Page } from "@/components/page/page";
-import { CreateProjectForm } from "@/features/projects/components/create-project-form";
 
-import { presentationOfProject } from "./presentation/presentation";
+import { CreateFormOfProject } from "./components/create-form-of-project";
+import { presentationOfProject } from "./presentation/presentation-of-project";
 
 const pageSubtitle =
   "Start a new workspace for your game design and development ideas.";
 
-const CreateProject = () => (
+const CreatePageOfProject = () => (
   <Page
     propsOfHeader={{
       propsOfHeadingSection: {
@@ -15,8 +15,8 @@ const CreateProject = () => (
       },
     }}
   >
-    <CreateProjectForm />
+    <CreateFormOfProject />
   </Page>
 );
 
-export { CreateProject };
+export { CreatePageOfProject };

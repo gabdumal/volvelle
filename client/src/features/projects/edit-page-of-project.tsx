@@ -3,15 +3,16 @@ import { useParams } from "react-router";
 import { EntityQueryBoundary } from "@/components/entity/entity-query-boundary";
 import { Page } from "@/components/page/page";
 import { NotFoundPage } from "@/features/not-found";
-import { useProjectQuery } from "@/features/projects/api/project-queries";
-import { isProjectNotFoundError } from "@/features/projects/api/projects";
-import { EditProjectForm } from "@/features/projects/components/edit-project-form";
-import { presentationOfProject } from "@/features/projects/presentation/presentation";
 import { capitalizeFirst } from "@/lib/capitalize";
 
-const EditProject = () => {
+import { isNotFoundErrorOfProject } from "./api/api-of-project";
+import { useGetQueryOfProject } from "./api/queries-of-project";
+import { EditFormOfProject } from "./components/edit-form-of-project";
+import { presentationOfProject } from "./presentation/presentation-of-project";
+
+const EditPageOfProject = () => {
   const { idOfProject } = useParams<{ idOfProject: string }>();
-  const projectQuery = useProjectQuery(idOfProject);
+  const projectQuery = useGetQueryOfProject(idOfProject);
 
   const defaultPageHeader = {
     pageTitle: `Edit ${capitalizeFirst(presentationOfProject.entity.name.singular)}`,
@@ -26,7 +27,7 @@ const EditProject = () => {
   const { pageTitle } = (() => {
     switch (projectQuery.status) {
       case "error": {
-        if (isProjectNotFoundError(projectQuery.error)) {
+        if (isNotFoundErrorOfProject(projectQuery.error)) {
           return defaultPageHeader;
         }
 
@@ -58,15 +59,15 @@ const EditProject = () => {
         domainQuery={projectQuery}
         entityNameInSingular={presentationOfProject.entity.name.singular}
         idOfRecord={idOfProject}
-        isNotFoundError={isProjectNotFoundError}
+        isNotFoundError={isNotFoundErrorOfProject}
         notFoundFallback={<NotFoundPage />}
       >
         {(loadedProject) => (
-          <EditProjectForm key={loadedProject.id} project={loadedProject} />
+          <EditFormOfProject key={loadedProject.id} project={loadedProject} />
         )}
       </EntityQueryBoundary>
     </Page>
   );
 };
 
-export { EditProject };
+export { EditPageOfProject };

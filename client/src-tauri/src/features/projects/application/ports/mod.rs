@@ -1,7 +1,7 @@
-//! Outbound ports required by the Project application layer.
+//! Repository port required by Project use cases.
 
-mod project_repository;
+mod repository_of_project;
 
-pub use project_repository::{
-    ProjectRepository, ProjectRepositoryError, ProjectRepositoryOperation,
+pub use repository_of_project::{
+    RepositoryErrorOfProject, RepositoryOfProject, RepositoryOperationOfProject,
 };

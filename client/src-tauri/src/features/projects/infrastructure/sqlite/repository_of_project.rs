@@ -8,7 +8,7 @@ use crate::{
     features::projects::{
         NAMES_OF_PROJECT,
         application::ports::{
-            ProjectRepository, ProjectRepositoryError, ProjectRepositoryOperation,
+            RepositoryErrorOfProject, RepositoryOfProject, RepositoryOperationOfProject,
         },
         domain::{IdOfProject, NameOfProject, Project},
         infrastructure::sqlite::TABLE_OF_PROJECTS,
@@ -16,41 +16,36 @@ use crate::{
     infrastructure::persistence::sqlite::SqliteIdentifier,
 };
 
-/// SQLx-backed Project repository.
-///
-/// Cloning this value clones the SQLx pool handle; all clones share the same
-/// underlying connection pool.
+/// Project repository backed by SQLx and the shared SQLite pool.
 #[derive(Clone)]
-pub struct SqliteProjectRepository {
+pub struct SqliteRepositoryOfProject {
     pool: SqlitePool,
 }
 
-impl SqliteProjectRepository {
-    /// Constructs a repository from an already initialized pool.
-    ///
-    /// This is useful when the application composition root owns database
-    /// initialization or when a test needs to share a pool.
+impl SqliteRepositoryOfProject {
+    /// Uses the application-managed pool; database setup remains outside this adapter.
     pub fn from_pool(pool: SqlitePool) -> Self {
         Self { pool }
     }
 }
 
-/// Appends a validated SQLite identifier, surrounded by double quotes.
-///
-/// Only `SqliteIdentifier` values can be passed to this helper. Its constructor
-/// restricts identifiers to `[a-z_][a-z0-9_]*`, so the value cannot contain a
-/// quote or any SQL syntax that could escape the quoted identifier position.
-/// Keep all other SQL fragments passed to `QueryBuilder::push` as source-code
-/// string literals; bind runtime data with `push_bind` instead.
+/// Quotes a validated identifier. Runtime values must still use `push_bind`;
+/// SQL fragments passed to `push` remain source-code literals.
 fn push_quoted_identifier(query: &mut QueryBuilder<Sqlite>, identifier: SqliteIdentifier) {
     query.push("\"");
     query.push(identifier.as_str());
     query.push("\"");
 }
 
+fn select_projects() -> QueryBuilder<Sqlite> {
+    let mut query = QueryBuilder::<Sqlite>::new("SELECT id, name, name_key, description FROM ");
+    push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
+    query
+}
+
 #[async_trait::async_trait]
-impl ProjectRepository for SqliteProjectRepository {
-    async fn insert(&self, project: &Project) -> Result<(), ProjectRepositoryError> {
+impl RepositoryOfProject for SqliteRepositoryOfProject {
+    async fn insert(&self, project: &Project) -> Result<(), RepositoryErrorOfProject> {
         let mut query = QueryBuilder::<Sqlite>::new("INSERT INTO ");
         push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
 
@@ -69,7 +64,7 @@ impl ProjectRepository for SqliteProjectRepository {
             .build()
             .execute(&self.pool)
             .await
-            .map_err(|error| map_write_error(error, ProjectRepositoryOperation::Insert))?;
+            .map_err(|error| map_write_error(error, RepositoryOperationOfProject::Insert))?;
 
         Ok(())
     }
@@ -77,27 +72,25 @@ impl ProjectRepository for SqliteProjectRepository {
     async fn find_by_id(
         &self,
         id: &IdOfProject,
-    ) -> Result<Option<Project>, ProjectRepositoryError> {
-        let mut query = QueryBuilder::<Sqlite>::new("SELECT id, name, name_key, description FROM ");
-        push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
+    ) -> Result<Option<Project>, RepositoryErrorOfProject> {
+        let mut query = select_projects();
         query.push(" WHERE id = ").push_bind(id.to_string());
 
         let row = query
             .build()
             .fetch_optional(&self.pool)
             .await
-            .map_err(|error| map_error(error, ProjectRepositoryOperation::FindById))?;
+            .map_err(|error| map_error(error, RepositoryOperationOfProject::FindById))?;
 
-        row.map(|row| decode_project(row, ProjectRepositoryOperation::FindById))
+        row.map(|row| decode_project(row, RepositoryOperationOfProject::FindById))
             .transpose()
     }
 
     async fn find_by_name(
         &self,
         name: &NameOfProject,
-    ) -> Result<Option<IdOfProject>, ProjectRepositoryError> {
-        let mut query = QueryBuilder::<Sqlite>::new("SELECT id, name, name_key, description FROM ");
-        push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
+    ) -> Result<Option<IdOfProject>, RepositoryErrorOfProject> {
+        let mut query = select_projects();
         query
             .push(" WHERE name_key = ")
             .push_bind(name.uniqueness_key());
@@ -106,31 +99,31 @@ impl ProjectRepository for SqliteProjectRepository {
             .build()
             .fetch_optional(&self.pool)
             .await
-            .map_err(|error| map_error(error, ProjectRepositoryOperation::FindByName))?;
+            .map_err(|error| map_error(error, RepositoryOperationOfProject::FindByName))?;
 
         row.map(|row| {
-            decode_project(row, ProjectRepositoryOperation::FindByName).map(|project| *project.id())
+            decode_project(row, RepositoryOperationOfProject::FindByName)
+                .map(|project| *project.id())
         })
         .transpose()
     }
 
-    async fn find_all(&self) -> Result<Vec<Project>, ProjectRepositoryError> {
-        let mut query = QueryBuilder::<Sqlite>::new("SELECT id, name, name_key, description FROM ");
-        push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
+    async fn find_all(&self) -> Result<Vec<Project>, RepositoryErrorOfProject> {
+        let mut query = select_projects();
         query.push(" ORDER BY name_key COLLATE BINARY ASC, id ASC");
 
         let rows = query
             .build()
             .fetch_all(&self.pool)
             .await
-            .map_err(|error| map_error(error, ProjectRepositoryOperation::FindAll))?;
+            .map_err(|error| map_error(error, RepositoryOperationOfProject::FindAll))?;
 
         rows.into_iter()
-            .map(|row| decode_project(row, ProjectRepositoryOperation::FindAll))
+            .map(|row| decode_project(row, RepositoryOperationOfProject::FindAll))
             .collect()
     }
 
-    async fn update(&self, project: &Project) -> Result<bool, ProjectRepositoryError> {
+    async fn update(&self, project: &Project) -> Result<bool, RepositoryErrorOfProject> {
         let mut query = QueryBuilder::<Sqlite>::new("UPDATE ");
         push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
 
@@ -148,12 +141,12 @@ impl ProjectRepository for SqliteProjectRepository {
             .build()
             .execute(&self.pool)
             .await
-            .map_err(|error| map_write_error(error, ProjectRepositoryOperation::Update))?;
+            .map_err(|error| map_write_error(error, RepositoryOperationOfProject::Update))?;
 
         Ok(result.rows_affected() > 0)
     }
 
-    async fn delete(&self, id: &IdOfProject) -> Result<bool, ProjectRepositoryError> {
+    async fn delete(&self, id: &IdOfProject) -> Result<bool, RepositoryErrorOfProject> {
         let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM ");
         push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
         query.push(" WHERE id = ").push_bind(id.to_string());
@@ -162,7 +155,7 @@ impl ProjectRepository for SqliteProjectRepository {
             .build()
             .execute(&self.pool)
             .await
-            .map_err(|error| map_error(error, ProjectRepositoryOperation::Delete))?;
+            .map_err(|error| map_error(error, RepositoryOperationOfProject::Delete))?;
 
         Ok(result.rows_affected() > 0)
     }
@@ -170,8 +163,8 @@ impl ProjectRepository for SqliteProjectRepository {
 
 fn decode_project(
     row: SqliteRow,
-    operation: ProjectRepositoryOperation,
-) -> Result<Project, ProjectRepositoryError> {
+    operation: RepositoryOperationOfProject,
+) -> Result<Project, RepositoryErrorOfProject> {
     let id_value: String = row
         .try_get("id")
         .map_err(|error| map_error(error, operation))?;
@@ -209,7 +202,10 @@ fn decode_project(
         return Err(invalid_persisted_data(
             operation,
             format!(
-                "stored name_key does not match the canonical key derived from the {entity_name} name",
+                concat!(
+                    "stored name_key does not match the canonical key derived from ",
+                    "the {entity_name} name"
+                ),
                 entity_name = NAMES_OF_PROJECT.singular
             ),
         ));
@@ -220,47 +216,53 @@ fn decode_project(
 
 fn map_write_error(
     error: sqlx::Error,
-    operation: ProjectRepositoryOperation,
-) -> ProjectRepositoryError {
+    operation: RepositoryOperationOfProject,
+) -> RepositoryErrorOfProject {
     if let Some(database_error) = error.as_database_error() {
         let message = database_error.message();
 
-        // SQLite reports the columns involved in a UNIQUE constraint
-        // failure in its message. These are the two unique constraints
-        // defined by the Projects migration.
+        // SQLx exposes SQLite constraint details through the database error
+        // message, so map the two unique columns defined by the migration.
         let name_key_column = format!("{}.name_key", TABLE_OF_PROJECTS.as_str());
         let id_column = format!("{}.id", TABLE_OF_PROJECTS.as_str());
 
         if message.contains(&name_key_column) {
-            return ProjectRepositoryError::DuplicateName;
+            return RepositoryErrorOfProject::DuplicateName;
         }
 
         if message.contains(&id_column) {
-            return ProjectRepositoryError::DuplicateId;
+            return RepositoryErrorOfProject::DuplicateId;
         }
     }
 
     map_error(error, operation)
 }
 
-fn map_error(error: sqlx::Error, operation: ProjectRepositoryOperation) -> ProjectRepositoryError {
-    ProjectRepositoryError::OperationFailed {
-        operation,
-        message: error.to_string(),
-    }
+fn map_error(
+    error: sqlx::Error,
+    operation: RepositoryOperationOfProject,
+) -> RepositoryErrorOfProject {
+    operation_failed(operation, error.to_string())
 }
 
 fn invalid_persisted_data(
-    operation: ProjectRepositoryOperation,
+    operation: RepositoryOperationOfProject,
     message: String,
-) -> ProjectRepositoryError {
-    ProjectRepositoryError::OperationFailed {
+) -> RepositoryErrorOfProject {
+    operation_failed(
         operation,
-        message: format!(
+        format!(
             "invalid persisted {entity_name} data: {message}",
             entity_name = NAMES_OF_PROJECT.singular
         ),
-    }
+    )
+}
+
+fn operation_failed(
+    operation: RepositoryOperationOfProject,
+    message: String,
+) -> RepositoryErrorOfProject {
+    RepositoryErrorOfProject::OperationFailed { operation, message }
 }
 
 #[cfg(test)]
@@ -270,26 +272,26 @@ mod tests {
     use tempfile::TempDir;
 
     use crate::features::projects::{
-        application::ports::{ProjectRepository, ProjectRepositoryError},
+        application::ports::{RepositoryErrorOfProject, RepositoryOfProject},
         domain::{IdOfProject, NameOfProject, Project},
         infrastructure::sqlite::TABLE_OF_PROJECTS,
     };
 
     use crate::infrastructure::persistence::sqlite::connect_database;
 
-    use super::SqliteProjectRepository;
+    use super::SqliteRepositoryOfProject;
 
     fn project(name: &str, description: &str) -> Project {
         Project::create(name, description).expect("test Project should be valid")
     }
 
-    async fn repository() -> (TempDir, SqliteProjectRepository) {
+    async fn repository() -> (TempDir, SqliteRepositoryOfProject) {
         let directory = tempfile::tempdir().expect("temporary directory");
         let database_path = directory.path().join("nested").join("volvelle.sqlite3");
         let pool = connect_database(&database_path)
             .await
             .expect("SQLite database should be initialized");
-        let repository = SqliteProjectRepository::from_pool(pool);
+        let repository = SqliteRepositoryOfProject::from_pool(pool);
 
         (directory, repository)
     }
@@ -317,7 +319,7 @@ mod tests {
         .expect("schema query should work");
 
         const PROJECT_MIGRATION: &str =
-            include_str!("../../../../migrations/0001_create_projects.sql");
+            include_str!("../../../../../migrations/0001_create_projects.sql");
         assert!(PROJECT_MIGRATION.contains(&format!("CREATE TABLE {table_name} (")));
         assert!(PROJECT_MIGRATION.contains(&format!("ON {table_name} (name_key)")));
 
@@ -385,11 +387,11 @@ mod tests {
 
         assert_eq!(
             repository.insert(&case_variant).await,
-            Err(ProjectRepositoryError::DuplicateName)
+            Err(RepositoryErrorOfProject::DuplicateName)
         );
         assert_eq!(
             repository.insert(&decomposed_variant).await,
-            Err(ProjectRepositoryError::DuplicateName)
+            Err(RepositoryErrorOfProject::DuplicateName)
         );
     }
 
@@ -404,7 +406,7 @@ mod tests {
 
         assert_eq!(
             repository.insert(&duplicate_id).await,
-            Err(ProjectRepositoryError::DuplicateId)
+            Err(RepositoryErrorOfProject::DuplicateId)
         );
     }
 
@@ -442,7 +444,7 @@ mod tests {
 
         assert_eq!(
             repository.update(&conflicting).await,
-            Err(ProjectRepositoryError::DuplicateName)
+            Err(RepositoryErrorOfProject::DuplicateName)
         );
         assert_eq!(
             repository.find_by_id(second.id()).await.unwrap(),
@@ -494,14 +496,14 @@ mod tests {
         let pool = connect_database(&database_path)
             .await
             .expect("first connection");
-        let repository = SqliteProjectRepository::from_pool(pool);
+        let repository = SqliteRepositoryOfProject::from_pool(pool);
         repository.insert(&created).await.expect("insert");
         repository.pool.close().await;
 
         let pool = connect_database(&database_path)
             .await
             .expect("reopened connection");
-        let reopened = SqliteProjectRepository::from_pool(pool);
+        let reopened = SqliteRepositoryOfProject::from_pool(pool);
 
         assert_eq!(
             reopened.find_by_id(created.id()).await.unwrap(),
@@ -517,13 +519,13 @@ mod tests {
         let pool = connect_database(&database_path)
             .await
             .expect("first connection");
-        let first = SqliteProjectRepository::from_pool(pool);
+        let first = SqliteRepositoryOfProject::from_pool(pool);
         first.pool.close().await;
 
         let pool = connect_database(&database_path)
             .await
             .expect("second connection");
-        let second = SqliteProjectRepository::from_pool(pool);
+        let second = SqliteRepositoryOfProject::from_pool(pool);
 
         let migration_count: i64 =
             sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE success = 1")
@@ -538,7 +540,7 @@ mod tests {
     async fn repository_can_be_constructed_from_an_existing_pool() {
         let (_directory, repository) = repository().await;
         let pool = repository.pool.clone();
-        let other = SqliteProjectRepository::from_pool(pool);
+        let other = SqliteRepositoryOfProject::from_pool(pool);
 
         let created = project("Shared pool", "");
         other.insert(&created).await.unwrap();

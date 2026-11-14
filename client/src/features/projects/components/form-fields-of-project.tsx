@@ -5,7 +5,6 @@ import {
   type UseFormReturn,
 } from "react-hook-form";
 
-import type { ProjectFormValues } from "@/features/projects/schemas/project-form.schema";
 import type { FieldOfProject } from "@/shared/api/tauri";
 
 import { ButtonsContainer } from "@/components/page/buttons-container";
@@ -25,35 +24,47 @@ import {
   InputGroupText,
   InputGroupTextarea,
 } from "@/components/ui/input-group";
-import { rulesOfProject } from "@/features/projects/domain/rules";
-import { presentationOfProject } from "@/features/projects/presentation/presentation";
 import { graphemeCount } from "@/lib/graphemes";
 
-interface PropsOfProjectFormFields {
-  form: UseFormReturn<ProjectFormValues>;
+import type { FormValuesOfProject } from "../schemas/form-schema-of-project";
+
+import { rulesOfProject } from "../domain/rules-of-project";
+import { presentationOfProject } from "../presentation/presentation-of-project";
+
+interface PropsOfFormFieldsOfProject {
+  form: UseFormReturn<FormValuesOfProject>;
   isSubmitDisabled?: boolean;
   onCancel?: () => Promise<void> | void;
-  onSubmit: SubmitHandler<ProjectFormValues>;
+  onSubmit: SubmitHandler<FormValuesOfProject>;
   submitLabel: string;
   submittingLabel: string;
 }
 
-const nameFieldName = "name" satisfies FieldOfProject;
-const descriptionFieldName = "description" satisfies FieldOfProject;
+const nameFieldOfProject = "name" satisfies FieldOfProject;
+const descriptionFieldOfProject = "description" satisfies FieldOfProject;
 
-const ProjectFormFields = ({
+const FormFieldsOfProject = ({
   form,
   isSubmitDisabled = false,
   onCancel,
   onSubmit,
   submitLabel,
   submittingLabel,
-}: PropsOfProjectFormFields) => {
+}: PropsOfFormFieldsOfProject) => {
   const id = useId();
   const formId = `${id}-project-form`;
-  const nameFieldId = `${id}-${nameFieldName}`;
-  const descriptionFieldId = `${id}-${descriptionFieldName}`;
+  const nameFieldId = `${id}-${nameFieldOfProject}`;
+  const descriptionFieldId = `${id}-${descriptionFieldOfProject}`;
   const { isSubmitting } = form.formState;
+  const handleFieldChange =
+    <T,>(fieldName: FieldOfProject, onChange: (value: T) => void) =>
+    (value: T) => {
+      onChange(value);
+
+      if (form.getFieldState(fieldName).error?.type === "server") {
+        form.clearErrors(fieldName);
+      }
+    };
 
   return (
     <form
@@ -64,7 +75,7 @@ const ProjectFormFields = ({
       <FieldGroup>
         <Controller
           control={form.control}
-          name={nameFieldName}
+          name={nameFieldOfProject}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldContent>
@@ -79,12 +90,7 @@ const ProjectFormFields = ({
                 aria-invalid={fieldState.invalid}
                 autoComplete="off"
                 id={nameFieldId}
-                onChange={(event) => {
-                  field.onChange(event);
-                  if (fieldState.error?.type === "server") {
-                    form.clearErrors(nameFieldName);
-                  }
-                }}
+                onChange={handleFieldChange(nameFieldOfProject, field.onChange)}
                 placeholder="Chess"
                 type="text"
               />
@@ -96,7 +102,7 @@ const ProjectFormFields = ({
         />
         <Controller
           control={form.control}
-          name={descriptionFieldName}
+          name={descriptionFieldOfProject}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldContent>
@@ -112,13 +118,14 @@ const ProjectFormFields = ({
                   {...field}
                   aria-invalid={fieldState.invalid}
                   id={descriptionFieldId}
-                  onChange={(event) => {
-                    field.onChange(event);
-                    if (fieldState.error?.type === "server") {
-                      form.clearErrors(descriptionFieldName);
-                    }
-                  }}
-                  placeholder="Tabletop game for 2 players, on a square board of 8x8 slots. Each player has a specific set of pieces."
+                  onChange={handleFieldChange(
+                    descriptionFieldOfProject,
+                    field.onChange,
+                  )}
+                  placeholder={
+                    "Tabletop game for 2 players, on a square board of 8x8 slots. " +
+                    "Each player has a specific set of pieces."
+                  }
                   rows={4}
                 />
                 <InputGroupAddon align="block-end">
@@ -170,5 +177,5 @@ const ProjectFormFields = ({
   );
 };
 
-export type { PropsOfProjectFormFields };
-export { ProjectFormFields };
+export type { PropsOfFormFieldsOfProject };
+export { FormFieldsOfProject };

@@ -1,13 +1,13 @@
 import {
+  type CommandErrorOfProject,
   commands,
-  type CreateProjectRequest,
-  type ProjectCommandError,
-  type ProjectDto,
-  type UpdateProjectRequest,
+  type CreateRequestOfProject,
+  type DtoOfProject,
+  type UpdateRequestOfProject,
 } from "@/shared/api/tauri";
 
-type CommandResult<T> =
-  { data: T; status: "ok" } | { error: ProjectCommandError; status: "error" };
+type CommandResultOfProject<T> =
+  { data: T; status: "ok" } | { error: CommandErrorOfProject; status: "error" };
 
 /**
  * A domain/application error returned by a Project Tauri command.
@@ -15,23 +15,23 @@ type CommandResult<T> =
  * Framework-level IPC failures (for example, a command registration problem)
  * are not converted into this class; those remain ordinary rejected promises.
  */
-class ProjectApiError extends Error {
-  public readonly code: ProjectCommandError["code"];
+class ApiErrorOfProject extends Error {
+  public readonly code: CommandErrorOfProject["code"];
 
-  public readonly field: ProjectCommandError["field"];
+  public readonly field: CommandErrorOfProject["field"];
 
-  public constructor(error: ProjectCommandError) {
+  public constructor(error: CommandErrorOfProject) {
     super(error.message);
 
-    this.name = "ProjectApiError";
+    this.name = "ApiErrorOfProject";
     this.code = error.code;
     this.field = error.field;
   }
 }
 
-const unwrapCommandResult = <T>(result: CommandResult<T>): T => {
+const unwrapCommandResult = <T>(result: CommandResultOfProject<T>): T => {
   if (result.status === "error") {
-    throw new ProjectApiError(result.error);
+    throw new ApiErrorOfProject(result.error);
   }
 
   return result.data;
@@ -43,27 +43,27 @@ const unwrapCommandResult = <T>(result: CommandResult<T>): T => {
  * Keep direct `commands.*` calls inside this module so React components and
  * hooks don't depend on the IPC implementation.
  */
-const isProjectNotFoundError = (error: unknown): boolean =>
-  error instanceof ProjectApiError &&
+const isNotFoundErrorOfProject = (error: unknown): boolean =>
+  error instanceof ApiErrorOfProject &&
   (error.code === "PROJECT_NOT_FOUND" ||
     error.code === "INVALID_ID_OF_PROJECT");
 
-const projectsApi = {
-  create: async (request: CreateProjectRequest): Promise<ProjectDto> =>
+const apiOfProject = {
+  create: async (request: CreateRequestOfProject): Promise<DtoOfProject> =>
     unwrapCommandResult(await commands.projectsCreate(request)),
 
   delete: async (id: string): Promise<void> => {
     unwrapCommandResult(await commands.projectsDelete(id));
   },
 
-  get: async (id: string): Promise<ProjectDto> =>
+  get: async (id: string): Promise<DtoOfProject> =>
     unwrapCommandResult(await commands.projectsGet(id)),
 
-  list: async (): Promise<ProjectDto[]> =>
+  list: async (): Promise<DtoOfProject[]> =>
     unwrapCommandResult(await commands.projectsList()),
 
-  update: async (request: UpdateProjectRequest): Promise<ProjectDto> =>
+  update: async (request: UpdateRequestOfProject): Promise<DtoOfProject> =>
     unwrapCommandResult(await commands.projectsUpdate(request)),
 };
 
-export { isProjectNotFoundError, ProjectApiError, projectsApi };
+export { ApiErrorOfProject, apiOfProject, isNotFoundErrorOfProject };

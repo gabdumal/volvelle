@@ -6,15 +6,17 @@ use std::{
 use async_trait::async_trait;
 
 use crate::features::projects::{
-    application::ports::{ProjectRepository, ProjectRepositoryError, ProjectRepositoryOperation},
+    application::ports::{
+        RepositoryErrorOfProject, RepositoryOfProject, RepositoryOperationOfProject,
+    },
     domain::{IdOfProject, NameOfProject, Project},
 };
 
 #[derive(Default)]
-struct FakeRepositoryState {
+struct StateOfFakeRepositoryOfProject {
     projects: HashMap<IdOfProject, Project>,
-    failures: HashSet<ProjectRepositoryOperation>,
-    duplicate_on_next_write: HashSet<ProjectRepositoryOperation>,
+    failures: HashSet<RepositoryOperationOfProject>,
+    duplicate_on_next_write: HashSet<RepositoryOperationOfProject>,
 }
 
 /// In-memory Project repository for application-layer tests.
@@ -22,27 +24,27 @@ struct FakeRepositoryState {
 /// All checks and mutations are performed while holding one mutex, so its
 /// duplicate-name enforcement models an atomic repository write.
 #[derive(Default)]
-pub(crate) struct FakeProjectRepository {
-    state: Mutex<FakeRepositoryState>,
+pub(crate) struct FakeRepositoryOfProject {
+    state: Mutex<StateOfFakeRepositoryOfProject>,
 }
 
-impl FakeProjectRepository {
+impl FakeRepositoryOfProject {
     pub(crate) fn new() -> Self {
         Self::default()
     }
 
     /// Causes the next call to the selected operation to return an injected error.
-    pub(crate) fn fail_next(&self, operation: ProjectRepositoryOperation) {
+    pub(crate) fn fail_next(&self, operation: RepositoryOperationOfProject) {
         self.lock_state().failures.insert(operation);
     }
 
     /// Simulates a database uniqueness conflict occurring after the application's
     /// availability lookup (for example, because another writer won the race).
-    pub(crate) fn duplicate_on_next_write(&self, operation: ProjectRepositoryOperation) {
+    pub(crate) fn duplicate_on_next_write(&self, operation: RepositoryOperationOfProject) {
         self.lock_state().duplicate_on_next_write.insert(operation);
     }
 
-    fn lock_state(&self) -> MutexGuard<'_, FakeRepositoryState> {
+    fn lock_state(&self) -> MutexGuard<'_, StateOfFakeRepositoryOfProject> {
         self.state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -50,12 +52,12 @@ impl FakeProjectRepository {
 
     fn begin_operation(
         &self,
-        operation: ProjectRepositoryOperation,
-    ) -> Result<MutexGuard<'_, FakeRepositoryState>, ProjectRepositoryError> {
+        operation: RepositoryOperationOfProject,
+    ) -> Result<MutexGuard<'_, StateOfFakeRepositoryOfProject>, RepositoryErrorOfProject> {
         let mut state = self.lock_state();
 
         if state.failures.remove(&operation) {
-            return Err(ProjectRepositoryError::OperationFailed {
+            return Err(RepositoryErrorOfProject::OperationFailed {
                 operation,
                 message: "injected test failure".to_owned(),
             });
@@ -65,14 +67,14 @@ impl FakeProjectRepository {
     }
 
     fn take_duplicate_write(
-        state: &mut FakeRepositoryState,
-        operation: ProjectRepositoryOperation,
+        state: &mut StateOfFakeRepositoryOfProject,
+        operation: RepositoryOperationOfProject,
     ) -> bool {
         state.duplicate_on_next_write.remove(&operation)
     }
 
     fn contains_name(
-        state: &FakeRepositoryState,
+        state: &StateOfFakeRepositoryOfProject,
         name: &NameOfProject,
         excluding: Option<IdOfProject>,
     ) -> bool {
@@ -85,20 +87,20 @@ impl FakeProjectRepository {
 }
 
 #[async_trait]
-impl ProjectRepository for FakeProjectRepository {
-    async fn insert(&self, project: &Project) -> Result<(), ProjectRepositoryError> {
-        let mut state = self.begin_operation(ProjectRepositoryOperation::Insert)?;
+impl RepositoryOfProject for FakeRepositoryOfProject {
+    async fn insert(&self, project: &Project) -> Result<(), RepositoryErrorOfProject> {
+        let mut state = self.begin_operation(RepositoryOperationOfProject::Insert)?;
 
-        if Self::take_duplicate_write(&mut state, ProjectRepositoryOperation::Insert) {
-            return Err(ProjectRepositoryError::DuplicateName);
+        if Self::take_duplicate_write(&mut state, RepositoryOperationOfProject::Insert) {
+            return Err(RepositoryErrorOfProject::DuplicateName);
         }
 
         if state.projects.contains_key(project.id()) {
-            return Err(ProjectRepositoryError::DuplicateId);
+            return Err(RepositoryErrorOfProject::DuplicateId);
         }
 
         if Self::contains_name(&state, project.name(), None) {
-            return Err(ProjectRepositoryError::DuplicateName);
+            return Err(RepositoryErrorOfProject::DuplicateName);
         }
 
         state.projects.insert(*project.id(), project.clone());
@@ -108,16 +110,16 @@ impl ProjectRepository for FakeProjectRepository {
     async fn find_by_id(
         &self,
         id: &IdOfProject,
-    ) -> Result<Option<Project>, ProjectRepositoryError> {
-        let state = self.begin_operation(ProjectRepositoryOperation::FindById)?;
+    ) -> Result<Option<Project>, RepositoryErrorOfProject> {
+        let state = self.begin_operation(RepositoryOperationOfProject::FindById)?;
         Ok(state.projects.get(id).cloned())
     }
 
     async fn find_by_name(
         &self,
         name: &NameOfProject,
-    ) -> Result<Option<IdOfProject>, ProjectRepositoryError> {
-        let state = self.begin_operation(ProjectRepositoryOperation::FindByName)?;
+    ) -> Result<Option<IdOfProject>, RepositoryErrorOfProject> {
+        let state = self.begin_operation(RepositoryOperationOfProject::FindByName)?;
         let key = name.uniqueness_key();
 
         Ok(state
@@ -127,18 +129,18 @@ impl ProjectRepository for FakeProjectRepository {
             .map(|project| *project.id()))
     }
 
-    async fn find_all(&self) -> Result<Vec<Project>, ProjectRepositoryError> {
-        let state = self.begin_operation(ProjectRepositoryOperation::FindAll)?;
+    async fn find_all(&self) -> Result<Vec<Project>, RepositoryErrorOfProject> {
+        let state = self.begin_operation(RepositoryOperationOfProject::FindAll)?;
         let mut projects: Vec<_> = state.projects.values().cloned().collect();
         projects.sort_by_key(|project| project.name().uniqueness_key());
         Ok(projects)
     }
 
-    async fn update(&self, project: &Project) -> Result<bool, ProjectRepositoryError> {
-        let mut state = self.begin_operation(ProjectRepositoryOperation::Update)?;
+    async fn update(&self, project: &Project) -> Result<bool, RepositoryErrorOfProject> {
+        let mut state = self.begin_operation(RepositoryOperationOfProject::Update)?;
 
-        if Self::take_duplicate_write(&mut state, ProjectRepositoryOperation::Update) {
-            return Err(ProjectRepositoryError::DuplicateName);
+        if Self::take_duplicate_write(&mut state, RepositoryOperationOfProject::Update) {
+            return Err(RepositoryErrorOfProject::DuplicateName);
         }
 
         if !state.projects.contains_key(project.id()) {
@@ -146,15 +148,15 @@ impl ProjectRepository for FakeProjectRepository {
         }
 
         if Self::contains_name(&state, project.name(), Some(*project.id())) {
-            return Err(ProjectRepositoryError::DuplicateName);
+            return Err(RepositoryErrorOfProject::DuplicateName);
         }
 
         state.projects.insert(*project.id(), project.clone());
         Ok(true)
     }
 
-    async fn delete(&self, id: &IdOfProject) -> Result<bool, ProjectRepositoryError> {
-        let mut state = self.begin_operation(ProjectRepositoryOperation::Delete)?;
+    async fn delete(&self, id: &IdOfProject) -> Result<bool, RepositoryErrorOfProject> {
+        let mut state = self.begin_operation(RepositoryOperationOfProject::Delete)?;
         Ok(state.projects.remove(id).is_some())
     }
 }

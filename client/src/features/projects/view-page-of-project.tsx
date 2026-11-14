@@ -11,16 +11,19 @@ import { NotFoundPage } from "@/features/not-found";
 import { capitalizeFirst } from "@/lib/capitalize";
 import { emptyText } from "@/lib/definitions";
 
-import { useDeleteProjectMutation } from "./api/project-mutations";
-import { useProjectQuery } from "./api/project-queries";
-import { isProjectNotFoundError } from "./api/projects";
-import { presentationOfProject } from "./presentation/presentation";
+import { isNotFoundErrorOfProject } from "./api/api-of-project";
+import { useDeleteMutationOfProject } from "./api/mutations-of-project";
+import { useGetQueryOfProject } from "./api/queries-of-project";
+import {
+  pathsOfProject,
+  presentationOfProject,
+} from "./presentation/presentation-of-project";
 
-const ViewProject = () => {
+const ViewPageOfProject = () => {
   const { idOfProject } = useParams<{ idOfProject: string }>();
   const navigate = useNavigate();
-  const projectQuery = useProjectQuery(idOfProject);
-  const deleteProjectMutation = useDeleteProjectMutation();
+  const projectQuery = useGetQueryOfProject(idOfProject);
+  const deleteProjectMutation = useDeleteMutationOfProject();
 
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
@@ -36,9 +39,7 @@ const ViewProject = () => {
       <Button
         key={`edit-${presentationOfProject.routeName}-button`}
         nativeButton={false}
-        render={
-          <Link to={`/${presentationOfProject.routeName}/${project.id}/edit`} />
-        }
+        render={<Link to={pathsOfProject.edit(project.id)} />}
         size="sm"
         variant="outline"
       >
@@ -46,11 +47,14 @@ const ViewProject = () => {
         Edit
       </Button>,
       <DeleteEntityDialog
-        deleteProjectMutation={deleteProjectMutation}
+        deleteRecord={(id, callbacks) => {
+          deleteProjectMutation.mutate(id, callbacks);
+        }}
         entityNameInPlural={presentationOfProject.entity.name.plural}
         entityNameInSingular={presentationOfProject.entity.name.singular}
         idOfRecord={project.id}
         isDeleteDialogOpen={isDeleteDialogOpen}
+        isDeleting={deleteProjectMutation.isPending}
         key={`delete-${presentationOfProject.routeName}-button`}
         nameOfRecord={project.name}
         navigate={navigate}
@@ -64,7 +68,7 @@ const ViewProject = () => {
   const { buttons, pageTitle } = (() => {
     switch (projectQuery.status) {
       case "error": {
-        if (isProjectNotFoundError(projectQuery.error)) {
+        if (isNotFoundErrorOfProject(projectQuery.error)) {
           return defaultPageHeader;
         }
 
@@ -97,7 +101,7 @@ const ViewProject = () => {
         domainQuery={projectQuery}
         entityNameInSingular={presentationOfProject.entity.name.singular}
         idOfRecord={idOfProject}
-        isNotFoundError={isProjectNotFoundError}
+        isNotFoundError={isNotFoundErrorOfProject}
         notFoundFallback={<NotFoundPage />}
       >
         {(loadedProject) => {
@@ -124,4 +128,4 @@ const ViewProject = () => {
   );
 };
 
-export { ViewProject };
+export { ViewPageOfProject };

@@ -1,20 +1,20 @@
-//! Errors returned by Project application use cases.
+//! Errors returned by Project application operations.
 
 use thiserror::Error;
 
 use crate::{
-    features::projects::domain::{IdOfProject, ProjectError, NAMES_OF_PROJECT},
+    features::projects::domain::{ErrorOfProject, IdOfProject, NAMES_OF_PROJECT},
     shared::domain::text::duplicate_field_value_error_message,
 };
 
-use super::ports::ProjectRepositoryError;
+use super::ports::RepositoryErrorOfProject;
 
 /// Errors that can occur while executing a Project use case.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-pub enum ProjectApplicationError {
+pub enum ApplicationErrorOfProject {
     /// The supplied Project data violates a domain invariant.
     #[error(transparent)]
-    InvalidProject(#[from] ProjectError),
+    InvalidProject(#[from] ErrorOfProject),
 
     /// Another Project already owns the same canonical name.
     #[error(
@@ -35,13 +35,13 @@ pub enum ProjectApplicationError {
 
     /// Persistence failed for a reason other than a uniqueness conflict.
     #[error(transparent)]
-    Repository(ProjectRepositoryError),
+    Repository(RepositoryErrorOfProject),
 }
 
-impl From<ProjectRepositoryError> for ProjectApplicationError {
-    fn from(error: ProjectRepositoryError) -> Self {
+impl From<RepositoryErrorOfProject> for ApplicationErrorOfProject {
+    fn from(error: RepositoryErrorOfProject) -> Self {
         match error {
-            ProjectRepositoryError::DuplicateName => Self::DuplicateName,
+            RepositoryErrorOfProject::DuplicateName => Self::DuplicateName,
             other => Self::Repository(other),
         }
     }

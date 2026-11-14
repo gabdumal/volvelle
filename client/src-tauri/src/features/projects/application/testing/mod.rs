@@ -1,5 +1,5 @@
-//! Test doubles for the Projects application layer.
+//! In-memory repository test doubles for Project use cases.
 
-mod fake_project_repository;
+mod fake_repository_of_project;
 
-pub(crate) use fake_project_repository::FakeProjectRepository;
+pub(crate) use fake_repository_of_project::FakeRepositoryOfProject;

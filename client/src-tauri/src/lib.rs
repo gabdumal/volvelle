@@ -3,14 +3,18 @@ pub mod infrastructure;
 mod ludii;
 pub mod shared;
 
-use std::{fs, path::PathBuf, sync::Arc};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use features::projects::{
-    application::ports::ProjectRepository,
+    application::ports::RepositoryOfProject,
     domain::{NAMES_OF_PROJECT, RULES_OF_PROJECT},
-    infrastructure::SqliteProjectRepository,
+    infrastructure::SqliteRepositoryOfProject,
     interface::{
-        ProjectCommandState, projects_create, projects_delete, projects_get, projects_list,
+        CommandStateOfProject, projects_create, projects_delete, projects_get, projects_list,
         projects_update,
     },
 };
@@ -33,8 +37,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         .error_handling(ErrorHandlingMode::Result)
 }
 
-/// Exports the frontend IPC bindings and backend-owned Project domain constants.
-/// Also called by the `export_bindings` Cargo binary before TypeScript compilation.
+/// Generates frontend IPC bindings and Project domain constants.
 pub fn export_typescript_bindings() {
     let output_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/shared/api/tauri.ts");
 
@@ -52,19 +55,21 @@ pub fn export_typescript_bindings() {
     let project_domain_path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/features/projects/domain");
 
+    export_project_domain_constants(&project_domain_path)
+        .expect("could not export Project domain constants");
+}
+
+fn export_project_domain_constants(output_directory: &Path) -> std::io::Result<()> {
     write_typescript_constant(
-        &project_domain_path.join("names.ts"),
+        &output_directory.join("names-of-project.ts"),
         "namesOfProject",
         &NAMES_OF_PROJECT,
-    )
-    .expect("could not export Project entity names");
-
+    )?;
     write_typescript_constant(
-        &project_domain_path.join("rules.ts"),
+        &output_directory.join("rules-of-project.ts"),
         "rulesOfProject",
         &RULES_OF_PROJECT,
     )
-    .expect("could not export Project domain rules");
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -83,10 +88,11 @@ pub fn run() {
             let database_path = app_data_dir.join("volvelle.sqlite3");
 
             let pool = tauri::async_runtime::block_on(connect_database(&database_path))?;
-            let projects_repository = SqliteProjectRepository::from_pool(pool);
+            let sqlite_repository_of_project = SqliteRepositoryOfProject::from_pool(pool);
 
-            let project_repository: Arc<dyn ProjectRepository> = Arc::new(projects_repository);
-            app.manage(ProjectCommandState::new(project_repository));
+            let repository_of_project: Arc<dyn RepositoryOfProject> =
+                Arc::new(sqlite_repository_of_project);
+            app.manage(CommandStateOfProject::new(repository_of_project));
 
             let runtime = ludii::LudiiRuntime::start(app.handle());
 
@@ -118,31 +124,24 @@ mod binding_tests {
 
     use specta_typescript::Typescript;
 
-    use crate::{
-        features::projects::domain::{NAMES_OF_PROJECT, RULES_OF_PROJECT},
-        shared::code_generation::typescript_constant_exporter::write_typescript_constant,
-    };
-
-    use super::specta_builder;
+    use super::{export_project_domain_constants, specta_builder};
 
     #[test]
     fn exports_project_domain_constants_to_typescript() {
         let directory = tempfile::tempdir().expect("temporary directory");
-        let names_output = directory.path().join("names.ts");
-        let rules_output = directory.path().join("rules.ts");
+        let names_output = directory.path().join("names-of-project.ts");
+        let rules_output = directory.path().join("rules-of-project.ts");
 
-        write_typescript_constant(&names_output, "namesOfProject", &NAMES_OF_PROJECT)
-            .expect("Project names should be exportable");
-        write_typescript_constant(&rules_output, "rulesOfProject", &RULES_OF_PROJECT)
-            .expect("Project rules should be exportable");
+        export_project_domain_constants(directory.path())
+            .expect("Project domain constants should be exportable");
 
         assert_eq!(
             fs::read_to_string(names_output).expect("names export should be readable"),
-            include_str!("../../src/features/projects/domain/names.ts")
+            include_str!("../../src/features/projects/domain/names-of-project.ts")
         );
         assert_eq!(
             fs::read_to_string(rules_output).expect("rules export should be readable"),
-            include_str!("../../src/features/projects/domain/rules.ts")
+            include_str!("../../src/features/projects/domain/rules-of-project.ts")
         );
     }
 
@@ -168,6 +167,20 @@ mod binding_tests {
             assert!(
                 bindings.contains(command),
                 "generated TypeScript should contain {command}"
+            );
+        }
+
+        for exported_type in [
+            "CreateRequestOfProject",
+            "UpdateRequestOfProject",
+            "DtoOfProject",
+            "FieldOfProject",
+            "CommandErrorOfProject",
+            "CommandErrorCodeOfProject",
+        ] {
+            assert!(
+                bindings.contains(exported_type),
+                "generated TypeScript should contain {exported_type}"
             );
         }
 

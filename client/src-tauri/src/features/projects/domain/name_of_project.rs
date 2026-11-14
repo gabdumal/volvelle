@@ -9,28 +9,21 @@ use crate::shared::domain::text::{
 
 use super::{NAMES_OF_PROJECT, RULES_OF_PROJECT};
 
-/// A non-empty, trimmed, validated project name.
+/// A non-empty, trimmed project name.
 ///
-/// Names are unique according to [`Self::uniqueness_key`]: Unicode canonical
-/// caseless matching, independent of the user's locale.
-///
-/// Length is measured in extended grapheme clusters, not bytes, code points,
-/// or UTF-16 code units.
+/// Uniqueness uses Unicode canonical caseless matching. Length is measured in
+/// extended grapheme clusters.
 #[nutype(
     sanitize(trim),
-    validate(with = validate_name_of_project, error = NameOfProjectError),
+    validate(with = validate_name_of_project, error = ErrorOfNameOfProject),
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
 pub struct NameOfProject(String);
 
 impl NameOfProject {
-    /// Returns the canonical, locale-independent key used to enforce name uniqueness.
+    /// Returns the Unicode canonical caseless key used for uniqueness checks.
     ///
-    /// The key uses Unicode canonical caseless matching: names differing only by
-    /// case or canonical Unicode representation are considered the same name.
-    /// For example, `"Chess"` and `"chess"`, or composed and decomposed `é`,
-    /// produce the same key. The key is for comparison/storage only; it must not
-    /// replace the user-facing name.
+    /// Keep the original value for display; this key is for comparison only.
     pub fn uniqueness_key(&self) -> String {
         let value: &str = self.as_ref();
 
@@ -38,16 +31,13 @@ impl NameOfProject {
     }
 }
 
-fn validate_name_of_project(value: &str) -> Result<(), NameOfProjectError> {
+fn validate_name_of_project(value: &str) -> Result<(), ErrorOfNameOfProject> {
     if grapheme_count(value) < RULES_OF_PROJECT.name.min_graphemes {
-        return Err(NameOfProjectError::Empty);
+        return Err(ErrorOfNameOfProject::Empty);
     }
 
-    if exceeds_grapheme_limit(
-        value,
-        RULES_OF_PROJECT.name.max_graphemes,
-    ) {
-        return Err(NameOfProjectError::TooLong {
+    if exceeds_grapheme_limit(value, RULES_OF_PROJECT.name.max_graphemes) {
+        return Err(ErrorOfNameOfProject::TooLong {
             max_graphemes: RULES_OF_PROJECT.name.max_graphemes,
         });
     }
@@ -56,7 +46,7 @@ fn validate_name_of_project(value: &str) -> Result<(), NameOfProjectError> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum NameOfProjectError {
+pub enum ErrorOfNameOfProject {
     #[error(
         "The {entity_name} {name} cannot be empty.",
         entity_name = NAMES_OF_PROJECT.singular,
@@ -77,7 +67,7 @@ pub enum NameOfProjectError {
 
 #[cfg(test)]
 mod tests {
-    use super::{RULES_OF_PROJECT, NameOfProject, NameOfProjectError};
+    use super::{ErrorOfNameOfProject, NameOfProject, RULES_OF_PROJECT};
 
     #[test]
     fn trims_surrounding_whitespace() {
@@ -90,7 +80,7 @@ mod tests {
     fn rejects_a_name_that_is_empty_after_trimming() {
         assert_eq!(
             NameOfProject::try_new(" \t\n"),
-            Err(NameOfProjectError::Empty)
+            Err(ErrorOfNameOfProject::Empty)
         );
     }
 
@@ -107,7 +97,7 @@ mod tests {
 
         assert_eq!(
             NameOfProject::try_new(value),
-            Err(NameOfProjectError::TooLong {
+            Err(ErrorOfNameOfProject::TooLong {
                 max_graphemes: RULES_OF_PROJECT.name.max_graphemes,
             })
         );

@@ -18,7 +18,10 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { presentationOfProject } from "@/features/projects/presentation/presentation";
+import {
+  pathsOfProject,
+  presentationOfProject,
+} from "@/features/projects/presentation/presentation-of-project";
 import { capitalizeFirst } from "@/lib/capitalize";
 
 const Logotype = () => (
@@ -51,7 +54,7 @@ const AppSidebar = () => {
   const { pathname } = useLocation();
 
   const isOverviewActive = pathname === "/";
-  const projectsPath = `/${presentationOfProject.routeName}`;
+  const projectsPath = pathsOfProject.collection;
   const projectsLabel = capitalizeFirst(
     presentationOfProject.entity.name.plural,
   );

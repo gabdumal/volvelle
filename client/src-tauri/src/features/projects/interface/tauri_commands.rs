@@ -1,78 +1,78 @@
-//! Tauri IPC commands for the Projects feature.
+//! Tauri IPC commands for Project.
 
 use tauri::State;
 
 use crate::features::projects::{
     application::{
-        ports::ProjectRepository,
+        ports::RepositoryOfProject,
         use_cases::{create_project, delete_project, get_project, list_projects, update_project},
     },
     domain::IdOfProject,
 };
 
 use super::{
-    dto::{CreateProjectRequest, ProjectDto, UpdateProjectRequest},
-    errors::ProjectCommandError,
-    state::ProjectCommandState,
+    dto::{CreateRequestOfProject, DtoOfProject, UpdateRequestOfProject},
+    errors::CommandErrorOfProject,
+    state::CommandStateOfProject,
 };
 
 #[tauri::command]
 #[specta::specta]
 pub async fn projects_create(
-    state: State<'_, ProjectCommandState>,
-    request: CreateProjectRequest,
-) -> Result<ProjectDto, ProjectCommandError> {
+    state: State<'_, CommandStateOfProject>,
+    request: CreateRequestOfProject,
+) -> Result<DtoOfProject, CommandErrorOfProject> {
     handle_create(state.repository.as_ref(), request).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn projects_get(
-    state: State<'_, ProjectCommandState>,
+    state: State<'_, CommandStateOfProject>,
     id: String,
-) -> Result<ProjectDto, ProjectCommandError> {
+) -> Result<DtoOfProject, CommandErrorOfProject> {
     handle_get(state.repository.as_ref(), &id).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn projects_list(
-    state: State<'_, ProjectCommandState>,
-) -> Result<Vec<ProjectDto>, ProjectCommandError> {
+    state: State<'_, CommandStateOfProject>,
+) -> Result<Vec<DtoOfProject>, CommandErrorOfProject> {
     handle_list(state.repository.as_ref()).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn projects_update(
-    state: State<'_, ProjectCommandState>,
-    request: UpdateProjectRequest,
-) -> Result<ProjectDto, ProjectCommandError> {
+    state: State<'_, CommandStateOfProject>,
+    request: UpdateRequestOfProject,
+) -> Result<DtoOfProject, CommandErrorOfProject> {
     handle_update(state.repository.as_ref(), request).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn projects_delete(
-    state: State<'_, ProjectCommandState>,
+    state: State<'_, CommandStateOfProject>,
     id: String,
-) -> Result<(), ProjectCommandError> {
+) -> Result<(), CommandErrorOfProject> {
     handle_delete(state.repository.as_ref(), &id).await
 }
 
 async fn handle_create(
-    repository: &dyn ProjectRepository,
-    request: CreateProjectRequest,
-) -> Result<ProjectDto, ProjectCommandError> {
+    repository: &dyn RepositoryOfProject,
+    request: CreateRequestOfProject,
+) -> Result<DtoOfProject, CommandErrorOfProject> {
     let project = create_project::execute(repository, request.name, request.description).await?;
 
     Ok(project.into())
 }
 
 async fn handle_get(
-    repository: &dyn ProjectRepository,
+    repository: &dyn RepositoryOfProject,
     id: &str,
-) -> Result<ProjectDto, ProjectCommandError> {
+) -> Result<DtoOfProject, CommandErrorOfProject> {
     let id = parse_id_of_project(id)?;
     let project = get_project::execute(repository, id).await?;
 
@@ -80,17 +80,17 @@ async fn handle_get(
 }
 
 async fn handle_list(
-    repository: &dyn ProjectRepository,
-) -> Result<Vec<ProjectDto>, ProjectCommandError> {
+    repository: &dyn RepositoryOfProject,
+) -> Result<Vec<DtoOfProject>, CommandErrorOfProject> {
     let projects = list_projects::execute(repository).await?;
 
     Ok(projects.into_iter().map(Into::into).collect())
 }
 
 async fn handle_update(
-    repository: &dyn ProjectRepository,
-    request: UpdateProjectRequest,
-) -> Result<ProjectDto, ProjectCommandError> {
+    repository: &dyn RepositoryOfProject,
+    request: UpdateRequestOfProject,
+) -> Result<DtoOfProject, CommandErrorOfProject> {
     let id = parse_id_of_project(&request.id)?;
     let project =
         update_project::execute(repository, id, request.name, request.description).await?;
@@ -99,25 +99,25 @@ async fn handle_update(
 }
 
 async fn handle_delete(
-    repository: &dyn ProjectRepository,
+    repository: &dyn RepositoryOfProject,
     id: &str,
-) -> Result<(), ProjectCommandError> {
+) -> Result<(), CommandErrorOfProject> {
     let id = parse_id_of_project(id)?;
     delete_project::execute(repository, id).await?;
 
     Ok(())
 }
 
-fn parse_id_of_project(value: &str) -> Result<IdOfProject, ProjectCommandError> {
+fn parse_id_of_project(value: &str) -> Result<IdOfProject, CommandErrorOfProject> {
     value
         .parse::<IdOfProject>()
-        .map_err(|_| ProjectCommandError::invalid_id_of_project())
+        .map_err(|_| CommandErrorOfProject::invalid_id_of_project())
 }
 
 #[cfg(test)]
 mod tests {
     use crate::features::projects::{
-        application::{ports::ProjectRepository, testing::FakeProjectRepository},
+        application::{ports::RepositoryOfProject, testing::FakeRepositoryOfProject},
         domain::Project,
     };
 
@@ -125,16 +125,16 @@ mod tests {
         handle_create, handle_delete, handle_get, handle_list, handle_update, parse_id_of_project,
     };
     use crate::features::projects::interface::{
-        CreateProjectRequest, ProjectCommandErrorCode, UpdateProjectRequest,
+        CommandErrorCodeOfProject, CreateRequestOfProject, UpdateRequestOfProject,
     };
 
     #[tokio::test]
     async fn creates_and_returns_a_project_dto() {
-        let repository = FakeProjectRepository::new();
+        let repository = FakeRepositoryOfProject::new();
 
         let project = handle_create(
             &repository,
-            CreateProjectRequest {
+            CreateRequestOfProject {
                 name: "Chess Research".to_owned(),
                 description: "Opening ideas".to_owned(),
             },
@@ -153,8 +153,8 @@ mod tests {
 
     #[tokio::test]
     async fn create_returns_a_duplicate_name_error() {
-        let repository = FakeProjectRepository::new();
-        let request = CreateProjectRequest {
+        let repository = FakeRepositoryOfProject::new();
+        let request = CreateRequestOfProject {
             name: "Chess".to_owned(),
             description: String::new(),
         };
@@ -165,7 +165,7 @@ mod tests {
 
         assert_eq!(
             error.code,
-            ProjectCommandErrorCode::NameOfProjectAlreadyExists
+            CommandErrorCodeOfProject::NameOfProjectAlreadyExists
         );
         assert_eq!(
             error.field,
@@ -175,7 +175,7 @@ mod tests {
 
     #[tokio::test]
     async fn retrieves_a_project_by_uuid_string() {
-        let repository = FakeProjectRepository::new();
+        let repository = FakeRepositoryOfProject::new();
         let created = Project::create("Chess", "Notes").unwrap();
         let id = created.id().to_string();
         repository.insert(&created).await.unwrap();
@@ -188,16 +188,16 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_malformed_id_of_projects() {
-        let repository = FakeProjectRepository::new();
+        let repository = FakeRepositoryOfProject::new();
 
         let error = handle_get(&repository, "not-a-uuid").await.unwrap_err();
 
-        assert_eq!(error.code, ProjectCommandErrorCode::InvalidIdOfProject);
+        assert_eq!(error.code, CommandErrorCodeOfProject::InvalidIdOfProject);
     }
 
     #[tokio::test]
     async fn lists_projects_as_dtos() {
-        let repository = FakeProjectRepository::new();
+        let repository = FakeRepositoryOfProject::new();
         let zulu = Project::create("Zulu", "").unwrap();
         let alpha = Project::create("Alpha", "").unwrap();
 
@@ -213,14 +213,14 @@ mod tests {
 
     #[tokio::test]
     async fn updates_a_project_without_changing_its_id() {
-        let repository = FakeProjectRepository::new();
+        let repository = FakeRepositoryOfProject::new();
         let created = Project::create("Original", "Old").unwrap();
         let id = created.id().to_string();
         repository.insert(&created).await.unwrap();
 
         let updated = handle_update(
             &repository,
-            UpdateProjectRequest {
+            UpdateRequestOfProject {
                 id: id.clone(),
                 name: "Updated".to_owned(),
                 description: "New".to_owned(),
@@ -236,7 +236,7 @@ mod tests {
 
     #[tokio::test]
     async fn update_reports_duplicate_name() {
-        let repository = FakeProjectRepository::new();
+        let repository = FakeRepositoryOfProject::new();
         let first = Project::create("First", "").unwrap();
         let second = Project::create("Second", "").unwrap();
         repository.insert(&first).await.unwrap();
@@ -244,7 +244,7 @@ mod tests {
 
         let error = handle_update(
             &repository,
-            UpdateProjectRequest {
+            UpdateRequestOfProject {
                 id: second.id().to_string(),
                 name: "FIRST".to_owned(),
                 description: String::new(),
@@ -255,13 +255,13 @@ mod tests {
 
         assert_eq!(
             error.code,
-            ProjectCommandErrorCode::NameOfProjectAlreadyExists
+            CommandErrorCodeOfProject::NameOfProjectAlreadyExists
         );
     }
 
     #[tokio::test]
     async fn deletes_a_project() {
-        let repository = FakeProjectRepository::new();
+        let repository = FakeRepositoryOfProject::new();
         let created = Project::create("To delete", "").unwrap();
         let id = created.id().to_string();
         repository.insert(&created).await.unwrap();
@@ -282,11 +282,11 @@ mod tests {
 
     #[tokio::test]
     async fn maps_a_missing_project_to_not_found() {
-        let repository = FakeProjectRepository::new();
+        let repository = FakeRepositoryOfProject::new();
         let missing_id = Project::create("Temporary", "").unwrap().id().to_string();
 
         let error = handle_get(&repository, &missing_id).await.unwrap_err();
 
-        assert_eq!(error.code, ProjectCommandErrorCode::ProjectNotFound);
+        assert_eq!(error.code, CommandErrorCodeOfProject::ProjectNotFound);
     }
 }

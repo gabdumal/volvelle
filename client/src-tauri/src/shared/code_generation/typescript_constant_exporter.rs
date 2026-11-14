@@ -1,16 +1,13 @@
-//! Generic exporter for serializable Rust values as TypeScript constants.
+//! Exports serializable Rust values as named TypeScript constants.
 
 use std::{fs, io, path::Path};
 
 use serde::Serialize;
 
-/// Writes a serializable Rust value as an exported TypeScript constant.
+/// Serializes `value` into an exported TypeScript constant at `output_path`.
 ///
-/// The exporter is deliberately unaware of application layers and domain
-/// structures. Callers choose the output path and exported binding name; the
-/// value only needs to implement [`Serialize`]. JSON is a valid subset of
-/// JavaScript object-literal syntax, so no domain-specific TypeScript type is
-/// required in the generated module.
+/// The export name must be a non-reserved ASCII identifier. Parent directories
+/// are created when needed.
 pub fn write_typescript_constant<T: Serialize>(
     output_path: &Path,
     export_name: &str,
@@ -32,8 +29,7 @@ pub fn write_typescript_constant<T: Serialize>(
     let serialized_value = serde_json::to_string_pretty(value)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     let typescript = format!(
-        "// This file is generated from Rust.\n\
-         // Do not edit manually; run `pnpm tauri:bindings` to regenerate it.\n\n\
+        "// Generated from Rust. Do not edit manually.\n\n\
          const {export_name} = {serialized_value} as const;\n\n\
          export {{ {export_name} }};\n"
     );
@@ -168,8 +164,7 @@ mod tests {
             .expect("serializable values should be exported");
 
         let generated = fs::read_to_string(output).expect("generated file should be readable");
-        let expected = r#"// This file is generated from Rust.
-// Do not edit manually; run `pnpm tauri:bindings` to regenerate it.
+        let expected = r#"// Generated from Rust. Do not edit manually.
 
 const settingsOfExample = {
   "enabled": true,

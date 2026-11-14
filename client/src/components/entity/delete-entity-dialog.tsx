@@ -2,8 +2,6 @@ import type { useNavigate } from "react-router";
 
 import { IconTrash } from "@tabler/icons-react";
 
-import type { useDeleteProjectMutation } from "@/features/projects/api/project-mutations";
-
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,24 +19,37 @@ import { capitalizeFirst } from "@/lib/capitalize";
 import { emptyText } from "@/lib/definitions";
 import { navigateWithErrorToast } from "@/lib/navigate-with-error-toast";
 
+interface DeleteCallbacksOfEntity {
+  onError: (error: unknown) => void;
+  onSuccess: () => void;
+}
+
+type DeleteRecordOfEntity = (
+  id: string,
+  callbacks: DeleteCallbacksOfEntity,
+) => void;
+
 interface PropsOfDeleteEntityDialog {
-  deleteProjectMutation: ReturnType<typeof useDeleteProjectMutation>;
+  deleteRecord: DeleteRecordOfEntity;
   entityNameInPlural: string;
   entityNameInSingular: string;
   idOfRecord: string;
   isDeleteDialogOpen: boolean;
+  isDeleting: boolean;
   nameOfRecord: string;
   navigate: ReturnType<typeof useNavigate>;
   routeName: string;
   setIsDeleteDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
+/** Confirms deletion while delegating persistence to the owning feature. */
 const DeleteEntityDialog = ({
-  deleteProjectMutation,
+  deleteRecord,
   entityNameInPlural,
   entityNameInSingular,
   idOfRecord,
   isDeleteDialogOpen,
+  isDeleting,
   nameOfRecord,
   navigate,
   routeName,
@@ -49,7 +60,7 @@ const DeleteEntityDialog = ({
       return;
     }
 
-    deleteProjectMutation.mutate(idOfRecord, {
+    deleteRecord(idOfRecord, {
       onError: (error: unknown) => {
         toast.add({
           description:
@@ -70,7 +81,9 @@ const DeleteEntityDialog = ({
         });
 
         navigateWithErrorToast(navigate, `/${routeName}`, {
-          description: `The ${entityNameInSingular} was deleted, but navigation failed. Please return to the ${entityNameInPlural} list.`,
+          description:
+            `The ${entityNameInSingular} was deleted, but navigation failed. ` +
+            `Please return to the ${entityNameInPlural} list.`,
         });
       },
     });
@@ -95,16 +108,14 @@ const DeleteEntityDialog = ({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={deleteProjectMutation.isPending}>
-            Cancel
-          </AlertDialogCancel>
+          <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            disabled={deleteProjectMutation.isPending}
+            disabled={isDeleting}
             onClick={handleDelete}
             variant="destructive"
           >
             <IconTrash />
-            {deleteProjectMutation.isPending ? "Deleting..." : "Delete"}
+            {isDeleting ? "Deleting..." : "Delete"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

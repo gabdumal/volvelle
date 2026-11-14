@@ -1,11 +1,10 @@
-//! User-facing names for the Project domain entity.
+//! Backend-owned names used in Project messages and frontend copy.
 
-use crate::shared::domain::entity_names::EntityNames;
+use crate::shared::domain::names_of_entity::NamesOfEntity;
 
-/// Backend-owned names used in messages and exported for frontend presentation.
-pub type NamesOfProject = EntityNames;
+pub type NamesOfProject = NamesOfEntity;
 
-pub const NAMES_OF_PROJECT: NamesOfProject = EntityNames {
+pub const NAMES_OF_PROJECT: NamesOfProject = NamesOfEntity {
     singular: "project",
     plural: "projects",
 };
@@ -15,9 +14,8 @@ mod tests {
     use super::NAMES_OF_PROJECT;
 
     #[test]
-    fn defines_singular_and_plural_entity_names_in_lowercase() {
+    fn defines_singular_and_plural_names_of_entity() {
         assert_eq!(NAMES_OF_PROJECT.singular, "project");
         assert_eq!(NAMES_OF_PROJECT.plural, "projects");
-        assert_eq!(NAMES_OF_PROJECT.singular.to_uppercase(), "PROJECT");
     }
 }

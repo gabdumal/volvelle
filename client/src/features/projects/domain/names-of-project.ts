@@ -1,5 +1,4 @@
-// This file is generated from Rust.
-// Do not edit manually; run `pnpm tauri:bindings` to regenerate it.
+// Generated from Rust. Do not edit manually.
 
 const namesOfProject = {
   "singular": "project",

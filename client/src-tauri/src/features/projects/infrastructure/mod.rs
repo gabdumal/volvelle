@@ -1,6 +1,5 @@
-//! SQLite persistence implementation for the Projects feature.
+//! Persistence adapter implementing the Project repository port.
 
 pub mod sqlite;
-mod sqlite_project_repository;
 
-pub use sqlite_project_repository::SqliteProjectRepository;
+pub use sqlite::SqliteRepositoryOfProject;

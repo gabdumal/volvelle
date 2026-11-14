@@ -1,4 +1,4 @@
-//! Persistence boundary for Project aggregates.
+//! Persistence contract required by Project use cases.
 
 use async_trait::async_trait;
 use thiserror::Error;
@@ -8,9 +8,9 @@ use crate::{
     shared::domain::text::duplicate_field_value_error_message,
 };
 
-/// Repository operations, also used to identify infrastructure failures.
+/// Operations used to identify repository failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ProjectRepositoryOperation {
+pub enum RepositoryOperationOfProject {
     Insert,
     FindById,
     FindByName,
@@ -21,7 +21,7 @@ pub enum ProjectRepositoryOperation {
 
 /// Errors the repository can report without exposing a database implementation.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-pub enum ProjectRepositoryError {
+pub enum RepositoryErrorOfProject {
     /// A different Project already uses the requested canonical name.
     #[error(
         "{}",
@@ -39,43 +39,45 @@ pub enum ProjectRepositoryError {
     )]
     DuplicateId,
 
-    /// An unexpected persistence failure. The message is intended for diagnostics,
-    /// not as a stable frontend error contract.
+    /// An unexpected persistence failure; the message is diagnostic only.
     #[error(
         "The {entity_name} repository operation {operation:?} failed: {message}",
         entity_name = NAMES_OF_PROJECT.singular
     )]
     OperationFailed {
-        operation: ProjectRepositoryOperation,
+        operation: RepositoryOperationOfProject,
         message: String,
     },
 }
 
 /// Persistence port for the Project aggregate.
 ///
-/// Implementations must compare names using [`NameOfProject::uniqueness_key`].
-/// `insert` and `update` must enforce that uniqueness atomically and return
-/// [`ProjectRepositoryError::DuplicateName`] when a conflict occurs. The
-/// application layer performs an earlier lookup for a friendly error, but that
-/// lookup alone is not sufficient to prevent concurrent duplicate writes.
+/// Implementations must use [`NameOfProject::uniqueness_key`] and enforce name
+/// uniqueness atomically in `insert` and `update`. The application-layer
+/// availability check alone cannot prevent concurrent duplicate writes.
 #[async_trait]
-pub trait ProjectRepository: Send + Sync {
-    async fn insert(&self, project: &Project) -> Result<(), ProjectRepositoryError>;
+pub trait RepositoryOfProject: Send + Sync {
+    /// Persists a new aggregate, rejecting duplicate identifiers and names.
+    async fn insert(&self, project: &Project) -> Result<(), RepositoryErrorOfProject>;
 
-    async fn find_by_id(&self, id: &IdOfProject)
-    -> Result<Option<Project>, ProjectRepositoryError>;
+    /// Looks up an aggregate by its stable identifier.
+    async fn find_by_id(
+        &self,
+        id: &IdOfProject,
+    ) -> Result<Option<Project>, RepositoryErrorOfProject>;
 
+    /// Returns the identifier owning the supplied canonical name, if any.
     async fn find_by_name(
         &self,
         name: &NameOfProject,
-    ) -> Result<Option<IdOfProject>, ProjectRepositoryError>;
+    ) -> Result<Option<IdOfProject>, RepositoryErrorOfProject>;
 
     /// Returns all Projects ordered by their canonical name key.
-    async fn find_all(&self) -> Result<Vec<Project>, ProjectRepositoryError>;
+    async fn find_all(&self) -> Result<Vec<Project>, RepositoryErrorOfProject>;
 
     /// Returns `false` when the Project no longer exists.
-    async fn update(&self, project: &Project) -> Result<bool, ProjectRepositoryError>;
+    async fn update(&self, project: &Project) -> Result<bool, RepositoryErrorOfProject>;
 
     /// Returns `false` when the Project did not exist.
-    async fn delete(&self, id: &IdOfProject) -> Result<bool, ProjectRepositoryError>;
+    async fn delete(&self, id: &IdOfProject) -> Result<bool, RepositoryErrorOfProject>;
 }

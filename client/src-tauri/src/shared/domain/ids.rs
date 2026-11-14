@@ -1,9 +1,4 @@
-//! Strongly typed UUID identifiers shared by domain features.
-//!
-//! Add each new aggregate/entity identifier here rather than creating a
-//! feature-specific UUID wrapper. The generated aliases remain distinct Rust
-//! types, so a `PrototypeId` cannot accidentally be passed where a
-//! `IdOfProject` is expected.
+//! Strongly typed UUID aliases shared by domain features.
 
 use newtype_uuid_macros::impl_typed_uuid_kinds;
 

@@ -2,11 +2,11 @@ import { createBrowserRouter } from "react-router";
 
 import { Dashboard } from "@/features/dashboard";
 import { NotFoundPage } from "@/features/not-found";
-import { CreateProject } from "@/features/projects/create";
-import { EditProject } from "@/features/projects/edit";
-import { ListProjects } from "@/features/projects/list";
-import { presentationOfProject } from "@/features/projects/presentation/presentation";
-import { ViewProject } from "@/features/projects/view";
+import { CreatePageOfProject } from "@/features/projects/create-page-of-project";
+import { EditPageOfProject } from "@/features/projects/edit-page-of-project";
+import { ListPageOfProject } from "@/features/projects/list-page-of-project";
+import { presentationOfProject } from "@/features/projects/presentation/presentation-of-project";
+import { ViewPageOfProject } from "@/features/projects/view-page-of-project";
 import { Settings } from "@/features/settings";
 import { ApplicationLayout } from "@/layouts/application-layout";
 import { capitalizeFirst } from "@/lib/capitalize";
@@ -24,25 +24,25 @@ const router = createBrowserRouter([
       {
         children: [
           {
-            Component: ListProjects,
+            Component: ListPageOfProject,
             index: true,
           },
           {
-            Component: CreateProject,
+            Component: CreatePageOfProject,
             handle: {
               breadcrumb: `New ${presentationOfProject.entity.name.singular}`,
             },
             path: "new",
           },
           {
-            Component: EditProject,
+            Component: EditPageOfProject,
             handle: {
               breadcrumb: `Edit ${capitalizeFirst(presentationOfProject.entity.name.singular)}`,
             },
             path: ":idOfProject/edit",
           },
           {
-            Component: ViewProject,
+            Component: ViewPageOfProject,
             handle: {
               breadcrumb: capitalizeFirst(
                 presentationOfProject.entity.name.singular,

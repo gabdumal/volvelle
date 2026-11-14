@@ -1,15 +1,14 @@
-//! Retrieve a Project by its identifier.
-
 use crate::features::projects::domain::{IdOfProject, Project};
 
-use super::super::{errors::ProjectApplicationError, ports::ProjectRepository};
+use super::super::{errors::ApplicationErrorOfProject, ports::RepositoryOfProject};
 
-pub async fn execute<R: ProjectRepository + ?Sized>(
+/// Returns the project matching `id`, or `NotFound` when no project matches.
+pub async fn execute<R: RepositoryOfProject + ?Sized>(
     repository: &R,
     id: IdOfProject,
-) -> Result<Project, ProjectApplicationError> {
+) -> Result<Project, ApplicationErrorOfProject> {
     repository
         .find_by_id(&id)
         .await?
-        .ok_or(ProjectApplicationError::NotFound(id))
+        .ok_or(ApplicationErrorOfProject::NotFound(id))
 }
