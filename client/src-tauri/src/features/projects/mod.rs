@@ -4,13 +4,9 @@ pub mod application;
 pub mod domain;
 pub mod infrastructure;
 pub mod interface;
-pub mod registry;
 
 pub use domain::{
-    DescriptionOfProject, DescriptionOfProjectError, IdOfProject, NameOfProject,
-    NameOfProjectError, Project, ProjectError,
-};
-pub use registry::{
-    DEFINITIONS_OF_PROJECT, DefinitionsOfDescriptionOfProject, DefinitionsOfNameOfProject,
-    DefinitionsOfProject, FieldsOfProject,
+    DescriptionOfProject, DescriptionOfProjectError, IdOfProject, NAMES_OF_PROJECT,
+    NameOfProject, NameOfProjectError, NamesOfProject, Project, ProjectError,
+    RULES_OF_PROJECT, RulesOfProject,
 };

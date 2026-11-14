@@ -4,10 +4,7 @@ use async_trait::async_trait;
 use thiserror::Error;
 
 use crate::{
-    features::projects::{
-        DEFINITIONS_OF_PROJECT,
-        domain::{IdOfProject, NameOfProject, Project},
-    },
+    features::projects::domain::{IdOfProject, NAMES_OF_PROJECT, NameOfProject, Project},
     shared::domain::text::duplicate_field_value_error_message,
 };
 
@@ -29,8 +26,8 @@ pub enum ProjectRepositoryError {
     #[error(
         "{}",
         duplicate_field_value_error_message(
-            DEFINITIONS_OF_PROJECT.entity.name.singular,
-            DEFINITIONS_OF_PROJECT.entity.fields.name.name,
+            NAMES_OF_PROJECT.singular,
+            "name",
         )
     )]
     DuplicateName,
@@ -38,7 +35,7 @@ pub enum ProjectRepositoryError {
     /// The generated or restored identifier is already present.
     #[error(
         "Some {entity_name} with this identifier already exists.",
-        entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
+        entity_name = NAMES_OF_PROJECT.singular
     )]
     DuplicateId,
 
@@ -46,7 +43,7 @@ pub enum ProjectRepositoryError {
     /// not as a stable frontend error contract.
     #[error(
         "The {entity_name} repository operation {operation:?} failed: {message}",
-        entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
+        entity_name = NAMES_OF_PROJECT.singular
     )]
     OperationFailed {
         operation: ProjectRepositoryOperation,

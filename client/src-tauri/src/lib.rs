@@ -6,8 +6,8 @@ pub mod shared;
 use std::{fs, path::PathBuf, sync::Arc};
 
 use features::projects::{
-    DEFINITIONS_OF_PROJECT,
     application::ports::ProjectRepository,
+    domain::{NAMES_OF_PROJECT, RULES_OF_PROJECT},
     infrastructure::SqliteProjectRepository,
     interface::{
         ProjectCommandState, projects_create, projects_delete, projects_get, projects_list,
@@ -15,7 +15,7 @@ use features::projects::{
     },
 };
 use infrastructure::persistence::sqlite::connect_database;
-use shared::registry::typescript_exporter::write_typescript_definitions;
+use shared::code_generation::typescript_constant_exporter::write_typescript_constant;
 use specta_typescript::Typescript;
 use tauri::Manager;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
@@ -33,7 +33,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         .error_handling(ErrorHandlingMode::Result)
 }
 
-/// Exports the frontend IPC bindings and the cross-layer entity registry.
+/// Exports the frontend IPC bindings and backend-owned Project domain constants.
 /// Also called by the `export_bindings` Cargo binary before TypeScript compilation.
 pub fn export_typescript_bindings() {
     let output_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/shared/api/tauri.ts");
@@ -49,14 +49,22 @@ pub fn export_typescript_bindings() {
         .export(Typescript::default(), &output_path)
         .expect("could not export Tauri TypeScript bindings");
 
-    let path_of_project_definitions = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../src/features/projects/lib/definitions-of-domain.ts");
-    write_typescript_definitions(
-        &path_of_project_definitions,
-        "definitionsOfProjectDomain",
-        &DEFINITIONS_OF_PROJECT,
+    let project_domain_path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/features/projects/domain");
+
+    write_typescript_constant(
+        &project_domain_path.join("names.ts"),
+        "namesOfProject",
+        &NAMES_OF_PROJECT,
     )
-    .expect("could not export Project entity registry definitions");
+    .expect("could not export Project entity names");
+
+    write_typescript_constant(
+        &project_domain_path.join("rules.ts"),
+        "rulesOfProject",
+        &RULES_OF_PROJECT,
+    )
+    .expect("could not export Project domain rules");
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -110,7 +118,33 @@ mod binding_tests {
 
     use specta_typescript::Typescript;
 
+    use crate::{
+        features::projects::domain::{NAMES_OF_PROJECT, RULES_OF_PROJECT},
+        shared::code_generation::typescript_constant_exporter::write_typescript_constant,
+    };
+
     use super::specta_builder;
+
+    #[test]
+    fn exports_project_domain_constants_to_typescript() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let names_output = directory.path().join("names.ts");
+        let rules_output = directory.path().join("rules.ts");
+
+        write_typescript_constant(&names_output, "namesOfProject", &NAMES_OF_PROJECT)
+            .expect("Project names should be exportable");
+        write_typescript_constant(&rules_output, "rulesOfProject", &RULES_OF_PROJECT)
+            .expect("Project rules should be exportable");
+
+        assert_eq!(
+            fs::read_to_string(names_output).expect("names export should be readable"),
+            include_str!("../../src/features/projects/domain/names.ts")
+        );
+        assert_eq!(
+            fs::read_to_string(rules_output).expect("rules export should be readable"),
+            include_str!("../../src/features/projects/domain/rules.ts")
+        );
+    }
 
     #[test]
     fn exports_project_and_ludii_command_bindings() {

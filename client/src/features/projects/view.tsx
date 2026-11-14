@@ -14,7 +14,7 @@ import { emptyText } from "@/lib/definitions";
 import { useDeleteProjectMutation } from "./api/project-mutations";
 import { useProjectQuery } from "./api/project-queries";
 import { isProjectNotFoundError } from "./api/projects";
-import { definitionsOfProject } from "./lib/definitions";
+import { presentationOfProject } from "./presentation/presentation";
 
 const ViewProject = () => {
   const { idOfProject } = useParams<{ idOfProject: string }>();
@@ -26,7 +26,7 @@ const ViewProject = () => {
 
   const defaultPageHeader = {
     buttons: [],
-    pageTitle: capitalizeFirst(definitionsOfProject.entity.name.singular),
+    pageTitle: capitalizeFirst(presentationOfProject.entity.name.singular),
   };
 
   const createPageHeader = (
@@ -34,10 +34,10 @@ const ViewProject = () => {
   ) => ({
     buttons: [
       <Button
-        key={`edit-${definitionsOfProject.routeName}-button`}
+        key={`edit-${presentationOfProject.routeName}-button`}
         nativeButton={false}
         render={
-          <Link to={`/${definitionsOfProject.routeName}/${project.id}/edit`} />
+          <Link to={`/${presentationOfProject.routeName}/${project.id}/edit`} />
         }
         size="sm"
         variant="outline"
@@ -46,13 +46,15 @@ const ViewProject = () => {
         Edit
       </Button>,
       <DeleteEntityDialog
-        definitionsOfDomain={definitionsOfProject}
         deleteProjectMutation={deleteProjectMutation}
+        entityNameInPlural={presentationOfProject.entity.name.plural}
+        entityNameInSingular={presentationOfProject.entity.name.singular}
         idOfRecord={project.id}
         isDeleteDialogOpen={isDeleteDialogOpen}
-        key={`delete-${definitionsOfProject.routeName}-button`}
+        key={`delete-${presentationOfProject.routeName}-button`}
         nameOfRecord={project.name}
         navigate={navigate}
+        routeName={presentationOfProject.routeName}
         setIsDeleteDialogOpen={setIsDeleteDialogOpen}
       />,
     ],
@@ -93,7 +95,7 @@ const ViewProject = () => {
     >
       <EntityQueryBoundary
         domainQuery={projectQuery}
-        entityNameInSingular={definitionsOfProject.entity.name.singular}
+        entityNameInSingular={presentationOfProject.entity.name.singular}
         idOfRecord={idOfProject}
         isNotFoundError={isProjectNotFoundError}
         notFoundFallback={<NotFoundPage />}

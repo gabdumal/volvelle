@@ -3,7 +3,6 @@ import type { useNavigate } from "react-router";
 import { IconTrash } from "@tabler/icons-react";
 
 import type { useDeleteProjectMutation } from "@/features/projects/api/project-mutations";
-import type { DefinitionsOfDomain } from "@/lib/definitions-of-domain";
 
 import {
   AlertDialog,
@@ -23,22 +22,26 @@ import { emptyText } from "@/lib/definitions";
 import { navigateWithErrorToast } from "@/lib/navigate-with-error-toast";
 
 interface PropsOfDeleteEntityDialog {
-  definitionsOfDomain: DefinitionsOfDomain;
   deleteProjectMutation: ReturnType<typeof useDeleteProjectMutation>;
+  entityNameInPlural: string;
+  entityNameInSingular: string;
   idOfRecord: string;
   isDeleteDialogOpen: boolean;
   nameOfRecord: string;
   navigate: ReturnType<typeof useNavigate>;
+  routeName: string;
   setIsDeleteDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 const DeleteEntityDialog = ({
-  definitionsOfDomain,
   deleteProjectMutation,
+  entityNameInPlural,
+  entityNameInSingular,
   idOfRecord,
   isDeleteDialogOpen,
   nameOfRecord,
   navigate,
+  routeName,
   setIsDeleteDialogOpen,
 }: PropsOfDeleteEntityDialog) => {
   const handleDelete = () => {
@@ -52,8 +55,8 @@ const DeleteEntityDialog = ({
           description:
             error instanceof Error
               ? error.message
-              : `An unexpected error occurred while deleting the ${definitionsOfDomain.entity.name.singular}. Please try again.`,
-          title: `Unable to delete ${definitionsOfDomain.entity.name.singular}`,
+              : `An unexpected error occurred while deleting the ${entityNameInSingular}. Please try again.`,
+          title: `Unable to delete ${entityNameInSingular}`,
           type: "error",
         });
       },
@@ -61,13 +64,13 @@ const DeleteEntityDialog = ({
         setIsDeleteDialogOpen(false);
 
         toast.add({
-          description: `The ${definitionsOfDomain.entity.name.singular} has been deleted successfully.`,
-          title: `${capitalizeFirst(definitionsOfDomain.entity.name.singular)} deleted`,
+          description: `The ${entityNameInSingular} has been deleted successfully.`,
+          title: `${capitalizeFirst(entityNameInSingular)} deleted`,
           type: "success",
         });
 
-        navigateWithErrorToast(navigate, `/${definitionsOfDomain.routeName}`, {
-          description: `The ${definitionsOfDomain.entity.name.singular} was deleted, but navigation failed. Please return to the ${definitionsOfDomain.entity.name.plural} list.`,
+        navigateWithErrorToast(navigate, `/${routeName}`, {
+          description: `The ${entityNameInSingular} was deleted, but navigation failed. Please return to the ${entityNameInPlural} list.`,
         });
       },
     });
@@ -87,9 +90,8 @@ const DeleteEntityDialog = ({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete “{nameOfRecord}”?</AlertDialogTitle>
           <AlertDialogDescription>
-            This will permanently delete this{" "}
-            {definitionsOfDomain.entity.name.singular}. This action cannot be
-            undone.
+            This will permanently delete this {entityNameInSingular}. This
+            action cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

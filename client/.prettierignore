@@ -1,10 +1,11 @@
-node_modules/
-coverage/
 .pnpm-store/
-pnpm-lock.yaml
+coverage/
+node_modules/
 package-lock.json
 pnpm-lock.yaml
-yarn.lock
+pnpm-lock.yaml
 src-tauri/target/
+src/features/**/domain/names.ts
+src/features/**/domain/rules.ts
 src/shared/api/tauri.ts
-src/features/**/lib/definitions-of-domain.ts
+yarn.lock

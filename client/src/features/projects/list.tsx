@@ -21,7 +21,7 @@ import { useProjectsQuery } from "@/features/projects/api/project-queries";
 import { noResults } from "@/lib/definitions";
 import { retryQueryWithErrorToast } from "@/lib/retry-query-with-error-toast";
 
-import { definitionsOfProject } from "./lib/definitions";
+import { presentationOfProject } from "./presentation/presentation";
 
 const LoadingResults = () => (
   <>
@@ -41,7 +41,7 @@ const ListProjects = () => {
   const handleRetry = () => {
     retryQueryWithErrorToast(
       () => domainQuery.refetch(),
-      definitionsOfProject.entity.name.plural,
+      presentationOfProject.entity.name.plural,
     );
   };
 
@@ -52,10 +52,10 @@ const ListProjects = () => {
     if (!thereAreEntities) {
       return (
         <EmptyList
-          entityDescription={definitionsOfProject.entityDescription}
-          entityNameInSingular={definitionsOfProject.entity.name.singular}
+          entityDescription={presentationOfProject.entity.description}
+          entityNameInSingular={presentationOfProject.entity.name.singular}
           propsOfButton={{
-            routeName: definitionsOfProject.routeName,
+            routeName: presentationOfProject.routeName,
           }}
         />
       );
@@ -83,7 +83,7 @@ const ListProjects = () => {
         <>
           {searchInput}
           <NotFoundResultsInList
-            itemNameInPlural={definitionsOfProject.entity.name.plural}
+            itemNameInPlural={presentationOfProject.entity.name.plural}
             searchQuery={searchQuery}
           />
         </>
@@ -99,7 +99,7 @@ const ListProjects = () => {
               description={project.description}
               key={project.id}
               name={project.name}
-              to={`/${definitionsOfProject.routeName}/${project.id}`}
+              to={`/${presentationOfProject.routeName}/${project.id}`}
             />
           ))}
         </List>
@@ -113,7 +113,7 @@ const ListProjects = () => {
         if (domainQuery.isLoadingError) {
           return (
             <NotLoadedResultsInList
-              itemNameInPlural={definitionsOfProject.entity.name.plural}
+              itemNameInPlural={presentationOfProject.entity.name.plural}
               propsOfButton={{
                 onClick: handleRetry,
               }}
@@ -135,7 +135,7 @@ const ListProjects = () => {
                   {domainQuery.isFetching ? "Refreshing..." : "Try again"}
                 </Button>
               }
-              description={`Could not refresh your ${definitionsOfProject.entity.name.plural}. Showing the last loaded results.`}
+              description={`Could not refresh your ${presentationOfProject.entity.name.plural}. Showing the last loaded results.`}
               title="Unable to refresh"
             />
             {renderProjectResults()}
@@ -159,9 +159,9 @@ const ListProjects = () => {
 
   return (
     <ListPage
-      entityNameInPlural={definitionsOfProject.entity.name.plural}
-      entityNameInSingular={definitionsOfProject.entity.name.singular}
-      routeName={definitionsOfProject.routeName}
+      entityNameInPlural={presentationOfProject.entity.name.plural}
+      entityNameInSingular={presentationOfProject.entity.name.singular}
+      routeName={presentationOfProject.routeName}
       subtitle="Your game design workspaces."
     >
       {renderedComponent}

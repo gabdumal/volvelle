@@ -19,6 +19,14 @@ export type CreateProjectRequest = {
 	description: string,
 };
 
+/**
+ *  A field in the Project IPC request contract.
+ * 
+ *  Error responses use this enum instead of arbitrary strings, keeping their
+ *  field references aligned with the form-facing IPC contract.
+ */
+export type FieldOfProject = "name" | "description";
+
 export type ProjectCommandError = ProjectCommandError_Serialize | ProjectCommandError_Deserialize;
 
 export type ProjectCommandErrorCode = "INVALID_ID_OF_PROJECT" | "PROJECT_NOT_FOUND" | "NAME_OF_PROJECT_REQUIRED" | "NAME_OF_PROJECT_TOO_LONG" | "DESCRIPTION_OF_PROJECT_TOO_LONG" | "NAME_OF_PROJECT_ALREADY_EXISTS" | "STORAGE_ERROR";
@@ -26,13 +34,13 @@ export type ProjectCommandErrorCode = "INVALID_ID_OF_PROJECT" | "PROJECT_NOT_FOU
 export type ProjectCommandError_Deserialize = {
 	code: ProjectCommandErrorCode,
 	message: string,
-	field?: string | null,
+	field?: FieldOfProject | null,
 };
 
 export type ProjectCommandError_Serialize = {
 	code: ProjectCommandErrorCode,
 	message: string,
-	field: string | null,
+	field: FieldOfProject | null,
 };
 
 export type ProjectDto = {

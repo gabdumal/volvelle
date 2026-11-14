@@ -98,9 +98,8 @@ pub enum ProjectError {
 #[cfg(test)]
 mod tests {
     use super::{Project, ProjectError};
-    use crate::features::projects::{
-        DEFINITIONS_OF_PROJECT,
-        domain::{DescriptionOfProjectError, IdOfProject, NameOfProjectError},
+    use crate::features::projects::domain::{
+        DescriptionOfProjectError, IdOfProject, NameOfProjectError, RULES_OF_PROJECT,
     };
 
     #[test]
@@ -121,24 +120,13 @@ mod tests {
 
     #[test]
     fn rejects_a_description_over_the_grapheme_limit() {
-        let description = "x".repeat(
-            DEFINITIONS_OF_PROJECT
-                .entity
-                .fields
-                .description
-                .max_graphemes
-                + 1,
-        );
+        let description = "x".repeat(RULES_OF_PROJECT.description.max_graphemes + 1);
 
         assert_eq!(
             Project::create("Chess variants", description),
             Err(ProjectError::InvalidDescription(
                 DescriptionOfProjectError::TooLong {
-                    max_graphemes: DEFINITIONS_OF_PROJECT
-                        .entity
-                        .fields
-                        .description
-                        .max_graphemes,
+                    max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
                 }
             ))
         );
@@ -182,25 +170,14 @@ mod tests {
 
         let result = project.update(
             "Changed name",
-            "x".repeat(
-                DEFINITIONS_OF_PROJECT
-                    .entity
-                    .fields
-                    .description
-                    .max_graphemes
-                    + 1,
-            ),
+            "x".repeat(RULES_OF_PROJECT.description.max_graphemes + 1),
         );
 
         assert_eq!(
             result,
             Err(ProjectError::InvalidDescription(
                 DescriptionOfProjectError::TooLong {
-                    max_graphemes: DEFINITIONS_OF_PROJECT
-                        .entity
-                        .fields
-                        .description
-                        .max_graphemes,
+                    max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
                 }
             ))
         );

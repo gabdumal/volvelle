@@ -1,7 +1,7 @@
 import { Page } from "@/components/page/page";
 import { CreateProjectForm } from "@/features/projects/components/create-project-form";
 
-import { definitionsOfProject } from "./lib/definitions";
+import { presentationOfProject } from "./presentation/presentation";
 
 const pageSubtitle =
   "Start a new workspace for your game design and development ideas.";
@@ -11,7 +11,7 @@ const CreateProject = () => (
     propsOfHeader={{
       propsOfHeadingSection: {
         subtitle: pageSubtitle,
-        title: `New ${definitionsOfProject.entity.name.singular}`,
+        title: `New ${presentationOfProject.entity.name.singular}`,
       },
     }}
   >

@@ -7,7 +7,7 @@ use crate::shared::domain::text::{
     exceeds_grapheme_limit, grapheme_count, grapheme_limit_error_message,
 };
 
-use crate::features::projects::DEFINITIONS_OF_PROJECT;
+use super::{NAMES_OF_PROJECT, RULES_OF_PROJECT};
 
 /// A non-empty, trimmed, validated project name.
 ///
@@ -39,16 +39,16 @@ impl NameOfProject {
 }
 
 fn validate_name_of_project(value: &str) -> Result<(), NameOfProjectError> {
-    if grapheme_count(value) < DEFINITIONS_OF_PROJECT.entity.fields.name.min_graphemes {
+    if grapheme_count(value) < RULES_OF_PROJECT.name.min_graphemes {
         return Err(NameOfProjectError::Empty);
     }
 
     if exceeds_grapheme_limit(
         value,
-        DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes,
+        RULES_OF_PROJECT.name.max_graphemes,
     ) {
         return Err(NameOfProjectError::TooLong {
-            max_graphemes: DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes,
+            max_graphemes: RULES_OF_PROJECT.name.max_graphemes,
         });
     }
 
@@ -59,16 +59,16 @@ fn validate_name_of_project(value: &str) -> Result<(), NameOfProjectError> {
 pub enum NameOfProjectError {
     #[error(
         "The {entity_name} {name} cannot be empty.",
-        entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular,
-        name = DEFINITIONS_OF_PROJECT.entity.fields.name.name
+        entity_name = NAMES_OF_PROJECT.singular,
+        name = "name"
     )]
     Empty,
 
     #[error(
         "{}",
         grapheme_limit_error_message(
-            DEFINITIONS_OF_PROJECT.entity.name.singular,
-            DEFINITIONS_OF_PROJECT.entity.fields.name.name,
+            NAMES_OF_PROJECT.singular,
+            "name",
             *(.max_graphemes),
         )
     )]
@@ -77,7 +77,7 @@ pub enum NameOfProjectError {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFINITIONS_OF_PROJECT, NameOfProject, NameOfProjectError};
+    use super::{RULES_OF_PROJECT, NameOfProject, NameOfProjectError};
 
     #[test]
     fn trims_surrounding_whitespace() {
@@ -96,33 +96,33 @@ mod tests {
 
     #[test]
     fn accepts_name_at_maximum_grapheme_length() {
-        let value = "a".repeat(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes);
+        let value = "a".repeat(RULES_OF_PROJECT.name.max_graphemes);
 
         assert!(NameOfProject::try_new(value).is_ok());
     }
 
     #[test]
     fn rejects_name_over_maximum_grapheme_length() {
-        let value = "a".repeat(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes + 1);
+        let value = "a".repeat(RULES_OF_PROJECT.name.max_graphemes + 1);
 
         assert_eq!(
             NameOfProject::try_new(value),
             Err(NameOfProjectError::TooLong {
-                max_graphemes: DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes,
+                max_graphemes: RULES_OF_PROJECT.name.max_graphemes,
             })
         );
     }
 
     #[test]
     fn counts_combining_sequences_as_one_character() {
-        let value = "e\u{301}".repeat(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes);
+        let value = "e\u{301}".repeat(RULES_OF_PROJECT.name.max_graphemes);
 
         assert!(NameOfProject::try_new(value).is_ok());
     }
 
     #[test]
     fn counts_joined_emoji_sequences_as_one_character() {
-        let value = "👨‍👩‍👧‍👦".repeat(DEFINITIONS_OF_PROJECT.entity.fields.name.max_graphemes);
+        let value = "👨‍👩‍👧‍👦".repeat(RULES_OF_PROJECT.name.max_graphemes);
 
         assert!(NameOfProject::try_new(value).is_ok());
     }

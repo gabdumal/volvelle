@@ -4,7 +4,16 @@
 //! (the closest standard approximation of user-perceived characters), not
 //! UTF-8 bytes, Unicode scalar values, or UTF-16 code units.
 
+use serde::Serialize;
 use unicode_segmentation::UnicodeSegmentation;
+
+/// Minimum and maximum text length measured in extended grapheme clusters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphemeLengthRule {
+    pub min_graphemes: usize,
+    pub max_graphemes: usize,
+}
 
 /// Returns the number of extended grapheme clusters in `value`.
 ///

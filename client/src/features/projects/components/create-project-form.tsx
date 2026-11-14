@@ -4,8 +4,8 @@ import { useNavigate } from "react-router";
 
 import { toast } from "@/components/ui/toast";
 import { useCreateProjectMutation } from "@/features/projects/api/project-mutations";
-import { definitionsOfProject } from "@/features/projects/lib/definitions";
 import { setProjectFormApiError } from "@/features/projects/lib/project-form-errors";
+import { presentationOfProject } from "@/features/projects/presentation/presentation";
 import {
   projectFormSchema,
   type ProjectFormValues,
@@ -20,8 +20,8 @@ const CreateProjectForm = () => {
   const navigate = useNavigate();
   const form = useForm<ProjectFormValues>({
     defaultValues: {
-      [definitionsOfProject.entity.fields.description.name]: "",
-      [definitionsOfProject.entity.fields.name.name]: "",
+      description: "",
+      name: "",
     },
     resolver: zodResolver(projectFormSchema),
   });
@@ -38,8 +38,8 @@ const CreateProjectForm = () => {
           description:
             error instanceof Error
               ? error.message
-              : `An unexpected error occurred while creating the ${definitionsOfProject.entity.name.singular}. Please try again.`,
-          title: `Unable to create ${definitionsOfProject.entity.name.singular}`,
+              : `An unexpected error occurred while creating the ${presentationOfProject.entity.name.singular}. Please try again.`,
+          title: `Unable to create ${presentationOfProject.entity.name.singular}`,
           type: "error",
         });
 
@@ -54,12 +54,12 @@ const CreateProjectForm = () => {
 
     toast.add({
       description: `“${project.name}” has been created successfully.`,
-      title: `${capitalizeFirst(definitionsOfProject.entity.name.singular)} created`,
+      title: `${capitalizeFirst(presentationOfProject.entity.name.singular)} created`,
       type: "success",
     });
 
-    navigateWithErrorToast(navigate, `/${definitionsOfProject.routeName}`, {
-      description: `“${project.name}” was created, but navigation failed. Please return to the ${definitionsOfProject.entity.name.plural} list.`,
+    navigateWithErrorToast(navigate, `/${presentationOfProject.routeName}`, {
+      description: `“${project.name}” was created, but navigation failed. Please return to the ${presentationOfProject.entity.name.plural} list.`,
     });
   };
 
@@ -67,9 +67,13 @@ const CreateProjectForm = () => {
     <ProjectFormFields
       form={form}
       onCancel={() => {
-        navigateWithErrorToast(navigate, `/${definitionsOfProject.routeName}`, {
-          description: `Unable to return to the ${definitionsOfProject.entity.name.plural} list. Please try navigating again.`,
-        });
+        navigateWithErrorToast(
+          navigate,
+          `/${presentationOfProject.routeName}`,
+          {
+            description: `Unable to return to the ${presentationOfProject.entity.name.plural} list. Please try navigating again.`,
+          },
+        );
       }}
       onSubmit={onSubmit}
       submitLabel="Create"

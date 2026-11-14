@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { projectKeys } from "@/features/projects/api/project-query-keys";
 import { projectsApi } from "@/features/projects/api/projects";
-import { definitionsOfProject } from "@/features/projects/lib/definitions";
+import { presentationOfProject } from "@/features/projects/presentation/presentation";
 import { emptyText } from "@/lib/definitions";
 
 const useProjectsQuery = () =>
@@ -17,7 +17,7 @@ const useProjectQuery = (idOfProject: null | string | undefined) =>
     queryFn: () => {
       if (typeof idOfProject !== "string" || idOfProject.length === emptyText) {
         throw new Error(
-          `A ${definitionsOfProject.entity.name.singular} identifier is required.`,
+          `A ${presentationOfProject.entity.name.singular} identifier is required.`,
         );
       }
 

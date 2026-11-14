@@ -3,10 +3,7 @@
 use thiserror::Error;
 
 use crate::{
-    features::projects::{
-        DEFINITIONS_OF_PROJECT,
-        domain::{IdOfProject, ProjectError},
-    },
+    features::projects::domain::{IdOfProject, ProjectError, NAMES_OF_PROJECT},
     shared::domain::text::duplicate_field_value_error_message,
 };
 
@@ -23,8 +20,8 @@ pub enum ProjectApplicationError {
     #[error(
         "{}",
         duplicate_field_value_error_message(
-            DEFINITIONS_OF_PROJECT.entity.name.singular,
-            DEFINITIONS_OF_PROJECT.entity.fields.name.name,
+            NAMES_OF_PROJECT.singular,
+            "name",
         )
     )]
     DuplicateName,
@@ -32,7 +29,7 @@ pub enum ProjectApplicationError {
     /// The requested Project does not exist.
     #[error(
         "The {entity_name} was not found: {0}",
-        entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
+        entity_name = NAMES_OF_PROJECT.singular
     )]
     NotFound(IdOfProject),
 

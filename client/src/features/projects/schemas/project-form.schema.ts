@@ -1,33 +1,38 @@
 import { z } from "zod";
 
-import { definitionsOfProject } from "@/features/projects/lib/definitions";
+import type { CreateProjectRequest } from "@/shared/api/tauri";
+
+import { rulesOfProject } from "@/features/projects/domain/rules";
+import { presentationOfProject } from "@/features/projects/presentation/presentation";
 import { capitalizeFirst } from "@/lib/capitalize";
 import { graphemeCount } from "@/lib/graphemes";
 
-const minimumGraphemesOfName =
-  definitionsOfProject.entity.fields.name.minGraphemes;
-const maximumGraphemesOfName =
-  definitionsOfProject.entity.fields.name.maxGraphemes;
-const maximumGraphemesOfDescription =
-  definitionsOfProject.entity.fields.description.maxGraphemes;
-
 const projectFormSchema = z.object({
-  [definitionsOfProject.entity.fields.description.name]: z
+  description: z
     .string()
-    .refine((value) => graphemeCount(value) <= maximumGraphemesOfDescription, {
-      message: `${capitalizeFirst(definitionsOfProject.entity.name.singular)} ${definitionsOfProject.entity.fields.description.name} cannot exceed ${maximumGraphemesOfDescription} characters.`,
-    }),
-  [definitionsOfProject.entity.fields.name.name]: z
+    .refine(
+      (value) =>
+        graphemeCount(value) <= rulesOfProject.description.maxGraphemes,
+      {
+        message: `${capitalizeFirst(presentationOfProject.entity.name.singular)} description cannot exceed ${rulesOfProject.description.maxGraphemes} characters.`,
+      },
+    ),
+  name: z
     .string()
     .trim()
-    .min(
-      minimumGraphemesOfName,
-      `The ${definitionsOfProject.entity.name.singular} ${definitionsOfProject.entity.fields.name.name} cannot be empty.`,
+    .refine(
+      (value) => graphemeCount(value) >= rulesOfProject.name.minGraphemes,
+      {
+        message: `The ${presentationOfProject.entity.name.singular} name cannot be empty.`,
+      },
     )
-    .refine((value) => graphemeCount(value) <= maximumGraphemesOfName, {
-      message: `${capitalizeFirst(definitionsOfProject.entity.name.singular)} ${definitionsOfProject.entity.fields.name.name} cannot exceed ${maximumGraphemesOfName} characters.`,
-    }),
-});
+    .refine(
+      (value) => graphemeCount(value) <= rulesOfProject.name.maxGraphemes,
+      {
+        message: `${capitalizeFirst(presentationOfProject.entity.name.singular)} name cannot exceed ${rulesOfProject.name.maxGraphemes} characters.`,
+      },
+    ),
+}) satisfies z.ZodType<CreateProjectRequest>;
 
 type ProjectFormValues = z.infer<typeof projectFormSchema>;
 

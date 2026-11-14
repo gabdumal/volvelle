@@ -6,8 +6,8 @@ import type { ProjectDto } from "@/shared/api/tauri";
 
 import { toast } from "@/components/ui/toast";
 import { useUpdateProjectMutation } from "@/features/projects/api/project-mutations";
-import { definitionsOfProject } from "@/features/projects/lib/definitions";
 import { setProjectFormApiError } from "@/features/projects/lib/project-form-errors";
+import { presentationOfProject } from "@/features/projects/presentation/presentation";
 import {
   projectFormSchema,
   type ProjectFormValues,
@@ -26,9 +26,8 @@ const EditProjectForm = ({ project }: PropsOfEditProjectForm) => {
   const navigate = useNavigate();
   const form = useForm<ProjectFormValues>({
     defaultValues: {
-      [definitionsOfProject.entity.fields.description.name]:
-        project.description,
-      [definitionsOfProject.entity.fields.name.name]: project.name,
+      description: project.description,
+      name: project.name,
     },
     resolver: zodResolver(projectFormSchema),
   });
@@ -45,8 +44,8 @@ const EditProjectForm = ({ project }: PropsOfEditProjectForm) => {
           description:
             error instanceof Error
               ? error.message
-              : `An unexpected error occurred while updating the ${definitionsOfProject.entity.name.singular}. Please try again.`,
-          title: `Unable to update ${definitionsOfProject.entity.name.singular}`,
+              : `An unexpected error occurred while updating the ${presentationOfProject.entity.name.singular}. Please try again.`,
+          title: `Unable to update ${presentationOfProject.entity.name.singular}`,
           type: "error",
         });
 
@@ -58,22 +57,21 @@ const EditProjectForm = ({ project }: PropsOfEditProjectForm) => {
     }
 
     form.reset({
-      [definitionsOfProject.entity.fields.description.name]:
-        updatedProject.description,
-      [definitionsOfProject.entity.fields.name.name]: updatedProject.name,
+      description: updatedProject.description,
+      name: updatedProject.name,
     });
 
     toast.add({
       description: `“${updatedProject.name}” has been updated successfully.`,
-      title: `${capitalizeFirst(definitionsOfProject.entity.name.singular)} updated`,
+      title: `${capitalizeFirst(presentationOfProject.entity.name.singular)} updated`,
       type: "success",
     });
 
     navigateWithErrorToast(
       navigate,
-      `/${definitionsOfProject.routeName}/${updatedProject.id}`,
+      `/${presentationOfProject.routeName}/${updatedProject.id}`,
       {
-        description: `“${updatedProject.name}” was updated, but navigation failed. Please return to the ${definitionsOfProject.entity.name.singular} details page.`,
+        description: `“${updatedProject.name}” was updated, but navigation failed. Please return to the ${presentationOfProject.entity.name.singular} details page.`,
       },
     );
   };
@@ -85,9 +83,9 @@ const EditProjectForm = ({ project }: PropsOfEditProjectForm) => {
       onCancel={() => {
         navigateWithErrorToast(
           navigate,
-          `/${definitionsOfProject.routeName}/${project.id}`,
+          `/${presentationOfProject.routeName}/${project.id}`,
           {
-            description: `Unable to return to the ${definitionsOfProject.entity.name.singular} details page. Please try navigating again.`,
+            description: `Unable to return to the ${presentationOfProject.entity.name.singular} details page. Please try navigating again.`,
           },
         );
       }}

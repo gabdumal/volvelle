@@ -3,7 +3,7 @@ use thiserror::Error;
 
 use crate::shared::domain::text::{exceeds_grapheme_limit, grapheme_limit_error_message};
 
-use crate::features::projects::DEFINITIONS_OF_PROJECT;
+use super::{NAMES_OF_PROJECT, RULES_OF_PROJECT};
 
 /// A validated project description.
 ///
@@ -16,20 +16,9 @@ use crate::features::projects::DEFINITIONS_OF_PROJECT;
 pub struct DescriptionOfProject(String);
 
 fn validate_description_of_project(value: &str) -> Result<(), DescriptionOfProjectError> {
-    if exceeds_grapheme_limit(
-        value,
-        DEFINITIONS_OF_PROJECT
-            .entity
-            .fields
-            .description
-            .max_graphemes,
-    ) {
+    if exceeds_grapheme_limit(value, RULES_OF_PROJECT.description.max_graphemes) {
         return Err(DescriptionOfProjectError::TooLong {
-            max_graphemes: DEFINITIONS_OF_PROJECT
-                .entity
-                .fields
-                .description
-                .max_graphemes,
+            max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
         });
     }
 
@@ -41,8 +30,8 @@ pub enum DescriptionOfProjectError {
     #[error(
         "{}",
         grapheme_limit_error_message(
-            DEFINITIONS_OF_PROJECT.entity.name.singular,
-            DEFINITIONS_OF_PROJECT.entity.fields.description.name,
+            NAMES_OF_PROJECT.singular,
+            "description",
             *(.max_graphemes),
         )
     )]
@@ -51,7 +40,7 @@ pub enum DescriptionOfProjectError {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFINITIONS_OF_PROJECT, DescriptionOfProject, DescriptionOfProjectError};
+    use super::{DescriptionOfProject, DescriptionOfProjectError, RULES_OF_PROJECT};
 
     #[test]
     fn allows_an_empty_description() {
@@ -70,49 +59,26 @@ mod tests {
 
     #[test]
     fn accepts_description_at_maximum_grapheme_length() {
-        let value = "a".repeat(
-            DEFINITIONS_OF_PROJECT
-                .entity
-                .fields
-                .description
-                .max_graphemes,
-        );
+        let value = "a".repeat(RULES_OF_PROJECT.description.max_graphemes);
 
         assert!(DescriptionOfProject::try_new(value).is_ok());
     }
 
     #[test]
     fn rejects_description_over_maximum_grapheme_length() {
-        let value = "a".repeat(
-            DEFINITIONS_OF_PROJECT
-                .entity
-                .fields
-                .description
-                .max_graphemes
-                + 1,
-        );
+        let value = "a".repeat(RULES_OF_PROJECT.description.max_graphemes + 1);
 
         assert_eq!(
             DescriptionOfProject::try_new(value),
             Err(DescriptionOfProjectError::TooLong {
-                max_graphemes: DEFINITIONS_OF_PROJECT
-                    .entity
-                    .fields
-                    .description
-                    .max_graphemes,
+                max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
             })
         );
     }
 
     #[test]
     fn counts_combining_sequences_as_one_character() {
-        let value = "e\u{301}".repeat(
-            DEFINITIONS_OF_PROJECT
-                .entity
-                .fields
-                .description
-                .max_graphemes,
-        );
+        let value = "e\u{301}".repeat(RULES_OF_PROJECT.description.max_graphemes);
 
         assert!(DescriptionOfProject::try_new(value).is_ok());
     }

@@ -1,6 +1,6 @@
-import { definitionsOfProject } from "@/features/projects/lib/definitions";
+import { presentationOfProject } from "@/features/projects/presentation/presentation";
 
-const projectRoot = [definitionsOfProject.entity.name.plural] as const;
+const projectRoot = [presentationOfProject.entity.name.plural] as const;
 
 const projectKeys = {
   all: projectRoot,

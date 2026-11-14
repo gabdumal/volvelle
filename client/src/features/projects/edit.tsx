@@ -6,7 +6,7 @@ import { NotFoundPage } from "@/features/not-found";
 import { useProjectQuery } from "@/features/projects/api/project-queries";
 import { isProjectNotFoundError } from "@/features/projects/api/projects";
 import { EditProjectForm } from "@/features/projects/components/edit-project-form";
-import { definitionsOfProject } from "@/features/projects/lib/definitions";
+import { presentationOfProject } from "@/features/projects/presentation/presentation";
 import { capitalizeFirst } from "@/lib/capitalize";
 
 const EditProject = () => {
@@ -14,7 +14,7 @@ const EditProject = () => {
   const projectQuery = useProjectQuery(idOfProject);
 
   const defaultPageHeader = {
-    pageTitle: `Edit ${capitalizeFirst(definitionsOfProject.entity.name.singular)}`,
+    pageTitle: `Edit ${capitalizeFirst(presentationOfProject.entity.name.singular)}`,
   };
 
   const createPageHeader = (
@@ -56,7 +56,7 @@ const EditProject = () => {
     >
       <EntityQueryBoundary
         domainQuery={projectQuery}
-        entityNameInSingular={definitionsOfProject.entity.name.singular}
+        entityNameInSingular={presentationOfProject.entity.name.singular}
         idOfRecord={idOfProject}
         isNotFoundError={isProjectNotFoundError}
         notFoundFallback={<NotFoundPage />}

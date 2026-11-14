@@ -117,7 +117,6 @@ fn parse_id_of_project(value: &str) -> Result<IdOfProject, ProjectCommandError> 
 #[cfg(test)]
 mod tests {
     use crate::features::projects::{
-        DEFINITIONS_OF_PROJECT,
         application::{ports::ProjectRepository, testing::FakeProjectRepository},
         domain::Project,
     };
@@ -169,8 +168,8 @@ mod tests {
             ProjectCommandErrorCode::NameOfProjectAlreadyExists
         );
         assert_eq!(
-            error.field.as_deref(),
-            Some(DEFINITIONS_OF_PROJECT.entity.fields.name.name)
+            error.field,
+            Some(crate::features::projects::interface::FieldOfProject::Name)
         );
     }
 

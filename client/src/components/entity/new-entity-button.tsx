@@ -1,14 +1,12 @@
 import { IconPlus } from "@tabler/icons-react";
 import { Link } from "react-router";
 
-import type { DefinitionsOfDomain } from "@/lib/definitions-of-domain";
-
 import { Button, type ButtonProps } from "@/components/ui/button";
 
-type PropsOfNewEntityButton = ButtonProps &
-  Pick<DefinitionsOfDomain, "routeName"> & {
-    entityNameInSingular: DefinitionsOfDomain["entity"]["name"]["singular"];
-  };
+type PropsOfNewEntityButton = ButtonProps & {
+  entityNameInSingular: string;
+  routeName: string;
+};
 
 const NewEntityButton = ({
   entityNameInSingular,

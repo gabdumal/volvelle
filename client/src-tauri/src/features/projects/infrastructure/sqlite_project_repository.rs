@@ -6,13 +6,14 @@ use sqlx::{QueryBuilder, Row, Sqlite, SqlitePool, sqlite::SqliteRow};
 
 use crate::{
     features::projects::{
-        DEFINITIONS_OF_PROJECT,
+        NAMES_OF_PROJECT,
         application::ports::{
             ProjectRepository, ProjectRepositoryError, ProjectRepositoryOperation,
         },
         domain::{IdOfProject, NameOfProject, Project},
+        infrastructure::sqlite::TABLE_OF_PROJECTS,
     },
-    shared::registry::SafeIdentifier,
+    infrastructure::persistence::sqlite::SqliteIdentifier,
 };
 
 /// SQLx-backed Project repository.
@@ -36,12 +37,12 @@ impl SqliteProjectRepository {
 
 /// Appends a validated SQLite identifier, surrounded by double quotes.
 ///
-/// Only `SafeIdentifier` values can be passed to this helper. Its constructor
+/// Only `SqliteIdentifier` values can be passed to this helper. Its constructor
 /// restricts identifiers to `[a-z_][a-z0-9_]*`, so the value cannot contain a
 /// quote or any SQL syntax that could escape the quoted identifier position.
 /// Keep all other SQL fragments passed to `QueryBuilder::push` as source-code
 /// string literals; bind runtime data with `push_bind` instead.
-fn push_quoted_identifier(query: &mut QueryBuilder<Sqlite>, identifier: SafeIdentifier) {
+fn push_quoted_identifier(query: &mut QueryBuilder<Sqlite>, identifier: SqliteIdentifier) {
     query.push("\"");
     query.push(identifier.as_str());
     query.push("\"");
@@ -51,7 +52,7 @@ fn push_quoted_identifier(query: &mut QueryBuilder<Sqlite>, identifier: SafeIden
 impl ProjectRepository for SqliteProjectRepository {
     async fn insert(&self, project: &Project) -> Result<(), ProjectRepositoryError> {
         let mut query = QueryBuilder::<Sqlite>::new("INSERT INTO ");
-        push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
+        push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
 
         query
             .push(" (id, name, name_key, description) VALUES (")
@@ -78,7 +79,7 @@ impl ProjectRepository for SqliteProjectRepository {
         id: &IdOfProject,
     ) -> Result<Option<Project>, ProjectRepositoryError> {
         let mut query = QueryBuilder::<Sqlite>::new("SELECT id, name, name_key, description FROM ");
-        push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
+        push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
         query.push(" WHERE id = ").push_bind(id.to_string());
 
         let row = query
@@ -96,7 +97,7 @@ impl ProjectRepository for SqliteProjectRepository {
         name: &NameOfProject,
     ) -> Result<Option<IdOfProject>, ProjectRepositoryError> {
         let mut query = QueryBuilder::<Sqlite>::new("SELECT id, name, name_key, description FROM ");
-        push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
+        push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
         query
             .push(" WHERE name_key = ")
             .push_bind(name.uniqueness_key());
@@ -115,7 +116,7 @@ impl ProjectRepository for SqliteProjectRepository {
 
     async fn find_all(&self) -> Result<Vec<Project>, ProjectRepositoryError> {
         let mut query = QueryBuilder::<Sqlite>::new("SELECT id, name, name_key, description FROM ");
-        push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
+        push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
         query.push(" ORDER BY name_key COLLATE BINARY ASC, id ASC");
 
         let rows = query
@@ -131,7 +132,7 @@ impl ProjectRepository for SqliteProjectRepository {
 
     async fn update(&self, project: &Project) -> Result<bool, ProjectRepositoryError> {
         let mut query = QueryBuilder::<Sqlite>::new("UPDATE ");
-        push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
+        push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
 
         query
             .push(" SET name = ")
@@ -154,7 +155,7 @@ impl ProjectRepository for SqliteProjectRepository {
 
     async fn delete(&self, id: &IdOfProject) -> Result<bool, ProjectRepositoryError> {
         let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM ");
-        push_quoted_identifier(&mut query, DEFINITIONS_OF_PROJECT.table_name);
+        push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
         query.push(" WHERE id = ").push_bind(id.to_string());
 
         let result = query
@@ -189,7 +190,7 @@ fn decode_project(
             operation,
             format!(
                 "invalid {entity_name} identifier '{id_value}': {error}",
-                entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
+                entity_name = NAMES_OF_PROJECT.singular
             ),
         )
     })?;
@@ -199,7 +200,7 @@ fn decode_project(
             operation,
             format!(
                 "stored {entity_name} violates domain rules: {error}",
-                entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
+                entity_name = NAMES_OF_PROJECT.singular
             ),
         )
     })?;
@@ -209,7 +210,7 @@ fn decode_project(
             operation,
             format!(
                 "stored name_key does not match the canonical key derived from the {entity_name} name",
-                entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
+                entity_name = NAMES_OF_PROJECT.singular
             ),
         ));
     }
@@ -227,8 +228,8 @@ fn map_write_error(
         // SQLite reports the columns involved in a UNIQUE constraint
         // failure in its message. These are the two unique constraints
         // defined by the Projects migration.
-        let name_key_column = format!("{}.name_key", DEFINITIONS_OF_PROJECT.table_name.as_str());
-        let id_column = format!("{}.id", DEFINITIONS_OF_PROJECT.table_name.as_str());
+        let name_key_column = format!("{}.name_key", TABLE_OF_PROJECTS.as_str());
+        let id_column = format!("{}.id", TABLE_OF_PROJECTS.as_str());
 
         if message.contains(&name_key_column) {
             return ProjectRepositoryError::DuplicateName;
@@ -257,7 +258,7 @@ fn invalid_persisted_data(
         operation,
         message: format!(
             "invalid persisted {entity_name} data: {message}",
-            entity_name = DEFINITIONS_OF_PROJECT.entity.name.singular
+            entity_name = NAMES_OF_PROJECT.singular
         ),
     }
 }
@@ -269,9 +270,9 @@ mod tests {
     use tempfile::TempDir;
 
     use crate::features::projects::{
-        DEFINITIONS_OF_PROJECT,
         application::ports::{ProjectRepository, ProjectRepositoryError},
         domain::{IdOfProject, NameOfProject, Project},
+        infrastructure::sqlite::TABLE_OF_PROJECTS,
     };
 
     use crate::infrastructure::persistence::sqlite::connect_database;
@@ -296,7 +297,7 @@ mod tests {
     #[tokio::test]
     async fn database_initialization_creates_parent_directories_and_runs_migrations() {
         let (_directory, repository) = repository().await;
-        let table_name = DEFINITIONS_OF_PROJECT.table_name.as_str();
+        let table_name = TABLE_OF_PROJECTS.as_str();
 
         let table_exists: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",

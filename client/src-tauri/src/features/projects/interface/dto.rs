@@ -8,6 +8,17 @@ use specta::Type;
 
 use crate::features::projects::domain::Project;
 
+/// A field in the Project IPC request contract.
+///
+/// Error responses use this enum instead of arbitrary strings, keeping their
+/// field references aligned with the form-facing IPC contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum FieldOfProject {
+    Name,
+    Description,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectDto {
@@ -45,7 +56,19 @@ pub struct UpdateProjectRequest {
 mod tests {
     use crate::features::projects::domain::Project;
 
-    use super::{CreateProjectRequest, ProjectDto, UpdateProjectRequest};
+    use super::{CreateProjectRequest, FieldOfProject, ProjectDto, UpdateProjectRequest};
+
+    #[test]
+    fn serializes_project_field_names_as_ipc_field_keys() {
+        assert_eq!(
+            serde_json::to_string(&FieldOfProject::Name).unwrap(),
+            r#""name""#
+        );
+        assert_eq!(
+            serde_json::to_string(&FieldOfProject::Description).unwrap(),
+            r#""description""#
+        );
+    }
 
     #[test]
     fn maps_domain_project_to_ipc_dto() {

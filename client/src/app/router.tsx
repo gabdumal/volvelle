@@ -4,8 +4,8 @@ import { Dashboard } from "@/features/dashboard";
 import { NotFoundPage } from "@/features/not-found";
 import { CreateProject } from "@/features/projects/create";
 import { EditProject } from "@/features/projects/edit";
-import { definitionsOfProject } from "@/features/projects/lib/definitions";
 import { ListProjects } from "@/features/projects/list";
+import { presentationOfProject } from "@/features/projects/presentation/presentation";
 import { ViewProject } from "@/features/projects/view";
 import { Settings } from "@/features/settings";
 import { ApplicationLayout } from "@/layouts/application-layout";
@@ -30,14 +30,14 @@ const router = createBrowserRouter([
           {
             Component: CreateProject,
             handle: {
-              breadcrumb: `New ${definitionsOfProject.entity.name.singular}`,
+              breadcrumb: `New ${presentationOfProject.entity.name.singular}`,
             },
             path: "new",
           },
           {
             Component: EditProject,
             handle: {
-              breadcrumb: `Edit ${capitalizeFirst(definitionsOfProject.entity.name.singular)}`,
+              breadcrumb: `Edit ${capitalizeFirst(presentationOfProject.entity.name.singular)}`,
             },
             path: ":idOfProject/edit",
           },
@@ -45,16 +45,16 @@ const router = createBrowserRouter([
             Component: ViewProject,
             handle: {
               breadcrumb: capitalizeFirst(
-                definitionsOfProject.entity.name.singular,
+                presentationOfProject.entity.name.singular,
               ),
             },
             path: ":idOfProject",
           },
         ],
         handle: {
-          breadcrumb: capitalizeFirst(definitionsOfProject.entity.name.plural),
+          breadcrumb: capitalizeFirst(presentationOfProject.entity.name.plural),
         },
-        path: `/${definitionsOfProject.routeName}`,
+        path: `/${presentationOfProject.routeName}`,
       },
       {
         Component: Settings,

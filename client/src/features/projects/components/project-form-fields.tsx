@@ -6,6 +6,7 @@ import {
 } from "react-hook-form";
 
 import type { ProjectFormValues } from "@/features/projects/schemas/project-form.schema";
+import type { FieldOfProject } from "@/shared/api/tauri";
 
 import { ButtonsContainer } from "@/components/page/buttons-container";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,8 @@ import {
   InputGroupText,
   InputGroupTextarea,
 } from "@/components/ui/input-group";
-import { definitionsOfProject } from "@/features/projects/lib/definitions";
+import { rulesOfProject } from "@/features/projects/domain/rules";
+import { presentationOfProject } from "@/features/projects/presentation/presentation";
 import { graphemeCount } from "@/lib/graphemes";
 
 interface PropsOfProjectFormFields {
@@ -36,9 +38,8 @@ interface PropsOfProjectFormFields {
   submittingLabel: string;
 }
 
-const nameFieldName = definitionsOfProject.entity.fields.name.name;
-const descriptionFieldName =
-  definitionsOfProject.entity.fields.description.name;
+const nameFieldName = "name" satisfies FieldOfProject;
+const descriptionFieldName = "description" satisfies FieldOfProject;
 
 const ProjectFormFields = ({
   form,
@@ -70,7 +71,7 @@ const ProjectFormFields = ({
                 <FieldLabel htmlFor={nameFieldId}>Name</FieldLabel>
                 <FieldDescription>
                   Choose a unique name for your{" "}
-                  {definitionsOfProject.entity.name.singular}.
+                  {presentationOfProject.entity.name.singular}.
                 </FieldDescription>
               </FieldContent>
               <Input
@@ -103,7 +104,7 @@ const ProjectFormFields = ({
                   Description
                 </FieldLabel>
                 <FieldDescription>
-                  Describe your {definitionsOfProject.entity.name.singular}.
+                  Describe your {presentationOfProject.entity.name.singular}.
                 </FieldDescription>
               </FieldContent>
               <InputGroup>
@@ -123,11 +124,7 @@ const ProjectFormFields = ({
                 <InputGroupAddon align="block-end">
                   <InputGroupText className="tabular-nums">
                     {graphemeCount(field.value)}/
-                    {
-                      definitionsOfProject.entity.fields.description
-                        .maxGraphemes
-                    }{" "}
-                    characters
+                    {rulesOfProject.description.maxGraphemes} characters
                   </InputGroupText>
                 </InputGroupAddon>
               </InputGroup>
