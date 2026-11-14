@@ -1,4 +1,5 @@
 pub mod features;
+pub mod infrastructure;
 mod ludii;
 pub mod shared;
 
@@ -13,6 +14,7 @@ use features::projects::{
         projects_update,
     },
 };
+use infrastructure::persistence::sqlite::connect_database;
 use shared::registry::typescript_exporter::write_typescript_definitions;
 use specta_typescript::Typescript;
 use tauri::Manager;
@@ -72,8 +74,8 @@ pub fn run() {
             let app_data_dir = app.path().app_data_dir()?;
             let database_path = app_data_dir.join("volvelle.sqlite3");
 
-            let projects_repository =
-                tauri::async_runtime::block_on(SqliteProjectRepository::connect(&database_path))?;
+            let pool = tauri::async_runtime::block_on(connect_database(&database_path))?;
+            let projects_repository = SqliteProjectRepository::from_pool(pool);
 
             let project_repository: Arc<dyn ProjectRepository> = Arc::new(projects_repository);
             app.manage(ProjectCommandState::new(project_repository));

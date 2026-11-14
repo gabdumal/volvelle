@@ -1,4 +1,4 @@
-//! SQLite connection and migration setup for the Projects feature.
+//! SQLite connection and migration setup for the application database.
 
 use std::{
     fs,

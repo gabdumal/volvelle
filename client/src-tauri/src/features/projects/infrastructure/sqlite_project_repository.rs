@@ -1,6 +1,6 @@
 //! SQLite implementation of the Project repository port.
 
-use std::{path::Path, str::FromStr};
+use std::str::FromStr;
 
 use sqlx::{QueryBuilder, Row, Sqlite, SqlitePool, sqlite::SqliteRow};
 
@@ -15,8 +15,6 @@ use crate::{
     shared::registry::SafeIdentifier,
 };
 
-use super::database::{DatabaseInitializationError, connect_database};
-
 /// SQLx-backed Project repository.
 ///
 /// Cloning this value clones the SQLx pool handle; all clones share the same
@@ -27,13 +25,6 @@ pub struct SqliteProjectRepository {
 }
 
 impl SqliteProjectRepository {
-    /// Opens the database, applies pending migrations, and constructs the
-    /// repository.
-    pub async fn connect(path: impl AsRef<Path>) -> Result<Self, DatabaseInitializationError> {
-        let pool = connect_database(path).await?;
-        Ok(Self { pool })
-    }
-
     /// Constructs a repository from an already initialized pool.
     ///
     /// This is useful when the application composition root owns database
@@ -283,6 +274,8 @@ mod tests {
         domain::{IdOfProject, NameOfProject, Project},
     };
 
+    use crate::infrastructure::persistence::sqlite::connect_database;
+
     use super::SqliteProjectRepository;
 
     fn project(name: &str, description: &str) -> Project {
@@ -292,15 +285,16 @@ mod tests {
     async fn repository() -> (TempDir, SqliteProjectRepository) {
         let directory = tempfile::tempdir().expect("temporary directory");
         let database_path = directory.path().join("nested").join("volvelle.sqlite3");
-        let repository = SqliteProjectRepository::connect(&database_path)
+        let pool = connect_database(&database_path)
             .await
             .expect("SQLite database should be initialized");
+        let repository = SqliteProjectRepository::from_pool(pool);
 
         (directory, repository)
     }
 
     #[tokio::test]
-    async fn connection_creates_parent_directories_and_runs_migrations() {
+    async fn database_initialization_creates_parent_directories_and_runs_migrations() {
         let (_directory, repository) = repository().await;
         let table_name = DEFINITIONS_OF_PROJECT.table_name.as_str();
 
@@ -496,15 +490,17 @@ mod tests {
         let database_path = directory.path().join("volvelle.sqlite3");
         let created = project("Persistent", "Saved locally");
 
-        let repository = SqliteProjectRepository::connect(&database_path)
+        let pool = connect_database(&database_path)
             .await
             .expect("first connection");
+        let repository = SqliteProjectRepository::from_pool(pool);
         repository.insert(&created).await.expect("insert");
         repository.pool.close().await;
 
-        let reopened = SqliteProjectRepository::connect(&database_path)
+        let pool = connect_database(&database_path)
             .await
             .expect("reopened connection");
+        let reopened = SqliteProjectRepository::from_pool(pool);
 
         assert_eq!(
             reopened.find_by_id(created.id()).await.unwrap(),
@@ -517,14 +513,16 @@ mod tests {
         let directory = tempfile::tempdir().expect("temporary directory");
         let database_path = directory.path().join("volvelle.sqlite3");
 
-        let first = SqliteProjectRepository::connect(&database_path)
+        let pool = connect_database(&database_path)
             .await
             .expect("first connection");
+        let first = SqliteProjectRepository::from_pool(pool);
         first.pool.close().await;
 
-        let second = SqliteProjectRepository::connect(&database_path)
+        let pool = connect_database(&database_path)
             .await
             .expect("second connection");
+        let second = SqliteProjectRepository::from_pool(pool);
 
         let migration_count: i64 =
             sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE success = 1")
