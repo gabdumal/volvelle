@@ -3,10 +3,10 @@ import { createBrowserRouter } from "react-router";
 import { Dashboard } from "@/features/dashboard";
 import { NotFoundPage } from "@/features/not-found";
 import { CreatePageOfProject } from "@/features/projects/create-page-of-project";
+import { DetailPageOfProject } from "@/features/projects/detail-page-of-project";
 import { EditPageOfProject } from "@/features/projects/edit-page-of-project";
 import { ListPageOfProject } from "@/features/projects/list-page-of-project";
 import { presentationOfProject } from "@/features/projects/presentation/presentation-of-project";
-import { ViewPageOfProject } from "@/features/projects/view-page-of-project";
 import { Settings } from "@/features/settings";
 import { ApplicationLayout } from "@/layouts/application-layout";
 import { capitalizeFirst } from "@/lib/capitalize";
@@ -30,9 +30,18 @@ const router = createBrowserRouter([
           {
             Component: CreatePageOfProject,
             handle: {
-              breadcrumb: `New ${presentationOfProject.entity.name.singular}`,
+              breadcrumb: `Create ${presentationOfProject.entity.name.singular}`,
             },
             path: "new",
+          },
+          {
+            Component: DetailPageOfProject,
+            handle: {
+              breadcrumb: capitalizeFirst(
+                presentationOfProject.entity.name.singular,
+              ),
+            },
+            path: ":idOfProject",
           },
           {
             Component: EditPageOfProject,
@@ -40,15 +49,6 @@ const router = createBrowserRouter([
               breadcrumb: `Edit ${capitalizeFirst(presentationOfProject.entity.name.singular)}`,
             },
             path: ":idOfProject/edit",
-          },
-          {
-            Component: ViewPageOfProject,
-            handle: {
-              breadcrumb: capitalizeFirst(
-                presentationOfProject.entity.name.singular,
-              ),
-            },
-            path: ":idOfProject",
           },
         ],
         handle: {

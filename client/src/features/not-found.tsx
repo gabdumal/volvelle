@@ -20,11 +20,11 @@ const Illustration = () => (
 const Message = () => (
   <div className="space-y-2">
     <p className="text-sm font-medium tracking-widest text-muted-foreground uppercase">
-      Page not found.
+      Page not found
     </p>
 
     <h1 className="text-3xl font-semibold tracking-tight">
-      We couldn't find that page.
+      We couldn't find that page
     </h1>
 
     <p className="mx-auto max-w-md text-muted-foreground">

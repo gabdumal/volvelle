@@ -11,7 +11,7 @@ const CreatePageOfProject = () => (
     propsOfHeader={{
       propsOfHeadingSection: {
         subtitle: pageSubtitle,
-        title: `New ${presentationOfProject.entity.name.singular}`,
+        title: `Create ${presentationOfProject.entity.name.singular}`,
       },
     }}
   >

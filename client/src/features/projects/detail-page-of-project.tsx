@@ -19,7 +19,7 @@ import {
   presentationOfProject,
 } from "./presentation/presentation-of-project";
 
-const ViewPageOfProject = () => {
+const DetailPageOfProject = () => {
   const { idOfProject } = useParams<{ idOfProject: string }>();
   const navigate = useNavigate();
   const projectQuery = useGetQueryOfProject(idOfProject);
@@ -93,6 +93,7 @@ const ViewPageOfProject = () => {
       propsOfHeader={{
         buttons,
         propsOfHeadingSection: {
+          subtitle: "Review this project's details.",
           title: pageTitle,
         },
       }}
@@ -128,4 +129,4 @@ const ViewPageOfProject = () => {
   );
 };
 
-export { ViewPageOfProject };
+export { DetailPageOfProject };

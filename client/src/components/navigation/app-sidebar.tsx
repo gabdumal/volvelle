@@ -34,7 +34,7 @@ const AppDescription = () => (
   <div className="grid flex-1 text-left leading-tight">
     <span className="truncate text-sm font-semibold">Volvelle</span>
     <span className="truncate text-xs text-sidebar-foreground/70">
-      Game design workspace
+      Game design workspace.
     </span>
   </div>
 );

@@ -50,6 +50,7 @@ const EditPageOfProject = () => {
     <Page
       propsOfHeader={{
         propsOfHeadingSection: {
+          subtitle: "Update this project's name and description.",
           title: pageTitle,
         },
       }}
