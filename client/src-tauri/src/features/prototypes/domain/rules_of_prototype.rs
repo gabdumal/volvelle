@@ -1,17 +1,21 @@
 use serde::Serialize;
 
-use crate::shared::domain::text::GraphemeLengthRule;
+use crate::shared::domain::text::RuleOfGraphemeLength;
 
-/// Validation constraints for Prototype name and description.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RulesOfPrototype {
-    pub name: GraphemeLengthRule,
-    pub description: GraphemeLengthRule,
+    pub name: RuleOfGraphemeLength,
+    pub description: RuleOfGraphemeLength,
 }
 
-/// Prototype text constraints mirror Project's current rules.
 pub const RULES_OF_PROTOTYPE: RulesOfPrototype = RulesOfPrototype {
-    name: GraphemeLengthRule { min_graphemes: 1, max_graphemes: 120 },
-    description: GraphemeLengthRule { min_graphemes: 0, max_graphemes: 4_000 },
+    name: RuleOfGraphemeLength {
+        min_graphemes: 1,
+        max_graphemes: 120,
+    },
+    description: RuleOfGraphemeLength {
+        min_graphemes: 0,
+        max_graphemes: 4_000,
+    },
 };

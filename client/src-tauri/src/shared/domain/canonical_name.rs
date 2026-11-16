@@ -1,11 +1,8 @@
-//! Canonical name keys used for caseless uniqueness comparisons.
-
 use caseless::Caseless;
 use unicode_normalization::UnicodeNormalization;
 
-/// Produces a canonical caseless key without changing the display value.
-pub fn canonical_name_key(value: &str) -> String {
-    value.chars().nfd().default_case_fold().nfd().collect()
+pub fn canonical_name_key(name_text: &str) -> String {
+    name_text.chars().nfd().default_case_fold().nfd().collect()
 }
 
 #[cfg(test)]

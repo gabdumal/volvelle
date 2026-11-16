@@ -1,5 +1,3 @@
-//! Strongly typed UUID aliases shared by domain features.
-
 use newtype_uuid_macros::impl_typed_uuid_kinds;
 
 impl_typed_uuid_kinds! {
@@ -23,19 +21,20 @@ mod tests {
 
     #[test]
     fn generates_and_round_trips_a_uuid() {
-        let id = IdOfProject::new_v4();
-        let encoded = id.to_string();
-        let decoded = IdOfProject::from_str(&encoded).expect("valid UUID");
+        let id_of_project = IdOfProject::new_v4();
+        let serialized_id_of_project = id_of_project.to_string();
+        let parsed_id_of_project =
+            IdOfProject::from_str(&serialized_id_of_project).expect("valid project identifier");
 
-        assert_eq!(decoded, id);
+        assert_eq!(parsed_id_of_project, id_of_project);
     }
 
     #[test]
-    fn prototype_ids_are_distinct_from_project_ids() {
-        let project_id = IdOfProject::new_v4();
-        let prototype_id = IdOfPrototype::new_v4();
+    fn ids_of_prototypes_are_distinct_from_ids_of_projects() {
+        let id_of_project = IdOfProject::new_v4();
+        let id_of_prototype = IdOfPrototype::new_v4();
 
-        assert_ne!(project_id.to_string(), prototype_id.to_string());
+        assert_ne!(id_of_project.to_string(), id_of_prototype.to_string());
     }
 
     #[test]

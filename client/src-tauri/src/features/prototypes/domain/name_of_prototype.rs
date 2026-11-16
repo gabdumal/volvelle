@@ -2,12 +2,11 @@ use nutype::nutype;
 
 use crate::shared::domain::{
     canonical_name::canonical_name_key,
-    text::{NameValidationError, validate_name},
+    text::{ValidationErrorOfName, validate_name},
 };
 
-use super::{PrototypeTextEntity, RULES_OF_PROTOTYPE};
+use super::{RULES_OF_PROTOTYPE, TextValidationEntityOfPrototype};
 
-/// A trimmed Prototype name with Unicode-aware length validation.
 #[nutype(
     sanitize(trim),
     validate(with = validate_name_of_prototype, error = ErrorOfNameOfPrototype),
@@ -15,31 +14,29 @@ use super::{PrototypeTextEntity, RULES_OF_PROTOTYPE};
 )]
 pub struct NameOfPrototype(String);
 
-/// Name validation error permanently configured for the Prototype entity.
-pub type ErrorOfNameOfPrototype = NameValidationError<PrototypeTextEntity>;
+pub type ErrorOfNameOfPrototype = ValidationErrorOfName<TextValidationEntityOfPrototype>;
 
 impl NameOfPrototype {
-    /// Returns the canonical caseless key used for scoped uniqueness.
     pub fn uniqueness_key(&self) -> String {
         canonical_name_key(self.as_ref())
     }
 }
 
-fn validate_name_of_prototype(value: &str) -> Result<(), ErrorOfNameOfPrototype> {
-    validate_name::<PrototypeTextEntity>(value, RULES_OF_PROTOTYPE.name)
+fn validate_name_of_prototype(text: &str) -> Result<(), ErrorOfNameOfPrototype> {
+    validate_name::<TextValidationEntityOfPrototype>(text, RULES_OF_PROTOTYPE.name)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{NameOfPrototype, RULES_OF_PROTOTYPE};
-    use crate::shared::domain::text::test_support::assert_name_value_object_contract;
+    use crate::shared::domain::text::test_support::assert_contract_of_name_of_value_object;
 
     #[test]
-    fn follows_the_shared_name_value_object_contract() {
-        assert_name_value_object_contract(
+    fn follows_the_shared_contract_of_name_of_value_object() {
+        assert_contract_of_name_of_value_object(
             NameOfPrototype::try_new,
-            |value: &NameOfPrototype| value.as_ref(),
-            |value| value.uniqueness_key(),
+            |name_of_prototype| name_of_prototype.as_ref(),
+            |name_of_prototype| name_of_prototype.uniqueness_key(),
             RULES_OF_PROTOTYPE.name,
         );
     }

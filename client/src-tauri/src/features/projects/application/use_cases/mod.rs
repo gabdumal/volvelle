@@ -1,5 +1,3 @@
-//! Project application operations.
-
 pub mod create_project;
 pub mod delete_project;
 pub mod get_project;
@@ -10,16 +8,13 @@ use crate::features::projects::domain::{IdOfProject, NameOfProject};
 
 use super::{errors::ApplicationErrorOfProject, ports::RepositoryOfProject};
 
-/// Checks name availability, allowing the current aggregate during updates.
-///
-/// The repository must use the same canonical comparison policy as the domain.
-pub(crate) async fn ensure_name_available<R: RepositoryOfProject + ?Sized>(
+pub(crate) async fn ensure_name_of_project_is_available<R: RepositoryOfProject + ?Sized>(
     repository: &R,
     name: &NameOfProject,
-    excluding: Option<IdOfProject>,
+    excluded_id: Option<IdOfProject>,
 ) -> Result<(), ApplicationErrorOfProject> {
     if let Some(existing_id) = repository.find_by_name(name).await?
-        && Some(existing_id) != excluding
+        && Some(existing_id) != excluded_id
     {
         return Err(ApplicationErrorOfProject::DuplicateName);
     }

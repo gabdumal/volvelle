@@ -1,23 +1,20 @@
-//! Validation rules owned by the Project domain.
-
 use serde::Serialize;
 
-use crate::shared::domain::text::GraphemeLengthRule;
+use crate::shared::domain::text::RuleOfGraphemeLength;
 
-/// Length constraints for a project's name and description.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RulesOfProject {
-    pub name: GraphemeLengthRule,
-    pub description: GraphemeLengthRule,
+    pub name: RuleOfGraphemeLength,
+    pub description: RuleOfGraphemeLength,
 }
 
 pub const RULES_OF_PROJECT: RulesOfProject = RulesOfProject {
-    name: GraphemeLengthRule {
+    name: RuleOfGraphemeLength {
         min_graphemes: 1,
         max_graphemes: 120,
     },
-    description: GraphemeLengthRule {
+    description: RuleOfGraphemeLength {
         min_graphemes: 0,
         max_graphemes: 4_000,
     },

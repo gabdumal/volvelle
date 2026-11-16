@@ -1,94 +1,79 @@
-//! Unicode-aware text rules and validation shared by feature domains.
-
 use std::{fmt, marker::PhantomData};
 
 use serde::Serialize;
 use unicode_segmentation::UnicodeSegmentation;
 
-/// Minimum and maximum lengths measured in extended grapheme clusters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GraphemeLengthRule {
+pub struct RuleOfGraphemeLength {
     pub min_graphemes: usize,
     pub max_graphemes: usize,
 }
 
-/// Provides the fixed entity name used in text validation error messages.
-///
-/// Feature domains implement this for their own entity marker types. Keeping the
-/// entity in the type parameter makes differently configured errors distinct
-/// types and prevents callers from supplying the wrong entity name.
-pub trait TextEntity: fmt::Debug + Clone + Copy + PartialEq + Eq + 'static {
-    const SINGULAR: &'static str;
+pub trait TextValidationEntity: fmt::Debug + Clone + Copy + PartialEq + Eq + 'static {
+    const ENTITY_SINGULAR_NAME: &'static str;
 }
 
-/// The kind of failure produced by name validation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NameValidationErrorKind {
+pub enum KindOfValidationErrorOfName {
     Empty,
     TooLong { max_graphemes: usize },
 }
 
-/// A name validation error configured for a particular domain entity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NameValidationError<E: TextEntity> {
-    kind: NameValidationErrorKind,
-    _entity: PhantomData<E>,
+pub struct ValidationErrorOfName<Entity: TextValidationEntity> {
+    kind: KindOfValidationErrorOfName,
+    _entity: PhantomData<Entity>,
 }
 
-impl<E: TextEntity> NameValidationError<E> {
-    /// Creates the empty-name error for the entity configured by `E`.
+impl<Entity: TextValidationEntity> ValidationErrorOfName<Entity> {
     pub const fn empty() -> Self {
         Self {
-            kind: NameValidationErrorKind::Empty,
+            kind: KindOfValidationErrorOfName::Empty,
             _entity: PhantomData,
         }
     }
 
-    /// Creates the too-long-name error for the entity configured by `E`.
     pub const fn too_long(max_graphemes: usize) -> Self {
         Self {
-            kind: NameValidationErrorKind::TooLong { max_graphemes },
+            kind: KindOfValidationErrorOfName::TooLong { max_graphemes },
             _entity: PhantomData,
         }
     }
 
-    /// Returns the validation failure without exposing entity configuration.
-    pub const fn kind(&self) -> NameValidationErrorKind {
+    pub const fn kind(&self) -> KindOfValidationErrorOfName {
         self.kind
     }
 }
 
-impl<E: TextEntity> fmt::Display for NameValidationError<E> {
+impl<Entity: TextValidationEntity> fmt::Display for ValidationErrorOfName<Entity> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.kind {
-            NameValidationErrorKind::Empty => {
+            KindOfValidationErrorOfName::Empty => {
                 write!(
                     formatter,
                     "The name field of the {} must not be empty.",
-                    E::SINGULAR
+                    Entity::ENTITY_SINGULAR_NAME
                 )
             }
-            NameValidationErrorKind::TooLong { max_graphemes } => write!(
+            KindOfValidationErrorOfName::TooLong { max_graphemes } => write!(
                 formatter,
                 "The name field of the {} must not exceed {max_graphemes} characters.",
-                E::SINGULAR
+                Entity::ENTITY_SINGULAR_NAME
             ),
         }
     }
 }
 
-impl<E: TextEntity> std::error::Error for NameValidationError<E> {}
+impl<Entity: TextValidationEntity> std::error::Error for ValidationErrorOfName<Entity> {}
 
-/// A description validation error configured for a particular domain entity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DescriptionValidationError<E: TextEntity> {
+pub struct ValidationErrorOfDescription<Entity: TextValidationEntity> {
     max_graphemes: usize,
-    _entity: PhantomData<E>,
+    _entity: PhantomData<Entity>,
 }
 
-impl<E: TextEntity> DescriptionValidationError<E> {
-    /// Creates the too-long-description error for the entity configured by `E`.
+impl<Entity: TextValidationEntity> ValidationErrorOfDescription<Entity> {
     pub const fn too_long(max_graphemes: usize) -> Self {
         Self {
             max_graphemes,
@@ -97,205 +82,223 @@ impl<E: TextEntity> DescriptionValidationError<E> {
     }
 }
 
-impl<E: TextEntity> fmt::Display for DescriptionValidationError<E> {
+impl<Entity: TextValidationEntity> fmt::Display for ValidationErrorOfDescription<Entity> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
             "The description field of the {} must not exceed {} characters.",
-            E::SINGULAR,
+            Entity::ENTITY_SINGULAR_NAME,
             self.max_graphemes
         )
     }
 }
 
-impl<E: TextEntity> std::error::Error for DescriptionValidationError<E> {}
+impl<Entity: TextValidationEntity> std::error::Error for ValidationErrorOfDescription<Entity> {}
 
-/// Validates a required name against inclusive grapheme bounds.
-pub fn validate_name<E: TextEntity>(
-    value: &str,
-    rule: GraphemeLengthRule,
-) -> Result<(), NameValidationError<E>> {
-    match validate_grapheme_length(value, rule) {
+pub fn validate_name<Entity: TextValidationEntity>(
+    name_text: &str,
+    length_rule: RuleOfGraphemeLength,
+) -> Result<(), ValidationErrorOfName<Entity>> {
+    match validate_grapheme_length(name_text, length_rule) {
         Ok(()) => Ok(()),
-        Err(GraphemeLengthError::TooShort) => Err(NameValidationError::<E>::empty()),
-        Err(GraphemeLengthError::TooLong) => {
-            Err(NameValidationError::<E>::too_long(rule.max_graphemes))
-        }
-    }
-}
-
-/// Validates an optional description against its maximum grapheme length.
-pub fn validate_description<E: TextEntity>(
-    value: &str,
-    rule: GraphemeLengthRule,
-) -> Result<(), DescriptionValidationError<E>> {
-    match validate_grapheme_length(value, rule) {
-        Ok(()) | Err(GraphemeLengthError::TooShort) => Ok(()),
-        Err(GraphemeLengthError::TooLong) => Err(DescriptionValidationError::<E>::too_long(
-            rule.max_graphemes,
+        Err(ErrorOfGraphemeLength::TooShort) => Err(ValidationErrorOfName::<Entity>::empty()),
+        Err(ErrorOfGraphemeLength::TooLong) => Err(ValidationErrorOfName::<Entity>::too_long(
+            length_rule.max_graphemes,
         )),
     }
 }
 
-/// Failure returned by the common grapheme-length validator.
+pub fn validate_description<Entity: TextValidationEntity>(
+    description_text: &str,
+    length_rule: RuleOfGraphemeLength,
+) -> Result<(), ValidationErrorOfDescription<Entity>> {
+    match validate_grapheme_length(description_text, length_rule) {
+        Ok(()) | Err(ErrorOfGraphemeLength::TooShort) => Ok(()),
+        Err(ErrorOfGraphemeLength::TooLong) => Err(
+            ValidationErrorOfDescription::<Entity>::too_long(length_rule.max_graphemes),
+        ),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GraphemeLengthError {
+pub enum ErrorOfGraphemeLength {
     TooShort,
     TooLong,
 }
 
-/// Validates text against inclusive grapheme bounds.
 pub fn validate_grapheme_length(
-    value: &str,
-    rule: GraphemeLengthRule,
-) -> Result<(), GraphemeLengthError> {
-    let count = grapheme_count(value);
-    if count < rule.min_graphemes {
-        return Err(GraphemeLengthError::TooShort);
+    text_to_validate: &str,
+    length_rule: RuleOfGraphemeLength,
+) -> Result<(), ErrorOfGraphemeLength> {
+    let grapheme_length = grapheme_count(text_to_validate);
+    if grapheme_length < length_rule.min_graphemes {
+        return Err(ErrorOfGraphemeLength::TooShort);
     }
-    if count > rule.max_graphemes {
-        return Err(GraphemeLengthError::TooLong);
+    if grapheme_length > length_rule.max_graphemes {
+        return Err(ErrorOfGraphemeLength::TooLong);
     }
     Ok(())
 }
 
-/// Counts user-perceived characters using Unicode grapheme boundaries.
-pub fn grapheme_count(value: &str) -> usize {
-    value.graphemes(true).count()
+pub fn grapheme_count(text_to_count: &str) -> usize {
+    text_to_count.graphemes(true).count()
 }
 
-/// Returns whether `value` exceeds the supplied grapheme limit.
-pub fn exceeds_grapheme_limit(value: &str, max_graphemes: usize) -> bool {
-    grapheme_count(value) > max_graphemes
+pub fn exceeds_grapheme_limit(text_to_check: &str, max_graphemes: usize) -> bool {
+    grapheme_count(text_to_check) > max_graphemes
 }
 
 #[cfg(test)]
 pub(crate) mod test_support {
     use std::fmt::{Debug, Display};
 
-    use super::{DescriptionValidationError, GraphemeLengthRule, NameValidationError, TextEntity};
+    use super::{
+        RuleOfGraphemeLength, TextValidationEntity, ValidationErrorOfDescription,
+        ValidationErrorOfName,
+    };
 
-    /// Error behavior required by the common name value-object test contract.
-    pub(crate) trait NameErrorContract: Debug + Display + PartialEq {
-        const ENTITY_NAME: &'static str;
+    pub(crate) trait ContractOfValidationErrorOfName: Debug + Display + PartialEq {
+        const ENTITY_SINGULAR_NAME: &'static str;
 
         fn empty() -> Self;
         fn too_long(max_graphemes: usize) -> Self;
     }
 
-    impl<E: TextEntity> NameErrorContract for NameValidationError<E> {
-        const ENTITY_NAME: &'static str = E::SINGULAR;
+    impl<Entity: TextValidationEntity> ContractOfValidationErrorOfName
+        for ValidationErrorOfName<Entity>
+    {
+        const ENTITY_SINGULAR_NAME: &'static str = Entity::ENTITY_SINGULAR_NAME;
 
         fn empty() -> Self {
-            NameValidationError::<E>::empty()
+            ValidationErrorOfName::<Entity>::empty()
         }
 
         fn too_long(max_graphemes: usize) -> Self {
-            NameValidationError::<E>::too_long(max_graphemes)
+            ValidationErrorOfName::<Entity>::too_long(max_graphemes)
         }
     }
 
-    /// Error behavior required by the common description value-object test contract.
-    pub(crate) trait DescriptionErrorContract: Debug + Display + PartialEq {
-        const ENTITY_NAME: &'static str;
+    pub(crate) trait ContractOfValidationErrorOfDescription:
+        Debug + Display + PartialEq
+    {
+        const ENTITY_SINGULAR_NAME: &'static str;
 
         fn too_long(max_graphemes: usize) -> Self;
     }
 
-    impl<E: TextEntity> DescriptionErrorContract for DescriptionValidationError<E> {
-        const ENTITY_NAME: &'static str = E::SINGULAR;
+    impl<Entity: TextValidationEntity> ContractOfValidationErrorOfDescription
+        for ValidationErrorOfDescription<Entity>
+    {
+        const ENTITY_SINGULAR_NAME: &'static str = Entity::ENTITY_SINGULAR_NAME;
 
         fn too_long(max_graphemes: usize) -> Self {
-            DescriptionValidationError::<E>::too_long(max_graphemes)
+            ValidationErrorOfDescription::<Entity>::too_long(max_graphemes)
         }
     }
 
-    /// Runs the common behavioral and message contract for all name value objects.
-    pub(crate) fn assert_name_value_object_contract<T, E>(
-        create: impl Fn(String) -> Result<T, E>,
-        as_str: impl for<'a> Fn(&'a T) -> &'a str,
-        uniqueness_key: impl Fn(&T) -> String,
-        rule: GraphemeLengthRule,
+    pub(crate) fn assert_contract_of_name_of_value_object<ValueObject, ValidationError>(
+        create_value_object: impl Fn(String) -> Result<ValueObject, ValidationError>,
+        value_object_text: impl for<'a> Fn(&'a ValueObject) -> &'a str,
+        canonical_key: impl Fn(&ValueObject) -> String,
+        length_rule: RuleOfGraphemeLength,
     ) where
-        T: Debug + PartialEq,
-        E: NameErrorContract,
+        ValueObject: Debug + PartialEq,
+        ValidationError: ContractOfValidationErrorOfName,
     {
-        let entity_name = E::ENTITY_NAME;
+        let entity_singular_name = ValidationError::ENTITY_SINGULAR_NAME;
 
-        let trimmed = create("  My entity  ".to_owned()).expect("valid name");
-        assert_eq!(as_str(&trimmed), "My entity");
+        let trimmed_name = create_value_object("  My entity  ".to_owned()).expect("valid name");
+        assert_eq!(value_object_text(&trimmed_name), "My entity");
+        assert_eq!(
+            create_value_object(" \t\n".to_owned()),
+            Err(ValidationError::empty())
+        );
 
-        assert_eq!(create(" \t\n".to_owned()), Err(E::empty()));
+        let maximum_length_name = "a".repeat(length_rule.max_graphemes);
+        assert!(create_value_object(maximum_length_name).is_ok());
 
-        let maximum_length = "a".repeat(rule.max_graphemes);
-        assert!(create(maximum_length).is_ok());
+        let over_limit_name = "a".repeat(length_rule.max_graphemes + 1);
+        assert_eq!(
+            create_value_object(over_limit_name),
+            Err(ValidationError::too_long(length_rule.max_graphemes))
+        );
 
-        let over_limit = "a".repeat(rule.max_graphemes + 1);
-        assert_eq!(create(over_limit), Err(E::too_long(rule.max_graphemes)));
+        let combining_mark_name = "e\u{301}".repeat(length_rule.max_graphemes);
+        assert!(create_value_object(combining_mark_name).is_ok());
 
-        let combining_sequences = "e\u{301}".repeat(rule.max_graphemes);
-        assert!(create(combining_sequences).is_ok());
-
-        let joined_emoji = "👨‍👩‍👧‍👦".repeat(rule.max_graphemes);
-        assert!(create(joined_emoji).is_ok());
+        let joined_emoji_name = "👨‍👩‍👧‍👦".repeat(length_rule.max_graphemes);
+        assert!(create_value_object(joined_emoji_name).is_ok());
 
         assert_eq!(
-            E::empty().to_string(),
-            format!("The name field of the {entity_name} must not be empty.")
+            ValidationError::empty().to_string(),
+            format!("The name field of the {entity_singular_name} must not be empty.")
         );
         assert_eq!(
-            E::too_long(rule.max_graphemes).to_string(),
+            ValidationError::too_long(length_rule.max_graphemes).to_string(),
             format!(
-                "The name field of the {entity_name} must not exceed {} characters.",
-                rule.max_graphemes
+                "The name field of the {entity_singular_name} must not exceed {} characters.",
+                length_rule.max_graphemes
             )
         );
 
-        let mixed_case = create("Chess Research".to_owned()).expect("valid name");
-        let lower_case = create("chess research".to_owned()).expect("valid name");
-        assert_eq!(uniqueness_key(&mixed_case), uniqueness_key(&lower_case));
+        let mixed_case_name = create_value_object("Chess Research".to_owned()).expect("valid name");
+        let lower_case_name = create_value_object("chess research".to_owned()).expect("valid name");
+        assert_eq!(
+            canonical_key(&mixed_case_name),
+            canonical_key(&lower_case_name)
+        );
 
-        let composed = create("Café".to_owned()).expect("valid name");
-        let decomposed = create("Cafe\u{301}".to_owned()).expect("valid name");
-        assert_eq!(uniqueness_key(&composed), uniqueness_key(&decomposed));
+        let composed_name = create_value_object("Café".to_owned()).expect("valid name");
+        let decomposed_name = create_value_object("Cafe\u{301}".to_owned()).expect("valid name");
+        assert_eq!(
+            canonical_key(&composed_name),
+            canonical_key(&decomposed_name)
+        );
 
-        let sharp_s = create("Straße".to_owned()).expect("valid name");
-        let expanded = create("STRASSE".to_owned()).expect("valid name");
-        assert_eq!(uniqueness_key(&sharp_s), uniqueness_key(&expanded));
+        let sharp_s_name = create_value_object("Straße".to_owned()).expect("valid name");
+        let expanded_name = create_value_object("STRASSE".to_owned()).expect("valid name");
+        assert_eq!(canonical_key(&sharp_s_name), canonical_key(&expanded_name));
     }
 
-    /// Runs the common behavioral and message contract for all description value objects.
-    pub(crate) fn assert_description_value_object_contract<T, E>(
-        create: impl Fn(String) -> Result<T, E>,
-        as_str: impl for<'a> Fn(&'a T) -> &'a str,
-        rule: GraphemeLengthRule,
+    pub(crate) fn assert_contract_of_description_of_value_object<ValueObject, ValidationError>(
+        create_value_object: impl Fn(String) -> Result<ValueObject, ValidationError>,
+        value_object_text: impl for<'a> Fn(&'a ValueObject) -> &'a str,
+        length_rule: RuleOfGraphemeLength,
     ) where
-        T: Debug + PartialEq,
-        E: DescriptionErrorContract,
+        ValueObject: Debug + PartialEq,
+        ValidationError: ContractOfValidationErrorOfDescription,
     {
-        let entity_name = E::ENTITY_NAME;
+        let entity_singular_name = ValidationError::ENTITY_SINGULAR_NAME;
 
-        let empty = create(String::new()).expect("empty description is valid");
-        assert_eq!(as_str(&empty), "");
+        let empty_description =
+            create_value_object(String::new()).expect("empty description is valid");
+        assert_eq!(value_object_text(&empty_description), "");
 
-        let value = "  First line\n  Second line  ";
-        let preserved = create(value.to_owned()).expect("valid description");
-        assert_eq!(as_str(&preserved), value);
+        let description_with_whitespace = "  First line\n  Second line  ";
+        let preserved_description =
+            create_value_object(description_with_whitespace.to_owned()).expect("valid description");
+        assert_eq!(
+            value_object_text(&preserved_description),
+            description_with_whitespace
+        );
 
-        let maximum_length = "a".repeat(rule.max_graphemes);
-        assert!(create(maximum_length).is_ok());
+        let maximum_length_description = "a".repeat(length_rule.max_graphemes);
+        assert!(create_value_object(maximum_length_description).is_ok());
 
-        let over_limit = "a".repeat(rule.max_graphemes + 1);
-        assert_eq!(create(over_limit), Err(E::too_long(rule.max_graphemes)));
+        let over_limit_description = "a".repeat(length_rule.max_graphemes + 1);
+        assert_eq!(
+            create_value_object(over_limit_description),
+            Err(ValidationError::too_long(length_rule.max_graphemes))
+        );
 
-        let combining_sequences = "e\u{301}".repeat(rule.max_graphemes);
-        assert!(create(combining_sequences).is_ok());
+        let combining_mark_description = "e\u{301}".repeat(length_rule.max_graphemes);
+        assert!(create_value_object(combining_mark_description).is_ok());
 
         assert_eq!(
-            E::too_long(rule.max_graphemes).to_string(),
+            ValidationError::too_long(length_rule.max_graphemes).to_string(),
             format!(
-                "The description field of the {entity_name} must not exceed {} characters.",
-                rule.max_graphemes
+                "The description field of the {entity_singular_name} must not exceed {} characters.",
+                length_rule.max_graphemes
             )
         );
     }
@@ -307,20 +310,20 @@ mod tests {
 
     #[test]
     fn validates_inclusive_grapheme_bounds() {
-        let rule = super::GraphemeLengthRule {
+        let length_rule = super::RuleOfGraphemeLength {
             min_graphemes: 2,
             max_graphemes: 4,
         };
 
-        assert_eq!(super::validate_grapheme_length("ab", rule), Ok(()));
-        assert_eq!(super::validate_grapheme_length("abcd", rule), Ok(()));
+        assert_eq!(super::validate_grapheme_length("ab", length_rule), Ok(()));
+        assert_eq!(super::validate_grapheme_length("abcd", length_rule), Ok(()));
         assert_eq!(
-            super::validate_grapheme_length("a", rule),
-            Err(super::GraphemeLengthError::TooShort)
+            super::validate_grapheme_length("a", length_rule),
+            Err(super::ErrorOfGraphemeLength::TooShort)
         );
         assert_eq!(
-            super::validate_grapheme_length("abcde", rule),
-            Err(super::GraphemeLengthError::TooLong)
+            super::validate_grapheme_length("abcde", length_rule),
+            Err(super::ErrorOfGraphemeLength::TooLong)
         );
     }
 

@@ -18,24 +18,17 @@ const ADAPTER_RESOURCE_LIB: &str = "resources/ludii-adapter/lib";
 const ADAPTER_MAIN_CLASS: &str = "com.gabdumal.volvelle.app.MainKt";
 const LUDII_JAR_NAME: &str = "Ludii-1.3.14.jar";
 const MINIMUM_JAVA_MAJOR_VERSION: u32 = 25;
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const RPC_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Runtime state exposed to Tauri commands.
-///
-/// Volvelle remains usable when Java is missing or incompatible. Commands that
-/// require Ludii return the startup error rather than preventing the desktop
-/// application from opening.
 pub enum LudiiRuntime {
     Running(LudiiState),
     Unavailable(String),
 }
 
 impl LudiiRuntime {
-    /// Attempts to start the Kotlin adapter. Startup failures are retained as
-    /// a state so the frontend can show a useful error without losing the app.
-    pub fn start(app: &AppHandle) -> Self {
-        match LudiiState::start(app) {
-            Ok(state) => Self::Running(state),
+    pub fn start(application_handle: &AppHandle) -> Self {
+        match LudiiState::start(application_handle) {
+            Ok(running_state) => Self::Running(running_state),
             Err(error) => Self::Unavailable(error),
         }
     }
@@ -47,128 +40,118 @@ impl LudiiRuntime {
         }
     }
 
-    fn peer(&self) -> Result<Peer, String> {
+    fn rpc_peer(&self) -> Result<Peer, String> {
         match self {
-            Self::Running(state) => Ok(state.peer.clone()),
+            Self::Running(running_state) => Ok(running_state.rpc_peer.clone()),
             Self::Unavailable(reason) => Err(reason.clone()),
         }
     }
 
-    /// Stops the adapter if it was successfully started.
     pub fn shutdown(&self) {
-        if let Self::Running(state) = self {
-            state.shutdown();
+        if let Self::Running(running_state) = self {
+            running_state.shutdown();
         }
     }
 }
 
-/// Sends a JSON-RPC Ping request to the Kotlin adapter.
 #[tauri::command]
 #[specta::specta]
-pub async fn ludii_ping(state: State<'_, LudiiRuntime>) -> Result<String, String> {
-    // Clone the peer before awaiting so the Tauri state lock is not held while
-    // the JSON-RPC request is in flight.
-    let peer = state.peer()?;
-    let call = peer
+pub async fn ludii_ping(ludii_runtime: State<'_, LudiiRuntime>) -> Result<String, String> {
+    let rpc_peer = ludii_runtime.rpc_peer()?;
+    let ping_request = rpc_peer
         .request("ping", json!([]))
         .map_err(|error| format!("Could not send Ludii ping: {error}"))?;
 
-    let result = call
+    let ping_response = ping_request
         .await
         .map_err(|error| format!("Ludii ping failed: {error}"))?;
 
-    serde_json::from_str::<String>(result.as_str())
+    serde_json::from_str::<String>(ping_response.as_str())
         .map_err(|error| format!("Ludii returned an invalid ping result: {error}"))
 }
 
-/// State shared by Tauri commands. Rust owns the Kotlin process and the
-/// JSON-RPC peer for the lifetime of the application.
 pub struct LudiiState {
-    peer: Peer,
-    child: SharedChild,
+    rpc_peer: Peer,
+    adapter_process: SharedAdapterProcess,
 }
 
-type SharedChild = Arc<Mutex<Option<CommandChild>>>;
+type SharedAdapterProcess = Arc<Mutex<Option<CommandChild>>>;
 
 impl LudiiState {
-    /// Starts the Kotlin adapter using the user's installed Java runtime and
-    /// the JARs bundled as Tauri resources.
-    fn start(app: &AppHandle) -> Result<Self, String> {
-        let lib_dir = resolve_adapter_lib(app)?;
-        let java = resolve_java_executable()?;
+    fn start(application_handle: &AppHandle) -> Result<Self, String> {
+        let adapter_library_directory = resolve_adapter_library_directory(application_handle)?;
+        let java_executable = resolve_java_executable()?;
 
-        // The adapter may create files relative to its working directory.
-        // Never use the read-only installation/resource directory for that.
-        let working_dir = app.path().app_data_dir().map_err(|error| {
-            format!("Could not resolve Volvelle's application data directory: {error}")
-        })?;
+        let adapter_working_directory =
+            application_handle.path().app_data_dir().map_err(|error| {
+                format!("Could not resolve Volvelle's application data directory: {error}")
+            })?;
 
-        std::fs::create_dir_all(&working_dir).map_err(|error| {
+        std::fs::create_dir_all(&adapter_working_directory).map_err(|error| {
             format!(
                 "Could not create Volvelle's application data directory '{}': {error}",
-                working_dir.display()
+                adapter_working_directory.display()
             )
         })?;
 
-        // Java expands the trailing * and loads every JAR directly in lib/.
-        let classpath = lib_dir.join("*");
+        let adapter_jar_classpath = adapter_library_directory.join("*");
 
-        let (mut events, process) = app
+        let (mut adapter_process_events, adapter_process) = application_handle
             .shell()
-            .command(java.as_os_str())
+            .command(java_executable.as_os_str())
             .arg("-cp")
-            .arg(classpath.as_os_str())
+            .arg(adapter_jar_classpath.as_os_str())
             .arg(ADAPTER_MAIN_CLASS)
-            .current_dir(&working_dir)
+            .current_dir(&adapter_working_directory)
             .set_raw_out(true)
             .set_process_group(true)
             .kill_on_drop(true)
             .spawn()
             .map_err(|error| format!("Could not start the Ludii adapter with Java: {error}"))?;
 
-        let child = Arc::new(Mutex::new(Some(process)));
+        let shared_adapter_process = Arc::new(Mutex::new(Some(adapter_process)));
 
-        let sink = Framed::new(
-            ChildStdin {
-                child: Arc::clone(&child),
+        let rpc_message_writer = Framed::new(
+            AdapterProcessStdin {
+                shared_adapter_process: Arc::clone(&shared_adapter_process),
             },
             Framing::ContentLength,
         );
 
-        let endpoint = Endpoint::new(sink, Router::<()>::new(), ())
-            .with_config(Config::new().with_request_timeout(Some(REQUEST_TIMEOUT)));
+        let rpc_endpoint = Endpoint::new(rpc_message_writer, Router::<()>::new(), ())
+            .with_config(Config::new().with_request_timeout(Some(RPC_REQUEST_TIMEOUT)));
 
-        let peer = endpoint.peer();
-        let child_for_reader = Arc::clone(&child);
+        let rpc_peer = rpc_endpoint.peer();
+        let adapter_process_for_event_reader = Arc::clone(&shared_adapter_process);
 
-        // Keep the endpoint alive for the whole session: it receives responses
-        // and resolves calls created through `peer`.
         tauri::async_runtime::spawn(async move {
-            let mut endpoint = endpoint;
-            let mut terminate_child = false;
+            let mut rpc_endpoint = rpc_endpoint;
+            let mut should_terminate_adapter = false;
 
-            while let Some(event) = events.recv().await {
-                match event {
-                    CommandEvent::Stdout(bytes) => {
-                        if let Err(error) = feed_stdout(&mut endpoint, &bytes) {
+            while let Some(adapter_process_event) = adapter_process_events.recv().await {
+                match adapter_process_event {
+                    CommandEvent::Stdout(stdout_bytes) => {
+                        if let Err(error) =
+                            feed_stdout_bytes_into_rpc_endpoint(&mut rpc_endpoint, &stdout_bytes)
+                        {
                             eprintln!("Ludii adapter stdout/RPC failure: {error}");
-                            terminate_child = true;
+                            should_terminate_adapter = true;
                             break;
                         }
                     }
-                    CommandEvent::Stderr(bytes) => {
-                        let message = String::from_utf8_lossy(&bytes);
-                        eprintln!("Ludii adapter: {message}");
+                    CommandEvent::Stderr(stderr_bytes) => {
+                        let stderr_message = String::from_utf8_lossy(&stderr_bytes);
+                        eprintln!("Ludii adapter: {stderr_message}");
                     }
                     CommandEvent::Error(error) => {
                         eprintln!("Ludii adapter process error: {error}");
-                        terminate_child = true;
+                        should_terminate_adapter = true;
                         break;
                     }
-                    CommandEvent::Terminated(status) => {
+                    CommandEvent::Terminated(termination_status) => {
                         eprintln!(
                             "Ludii adapter terminated (code: {:?}, signal: {:?})",
-                            status.code, status.signal
+                            termination_status.code, termination_status.signal
                         );
                         break;
                     }
@@ -176,262 +159,263 @@ impl LudiiState {
                 }
             }
 
-            if terminate_child {
-                endpoint.close();
-                stop_child(&child_for_reader);
-            } else if let Err(error) = endpoint.finish() {
-                // `finish` closes the endpoint and fails any pending calls.
+            if should_terminate_adapter {
+                rpc_endpoint.close();
+                stop_adapter_process(&adapter_process_for_event_reader);
+            } else if let Err(error) = rpc_endpoint.finish() {
                 eprintln!("Ludii RPC connection closed with an error: {error}");
             }
         });
 
-        Ok(Self { peer, child })
+        Ok(Self {
+            rpc_peer,
+            adapter_process: shared_adapter_process,
+        })
     }
 
-    /// Stops the adapter when the Tauri application exits.
     fn shutdown(&self) {
-        stop_child(&self.child);
+        stop_adapter_process(&self.adapter_process);
     }
 }
 
-fn resolve_adapter_lib(app: &AppHandle) -> Result<PathBuf, String> {
-    let bundled = app
+fn resolve_adapter_library_directory(application_handle: &AppHandle) -> Result<PathBuf, String> {
+    let bundled_library_directory = application_handle
         .path()
         .resolve(ADAPTER_RESOURCE_LIB, BaseDirectory::Resource)
         .map_err(|error| format!("Could not resolve bundled Ludii adapter resources: {error}"))?;
 
-    if contains_ludii_jar(&bundled) {
-        return Ok(bundled);
+    if contains_ludii_jar(&bundled_library_directory) {
+        return Ok(bundled_library_directory);
     }
 
-    // `bundle.resources` are not necessarily present in `tauri dev`, so use
-    // the checked-in staging directory as the development fallback.
     #[cfg(debug_assertions)]
     {
-        let development = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(ADAPTER_RESOURCE_LIB);
+        let development_library_directory =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(ADAPTER_RESOURCE_LIB);
 
-        if contains_ludii_jar(&development) {
-            return Ok(development);
+        if contains_ludii_jar(&development_library_directory) {
+            return Ok(development_library_directory);
         }
     }
 
     Err(format!(
-        "The bundled Ludii adapter distribution is missing or incomplete. Expected '{}' inside '{}'. Run client/prepare-adapter.sh before building.",
+        concat!(
+            "The bundled Ludii adapter distribution is missing or incomplete. ",
+            "Expected '{}' inside '{}'. Run client/prepare-adapter.sh before building."
+        ),
         LUDII_JAR_NAME,
-        bundled.display()
+        bundled_library_directory.display()
     ))
 }
 
-fn contains_ludii_jar(lib_dir: &Path) -> bool {
-    lib_dir.join(LUDII_JAR_NAME).is_file()
+fn contains_ludii_jar(adapter_library_directory: &Path) -> bool {
+    adapter_library_directory.join(LUDII_JAR_NAME).is_file()
 }
 
-/// Resolves Java from JAVA_HOME first, then from PATH.
-///
-/// The installed application therefore needs a Java 25+ runtime available via
-/// JAVA_HOME or PATH. We deliberately do not invoke a shell, so paths containing
-/// spaces are handled safely.
 fn resolve_java_executable() -> Result<PathBuf, String> {
-    let executable = if cfg!(windows) { "java.exe" } else { "java" };
-    let mut candidates = Vec::new();
+    let java_executable_name = if cfg!(windows) { "java.exe" } else { "java" };
+    let mut java_executable_candidates = Vec::new();
 
-    if let Some(java_home) = env::var_os("JAVA_HOME") {
-        candidates.push(PathBuf::from(java_home).join("bin").join(executable));
+    if let Some(java_home_directory) = env::var_os("JAVA_HOME") {
+        java_executable_candidates.push(
+            PathBuf::from(java_home_directory)
+                .join("bin")
+                .join(java_executable_name),
+        );
     }
 
-    if let Some(path_value) = env::var_os("PATH") {
-        candidates
-            .extend(env::split_paths(&path_value).map(|directory| directory.join(executable)));
+    if let Some(path_environment_variable) = env::var_os("PATH") {
+        java_executable_candidates.extend(
+            env::split_paths(&path_environment_variable)
+                .map(|directory| directory.join(java_executable_name)),
+        );
     }
 
-    // macOS provides this launcher even when the user's shell PATH is not
-    // inherited by a GUI application. It resolves registered JDK installs.
     #[cfg(target_os = "macos")]
-    candidates.push(PathBuf::from("/usr/bin/java"));
+    java_executable_candidates.push(PathBuf::from("/usr/bin/java"));
 
-    let mut seen = std::collections::HashSet::new();
-    let mut failures = Vec::new();
+    let mut inspected_java_executables = std::collections::HashSet::new();
+    let mut incompatible_java_runtime_errors = Vec::new();
 
-    for candidate in candidates {
-        if !seen.insert(candidate.clone()) || !candidate.is_file() {
+    for java_executable_candidate in java_executable_candidates {
+        if !inspected_java_executables.insert(java_executable_candidate.clone())
+            || !java_executable_candidate.is_file()
+        {
             continue;
         }
 
-        match check_java_version(&candidate) {
-            Ok(()) => return Ok(candidate),
-            Err(error) => failures.push(error),
+        match check_java_version(&java_executable_candidate) {
+            Ok(()) => return Ok(java_executable_candidate),
+            Err(java_version_error) => incompatible_java_runtime_errors.push(java_version_error),
         }
     }
 
-    if failures.is_empty() {
+    if incompatible_java_runtime_errors.is_empty() {
         Err(format!(
             "Java {MINIMUM_JAVA_MAJOR_VERSION} or newer was not found. Install a compatible Java runtime and make '{}' available through JAVA_HOME or PATH, then restart Volvelle.",
-            executable
+            java_executable_name
         ))
     } else {
         Err(format!(
-            "A Java executable was found, but no compatible Java {MINIMUM_JAVA_MAJOR_VERSION}+ runtime was available:
-{}",
-            failures.join("\n")
+            "A Java executable was found, but no compatible Java {MINIMUM_JAVA_MAJOR_VERSION}+ runtime was available:\n{}",
+            incompatible_java_runtime_errors.join("\n")
         ))
     }
 }
 
-fn check_java_version(java: &Path) -> Result<(), String> {
-    let output = ProcessCommand::new(java)
+fn check_java_version(java_executable_path: &Path) -> Result<(), String> {
+    let version_command_output = ProcessCommand::new(java_executable_path)
         .arg("-version")
         .output()
         .map_err(|error| {
             format!(
                 "Found Java at '{}', but could not execute it: {error}",
-                java.display()
+                java_executable_path.display()
             )
         })?;
 
-    let version_output = format!(
+    let combined_version_output = format!(
         "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        String::from_utf8_lossy(&version_command_output.stdout),
+        String::from_utf8_lossy(&version_command_output.stderr)
     );
 
-    if !output.status.success() {
+    if !version_command_output.status.success() {
         return Err(format!(
             "Java was found at '{}', but `java -version` failed:\n{}",
-            java.display(),
-            version_output.trim()
+            java_executable_path.display(),
+            combined_version_output.trim()
         ));
     }
 
-    let major = parse_java_major_version(&version_output).ok_or_else(|| {
-        format!(
-            "Could not determine the Java version from '{} -version' output:\n{}",
-            java.display(),
-            version_output.trim()
-        )
-    })?;
+    let java_major_version =
+        parse_java_major_version(&combined_version_output).ok_or_else(|| {
+            format!(
+                "Could not determine the Java version from '{} -version' output:\n{}",
+                java_executable_path.display(),
+                combined_version_output.trim()
+            )
+        })?;
 
-    if major < MINIMUM_JAVA_MAJOR_VERSION {
+    if java_major_version < MINIMUM_JAVA_MAJOR_VERSION {
         return Err(format!(
-            "Volvelle's Ludii adapter requires Java {MINIMUM_JAVA_MAJOR_VERSION} or newer, but Java {major} was found at '{}'. Install a compatible runtime and restart Volvelle.",
-            java.display()
+            "Volvelle's Ludii adapter requires Java {MINIMUM_JAVA_MAJOR_VERSION} or newer, but Java {java_major_version} was found at '{}'. Install a compatible runtime and restart Volvelle.",
+            java_executable_path.display()
         ));
     }
 
     Ok(())
 }
 
-fn parse_java_major_version(version_output: &str) -> Option<u32> {
-    for line in version_output.lines() {
-        // Standard HotSpot/OpenJDK output places the version in quotes, e.g.
-        // `openjdk version "25.0.1"`. Fall back to the first numeric token for
-        // alternative JVM distributions.
-        let Some(token) = line.split('"').nth(1).or_else(|| {
-            line.split_whitespace()
-                .find(|part| part.chars().next().is_some_and(|ch| ch.is_ascii_digit()))
-        }) else {
+fn parse_java_major_version(java_version_output: &str) -> Option<u32> {
+    for version_line in java_version_output.lines() {
+        let quoted_or_numeric_version = version_line.split('"').nth(1).or_else(|| {
+            version_line.split_whitespace().find(|version_token| {
+                version_token
+                    .chars()
+                    .next()
+                    .is_some_and(|first_character| first_character.is_ascii_digit())
+            })
+        });
+        let Some(quoted_or_numeric_version) = quoted_or_numeric_version else {
             continue;
         };
 
-        let normalized = token.strip_prefix("1.").unwrap_or(token);
-        let digits: String = normalized
+        let normalized_version = quoted_or_numeric_version
+            .strip_prefix("1.")
+            .unwrap_or(quoted_or_numeric_version);
+        let major_version_digits: String = normalized_version
             .chars()
             .take_while(|character| character.is_ascii_digit())
             .collect();
 
-        if let Ok(major) = digits.parse::<u32>() {
-            return Some(major);
+        if let Ok(java_major_version) = major_version_digits.parse::<u32>() {
+            return Some(java_major_version);
         }
     }
 
     None
 }
 
-/// Adapts Tauri's child stdin handle to the `std::io::Write` required by
-/// `rpc_io::Framed`.
-struct ChildStdin {
-    child: SharedChild,
+struct AdapterProcessStdin {
+    shared_adapter_process: SharedAdapterProcess,
 }
 
-impl Write for ChildStdin {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let mut guard = self
-            .child
+impl Write for AdapterProcessStdin {
+    fn write(&mut self, rpc_message_bytes: &[u8]) -> io::Result<usize> {
+        let mut adapter_process_guard = self
+            .shared_adapter_process
             .lock()
             .map_err(|_| io::Error::other("Ludii child-process lock was poisoned"))?;
 
-        let child = guard.as_mut().ok_or_else(|| {
+        let adapter_process = adapter_process_guard.as_mut().ok_or_else(|| {
             io::Error::new(io::ErrorKind::BrokenPipe, "Ludii adapter is not running")
         })?;
 
-        child
-            .write(bytes)
+        adapter_process
+            .write(rpc_message_bytes)
             .map_err(|error| io::Error::new(io::ErrorKind::BrokenPipe, error.to_string()))?;
 
-        // `CommandChild::write` uses `write_all`, so the entire buffer was
-        // accepted or an error was returned.
-        Ok(bytes.len())
+        Ok(rpc_message_bytes.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        // CommandChild::write writes directly to the pipe and does not buffer.
         Ok(())
     }
 }
 
-/// Feeds a raw stdout chunk into the endpoint's own Content-Length decoder.
-/// `next_read` processes previously committed bytes before returning the
-/// next writable buffer, so a final call is required after the last commit.
-fn feed_stdout(
-    endpoint: &mut Endpoint<(), Framed<ChildStdin>>,
-    bytes: &[u8],
+fn feed_stdout_bytes_into_rpc_endpoint(
+    rpc_endpoint: &mut Endpoint<(), Framed<AdapterProcessStdin>>,
+    stdout_bytes: &[u8],
 ) -> Result<(), String> {
-    let mut offset = 0;
+    let mut stdout_bytes_consumed = 0;
 
-    while offset < bytes.len() {
-        let count = match endpoint
+    while stdout_bytes_consumed < stdout_bytes.len() {
+        let read_buffer_bytes_to_commit = match rpc_endpoint
             .next_read(Framing::ContentLength)
             .map_err(|error| error.to_string())?
         {
-            Next::Read(buffer) => {
-                let count = (bytes.len() - offset).min(buffer.len());
-                if count == 0 {
+            Next::Read(rpc_read_buffer) => {
+                let read_buffer_bytes_to_commit =
+                    (stdout_bytes.len() - stdout_bytes_consumed).min(rpc_read_buffer.len());
+                if read_buffer_bytes_to_commit == 0 {
                     return Err("RPC decoder returned an empty read buffer".to_owned());
                 }
 
-                buffer[..count].copy_from_slice(&bytes[offset..offset + count]);
-                count
+                let next_stdout_bytes = &stdout_bytes
+                    [stdout_bytes_consumed..stdout_bytes_consumed + read_buffer_bytes_to_commit];
+                rpc_read_buffer[..read_buffer_bytes_to_commit].copy_from_slice(next_stdout_bytes);
+                read_buffer_bytes_to_commit
             }
             Next::Stopped => return Ok(()),
         };
 
-        endpoint.commit(count);
-        offset += count;
+        rpc_endpoint.commit(read_buffer_bytes_to_commit);
+        stdout_bytes_consumed += read_buffer_bytes_to_commit;
     }
 
-    // Process the bytes committed by the final iteration. A zero-byte commit
-    // releases the next read buffer when the endpoint needs more input.
-    match endpoint
+    match rpc_endpoint
         .next_read(Framing::ContentLength)
         .map_err(|error| error.to_string())?
     {
-        Next::Read(_) => endpoint.commit(0),
+        Next::Read(_) => rpc_endpoint.commit(0),
         Next::Stopped => {}
     }
 
     Ok(())
 }
 
-fn stop_child(child: &SharedChild) {
-    let process = match child.lock() {
-        Ok(mut guard) => guard.take(),
+fn stop_adapter_process(shared_adapter_process: &SharedAdapterProcess) {
+    let adapter_process = match shared_adapter_process.lock() {
+        Ok(mut adapter_process_guard) => adapter_process_guard.take(),
         Err(error) => {
             eprintln!("Could not lock the Ludii child process for shutdown: {error}");
             None
         }
     };
 
-    if let Some(process) = process
-        && let Err(error) = process.kill()
+    if let Some(adapter_process) = adapter_process
+        && let Err(error) = adapter_process.kill()
     {
         eprintln!("Could not terminate the Ludii adapter: {error}");
     }

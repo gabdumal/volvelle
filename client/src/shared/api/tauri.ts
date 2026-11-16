@@ -9,7 +9,6 @@ export const commands = {
 	projectsList: () => typedError<DtoOfProject[], CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_list")),
 	projectsUpdate: (request: UpdateRequestOfProject) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_update", { request })),
 	projectsDelete: (id: string) => typedError<null, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_delete", { id })),
-	/**  Sends a JSON-RPC Ping request to the Kotlin adapter. */
 	ludiiPing: () => typedError<string, string>(__TAURI_INVOKE("ludii_ping")),
 };
 

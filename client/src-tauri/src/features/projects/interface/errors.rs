@@ -1,8 +1,6 @@
-//! Maps application failures to the stable Project IPC error contract.
-
 use std::fmt::Display;
 
-use crate::shared::domain::text::NameValidationErrorKind;
+use crate::shared::domain::text::KindOfValidationErrorOfName;
 
 use serde::Serialize;
 use specta::Type;
@@ -58,7 +56,7 @@ impl CommandErrorOfProject {
         }
     }
 
-    fn field_error(
+    fn error_of_field(
         code: CommandErrorCodeOfProject,
         message: impl Display,
         field: FieldOfProject,
@@ -66,17 +64,19 @@ impl CommandErrorOfProject {
         Self::new(code, message.to_string(), Some(field))
     }
 
-    fn from_name_of_project_error(error: ErrorOfNameOfProject) -> Self {
+    fn from_error_of_name_of_project(error: ErrorOfNameOfProject) -> Self {
         let code = match error.kind() {
-            NameValidationErrorKind::Empty => CommandErrorCodeOfProject::NameOfProjectRequired,
-            NameValidationErrorKind::TooLong { .. } => CommandErrorCodeOfProject::NameOfProjectTooLong,
+            KindOfValidationErrorOfName::Empty => CommandErrorCodeOfProject::NameOfProjectRequired,
+            KindOfValidationErrorOfName::TooLong { .. } => {
+                CommandErrorCodeOfProject::NameOfProjectTooLong
+            }
         };
 
-        Self::field_error(code, error, FieldOfProject::Name)
+        Self::error_of_field(code, error, FieldOfProject::Name)
     }
 
-    fn from_description_of_project_error(error: ErrorOfDescriptionOfProject) -> Self {
-        Self::field_error(
+    fn from_error_of_description_of_project(error: ErrorOfDescriptionOfProject) -> Self {
+        Self::error_of_field(
             CommandErrorCodeOfProject::DescriptionOfProjectTooLong,
             error,
             FieldOfProject::Description,
@@ -88,14 +88,14 @@ impl From<ApplicationErrorOfProject> for CommandErrorOfProject {
     fn from(error: ApplicationErrorOfProject) -> Self {
         match error {
             ApplicationErrorOfProject::InvalidProject(ErrorOfProject::InvalidName(error)) => {
-                Self::from_name_of_project_error(error)
+                Self::from_error_of_name_of_project(error)
             }
 
             ApplicationErrorOfProject::InvalidProject(ErrorOfProject::InvalidDescription(
                 error,
-            )) => Self::from_description_of_project_error(error),
+            )) => Self::from_error_of_description_of_project(error),
 
-            ApplicationErrorOfProject::DuplicateName => Self::field_error(
+            ApplicationErrorOfProject::DuplicateName => Self::error_of_field(
                 CommandErrorCodeOfProject::NameOfProjectAlreadyExists,
                 ApplicationErrorOfProject::DuplicateName,
                 FieldOfProject::Name,
@@ -160,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_name_validation_errors_to_name_field() {
+    fn maps_validation_errors_of_name_to_name_field() {
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::InvalidProject(
             ErrorOfProject::InvalidName(ErrorOfNameOfProject::empty()),
         ));
@@ -170,7 +170,7 @@ mod tests {
     }
 
     #[test]
-    fn formats_a_name_length_error_at_the_interface_boundary() {
+    fn formats_error_of_name_length_at_the_interface_boundary() {
         let domain_error = ErrorOfNameOfProject::too_long(RULES_OF_PROJECT.name.max_graphemes);
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::InvalidProject(
             ErrorOfProject::InvalidName(domain_error),
@@ -188,7 +188,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_description_validation_errors_to_description_field() {
+    fn maps_validation_errors_of_description_to_description_field() {
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::InvalidProject(
             ErrorOfProject::InvalidDescription(ErrorOfDescriptionOfProject::too_long(
                 RULES_OF_PROJECT.description.max_graphemes,
@@ -210,7 +210,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_duplicate_names_to_name_field() {
+    fn maps_error_of_duplicate_names_to_name_field() {
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::DuplicateName);
 
         assert_eq!(
@@ -225,18 +225,18 @@ mod tests {
     }
 
     #[test]
-    fn maps_missing_projects_to_not_found() {
+    fn maps_error_of_missing_projects_to_not_found() {
         use crate::features::projects::domain::IdOfProject;
 
-        let id = IdOfProject::new_v4();
-        let application_error = ApplicationErrorOfProject::NotFound(id);
+        let project_id = IdOfProject::new_v4();
+        let application_error = ApplicationErrorOfProject::NotFound(project_id);
         let expected_message = application_error.to_string();
         let error = CommandErrorOfProject::from(application_error);
 
         assert_eq!(error.code, CommandErrorCodeOfProject::ProjectNotFound);
         assert_eq!(
             error.message,
-            format!("The project with identifier {id} was not found.")
+            format!("The project with identifier {project_id} was not found.")
         );
         assert_eq!(error.message, expected_message);
     }

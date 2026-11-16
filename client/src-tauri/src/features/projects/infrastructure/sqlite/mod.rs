@@ -1,5 +1,3 @@
-//! SQLite schema and repository adapter for Project.
-
 mod repository_of_project;
 mod schema;
 

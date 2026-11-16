@@ -1,5 +1,3 @@
-//! SQLite connection and migration setup for the application database.
-
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -15,7 +13,6 @@ use thiserror::Error;
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
-/// Errors that can occur while opening the application database.
 #[derive(Debug, Error)]
 pub enum DatabaseInitializationError {
     #[error("Could not create database directory '{path}': {source}")]
@@ -32,40 +29,38 @@ pub enum DatabaseInitializationError {
     Migrate(#[from] sqlx::migrate::MigrateError),
 }
 
-/// Opens the SQLite database at `path`, creates it when needed, and applies
-/// all embedded migrations before returning the connection pool.
 pub async fn connect_database(
-    path: impl AsRef<Path>,
+    database_path: impl AsRef<Path>,
 ) -> Result<SqlitePool, DatabaseInitializationError> {
-    let path = path.as_ref();
+    let database_path = database_path.as_ref();
 
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
+    if let Some(database_directory) = database_path.parent()
+        && !database_directory.as_os_str().is_empty()
     {
-        fs::create_dir_all(parent).map_err(|source| {
+        fs::create_dir_all(database_directory).map_err(|source| {
             DatabaseInitializationError::CreateDirectory {
-                path: parent.to_path_buf(),
+                path: database_directory.to_path_buf(),
                 source,
             }
         })?;
     }
 
-    let options = SqliteConnectOptions::new()
-        .filename(path)
+    let connection_options = SqliteConnectOptions::new()
+        .filename(database_path)
         .create_if_missing(true)
         .foreign_keys(true)
         .journal_mode(SqliteJournalMode::Wal)
         .busy_timeout(Duration::from_secs(5));
 
-    let pool = SqlitePoolOptions::new()
+    let connection_pool = SqlitePoolOptions::new()
         .max_connections(5)
-        .connect_with(options)
+        .connect_with(connection_options)
         .await?;
 
-    if let Err(error) = MIGRATOR.run(&pool).await {
-        pool.close().await;
+    if let Err(error) = MIGRATOR.run(&connection_pool).await {
+        connection_pool.close().await;
         return Err(DatabaseInitializationError::Migrate(error));
     }
 
-    Ok(pool)
+    Ok(connection_pool)
 }

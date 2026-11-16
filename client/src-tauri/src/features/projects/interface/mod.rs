@@ -1,5 +1,3 @@
-//! Tauri commands and IPC contracts for Project.
-
 mod dto;
 mod errors;
 mod state;

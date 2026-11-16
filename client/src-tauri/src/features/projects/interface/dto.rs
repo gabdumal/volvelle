@@ -1,12 +1,9 @@
-//! Request and response types for Project Tauri commands.
-
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::features::projects::domain::Project;
 
-// One field list drives request payloads and typed validation-error keys.
-macro_rules! define_entity_request_contract {
+macro_rules! define_types_of_request_of_entity {
     (
         $field_enum:ident,
         $create_request:ident,
@@ -35,7 +32,7 @@ macro_rules! define_entity_request_contract {
     };
 }
 
-define_entity_request_contract!(
+define_types_of_request_of_entity!(
     FieldOfProject,
     CreateRequestOfProject,
     UpdateRequestOfProject {
@@ -81,28 +78,28 @@ mod tests {
     }
 
     #[test]
-    fn converts_a_domain_project_to_its_ipc_dto() {
-        let project = Project::create("Chess Research", "Opening ideas").expect("valid Project");
-        let dto = DtoOfProject::from(project.clone());
+    fn converts_a_project_to_its_ipc_dto() {
+        let project = Project::create("Chess Research", "Opening ideas").expect("valid project");
+        let dto_of_project = DtoOfProject::from(project.clone());
 
-        assert_eq!(dto.id, project.id().to_string());
-        assert_eq!(dto.name, "Chess Research");
-        assert_eq!(dto.description, "Opening ideas");
+        assert_eq!(dto_of_project.id, project.id().to_string());
+        assert_eq!(dto_of_project.name, "Chess Research");
+        assert_eq!(dto_of_project.description, "Opening ideas");
     }
 
     #[test]
     fn request_types_deserialize_camel_case_json() {
-        let create: CreateRequestOfProject =
+        let create_request: CreateRequestOfProject =
             serde_json::from_str(r#"{"name":"Chess","description":"Research"}"#)
                 .expect("create request should deserialize");
-        assert_eq!(create.name, "Chess");
-        assert_eq!(create.description, "Research");
+        assert_eq!(create_request.name, "Chess");
+        assert_eq!(create_request.description, "Research");
 
-        let update: UpdateRequestOfProject =
+        let update_request: UpdateRequestOfProject =
             serde_json::from_str(r#"{"id":"project-id","name":"Go","description":"Strategy"}"#)
                 .expect("update request should deserialize");
-        assert_eq!(update.id, "project-id");
-        assert_eq!(update.name, "Go");
-        assert_eq!(update.description, "Strategy");
+        assert_eq!(update_request.id, "project-id");
+        assert_eq!(update_request.name, "Go");
+        assert_eq!(update_request.description, "Strategy");
     }
 }

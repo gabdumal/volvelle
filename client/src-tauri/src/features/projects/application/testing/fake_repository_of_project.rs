@@ -13,19 +13,15 @@ use crate::features::projects::{
 };
 
 #[derive(Default)]
-struct StateOfFakeRepositoryOfProject {
-    projects: HashMap<IdOfProject, Project>,
-    failures: HashSet<RepositoryOperationOfProject>,
-    duplicate_on_next_write: HashSet<RepositoryOperationOfProject>,
+struct FakeRepositoryStateOfProject {
+    projects_by_id: HashMap<IdOfProject, Project>,
+    operations_to_fail: HashSet<RepositoryOperationOfProject>,
+    writes_with_duplicate_name_conflict: HashSet<RepositoryOperationOfProject>,
 }
 
-/// In-memory Project repository for application-layer tests.
-///
-/// All checks and mutations are performed while holding one mutex, so its
-/// duplicate-name enforcement models an atomic repository write.
 #[derive(Default)]
 pub(crate) struct FakeRepositoryOfProject {
-    state: Mutex<StateOfFakeRepositoryOfProject>,
+    state: Mutex<FakeRepositoryStateOfProject>,
 }
 
 impl FakeRepositoryOfProject {
@@ -33,18 +29,17 @@ impl FakeRepositoryOfProject {
         Self::default()
     }
 
-    /// Causes the next call to the selected operation to return an injected error.
-    pub(crate) fn fail_next(&self, operation: RepositoryOperationOfProject) {
-        self.lock_state().failures.insert(operation);
+    pub(crate) fn fail_next_operation(&self, operation: RepositoryOperationOfProject) {
+        self.lock_state().operations_to_fail.insert(operation);
     }
 
-    /// Simulates a database uniqueness conflict occurring after the application's
-    /// availability lookup (for example, because another writer won the race).
-    pub(crate) fn duplicate_on_next_write(&self, operation: RepositoryOperationOfProject) {
-        self.lock_state().duplicate_on_next_write.insert(operation);
+    pub(crate) fn duplicate_name_on_next_write(&self, operation: RepositoryOperationOfProject) {
+        self.lock_state()
+            .writes_with_duplicate_name_conflict
+            .insert(operation);
     }
 
-    fn lock_state(&self) -> MutexGuard<'_, StateOfFakeRepositoryOfProject> {
+    fn lock_state(&self) -> MutexGuard<'_, FakeRepositoryStateOfProject> {
         self.state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -53,10 +48,10 @@ impl FakeRepositoryOfProject {
     fn begin_operation(
         &self,
         operation: RepositoryOperationOfProject,
-    ) -> Result<MutexGuard<'_, StateOfFakeRepositoryOfProject>, RepositoryErrorOfProject> {
+    ) -> Result<MutexGuard<'_, FakeRepositoryStateOfProject>, RepositoryErrorOfProject> {
         let mut state = self.lock_state();
 
-        if state.failures.remove(&operation) {
+        if state.operations_to_fail.remove(&operation) {
             return Err(RepositoryErrorOfProject::OperationFailed {
                 operation,
                 message: "Injected test failure.".to_owned(),
@@ -66,22 +61,23 @@ impl FakeRepositoryOfProject {
         Ok(state)
     }
 
-    fn take_duplicate_write(
-        state: &mut StateOfFakeRepositoryOfProject,
+    fn take_duplicate_name_conflict(
+        state: &mut FakeRepositoryStateOfProject,
         operation: RepositoryOperationOfProject,
     ) -> bool {
-        state.duplicate_on_next_write.remove(&operation)
+        state.writes_with_duplicate_name_conflict.remove(&operation)
     }
 
-    fn contains_name(
-        state: &StateOfFakeRepositoryOfProject,
-        name: &NameOfProject,
-        excluding: Option<IdOfProject>,
+    fn contains_canonical_name(
+        state: &FakeRepositoryStateOfProject,
+        project_name: &NameOfProject,
+        excluded_project_id: Option<IdOfProject>,
     ) -> bool {
-        let key = name.uniqueness_key();
+        let canonical_name_key = project_name.uniqueness_key();
 
-        state.projects.values().any(|existing| {
-            Some(*existing.id()) != excluding && existing.name().uniqueness_key() == key
+        state.projects_by_id.values().any(|stored_project| {
+            Some(*stored_project.id()) != excluded_project_id
+                && stored_project.name().uniqueness_key() == canonical_name_key
         })
     }
 }
@@ -91,19 +87,19 @@ impl RepositoryOfProject for FakeRepositoryOfProject {
     async fn insert(&self, project: &Project) -> Result<(), RepositoryErrorOfProject> {
         let mut state = self.begin_operation(RepositoryOperationOfProject::Insert)?;
 
-        if Self::take_duplicate_write(&mut state, RepositoryOperationOfProject::Insert) {
+        if Self::take_duplicate_name_conflict(&mut state, RepositoryOperationOfProject::Insert) {
             return Err(RepositoryErrorOfProject::DuplicateName);
         }
 
-        if state.projects.contains_key(project.id()) {
+        if state.projects_by_id.contains_key(project.id()) {
             return Err(RepositoryErrorOfProject::DuplicateId);
         }
 
-        if Self::contains_name(&state, project.name(), None) {
+        if Self::contains_canonical_name(&state, project.name(), None) {
             return Err(RepositoryErrorOfProject::DuplicateName);
         }
 
-        state.projects.insert(*project.id(), project.clone());
+        state.projects_by_id.insert(*project.id(), project.clone());
         Ok(())
     }
 
@@ -112,7 +108,7 @@ impl RepositoryOfProject for FakeRepositoryOfProject {
         id: &IdOfProject,
     ) -> Result<Option<Project>, RepositoryErrorOfProject> {
         let state = self.begin_operation(RepositoryOperationOfProject::FindById)?;
-        Ok(state.projects.get(id).cloned())
+        Ok(state.projects_by_id.get(id).cloned())
     }
 
     async fn find_by_name(
@@ -120,43 +116,43 @@ impl RepositoryOfProject for FakeRepositoryOfProject {
         name: &NameOfProject,
     ) -> Result<Option<IdOfProject>, RepositoryErrorOfProject> {
         let state = self.begin_operation(RepositoryOperationOfProject::FindByName)?;
-        let key = name.uniqueness_key();
+        let canonical_name_key = name.uniqueness_key();
 
         Ok(state
-            .projects
+            .projects_by_id
             .values()
-            .find(|project| project.name().uniqueness_key() == key)
-            .map(|project| *project.id()))
+            .find(|stored_project| stored_project.name().uniqueness_key() == canonical_name_key)
+            .map(|stored_project| *stored_project.id()))
     }
 
     async fn find_all(&self) -> Result<Vec<Project>, RepositoryErrorOfProject> {
         let state = self.begin_operation(RepositoryOperationOfProject::FindAll)?;
-        let mut projects: Vec<_> = state.projects.values().cloned().collect();
-        projects.sort_by_key(|project| project.name().uniqueness_key());
-        Ok(projects)
+        let mut stored_projects: Vec<_> = state.projects_by_id.values().cloned().collect();
+        stored_projects.sort_by_key(|stored_project| stored_project.name().uniqueness_key());
+        Ok(stored_projects)
     }
 
     async fn update(&self, project: &Project) -> Result<bool, RepositoryErrorOfProject> {
         let mut state = self.begin_operation(RepositoryOperationOfProject::Update)?;
 
-        if Self::take_duplicate_write(&mut state, RepositoryOperationOfProject::Update) {
+        if Self::take_duplicate_name_conflict(&mut state, RepositoryOperationOfProject::Update) {
             return Err(RepositoryErrorOfProject::DuplicateName);
         }
 
-        if !state.projects.contains_key(project.id()) {
+        if !state.projects_by_id.contains_key(project.id()) {
             return Ok(false);
         }
 
-        if Self::contains_name(&state, project.name(), Some(*project.id())) {
+        if Self::contains_canonical_name(&state, project.name(), Some(*project.id())) {
             return Err(RepositoryErrorOfProject::DuplicateName);
         }
 
-        state.projects.insert(*project.id(), project.clone());
+        state.projects_by_id.insert(*project.id(), project.clone());
         Ok(true)
     }
 
     async fn delete(&self, id: &IdOfProject) -> Result<bool, RepositoryErrorOfProject> {
         let mut state = self.begin_operation(RepositoryOperationOfProject::Delete)?;
-        Ok(state.projects.remove(id).is_some())
+        Ok(state.projects_by_id.remove(id).is_some())
     }
 }

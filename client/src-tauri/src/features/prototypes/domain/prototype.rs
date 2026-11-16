@@ -1,91 +1,115 @@
 use thiserror::Error;
 
-use crate::shared::domain::ids::IdOfPrototype;
-use crate::shared::domain::ids::IdOfProject;
+use crate::shared::domain::ids::{IdOfProject, IdOfPrototype};
 
 use super::{
     DescriptionOfPrototype, ErrorOfDescriptionOfPrototype, ErrorOfNameOfPrototype,
     LudemeOfPrototype, NameOfPrototype,
 };
 
-/// Prototype aggregate belonging to a Project.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prototype {
     id: IdOfPrototype,
-    project_id: IdOfProject,
+    id_of_project: IdOfProject,
     name: NameOfPrototype,
     description: DescriptionOfPrototype,
     ludeme: LudemeOfPrototype,
 }
 
 impl Prototype {
-    /// Creates a Prototype with a new identifier and immutable Ludeme source.
     pub fn create(
-        project_id: IdOfProject,
+        id_of_project: IdOfProject,
         name: impl AsRef<str>,
         description: impl AsRef<str>,
-        ludeme: impl Into<LudemeOfPrototype>,
+        ludeme_source: impl Into<LudemeOfPrototype>,
     ) -> Result<Self, ErrorOfPrototype> {
-        Self::build(IdOfPrototype::new_v4(), project_id, name, description, ludeme.into())
+        Self::build_prototype(
+            IdOfPrototype::new_v4(),
+            id_of_project,
+            name,
+            description,
+            ludeme_source.into(),
+        )
     }
 
-    /// Rebuilds a persisted Prototype, preserving its source exactly.
     pub fn reconstitute(
         id: IdOfPrototype,
-        project_id: IdOfProject,
+        id_of_project: IdOfProject,
         name: impl AsRef<str>,
         description: impl AsRef<str>,
-        ludeme: impl Into<LudemeOfPrototype>,
+        ludeme_source: impl Into<LudemeOfPrototype>,
     ) -> Result<Self, ErrorOfPrototype> {
-        Self::build(id, project_id, name, description, ludeme.into())
+        Self::build_prototype(id, id_of_project, name, description, ludeme_source.into())
     }
 
-    fn build(
+    fn build_prototype(
         id: IdOfPrototype,
-        project_id: IdOfProject,
+        id_of_project: IdOfProject,
         name: impl AsRef<str>,
         description: impl AsRef<str>,
-        ludeme: LudemeOfPrototype,
+        ludeme_source: LudemeOfPrototype,
     ) -> Result<Self, ErrorOfPrototype> {
-        let (name, description) = validate_details(name, description)?;
-        Ok(Self { id, project_id, name, description, ludeme })
+        let (validated_name, validated_description) =
+            validate_details_of_prototype(name, description)?;
+
+        Ok(Self {
+            id,
+            id_of_project,
+            name: validated_name,
+            description: validated_description,
+            ludeme: ludeme_source,
+        })
     }
 
-    /// Validates all editable fields before mutating the aggregate.
-    ///
-    /// Ludeme is intentionally excluded: uploaded source cannot be edited.
     pub fn update(
         &mut self,
         name: impl AsRef<str>,
         description: impl AsRef<str>,
     ) -> Result<(), ErrorOfPrototype> {
-        let (name, description) = validate_details(name, description)?;
-        self.name = name;
-        self.description = description;
+        let (validated_name, validated_description) =
+            validate_details_of_prototype(name, description)?;
+
+        self.name = validated_name;
+        self.description = validated_description;
         Ok(())
     }
 
-    pub fn id(&self) -> &IdOfPrototype { &self.id }
-    pub fn project_id(&self) -> &IdOfProject { &self.project_id }
-    pub fn name(&self) -> &NameOfPrototype { &self.name }
-    pub fn description(&self) -> &DescriptionOfPrototype { &self.description }
-    pub fn ludeme(&self) -> &LudemeOfPrototype { &self.ludeme }
+    pub fn id(&self) -> &IdOfPrototype {
+        &self.id
+    }
+
+    pub fn id_of_project(&self) -> &IdOfProject {
+        &self.id_of_project
+    }
+
+    pub fn name(&self) -> &NameOfPrototype {
+        &self.name
+    }
+
+    pub fn description(&self) -> &DescriptionOfPrototype {
+        &self.description
+    }
+
+    pub fn ludeme(&self) -> &LudemeOfPrototype {
+        &self.ludeme
+    }
 }
 
-fn validate_details(
+fn validate_details_of_prototype(
     name: impl AsRef<str>,
     description: impl AsRef<str>,
 ) -> Result<(NameOfPrototype, DescriptionOfPrototype), ErrorOfPrototype> {
-    Ok((
-        NameOfPrototype::try_new(name.as_ref().to_owned())?,
-        DescriptionOfPrototype::try_new(description.as_ref().to_owned())?,
-    ))
+    let validated_name = NameOfPrototype::try_new(name.as_ref().to_owned())?;
+    let validated_description = DescriptionOfPrototype::try_new(description.as_ref().to_owned())?;
+
+    Ok((validated_name, validated_description))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ErrorOfPrototype {
     #[error(transparent)]
     InvalidName(#[from] ErrorOfNameOfPrototype),
+
     #[error(transparent)]
     InvalidDescription(#[from] ErrorOfDescriptionOfPrototype),
 }
@@ -100,45 +124,62 @@ mod tests {
 
     #[test]
     fn creates_prototype_with_parent_and_source() {
-        let project_id = IdOfProject::new_v4();
-        let prototype = Prototype::create(project_id, "Chess", "", "(game Chess)").unwrap();
-        assert_eq!(prototype.project_id(), &project_id);
-        assert_eq!(prototype.ludeme().as_ref(), "(game Chess)");
+        let id_of_project = IdOfProject::new_v4();
+        let created_prototype = Prototype::create(id_of_project, "Chess", "", "(game Chess)")
+            .expect("prototype should be valid");
+
+        assert_eq!(created_prototype.id_of_project(), &id_of_project);
+        assert_eq!(created_prototype.ludeme().as_ref(), "(game Chess)");
     }
 
     #[test]
     fn updates_details_without_changing_identity_parent_or_ludeme() {
-        let project_id = IdOfProject::new_v4();
-        let mut prototype = Prototype::create(project_id, "Chess", "old", "source").unwrap();
-        let id = *prototype.id();
-        prototype.update("Chess 2", "new").unwrap();
-        assert_eq!(prototype.id(), &id);
-        assert_eq!(prototype.project_id(), &project_id);
-        assert_eq!(prototype.ludeme().as_ref(), "source");
-        assert_eq!(prototype.description().as_ref(), "new");
+        let id_of_project = IdOfProject::new_v4();
+        let mut existing_prototype =
+            Prototype::create(id_of_project, "Chess", "old", "source").unwrap();
+        let original_prototype_id = *existing_prototype.id();
+
+        existing_prototype.update("Chess 2", "new").unwrap();
+
+        assert_eq!(existing_prototype.id(), &original_prototype_id);
+        assert_eq!(existing_prototype.id_of_project(), &id_of_project);
+        assert_eq!(existing_prototype.ludeme().as_ref(), "source");
+        assert_eq!(existing_prototype.description().as_ref(), "new");
     }
 
     #[test]
     fn failed_update_is_atomic() {
-        let mut prototype = Prototype::create(IdOfProject::new_v4(), "Chess", "old", "source").unwrap();
-        let original = prototype.clone();
+        let mut existing_prototype =
+            Prototype::create(IdOfProject::new_v4(), "Chess", "old", "source").unwrap();
+        let original_prototype = existing_prototype.clone();
+
+        let update_result = existing_prototype.update(" ", "changed");
+
         assert_eq!(
-            prototype.update(" ", "changed"),
-            Err(ErrorOfPrototype::InvalidName(ErrorOfNameOfPrototype::empty()))
+            update_result,
+            Err(ErrorOfPrototype::InvalidName(
+                ErrorOfNameOfPrototype::empty()
+            ))
         );
-        assert_eq!(prototype, original);
+        assert_eq!(existing_prototype, original_prototype);
     }
 
     #[test]
     fn reconstitutes_existing_identity() {
         let id = IdOfPrototype::new_v4();
-        let project_id = IdOfProject::new_v4();
-        let prototype = Prototype::reconstitute(id, project_id, "Chess", "", "source").unwrap();
-        assert_eq!(prototype.id(), &id);
+        let id_of_project = IdOfProject::new_v4();
+        let reconstituted_prototype =
+            Prototype::reconstitute(id, id_of_project, "Chess", "description", "(game Chess)")
+                .expect("prototype should be valid");
+
+        assert_eq!(reconstituted_prototype.id(), &id);
+        assert_eq!(reconstituted_prototype.id_of_project(), &id_of_project);
+        assert_eq!(reconstituted_prototype.ludeme().as_ref(), "(game Chess)");
     }
 
     #[test]
-    fn prototype_rules_have_project_description_limits() {
+    fn exposes_the_prototype_validation_rules() {
+        assert_eq!(RULES_OF_PROTOTYPE.name.max_graphemes, 120);
         assert_eq!(RULES_OF_PROTOTYPE.description.max_graphemes, 4_000);
     }
 }

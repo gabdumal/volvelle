@@ -1,5 +1,3 @@
-//! Project feature modules and their layer boundaries.
-
 pub mod application;
 pub mod domain;
 pub mod infrastructure;

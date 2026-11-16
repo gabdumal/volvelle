@@ -1,17 +1,11 @@
-//! Exports serializable Rust values as named TypeScript constants.
-
 use std::{fs, io, path::Path};
 
 use serde::Serialize;
 
-/// Serializes `value` into an exported TypeScript constant at `output_path`.
-///
-/// The export name must be a non-reserved ASCII identifier. Parent directories
-/// are created when needed.
 pub fn write_typescript_constant<T: Serialize>(
     output_path: &Path,
     export_name: &str,
-    value: &T,
+    serializable_value: &T,
 ) -> io::Result<()> {
     if !is_typescript_identifier(export_name) {
         return Err(io::Error::new(
@@ -26,7 +20,7 @@ pub fn write_typescript_constant<T: Serialize>(
         fs::create_dir_all(parent)?;
     }
 
-    let serialized_value = serde_json::to_string_pretty(value)
+    let serialized_value = serde_json::to_string_pretty(serializable_value)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     let typescript = format!(
         "// Generated from Rust. Do not edit manually.\n\n\
@@ -37,7 +31,7 @@ pub fn write_typescript_constant<T: Serialize>(
     fs::write(output_path, typescript)
 }
 
-fn is_typescript_identifier(value: &str) -> bool {
+fn is_typescript_identifier(identifier: &str) -> bool {
     const RESERVED_WORDS: &[&str] = &[
         "abstract",
         "any",
@@ -119,19 +113,22 @@ fn is_typescript_identifier(value: &str) -> bool {
         "yield",
     ];
 
-    let mut bytes = value.bytes();
+    let mut identifier_bytes = identifier.bytes();
 
-    let Some(first) = bytes.next() else {
+    let Some(first_identifier_byte) = identifier_bytes.next() else {
         return false;
     };
 
-    if (!first.is_ascii_alphabetic() && first != b'_' && first != b'$')
-        || !bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$')
+    if (!first_identifier_byte.is_ascii_alphabetic()
+        && first_identifier_byte != b'_'
+        && first_identifier_byte != b'$')
+        || !identifier_bytes
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$')
     {
         return false;
     }
 
-    !RESERVED_WORDS.contains(&value)
+    !RESERVED_WORDS.contains(&identifier)
 }
 
 #[cfg(test)]
@@ -152,19 +149,20 @@ mod tests {
 
     #[test]
     fn exports_any_serializable_value_as_a_typescript_constant() {
-        let value = ExampleSettings {
+        let example_settings = ExampleSettings {
             enabled: true,
             max_items: 8,
             labels: vec!["primary", "secondary"],
         };
-        let directory = tempfile::tempdir().expect("temporary directory");
-        let output = directory.path().join("example-settings.ts");
+        let temporary_directory = tempfile::tempdir().expect("temporary directory");
+        let output_path = temporary_directory.path().join("example-settings.ts");
 
-        write_typescript_constant(&output, "settingsOfExample", &value)
+        write_typescript_constant(&output_path, "settingsOfExample", &example_settings)
             .expect("serializable values should be exported");
 
-        let generated = fs::read_to_string(output).expect("generated file should be readable");
-        let expected = r#"// Generated from Rust. Do not edit manually.
+        let generated_typescript =
+            fs::read_to_string(output_path).expect("generated file should be readable");
+        let expected_typescript = r#"// Generated from Rust. Do not edit manually.
 
 const settingsOfExample = {
   "enabled": true,
@@ -178,27 +176,30 @@ const settingsOfExample = {
 export { settingsOfExample };
 "#;
 
-        assert_eq!(generated, expected);
+        assert_eq!(generated_typescript, expected_typescript);
     }
 
     #[test]
     fn rejects_invalid_or_reserved_export_names() {
-        let directory = tempfile::tempdir().expect("temporary directory");
-        let output = directory.path().join("example.ts");
-        let value = ExampleSettings {
+        let temporary_directory = tempfile::tempdir().expect("temporary directory");
+        let output_path = temporary_directory.path().join("example.ts");
+        let example_settings = ExampleSettings {
             enabled: true,
             max_items: 8,
             labels: vec![],
         };
 
         for export_name in ["", "bad-name", "2settings", "default"] {
-            let result = write_typescript_constant(&output, export_name, &value);
+            let export_result =
+                write_typescript_constant(&output_path, export_name, &example_settings);
 
             assert_eq!(
-                result.expect_err("invalid identifiers should fail").kind(),
+                export_result
+                    .expect_err("invalid identifiers should fail")
+                    .kind(),
                 io::ErrorKind::InvalidInput
             );
-            assert!(!output.exists());
+            assert!(!output_path.exists());
         }
     }
 }

@@ -1,5 +1,3 @@
-//! Tauri IPC commands for Project.
-
 use tauri::State;
 
 use crate::features::projects::{
@@ -64,53 +62,54 @@ async fn handle_create(
     repository: &dyn RepositoryOfProject,
     request: CreateRequestOfProject,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
-    let project = create_project::execute(repository, request.name, request.description).await?;
+    let created_project =
+        create_project::execute(repository, request.name, request.description).await?;
 
-    Ok(project.into())
+    Ok(created_project.into())
 }
 
 async fn handle_get(
     repository: &dyn RepositoryOfProject,
     id: &str,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
-    let id = parse_id_of_project(id)?;
-    let project = get_project::execute(repository, id).await?;
+    let id_of_project = parse_id_of_project(id)?;
+    let found_project = get_project::execute(repository, id_of_project).await?;
 
-    Ok(project.into())
+    Ok(found_project.into())
 }
 
 async fn handle_list(
     repository: &dyn RepositoryOfProject,
 ) -> Result<Vec<DtoOfProject>, CommandErrorOfProject> {
-    let projects = list_projects::execute(repository).await?;
+    let listed_projects = list_projects::execute(repository).await?;
 
-    Ok(projects.into_iter().map(Into::into).collect())
+    Ok(listed_projects.into_iter().map(Into::into).collect())
 }
 
 async fn handle_update(
     repository: &dyn RepositoryOfProject,
     request: UpdateRequestOfProject,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
-    let id = parse_id_of_project(&request.id)?;
-    let project =
-        update_project::execute(repository, id, request.name, request.description).await?;
+    let id_of_project = parse_id_of_project(&request.id)?;
+    let updated_project =
+        update_project::execute(repository, id_of_project, request.name, request.description)
+            .await?;
 
-    Ok(project.into())
+    Ok(updated_project.into())
 }
 
 async fn handle_delete(
     repository: &dyn RepositoryOfProject,
     id: &str,
 ) -> Result<(), CommandErrorOfProject> {
-    let id = parse_id_of_project(id)?;
-    delete_project::execute(repository, id).await?;
+    let id_of_project = parse_id_of_project(id)?;
+    delete_project::execute(repository, id_of_project).await?;
 
     Ok(())
 }
 
-fn parse_id_of_project(value: &str) -> Result<IdOfProject, CommandErrorOfProject> {
-    value
-        .parse::<IdOfProject>()
+fn parse_id_of_project(id: &str) -> Result<IdOfProject, CommandErrorOfProject> {
+    id.parse::<IdOfProject>()
         .map_err(|_| CommandErrorOfProject::invalid_id_of_project())
 }
 
@@ -120,7 +119,7 @@ mod tests {
     use crate::features::projects::interface::CommandErrorCodeOfProject;
 
     #[test]
-    fn rejects_malformed_project_id_at_the_ipc_boundary() {
+    fn rejects_malformed_id_of_project_at_the_ipc_boundary() {
         let error = parse_id_of_project("not-a-uuid").unwrap_err();
 
         assert_eq!(error.code, CommandErrorCodeOfProject::InvalidIdOfProject);
