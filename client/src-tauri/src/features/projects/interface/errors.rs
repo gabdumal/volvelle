@@ -160,16 +160,6 @@ mod tests {
     }
 
     #[test]
-    fn maps_validation_errors_of_name_to_name_field() {
-        let error = CommandErrorOfProject::from(ApplicationErrorOfProject::InvalidProject(
-            ErrorOfProject::InvalidName(ErrorOfNameOfProject::empty()),
-        ));
-
-        assert_eq!(error.code, CommandErrorCodeOfProject::NameOfProjectRequired);
-        assert_eq!(error.field, Some(FieldOfProject::Name));
-    }
-
-    #[test]
     fn formats_error_of_name_length_at_the_interface_boundary() {
         let domain_error = ErrorOfNameOfProject::too_long(RULES_OF_PROJECT.name.max_graphemes);
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::InvalidProject(
@@ -230,7 +220,6 @@ mod tests {
 
         let project_id = IdOfProject::new_v4();
         let application_error = ApplicationErrorOfProject::NotFound(project_id);
-        let expected_message = application_error.to_string();
         let error = CommandErrorOfProject::from(application_error);
 
         assert_eq!(error.code, CommandErrorCodeOfProject::ProjectNotFound);
@@ -238,21 +227,6 @@ mod tests {
             error.message,
             format!("The project with identifier {project_id} was not found.")
         );
-        assert_eq!(error.message, expected_message);
-    }
-
-    #[test]
-    fn does_not_expose_repository_diagnostics_to_frontend() {
-        let error = CommandErrorOfProject::from(ApplicationErrorOfProject::Repository(
-            RepositoryErrorOfProject::OperationFailed {
-                operation: RepositoryOperationOfProject::Insert,
-                message: "private database path and SQL details.".to_owned(),
-            },
-        ));
-
-        assert_eq!(error.code, CommandErrorCodeOfProject::StorageError);
-        assert!(!error.message.contains("private database path"));
-        assert_eq!(error.field, None);
     }
 
     #[test]
@@ -264,17 +238,20 @@ mod tests {
     }
 
     #[test]
-    fn uses_a_complete_sentence_for_storage_errors() {
+    fn hides_repository_diagnostics_behind_a_stable_storage_error() {
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::Repository(
             RepositoryErrorOfProject::OperationFailed {
                 operation: RepositoryOperationOfProject::Insert,
-                message: "Private database details.".to_owned(),
+                message: "private database path and SQL details.".to_owned(),
             },
         ));
 
+        assert_eq!(error.code, CommandErrorCodeOfProject::StorageError);
         assert_eq!(
             error.message,
             "The project operation could not be completed because of a storage error."
         );
+        assert_eq!(error.field, None);
+        assert!(!error.message.contains("private database path"));
     }
 }

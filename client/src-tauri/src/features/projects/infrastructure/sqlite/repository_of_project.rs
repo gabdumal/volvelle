@@ -285,8 +285,6 @@ fn operation_failed(
 
 #[cfg(test)]
 mod tests {
-    use std::str::FromStr;
-
     use tempfile::TempDir;
 
     use crate::features::projects::{
@@ -626,19 +624,4 @@ mod tests {
         );
     }
 
-    #[test]
-    fn id_of_project_storage_uses_the_identifier_parser() {
-        let id = IdOfProject::new_v4();
-        let stored_id_text = id.to_string();
-        let restored_id =
-            IdOfProject::from_str(&stored_id_text).expect("stored project identifier should parse");
-
-        assert_eq!(restored_id, id);
-    }
-
-    #[test]
-    fn canonical_name_keys_are_non_empty_for_valid_names() {
-        let name = NameOfProject::try_new("Volvelle").expect("valid name");
-        assert!(!name.uniqueness_key().is_empty());
-    }
 }

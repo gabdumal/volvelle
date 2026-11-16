@@ -156,3 +156,30 @@ impl RepositoryOfProject for FakeRepositoryOfProject {
         Ok(state.projects_by_id.remove(id).is_some())
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use futures_executor::block_on;
+
+    use crate::features::projects::{
+        application::ports::{RepositoryErrorOfProject, RepositoryOfProject},
+        domain::Project,
+    };
+
+    use super::FakeRepositoryOfProject;
+
+    #[test]
+    fn rejects_a_duplicate_canonical_name() {
+        let repository = FakeRepositoryOfProject::new();
+        let original_project = Project::create("Chess", "").expect("valid project");
+        let duplicate_project = Project::create("chess", "").expect("valid project");
+
+        block_on(repository.insert(&original_project)).expect("first insert should succeed");
+
+        assert_eq!(
+            block_on(repository.insert(&duplicate_project)),
+            Err(RepositoryErrorOfProject::DuplicateName)
+        );
+    }
+}

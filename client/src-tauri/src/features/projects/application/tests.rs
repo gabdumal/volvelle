@@ -7,12 +7,8 @@ use crate::features::projects::{
         testing::FakeRepositoryOfProject,
         use_cases::{create_project, delete_project, get_project, list_projects, update_project},
     },
-    domain::{IdOfProject, Project},
+    domain::IdOfProject,
 };
-
-fn valid_project(name: &str, description: &str) -> Project {
-    Project::create(name, description).expect("valid project")
-}
 
 #[test]
 fn create_project_persists_and_returns_the_project() {
@@ -340,16 +336,3 @@ fn application_propagates_repository_failures() {
     );
 }
 
-#[test]
-fn fake_repository_enforces_name_uniqueness_even_without_application_precheck() {
-    let repository = FakeRepositoryOfProject::new();
-    let original_project = valid_project("Chess", "");
-    let duplicate_project = valid_project("chess", "");
-
-    block_on(repository.insert(&original_project)).expect("first insert should succeed");
-
-    assert_eq!(
-        block_on(repository.insert(&duplicate_project)),
-        Err(RepositoryErrorOfProject::DuplicateName)
-    );
-}
