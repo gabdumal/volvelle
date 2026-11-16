@@ -1,6 +1,7 @@
 import type { NavigateFunction, To } from "react-router";
 
 import { toast } from "@/components/ui/toast";
+import { formatErrorMessage } from "@/lib/format-error-message";
 
 interface PropsOfNavigateWithErrorToast {
   description: string;
@@ -14,12 +15,12 @@ interface PropsOfNavigateWithErrorToast {
 const navigateWithErrorToast = (
   navigate: NavigateFunction,
   target: number | To,
-  { description, title = "Navigation failed" }: PropsOfNavigateWithErrorToast,
+  { description, title }: PropsOfNavigateWithErrorToast,
 ): void => {
   const showErrorToast = (): void => {
     toast.add({
-      description,
-      title,
+      description: formatErrorMessage(description, "Navigation failed."),
+      title: formatErrorMessage(title, "Navigation failed"),
       type: "error",
     });
   };

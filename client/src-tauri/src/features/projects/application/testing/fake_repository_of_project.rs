@@ -59,7 +59,7 @@ impl FakeRepositoryOfProject {
         if state.failures.remove(&operation) {
             return Err(RepositoryErrorOfProject::OperationFailed {
                 operation,
-                message: "injected test failure".to_owned(),
+                message: "Injected test failure.".to_owned(),
             });
         }
 

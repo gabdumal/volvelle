@@ -2,19 +2,17 @@ import { z } from "zod";
 
 import type { CreateRequestOfProject } from "@/shared/api/tauri";
 
-import { capitalizeFirst } from "@/lib/capitalize";
 import { graphemeLengthSchema } from "@/lib/schemas/grapheme-length-schema";
 
 import { rulesOfProject } from "../domain/rules-of-project";
 import { presentationOfProject } from "../presentation/presentation-of-project";
 
 const entityName = presentationOfProject.entity.name.singular;
-const capitalizedEntityName = capitalizeFirst(entityName);
 
 const formSchemaOfProject = z.object({
   description: graphemeLengthSchema(rulesOfProject.description, {
     max:
-      `${capitalizedEntityName} description cannot exceed ` +
+      `The description field of the ${entityName} must not exceed ` +
       `${rulesOfProject.description.maxGraphemes} characters.`,
   }),
   name: z
@@ -23,9 +21,9 @@ const formSchemaOfProject = z.object({
     .pipe(
       graphemeLengthSchema(rulesOfProject.name, {
         max:
-          `${capitalizedEntityName} name cannot exceed ` +
+          `The name field of the ${entityName} must not exceed ` +
           `${rulesOfProject.name.maxGraphemes} characters.`,
-        min: `The ${entityName} name cannot be empty.`,
+        min: `The name field of the ${entityName} must not be empty.`,
       }),
     ),
 }) satisfies z.ZodType<CreateRequestOfProject>;

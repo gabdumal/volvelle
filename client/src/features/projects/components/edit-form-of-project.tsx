@@ -56,7 +56,7 @@ const EditFormOfProject = ({ project }: PropsOfEditFormOfProject) => {
 
     navigateWithErrorToast(navigate, pathsOfProject.detail(updatedProject.id), {
       description:
-        `“${updatedProject.name}” was updated, but navigation failed. Please return to the ` +
+        `The “${updatedProject.name}” of ${presentationOfProject.entity.name.singular} was updated, but navigation failed. Please return to the ` +
         `${presentationOfProject.entity.name.singular} details page.`,
     });
   };

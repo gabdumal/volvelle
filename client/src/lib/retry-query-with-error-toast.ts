@@ -1,6 +1,7 @@
 import type { QueryObserverResult } from "@tanstack/react-query";
 
 import { toast } from "@/components/ui/toast";
+import { formatErrorMessage } from "@/lib/format-error-message";
 
 const retryQueryWithErrorToast = <TData>(
   refetch: () => Promise<QueryObserverResult<TData>>,
@@ -10,9 +11,8 @@ const retryQueryWithErrorToast = <TData>(
 
   const showErrorToast = (error: unknown) => {
     toast.add({
-      description:
-        error instanceof Error ? error.message : defaultErrorDescription,
-      title: `Unable to load ${entityName}`,
+      description: formatErrorMessage(error, defaultErrorDescription),
+      title: `Unable to load the ${entityName}`,
       type: "error",
     });
   };

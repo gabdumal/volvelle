@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { capitalizeFirst } from "@/lib/capitalize";
 import { emptyText } from "@/lib/definitions";
+import { formatErrorMessage } from "@/lib/format-error-message";
 import { navigateWithErrorToast } from "@/lib/navigate-with-error-toast";
 
 interface DeleteCallbacksOfEntity {
@@ -63,11 +64,11 @@ const DeleteEntityDialog = ({
     deleteRecord(idOfRecord, {
       onError: (error: unknown) => {
         toast.add({
-          description:
-            error instanceof Error
-              ? error.message
-              : `An unexpected error occurred while deleting the ${entityNameInSingular}. Please try again.`,
-          title: `Unable to delete ${entityNameInSingular}`,
+          description: formatErrorMessage(
+            error,
+            `An unexpected error occurred while deleting the ${entityNameInSingular}. Please try again.`,
+          ),
+          title: `Unable to delete the ${entityNameInSingular}`,
           type: "error",
         });
       },

@@ -21,14 +21,14 @@ pub enum RepositoryOperationOfProject {
 pub enum RepositoryErrorOfProject {
     /// A different Project already uses the requested canonical name.
     #[error(
-        "Some {entity_name} with the same canonical name already exists.",
+        "The name field of the {entity_name} conflicts with an existing record.",
         entity_name = NAMES_OF_PROJECT.singular
     )]
     DuplicateName,
 
     /// The generated or restored identifier is already present.
     #[error(
-        "Some {entity_name} with this identifier already exists.",
+        "The identifier of the {entity_name} is already in use.",
         entity_name = NAMES_OF_PROJECT.singular
     )]
     DuplicateId,

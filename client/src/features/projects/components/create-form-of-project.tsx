@@ -47,7 +47,7 @@ const CreateFormOfProject = () => {
 
     navigateWithErrorToast(navigate, pathsOfProject.collection, {
       description:
-        `“${project.name}” was created, but navigation failed. Please return to the ` +
+        `The “${project.name}” of ${presentationOfProject.entity.name.singular} was created, but navigation failed. Please return to the ` +
         `${presentationOfProject.entity.name.plural} list.`,
     });
   };

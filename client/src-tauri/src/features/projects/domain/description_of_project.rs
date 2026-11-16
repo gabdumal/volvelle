@@ -24,13 +24,30 @@ fn validate_description_of_project(value: &str) -> Result<(), ErrorOfDescription
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ErrorOfDescriptionOfProject {
-    #[error("Description exceeds the maximum length of {max_graphemes} graphemes.")]
+    #[error(
+        "The description field of the {entity_name} must not exceed {max_graphemes} characters.",
+        entity_name = super::NAMES_OF_PROJECT.singular
+    )]
     TooLong { max_graphemes: usize },
 }
 
 #[cfg(test)]
 mod tests {
     use super::{DescriptionOfProject, ErrorOfDescriptionOfProject, RULES_OF_PROJECT};
+
+    #[test]
+    fn displays_field_errors_with_the_project_entity_name() {
+        assert_eq!(
+            ErrorOfDescriptionOfProject::TooLong {
+                max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
+            }
+            .to_string(),
+            format!(
+                "The description field of the project must not exceed {} characters.",
+                RULES_OF_PROJECT.description.max_graphemes
+            )
+        );
+    }
 
     #[test]
     fn allows_an_empty_description() {

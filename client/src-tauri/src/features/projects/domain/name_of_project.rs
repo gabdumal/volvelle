@@ -45,16 +45,40 @@ fn validate_name_of_project(value: &str) -> Result<(), ErrorOfNameOfProject> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ErrorOfNameOfProject {
-    #[error("Name must not be empty.")]
+    #[error(
+        "The name field of the {entity_name} must not be empty.",
+        entity_name = super::NAMES_OF_PROJECT.singular
+    )]
     Empty,
 
-    #[error("Name exceeds the maximum length of {max_graphemes} graphemes.")]
+    #[error(
+        "The name field of the {entity_name} must not exceed {max_graphemes} characters.",
+        entity_name = super::NAMES_OF_PROJECT.singular
+    )]
     TooLong { max_graphemes: usize },
 }
 
 #[cfg(test)]
 mod tests {
     use super::{ErrorOfNameOfProject, NameOfProject, RULES_OF_PROJECT};
+
+    #[test]
+    fn displays_field_errors_with_the_project_entity_name() {
+        assert_eq!(
+            ErrorOfNameOfProject::Empty.to_string(),
+            "The name field of the project must not be empty."
+        );
+        assert_eq!(
+            ErrorOfNameOfProject::TooLong {
+                max_graphemes: RULES_OF_PROJECT.name.max_graphemes,
+            }
+            .to_string(),
+            format!(
+                "The name field of the project must not exceed {} characters.",
+                RULES_OF_PROJECT.name.max_graphemes
+            )
+        );
+    }
 
     #[test]
     fn trims_surrounding_whitespace() {

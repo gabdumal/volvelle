@@ -262,6 +262,8 @@ fn operation_failed(
     operation: RepositoryOperationOfProject,
     message: String,
 ) -> RepositoryErrorOfProject {
+    let message = message.trim_end_matches(['.', '!', '?']).to_owned() + ".";
+
     RepositoryErrorOfProject::OperationFailed { operation, message }
 }
 

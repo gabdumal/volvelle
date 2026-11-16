@@ -3,7 +3,6 @@ import { useParams } from "react-router";
 import { EntityQueryBoundary } from "@/components/entity/entity-query-boundary";
 import { Page } from "@/components/page/page";
 import { NotFoundPage } from "@/features/not-found";
-import { capitalizeFirst } from "@/lib/capitalize";
 
 import { isNotFoundErrorOfProject } from "./api/api-of-project";
 import { useGetQueryOfProject } from "./api/queries-of-project";
@@ -15,7 +14,7 @@ const EditPageOfProject = () => {
   const projectQuery = useGetQueryOfProject(idOfProject);
 
   const defaultPageHeader = {
-    pageTitle: `Edit ${capitalizeFirst(presentationOfProject.entity.name.singular)}`,
+    pageTitle: `Edit ${presentationOfProject.entity.name.singular}`,
   };
 
   const createPageHeader = (

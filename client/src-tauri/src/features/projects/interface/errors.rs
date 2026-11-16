@@ -37,7 +37,7 @@ impl CommandErrorOfProject {
         Self::new(
             CommandErrorCodeOfProject::InvalidIdOfProject,
             format!(
-                "The identifier of {entity_name} is invalid.",
+                "The identifier of the {entity_name} is invalid.",
                 entity_name = NAMES_OF_PROJECT.singular
             ),
             None,
@@ -65,37 +65,20 @@ impl CommandErrorOfProject {
     }
 
     fn from_name_of_project_error(error: ErrorOfNameOfProject) -> Self {
-        match error {
-            ErrorOfNameOfProject::Empty => Self::field_error(
-                CommandErrorCodeOfProject::NameOfProjectRequired,
-                format!(
-                    "The name of {entity_name} must not be empty.",
-                    entity_name = NAMES_OF_PROJECT.singular
-                ),
-                FieldOfProject::Name,
-            ),
-            ErrorOfNameOfProject::TooLong { max_graphemes } => Self::field_error(
-                CommandErrorCodeOfProject::NameOfProjectTooLong,
-                format!(
-                    "The name of {entity_name} must not exceed {max_graphemes} characters.",
-                    entity_name = NAMES_OF_PROJECT.singular
-                ),
-                FieldOfProject::Name,
-            ),
-        }
+        let code = match error {
+            ErrorOfNameOfProject::Empty => CommandErrorCodeOfProject::NameOfProjectRequired,
+            ErrorOfNameOfProject::TooLong { .. } => CommandErrorCodeOfProject::NameOfProjectTooLong,
+        };
+
+        Self::field_error(code, error, FieldOfProject::Name)
     }
 
     fn from_description_of_project_error(error: ErrorOfDescriptionOfProject) -> Self {
-        match error {
-            ErrorOfDescriptionOfProject::TooLong { max_graphemes } => Self::field_error(
-                CommandErrorCodeOfProject::DescriptionOfProjectTooLong,
-                format!(
-                    "The description of {entity_name} must not exceed {max_graphemes} characters.",
-                    entity_name = NAMES_OF_PROJECT.singular
-                ),
-                FieldOfProject::Description,
-            ),
-        }
+        Self::field_error(
+            CommandErrorCodeOfProject::DescriptionOfProjectTooLong,
+            error,
+            FieldOfProject::Description,
+        )
     }
 }
 
@@ -167,7 +150,10 @@ mod tests {
         ));
 
         assert_eq!(error.code, CommandErrorCodeOfProject::NameOfProjectRequired);
-        assert_eq!(error.message, "The name of project must not be empty.");
+        assert_eq!(
+            error.message,
+            "The name field of the project must not be empty."
+        );
         assert_eq!(error.field, Some(FieldOfProject::Name));
     }
 
@@ -194,7 +180,7 @@ mod tests {
         assert_eq!(
             error.message,
             format!(
-                "The name of project must not exceed {} characters.",
+                "The name field of the project must not exceed {} characters.",
                 RULES_OF_PROJECT.name.max_graphemes
             )
         );
@@ -216,7 +202,7 @@ mod tests {
         assert_eq!(
             error.message,
             format!(
-                "The description of project must not exceed {} characters.",
+                "The description field of the project must not exceed {} characters.",
                 RULES_OF_PROJECT.description.max_graphemes
             )
         );
@@ -231,6 +217,10 @@ mod tests {
             error.code,
             CommandErrorCodeOfProject::NameOfProjectAlreadyExists
         );
+        assert_eq!(
+            error.message,
+            "The name field of the project is already in use."
+        );
         assert_eq!(error.field, Some(FieldOfProject::Name));
     }
 
@@ -244,6 +234,10 @@ mod tests {
         let error = CommandErrorOfProject::from(application_error);
 
         assert_eq!(error.code, CommandErrorCodeOfProject::ProjectNotFound);
+        assert_eq!(
+            error.message,
+            format!("The project with identifier {id} was not found.")
+        );
         assert_eq!(error.message, expected_message);
     }
 
@@ -252,7 +246,7 @@ mod tests {
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::Repository(
             RepositoryErrorOfProject::OperationFailed {
                 operation: RepositoryOperationOfProject::Insert,
-                message: "private database path and SQL details".to_owned(),
+                message: "private database path and SQL details.".to_owned(),
             },
         ));
 
@@ -266,5 +260,21 @@ mod tests {
         let error = CommandErrorOfProject::invalid_id_of_project();
 
         assert_eq!(error.code, CommandErrorCodeOfProject::InvalidIdOfProject);
+        assert_eq!(error.message, "The identifier of the project is invalid.");
+    }
+
+    #[test]
+    fn uses_a_complete_sentence_for_storage_errors() {
+        let error = CommandErrorOfProject::from(ApplicationErrorOfProject::Repository(
+            RepositoryErrorOfProject::OperationFailed {
+                operation: RepositoryOperationOfProject::Insert,
+                message: "Private database details.".to_owned(),
+            },
+        ));
+
+        assert_eq!(
+            error.message,
+            "The project operation could not be completed because of a storage error."
+        );
     }
 }

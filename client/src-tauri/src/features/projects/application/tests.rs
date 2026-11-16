@@ -312,7 +312,7 @@ fn application_propagates_repository_failures() {
         Err(ApplicationErrorOfProject::Repository(
             RepositoryErrorOfProject::OperationFailed {
                 operation: RepositoryOperationOfProject::FindAll,
-                message: "injected test failure".to_owned(),
+                message: "Injected test failure.".to_owned(),
             }
         ))
     );

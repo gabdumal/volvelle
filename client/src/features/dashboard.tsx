@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { Page } from "@/components/page/page";
 import { Button } from "@/components/ui/button";
+import { formatErrorMessage } from "@/lib/format-error-message";
 
 const Dashboard = () => {
   const ping = async () => {
@@ -9,7 +10,9 @@ const Dashboard = () => {
       const response = await invoke<string>("ludii_ping");
       window.alert(response);
     } catch (error) {
-      window.alert(`Ludii ping failed: ${String(error)}`);
+      window.alert(
+        formatErrorMessage(error, "Ludii ping failed. Please try again."),
+      );
     }
   };
 

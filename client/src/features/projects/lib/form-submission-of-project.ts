@@ -4,6 +4,7 @@ import type { DtoOfProject } from "@/shared/api/tauri";
 
 import { toast } from "@/components/ui/toast";
 import { capitalizeFirst } from "@/lib/capitalize";
+import { formatErrorMessage } from "@/lib/format-error-message";
 
 import type { FormValuesOfProject } from "../schemas/form-schema-of-project";
 
@@ -52,11 +53,11 @@ const submitFormMutationOfProject = async <T>(
     const { gerund } = mutationMessagesOfProject[action];
 
     toast.add({
-      description:
-        error instanceof Error
-          ? error.message
-          : `An unexpected error occurred while ${gerund} the ${entityName}. Please try again.`,
-      title: `Unable to ${action} ${entityName}`,
+      description: formatErrorMessage(
+        error,
+        `An unexpected error occurred while ${gerund} the ${entityName}. Please try again.`,
+      ),
+      title: `Unable to ${action} the ${entityName}`,
       type: "error",
     });
 

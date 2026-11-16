@@ -14,12 +14,15 @@ pub enum ApplicationErrorOfProject {
     InvalidProject(#[from] ErrorOfProject),
 
     /// Another Project already owns the same canonical name.
-    #[error("Some {entity_name} with this name already exists.", entity_name = NAMES_OF_PROJECT.singular)]
+    #[error(
+        "The name field of the {entity_name} is already in use.",
+        entity_name = NAMES_OF_PROJECT.singular
+    )]
     DuplicateName,
 
     /// The requested Project does not exist.
     #[error(
-        "The {entity_name} was not found: {0}",
+        "The {entity_name} with identifier {0} was not found.",
         entity_name = NAMES_OF_PROJECT.singular
     )]
     NotFound(IdOfProject),
