@@ -16,13 +16,13 @@ use crate::{
 };
 
 pub(crate) async fn ensure_name_of_prototype_is_available<R: RepositoryOfPrototype + ?Sized>(
-    repository: &R,
+    repository_of_prototype: &R,
     id_of_project: IdOfProject,
     name: &NameOfPrototype,
     excluded_id: Option<IdOfPrototype>,
 ) -> Result<(), ApplicationErrorOfPrototype> {
     ensure_name_is_available(
-        repository.find_by_name_in_project(&id_of_project, name),
+        repository_of_prototype.find_by_name_in_project(&id_of_project, name),
         excluded_id,
         ApplicationErrorOfPrototype::DuplicateName,
     )
@@ -30,10 +30,10 @@ pub(crate) async fn ensure_name_of_prototype_is_available<R: RepositoryOfPrototy
 }
 
 pub(crate) async fn ensure_project_exists<R: RepositoryOfProject + ?Sized>(
-    project_repository: &R,
+    repository_of_project: &R,
     id_of_project: IdOfProject,
 ) -> Result<(), ApplicationErrorOfPrototype> {
-    if project_repository
+    if repository_of_project
         .find_by_id(&id_of_project)
         .await?
         .is_some()

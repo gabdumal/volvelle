@@ -37,7 +37,7 @@ pub trait RepositoryOfProject: Send + Sync {
 
     async fn find_by_id(
         &self,
-        project_id: &IdOfProject,
+        id_of_project: &IdOfProject,
     ) -> Result<Option<Project>, RepositoryErrorOfProject>;
 
     async fn find_by_name(
@@ -49,5 +49,5 @@ pub trait RepositoryOfProject: Send + Sync {
 
     async fn update(&self, project: &Project) -> Result<bool, RepositoryErrorOfProject>;
 
-    async fn delete(&self, project_id: &IdOfProject) -> Result<bool, RepositoryErrorOfProject>;
+    async fn delete(&self, id_of_project: &IdOfProject) -> Result<bool, RepositoryErrorOfProject>;
 }

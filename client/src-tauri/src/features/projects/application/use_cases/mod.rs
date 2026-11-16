@@ -12,12 +12,12 @@ use crate::{
 use super::{errors::ApplicationErrorOfProject, ports::RepositoryOfProject};
 
 pub(crate) async fn ensure_name_of_project_is_available<R: RepositoryOfProject + ?Sized>(
-    repository: &R,
+    repository_of_project: &R,
     name: &NameOfProject,
     excluded_id: Option<IdOfProject>,
 ) -> Result<(), ApplicationErrorOfProject> {
     ensure_name_is_available(
-        repository.find_by_name(name),
+        repository_of_project.find_by_name(name),
         excluded_id,
         ApplicationErrorOfProject::DuplicateName,
     )

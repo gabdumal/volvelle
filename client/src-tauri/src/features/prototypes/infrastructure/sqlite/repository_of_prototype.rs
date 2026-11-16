@@ -29,7 +29,7 @@ impl SqliteRepositoryOfPrototype {
 
 fn build_select_prototypes_query_builder() -> QueryBuilder<Sqlite> {
     let mut query_builder = QueryBuilder::<Sqlite>::new(
-        "SELECT id, project_id, name, name_key, description, ludeme FROM ",
+        "SELECT id, id_of_project, name, name_key, description, ludeme FROM ",
     );
     append_quoted_identifier(&mut query_builder, TABLE_OF_PROTOTYPES);
     query_builder
@@ -42,7 +42,7 @@ impl RepositoryOfPrototype for SqliteRepositoryOfPrototype {
         append_quoted_identifier(&mut query_builder, TABLE_OF_PROTOTYPES);
 
         query_builder
-            .push(" (id, project_id, name, name_key, description, ludeme) VALUES (")
+            .push(" (id, id_of_project, name, name_key, description, ludeme) VALUES (")
             .push_bind(prototype.id().to_string())
             .push(", ")
             .push_bind(prototype.id_of_project().to_string())
@@ -100,7 +100,7 @@ impl RepositoryOfPrototype for SqliteRepositoryOfPrototype {
         let mut query_builder = QueryBuilder::<Sqlite>::new("SELECT id FROM ");
         append_quoted_identifier(&mut query_builder, TABLE_OF_PROTOTYPES);
         query_builder
-            .push(" WHERE project_id = ")
+            .push(" WHERE id_of_project = ")
             .push_bind(id_of_project.to_string())
             .push(" AND name_key = ")
             .push_bind(prototype_name.uniqueness_key());
@@ -128,7 +128,7 @@ impl RepositoryOfPrototype for SqliteRepositoryOfPrototype {
     ) -> Result<Vec<Prototype>, RepositoryErrorOfPrototype> {
         let mut query_builder = build_select_prototypes_query_builder();
         query_builder
-            .push(" WHERE project_id = ")
+            .push(" WHERE id_of_project = ")
             .push_bind(id_of_project.to_string())
             .push(" ORDER BY name_key COLLATE BINARY ASC, id ASC");
 
@@ -268,7 +268,7 @@ fn decode_id_of_project(
     operation: RepositoryOperationOfPrototype,
 ) -> Result<IdOfProject, RepositoryErrorOfPrototype> {
     let id_text: String = row
-        .try_get("project_id")
+        .try_get("id_of_project")
         .map_err(|database_error| map_sqlite_error(database_error, operation))?;
 
     IdOfProject::from_str(&id_text).map_err(|parse_error| {
@@ -290,7 +290,7 @@ fn map_sqlite_write_error(
     if let Some(sqlite_error) = database_error.as_database_error() {
         let sqlite_error_message = sqlite_error.message();
         let table_name = TABLE_OF_PROTOTYPES.as_str();
-        let unique_name_columns = format!("{table_name}.project_id, {table_name}.name_key");
+        let unique_name_columns = format!("{table_name}.id_of_project, {table_name}.name_key");
         let unique_id_column = format!("{table_name}.id");
 
         if sqlite_error_message.contains(&unique_name_columns) {
@@ -383,21 +383,22 @@ mod tests {
         SqliteRepositoryOfProject,
     ) {
         let (temporary_directory, connection_pool) = temporary_sqlite_database().await;
-        let prototype_repository = SqliteRepositoryOfPrototype::from_pool(connection_pool.clone());
-        let project_repository = SqliteRepositoryOfProject::from_pool(connection_pool);
+        let repository_of_prototype =
+            SqliteRepositoryOfPrototype::from_pool(connection_pool.clone());
+        let repository_of_project = SqliteRepositoryOfProject::from_pool(connection_pool);
 
         (
             temporary_directory,
-            prototype_repository,
-            project_repository,
+            repository_of_prototype,
+            repository_of_project,
         )
     }
 
     async fn insert_parent_project(
-        project_repository: &SqliteRepositoryOfProject,
+        repository_of_project: &SqliteRepositoryOfProject,
         project: &Project,
     ) {
-        project_repository
+        repository_of_project
             .insert(project)
             .await
             .expect("parent Project should be inserted");
@@ -405,51 +406,53 @@ mod tests {
 
     #[tokio::test]
     async fn migration_creates_prototype_table_unique_index_and_cascade_foreign_key() {
-        let (_temporary_directory, prototype_repository, _) = temporary_sqlite_repositories().await;
+        let (_temporary_directory, repository_of_prototype, _) =
+            temporary_sqlite_repositories().await;
         let table_name = TABLE_OF_PROTOTYPES.as_str();
 
         let table_exists: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
         )
         .bind(table_name)
-        .fetch_one(&prototype_repository.connection_pool)
+        .fetch_one(&repository_of_prototype.connection_pool)
         .await
         .expect("schema query should work");
 
         let indexes = sqlx::query("PRAGMA index_list(prototypes)")
-            .fetch_all(&prototype_repository.connection_pool)
+            .fetch_all(&repository_of_prototype.connection_pool)
             .await
             .expect("index query should work");
         let unique_index = indexes
             .iter()
-            .find(|index| index.get::<String, _>("name") == "ux_prototypes_project_id_name_key")
+            .find(|index| index.get::<String, _>("name") == "ux_prototypes_id_of_project_name_key")
             .expect("Prototype name index should exist");
-        let indexed_columns = sqlx::query("PRAGMA index_info(ux_prototypes_project_id_name_key)")
-            .fetch_all(&prototype_repository.connection_pool)
-            .await
-            .expect("indexed column query should work")
-            .into_iter()
-            .map(|column| column.get::<String, _>("name"))
-            .collect::<Vec<_>>();
+        let indexed_columns =
+            sqlx::query("PRAGMA index_info(ux_prototypes_id_of_project_name_key)")
+                .fetch_all(&repository_of_prototype.connection_pool)
+                .await
+                .expect("indexed column query should work")
+                .into_iter()
+                .map(|column| column.get::<String, _>("name"))
+                .collect::<Vec<_>>();
 
         let foreign_key = sqlx::query("PRAGMA foreign_key_list(prototypes)")
-            .fetch_all(&prototype_repository.connection_pool)
+            .fetch_all(&repository_of_prototype.connection_pool)
             .await
             .expect("foreign key query should work");
 
         assert_eq!(table_exists, 1);
         assert_eq!(unique_index.get::<i64, _>("unique"), 1);
-        assert_eq!(indexed_columns, vec!["project_id", "name_key"]);
+        assert_eq!(indexed_columns, vec!["id_of_project", "name_key"]);
         assert_eq!(foreign_key.len(), 1);
         assert_eq!(foreign_key[0].get::<String, _>("table"), "projects");
-        assert_eq!(foreign_key[0].get::<String, _>("from"), "project_id");
+        assert_eq!(foreign_key[0].get::<String, _>("from"), "id_of_project");
         assert_eq!(foreign_key[0].get::<String, _>("to"), "id");
         assert_eq!(foreign_key[0].get::<String, _>("on_delete"), "CASCADE");
     }
 
     #[tokio::test]
     async fn inserts_and_retrieves_all_prototype_fields_exactly() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let parent_project = valid_project("Chess Research");
         let stored_prototype = valid_prototype(
@@ -458,15 +461,15 @@ mod tests {
             "Opening ideas",
             "  (game \"Chess\")\n\t",
         );
-        insert_parent_project(&project_repository, &parent_project).await;
+        insert_parent_project(&repository_of_project, &parent_project).await;
 
-        prototype_repository
+        repository_of_prototype
             .insert(&stored_prototype)
             .await
             .expect("Prototype should be inserted");
 
         assert_eq!(
-            prototype_repository
+            repository_of_prototype
                 .find_by_id(stored_prototype.id())
                 .await
                 .expect("lookup should work"),
@@ -476,10 +479,11 @@ mod tests {
 
     #[tokio::test]
     async fn find_by_id_returns_none_for_a_missing_prototype() {
-        let (_temporary_directory, prototype_repository, _) = temporary_sqlite_repositories().await;
+        let (_temporary_directory, repository_of_prototype, _) =
+            temporary_sqlite_repositories().await;
 
         assert_eq!(
-            prototype_repository
+            repository_of_prototype
                 .find_by_id(&IdOfPrototype::new_v4())
                 .await
                 .expect("lookup should work"),
@@ -489,16 +493,19 @@ mod tests {
 
     #[tokio::test]
     async fn find_by_name_is_canonical_and_scoped_to_its_project() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let first_project = valid_project("First Project");
         let second_project = valid_project("Second Project");
         let first_prototype = valid_prototype(*first_project.id(), "Straße", "", "first");
         let second_prototype = valid_prototype(*second_project.id(), "STRASSE", "", "second");
-        insert_parent_project(&project_repository, &first_project).await;
-        insert_parent_project(&project_repository, &second_project).await;
-        prototype_repository.insert(&first_prototype).await.unwrap();
-        prototype_repository
+        insert_parent_project(&repository_of_project, &first_project).await;
+        insert_parent_project(&repository_of_project, &second_project).await;
+        repository_of_prototype
+            .insert(&first_prototype)
+            .await
+            .unwrap();
+        repository_of_prototype
             .insert(&second_prototype)
             .await
             .unwrap();
@@ -507,21 +514,21 @@ mod tests {
             NameOfPrototype::try_new("strasse").expect("canonical name should be valid");
 
         assert_eq!(
-            prototype_repository
+            repository_of_prototype
                 .find_by_name_in_project(first_project.id(), &canonical_name)
                 .await
                 .unwrap(),
             Some(*first_prototype.id())
         );
         assert_eq!(
-            prototype_repository
+            repository_of_prototype
                 .find_by_name_in_project(second_project.id(), &canonical_name)
                 .await
                 .unwrap(),
             Some(*second_prototype.id())
         );
         assert_eq!(
-            prototype_repository
+            repository_of_prototype
                 .find_by_name_in_project(&IdOfProject::new_v4(), &canonical_name)
                 .await
                 .unwrap(),
@@ -531,29 +538,38 @@ mod tests {
 
     #[tokio::test]
     async fn find_all_returns_only_parent_prototypes_in_canonical_order() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let first_project = valid_project("First Project");
         let second_project = valid_project("Second Project");
         let zulu_prototype = valid_prototype(*first_project.id(), "Zulu", "", "zulu");
         let alpha_prototype = valid_prototype(*first_project.id(), "Alpha", "", "alpha");
         let other_prototype = valid_prototype(*second_project.id(), "Middle", "", "other");
-        insert_parent_project(&project_repository, &first_project).await;
-        insert_parent_project(&project_repository, &second_project).await;
+        insert_parent_project(&repository_of_project, &first_project).await;
+        insert_parent_project(&repository_of_project, &second_project).await;
 
-        prototype_repository.insert(&zulu_prototype).await.unwrap();
-        prototype_repository.insert(&alpha_prototype).await.unwrap();
-        prototype_repository.insert(&other_prototype).await.unwrap();
+        repository_of_prototype
+            .insert(&zulu_prototype)
+            .await
+            .unwrap();
+        repository_of_prototype
+            .insert(&alpha_prototype)
+            .await
+            .unwrap();
+        repository_of_prototype
+            .insert(&other_prototype)
+            .await
+            .unwrap();
 
         assert_eq!(
-            prototype_repository
+            repository_of_prototype
                 .find_all_in_project(first_project.id())
                 .await
                 .unwrap(),
             vec![alpha_prototype, zulu_prototype]
         );
         assert_eq!(
-            prototype_repository
+            repository_of_prototype
                 .find_all_in_project(second_project.id())
                 .await
                 .unwrap(),
@@ -563,37 +579,37 @@ mod tests {
 
     #[tokio::test]
     async fn unique_index_rejects_case_and_unicode_equivalent_names_in_one_project() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let parent_project = valid_project("Chess Research");
         let original_prototype = valid_prototype(*parent_project.id(), "Straße", "", "source");
         let case_variant = valid_prototype(*parent_project.id(), "STRASSE", "", "source");
         let canonical_original = valid_prototype(*parent_project.id(), "Café", "", "source");
         let canonical_variant = valid_prototype(*parent_project.id(), "Cafe\u{301}", "", "source");
-        insert_parent_project(&project_repository, &parent_project).await;
+        insert_parent_project(&repository_of_project, &parent_project).await;
 
-        prototype_repository
+        repository_of_prototype
             .insert(&original_prototype)
             .await
             .unwrap();
-        prototype_repository
+        repository_of_prototype
             .insert(&canonical_original)
             .await
             .unwrap();
 
         assert_eq!(
-            prototype_repository.insert(&case_variant).await,
+            repository_of_prototype.insert(&case_variant).await,
             Err(RepositoryErrorOfPrototype::DuplicateName)
         );
         assert_eq!(
-            prototype_repository.insert(&canonical_variant).await,
+            repository_of_prototype.insert(&canonical_variant).await,
             Err(RepositoryErrorOfPrototype::DuplicateName)
         );
     }
 
     #[tokio::test]
     async fn primary_key_conflict_is_reported_as_duplicate_id() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let parent_project = valid_project("Chess Research");
         let original_prototype = valid_prototype(*parent_project.id(), "First", "", "source");
@@ -605,26 +621,29 @@ mod tests {
             "other source",
         )
         .expect("second Prototype should be valid");
-        insert_parent_project(&project_repository, &parent_project).await;
-        prototype_repository
+        insert_parent_project(&repository_of_project, &parent_project).await;
+        repository_of_prototype
             .insert(&original_prototype)
             .await
             .unwrap();
 
         assert_eq!(
-            prototype_repository.insert(&duplicate_id_prototype).await,
+            repository_of_prototype
+                .insert(&duplicate_id_prototype)
+                .await,
             Err(RepositoryErrorOfPrototype::DuplicateId)
         );
     }
 
     #[tokio::test]
     async fn insert_reports_a_missing_parent_project() {
-        let (_temporary_directory, prototype_repository, _) = temporary_sqlite_repositories().await;
+        let (_temporary_directory, repository_of_prototype, _) =
+            temporary_sqlite_repositories().await;
         let id_of_missing_project = IdOfProject::new_v4();
         let prototype = valid_prototype(id_of_missing_project, "Orphan", "", "source");
 
         assert_eq!(
-            prototype_repository.insert(&prototype).await,
+            repository_of_prototype.insert(&prototype).await,
             Err(RepositoryErrorOfPrototype::ProjectNotFound(
                 id_of_missing_project
             ))
@@ -633,7 +652,7 @@ mod tests {
 
     #[tokio::test]
     async fn update_changes_name_and_description_without_changing_parent_or_ludeme() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let parent_project = valid_project("Chess Research");
         let original_prototype = valid_prototype(
@@ -642,8 +661,8 @@ mod tests {
             "Old description",
             "immutable source",
         );
-        insert_parent_project(&project_repository, &parent_project).await;
-        prototype_repository
+        insert_parent_project(&repository_of_project, &parent_project).await;
+        repository_of_prototype
             .insert(&original_prototype)
             .await
             .unwrap();
@@ -654,13 +673,13 @@ mod tests {
             .expect("valid update");
 
         assert!(
-            prototype_repository
+            repository_of_prototype
                 .update(&updated_prototype)
                 .await
                 .unwrap()
         );
         assert_eq!(
-            prototype_repository
+            repository_of_prototype
                 .find_by_id(original_prototype.id())
                 .await
                 .unwrap(),
@@ -670,14 +689,17 @@ mod tests {
 
     #[tokio::test]
     async fn update_rejects_a_duplicate_name_without_changing_the_record() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let parent_project = valid_project("Chess Research");
         let first_prototype = valid_prototype(*parent_project.id(), "Chess", "first", "one");
         let second_prototype = valid_prototype(*parent_project.id(), "Go", "second", "two");
-        insert_parent_project(&project_repository, &parent_project).await;
-        prototype_repository.insert(&first_prototype).await.unwrap();
-        prototype_repository
+        insert_parent_project(&repository_of_project, &parent_project).await;
+        repository_of_prototype
+            .insert(&first_prototype)
+            .await
+            .unwrap();
+        repository_of_prototype
             .insert(&second_prototype)
             .await
             .unwrap();
@@ -688,11 +710,11 @@ mod tests {
             .expect("valid update");
 
         assert_eq!(
-            prototype_repository.update(&conflicting_prototype).await,
+            repository_of_prototype.update(&conflicting_prototype).await,
             Err(RepositoryErrorOfPrototype::DuplicateName)
         );
         assert_eq!(
-            prototype_repository
+            repository_of_prototype
                 .find_by_id(second_prototype.id())
                 .await
                 .unwrap(),
@@ -702,12 +724,12 @@ mod tests {
 
     #[tokio::test]
     async fn update_allows_the_prototype_to_keep_its_own_canonical_name() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let parent_project = valid_project("Chess Research");
         let original_prototype = valid_prototype(*parent_project.id(), "Chess", "before", "source");
-        insert_parent_project(&project_repository, &parent_project).await;
-        prototype_repository
+        insert_parent_project(&repository_of_project, &parent_project).await;
+        repository_of_prototype
             .insert(&original_prototype)
             .await
             .unwrap();
@@ -718,13 +740,13 @@ mod tests {
             .expect("valid update");
 
         assert!(
-            prototype_repository
+            repository_of_prototype
                 .update(&updated_prototype)
                 .await
                 .unwrap()
         );
         assert_eq!(
-            prototype_repository
+            repository_of_prototype
                 .find_by_id(original_prototype.id())
                 .await
                 .unwrap(),
@@ -734,38 +756,39 @@ mod tests {
 
     #[tokio::test]
     async fn update_returns_false_for_a_missing_prototype() {
-        let (_temporary_directory, prototype_repository, _) = temporary_sqlite_repositories().await;
+        let (_temporary_directory, repository_of_prototype, _) =
+            temporary_sqlite_repositories().await;
         let prototype = valid_prototype(IdOfProject::new_v4(), "Missing", "", "source");
 
-        assert!(!prototype_repository.update(&prototype).await.unwrap());
+        assert!(!repository_of_prototype.update(&prototype).await.unwrap());
     }
 
     #[tokio::test]
     async fn delete_removes_a_prototype_and_returns_false_when_repeated() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let parent_project = valid_project("Chess Research");
         let stored_prototype = valid_prototype(*parent_project.id(), "To delete", "", "source");
-        insert_parent_project(&project_repository, &parent_project).await;
-        prototype_repository
+        insert_parent_project(&repository_of_project, &parent_project).await;
+        repository_of_prototype
             .insert(&stored_prototype)
             .await
             .unwrap();
 
         assert!(
-            prototype_repository
+            repository_of_prototype
                 .delete(stored_prototype.id())
                 .await
                 .unwrap()
         );
         assert!(
-            !prototype_repository
+            !repository_of_prototype
                 .delete(stored_prototype.id())
                 .await
                 .unwrap()
         );
         assert_eq!(
-            prototype_repository
+            repository_of_prototype
                 .find_by_id(stored_prototype.id())
                 .await
                 .unwrap(),
@@ -775,24 +798,24 @@ mod tests {
 
     #[tokio::test]
     async fn deleting_a_project_cascades_to_its_prototypes() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let parent_project = valid_project("Chess Research");
         let stored_prototype = valid_prototype(*parent_project.id(), "Chess", "", "source");
-        insert_parent_project(&project_repository, &parent_project).await;
-        prototype_repository
+        insert_parent_project(&repository_of_project, &parent_project).await;
+        repository_of_prototype
             .insert(&stored_prototype)
             .await
             .unwrap();
 
         assert!(
-            project_repository
+            repository_of_project
                 .delete(parent_project.id())
                 .await
                 .unwrap()
         );
         assert_eq!(
-            prototype_repository
+            repository_of_prototype
                 .find_by_id(stored_prototype.id())
                 .await
                 .unwrap(),
@@ -811,10 +834,11 @@ mod tests {
         let connection_pool = connect_database(&database_path)
             .await
             .expect("first database connection");
-        let project_repository = SqliteRepositoryOfProject::from_pool(connection_pool.clone());
-        let prototype_repository = SqliteRepositoryOfPrototype::from_pool(connection_pool.clone());
-        project_repository.insert(&parent_project).await.unwrap();
-        prototype_repository
+        let repository_of_project = SqliteRepositoryOfProject::from_pool(connection_pool.clone());
+        let repository_of_prototype =
+            SqliteRepositoryOfPrototype::from_pool(connection_pool.clone());
+        repository_of_project.insert(&parent_project).await.unwrap();
+        repository_of_prototype
             .insert(&stored_prototype)
             .await
             .unwrap();
@@ -836,21 +860,21 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_persisted_rows_with_invalid_identifiers() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let parent_project = valid_project("Chess Research");
-        insert_parent_project(&project_repository, &parent_project).await;
+        insert_parent_project(&repository_of_project, &parent_project).await;
 
         sqlx::query(
-            "INSERT INTO prototypes (id, project_id, name, name_key, description, ludeme) \
+            "INSERT INTO prototypes (id, id_of_project, name, name_key, description, ludeme) \
              VALUES ('not-a-prototype-id', ?, 'Invalid', 'invalid', '', 'source')",
         )
         .bind(parent_project.id().to_string())
-        .execute(&prototype_repository.connection_pool)
+        .execute(&repository_of_prototype.connection_pool)
         .await
         .expect("corrupt row should be inserted for this test");
 
-        let result = prototype_repository
+        let result = repository_of_prototype
             .find_all_in_project(parent_project.id())
             .await;
 
@@ -865,23 +889,25 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_persisted_rows_that_violate_domain_rules() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let parent_project = valid_project("Chess Research");
         let stored_prototype = valid_prototype(*parent_project.id(), "Valid", "", "source");
-        insert_parent_project(&project_repository, &parent_project).await;
-        prototype_repository
+        insert_parent_project(&repository_of_project, &parent_project).await;
+        repository_of_prototype
             .insert(&stored_prototype)
             .await
             .unwrap();
 
         sqlx::query("UPDATE prototypes SET name = ' ' WHERE id = ?")
             .bind(stored_prototype.id().to_string())
-            .execute(&prototype_repository.connection_pool)
+            .execute(&repository_of_prototype.connection_pool)
             .await
             .expect("corrupt row should be updated for this test");
 
-        let result = prototype_repository.find_by_id(stored_prototype.id()).await;
+        let result = repository_of_prototype
+            .find_by_id(stored_prototype.id())
+            .await;
 
         assert!(matches!(
             result,
@@ -891,23 +917,25 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_persisted_rows_with_a_mismatched_name_key() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let parent_project = valid_project("Chess Research");
         let stored_prototype = valid_prototype(*parent_project.id(), "Valid", "", "source");
-        insert_parent_project(&project_repository, &parent_project).await;
-        prototype_repository
+        insert_parent_project(&repository_of_project, &parent_project).await;
+        repository_of_prototype
             .insert(&stored_prototype)
             .await
             .unwrap();
 
         sqlx::query("UPDATE prototypes SET name_key = 'incorrect' WHERE id = ?")
             .bind(stored_prototype.id().to_string())
-            .execute(&prototype_repository.connection_pool)
+            .execute(&repository_of_prototype.connection_pool)
             .await
             .expect("corrupt row should be updated for this test");
 
-        let result = prototype_repository.find_by_id(stored_prototype.id()).await;
+        let result = repository_of_prototype
+            .find_by_id(stored_prototype.id())
+            .await;
 
         assert!(matches!(
             result,
@@ -917,17 +945,17 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_persisted_rows_with_an_invalid_parent_identifier() {
-        let (_temporary_directory, prototype_repository, project_repository) =
+        let (_temporary_directory, repository_of_prototype, repository_of_project) =
             temporary_sqlite_repositories().await;
         let parent_project = valid_project("Chess Research");
         let stored_prototype = valid_prototype(*parent_project.id(), "Valid", "", "source");
-        insert_parent_project(&project_repository, &parent_project).await;
-        prototype_repository
+        insert_parent_project(&repository_of_project, &parent_project).await;
+        repository_of_prototype
             .insert(&stored_prototype)
             .await
             .unwrap();
 
-        let mut connection = prototype_repository
+        let mut connection = repository_of_prototype
             .connection_pool
             .acquire()
             .await
@@ -936,7 +964,7 @@ mod tests {
             .execute(&mut *connection)
             .await
             .expect("foreign keys should be disabled for corruption test");
-        sqlx::query("UPDATE prototypes SET project_id = 'not-a-project-id' WHERE id = ?")
+        sqlx::query("UPDATE prototypes SET id_of_project = 'not-a-project-id' WHERE id = ?")
             .bind(stored_prototype.id().to_string())
             .execute(&mut *connection)
             .await
@@ -947,7 +975,9 @@ mod tests {
             .expect("foreign keys should be re-enabled");
         drop(connection);
 
-        let result = prototype_repository.find_by_id(stored_prototype.id()).await;
+        let result = repository_of_prototype
+            .find_by_id(stored_prototype.id())
+            .await;
 
         assert!(matches!(
             result,

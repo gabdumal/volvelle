@@ -31,16 +31,16 @@ fn create_parent_project(repository: &FakeRepositoryOfProject, name: &str) -> Id
 }
 
 fn create_stored_prototype(
-    project_repository: &FakeRepositoryOfProject,
-    prototype_repository: &FakeRepositoryOfPrototype,
+    repository_of_project: &FakeRepositoryOfProject,
+    repository_of_prototype: &FakeRepositoryOfPrototype,
     id_of_project: IdOfProject,
     name: &str,
     description: &str,
     ludeme_source: &str,
 ) -> Prototype {
     block_on(create_prototype::execute(
-        project_repository,
-        prototype_repository,
+        repository_of_project,
+        repository_of_prototype,
         id_of_project,
         name,
         description,
@@ -51,13 +51,13 @@ fn create_stored_prototype(
 
 #[test]
 fn create_prototype_persists_and_returns_its_details_and_source() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let id_of_project = create_parent_project(&project_repository, "Chess workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let id_of_project = create_parent_project(&repository_of_project, "Chess workspace");
 
     let created_prototype = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "  Chess variants  ",
         "Research notes",
@@ -69,7 +69,7 @@ fn create_prototype_persists_and_returns_its_details_and_source() {
     assert_eq!(created_prototype.ludeme().as_ref(), "  (game Chess)\n");
     assert_eq!(created_prototype.id_of_project(), &id_of_project);
     assert_eq!(
-        block_on(prototype_repository.find_by_id(created_prototype.id()))
+        block_on(repository_of_prototype.find_by_id(created_prototype.id()))
             .expect("Prototype lookup"),
         Some(created_prototype)
     );
@@ -77,13 +77,13 @@ fn create_prototype_persists_and_returns_its_details_and_source() {
 
 #[test]
 fn create_prototype_rejects_invalid_domain_data_without_persisting() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let id_of_project = create_parent_project(&project_repository, "Chess workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let id_of_project = create_parent_project(&repository_of_project, "Chess workspace");
 
     let creation_result = block_on(create_prototype::execute(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "  ",
         "description",
@@ -96,8 +96,8 @@ fn create_prototype_rejects_invalid_domain_data_without_persisting() {
     ));
     assert!(
         block_on(list_prototypes::execute(
-            &project_repository,
-            &prototype_repository,
+            &repository_of_project,
+            &repository_of_prototype,
             id_of_project,
         ))
         .expect("Prototype listing should work")
@@ -107,14 +107,14 @@ fn create_prototype_rejects_invalid_domain_data_without_persisting() {
 
 #[test]
 fn create_prototype_rejects_a_missing_parent_project() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
     let id_of_missing_project = IdOfProject::new_v4();
 
     assert_eq!(
         block_on(create_prototype::execute(
-            &project_repository,
-            &prototype_repository,
+            &repository_of_project,
+            &repository_of_prototype,
             id_of_missing_project,
             "Chess",
             "",
@@ -128,12 +128,12 @@ fn create_prototype_rejects_a_missing_parent_project() {
 
 #[test]
 fn create_prototype_rejects_a_canonically_equivalent_name_in_the_same_project() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let id_of_project = create_parent_project(&project_repository, "Chess workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let id_of_project = create_parent_project(&repository_of_project, "Chess workspace");
     create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "Café",
         "first",
@@ -141,8 +141,8 @@ fn create_prototype_rejects_a_canonically_equivalent_name_in_the_same_project() 
     );
 
     let creation_result = block_on(create_prototype::execute(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "Cafe\u{301}",
         "second",
@@ -157,22 +157,22 @@ fn create_prototype_rejects_a_canonically_equivalent_name_in_the_same_project() 
 
 #[test]
 fn create_prototype_allows_the_same_name_in_different_projects() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let first_project_id = create_parent_project(&project_repository, "First workspace");
-    let second_project_id = create_parent_project(&project_repository, "Second workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let first_project_id = create_parent_project(&repository_of_project, "First workspace");
+    let second_project_id = create_parent_project(&repository_of_project, "Second workspace");
 
     let first_prototype = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         first_project_id,
         "Chess",
         "first",
         "first source",
     );
     let second_prototype = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         second_project_id,
         "Chess",
         "second",
@@ -188,14 +188,14 @@ fn create_prototype_allows_the_same_name_in_different_projects() {
 
 #[test]
 fn create_prototype_maps_a_write_time_name_conflict_to_duplicate_name() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let id_of_project = create_parent_project(&project_repository, "Chess workspace");
-    prototype_repository.duplicate_name_on_next_write(RepositoryOperationOfPrototype::Insert);
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let id_of_project = create_parent_project(&repository_of_project, "Chess workspace");
+    repository_of_prototype.duplicate_name_on_next_write(RepositoryOperationOfPrototype::Insert);
 
     let creation_result = block_on(create_prototype::execute(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "Concurrent",
         "",
@@ -210,12 +210,12 @@ fn create_prototype_maps_a_write_time_name_conflict_to_duplicate_name() {
 
 #[test]
 fn get_prototype_returns_an_existing_prototype() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let id_of_project = create_parent_project(&project_repository, "Chess workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let id_of_project = create_parent_project(&repository_of_project, "Chess workspace");
     let created_prototype = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "Chess",
         "",
@@ -224,7 +224,7 @@ fn get_prototype_returns_an_existing_prototype() {
 
     assert_eq!(
         block_on(get_prototype::execute(
-            &prototype_repository,
+            &repository_of_prototype,
             *created_prototype.id(),
         )),
         Ok(created_prototype)
@@ -233,12 +233,12 @@ fn get_prototype_returns_an_existing_prototype() {
 
 #[test]
 fn get_prototype_returns_not_found_for_a_missing_id() {
-    let prototype_repository = FakeRepositoryOfPrototype::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
     let id_of_missing_prototype = IdOfPrototype::new_v4();
 
     assert_eq!(
         block_on(get_prototype::execute(
-            &prototype_repository,
+            &repository_of_prototype,
             id_of_missing_prototype,
         )),
         Err(ApplicationErrorOfPrototype::NotFound(
@@ -249,14 +249,14 @@ fn get_prototype_returns_not_found_for_a_missing_id() {
 
 #[test]
 fn list_prototypes_returns_an_empty_collection_for_an_existing_project() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let id_of_project = create_parent_project(&project_repository, "Chess workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let id_of_project = create_parent_project(&repository_of_project, "Chess workspace");
 
     assert!(
         block_on(list_prototypes::execute(
-            &project_repository,
-            &prototype_repository,
+            &repository_of_project,
+            &repository_of_prototype,
             id_of_project,
         ))
         .expect("Prototype listing should work")
@@ -266,21 +266,21 @@ fn list_prototypes_returns_an_empty_collection_for_an_existing_project() {
 
 #[test]
 fn list_prototypes_returns_only_the_selected_projects_prototypes() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let first_project_id = create_parent_project(&project_repository, "First workspace");
-    let second_project_id = create_parent_project(&project_repository, "Second workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let first_project_id = create_parent_project(&repository_of_project, "First workspace");
+    let second_project_id = create_parent_project(&repository_of_project, "Second workspace");
     let first_prototype = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         first_project_id,
         "Alpha",
         "",
         "alpha source",
     );
     let second_prototype = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         second_project_id,
         "Beta",
         "",
@@ -289,8 +289,8 @@ fn list_prototypes_returns_only_the_selected_projects_prototypes() {
 
     assert_eq!(
         block_on(list_prototypes::execute(
-            &project_repository,
-            &prototype_repository,
+            &repository_of_project,
+            &repository_of_prototype,
             first_project_id,
         ))
         .expect("First project listing should work"),
@@ -298,8 +298,8 @@ fn list_prototypes_returns_only_the_selected_projects_prototypes() {
     );
     assert_eq!(
         block_on(list_prototypes::execute(
-            &project_repository,
-            &prototype_repository,
+            &repository_of_project,
+            &repository_of_prototype,
             second_project_id,
         ))
         .expect("Second project listing should work"),
@@ -309,14 +309,14 @@ fn list_prototypes_returns_only_the_selected_projects_prototypes() {
 
 #[test]
 fn list_prototypes_returns_project_not_found_for_a_missing_parent() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
     let id_of_missing_project = IdOfProject::new_v4();
 
     assert_eq!(
         block_on(list_prototypes::execute(
-            &project_repository,
-            &prototype_repository,
+            &repository_of_project,
+            &repository_of_prototype,
             id_of_missing_project,
         )),
         Err(ApplicationErrorOfPrototype::ProjectNotFound(
@@ -327,12 +327,12 @@ fn list_prototypes_returns_project_not_found_for_a_missing_parent() {
 
 #[test]
 fn update_prototype_changes_details_and_preserves_identity_parent_and_source() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let id_of_project = create_parent_project(&project_repository, "Chess workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let id_of_project = create_parent_project(&repository_of_project, "Chess workspace");
     let original_prototype = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "Original",
         "Old description",
@@ -340,7 +340,7 @@ fn update_prototype_changes_details_and_preserves_identity_parent_and_source() {
     );
 
     let updated_prototype = block_on(update_prototype::execute(
-        &prototype_repository,
+        &repository_of_prototype,
         *original_prototype.id(),
         "Updated",
         "New description",
@@ -356,12 +356,12 @@ fn update_prototype_changes_details_and_preserves_identity_parent_and_source() {
 
 #[test]
 fn update_prototype_allows_keeping_its_own_name() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let id_of_project = create_parent_project(&project_repository, "Chess workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let id_of_project = create_parent_project(&repository_of_project, "Chess workspace");
     let original_prototype = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "Chess",
         "Old description",
@@ -369,7 +369,7 @@ fn update_prototype_allows_keeping_its_own_name() {
     );
 
     let updated_prototype = block_on(update_prototype::execute(
-        &prototype_repository,
+        &repository_of_prototype,
         *original_prototype.id(),
         "CHESS",
         "New description",
@@ -381,20 +381,20 @@ fn update_prototype_allows_keeping_its_own_name() {
 
 #[test]
 fn update_prototype_rejects_another_prototypes_name_without_mutating_either() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let id_of_project = create_parent_project(&project_repository, "Chess workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let id_of_project = create_parent_project(&repository_of_project, "Chess workspace");
     let first_prototype = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "Chess",
         "first description",
         "first source",
     );
     let second_prototype = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "Go",
         "second description",
@@ -402,7 +402,7 @@ fn update_prototype_rejects_another_prototypes_name_without_mutating_either() {
     );
 
     let update_result = block_on(update_prototype::execute(
-        &prototype_repository,
+        &repository_of_prototype,
         *second_prototype.id(),
         "CHESS",
         "changed description",
@@ -413,23 +413,23 @@ fn update_prototype_rejects_another_prototypes_name_without_mutating_either() {
         Err(ApplicationErrorOfPrototype::DuplicateName)
     );
     assert_eq!(
-        block_on(prototype_repository.find_by_id(first_prototype.id())).unwrap(),
+        block_on(repository_of_prototype.find_by_id(first_prototype.id())).unwrap(),
         Some(first_prototype)
     );
     assert_eq!(
-        block_on(prototype_repository.find_by_id(second_prototype.id())).unwrap(),
+        block_on(repository_of_prototype.find_by_id(second_prototype.id())).unwrap(),
         Some(second_prototype)
     );
 }
 
 #[test]
 fn update_prototype_rejects_invalid_data_without_mutating_the_stored_prototype() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let id_of_project = create_parent_project(&project_repository, "Chess workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let id_of_project = create_parent_project(&repository_of_project, "Chess workspace");
     let original_prototype = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "Original",
         "Original description",
@@ -437,7 +437,7 @@ fn update_prototype_rejects_invalid_data_without_mutating_the_stored_prototype()
     );
 
     let update_result = block_on(update_prototype::execute(
-        &prototype_repository,
+        &repository_of_prototype,
         *original_prototype.id(),
         "  ",
         "Changed description",
@@ -448,28 +448,28 @@ fn update_prototype_rejects_invalid_data_without_mutating_the_stored_prototype()
         Err(ApplicationErrorOfPrototype::InvalidPrototype(_))
     ));
     assert_eq!(
-        block_on(prototype_repository.find_by_id(original_prototype.id())).unwrap(),
+        block_on(repository_of_prototype.find_by_id(original_prototype.id())).unwrap(),
         Some(original_prototype)
     );
 }
 
 #[test]
 fn update_prototype_maps_a_write_time_name_conflict_to_duplicate_name() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let id_of_project = create_parent_project(&project_repository, "Chess workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let id_of_project = create_parent_project(&repository_of_project, "Chess workspace");
     let original_prototype = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "Original",
         "",
         "source",
     );
-    prototype_repository.duplicate_name_on_next_write(RepositoryOperationOfPrototype::Update);
+    repository_of_prototype.duplicate_name_on_next_write(RepositoryOperationOfPrototype::Update);
 
     let update_result = block_on(update_prototype::execute(
-        &prototype_repository,
+        &repository_of_prototype,
         *original_prototype.id(),
         "Updated",
         "",
@@ -480,19 +480,19 @@ fn update_prototype_maps_a_write_time_name_conflict_to_duplicate_name() {
         Err(ApplicationErrorOfPrototype::DuplicateName)
     );
     assert_eq!(
-        block_on(prototype_repository.find_by_id(original_prototype.id())).unwrap(),
+        block_on(repository_of_prototype.find_by_id(original_prototype.id())).unwrap(),
         Some(original_prototype)
     );
 }
 
 #[test]
 fn update_prototype_returns_not_found_for_a_missing_id() {
-    let prototype_repository = FakeRepositoryOfPrototype::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
     let id_of_missing_prototype = IdOfPrototype::new_v4();
 
     assert_eq!(
         block_on(update_prototype::execute(
-            &prototype_repository,
+            &repository_of_prototype,
             id_of_missing_prototype,
             "Name",
             "Description",
@@ -505,12 +505,12 @@ fn update_prototype_returns_not_found_for_a_missing_id() {
 
 #[test]
 fn delete_prototype_removes_an_existing_prototype() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    let id_of_project = create_parent_project(&project_repository, "Chess workspace");
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    let id_of_project = create_parent_project(&repository_of_project, "Chess workspace");
     let prototype_to_delete = create_stored_prototype(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "To delete",
         "",
@@ -518,25 +518,25 @@ fn delete_prototype_removes_an_existing_prototype() {
     );
 
     block_on(delete_prototype::execute(
-        &prototype_repository,
+        &repository_of_prototype,
         *prototype_to_delete.id(),
     ))
     .expect("Prototype should be deleted");
 
     assert_eq!(
-        block_on(prototype_repository.find_by_id(prototype_to_delete.id())).unwrap(),
+        block_on(repository_of_prototype.find_by_id(prototype_to_delete.id())).unwrap(),
         None
     );
 }
 
 #[test]
 fn delete_prototype_returns_not_found_for_a_missing_id() {
-    let prototype_repository = FakeRepositoryOfPrototype::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
     let id_of_missing_prototype = IdOfPrototype::new_v4();
 
     assert_eq!(
         block_on(delete_prototype::execute(
-            &prototype_repository,
+            &repository_of_prototype,
             id_of_missing_prototype,
         )),
         Err(ApplicationErrorOfPrototype::NotFound(
@@ -547,14 +547,14 @@ fn delete_prototype_returns_not_found_for_a_missing_id() {
 
 #[test]
 fn application_propagates_project_repository_failures() {
-    let project_repository = FakeRepositoryOfProject::new();
-    let prototype_repository = FakeRepositoryOfPrototype::new();
+    let repository_of_project = FakeRepositoryOfProject::new();
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
     let id_of_project = IdOfProject::new_v4();
-    project_repository.fail_next_operation(RepositoryOperationOfProject::FindById);
+    repository_of_project.fail_next_operation(RepositoryOperationOfProject::FindById);
 
     let creation_result = block_on(create_prototype::execute(
-        &project_repository,
-        &prototype_repository,
+        &repository_of_project,
+        &repository_of_prototype,
         id_of_project,
         "Chess",
         "",
@@ -569,13 +569,13 @@ fn application_propagates_project_repository_failures() {
 
 #[test]
 fn application_propagates_prototype_repository_failures() {
-    let prototype_repository = FakeRepositoryOfPrototype::new();
-    prototype_repository.fail_next_operation(RepositoryOperationOfPrototype::FindById);
+    let repository_of_prototype = FakeRepositoryOfPrototype::new();
+    repository_of_prototype.fail_next_operation(RepositoryOperationOfPrototype::FindById);
     let id_of_prototype = IdOfPrototype::new_v4();
 
     assert!(matches!(
         block_on(get_prototype::execute(
-            &prototype_repository,
+            &repository_of_prototype,
             id_of_prototype
         )),
         Err(ApplicationErrorOfPrototype::Repository(

@@ -4,10 +4,10 @@ use crate::features::prototypes::{
 };
 
 pub async fn execute<R: RepositoryOfPrototype + ?Sized>(
-    repository: &R,
+    repository_of_prototype: &R,
     id_of_prototype: IdOfPrototype,
 ) -> Result<Prototype, ApplicationErrorOfPrototype> {
-    repository
+    repository_of_prototype
         .find_by_id(&id_of_prototype)
         .await?
         .ok_or(ApplicationErrorOfPrototype::NotFound(id_of_prototype))

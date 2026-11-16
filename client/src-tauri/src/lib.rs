@@ -113,9 +113,9 @@ pub fn run() {
             let sqlite_project_repository =
                 SqliteRepositoryOfProject::from_pool(database_connection_pool);
 
-            let project_repository: Arc<dyn RepositoryOfProject> =
+            let repository_of_project: Arc<dyn RepositoryOfProject> =
                 Arc::new(sqlite_project_repository);
-            app.manage(CommandStateOfProject::new(project_repository));
+            app.manage(CommandStateOfProject::new(repository_of_project));
 
             let ludii_runtime = ludii::LudiiRuntime::start(app.handle());
 

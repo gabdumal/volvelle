@@ -218,14 +218,14 @@ mod tests {
     fn maps_error_of_missing_projects_to_not_found() {
         use crate::features::projects::domain::IdOfProject;
 
-        let project_id = IdOfProject::new_v4();
-        let application_error = ApplicationErrorOfProject::NotFound(project_id);
+        let id_of_project = IdOfProject::new_v4();
+        let application_error = ApplicationErrorOfProject::NotFound(id_of_project);
         let error = CommandErrorOfProject::from(application_error);
 
         assert_eq!(error.code, CommandErrorCodeOfProject::ProjectNotFound);
         assert_eq!(
             error.message,
-            format!("The project with identifier {project_id} was not found.")
+            format!("The project with identifier {id_of_project} was not found.")
         );
     }
 
