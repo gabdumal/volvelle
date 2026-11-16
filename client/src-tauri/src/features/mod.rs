@@ -4,3 +4,4 @@
 //! infrastructure, and interface layers.
 
 pub mod projects;
+pub mod prototypes;

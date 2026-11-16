@@ -119,9 +119,9 @@ mod tests {
         assert_eq!(
             Project::create("Chess variants", description),
             Err(ErrorOfProject::InvalidDescription(
-                ErrorOfDescriptionOfProject::TooLong {
-                    max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
-                }
+                ErrorOfDescriptionOfProject::too_long(
+                    RULES_OF_PROJECT.description.max_graphemes,
+                )
             ))
         );
     }
@@ -151,7 +151,7 @@ mod tests {
 
         assert_eq!(
             result,
-            Err(ErrorOfProject::InvalidName(ErrorOfNameOfProject::Empty))
+            Err(ErrorOfProject::InvalidName(ErrorOfNameOfProject::empty()))
         );
         assert_eq!(project, original);
     }
@@ -170,9 +170,9 @@ mod tests {
         assert_eq!(
             result,
             Err(ErrorOfProject::InvalidDescription(
-                ErrorOfDescriptionOfProject::TooLong {
-                    max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
-                }
+                ErrorOfDescriptionOfProject::too_long(
+                    RULES_OF_PROJECT.description.max_graphemes,
+                )
             ))
         );
         assert_eq!(project, original);
@@ -192,7 +192,7 @@ mod tests {
     fn reports_invalid_names() {
         assert_eq!(
             Project::create(" \t\n", "Description"),
-            Err(ErrorOfProject::InvalidName(ErrorOfNameOfProject::Empty))
+            Err(ErrorOfProject::InvalidName(ErrorOfNameOfProject::empty()))
         );
     }
 }

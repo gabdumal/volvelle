@@ -8,6 +8,10 @@ impl_typed_uuid_kinds! {
             alias = IdOfProject,
             tag = "project",
         },
+        Prototype = {
+            alias = IdOfPrototype,
+            tag = "prototype",
+        },
     },
 }
 
@@ -15,7 +19,7 @@ impl_typed_uuid_kinds! {
 mod tests {
     use std::str::FromStr;
 
-    use super::IdOfProject;
+    use super::{IdOfProject, IdOfPrototype};
 
     #[test]
     fn generates_and_round_trips_a_uuid() {
@@ -24,6 +28,14 @@ mod tests {
         let decoded = IdOfProject::from_str(&encoded).expect("valid UUID");
 
         assert_eq!(decoded, id);
+    }
+
+    #[test]
+    fn prototype_ids_are_distinct_from_project_ids() {
+        let project_id = IdOfProject::new_v4();
+        let prototype_id = IdOfPrototype::new_v4();
+
+        assert_ne!(project_id.to_string(), prototype_id.to_string());
     }
 
     #[test]

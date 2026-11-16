@@ -2,6 +2,8 @@
 
 use std::fmt::Display;
 
+use crate::shared::domain::text::NameValidationErrorKind;
+
 use serde::Serialize;
 use specta::Type;
 
@@ -65,9 +67,9 @@ impl CommandErrorOfProject {
     }
 
     fn from_name_of_project_error(error: ErrorOfNameOfProject) -> Self {
-        let code = match error {
-            ErrorOfNameOfProject::Empty => CommandErrorCodeOfProject::NameOfProjectRequired,
-            ErrorOfNameOfProject::TooLong { .. } => CommandErrorCodeOfProject::NameOfProjectTooLong,
+        let code = match error.kind() {
+            NameValidationErrorKind::Empty => CommandErrorCodeOfProject::NameOfProjectRequired,
+            NameValidationErrorKind::TooLong { .. } => CommandErrorCodeOfProject::NameOfProjectTooLong,
         };
 
         Self::field_error(code, error, FieldOfProject::Name)
@@ -144,7 +146,7 @@ mod tests {
 
     #[test]
     fn formats_an_empty_name_error_at_the_interface_boundary() {
-        let domain_error = ErrorOfNameOfProject::Empty;
+        let domain_error = ErrorOfNameOfProject::empty();
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::InvalidProject(
             ErrorOfProject::InvalidName(domain_error),
         ));
@@ -160,7 +162,7 @@ mod tests {
     #[test]
     fn maps_name_validation_errors_to_name_field() {
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::InvalidProject(
-            ErrorOfProject::InvalidName(ErrorOfNameOfProject::Empty),
+            ErrorOfProject::InvalidName(ErrorOfNameOfProject::empty()),
         ));
 
         assert_eq!(error.code, CommandErrorCodeOfProject::NameOfProjectRequired);
@@ -169,9 +171,7 @@ mod tests {
 
     #[test]
     fn formats_a_name_length_error_at_the_interface_boundary() {
-        let domain_error = ErrorOfNameOfProject::TooLong {
-            max_graphemes: RULES_OF_PROJECT.name.max_graphemes,
-        };
+        let domain_error = ErrorOfNameOfProject::too_long(RULES_OF_PROJECT.name.max_graphemes);
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::InvalidProject(
             ErrorOfProject::InvalidName(domain_error),
         ));
@@ -190,9 +190,9 @@ mod tests {
     #[test]
     fn maps_description_validation_errors_to_description_field() {
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::InvalidProject(
-            ErrorOfProject::InvalidDescription(ErrorOfDescriptionOfProject::TooLong {
-                max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
-            }),
+            ErrorOfProject::InvalidDescription(ErrorOfDescriptionOfProject::too_long(
+                RULES_OF_PROJECT.description.max_graphemes,
+            )),
         ));
 
         assert_eq!(

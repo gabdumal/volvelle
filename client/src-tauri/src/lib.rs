@@ -9,14 +9,17 @@ use std::{
     sync::Arc,
 };
 
-use features::projects::{
-    application::ports::RepositoryOfProject,
-    domain::{NAMES_OF_PROJECT, RULES_OF_PROJECT},
-    infrastructure::SqliteRepositoryOfProject,
-    interface::{
-        CommandStateOfProject, projects_create, projects_delete, projects_get, projects_list,
-        projects_update,
+use features::{
+    projects::{
+        application::ports::RepositoryOfProject,
+        domain::{NAMES_OF_PROJECT, RULES_OF_PROJECT},
+        infrastructure::SqliteRepositoryOfProject,
+        interface::{
+            CommandStateOfProject, projects_create, projects_delete, projects_get, projects_list,
+            projects_update,
+        },
     },
+    prototypes::domain::{NAMES_OF_PROTOTYPE, RULES_OF_PROTOTYPE},
 };
 use infrastructure::persistence::sqlite::connect_database;
 use shared::code_generation::typescript_constant_exporter::write_typescript_constant;
@@ -57,6 +60,12 @@ pub fn export_typescript_bindings() {
 
     export_project_domain_constants(&project_domain_path)
         .expect("could not export Project domain constants");
+
+    let prototype_domain_path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/features/prototypes/domain");
+
+    export_prototype_domain_constants(&prototype_domain_path)
+        .expect("could not export Prototype domain constants");
 }
 
 fn export_project_domain_constants(output_directory: &Path) -> std::io::Result<()> {
@@ -69,6 +78,19 @@ fn export_project_domain_constants(output_directory: &Path) -> std::io::Result<(
         &output_directory.join("rules-of-project.ts"),
         "rulesOfProject",
         &RULES_OF_PROJECT,
+    )
+}
+
+fn export_prototype_domain_constants(output_directory: &Path) -> std::io::Result<()> {
+    write_typescript_constant(
+        &output_directory.join("names-of-prototype.ts"),
+        "namesOfPrototype",
+        &NAMES_OF_PROTOTYPE,
+    )?;
+    write_typescript_constant(
+        &output_directory.join("rules-of-prototype.ts"),
+        "rulesOfPrototype",
+        &RULES_OF_PROTOTYPE,
     )
 }
 
@@ -124,7 +146,7 @@ mod binding_tests {
 
     use specta_typescript::Typescript;
 
-    use super::{export_project_domain_constants, specta_builder};
+    use super::{export_project_domain_constants, export_prototype_domain_constants, specta_builder};
 
     #[test]
     fn exports_project_domain_constants_to_typescript() {
@@ -142,6 +164,25 @@ mod binding_tests {
         assert_eq!(
             fs::read_to_string(rules_output).expect("rules export should be readable"),
             include_str!("../../src/features/projects/domain/rules-of-project.ts")
+        );
+    }
+
+    #[test]
+    fn exports_prototype_domain_constants_to_typescript() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let names_output = directory.path().join("names-of-prototype.ts");
+        let rules_output = directory.path().join("rules-of-prototype.ts");
+
+        export_prototype_domain_constants(directory.path())
+            .expect("Prototype domain constants should be exportable");
+
+        assert_eq!(
+            fs::read_to_string(names_output).expect("names export should be readable"),
+            include_str!("../../src/features/prototypes/domain/names-of-prototype.ts")
+        );
+        assert_eq!(
+            fs::read_to_string(rules_output).expect("rules export should be readable"),
+            include_str!("../../src/features/prototypes/domain/rules-of-prototype.ts")
         );
     }
 
