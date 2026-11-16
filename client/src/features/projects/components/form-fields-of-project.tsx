@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import {
   Field,
   FieldContent,
-  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -29,7 +28,6 @@ import { graphemeCount } from "@/lib/graphemes";
 import type { FormValuesOfProject } from "../schemas/form-schema-of-project";
 
 import { rulesOfProject } from "../domain/rules-of-project";
-import { presentationOfProject } from "../presentation/presentation-of-project";
 
 interface PropsOfFormFieldsOfProject {
   form: UseFormReturn<FormValuesOfProject>;
@@ -80,10 +78,6 @@ const FormFieldsOfProject = ({
             <Field data-invalid={fieldState.invalid}>
               <FieldContent>
                 <FieldLabel htmlFor={nameFieldId}>Name</FieldLabel>
-                <FieldDescription>
-                  Choose a unique name for your{" "}
-                  {presentationOfProject.entity.name.singular}.
-                </FieldDescription>
               </FieldContent>
               <Input
                 {...field}
@@ -109,9 +103,6 @@ const FormFieldsOfProject = ({
                 <FieldLabel htmlFor={descriptionFieldId}>
                   Description
                 </FieldLabel>
-                <FieldDescription>
-                  Describe your {presentationOfProject.entity.name.singular}.
-                </FieldDescription>
               </FieldContent>
               <InputGroup>
                 <InputGroupTextarea

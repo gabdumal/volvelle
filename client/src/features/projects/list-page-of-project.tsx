@@ -17,10 +17,12 @@ import {
   SearchInputSkeleton,
 } from "@/components/list/search-input";
 import { Button } from "@/components/ui/button";
+import { capitalizeFirst } from "@/lib/capitalize";
 import { noResults } from "@/lib/definitions";
 import { retryQueryWithErrorToast } from "@/lib/retry-query-with-error-toast";
 
 import { useListQueryOfProject } from "./api/queries-of-project";
+import { namesOfProject } from "./domain/names-of-project";
 import {
   pathsOfProject,
   presentationOfProject,
@@ -55,7 +57,7 @@ const ListPageOfProject = () => {
     if (!thereAreEntities) {
       return (
         <EmptyList
-          entityDescription={presentationOfProject.entity.description}
+          entityDescription={`${capitalizeFirst(namesOfProject.plural)} keep your game ideas, prototypes, and experiments organized in one place.`}
           entityNameInSingular={presentationOfProject.entity.name.singular}
           propsOfButton={{
             routeName: presentationOfProject.routeName,

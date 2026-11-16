@@ -1,5 +1,3 @@
-import { capitalizeFirst } from "@/lib/capitalize";
-
 import { namesOfProject } from "../domain/names-of-project";
 
 const routeNameOfProject = "projects";
@@ -13,9 +11,6 @@ const pathsOfProject = {
 // Backend-owned entity names are combined with frontend-owned copy and routes.
 const presentationOfProject = {
   entity: {
-    description:
-      `${capitalizeFirst(namesOfProject.plural)} keep your game ideas, prototypes, ` +
-      "and experiments organized in one place.",
     name: namesOfProject,
   },
   routeName: routeNameOfProject,
