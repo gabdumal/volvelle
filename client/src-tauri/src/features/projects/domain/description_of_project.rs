@@ -1,9 +1,9 @@
 use nutype::nutype;
 use thiserror::Error;
 
-use crate::shared::domain::text::{exceeds_grapheme_limit, grapheme_limit_error_message};
+use crate::shared::domain::text::exceeds_grapheme_limit;
 
-use super::{NAMES_OF_PROJECT, RULES_OF_PROJECT};
+use super::RULES_OF_PROJECT;
 
 /// A project description. Whitespace is preserved and an empty value is valid.
 #[nutype(
@@ -24,14 +24,7 @@ fn validate_description_of_project(value: &str) -> Result<(), ErrorOfDescription
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ErrorOfDescriptionOfProject {
-    #[error(
-        "{}",
-        grapheme_limit_error_message(
-            NAMES_OF_PROJECT.singular,
-            "description",
-            *(.max_graphemes),
-        )
-    )]
+    #[error("Description exceeds the maximum length of {max_graphemes} graphemes.")]
     TooLong { max_graphemes: usize },
 }
 

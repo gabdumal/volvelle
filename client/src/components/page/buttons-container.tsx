@@ -1,11 +1,9 @@
 import type { PropsWithChildren } from "react";
 
-import { cn } from "cn";
-
 type PropsOfButtonsContainer = PropsWithChildren;
 
 const ButtonsContainer = ({ children }: PropsOfButtonsContainer) => (
-  <section className={cn("grid gap-1", "@lg/page:grid-flow-col")}>
+  <section className="flex flex-wrap gap-1 *:grow *:basis-39">
     {children}
   </section>
 );

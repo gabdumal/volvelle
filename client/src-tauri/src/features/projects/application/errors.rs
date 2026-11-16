@@ -2,10 +2,7 @@
 
 use thiserror::Error;
 
-use crate::{
-    features::projects::domain::{ErrorOfProject, IdOfProject, NAMES_OF_PROJECT},
-    shared::domain::text::duplicate_field_value_error_message,
-};
+use crate::features::projects::domain::{ErrorOfProject, IdOfProject, NAMES_OF_PROJECT};
 
 use super::ports::RepositoryErrorOfProject;
 
@@ -17,13 +14,7 @@ pub enum ApplicationErrorOfProject {
     InvalidProject(#[from] ErrorOfProject),
 
     /// Another Project already owns the same canonical name.
-    #[error(
-        "{}",
-        duplicate_field_value_error_message(
-            NAMES_OF_PROJECT.singular,
-            "name",
-        )
-    )]
+    #[error("Some {entity_name} with this name already exists.", entity_name = NAMES_OF_PROJECT.singular)]
     DuplicateName,
 
     /// The requested Project does not exist.

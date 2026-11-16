@@ -3,10 +3,7 @@
 use async_trait::async_trait;
 use thiserror::Error;
 
-use crate::{
-    features::projects::domain::{IdOfProject, NAMES_OF_PROJECT, NameOfProject, Project},
-    shared::domain::text::duplicate_field_value_error_message,
-};
+use crate::features::projects::domain::{IdOfProject, NAMES_OF_PROJECT, NameOfProject, Project};
 
 /// Operations used to identify repository failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -24,11 +21,8 @@ pub enum RepositoryOperationOfProject {
 pub enum RepositoryErrorOfProject {
     /// A different Project already uses the requested canonical name.
     #[error(
-        "{}",
-        duplicate_field_value_error_message(
-            NAMES_OF_PROJECT.singular,
-            "name",
-        )
+        "Some {entity_name} with the same canonical name already exists.",
+        entity_name = NAMES_OF_PROJECT.singular
     )]
     DuplicateName,
 

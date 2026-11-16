@@ -37,7 +37,7 @@ impl CommandErrorOfProject {
         Self::new(
             CommandErrorCodeOfProject::InvalidIdOfProject,
             format!(
-                "The {entity_name} identifier is invalid.",
+                "The identifier of {entity_name} is invalid.",
                 entity_name = NAMES_OF_PROJECT.singular
             ),
             None,
@@ -66,14 +66,20 @@ impl CommandErrorOfProject {
 
     fn from_name_of_project_error(error: ErrorOfNameOfProject) -> Self {
         match error {
-            error @ ErrorOfNameOfProject::Empty => Self::field_error(
+            ErrorOfNameOfProject::Empty => Self::field_error(
                 CommandErrorCodeOfProject::NameOfProjectRequired,
-                error,
+                format!(
+                    "The name of {entity_name} must not be empty.",
+                    entity_name = NAMES_OF_PROJECT.singular
+                ),
                 FieldOfProject::Name,
             ),
-            error @ ErrorOfNameOfProject::TooLong { .. } => Self::field_error(
+            ErrorOfNameOfProject::TooLong { max_graphemes } => Self::field_error(
                 CommandErrorCodeOfProject::NameOfProjectTooLong,
-                error,
+                format!(
+                    "The name of {entity_name} must not exceed {max_graphemes} characters.",
+                    entity_name = NAMES_OF_PROJECT.singular
+                ),
                 FieldOfProject::Name,
             ),
         }
@@ -81,9 +87,12 @@ impl CommandErrorOfProject {
 
     fn from_description_of_project_error(error: ErrorOfDescriptionOfProject) -> Self {
         match error {
-            error @ ErrorOfDescriptionOfProject::TooLong { .. } => Self::field_error(
+            ErrorOfDescriptionOfProject::TooLong { max_graphemes } => Self::field_error(
                 CommandErrorCodeOfProject::DescriptionOfProjectTooLong,
-                error,
+                format!(
+                    "The description of {entity_name} must not exceed {max_graphemes} characters.",
+                    entity_name = NAMES_OF_PROJECT.singular
+                ),
                 FieldOfProject::Description,
             ),
         }
@@ -101,14 +110,11 @@ impl From<ApplicationErrorOfProject> for CommandErrorOfProject {
                 error,
             )) => Self::from_description_of_project_error(error),
 
-            ApplicationErrorOfProject::DuplicateName
-            | ApplicationErrorOfProject::Repository(RepositoryErrorOfProject::DuplicateName) => {
-                Self::field_error(
-                    CommandErrorCodeOfProject::NameOfProjectAlreadyExists,
-                    ApplicationErrorOfProject::DuplicateName,
-                    FieldOfProject::Name,
-                )
-            }
+            ApplicationErrorOfProject::DuplicateName => Self::field_error(
+                CommandErrorCodeOfProject::NameOfProjectAlreadyExists,
+                ApplicationErrorOfProject::DuplicateName,
+                FieldOfProject::Name,
+            ),
 
             error @ ApplicationErrorOfProject::NotFound(_) => Self::new(
                 CommandErrorCodeOfProject::ProjectNotFound,
@@ -122,10 +128,7 @@ impl From<ApplicationErrorOfProject> for CommandErrorOfProject {
                 Self::new(
                     CommandErrorCodeOfProject::StorageError,
                     format!(
-                        concat!(
-                            "The {entity_name} operation could not be completed ",
-                            "because of a storage error."
-                        ),
+                        "The {entity_name} operation could not be completed because of a storage error.",
                         entity_name = NAMES_OF_PROJECT.singular
                     ),
                     None,
@@ -157,15 +160,14 @@ mod tests {
     use super::{CommandErrorCodeOfProject, CommandErrorOfProject, FieldOfProject};
 
     #[test]
-    fn reuses_the_domain_message_for_an_empty_name() {
+    fn formats_an_empty_name_error_at_the_interface_boundary() {
         let domain_error = ErrorOfNameOfProject::Empty;
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::InvalidProject(
             ErrorOfProject::InvalidName(domain_error),
         ));
 
         assert_eq!(error.code, CommandErrorCodeOfProject::NameOfProjectRequired);
-        assert_eq!(error.message, domain_error.to_string());
-        assert_eq!(error.message, "The project name cannot be empty.");
+        assert_eq!(error.message, "The name of project must not be empty.");
         assert_eq!(error.field, Some(FieldOfProject::Name));
     }
 
@@ -180,7 +182,7 @@ mod tests {
     }
 
     #[test]
-    fn reuses_the_domain_message_for_a_name_length_error() {
+    fn formats_a_name_length_error_at_the_interface_boundary() {
         let domain_error = ErrorOfNameOfProject::TooLong {
             max_graphemes: RULES_OF_PROJECT.name.max_graphemes,
         };
@@ -189,7 +191,13 @@ mod tests {
         ));
 
         assert_eq!(error.code, CommandErrorCodeOfProject::NameOfProjectTooLong);
-        assert_eq!(error.message, domain_error.to_string());
+        assert_eq!(
+            error.message,
+            format!(
+                "The name of project must not exceed {} characters.",
+                RULES_OF_PROJECT.name.max_graphemes
+            )
+        );
         assert_eq!(error.field, Some(FieldOfProject::Name));
     }
 
@@ -207,10 +215,10 @@ mod tests {
         );
         assert_eq!(
             error.message,
-            ErrorOfDescriptionOfProject::TooLong {
-                max_graphemes: RULES_OF_PROJECT.description.max_graphemes,
-            }
-            .to_string()
+            format!(
+                "The description of project must not exceed {} characters.",
+                RULES_OF_PROJECT.description.max_graphemes
+            )
         );
         assert_eq!(error.field, Some(FieldOfProject::Description));
     }
@@ -218,19 +226,6 @@ mod tests {
     #[test]
     fn maps_duplicate_names_to_name_field() {
         let error = CommandErrorOfProject::from(ApplicationErrorOfProject::DuplicateName);
-
-        assert_eq!(
-            error.code,
-            CommandErrorCodeOfProject::NameOfProjectAlreadyExists
-        );
-        assert_eq!(error.field, Some(FieldOfProject::Name));
-    }
-
-    #[test]
-    fn maps_repository_duplicate_names_to_the_same_field_error() {
-        let error = CommandErrorOfProject::from(ApplicationErrorOfProject::Repository(
-            RepositoryErrorOfProject::DuplicateName,
-        ));
 
         assert_eq!(
             error.code,

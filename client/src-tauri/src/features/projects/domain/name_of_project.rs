@@ -3,11 +3,9 @@ use nutype::nutype;
 use thiserror::Error;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::shared::domain::text::{
-    exceeds_grapheme_limit, grapheme_count, grapheme_limit_error_message,
-};
+use crate::shared::domain::text::{exceeds_grapheme_limit, grapheme_count};
 
-use super::{NAMES_OF_PROJECT, RULES_OF_PROJECT};
+use super::RULES_OF_PROJECT;
 
 /// A non-empty, trimmed project name.
 ///
@@ -47,21 +45,10 @@ fn validate_name_of_project(value: &str) -> Result<(), ErrorOfNameOfProject> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ErrorOfNameOfProject {
-    #[error(
-        "The {entity_name} {name} cannot be empty.",
-        entity_name = NAMES_OF_PROJECT.singular,
-        name = "name"
-    )]
+    #[error("Name must not be empty.")]
     Empty,
 
-    #[error(
-        "{}",
-        grapheme_limit_error_message(
-            NAMES_OF_PROJECT.singular,
-            "name",
-            *(.max_graphemes),
-        )
-    )]
+    #[error("Name exceeds the maximum length of {max_graphemes} graphemes.")]
     TooLong { max_graphemes: usize },
 }
 
