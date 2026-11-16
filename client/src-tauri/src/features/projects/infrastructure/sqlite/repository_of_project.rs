@@ -90,7 +90,8 @@ impl RepositoryOfProject for SqliteRepositoryOfProject {
         &self,
         name: &NameOfProject,
     ) -> Result<Option<IdOfProject>, RepositoryErrorOfProject> {
-        let mut query = select_projects();
+        let mut query = QueryBuilder::<Sqlite>::new("SELECT id FROM ");
+        push_quoted_identifier(&mut query, TABLE_OF_PROJECTS);
         query
             .push(" WHERE name_key = ")
             .push_bind(name.uniqueness_key());
@@ -101,11 +102,8 @@ impl RepositoryOfProject for SqliteRepositoryOfProject {
             .await
             .map_err(|error| map_error(error, RepositoryOperationOfProject::FindByName))?;
 
-        row.map(|row| {
-            decode_project(row, RepositoryOperationOfProject::FindByName)
-                .map(|project| *project.id())
-        })
-        .transpose()
+        row.map(|row| decode_project_id(&row, RepositoryOperationOfProject::FindByName))
+            .transpose()
     }
 
     async fn find_all(&self) -> Result<Vec<Project>, RepositoryErrorOfProject> {
@@ -165,9 +163,7 @@ fn decode_project(
     row: SqliteRow,
     operation: RepositoryOperationOfProject,
 ) -> Result<Project, RepositoryErrorOfProject> {
-    let id_value: String = row
-        .try_get("id")
-        .map_err(|error| map_error(error, operation))?;
+    let id = decode_project_id(&row, operation)?;
     let name: String = row
         .try_get("name")
         .map_err(|error| map_error(error, operation))?;
@@ -177,16 +173,6 @@ fn decode_project(
     let description: String = row
         .try_get("description")
         .map_err(|error| map_error(error, operation))?;
-
-    let id = IdOfProject::from_str(&id_value).map_err(|error| {
-        invalid_persisted_data(
-            operation,
-            format!(
-                "invalid {entity_name} identifier '{id_value}': {error}",
-                entity_name = NAMES_OF_PROJECT.singular
-            ),
-        )
-    })?;
 
     let project = Project::reconstitute(id, name, description).map_err(|error| {
         invalid_persisted_data(
@@ -212,6 +198,25 @@ fn decode_project(
     }
 
     Ok(project)
+}
+
+fn decode_project_id(
+    row: &SqliteRow,
+    operation: RepositoryOperationOfProject,
+) -> Result<IdOfProject, RepositoryErrorOfProject> {
+    let value: String = row
+        .try_get("id")
+        .map_err(|error| map_error(error, operation))?;
+
+    IdOfProject::from_str(&value).map_err(|error| {
+        invalid_persisted_data(
+            operation,
+            format!(
+                "invalid {entity_name} identifier '{value}': {error}",
+                entity_name = NAMES_OF_PROJECT.singular
+            ),
+        )
+    })
 }
 
 fn map_write_error(
@@ -358,6 +363,17 @@ mod tests {
         let missing_id = IdOfProject::new_v4();
 
         assert_eq!(repository.find_by_id(&missing_id).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn find_by_name_returns_none_for_a_missing_project() {
+        let (_directory, repository) = repository().await;
+        let missing_name = NameOfProject::try_new("Missing").expect("valid name");
+
+        assert_eq!(
+            repository.find_by_name(&missing_name).await.unwrap(),
+            None
+        );
     }
 
     #[tokio::test]
