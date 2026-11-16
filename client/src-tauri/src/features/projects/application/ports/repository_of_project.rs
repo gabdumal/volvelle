@@ -1,17 +1,11 @@
 use async_trait::async_trait;
 use thiserror::Error;
 
+use crate::shared::application::RepositoryOperation;
+
 use crate::features::projects::domain::{IdOfProject, NAMES_OF_PROJECT, NameOfProject, Project};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum RepositoryOperationOfProject {
-    Insert,
-    FindById,
-    FindByName,
-    FindAll,
-    Update,
-    Delete,
-}
+pub type RepositoryOperationOfProject = RepositoryOperation;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum RepositoryErrorOfProject {

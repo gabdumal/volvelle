@@ -1,27 +1,29 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{Mutex, MutexGuard},
 };
 
 use async_trait::async_trait;
 
-use crate::features::projects::{
-    application::ports::{
-        RepositoryErrorOfProject, RepositoryOfProject, RepositoryOperationOfProject,
+use crate::{
+    features::projects::{
+        application::ports::{
+            RepositoryErrorOfProject, RepositoryOfProject, RepositoryOperationOfProject,
+        },
+        domain::{IdOfProject, NameOfProject, Project},
     },
-    domain::{IdOfProject, NameOfProject, Project},
+    shared::application::testing::FakeRepositoryControl,
 };
 
 #[derive(Default)]
 struct FakeRepositoryStateOfProject {
     projects_by_id: HashMap<IdOfProject, Project>,
-    operations_to_fail: HashSet<RepositoryOperationOfProject>,
-    writes_with_duplicate_name_conflict: HashSet<RepositoryOperationOfProject>,
 }
 
 #[derive(Default)]
 pub(crate) struct FakeRepositoryOfProject {
     state: Mutex<FakeRepositoryStateOfProject>,
+    control: FakeRepositoryControl,
 }
 
 impl FakeRepositoryOfProject {
@@ -30,13 +32,11 @@ impl FakeRepositoryOfProject {
     }
 
     pub(crate) fn fail_next_operation(&self, operation: RepositoryOperationOfProject) {
-        self.lock_state().operations_to_fail.insert(operation);
+        self.control.fail_next_operation(operation);
     }
 
     pub(crate) fn duplicate_name_on_next_write(&self, operation: RepositoryOperationOfProject) {
-        self.lock_state()
-            .writes_with_duplicate_name_conflict
-            .insert(operation);
+        self.control.duplicate_name_on_next_write(operation);
     }
 
     fn lock_state(&self) -> MutexGuard<'_, FakeRepositoryStateOfProject> {
@@ -49,23 +49,14 @@ impl FakeRepositoryOfProject {
         &self,
         operation: RepositoryOperationOfProject,
     ) -> Result<MutexGuard<'_, FakeRepositoryStateOfProject>, RepositoryErrorOfProject> {
-        let mut state = self.lock_state();
-
-        if state.operations_to_fail.remove(&operation) {
+        if self.control.take_operation_failure(operation) {
             return Err(RepositoryErrorOfProject::OperationFailed {
                 operation,
                 message: "Injected test failure.".to_owned(),
             });
         }
 
-        Ok(state)
-    }
-
-    fn take_duplicate_name_conflict(
-        state: &mut FakeRepositoryStateOfProject,
-        operation: RepositoryOperationOfProject,
-    ) -> bool {
-        state.writes_with_duplicate_name_conflict.remove(&operation)
+        Ok(self.lock_state())
     }
 
     fn contains_canonical_name(
@@ -87,7 +78,10 @@ impl RepositoryOfProject for FakeRepositoryOfProject {
     async fn insert(&self, project: &Project) -> Result<(), RepositoryErrorOfProject> {
         let mut state = self.begin_operation(RepositoryOperationOfProject::Insert)?;
 
-        if Self::take_duplicate_name_conflict(&mut state, RepositoryOperationOfProject::Insert) {
+        if self
+            .control
+            .take_duplicate_name_conflict(RepositoryOperationOfProject::Insert)
+        {
             return Err(RepositoryErrorOfProject::DuplicateName);
         }
 
@@ -135,7 +129,10 @@ impl RepositoryOfProject for FakeRepositoryOfProject {
     async fn update(&self, project: &Project) -> Result<bool, RepositoryErrorOfProject> {
         let mut state = self.begin_operation(RepositoryOperationOfProject::Update)?;
 
-        if Self::take_duplicate_name_conflict(&mut state, RepositoryOperationOfProject::Update) {
+        if self
+            .control
+            .take_duplicate_name_conflict(RepositoryOperationOfProject::Update)
+        {
             return Err(RepositoryErrorOfProject::DuplicateName);
         }
 
@@ -156,7 +153,6 @@ impl RepositoryOfProject for FakeRepositoryOfProject {
         Ok(state.projects_by_id.remove(id).is_some())
     }
 }
-
 
 #[cfg(test)]
 mod tests {

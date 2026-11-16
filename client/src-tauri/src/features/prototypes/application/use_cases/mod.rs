@@ -1,0 +1,45 @@
+pub mod create_prototype;
+pub mod delete_prototype;
+pub mod get_prototype;
+pub mod list_prototypes;
+pub mod update_prototype;
+
+use crate::{
+    features::{
+        projects::{application::ports::RepositoryOfProject, domain::IdOfProject},
+        prototypes::{
+            application::{errors::ApplicationErrorOfPrototype, ports::RepositoryOfPrototype},
+            domain::{IdOfPrototype, NameOfPrototype},
+        },
+    },
+    shared::application::ensure_name_is_available,
+};
+
+pub(crate) async fn ensure_name_of_prototype_is_available<R: RepositoryOfPrototype + ?Sized>(
+    repository: &R,
+    id_of_project: IdOfProject,
+    name: &NameOfPrototype,
+    excluded_id: Option<IdOfPrototype>,
+) -> Result<(), ApplicationErrorOfPrototype> {
+    ensure_name_is_available(
+        repository.find_by_name_in_project(&id_of_project, name),
+        excluded_id,
+        ApplicationErrorOfPrototype::DuplicateName,
+    )
+    .await
+}
+
+pub(crate) async fn ensure_project_exists<R: RepositoryOfProject + ?Sized>(
+    project_repository: &R,
+    id_of_project: IdOfProject,
+) -> Result<(), ApplicationErrorOfPrototype> {
+    if project_repository
+        .find_by_id(&id_of_project)
+        .await?
+        .is_some()
+    {
+        Ok(())
+    } else {
+        Err(ApplicationErrorOfPrototype::ProjectNotFound(id_of_project))
+    }
+}
