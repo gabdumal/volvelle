@@ -19,7 +19,15 @@ use features::{
             projects_update,
         },
     },
-    prototypes::domain::{NAMES_OF_PROTOTYPE, RULES_OF_PROTOTYPE},
+    prototypes::{
+        application::ports::RepositoryOfPrototype,
+        domain::{NAMES_OF_PROTOTYPE, RULES_OF_PROTOTYPE},
+        infrastructure::SqliteRepositoryOfPrototype,
+        interface::{
+            CommandStateOfPrototype, prototypes_create, prototypes_delete, prototypes_get,
+            prototypes_list, prototypes_update,
+        },
+    },
 };
 use infrastructure::persistence::sqlite::connect_database;
 use shared::code_generation::typescript_constant_exporter::write_typescript_constant;
@@ -35,6 +43,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             projects_list,
             projects_update,
             projects_delete,
+            prototypes_create,
+            prototypes_get,
+            prototypes_list,
+            prototypes_update,
+            prototypes_delete,
             ludii::ludii_ping,
         ])
         .error_handling(ErrorHandlingMode::Result)
@@ -110,12 +123,21 @@ pub fn run() {
 
             let database_connection_pool =
                 tauri::async_runtime::block_on(connect_database(&database_path))?;
-            let sqlite_project_repository =
-                SqliteRepositoryOfProject::from_pool(database_connection_pool);
 
-            let repository_of_project: Arc<dyn RepositoryOfProject> =
-                Arc::new(sqlite_project_repository);
-            app.manage(CommandStateOfProject::new(repository_of_project));
+            let repository_of_project: Arc<dyn RepositoryOfProject> = Arc::new(
+                SqliteRepositoryOfProject::from_pool(database_connection_pool.clone()),
+            );
+            let repository_of_prototype: Arc<dyn RepositoryOfPrototype> = Arc::new(
+                SqliteRepositoryOfPrototype::from_pool(database_connection_pool),
+            );
+
+            app.manage(CommandStateOfProject::new(Arc::clone(
+                &repository_of_project,
+            )));
+            app.manage(CommandStateOfPrototype::new(
+                repository_of_project,
+                repository_of_prototype,
+            ));
 
             let ludii_runtime = ludii::LudiiRuntime::start(app.handle());
 
@@ -188,7 +210,7 @@ mod binding_tests {
     }
 
     #[test]
-    fn exports_project_and_ludii_command_bindings() {
+    fn exports_project_prototype_and_ludii_command_bindings() {
         let temporary_directory = tempfile::tempdir().expect("temporary directory");
         let bindings_output_path = temporary_directory.path().join("tauri.ts");
 
@@ -205,6 +227,11 @@ mod binding_tests {
             "projectsList",
             "projectsUpdate",
             "projectsDelete",
+            "prototypesCreate",
+            "prototypesGet",
+            "prototypesList",
+            "prototypesUpdate",
+            "prototypesDelete",
             "ludiiPing",
         ] {
             assert!(
@@ -220,6 +247,13 @@ mod binding_tests {
             "FieldOfProject",
             "CommandErrorOfProject",
             "CommandErrorCodeOfProject",
+            "CreateRequestOfPrototype",
+            "UpdateRequestOfPrototype",
+            "DtoOfPrototype",
+            "DtoOfPrototypeSummary",
+            "FieldOfPrototype",
+            "CommandErrorOfPrototype",
+            "CommandErrorCodeOfPrototype",
         ] {
             assert!(
                 generated_bindings.contains(exported_type),
@@ -229,5 +263,10 @@ mod binding_tests {
 
         assert!(generated_bindings.contains("NAME_OF_PROJECT_ALREADY_EXISTS"));
         assert!(generated_bindings.contains("PROJECT_NOT_FOUND"));
+        assert!(generated_bindings.contains("PROTOTYPE_NOT_FOUND"));
+        assert!(generated_bindings.contains("INVALID_ID_OF_PROJECT"));
+        assert!(generated_bindings.contains("INVALID_ID_OF_PROTOTYPE"));
+        assert!(generated_bindings.contains("NAME_OF_PROTOTYPE_ALREADY_EXISTS"));
+        assert!(generated_bindings.contains("idOfProject"));
     }
 }

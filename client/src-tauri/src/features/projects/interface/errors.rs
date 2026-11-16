@@ -108,7 +108,7 @@ impl From<ApplicationErrorOfProject> for CommandErrorOfProject {
             ),
 
             ApplicationErrorOfProject::Repository(error) => {
-                log_repository_error(&error);
+                log_project_repository_error(&error);
 
                 Self::new(
                     CommandErrorCodeOfProject::StorageError,
@@ -123,9 +123,9 @@ impl From<ApplicationErrorOfProject> for CommandErrorOfProject {
     }
 }
 
-fn log_repository_error(error: &RepositoryErrorOfProject) {
+fn log_project_repository_error(repository_error: &RepositoryErrorOfProject) {
     eprintln!(
-        "The {entity_name} repository operation failed: {error}",
+        "The {entity_name} repository operation failed: {repository_error}",
         entity_name = NAMES_OF_PROJECT.singular
     );
 }

@@ -1,43 +1,23 @@
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use specta::Type;
 
 use crate::features::projects::domain::Project;
 
-macro_rules! define_types_of_request_of_entity {
-    (
-        $field_enum:ident,
-        $create_request:ident,
-        $update_request:ident {
-            $($variant:ident => $field:ident: $field_type:ty),+ $(,)?
-        }
-    ) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
-        #[serde(rename_all = "camelCase")]
-        pub enum $field_enum {
-            $($variant),+
-        }
+use crate::shared::interface::define_request_types_of_entity;
 
-        #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
-        #[serde(rename_all = "camelCase")]
-        pub struct $create_request {
-            $(pub $field: $field_type),+
-        }
-
-        #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
-        #[serde(rename_all = "camelCase")]
-        pub struct $update_request {
-            pub id: String,
-            $(pub $field: $field_type),+
-        }
-    };
-}
-
-define_types_of_request_of_entity!(
+define_request_types_of_entity!(
     FieldOfProject,
-    CreateRequestOfProject,
+    CreateRequestOfProject {
+        name: String,
+        description: String,
+    },
     UpdateRequestOfProject {
-        Name => name: String,
-        Description => description: String,
+        name: String,
+        description: String,
+    },
+    fields {
+        Name,
+        Description,
     }
 );
 

@@ -20,7 +20,7 @@ pub async fn projects_create(
     state: State<'_, CommandStateOfProject>,
     request: CreateRequestOfProject,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
-    handle_create(state.repository.as_ref(), request).await
+    handle_create(state.repository_of_project.as_ref(), request).await
 }
 
 #[tauri::command]
@@ -29,7 +29,7 @@ pub async fn projects_get(
     state: State<'_, CommandStateOfProject>,
     id: String,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
-    handle_get(state.repository.as_ref(), &id).await
+    handle_get(state.repository_of_project.as_ref(), &id).await
 }
 
 #[tauri::command]
@@ -37,7 +37,7 @@ pub async fn projects_get(
 pub async fn projects_list(
     state: State<'_, CommandStateOfProject>,
 ) -> Result<Vec<DtoOfProject>, CommandErrorOfProject> {
-    handle_list(state.repository.as_ref()).await
+    handle_list(state.repository_of_project.as_ref()).await
 }
 
 #[tauri::command]
@@ -46,7 +46,7 @@ pub async fn projects_update(
     state: State<'_, CommandStateOfProject>,
     request: UpdateRequestOfProject,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
-    handle_update(state.repository.as_ref(), request).await
+    handle_update(state.repository_of_project.as_ref(), request).await
 }
 
 #[tauri::command]
@@ -55,55 +55,55 @@ pub async fn projects_delete(
     state: State<'_, CommandStateOfProject>,
     id: String,
 ) -> Result<(), CommandErrorOfProject> {
-    handle_delete(state.repository.as_ref(), &id).await
+    handle_delete(state.repository_of_project.as_ref(), &id).await
 }
 
 async fn handle_create(
-    repository: &dyn RepositoryOfProject,
+    repository_of_project: &dyn RepositoryOfProject,
     request: CreateRequestOfProject,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
     let created_project =
-        create_project::execute(repository, request.name, request.description).await?;
+        create_project::execute(repository_of_project, request.name, request.description).await?;
 
     Ok(created_project.into())
 }
 
 async fn handle_get(
-    repository: &dyn RepositoryOfProject,
+    repository_of_project: &dyn RepositoryOfProject,
     id: &str,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
     let id_of_project = parse_id_of_project(id)?;
-    let found_project = get_project::execute(repository, id_of_project).await?;
+    let found_project = get_project::execute(repository_of_project, id_of_project).await?;
 
     Ok(found_project.into())
 }
 
 async fn handle_list(
-    repository: &dyn RepositoryOfProject,
+    repository_of_project: &dyn RepositoryOfProject,
 ) -> Result<Vec<DtoOfProject>, CommandErrorOfProject> {
-    let listed_projects = list_projects::execute(repository).await?;
+    let listed_projects = list_projects::execute(repository_of_project).await?;
 
     Ok(listed_projects.into_iter().map(Into::into).collect())
 }
 
 async fn handle_update(
-    repository: &dyn RepositoryOfProject,
+    repository_of_project: &dyn RepositoryOfProject,
     request: UpdateRequestOfProject,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
     let id_of_project = parse_id_of_project(&request.id)?;
     let updated_project =
-        update_project::execute(repository, id_of_project, request.name, request.description)
+        update_project::execute(repository_of_project, id_of_project, request.name, request.description)
             .await?;
 
     Ok(updated_project.into())
 }
 
 async fn handle_delete(
-    repository: &dyn RepositoryOfProject,
+    repository_of_project: &dyn RepositoryOfProject,
     id: &str,
 ) -> Result<(), CommandErrorOfProject> {
     let id_of_project = parse_id_of_project(id)?;
-    delete_project::execute(repository, id_of_project).await?;
+    delete_project::execute(repository_of_project, id_of_project).await?;
 
     Ok(())
 }
