@@ -45,7 +45,32 @@ impl From<RepositoryErrorOfPrototype> for ApplicationErrorOfPrototype {
     fn from(error: RepositoryErrorOfPrototype) -> Self {
         match error {
             RepositoryErrorOfPrototype::DuplicateName => Self::DuplicateName,
+            RepositoryErrorOfPrototype::ProjectNotFound(id_of_project) => {
+                Self::ProjectNotFound(id_of_project)
+            }
             other => Self::Repository(other),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        features::projects::domain::IdOfProject,
+        features::prototypes::application::{
+            errors::ApplicationErrorOfPrototype, ports::RepositoryErrorOfPrototype,
+        },
+    };
+
+    #[test]
+    fn translates_a_missing_parent_from_the_repository() {
+        let id_of_project = IdOfProject::new_v4();
+
+        assert_eq!(
+            ApplicationErrorOfPrototype::from(RepositoryErrorOfPrototype::ProjectNotFound(
+                id_of_project
+            )),
+            ApplicationErrorOfPrototype::ProjectNotFound(id_of_project)
+        );
     }
 }

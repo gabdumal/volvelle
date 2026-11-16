@@ -11,7 +11,9 @@ use crate::{
         domain::{IdOfProject, NameOfProject, Project},
         infrastructure::sqlite::TABLE_OF_PROJECTS,
     },
-    infrastructure::persistence::sqlite::SqliteIdentifier,
+    infrastructure::persistence::sqlite::{
+        append_quoted_identifier, operation_failure_message,
+    },
 };
 
 #[derive(Clone)]
@@ -23,15 +25,6 @@ impl SqliteRepositoryOfProject {
     pub fn from_pool(connection_pool: SqlitePool) -> Self {
         Self { connection_pool }
     }
-}
-
-fn append_quoted_identifier(
-    query_builder: &mut QueryBuilder<Sqlite>,
-    sqlite_identifier: SqliteIdentifier,
-) {
-    query_builder.push("\"");
-    query_builder.push(sqlite_identifier.as_str());
-    query_builder.push("\"");
 }
 
 fn build_select_projects_query_builder() -> QueryBuilder<Sqlite> {
@@ -275,25 +268,23 @@ fn operation_failed(
     operation: RepositoryOperationOfProject,
     diagnostic: String,
 ) -> RepositoryErrorOfProject {
-    let sentence = diagnostic.trim_end_matches(['.', '!', '?']).to_owned() + ".";
-
     RepositoryErrorOfProject::OperationFailed {
         operation,
-        message: sentence,
+        message: operation_failure_message(diagnostic),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use tempfile::TempDir;
-
     use crate::features::projects::{
         application::ports::{RepositoryErrorOfProject, RepositoryOfProject},
         domain::{IdOfProject, NameOfProject, Project},
         infrastructure::sqlite::TABLE_OF_PROJECTS,
     };
 
-    use crate::infrastructure::persistence::sqlite::connect_database;
+    use crate::infrastructure::persistence::sqlite::{
+        connect_database, temporary_sqlite_database,
+    };
 
     use super::SqliteRepositoryOfProject;
 
@@ -301,15 +292,11 @@ mod tests {
         Project::create(name, description).expect("test project should be valid")
     }
 
-    async fn temporary_sqlite_repository() -> (TempDir, SqliteRepositoryOfProject) {
-        let temporary_directory = tempfile::tempdir().expect("temporary directory");
-        let database_path = temporary_directory
-            .path()
-            .join("nested")
-            .join("volvelle.sqlite3");
-        let connection_pool = connect_database(&database_path)
-            .await
-            .expect("SQLite database should be initialized");
+    async fn temporary_sqlite_repository() -> (
+        tempfile::TempDir,
+        SqliteRepositoryOfProject,
+    ) {
+        let (temporary_directory, connection_pool) = temporary_sqlite_database().await;
         let sqlite_repository = SqliteRepositoryOfProject::from_pool(connection_pool);
 
         (temporary_directory, sqlite_repository)
@@ -594,13 +581,14 @@ mod tests {
             .expect("second database connection");
         let second_repository = SqliteRepositoryOfProject::from_pool(connection_pool);
 
-        let applied_migration_count: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE success = 1")
-                .fetch_one(&second_repository.connection_pool)
-                .await
-                .expect("migration table should exist");
+        let applied_migration_versions: Vec<i64> = sqlx::query_scalar(
+            "SELECT version FROM _sqlx_migrations WHERE success = 1 ORDER BY version",
+        )
+        .fetch_all(&second_repository.connection_pool)
+        .await
+        .expect("migration table should exist");
 
-        assert_eq!(applied_migration_count, 1);
+        assert_eq!(applied_migration_versions, vec![1, 2]);
     }
 
     #[tokio::test]

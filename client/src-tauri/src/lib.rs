@@ -64,7 +64,7 @@ pub fn export_typescript_bindings() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/features/prototypes/domain");
 
     export_prototype_domain_constants(&prototype_domain_path)
-        .expect("could not export Prototype domain constants");
+        .expect("could not export prototype domain constants");
 }
 
 fn export_project_domain_constants(output_directory: &Path) -> std::io::Result<()> {
