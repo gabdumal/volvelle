@@ -1,13 +1,16 @@
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import { EntityQueryBoundary } from "@/components/entity/entity-query-boundary";
+import { NotFoundEntity } from "@/components/entity/not-found-entity";
 import { Page } from "@/components/page/page";
-import { NotFoundPage } from "@/features/not-found";
 
 import { isNotFoundErrorOfProject } from "./api/api-of-project";
 import { useGetQueryOfProject } from "./api/queries-of-project";
 import { EditFormOfProject } from "./components/edit-form-of-project";
-import { presentationOfProject } from "./presentation/presentation-of-project";
+import {
+  pathsOfProject,
+  presentationOfProject,
+} from "./presentation/presentation-of-project";
 
 const EditPageOfProject = () => {
   const { idOfProject } = useParams<{ idOfProject: string }>();
@@ -60,7 +63,15 @@ const EditPageOfProject = () => {
         entityNameInSingular={presentationOfProject.entity.name.singular}
         idOfRecord={idOfProject}
         isNotFoundError={isNotFoundErrorOfProject}
-        notFoundFallback={<NotFoundPage />}
+        notFoundFallback={
+          <NotFoundEntity
+            entityNameInPlural={presentationOfProject.entity.name.plural}
+            entityNameInSingular={presentationOfProject.entity.name.singular}
+            propsOfButton={{
+              render: <Link to={pathsOfProject.collection} />,
+            }}
+          />
+        }
       >
         {(loadedProject) => (
           <EditFormOfProject key={loadedProject.id} project={loadedProject} />

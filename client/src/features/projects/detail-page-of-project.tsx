@@ -4,10 +4,10 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { DeleteEntityDialog } from "@/components/entity/delete-entity-dialog";
 import { EntityQueryBoundary } from "@/components/entity/entity-query-boundary";
+import { NotFoundEntity } from "@/components/entity/not-found-entity";
 import { Page } from "@/components/page/page";
 import { Section } from "@/components/page/section";
 import { Button } from "@/components/ui/button";
-import { NotFoundPage } from "@/features/not-found";
 import { capitalizeFirst } from "@/lib/capitalize";
 import { emptyText } from "@/lib/definitions";
 
@@ -103,7 +103,15 @@ const DetailPageOfProject = () => {
         entityNameInSingular={presentationOfProject.entity.name.singular}
         idOfRecord={idOfProject}
         isNotFoundError={isNotFoundErrorOfProject}
-        notFoundFallback={<NotFoundPage />}
+        notFoundFallback={
+          <NotFoundEntity
+            entityNameInPlural={presentationOfProject.entity.name.plural}
+            entityNameInSingular={presentationOfProject.entity.name.singular}
+            propsOfButton={{
+              render: <Link to={pathsOfProject.collection} />,
+            }}
+          />
+        }
       >
         {(loadedProject) => {
           const description =
