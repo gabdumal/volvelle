@@ -1,4 +1,8 @@
 import {
+  CommandApiError,
+  createCommandResultUnwrapper,
+} from "@/shared/api/command-api";
+import {
   type CommandErrorOfPrototype,
   commands,
   type CreateRequestOfPrototype,
@@ -7,48 +11,34 @@ import {
   type UpdateRequestOfPrototype,
 } from "@/shared/api/tauri";
 
-type CommandResultOfPrototype<T> =
-  | { data: T; status: "ok" }
-  | { error: CommandErrorOfPrototype; status: "error" };
-
-class ApiErrorOfPrototype extends Error {
-  public readonly code: CommandErrorOfPrototype["code"];
-
-  public readonly field: CommandErrorOfPrototype["field"];
-
+class ApiErrorOfPrototype extends CommandApiError<CommandErrorOfPrototype> {
   public constructor(error: CommandErrorOfPrototype) {
-    super(error.message);
-
-    this.name = "ApiErrorOfPrototype";
-    this.code = error.code;
-    this.field = error.field;
+    super(error, "ApiErrorOfPrototype");
   }
 }
 
-const unwrapCommandResult = <T>(result: CommandResultOfPrototype<T>): T => {
-  if (result.status === "error") {
-    throw new ApiErrorOfPrototype(result.error);
-  }
-
-  return result.data;
-};
+const unwrapPrototypeCommandResult = createCommandResultUnwrapper(
+  (error: CommandErrorOfPrototype) => new ApiErrorOfPrototype(error),
+);
 
 const apiOfPrototype = {
   create: async (request: CreateRequestOfPrototype): Promise<DtoOfPrototype> =>
-    unwrapCommandResult(await commands.prototypesCreate(request)),
+    unwrapPrototypeCommandResult(await commands.prototypesCreate(request)),
 
   delete: async (idOfPrototype: string): Promise<void> => {
-    unwrapCommandResult(await commands.prototypesDelete(idOfPrototype));
+    unwrapPrototypeCommandResult(
+      await commands.prototypesDelete(idOfPrototype),
+    );
   },
 
   get: async (idOfPrototype: string): Promise<DtoOfPrototype> =>
-    unwrapCommandResult(await commands.prototypesGet(idOfPrototype)),
+    unwrapPrototypeCommandResult(await commands.prototypesGet(idOfPrototype)),
 
   list: async (idOfProject: string): Promise<DtoOfPrototypeSummary[]> =>
-    unwrapCommandResult(await commands.prototypesList(idOfProject)),
+    unwrapPrototypeCommandResult(await commands.prototypesList(idOfProject)),
 
   update: async (request: UpdateRequestOfPrototype): Promise<DtoOfPrototype> =>
-    unwrapCommandResult(await commands.prototypesUpdate(request)),
+    unwrapPrototypeCommandResult(await commands.prototypesUpdate(request)),
 };
 
 const isNotFoundErrorOfPrototype = (error: unknown): boolean =>

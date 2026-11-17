@@ -46,7 +46,7 @@ const CreateFormOfProject = () => {
 
     notifyMutationSuccessOfProject(project, "create");
 
-    navigateWithErrorToast(navigate, pathsOfProject.collection, {
+    navigateWithErrorToast(navigate, pathsOfProject.list, {
       description:
         `The “${project.name}” of ${presentationOfProject.entity.name.singular} was created, but navigation failed. Please return to the ` +
         `${presentationOfProject.entity.name.plural} list.`,
@@ -57,7 +57,7 @@ const CreateFormOfProject = () => {
     <NameAndDescriptionFields
       form={form}
       onCancel={() => {
-        navigateWithErrorToast(navigate, pathsOfProject.collection, {
+        navigateWithErrorToast(navigate, pathsOfProject.list, {
           description:
             `Unable to return to the ${presentationOfProject.entity.name.plural} list. ` +
             "Please try navigating again.",

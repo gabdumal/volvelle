@@ -53,7 +53,7 @@ const DetailPageOfProject = () => {
             nameOfRecord={project.name}
             navigate={navigate}
             setIsDeleteDialogOpen={setIsDeleteDialogOpen}
-            toCollection={pathsOfProject.collection}
+            toList={pathsOfProject.list}
           />,
         ],
         propsOfHeadingSection: {

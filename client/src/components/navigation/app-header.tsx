@@ -16,14 +16,12 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 
 import { HistoryNavigator } from "./history-navigator";
 
-// Routes can provide either a static breadcrumb or a dynamic one.
 interface BreadcrumbHandle {
   breadcrumb: BreadcrumbResolver | string;
 }
 
 type BreadcrumbResolver = (match: RouteMatch) => string;
 
-// Derive the match type from React Router.
 type RouteMatch = ReturnType<typeof useMatches>[number];
 
 const isBreadcrumbHandle = (value: unknown): value is BreadcrumbHandle => {

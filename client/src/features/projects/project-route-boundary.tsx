@@ -27,7 +27,7 @@ const ProjectRouteBoundary = () => {
           entityNameInPlural={presentationOfProject.entity.name.plural}
           entityNameInSingular={presentationOfProject.entity.name.singular}
           propsOfButton={{
-            render: <Link to={pathsOfProject.collection} />,
+            render: <Link to={pathsOfProject.list} />,
           }}
         />
       }

@@ -15,7 +15,6 @@ interface PropsOfEntityQueryBoundary<TEntity> {
   notFoundFallback: ReactNode;
 }
 
-/** Shared loading, not-found, and retry behavior for entity detail pages. */
 const EntityQueryBoundary = <TEntity,>({
   children,
   domainQuery,

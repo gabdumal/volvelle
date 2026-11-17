@@ -54,7 +54,7 @@ const AppSidebar = () => {
   const { pathname } = useLocation();
 
   const isOverviewActive = pathname === "/";
-  const projectsPath = pathsOfProject.collection;
+  const projectsPath = pathsOfProject.list;
   const projectsLabel = capitalizeFirst(
     presentationOfProject.entity.name.plural,
   );

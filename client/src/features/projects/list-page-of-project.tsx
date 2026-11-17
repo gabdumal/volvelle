@@ -39,7 +39,7 @@ const LoadingResultsOfProject = () => (
   </>
 );
 
-const CollectionPageOfProject = () => {
+const ListPageOfProject = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const domainQuery = useListQueryOfProject();
 
@@ -177,4 +177,4 @@ const CollectionPageOfProject = () => {
   );
 };
 
-export { CollectionPageOfProject };
+export { ListPageOfProject };

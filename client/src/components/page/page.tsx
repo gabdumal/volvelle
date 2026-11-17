@@ -7,12 +7,12 @@ import { Header, type PropsOfHeader } from "./header";
 
 const pageVariants = cva(cn("@container/page flex flex-col gap-3", "w-full"), {
   defaultVariants: {
-    width: "xl",
+    width: "md",
   },
   variants: {
     width: {
       full: "",
-      xl: "lg:w-max lg:max-w-xl lg:min-w-xl",
+      md: "lg:w-max lg:max-w-[768px] lg:min-w-[768px]",
     },
   },
 });

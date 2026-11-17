@@ -7,7 +7,6 @@ interface GraphemeLengthMessages {
   min?: string;
 }
 
-/** Validates a string against minimum and maximum grapheme counts. */
 const graphemeLengthSchema = <
   Rule extends { maxGraphemes: number; minGraphemes: number },
 >(

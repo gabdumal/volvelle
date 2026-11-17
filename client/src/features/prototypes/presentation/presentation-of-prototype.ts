@@ -3,14 +3,13 @@ import { pathsOfProject } from "@/features/projects/presentation/presentation-of
 import { namesOfPrototype } from "../domain/names-of-prototype";
 
 const pathsOfPrototype = {
-  collection: (idOfProject: string) =>
-    `${pathsOfProject.detail(idOfProject)}/prototypes`,
-  create: (idOfProject: string) =>
-    `${pathsOfPrototype.collection(idOfProject)}/new`,
+  create: (idOfProject: string) => `${pathsOfPrototype.list(idOfProject)}/new`,
   detail: (idOfProject: string, idOfPrototype: string) =>
-    `${pathsOfPrototype.collection(idOfProject)}/${idOfPrototype}`,
+    `${pathsOfPrototype.list(idOfProject)}/${idOfPrototype}`,
   edit: (idOfProject: string, idOfPrototype: string) =>
     `${pathsOfPrototype.detail(idOfProject, idOfPrototype)}/edit`,
+  list: (idOfProject: string) =>
+    `${pathsOfProject.detail(idOfProject)}/prototypes`,
 };
 
 const presentationOfPrototype = {

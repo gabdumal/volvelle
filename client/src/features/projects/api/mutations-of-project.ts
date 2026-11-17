@@ -6,6 +6,8 @@ import {
 
 import type { DtoOfProject } from "@/shared/api/tauri";
 
+import { queryKeysOfPrototype } from "@/features/prototypes/api/query-keys-of-prototype";
+
 import { apiOfProject } from "../api/api-of-project";
 import { queryKeysOfProject } from "../api/query-keys-of-project";
 
@@ -50,6 +52,10 @@ const useDeleteMutationOfProject = () => {
       queryClient.removeQueries({
         exact: true,
         queryKey: queryKeysOfProject.detail(idOfProject),
+      });
+
+      queryClient.removeQueries({
+        queryKey: queryKeysOfPrototype.all,
       });
 
       await queryClient.invalidateQueries({

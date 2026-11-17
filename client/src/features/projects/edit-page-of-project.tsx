@@ -12,7 +12,7 @@ const EditPageOfProject = () => {
       propsOfHeader={{
         propsOfHeadingSection: {
           subtitle: `Update this ${presentationOfProject.entity.name.singular}'s name and description.`,
-          title: `Edit ${project.name}`,
+          title: `Edit ${presentationOfProject.entity.name.singular}`,
         },
       }}
     >
