@@ -3,8 +3,10 @@ import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router";
 
 import { navigateWithErrorToast } from "@/lib/navigate-with-error-toast";
+import { NameAndDescriptionFields } from "@/shared/forms/components/name-and-description-fields";
 
 import { useCreateMutationOfProject } from "../api/mutations-of-project";
+import { rulesOfProject } from "../domain/rules-of-project";
 import {
   notifyMutationSuccessOfProject,
   submitFormMutationOfProject,
@@ -17,7 +19,6 @@ import {
   formSchemaOfProject,
   type FormValuesOfProject,
 } from "../schemas/form-schema-of-project";
-import { FormFieldsOfProject } from "./form-fields-of-project";
 
 const CreateFormOfProject = () => {
   const createProjectMutation = useCreateMutationOfProject();
@@ -53,7 +54,7 @@ const CreateFormOfProject = () => {
   };
 
   return (
-    <FormFieldsOfProject
+    <NameAndDescriptionFields
       form={form}
       onCancel={() => {
         navigateWithErrorToast(navigate, pathsOfProject.collection, {
@@ -63,6 +64,7 @@ const CreateFormOfProject = () => {
         });
       }}
       onSubmit={onSubmit}
+      rules={rulesOfProject}
       submitLabel="Create"
       submittingLabel="Creating..."
     />

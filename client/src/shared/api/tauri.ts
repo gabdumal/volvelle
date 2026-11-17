@@ -9,11 +9,18 @@ export const commands = {
 	projectsList: () => typedError<DtoOfProject[], CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_list")),
 	projectsUpdate: (request: UpdateRequestOfProject) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_update", { request })),
 	projectsDelete: (id: string) => typedError<null, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_delete", { id })),
+	prototypesCreate: (request: CreateRequestOfPrototype) => typedError<DtoOfPrototype, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("prototypes_create", { request })),
+	prototypesGet: (id: string) => typedError<DtoOfPrototype, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("prototypes_get", { id })),
+	prototypesList: (idOfProject: string) => typedError<DtoOfPrototypeSummary[], CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("prototypes_list", { idOfProject })),
+	prototypesUpdate: (request: UpdateRequestOfPrototype) => typedError<DtoOfPrototype, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("prototypes_update", { request })),
+	prototypesDelete: (id: string) => typedError<null, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("prototypes_delete", { id })),
 	ludiiPing: () => typedError<string, string>(__TAURI_INVOKE("ludii_ping")),
 };
 
 /* Types */
 export type CommandErrorCodeOfProject = "INVALID_ID_OF_PROJECT" | "PROJECT_NOT_FOUND" | "NAME_OF_PROJECT_REQUIRED" | "NAME_OF_PROJECT_TOO_LONG" | "DESCRIPTION_OF_PROJECT_TOO_LONG" | "NAME_OF_PROJECT_ALREADY_EXISTS" | "STORAGE_ERROR";
+
+export type CommandErrorCodeOfPrototype = "INVALID_ID_OF_PROTOTYPE" | "INVALID_ID_OF_PROJECT" | "PROTOTYPE_NOT_FOUND" | "PROJECT_NOT_FOUND" | "NAME_OF_PROTOTYPE_REQUIRED" | "NAME_OF_PROTOTYPE_TOO_LONG" | "DESCRIPTION_OF_PROTOTYPE_TOO_LONG" | "NAME_OF_PROTOTYPE_ALREADY_EXISTS" | "STORAGE_ERROR";
 
 export type CommandErrorOfProject = CommandErrorOfProject_Serialize | CommandErrorOfProject_Deserialize;
 
@@ -29,9 +36,30 @@ export type CommandErrorOfProject_Serialize = {
 	field: FieldOfProject | null,
 };
 
+export type CommandErrorOfPrototype = CommandErrorOfPrototype_Serialize | CommandErrorOfPrototype_Deserialize;
+
+export type CommandErrorOfPrototype_Deserialize = {
+	code: CommandErrorCodeOfPrototype,
+	message: string,
+	field?: FieldOfPrototype | null,
+};
+
+export type CommandErrorOfPrototype_Serialize = {
+	code: CommandErrorCodeOfPrototype,
+	message: string,
+	field: FieldOfPrototype | null,
+};
+
 export type CreateRequestOfProject = {
 	name: string,
 	description: string,
+};
+
+export type CreateRequestOfPrototype = {
+	idOfProject: string,
+	name: string,
+	description: string,
+	ludeme: string,
 };
 
 export type DtoOfProject = {
@@ -40,9 +68,32 @@ export type DtoOfProject = {
 	description: string,
 };
 
+export type DtoOfPrototype = {
+	id: string,
+	idOfProject: string,
+	name: string,
+	description: string,
+	ludeme: string,
+};
+
+export type DtoOfPrototypeSummary = {
+	id: string,
+	idOfProject: string,
+	name: string,
+	description: string,
+};
+
 export type FieldOfProject = "name" | "description";
 
+export type FieldOfPrototype = "name" | "description";
+
 export type UpdateRequestOfProject = {
+	id: string,
+	name: string,
+	description: string,
+};
+
+export type UpdateRequestOfPrototype = {
 	id: string,
 	name: string,
 	description: string,

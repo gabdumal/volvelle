@@ -7,24 +7,24 @@ import { capitalizeFirst } from "@/lib/capitalize";
 interface PropsOfListPage extends PropsWithChildren {
   entityNameInPlural: string;
   entityNameInSingular: string;
-  routeName: string;
   subtitle?: string;
+  toCreate: string;
 }
 
 const ListPage = ({
   children,
   entityNameInPlural,
   entityNameInSingular,
-  routeName,
   subtitle,
+  toCreate,
 }: PropsOfListPage) => (
   <Page
     propsOfHeader={{
       buttons: [
         <NewEntityButton
           entityNameInSingular={entityNameInSingular}
-          key={`new-${routeName}-button`}
-          routeName={routeName}
+          key={`new-${toCreate}-button`}
+          to={toCreate}
         />,
       ],
       propsOfHeadingSection: {

@@ -39,7 +39,7 @@ const LoadingResultsOfProject = () => (
   </>
 );
 
-const ListPageOfProject = () => {
+const CollectionPageOfProject = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const domainQuery = useListQueryOfProject();
 
@@ -60,7 +60,7 @@ const ListPageOfProject = () => {
           entityDescription={`${capitalizeFirst(namesOfProject.plural)} keep your game ideas, prototypes, and experiments organized in one place.`}
           entityNameInSingular={presentationOfProject.entity.name.singular}
           propsOfButton={{
-            routeName: presentationOfProject.routeName,
+            to: pathsOfProject.create,
           }}
         />
       );
@@ -169,12 +169,12 @@ const ListPageOfProject = () => {
     <ListPage
       entityNameInPlural={presentationOfProject.entity.name.plural}
       entityNameInSingular={presentationOfProject.entity.name.singular}
-      routeName={presentationOfProject.routeName}
       subtitle="Your game design workspaces."
+      toCreate={pathsOfProject.create}
     >
       {renderedComponent}
     </ListPage>
   );
 };
 
-export { ListPageOfProject };
+export { CollectionPageOfProject };

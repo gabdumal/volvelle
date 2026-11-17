@@ -4,6 +4,7 @@ const routeNameOfProject = "projects";
 
 const pathsOfProject = {
   collection: `/${routeNameOfProject}`,
+  create: `/${routeNameOfProject}/new`,
   detail: (id: string) => `/${routeNameOfProject}/${id}`,
   edit: (id: string) => `/${routeNameOfProject}/${id}/edit`,
 };

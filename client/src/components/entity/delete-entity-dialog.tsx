@@ -39,8 +39,8 @@ interface PropsOfDeleteEntityDialog {
   isDeleting: boolean;
   nameOfRecord: string;
   navigate: ReturnType<typeof useNavigate>;
-  routeName: string;
   setIsDeleteDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  toCollection: string;
 }
 
 /** Confirms deletion while delegating persistence to the owning feature. */
@@ -53,8 +53,8 @@ const DeleteEntityDialog = ({
   isDeleting,
   nameOfRecord,
   navigate,
-  routeName,
   setIsDeleteDialogOpen,
+  toCollection,
 }: PropsOfDeleteEntityDialog) => {
   const handleDelete = () => {
     if (typeof idOfRecord !== "string" || idOfRecord.length === emptyText) {
@@ -81,7 +81,7 @@ const DeleteEntityDialog = ({
           type: "success",
         });
 
-        navigateWithErrorToast(navigate, `/${routeName}`, {
+        navigateWithErrorToast(navigate, toCollection, {
           description:
             `The ${entityNameInSingular} was deleted, but navigation failed. ` +
             `Please return to the ${entityNameInPlural} list.`,

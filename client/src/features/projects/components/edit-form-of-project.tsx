@@ -5,8 +5,10 @@ import { useNavigate } from "react-router";
 import type { DtoOfProject } from "@/shared/api/tauri";
 
 import { navigateWithErrorToast } from "@/lib/navigate-with-error-toast";
+import { NameAndDescriptionFields } from "@/shared/forms/components/name-and-description-fields";
 
 import { useUpdateMutationOfProject } from "../api/mutations-of-project";
+import { rulesOfProject } from "../domain/rules-of-project";
 import {
   notifyMutationSuccessOfProject,
   submitFormMutationOfProject,
@@ -19,7 +21,6 @@ import {
   formSchemaOfProject,
   type FormValuesOfProject,
 } from "../schemas/form-schema-of-project";
-import { FormFieldsOfProject } from "./form-fields-of-project";
 
 interface PropsOfEditFormOfProject {
   project: DtoOfProject;
@@ -62,7 +63,7 @@ const EditFormOfProject = ({ project }: PropsOfEditFormOfProject) => {
   };
 
   return (
-    <FormFieldsOfProject
+    <NameAndDescriptionFields
       form={form}
       isSubmitDisabled={!form.formState.isDirty}
       onCancel={() => {
@@ -73,6 +74,7 @@ const EditFormOfProject = ({ project }: PropsOfEditFormOfProject) => {
         });
       }}
       onSubmit={onSubmit}
+      rules={rulesOfProject}
       submitLabel="Save changes"
       submittingLabel="Saving..."
     />
