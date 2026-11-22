@@ -23,12 +23,12 @@ const keysOfPrototype = {
 const queriesOfPrototype = {
   detail: (idOfProject: string, idOfPrototype: string) =>
     queryOptions({
-      queryFn: () => apiOfPrototype.get(idOfPrototype),
+      queryFn: async () => apiOfPrototype.get(idOfPrototype),
       queryKey: keysOfPrototype.detail(idOfProject, idOfPrototype),
     }),
   list: (idOfProject: string) =>
     queryOptions({
-      queryFn: () => apiOfPrototype.list(idOfProject),
+      queryFn: async () => apiOfPrototype.list(idOfProject),
       queryKey: keysOfPrototype.list(idOfProject),
     }),
 };

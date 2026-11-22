@@ -25,7 +25,7 @@ const router = createBrowserRouter([
               const { queriesOfProject } =
                 await import("@/features/projects/api/queries-of-project");
               // Warm the query cache without blocking route navigation.
-              // eslint-disable-next-line no-void
+              // oxlint-disable-next-line no-void
               void queryClient.query(queriesOfProject.list()).catch(noop);
               return null;
             },
@@ -74,7 +74,7 @@ const router = createBrowserRouter([
               ),
             },
             loader: async ({ params }) => {
-              const idOfProject = params.idOfProject;
+              const { idOfProject } = params;
 
               if (
                 typeof idOfProject === "string" &&
@@ -83,7 +83,7 @@ const router = createBrowserRouter([
                 const { queriesOfProject } =
                   await import("@/features/projects/api/queries-of-project");
                 // Warm the query cache without blocking route navigation.
-                // eslint-disable-next-line no-void
+                // oxlint-disable-next-line no-void
                 void queryClient
                   .query(queriesOfProject.detail(idOfProject))
                   .catch(noop);

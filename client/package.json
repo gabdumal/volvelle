@@ -1,7 +1,22 @@
 {
+  "name": "client",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
   "author": {
-    "email": "professional@gabdumal.com",
-    "name": "Gabriel Malosto"
+    "name": "Gabriel Malosto",
+    "email": "professional@gabdumal.com"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm tauri:bindings && vp dev",
+    "build": "pnpm tauri:bindings && vp check --no-fmt --no-lint && vp build",
+    "check": "vp check && pnpm check:filenames",
+    "check:filenames": "oxlint --config config/oxlint.filename.config.ts",
+    "check:fix": "vp check --fix && pnpm check:filenames",
+    "tauri": "tauri",
+    "tauri:bindings": "cd src-tauri && cargo run --quiet --bin export_bindings",
+    "tauri:headless": "DEV_INVOKE_HEADLESS=1 tauri"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -17,6 +32,7 @@
     "@tauri-apps/plugin-shell": "~2.6.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "oxlint": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.92.0",
@@ -28,41 +44,17 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3.3.7",
-    "@eslint/js": "^10.0.1",
     "@tauri-apps/cli": "^2.12.6",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@typescript-eslint/parser": "^8.73.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "eslint": "^10.15.0",
-    "eslint-plugin-perfectionist": "^5.14.0",
-    "eslint-plugin-react": "^7.37.5",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.8",
-    "globals": "^17.14.0",
-    "prettier": "^3.10.1",
-    "prettier-plugin-tailwindcss": "^0.8.1",
     "typescript": "^7.0.2",
-    "typescript-eslint": "^8.73.0",
-    "vite": "^8.3.8"
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   },
-  "license": "AGPL-3.0-only",
-  "name": "client",
-  "private": true,
-  "scripts": {
-    "build": "pnpm tauri:bindings && tsc && vite build",
-    "dev": "pnpm tauri:bindings && vite",
-    "format": "prettier . -w",
-    "inspect": "PORT=${ESLINT_INSPECTOR_PORT} pnpm dlx @eslint/config-inspector@latest",
-    "lint": "eslint",
-    "lint:fix": "eslint --fix",
-    "preview": "vite preview",
-    "tauri": "tauri",
-    "tauri:headless": "DEV_INVOKE_HEADLESS=1 tauri",
-    "tauri:bindings": "cd src-tauri && cargo run --quiet --bin export_bindings"
+  "engines": {
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   },
-  "type": "module",
-  "version": "0.1.0"
+  "packageManager": "pnpm@12.21.0"
 }

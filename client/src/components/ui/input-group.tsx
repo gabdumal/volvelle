@@ -1,5 +1,5 @@
-/* eslint-disable id-length */
-/* eslint-disable @typescript-eslint/no-unsafe-type-assertion */
+/* oxlint-disable id-length */
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";

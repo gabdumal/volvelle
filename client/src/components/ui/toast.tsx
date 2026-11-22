@@ -1,5 +1,5 @@
-/* eslint-disable func-style */
-/* eslint-disable react/no-object-type-as-default-prop */
+/* oxlint-disable func-style */
+/* oxlint-disable react/no-object-type-as-default-prop */
 
 import { Toast as ToastPrimitive } from "@base-ui/react/toast";
 import {

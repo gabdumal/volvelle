@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-magic-numbers */
+/* oxlint-disable no-magic-numbers */
 
 import { Fragment, useEffect, useRef } from "react";
 import { Link, useLocation, useMatches } from "react-router";

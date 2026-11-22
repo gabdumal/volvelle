@@ -6,5 +6,10 @@
     "moduleResolution": "bundler",
     "allowSyntheticDefaultImports": true
   },
-  "include": ["eslint.config.js", "prettier.config.js", "vite.config.ts"]
+  "include": [
+    "config/ignore-patterns.ts",
+    "config/formatting.ts",
+    "config/linting.ts",
+    "vite.config.ts"
+  ]
 }

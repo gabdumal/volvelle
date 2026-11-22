@@ -40,7 +40,8 @@ const EditFormOfProject = ({ project }: PropsOfEditFormOfProject) => {
   const onSubmit = async (data: FormValuesOfProject) => {
     const updatedProject = await submitFormMutationOfProject(
       form,
-      () => updateProjectMutation.mutateAsync({ id: project.id, ...data }),
+      async () =>
+        updateProjectMutation.mutateAsync({ id: project.id, ...data }),
       "update",
     );
 

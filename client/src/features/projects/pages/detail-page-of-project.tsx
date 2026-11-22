@@ -9,11 +9,11 @@ import { Button } from "@/components/ui/button";
 import { emptyText } from "@/lib/definitions";
 
 import { useDeleteMutationOfProject } from "../api/mutations-of-project";
+import { useRouteContextOfProject } from "../components/route-boundary-of-project";
 import {
   pathsOfProject,
   presentationOfProject,
 } from "../presentation/presentation-of-project";
-import { useRouteContextOfProject } from "../components/route-boundary-of-project";
 
 const DetailPageOfProject = () => {
   const project = useRouteContextOfProject();

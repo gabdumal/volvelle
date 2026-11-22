@@ -41,7 +41,7 @@ const RouteContentOfProject = ({ idOfProject }: { idOfProject: string }) => {
 
   const handleRetry = () => {
     retryQueryWithErrorToast(
-      () => queryOfProject.refetch(),
+      async () => queryOfProject.refetch(),
       presentationOfProject.entity.name.singular,
     );
   };

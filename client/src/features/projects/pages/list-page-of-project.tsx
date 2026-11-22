@@ -48,7 +48,7 @@ const ContentOfListOfProject = () => {
 
   const handleRetry = () => {
     retryQueryWithErrorToast(
-      () => queryOfProject.refetch(),
+      async () => queryOfProject.refetch(),
       presentationOfProject.entity.name.plural,
     );
   };
@@ -70,7 +70,25 @@ const ContentOfListOfProject = () => {
     />
   );
 
-  const results = !areThereEntities ? (
+  const results = areThereEntities ? (
+    filteredEntities.length === noResults ? (
+      <NotFoundResultsInList
+        nameOfItemInPlural={presentationOfProject.entity.name.plural}
+        searchQuery={searchQuery}
+      />
+    ) : (
+      <List>
+        {filteredEntities.map((project) => (
+          <ListItem
+            description={project.description}
+            key={project.id}
+            name={project.name}
+            to={pathsOfProject.detail(project.id)}
+          />
+        ))}
+      </List>
+    )
+  ) : (
     <EmptyList
       entityDescription={`${capitalizeFirst(namesOfProject.plural)} keep your game ideas, prototypes, and experiments organized in one place.`}
       nameOfEntityInSingular={presentationOfProject.entity.name.singular}
@@ -78,22 +96,6 @@ const ContentOfListOfProject = () => {
         to: pathsOfProject.create,
       }}
     />
-  ) : filteredEntities.length === noResults ? (
-    <NotFoundResultsInList
-      nameOfItemInPlural={presentationOfProject.entity.name.plural}
-      searchQuery={searchQuery}
-    />
-  ) : (
-    <List>
-      {filteredEntities.map((project) => (
-        <ListItem
-          description={project.description}
-          key={project.id}
-          name={project.name}
-          to={pathsOfProject.detail(project.id)}
-        />
-      ))}
-    </List>
   );
 
   return (

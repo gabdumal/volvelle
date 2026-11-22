@@ -1,4 +1,4 @@
-/* eslint-disable no-undefined */
+/* oxlint-disable no-undefined */
 
 import { useSyncExternalStore } from "react";
 
@@ -38,11 +38,9 @@ const subscribeToNavigation = (onStoreChange: () => void) => {
   };
 };
 
-const getCanGoBackSnapshot = () =>
-  getNavigationApi()?.canGoBack ?? true;
+const getCanGoBackSnapshot = () => getNavigationApi()?.canGoBack ?? true;
 
-const getCanGoForwardSnapshot = () =>
-  getNavigationApi()?.canGoForward ?? true;
+const getCanGoForwardSnapshot = () => getNavigationApi()?.canGoForward ?? true;
 
 const getServerNavigationSnapshot = () => true;
 

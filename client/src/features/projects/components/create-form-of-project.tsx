@@ -34,7 +34,7 @@ const CreateFormOfProject = () => {
   const onSubmit = async (data: FormValuesOfProject) => {
     const project = await submitFormMutationOfProject(
       form,
-      () => createProjectMutation.mutateAsync(data),
+      async () => createProjectMutation.mutateAsync(data),
       "create",
     );
 

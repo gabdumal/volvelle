@@ -20,7 +20,7 @@ const Dashboard = () => {
     <Page
       propsOfHeader={{
         buttons: [
-          <Button key="ping" onClick={ping} size={"sm"}>
+          <Button key="ping" onClick={ping} size="sm">
             Ping Ludii
           </Button>,
         ],

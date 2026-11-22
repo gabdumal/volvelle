@@ -1,5 +1,5 @@
-/* eslint-disable @typescript-eslint/no-use-before-define */
-/* eslint-disable @typescript-eslint/no-magic-numbers */
+/* oxlint-disable no-use-before-define */
+/* oxlint-disable no-magic-numbers */
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import {

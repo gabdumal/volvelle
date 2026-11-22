@@ -1,11 +1,11 @@
-/* eslint-disable @typescript-eslint/no-magic-numbers */
-/* eslint-disable @typescript-eslint/no-shadow */
-/* eslint-disable @typescript-eslint/no-unsafe-type-assertion */
-/* eslint-disable @typescript-eslint/no-unused-expressions */
-/* eslint-disable @typescript-eslint/strict-boolean-expressions */
-/* eslint-disable func-style */
-/* eslint-disable no-negated-condition */
-/* eslint-disable no-param-reassign */
+/* oxlint-disable no-magic-numbers */
+/* oxlint-disable no-shadow */
+/* oxlint-disable typescript/no-unsafe-type-assertion */
+/* oxlint-disable no-unused-expressions */
+/* oxlint-disable typescript/strict-boolean-expressions */
+/* oxlint-disable func-style */
+/* oxlint-disable no-negated-condition */
+/* oxlint-disable no-param-reassign */
 
 "use client";
 
@@ -69,7 +69,9 @@ const SidebarContext = React.createContext<null | SidebarContextProps>(null);
 function useSidebar() {
   const context = React.useContext(SidebarContext);
   if (!context) {
-    throw new Error("The useSidebar hook must be used within a SidebarProvider.");
+    throw new Error(
+      "The useSidebar hook must be used within a SidebarProvider.",
+    );
   }
 
   return context;

@@ -1,8 +1,8 @@
-/* eslint-disable eqeqeq */
-/* eslint-disable react/no-array-index-key */
-/* eslint-disable @typescript-eslint/no-magic-numbers */
-/* eslint-disable @typescript-eslint/no-unnecessary-condition */
-/* eslint-disable @typescript-eslint/strict-boolean-expressions */
+/* oxlint-disable eqeqeq */
+/* oxlint-disable react/no-array-index-key */
+/* oxlint-disable no-magic-numbers */
+/* oxlint-disable typescript/no-unnecessary-condition */
+/* oxlint-disable typescript/strict-boolean-expressions */
 
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";

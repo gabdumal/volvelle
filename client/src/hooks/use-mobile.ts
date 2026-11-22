@@ -1,4 +1,4 @@
-/* eslint-disable no-undefined */
+/* oxlint-disable no-undefined */
 
 import { useSyncExternalStore } from "react";
 

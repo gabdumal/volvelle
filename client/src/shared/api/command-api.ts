@@ -1,5 +1,6 @@
 type CommandResult<TData, TError extends TauriCommandError> =
-  { data: TData; status: "ok" } | { error: TError; status: "error" };
+  | { data: TData; status: "ok" }
+  | { error: TError; status: "error" };
 
 interface TauriCommandError {
   code: string;

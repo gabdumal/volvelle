@@ -29,7 +29,7 @@ const useCreateMutationOfPrototype = () => {
   return useMutation({
     mutationFn: apiOfPrototype.create,
     mutationKey: [...keysOfPrototype.all, "create"],
-    onSuccess: (prototype) =>
+    onSuccess: async (prototype) =>
       synchronizeQueriesOfPrototype(queryClient, prototype),
   });
 };
@@ -40,7 +40,7 @@ const useUpdateMutationOfPrototype = () => {
   return useMutation({
     mutationFn: apiOfPrototype.update,
     mutationKey: [...keysOfPrototype.all, "update"],
-    onSuccess: (prototype) =>
+    onSuccess: async (prototype) =>
       synchronizeQueriesOfPrototype(queryClient, prototype),
   });
 };
@@ -54,13 +54,14 @@ const useDeleteMutationOfPrototype = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ idOfPrototype }: VariablesOfDeletePrototype) =>
+    mutationFn: async ({ idOfPrototype }: VariablesOfDeletePrototype) =>
       apiOfPrototype.delete(idOfPrototype),
     mutationKey: [...keysOfPrototype.all, "delete"],
     onSuccess: async (_data, { idOfProject, idOfPrototype }) => {
       queryClient.removeQueries({
         exact: true,
-        queryKey: queriesOfPrototype.detail(idOfProject, idOfPrototype).queryKey,
+        queryKey: queriesOfPrototype.detail(idOfProject, idOfPrototype)
+          .queryKey,
       });
 
       await queryClient.invalidateQueries({

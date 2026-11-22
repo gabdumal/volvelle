@@ -31,7 +31,8 @@ const useCreateMutationOfProject = () => {
   return useMutation({
     mutationFn: apiOfProject.create,
     mutationKey: [...keysOfProject.all, "create"],
-    onSuccess: (project) => synchronizeQueriesOfProject(queryClient, project),
+    onSuccess: async (project) =>
+      synchronizeQueriesOfProject(queryClient, project),
   });
 };
 
@@ -41,7 +42,8 @@ const useUpdateMutationOfProject = () => {
   return useMutation({
     mutationFn: apiOfProject.update,
     mutationKey: [...keysOfProject.all, "update"],
-    onSuccess: (project) => synchronizeQueriesOfProject(queryClient, project),
+    onSuccess: async (project) =>
+      synchronizeQueriesOfProject(queryClient, project),
   });
 };
 

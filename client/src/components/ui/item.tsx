@@ -1,4 +1,4 @@
-/* eslint-disable func-style */
+/* oxlint-disable func-style */
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
