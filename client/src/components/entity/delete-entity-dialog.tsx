@@ -32,8 +32,8 @@ type DeleteRecordOfEntity = (
 
 interface PropsOfDeleteEntityDialog {
   deleteRecord: DeleteRecordOfEntity;
-  entityNameInPlural: string;
-  entityNameInSingular: string;
+  nameOfEntityInPlural: string;
+  nameOfEntityInSingular: string;
   idOfRecord: string;
   isDeleteDialogOpen: boolean;
   isDeleting: boolean;
@@ -45,8 +45,8 @@ interface PropsOfDeleteEntityDialog {
 
 const DeleteEntityDialog = ({
   deleteRecord,
-  entityNameInPlural,
-  entityNameInSingular,
+  nameOfEntityInPlural,
+  nameOfEntityInSingular,
   idOfRecord,
   isDeleteDialogOpen,
   isDeleting,
@@ -65,9 +65,9 @@ const DeleteEntityDialog = ({
         toast.add({
           description: formatErrorMessage(
             error,
-            `An unexpected error occurred while deleting the ${entityNameInSingular}. Please try again.`,
+            `An unexpected error occurred while deleting the ${nameOfEntityInSingular}. Please try again.`,
           ),
-          title: `Unable to delete the ${entityNameInSingular}`,
+          title: `Unable to delete the ${nameOfEntityInSingular}`,
           type: "error",
         });
       },
@@ -75,15 +75,15 @@ const DeleteEntityDialog = ({
         setIsDeleteDialogOpen(false);
 
         toast.add({
-          description: `The ${entityNameInSingular} has been deleted successfully.`,
-          title: `${capitalizeFirst(entityNameInSingular)} deleted`,
+          description: `The ${nameOfEntityInSingular} has been deleted successfully.`,
+          title: `${capitalizeFirst(nameOfEntityInSingular)} deleted`,
           type: "success",
         });
 
         navigateWithErrorToast(navigate, toList, {
           description:
-            `The ${entityNameInSingular} was deleted, but navigation failed. ` +
-            `Please return to the ${entityNameInPlural} list.`,
+            `The ${nameOfEntityInSingular} was deleted, but navigation failed. ` +
+            `Please return to the ${nameOfEntityInPlural} list.`,
         });
       },
     });
@@ -103,7 +103,7 @@ const DeleteEntityDialog = ({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete “{nameOfRecord}”?</AlertDialogTitle>
           <AlertDialogDescription>
-            This will permanently delete this {entityNameInSingular}. This
+            This will permanently delete this {nameOfEntityInSingular}. This
             action cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>

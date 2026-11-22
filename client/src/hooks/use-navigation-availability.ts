@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+/* eslint-disable no-undefined */
+
+import { useSyncExternalStore } from "react";
 
 type NavigationApi = EventTarget & {
   readonly canGoBack: boolean;
@@ -12,7 +14,6 @@ interface NavigationAvailability {
 
 const getNavigationApi = (): NavigationApi | undefined => {
   if (typeof window === "undefined") {
-    // eslint-disable-next-line no-undefined
     return undefined;
   }
 
@@ -23,51 +24,44 @@ const getNavigationApi = (): NavigationApi | undefined => {
   ).navigation;
 };
 
-const getAvailability = (): NavigationAvailability => {
+const subscribeToNavigation = (onStoreChange: () => void) => {
   const navigation = getNavigationApi();
 
-  if (typeof navigation === "undefined") {
-    return {
-      canGoBack: true,
-      canGoForward: true,
-    };
+  if (!navigation) {
+    return () => undefined;
   }
 
-  return {
-    canGoBack: navigation.canGoBack,
-    canGoForward: navigation.canGoForward,
+  navigation.addEventListener("currententrychange", onStoreChange);
+
+  return () => {
+    navigation.removeEventListener("currententrychange", onStoreChange);
   };
 };
 
-const useNavigationAvailability = () => {
-  const [availability, setAvailability] =
-    useState<NavigationAvailability>(getAvailability);
+const getCanGoBackSnapshot = () =>
+  getNavigationApi()?.canGoBack ?? true;
 
-  useEffect(() => {
-    const navigation = getNavigationApi();
+const getCanGoForwardSnapshot = () =>
+  getNavigationApi()?.canGoForward ?? true;
 
-    if (!navigation) {
-      return;
-    }
+const getServerNavigationSnapshot = () => true;
 
-    const updateAvailability = () => {
-      setAvailability({
-        canGoBack: navigation.canGoBack,
-        canGoForward: navigation.canGoForward,
-      });
-    };
+const useNavigationAvailability = (): NavigationAvailability => {
+  const canGoBack = useSyncExternalStore(
+    subscribeToNavigation,
+    getCanGoBackSnapshot,
+    getServerNavigationSnapshot,
+  );
+  const canGoForward = useSyncExternalStore(
+    subscribeToNavigation,
+    getCanGoForwardSnapshot,
+    getServerNavigationSnapshot,
+  );
 
-    updateAvailability();
-
-    navigation.addEventListener("currententrychange", updateAvailability);
-
-    // eslint-disable-next-line consistent-return
-    return () => {
-      navigation.removeEventListener("currententrychange", updateAvailability);
-    };
-  }, []);
-
-  return availability;
+  return {
+    canGoBack,
+    canGoForward,
+  };
 };
 
 export { useNavigationAvailability };

@@ -1,51 +1,49 @@
-import { useQuery } from "@tanstack/react-query";
-
-import { emptyText } from "@/lib/definitions";
-
-import { presentationOfPrototype } from "../presentation/presentation-of-prototype";
+import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 
 import { apiOfPrototype } from "./api-of-prototype";
-import { queryKeysOfPrototype } from "./query-keys-of-prototype";
 
-const useListQueryOfPrototype = (
-  idOfProject: null | string | undefined,
-) =>
-  useQuery({
-    enabled: typeof idOfProject === "string" && idOfProject.length > emptyText,
-    queryFn: () => {
-      if (typeof idOfProject !== "string" || idOfProject.length === emptyText) {
-        throw new Error(
-          `A ${presentationOfPrototype.entity.name.singular} parent Project identifier is required.`,
-        );
-      }
+const queryRootOfPrototype = ["prototypes"] as const;
 
-      return apiOfPrototype.list(idOfProject);
-    },
-    queryKey:
-      typeof idOfProject === "string"
-        ? queryKeysOfPrototype.list(idOfProject)
-        : queryKeysOfPrototype.lists(),
-  });
+const keysOfPrototype = {
+  all: queryRootOfPrototype,
+  byProject: (idOfProject: string) =>
+    [...queryRootOfPrototype, "project", idOfProject] as const,
+  detail: (idOfProject: string, idOfPrototype: string) =>
+    [
+      ...queryRootOfPrototype,
+      "project",
+      idOfProject,
+      "detail",
+      idOfPrototype,
+    ] as const,
+  list: (idOfProject: string) =>
+    [...queryRootOfPrototype, "project", idOfProject, "list"] as const,
+};
 
-const useGetQueryOfPrototype = (
-  idOfPrototype: null | string | undefined,
-) =>
-  useQuery({
-    enabled:
-      typeof idOfPrototype === "string" && idOfPrototype.length > emptyText,
-    queryFn: () => {
-      if (
-        typeof idOfPrototype !== "string" ||
-        idOfPrototype.length === emptyText
-      ) {
-        throw new Error(
-          `A ${presentationOfPrototype.entity.name.singular} identifier is required.`,
-        );
-      }
+const queriesOfPrototype = {
+  detail: (idOfProject: string, idOfPrototype: string) =>
+    queryOptions({
+      queryFn: () => apiOfPrototype.get(idOfPrototype),
+      queryKey: keysOfPrototype.detail(idOfProject, idOfPrototype),
+    }),
+  list: (idOfProject: string) =>
+    queryOptions({
+      queryFn: () => apiOfPrototype.list(idOfProject),
+      queryKey: keysOfPrototype.list(idOfProject),
+    }),
+};
 
-      return apiOfPrototype.get(idOfPrototype);
-    },
-    queryKey: queryKeysOfPrototype.detail(idOfPrototype ?? ""),
-  });
+const useListQueryOfPrototype = (idOfProject: string) =>
+  useSuspenseQuery(queriesOfPrototype.list(idOfProject));
 
-export { useGetQueryOfPrototype, useListQueryOfPrototype };
+const useDetailQueryOfPrototype = (
+  idOfProject: string,
+  idOfPrototype: string,
+) => useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
+
+export {
+  keysOfPrototype,
+  queriesOfPrototype,
+  useDetailQueryOfPrototype,
+  useListQueryOfPrototype,
+};

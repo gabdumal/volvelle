@@ -8,15 +8,15 @@ import { Section } from "@/components/page/section";
 import { Button } from "@/components/ui/button";
 import { emptyText } from "@/lib/definitions";
 
-import { useDeleteMutationOfProject } from "./api/mutations-of-project";
+import { useDeleteMutationOfProject } from "../api/mutations-of-project";
 import {
   pathsOfProject,
   presentationOfProject,
-} from "./presentation/presentation-of-project";
-import { useProjectRouteContext } from "./project-route-boundary";
+} from "../presentation/presentation-of-project";
+import { useRouteContextOfProject } from "../components/route-boundary-of-project";
 
 const DetailPageOfProject = () => {
-  const project = useProjectRouteContext();
+  const project = useRouteContextOfProject();
   const navigate = useNavigate();
   const deleteProjectMutation = useDeleteMutationOfProject();
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
@@ -44,8 +44,8 @@ const DetailPageOfProject = () => {
             deleteRecord={(id, callbacks) => {
               deleteProjectMutation.mutate(id, callbacks);
             }}
-            entityNameInPlural={presentationOfProject.entity.name.plural}
-            entityNameInSingular={presentationOfProject.entity.name.singular}
+            nameOfEntityInPlural={presentationOfProject.entity.name.plural}
+            nameOfEntityInSingular={presentationOfProject.entity.name.singular}
             idOfRecord={project.id}
             isDeleteDialogOpen={isDeleteDialogOpen}
             isDeleting={deleteProjectMutation.isPending}

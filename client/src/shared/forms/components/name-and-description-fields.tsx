@@ -32,7 +32,6 @@ import type {
 interface PropsOfNameAndDescriptionFields {
   form: UseFormReturn<FormValuesOfNameAndDescription>;
   isSubmitDisabled?: boolean;
-  onCancel?: () => Promise<void> | void;
   onSubmit: SubmitHandler<FormValuesOfNameAndDescription>;
   rules: RulesOfNameAndDescription;
   submitLabel: string;
@@ -42,7 +41,6 @@ interface PropsOfNameAndDescriptionFields {
 const NameAndDescriptionFields = ({
   form,
   isSubmitDisabled = false,
-  onCancel,
   onSubmit,
   rules,
   submitLabel,
@@ -142,26 +140,6 @@ const NameAndDescriptionFields = ({
         />
         <Field className="grid grid-flow-col" orientation="horizontal">
           <ButtonsContainer>
-            {onCancel ? (
-              <Button
-                disabled={isSubmitting}
-                onClick={onCancel}
-                type="button"
-                variant="outline"
-              >
-                Cancel
-              </Button>
-            ) : null}
-            <Button
-              disabled={isSubmitting}
-              onClick={() => {
-                form.reset();
-              }}
-              type="button"
-              variant="outline"
-            >
-              Reset
-            </Button>
             <Button
               disabled={isSubmitting || isSubmitDisabled}
               form={formId}

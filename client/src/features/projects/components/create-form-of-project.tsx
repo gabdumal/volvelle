@@ -56,13 +56,6 @@ const CreateFormOfProject = () => {
   return (
     <NameAndDescriptionFields
       form={form}
-      onCancel={() => {
-        navigateWithErrorToast(navigate, pathsOfProject.list, {
-          description:
-            `Unable to return to the ${presentationOfProject.entity.name.plural} list. ` +
-            "Please try navigating again.",
-        });
-      }}
       onSubmit={onSubmit}
       rules={rulesOfProject}
       submitLabel="Create"

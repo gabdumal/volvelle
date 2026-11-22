@@ -2,28 +2,28 @@ import type { ButtonProps as PrimitiveButtonProps } from "@base-ui/react";
 
 import { IconRefresh } from "@tabler/icons-react";
 
-import { NotLoaded } from "@/components/not-loaded";
+import { EmptyForDataIsNotLoaded } from "@/components/empty/empty-for-data-is-not-loaded";
 import { Button } from "@/components/ui/button";
 import { capitalizeFirst } from "@/lib/capitalize";
 
 interface PropsOfNotLoadedResultsInList {
-  itemNameInPlural: string;
+  nameOfItemInPlural: string;
   propsOfButton: PrimitiveButtonProps;
 }
 
 const NotLoadedResultsInList = ({
-  itemNameInPlural,
+  nameOfItemInPlural,
   propsOfButton,
 }: PropsOfNotLoadedResultsInList) => (
-  <NotLoaded
+  <EmptyForDataIsNotLoaded
     content={
       <Button size="sm" variant="outline" {...propsOfButton}>
         <IconRefresh />
         Try again
       </Button>
     }
-    description={`It was not possible to load your ${itemNameInPlural}. Check the application status and try again.`}
-    title={`${capitalizeFirst(itemNameInPlural)} could not be loaded`}
+    description={`It was not possible to load your ${nameOfItemInPlural}. Check the application status and try again.`}
+    title={`${capitalizeFirst(nameOfItemInPlural)} could not be loaded`}
   />
 );
 

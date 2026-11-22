@@ -21,7 +21,7 @@ ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <AppProviders>
       <ThemeProvider>
-        <RouterProvider router={router} />
+        <RouterProvider router={router} useTransitions />
         <Toaster />
       </ThemeProvider>
     </AppProviders>

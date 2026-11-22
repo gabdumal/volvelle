@@ -5,16 +5,16 @@ import { Page } from "@/components/page/page";
 import { capitalizeFirst } from "@/lib/capitalize";
 
 interface PropsOfListPage extends PropsWithChildren {
-  entityNameInPlural: string;
-  entityNameInSingular: string;
+  nameOfEntityInPlural: string;
+  nameOfEntityInSingular: string;
   subtitle?: string;
   toCreate: string;
 }
 
 const ListPage = ({
   children,
-  entityNameInPlural,
-  entityNameInSingular,
+  nameOfEntityInPlural,
+  nameOfEntityInSingular,
   subtitle,
   toCreate,
 }: PropsOfListPage) => (
@@ -22,14 +22,14 @@ const ListPage = ({
     propsOfHeader={{
       buttons: [
         <NewEntityButton
-          entityNameInSingular={entityNameInSingular}
+          nameOfEntityInSingular={nameOfEntityInSingular}
           key={`new-${toCreate}-button`}
           to={toCreate}
         />,
       ],
       propsOfHeadingSection: {
         subtitle,
-        title: capitalizeFirst(entityNameInPlural),
+        title: capitalizeFirst(nameOfEntityInPlural),
       },
     }}
   >

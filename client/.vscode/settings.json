@@ -6,8 +6,10 @@
     "ludii",
     "specta",
     "sqlite",
+    "tabler",
     "tauri",
     "unicode",
+    "unwrapper",
     "volvelle"
   ]
 }

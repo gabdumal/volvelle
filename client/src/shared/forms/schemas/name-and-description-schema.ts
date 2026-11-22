@@ -13,13 +13,13 @@ interface RulesOfNameAndDescription {
 }
 
 const createNameAndDescriptionSchema = (
-  entityNameInSingular: string,
+  nameOfEntityInSingular: string,
   rules: RulesOfNameAndDescription,
 ) =>
   z.object({
     description: graphemeLengthSchema(rules.description, {
       max:
-        `The description field of the ${entityNameInSingular} must not exceed ` +
+        `The description field of the ${nameOfEntityInSingular} must not exceed ` +
         `${rules.description.maxGraphemes} characters.`,
     }),
     name: z
@@ -28,9 +28,9 @@ const createNameAndDescriptionSchema = (
       .pipe(
         graphemeLengthSchema(rules.name, {
           max:
-            `The name field of the ${entityNameInSingular} must not exceed ` +
+            `The name field of the ${nameOfEntityInSingular} must not exceed ` +
             `${rules.name.maxGraphemes} characters.`,
-          min: `The name field of the ${entityNameInSingular} must not be empty.`,
+          min: `The name field of the ${nameOfEntityInSingular} must not be empty.`,
         }),
       ),
   });

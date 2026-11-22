@@ -13,37 +13,37 @@ import {
 } from "@/components/ui/empty";
 import { capitalizeFirst } from "@/lib/capitalize";
 
-interface PropsOfNotFoundEntity {
-  entityNameInPlural: string;
-  entityNameInSingular: string;
+interface PropsOfEmptyForEntityIsNotFound {
+  nameOfEntityInPlural: string;
+  nameOfEntityInSingular: string;
   propsOfButton?: PrimitiveButtonProps;
 }
 
-const NotFoundEntity = ({
-  entityNameInPlural,
-  entityNameInSingular,
+const EmptyForEntityIsNotFound = ({
+  nameOfEntityInPlural,
+  nameOfEntityInSingular,
   propsOfButton,
-}: PropsOfNotFoundEntity) => (
+}: PropsOfEmptyForEntityIsNotFound) => (
   <Empty className="border border-destructive/20 bg-destructive/5">
     <EmptyHeader>
       <EmptyMedia className="bg-destructive/10 text-destructive" variant="icon">
         <IconDatabaseX />
       </EmptyMedia>
       <EmptyTitle>
-        {capitalizeFirst(entityNameInSingular)} does not exist
+        {capitalizeFirst(nameOfEntityInSingular)} does not exist
       </EmptyTitle>
       <EmptyDescription>
-        This {entityNameInSingular} does not exist or could not be accessed.
+        This {nameOfEntityInSingular} does not exist or could not be accessed.
       </EmptyDescription>
     </EmptyHeader>
     <EmptyContent>
       <Button size="sm" variant="outline" {...propsOfButton}>
         <IconArrowLeft />
-        Return to {entityNameInPlural}
+        Return to {nameOfEntityInPlural}
       </Button>
     </EmptyContent>
   </Empty>
 );
 
-export type { PropsOfNotFoundEntity };
-export { NotFoundEntity };
+export type { PropsOfEmptyForEntityIsNotFound };
+export { EmptyForEntityIsNotFound };

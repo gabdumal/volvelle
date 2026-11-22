@@ -4,19 +4,19 @@ import { Link } from "react-router";
 import { Button, type ButtonProps } from "@/components/ui/button";
 
 interface PropsOfNewEntityButton extends ButtonProps {
-  entityNameInSingular: string;
+  nameOfEntityInSingular: string;
   to: string;
 }
 
 const NewEntityButton = ({
-  entityNameInSingular,
+  nameOfEntityInSingular,
   size = "sm",
   to,
   ...props
 }: PropsOfNewEntityButton) => (
   <Button nativeButton={false} render={<Link to={to} />} size={size} {...props}>
     <IconPlus />
-    New {entityNameInSingular}
+    New {nameOfEntityInSingular}
   </Button>
 );
 

@@ -1,30 +1,38 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 
-import { emptyText } from "@/lib/definitions";
+import { apiOfProject } from "./api-of-project";
 
-import { apiOfProject } from "../api/api-of-project";
-import { queryKeysOfProject } from "../api/query-keys-of-project";
-import { presentationOfProject } from "../presentation/presentation-of-project";
+const queryRootOfProject = ["projects"] as const;
+
+const keysOfProject = {
+  all: queryRootOfProject,
+  detail: (idOfProject: string) =>
+    [...queryRootOfProject, "detail", idOfProject] as const,
+  list: () => [...queryRootOfProject, "list"] as const,
+};
+
+const queriesOfProject = {
+  detail: (idOfProject: string) =>
+    queryOptions({
+      queryFn: () => apiOfProject.get(idOfProject),
+      queryKey: keysOfProject.detail(idOfProject),
+    }),
+  list: () =>
+    queryOptions({
+      queryFn: apiOfProject.list,
+      queryKey: keysOfProject.list(),
+    }),
+};
 
 const useListQueryOfProject = () =>
-  useQuery({
-    queryFn: apiOfProject.list,
-    queryKey: queryKeysOfProject.list(),
-  });
+  useSuspenseQuery(queriesOfProject.list());
 
-const useGetQueryOfProject = (idOfProject: null | string | undefined) =>
-  useQuery({
-    enabled: typeof idOfProject === "string" && idOfProject.length > emptyText,
-    queryFn: () => {
-      if (typeof idOfProject !== "string" || idOfProject.length === emptyText) {
-        throw new Error(
-          `A ${presentationOfProject.entity.name.singular} identifier is required.`,
-        );
-      }
+const useDetailQueryOfProject = (idOfProject: string) =>
+  useSuspenseQuery(queriesOfProject.detail(idOfProject));
 
-      return apiOfProject.get(idOfProject);
-    },
-    queryKey: queryKeysOfProject.detail(idOfProject ?? ""),
-  });
-
-export { useGetQueryOfProject, useListQueryOfProject };
+export {
+  keysOfProject,
+  queriesOfProject,
+  useDetailQueryOfProject,
+  useListQueryOfProject,
+};

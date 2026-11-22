@@ -1,11 +1,11 @@
 import { Page } from "@/components/page/page";
 
-import { EditFormOfProject } from "./components/edit-form-of-project";
-import { presentationOfProject } from "./presentation/presentation-of-project";
-import { useProjectRouteContext } from "./project-route-boundary";
+import { EditFormOfProject } from "../components/edit-form-of-project";
+import { presentationOfProject } from "../presentation/presentation-of-project";
+import { useRouteContextOfProject } from "../components/route-boundary-of-project";
 
 const EditPageOfProject = () => {
-  const project = useProjectRouteContext();
+  const project = useRouteContextOfProject();
 
   return (
     <Page

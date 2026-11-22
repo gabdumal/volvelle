@@ -66,13 +66,6 @@ const EditFormOfProject = ({ project }: PropsOfEditFormOfProject) => {
     <NameAndDescriptionFields
       form={form}
       isSubmitDisabled={!form.formState.isDirty}
-      onCancel={() => {
-        navigateWithErrorToast(navigate, pathsOfProject.detail(project.id), {
-          description:
-            `Unable to return to the ${presentationOfProject.entity.name.singular} details page. ` +
-            "Please try navigating again.",
-        });
-      }}
       onSubmit={onSubmit}
       rules={rulesOfProject}
       submitLabel="Save changes"

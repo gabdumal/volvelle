@@ -15,15 +15,15 @@ import {
 
 interface PropsOfEmptyList extends Pick<
   PropsOfNewEntityButton,
-  "entityNameInSingular"
+  "nameOfEntityInSingular"
 > {
   entityDescription: string;
-  propsOfButton?: Omit<PropsOfNewEntityButton, "entityNameInSingular">;
+  propsOfButton?: Omit<PropsOfNewEntityButton, "nameOfEntityInSingular">;
 }
 
 const EmptyList = ({
   entityDescription,
-  entityNameInSingular,
+  nameOfEntityInSingular,
   propsOfButton,
 }: PropsOfEmptyList) => (
   <Empty className="border border-dashed">
@@ -31,13 +31,13 @@ const EmptyList = ({
       <EmptyMedia className="bg-primary/10 text-primary" variant="icon">
         <IconFolderPlus />
       </EmptyMedia>
-      <EmptyTitle>Create your first {entityNameInSingular}</EmptyTitle>
+      <EmptyTitle>Create your first {nameOfEntityInSingular}</EmptyTitle>
       <EmptyDescription>{entityDescription}</EmptyDescription>
     </EmptyHeader>
     {typeof propsOfButton === "undefined" ? null : (
       <EmptyContent>
         <NewEntityButton
-          entityNameInSingular={entityNameInSingular}
+          nameOfEntityInSingular={nameOfEntityInSingular}
           size="sm"
           {...propsOfButton}
         />

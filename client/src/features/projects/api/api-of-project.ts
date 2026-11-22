@@ -16,31 +16,31 @@ class ApiErrorOfProject extends CommandApiError<CommandErrorOfProject> {
   }
 }
 
-const unwrapProjectCommandResult = createCommandResultUnwrapper(
-  (error: CommandErrorOfProject) => new ApiErrorOfProject(error),
-);
-
-const isNotFoundErrorOfProject = (error: unknown): boolean =>
+const isNotFoundTheErrorOfProject = (error: unknown): boolean =>
   error instanceof ApiErrorOfProject &&
   (error.code === "PROJECT_NOT_FOUND" ||
     error.code === "INVALID_ID_OF_PROJECT");
 
+const unwrapCommandResultOfProject = createCommandResultUnwrapper(
+  (error: CommandErrorOfProject) => new ApiErrorOfProject(error),
+);
+
 const apiOfProject = {
   create: async (request: CreateRequestOfProject): Promise<DtoOfProject> =>
-    unwrapProjectCommandResult(await commands.projectsCreate(request)),
+    unwrapCommandResultOfProject(await commands.projectsCreate(request)),
 
   delete: async (id: string): Promise<void> => {
-    unwrapProjectCommandResult(await commands.projectsDelete(id));
+    unwrapCommandResultOfProject(await commands.projectsDelete(id));
   },
 
   get: async (id: string): Promise<DtoOfProject> =>
-    unwrapProjectCommandResult(await commands.projectsGet(id)),
+    unwrapCommandResultOfProject(await commands.projectsGet(id)),
 
   list: async (): Promise<DtoOfProject[]> =>
-    unwrapProjectCommandResult(await commands.projectsList()),
+    unwrapCommandResultOfProject(await commands.projectsList()),
 
   update: async (request: UpdateRequestOfProject): Promise<DtoOfProject> =>
-    unwrapProjectCommandResult(await commands.projectsUpdate(request)),
+    unwrapCommandResultOfProject(await commands.projectsUpdate(request)),
 };
 
-export { ApiErrorOfProject, apiOfProject, isNotFoundErrorOfProject };
+export { ApiErrorOfProject, apiOfProject, isNotFoundTheErrorOfProject };

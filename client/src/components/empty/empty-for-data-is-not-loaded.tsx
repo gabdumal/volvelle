@@ -11,13 +11,17 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 
-interface PropsOfNotLoaded {
+interface PropsOfEmptyForDataIsNotLoaded {
   content: ReactNode;
   description: string;
   title: string;
 }
 
-const NotLoaded = ({ content, description, title }: PropsOfNotLoaded) => (
+const EmptyForDataIsNotLoaded = ({
+  content,
+  description,
+  title,
+}: PropsOfEmptyForDataIsNotLoaded) => (
   <Empty className="border border-destructive/20 bg-destructive/5">
     <EmptyHeader>
       <EmptyMedia className="bg-destructive/10 text-destructive" variant="icon">
@@ -30,5 +34,5 @@ const NotLoaded = ({ content, description, title }: PropsOfNotLoaded) => (
   </Empty>
 );
 
-export type { PropsOfNotLoaded };
-export { NotLoaded };
+export type { PropsOfEmptyForDataIsNotLoaded };
+export { EmptyForDataIsNotLoaded };

@@ -9,12 +9,12 @@ import {
 } from "@/components/ui/empty";
 
 interface PropsOfNotFoundResultsInList {
-  itemNameInPlural: string;
+  nameOfItemInPlural: string;
   searchQuery: string;
 }
 
 const NotFoundResultsInList = ({
-  itemNameInPlural,
+  nameOfItemInPlural,
   searchQuery,
 }: PropsOfNotFoundResultsInList) => (
   <Empty className="border border-dashed">
@@ -22,9 +22,9 @@ const NotFoundResultsInList = ({
       <EmptyMedia variant="icon">
         <IconSearch />
       </EmptyMedia>
-      <EmptyTitle>No matching {itemNameInPlural}</EmptyTitle>
+      <EmptyTitle>No matching {nameOfItemInPlural}</EmptyTitle>
       <EmptyDescription>
-        No {itemNameInPlural} match “{searchQuery}”. Try a different search.
+        No {nameOfItemInPlural} match “{searchQuery}”. Try a different search.
       </EmptyDescription>
     </EmptyHeader>
   </Empty>

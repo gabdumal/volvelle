@@ -53,14 +53,17 @@ const AppBranding = () => (
 const AppSidebar = () => {
   const { pathname } = useLocation();
 
-  const isOverviewActive = pathname === "/";
-  const projectsPath = pathsOfProject.list;
-  const projectsLabel = capitalizeFirst(
+  const isOverviewPageActive = pathname === "/";
+
+  const pathOfListPageOfProjects = pathsOfProject.list;
+  const labelOfProjects = capitalizeFirst(
     presentationOfProject.entity.name.plural,
   );
-  const isProjectsActive =
-    pathname === projectsPath || pathname.startsWith(`${projectsPath}/`);
-  const isSettingsActive =
+  const isAnyPageOfProjectsActive =
+    pathname === pathOfListPageOfProjects ||
+    pathname.startsWith(`${pathOfListPageOfProjects}/`);
+
+  const isSettingsPageActive =
     pathname === "/settings" || pathname.startsWith("/settings/");
 
   return (
@@ -77,7 +80,7 @@ const AppSidebar = () => {
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={isOverviewActive}
+                  isActive={isOverviewPageActive}
                   render={<NavLink end to="/" />}
                   tooltip="Overview"
                 >
@@ -88,12 +91,12 @@ const AppSidebar = () => {
 
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={isProjectsActive}
-                  render={<NavLink to={projectsPath} />}
-                  tooltip={projectsLabel}
+                  isActive={isAnyPageOfProjectsActive}
+                  render={<NavLink to={pathOfListPageOfProjects} />}
+                  tooltip={labelOfProjects}
                 >
                   <IconFolder />
-                  <span>{projectsLabel}</span>
+                  <span>{labelOfProjects}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -105,7 +108,7 @@ const AppSidebar = () => {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              isActive={isSettingsActive}
+              isActive={isSettingsPageActive}
               render={<NavLink to="/settings" />}
               tooltip="Settings"
             >

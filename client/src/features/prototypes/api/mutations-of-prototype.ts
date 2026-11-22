@@ -7,19 +7,19 @@ import {
 import type { DtoOfPrototype } from "@/shared/api/tauri";
 
 import { apiOfPrototype } from "./api-of-prototype";
-import { queryKeysOfPrototype } from "./query-keys-of-prototype";
+import { keysOfPrototype, queriesOfPrototype } from "./queries-of-prototype";
 
 const synchronizeQueriesOfPrototype = async (
   queryClient: QueryClient,
   prototype: DtoOfPrototype,
 ) => {
   queryClient.setQueryData(
-    queryKeysOfPrototype.detail(prototype.id),
+    queriesOfPrototype.detail(prototype.idOfProject, prototype.id).queryKey,
     prototype,
   );
 
   await queryClient.invalidateQueries({
-    queryKey: queryKeysOfPrototype.list(prototype.idOfProject),
+    queryKey: queriesOfPrototype.list(prototype.idOfProject).queryKey,
   });
 };
 
@@ -28,7 +28,7 @@ const useCreateMutationOfPrototype = () => {
 
   return useMutation({
     mutationFn: apiOfPrototype.create,
-    mutationKey: [...queryKeysOfPrototype.all, "create"],
+    mutationKey: [...keysOfPrototype.all, "create"],
     onSuccess: (prototype) =>
       synchronizeQueriesOfPrototype(queryClient, prototype),
   });
@@ -39,7 +39,7 @@ const useUpdateMutationOfPrototype = () => {
 
   return useMutation({
     mutationFn: apiOfPrototype.update,
-    mutationKey: [...queryKeysOfPrototype.all, "update"],
+    mutationKey: [...keysOfPrototype.all, "update"],
     onSuccess: (prototype) =>
       synchronizeQueriesOfPrototype(queryClient, prototype),
   });
@@ -56,15 +56,15 @@ const useDeleteMutationOfPrototype = () => {
   return useMutation({
     mutationFn: ({ idOfPrototype }: VariablesOfDeletePrototype) =>
       apiOfPrototype.delete(idOfPrototype),
-    mutationKey: [...queryKeysOfPrototype.all, "delete"],
+    mutationKey: [...keysOfPrototype.all, "delete"],
     onSuccess: async (_data, { idOfProject, idOfPrototype }) => {
       queryClient.removeQueries({
         exact: true,
-        queryKey: queryKeysOfPrototype.detail(idOfPrototype),
+        queryKey: queriesOfPrototype.detail(idOfProject, idOfPrototype).queryKey,
       });
 
       await queryClient.invalidateQueries({
-        queryKey: queryKeysOfPrototype.list(idOfProject),
+        queryKey: queriesOfPrototype.list(idOfProject).queryKey,
       });
     },
   });
