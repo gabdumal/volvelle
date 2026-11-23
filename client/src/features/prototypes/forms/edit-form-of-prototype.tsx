@@ -6,31 +6,20 @@ import { ENTITY_REGISTRY } from "@entities/entity-registry";
 import { ApiErrorOfPrototype } from "@features/prototypes/api/prototype.api";
 import { useUpdateMutationOfPrototype } from "@features/prototypes/api/prototype.mutations";
 import { SCHEMA_OF_PROTOTYPE_DETAILS } from "@features/prototypes/forms/prototype-form.schema";
-import { FIELD_OF_PROTOTYPE } from "@shared/api/generated";
-import { ButtonsContainer } from "@shared/components/layout/buttons-container";
-import { Button } from "@shared/components/ui/button";
-import { Field, FieldGroup } from "@shared/components/ui/field";
 import { toast } from "@shared/components/ui/toast";
 import { useAppForm } from "@shared/forms/create-app-form";
+import { applyServerFieldError } from "@shared/forms/server-field-errors";
 import { getMessageOfError } from "@shared/lib/errors";
 import { capitalizeFirst } from "@shared/lib/strings";
 import { useNavigate } from "@tanstack/react-router";
 
+import {
+  FIELDS_OF_ENTITY_DETAILS,
+  FIELD_MAP_OF_ENTITY_DETAILS,
+  FieldsOfEntityDetails,
+} from "@/entities/components/fields-of-entity-details";
+
 const PROTOTYPE_DEFINITION = ENTITY_REGISTRY[ENTITY_KEY.PROTOTYPE];
-
-type FieldOfPrototypeForm = typeof FIELD_OF_PROTOTYPE.NAME | typeof FIELD_OF_PROTOTYPE.DESCRIPTION;
-
-const editableFieldsOfForm: ReadonlySet<string> = new Set<FieldOfPrototypeForm>([
-  FIELD_OF_PROTOTYPE.NAME,
-  FIELD_OF_PROTOTYPE.DESCRIPTION,
-]);
-
-const isFieldOfPrototypeForm = (field: string): field is FieldOfPrototypeForm =>
-  editableFieldsOfForm.has(field);
-
-const descriptionPlaceholder =
-  "Tabletop game for 2 players, on a square board of 8x8 slots. " +
-  "Each player has a specific set of pieces.";
 
 const EditFormOfPrototype = ({ prototype }: { prototype: Prototype }) => {
   const navigate = useNavigate();
@@ -52,16 +41,23 @@ const EditFormOfPrototype = ({ prototype }: { prototype: Prototype }) => {
         });
       } catch (error) {
         if (error instanceof ApiErrorOfPrototype) {
-          if (typeof error.field === "string") {
-            if (isFieldOfPrototypeForm(error.field)) {
-              form.setFieldMeta(error.field, (previous) => ({
+          const hasFieldError = applyServerFieldError({
+            allowedFields: FIELDS_OF_ENTITY_DETAILS,
+            field: error.field,
+            message: error.message,
+            setFieldError: (field, message) => {
+              form.setFieldMeta(field, (previous) => ({
                 ...previous,
-                errorMap: { ...previous.errorMap, onServer: error.message },
+                errorMap: { ...previous.errorMap, onServer: message },
               }));
-              return;
-            }
+            },
+          });
+
+          if (hasFieldError) {
+            return;
           }
         }
+
         toast.add({
           description: getMessageOfError(error, "An unexpected error occurred."),
           title: `Could not update ${PROTOTYPE_DEFINITION.names.singular}`,
@@ -73,60 +69,15 @@ const EditFormOfPrototype = ({ prototype }: { prototype: Prototype }) => {
   });
 
   return (
-    <form
-      aria-busy={form.state.isSubmitting}
-      onSubmit={(event) => {
-        event.preventDefault();
-        form.handleSubmit().catch((error: unknown) => {
-          toast.add({
-            description: getMessageOfError(error, "An unexpected error occurred."),
-            title: "Form submission failed",
-            type: "error",
-          });
-        });
-      }}
-    >
-      <FieldGroup>
-        <form.AppField name="name">
-          {(field) => <field.TextField label="Name" placeholder="Chess" />}
-        </form.AppField>
-        <form.AppField name="description">
-          {(field) => (
-            <field.TextareaField
-              label="Description"
-              maxGraphemes={4000}
-              placeholder={descriptionPlaceholder}
-            />
-          )}
-        </form.AppField>
-        <Field className="grid grid-flow-col" orientation="horizontal">
-          <ButtonsContainer>
-            <form.Subscribe
-              selector={(state) => ({ isDirty: state.isDirty, isSubmitting: state.isSubmitting })}
-            >
-              {(state) => {
-                let isDisabled = true;
-                let label = "Save changes";
-
-                if (state.isDirty) {
-                  isDisabled = state.isSubmitting;
-                }
-
-                if (state.isSubmitting) {
-                  label = "Saving...";
-                }
-
-                return (
-                  <Button disabled={isDisabled} type="submit">
-                    {label}
-                  </Button>
-                );
-              }}
-            </form.Subscribe>
-          </ButtonsContainer>
-        </Field>
-      </FieldGroup>
-    </form>
+    <form.AppForm>
+      <form.EntityForm mode="edit">
+        <FieldsOfEntityDetails
+          fields={FIELD_MAP_OF_ENTITY_DETAILS}
+          form={form}
+          maxGraphemes={PROTOTYPE_DEFINITION.rules.description.maxGraphemes}
+        />
+      </form.EntityForm>
+    </form.AppForm>
   );
 };
 
