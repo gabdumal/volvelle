@@ -7,7 +7,11 @@ import {
 import { z } from "zod";
 
 import { useRouteRegistry } from "@/app/router/route-registry-context";
+import { ErrorOfEntityList } from "@/entities/components/error-of-entity-list";
+import { DEFINITION_OF_PROJECT } from "@/entities/entity-registry";
+import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { ListPageOfProject } from "@/features/projects/pages/list-page-of-project";
+import { SkeletonOfEntityList } from "@/shared/components/lists/skeleton-of-entity-list";
 import { QUERY_PARAMETER_OF_LIST } from "@/shared/lib/search-parameters";
 
 const DEFAULT_SEARCH_OF_PROJECT_LIST = { [QUERY_PARAMETER_OF_LIST]: "" };
@@ -37,6 +41,9 @@ const ProjectListRouteComponent = () => {
 
 const Route = createFileRoute("/projects/")({
   component: ProjectListRouteComponent,
+  errorComponent: () => <ErrorOfEntityList definition={DEFINITION_OF_PROJECT} />,
+  loader:  async ({ context }) => context.queryClient.query(queriesOfProject.list()),
+  pendingComponent: SkeletonOfEntityList,
   search: {
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_PROJECT_LIST)],
   },

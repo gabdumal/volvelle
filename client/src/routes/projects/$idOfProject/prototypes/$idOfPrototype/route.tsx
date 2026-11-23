@@ -1,8 +1,8 @@
-import { Outlet, createFileRoute, notFound } from "@tanstack/react-router";
+import { Outlet, createFileRoute } from "@tanstack/react-router";
 
-import { getNameOfEntity } from "@/entities/definition-of-entity";
+import { SkeletonOfDetailOfEntity } from "@/entities/components/skeleton-of-detail-of-entity";
 import { DEFINITION_OF_PROTOTYPE } from "@/entities/entity-registry";
-import { SkeletonOfDetailOfProject } from "@/features/projects/components/skeleton-of-detail-of-project";
+import { loadEntityOfRoute } from "@/entities/load-entity-of-route";
 import { isNotFoundErrorOfPrototype } from "@/features/prototypes/api/prototype.api";
 import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
 import { EmptyForPrototypeIsNotLoaded } from "@/features/prototypes/components/empty-for-prototype-is-not-loaded";
@@ -10,19 +10,8 @@ import { NotFoundPageOfPrototype } from "@/features/prototypes/pages/not-found-p
 import { isPrototype } from "@/features/prototypes/prototype.adapter";
 import { useRetryOfEntityRoute } from "@/shared/hooks/use-retry-of-entity-route";
 
-const getBreadcrumbOfPrototype = (context: unknown): string | null => {
-  if (typeof context !== "object" || context === null || !("prototype" in context)) {
-    return null;
-  }
-
-  const prototype: unknown = context.prototype;
-
-  if (!isPrototype(prototype)) {
-    return null;
-  }
-
-  return prototype.name;
-};
+const getBreadcrumbOfPrototype = (loaderData: unknown): string | null =>
+  isPrototype(loaderData) ? loaderData.name : null;
 
 const RouteErrorComponentOfPrototype = () => {
   const handleRetry = useRetryOfEntityRoute(DEFINITION_OF_PROTOTYPE);
@@ -31,30 +20,21 @@ const RouteErrorComponentOfPrototype = () => {
 };
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype")({
-  beforeLoad: async ({ context, params }) => {
-    try {
-      const prototypeData: unknown = await context.queryClient.query(
-        queriesOfPrototype.detail(params.idOfProject, params.idOfPrototype),
-      );
-
-      if (!isPrototype(prototypeData)) {
-        throw new Error(
-          `The ${getNameOfEntity(DEFINITION_OF_PROTOTYPE)} response is incomplete or invalid.`,
-        );
-      }
-
-      return { prototype: prototypeData };
-    } catch (error) {
-      if (isNotFoundErrorOfPrototype(error)) {
-        throw notFound({ routeId: "/projects/$idOfProject/prototypes/$idOfPrototype" });
-      }
-      throw error;
-    }
-  },
   component: Outlet,
   errorComponent: RouteErrorComponentOfPrototype,
+  loader: async ({ context, params }) =>
+    await loadEntityOfRoute({
+      definition: DEFINITION_OF_PROTOTYPE,
+      isEntity: isPrototype,
+      isNotFoundError: isNotFoundErrorOfPrototype,
+      load: async () =>
+        await context.queryClient.query(
+          queriesOfPrototype.detail(params.idOfProject, params.idOfPrototype),
+        ),
+      routeId: "/projects/$idOfProject/prototypes/$idOfPrototype",
+    }),
   notFoundComponent: NotFoundPageOfPrototype,
-  pendingComponent: SkeletonOfDetailOfProject,
+  pendingComponent: SkeletonOfDetailOfEntity,
   staticData: { breadcrumb: getBreadcrumbOfPrototype },
 });
 

@@ -1,7 +1,7 @@
 import { Page } from "@/shared/components/layout/page";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 
-const SkeletonOfDetailOfProject = () => (
+const SkeletonOfDetailOfEntity = () => (
   <Page>
     <div className="flex flex-col gap-2">
       <Skeleton className="h-9 w-64 max-w-full" />
@@ -25,4 +25,4 @@ const SkeletonOfDetailOfProject = () => (
   </Page>
 );
 
-export { SkeletonOfDetailOfProject };
+export { SkeletonOfDetailOfEntity };

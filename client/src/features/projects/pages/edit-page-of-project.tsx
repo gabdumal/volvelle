@@ -2,7 +2,7 @@ import { EditFormOfProject } from "@/features/projects/forms/edit-form-of-projec
 import { Route as routeOfProject } from "@/routes/projects/$idOfProject/route";
 
 const EditPageOfProject = () => {
-  const { project } = routeOfProject.useRouteContext();
+  const project = routeOfProject.useLoaderData();
 
   return <EditFormOfProject key={project.id} project={project} />;
 };

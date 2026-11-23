@@ -8,7 +8,11 @@ import {
 import { z } from "zod";
 
 import { useRouteRegistry } from "@/app/router/route-registry-context";
+import { ErrorOfEntityList } from "@/entities/components/error-of-entity-list";
+import { DEFINITION_OF_PROTOTYPE } from "@/entities/entity-registry";
+import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
 import { ListPageOfPrototype } from "@/features/prototypes/pages/list-page-of-prototype";
+import { SkeletonOfEntityList } from "@/shared/components/lists/skeleton-of-entity-list";
 import { QUERY_PARAMETER_OF_LIST } from "@/shared/lib/search-parameters";
 
 const DEFAULT_SEARCH_OF_PROTOTYPE_LIST = { [QUERY_PARAMETER_OF_LIST]: "" };
@@ -40,6 +44,10 @@ const PrototypeListRouteComponent = () => {
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/")({
   component: PrototypeListRouteComponent,
+  errorComponent: () => <ErrorOfEntityList definition={DEFINITION_OF_PROTOTYPE} />,
+  loader: async ({ context, params }) =>
+    await context.queryClient.query(queriesOfPrototype.list(params.idOfProject)),
+  pendingComponent: SkeletonOfEntityList,
   search: {
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_PROTOTYPE_LIST)],
   },

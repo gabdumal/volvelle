@@ -20,15 +20,15 @@ const LAST_BREADCRUMB_OFFSET = 1;
 const LAST_MATCH_OFFSET = 1;
 
 const getBreadcrumbLabel = (
-  staticBreadcrumb: string | ((contextParameter: unknown) => string | null) | null,
-  context: unknown,
+  staticBreadcrumb: string | ((loaderDataParameter: unknown) => string | null) | null,
+  loaderData: unknown,
 ): string | null => {
   if (typeof staticBreadcrumb === "string") {
     return staticBreadcrumb;
   }
 
   if (typeof staticBreadcrumb === "function") {
-    return staticBreadcrumb(context);
+    return staticBreadcrumb(loaderData);
   }
 
   return null;
@@ -56,7 +56,7 @@ const AppHeader = () => {
       const breadcrumbItems: BreadcrumbItemOfRoute[] = [];
 
       for (const match of matches) {
-        const label = getBreadcrumbLabel(match.staticData.breadcrumb ?? null, match.context);
+        const label = getBreadcrumbLabel(match.staticData.breadcrumb ?? null, match.loaderData);
 
         if (label !== null) {
           breadcrumbItems.push({ id: match.id, label, match });

@@ -2,7 +2,7 @@ import { CreateFormOfPrototype } from "@/features/prototypes/forms/create-form-o
 import { Route as routeOfProject } from "@/routes/projects/$idOfProject/route";
 
 const CreatePageOfPrototype = () => {
-  const { project } = routeOfProject.useRouteContext();
+  const project = routeOfProject.useLoaderData();
 
   return <CreateFormOfPrototype project={project} />;
 };

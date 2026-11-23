@@ -3,12 +3,11 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useRouteRegistry } from "@/app/router/route-registry-context";
 import { DeleteEntityDialog } from "@/entities/components/delete-entity-dialog";
+import { DetailPageOfEntity } from "@/entities/components/detail-page-of-entity";
 import { getNameOfEntity } from "@/entities/definition-of-entity";
-import { getDescriptionOfEntity } from "@/entities/description-of-entity";
 import { DEFINITION_OF_PROJECT, DEFINITION_OF_PROTOTYPE } from "@/entities/entity-registry";
 import { useDeleteMutationOfProject } from "@/features/projects/api/project.mutations";
 import { Route as routeOfProject } from "@/routes/projects/$idOfProject/route";
-import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
 import { capitalizeFirst } from "@/shared/lib/strings";
@@ -19,13 +18,13 @@ const nameOfPrototypeInPlural = getNameOfEntity(DEFINITION_OF_PROTOTYPE, {
 });
 
 const DetailPageOfProject = () => {
-  const { project } = routeOfProject.useRouteContext();
+  const project = routeOfProject.useLoaderData();
   const routeRegistry = useRouteRegistry();
   const navigate = useNavigate();
   const deleteMutation = useDeleteMutationOfProject();
 
   return (
-    <Page
+    <DetailPageOfEntity
       actions={[
         <Button
           key="edit"
@@ -50,34 +49,29 @@ const DetailPageOfProject = () => {
           }}
         />,
       ]}
+      entity={project}
       subtitle={`Review this ${nameOfProjectInSingular}'s details.`}
-      title={project.name}
     >
-      <div className="flex flex-col gap-3">
-        <Section title="Description">
-          <p>{getDescriptionOfEntity(project.description)}</p>
-        </Section>
-        <Section
-          subtitle={`Explore the source ${nameOfPrototypeInPlural} belonging to this ${nameOfProjectInSingular}.`}
-          title={capitalizeFirst(nameOfPrototypeInPlural)}
-        >
-          <div className="flex flex-wrap gap-1 *:grow *:basis-39">
-            <Button
-              nativeButton={false}
-              render={
-                <Link
-                  params={{ idOfProject: project.id }}
-                  to={routeRegistry.projects.prototypes.root.to}
-                />
-              }
-              size="sm"
-            >
-              Open {nameOfPrototypeInPlural}
-            </Button>
-          </div>
-        </Section>
-      </div>
-    </Page>
+      <Section
+        subtitle={`Explore the source ${nameOfPrototypeInPlural} belonging to this ${nameOfProjectInSingular}.`}
+        title={capitalizeFirst(nameOfPrototypeInPlural)}
+      >
+        <div className="flex flex-wrap gap-1 *:grow *:basis-39">
+          <Button
+            nativeButton={false}
+            render={
+              <Link
+                params={{ idOfProject: project.id }}
+                to={routeRegistry.projects.prototypes.root.to}
+              />
+            }
+            size="sm"
+          >
+            Open {nameOfPrototypeInPlural}
+          </Button>
+        </div>
+      </Section>
+    </DetailPageOfEntity>
   );
 };
 

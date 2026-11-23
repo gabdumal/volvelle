@@ -2,7 +2,7 @@ import { EditFormOfPrototype } from "@/features/prototypes/forms/edit-form-of-pr
 import { Route as routeOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 
 const EditPageOfPrototype = () => {
-  const { prototype } = routeOfPrototype.useRouteContext();
+  const prototype = routeOfPrototype.useLoaderData();
 
   return <EditFormOfPrototype key={prototype.id} prototype={prototype} />;
 };

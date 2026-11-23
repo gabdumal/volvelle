@@ -6,7 +6,7 @@ interface RouteContextOfApplication {
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
-    breadcrumb?: string | ((context: unknown) => string | null);
+    breadcrumb?: string | ((loaderData: unknown) => string | null);
   }
 }
 
