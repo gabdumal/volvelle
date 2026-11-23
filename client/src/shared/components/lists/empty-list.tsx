@@ -18,18 +18,22 @@ interface PropsOfEmptyList {
   description: string;
 }
 
-const EmptyList = ({ action, definition, description }: PropsOfEmptyList) => (
-  <Empty className="border border-dashed">
-    <EmptyHeader>
-      <EmptyMedia className="bg-primary/10 text-primary" variant="icon">
-        <IconFolderPlus />
-      </EmptyMedia>
-      <EmptyTitle>Create your first {getNameOfEntity(definition)}</EmptyTitle>
-      <EmptyDescription>{description}</EmptyDescription>
-    </EmptyHeader>
-    {typeof action === "undefined" ? null : <EmptyContent>{action}</EmptyContent>}
-  </Empty>
-);
+const EmptyList = ({ action, definition, description }: PropsOfEmptyList) => {
+  const nameOfEntityInSingular = getNameOfEntity(definition);
+
+  return (
+    <Empty className="border border-dashed">
+      <EmptyHeader>
+        <EmptyMedia className="bg-primary/10 text-primary" variant="icon">
+          <IconFolderPlus />
+        </EmptyMedia>
+        <EmptyTitle>Create your first {nameOfEntityInSingular}</EmptyTitle>
+        <EmptyDescription>{description}</EmptyDescription>
+      </EmptyHeader>
+      {typeof action === "undefined" ? null : <EmptyContent>{action}</EmptyContent>}
+    </Empty>
+  );
+};
 
 export { EmptyList };
 export type { PropsOfEmptyList };

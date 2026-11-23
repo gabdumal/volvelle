@@ -1,5 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 
+import type { FileRouteTypes } from "@/routeTree.gen";
+
 import { type DefinitionOfEntity, getNameOfEntity } from "@/entities/definition-of-entity";
 
 interface PropsOfLoadEntityOfRoute<TEntity> {
@@ -7,7 +9,7 @@ interface PropsOfLoadEntityOfRoute<TEntity> {
   isEntity: (value: unknown) => value is TEntity;
   isNotFoundError: (error: unknown) => boolean;
   load: () => Promise<unknown>;
-  routeId: string;
+  routeId: FileRouteTypes["id"];
 }
 
 const loadEntityOfRoute = async <TEntity>({

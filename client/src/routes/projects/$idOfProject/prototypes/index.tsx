@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createFileRoute,
   stripSearchParams,
@@ -13,6 +14,7 @@ import { DEFINITION_OF_PROTOTYPE } from "@/entities/entity-registry";
 import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
 import { ListPageOfPrototype } from "@/features/prototypes/pages/list-page-of-prototype";
 import { SkeletonOfEntityList } from "@/shared/components/lists/skeleton-of-entity-list";
+import { useRetryOfEntityRoute } from "@/shared/hooks/use-retry-of-entity-route";
 import { QUERY_PARAMETER_OF_LIST } from "@/shared/lib/search-parameters";
 
 const DEFAULT_SEARCH_OF_PROTOTYPE_LIST = { [QUERY_PARAMETER_OF_LIST]: "" };
@@ -42,9 +44,22 @@ const PrototypeListRouteComponent = () => {
   return <ListPageOfPrototype onSearchChange={handleSearchChange} searchQuery={searchQuery} />;
 };
 
+const PrototypeListErrorComponent = () => {
+  const { idOfProject } = useParams({ from: "/projects/$idOfProject/prototypes/" });
+  const queryClient = useQueryClient();
+  const queryOptions = queriesOfPrototype.list(idOfProject);
+  const retryQuery = async (): Promise<void> => {
+    queryClient.removeQueries({ exact: true, queryKey: queryOptions.queryKey });
+    await queryClient.query(queryOptions);
+  };
+  const onRetry = useRetryOfEntityRoute(DEFINITION_OF_PROTOTYPE, retryQuery, "plural");
+
+  return <ErrorOfEntityList definition={DEFINITION_OF_PROTOTYPE} onRetry={onRetry} />;
+};
+
 const Route = createFileRoute("/projects/$idOfProject/prototypes/")({
   component: PrototypeListRouteComponent,
-  errorComponent: () => <ErrorOfEntityList definition={DEFINITION_OF_PROTOTYPE} />,
+  errorComponent: PrototypeListErrorComponent,
   loader: async ({ context, params }) =>
     await context.queryClient.query(queriesOfPrototype.list(params.idOfProject)),
   pendingComponent: SkeletonOfEntityList,

@@ -1,29 +1,41 @@
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect } from "react";
 
 import { type DefinitionOfEntity, getNameOfEntity } from "@/entities/definition-of-entity";
 import { toast } from "@/shared/components/ui/toast";
 import { getMessageOfError } from "@/shared/lib/errors";
 
-const useRetryOfEntityRoute = (definition: DefinitionOfEntity): (() => void) => {
+type GrammaticalNumberOfEntity = "singular" | "plural";
+
+const useRetryOfEntityRoute = (
+  definition: DefinitionOfEntity,
+  retryQuery: () => Promise<unknown>,
+  grammaticalNumber: GrammaticalNumberOfEntity = "singular",
+): (() => Promise<void>) => {
   const router = useRouter();
   const queryErrorResetBoundary = useQueryErrorResetBoundary();
 
-  useEffect(() => {
+  const retry = async (): Promise<void> => {
     queryErrorResetBoundary.reset();
-  }, [queryErrorResetBoundary]);
 
-  const retry = (): void => {
-    router.invalidate().catch((error: unknown) => {
-      const nameOfEntity = getNameOfEntity(definition);
+    await Promise.resolve()
+      .then(retryQuery)
+      .then(async () => {
+        await router.invalidate();
+      })
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        const nameOfEntity = getNameOfEntity(definition, { grammaticalNumber });
 
-      toast.add({
-        description: getMessageOfError(error, `Please try loading the ${nameOfEntity} again.`),
-        title: `Could not reload the ${nameOfEntity}`,
-        type: "error",
+        toast.add({
+          description: getMessageOfError(
+            error,
+            `Check the application status and try loading ${nameOfEntity} again.`,
+          ),
+          title: `Could not reload ${nameOfEntity}`,
+          type: "error",
+        });
       });
-    });
   };
 
   return retry;

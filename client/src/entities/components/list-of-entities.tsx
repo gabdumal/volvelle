@@ -1,4 +1,8 @@
-import { type UseSuspenseQueryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  type QueryKey,
+  type UseSuspenseQueryOptions,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { type ReactNode, useMemo } from "react";
 
 import type { EntityOfDetails } from "@/entities/is-entity-of-details";
@@ -11,17 +15,17 @@ import { EmptyList } from "@/shared/components/lists/empty-list";
 import { SearchInput } from "@/shared/components/lists/search-input";
 import { EMPTY } from "@/shared/lib/utils";
 
-interface PropsOfListOfEntities<TEntity extends EntityOfDetails> {
+interface PropsOfListOfEntities<TEntity extends EntityOfDetails, TQueryKey extends QueryKey> {
   actionOfEmptyList?: ReactNode;
   definition: DefinitionOfEntity;
   descriptionOfEmptyList: string;
   onSearchChange: (value: string) => void;
-  queryOptions: UseSuspenseQueryOptions<TEntity[]>;
+  queryOptions: UseSuspenseQueryOptions<TEntity[], Error, TEntity[], TQueryKey>;
   renderItem: (entity: TEntity) => ReactNode;
   searchQuery: string;
 }
 
-const ListOfEntities = <TEntity extends EntityOfDetails>({
+const ListOfEntities = <TEntity extends EntityOfDetails, TQueryKey extends QueryKey>({
   actionOfEmptyList,
   definition,
   descriptionOfEmptyList,
@@ -29,7 +33,7 @@ const ListOfEntities = <TEntity extends EntityOfDetails>({
   queryOptions,
   renderItem,
   searchQuery,
-}: PropsOfListOfEntities<TEntity>) => {
+}: PropsOfListOfEntities<TEntity, TQueryKey>) => {
   const { data: entities } = useSuspenseQuery(queryOptions);
   const filteredEntities = useMemo(
     () => filterEntitiesOfQuery(entities, searchQuery),

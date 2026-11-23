@@ -8,6 +8,7 @@ import { getNameOfEntity } from "@/entities/definition-of-entity";
 import { DEFINITION_OF_PROJECT, DEFINITION_OF_PROTOTYPE } from "@/entities/entity-registry";
 import { useDeleteMutationOfProject } from "@/features/projects/api/project.mutations";
 import { Route as routeOfProject } from "@/routes/projects/$idOfProject/route";
+import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
 import { capitalizeFirst } from "@/shared/lib/strings";
@@ -56,7 +57,7 @@ const DetailPageOfProject = () => {
         subtitle={`Explore the source ${nameOfPrototypeInPlural} belonging to this ${nameOfProjectInSingular}.`}
         title={capitalizeFirst(nameOfPrototypeInPlural)}
       >
-        <div className="flex flex-wrap gap-1 *:grow *:basis-39">
+        <ButtonsContainer>
           <Button
             nativeButton={false}
             render={
@@ -69,7 +70,7 @@ const DetailPageOfProject = () => {
           >
             Open {nameOfPrototypeInPlural}
           </Button>
-        </div>
+        </ButtonsContainer>
       </Section>
     </DetailPageOfEntity>
   );

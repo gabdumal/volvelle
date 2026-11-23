@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createFileRoute,
   stripSearchParams,
@@ -12,6 +13,7 @@ import { DEFINITION_OF_PROJECT } from "@/entities/entity-registry";
 import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { ListPageOfProject } from "@/features/projects/pages/list-page-of-project";
 import { SkeletonOfEntityList } from "@/shared/components/lists/skeleton-of-entity-list";
+import { useRetryOfEntityRoute } from "@/shared/hooks/use-retry-of-entity-route";
 import { QUERY_PARAMETER_OF_LIST } from "@/shared/lib/search-parameters";
 
 const DEFAULT_SEARCH_OF_PROJECT_LIST = { [QUERY_PARAMETER_OF_LIST]: "" };
@@ -39,10 +41,22 @@ const ProjectListRouteComponent = () => {
   return <ListPageOfProject onSearchChange={handleSearchChange} searchQuery={searchQuery} />;
 };
 
+const ProjectListErrorComponent = () => {
+  const queryClient = useQueryClient();
+  const queryOptions = queriesOfProject.list();
+  const retryQuery = async (): Promise<void> => {
+    queryClient.removeQueries({ exact: true, queryKey: queryOptions.queryKey });
+    await queryClient.query(queryOptions);
+  };
+  const onRetry = useRetryOfEntityRoute(DEFINITION_OF_PROJECT, retryQuery, "plural");
+
+  return <ErrorOfEntityList definition={DEFINITION_OF_PROJECT} onRetry={onRetry} />;
+};
+
 const Route = createFileRoute("/projects/")({
   component: ProjectListRouteComponent,
-  errorComponent: () => <ErrorOfEntityList definition={DEFINITION_OF_PROJECT} />,
-  loader:  async ({ context }) => context.queryClient.query(queriesOfProject.list()),
+  errorComponent: ProjectListErrorComponent,
+  loader: async ({ context }) => await context.queryClient.query(queriesOfProject.list()),
   pendingComponent: SkeletonOfEntityList,
   search: {
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_PROJECT_LIST)],

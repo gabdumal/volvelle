@@ -2,7 +2,7 @@ import { EmptyForEntityIsNotLoaded } from "@/entities/components/empty-for-entit
 import { DEFINITION_OF_PROJECT } from "@/entities/entity-registry";
 
 interface PropsOfEmptyForProjectIsNotLoaded {
-  onRetry: () => void;
+  onRetry: () => Promise<void>;
 }
 
 const EmptyForProjectIsNotLoaded = ({ onRetry }: PropsOfEmptyForProjectIsNotLoaded) => (
