@@ -1,20 +1,17 @@
-import { Page } from "@/components/page/page";
+import { ENTITY_KEY } from "@entities/entity-key";
+import { ENTITY_REGISTRY } from "@entities/entity-registry";
+import { EditFormOfProject } from "@features/projects/forms/edit-form-of-project";
+import { Route as routeOfProject } from "@routes/projects/$idOfProject/route";
+import { Page } from "@shared/components/layout/page";
 
-import { EditFormOfProject } from "../components/edit-form-of-project";
-import { useRouteContextOfProject } from "../components/route-boundary-of-project";
-import { presentationOfProject } from "../presentation/presentation-of-project";
+const PROJECT_DEFINITION = ENTITY_REGISTRY[ENTITY_KEY.PROJECT];
 
 const EditPageOfProject = () => {
-  const project = useRouteContextOfProject();
-
+  const { project } = routeOfProject.useRouteContext();
   return (
     <Page
-      propsOfHeader={{
-        propsOfHeadingSection: {
-          subtitle: `Update this ${presentationOfProject.entity.name.singular}'s name and description.`,
-          title: `Edit ${presentationOfProject.entity.name.singular}`,
-        },
-      }}
+      subtitle={`Update this ${PROJECT_DEFINITION.names.singular}'s name and description.`}
+      title={`Edit ${PROJECT_DEFINITION.names.singular}`}
     >
       <EditFormOfProject key={project.id} project={project} />
     </Page>

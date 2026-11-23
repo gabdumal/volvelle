@@ -1,0 +1,3 @@
+const QUERY_PARAMETER_OF_LIST = "q";
+
+export { QUERY_PARAMETER_OF_LIST };

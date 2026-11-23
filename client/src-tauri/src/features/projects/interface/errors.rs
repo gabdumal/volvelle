@@ -12,30 +12,40 @@ use crate::features::projects::{
     domain::{ErrorOfDescriptionOfProject, ErrorOfNameOfProject, ErrorOfProject, NAMES_OF_PROJECT},
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum CommandErrorCodeOfProject {
-    InvalidIdOfProject,
-    ProjectNotFound,
-    NameOfProjectRequired,
-    NameOfProjectTooLong,
-    DescriptionOfProjectTooLong,
-    NameOfProjectAlreadyExists,
-    StorageError,
+pub struct CommandErrorCodesOfProject {
+    pub invalid_id_of_project: &'static str,
+    pub project_not_found: &'static str,
+    pub name_of_project_required: &'static str,
+    pub name_of_project_too_long: &'static str,
+    pub description_of_project_too_long: &'static str,
+    pub name_of_project_already_exists: &'static str,
+    pub storage_error: &'static str,
 }
+
+pub const COMMAND_ERROR_CODES_OF_PROJECT: CommandErrorCodesOfProject = CommandErrorCodesOfProject {
+    invalid_id_of_project: "INVALID_ID_OF_PROJECT",
+    project_not_found: "PROJECT_NOT_FOUND",
+    name_of_project_required: "NAME_OF_PROJECT_REQUIRED",
+    name_of_project_too_long: "NAME_OF_PROJECT_TOO_LONG",
+    description_of_project_too_long: "DESCRIPTION_OF_PROJECT_TOO_LONG",
+    name_of_project_already_exists: "NAME_OF_PROJECT_ALREADY_EXISTS",
+    storage_error: "STORAGE_ERROR",
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandErrorOfProject {
-    pub code: CommandErrorCodeOfProject,
+    pub code: String,
     pub message: String,
-    pub field: Option<FieldOfProject>,
+    pub field: Option<String>,
 }
 
 impl CommandErrorOfProject {
     pub fn invalid_id_of_project() -> Self {
         Self::new(
-            CommandErrorCodeOfProject::InvalidIdOfProject,
+            COMMAND_ERROR_CODES_OF_PROJECT.invalid_id_of_project,
             format!(
                 "The identifier of the {entity_name} is invalid.",
                 entity_name = NAMES_OF_PROJECT.singular
@@ -44,31 +54,25 @@ impl CommandErrorOfProject {
         )
     }
 
-    fn new(
-        code: CommandErrorCodeOfProject,
-        message: impl Into<String>,
-        field: Option<FieldOfProject>,
-    ) -> Self {
+    fn new(code: &str, message: impl Into<String>, field: Option<FieldOfProject>) -> Self {
         Self {
-            code,
+            code: code.to_owned(),
             message: message.into(),
-            field,
+            field: field.map(|value| value.as_str().to_owned()),
         }
     }
 
-    fn error_of_field(
-        code: CommandErrorCodeOfProject,
-        message: impl Display,
-        field: FieldOfProject,
-    ) -> Self {
+    fn error_of_field(code: &str, message: impl Display, field: FieldOfProject) -> Self {
         Self::new(code, message.to_string(), Some(field))
     }
 
     fn from_error_of_name_of_project(error: ErrorOfNameOfProject) -> Self {
         let code = match error.kind() {
-            KindOfValidationErrorOfName::Empty => CommandErrorCodeOfProject::NameOfProjectRequired,
+            KindOfValidationErrorOfName::Empty => {
+                COMMAND_ERROR_CODES_OF_PROJECT.name_of_project_required
+            }
             KindOfValidationErrorOfName::TooLong { .. } => {
-                CommandErrorCodeOfProject::NameOfProjectTooLong
+                COMMAND_ERROR_CODES_OF_PROJECT.name_of_project_too_long
             }
         };
 
@@ -77,7 +81,7 @@ impl CommandErrorOfProject {
 
     fn from_error_of_description_of_project(error: ErrorOfDescriptionOfProject) -> Self {
         Self::error_of_field(
-            CommandErrorCodeOfProject::DescriptionOfProjectTooLong,
+            COMMAND_ERROR_CODES_OF_PROJECT.description_of_project_too_long,
             error,
             FieldOfProject::Description,
         )
@@ -96,13 +100,13 @@ impl From<ApplicationErrorOfProject> for CommandErrorOfProject {
             )) => Self::from_error_of_description_of_project(error),
 
             ApplicationErrorOfProject::DuplicateName => Self::error_of_field(
-                CommandErrorCodeOfProject::NameOfProjectAlreadyExists,
+                COMMAND_ERROR_CODES_OF_PROJECT.name_of_project_already_exists,
                 ApplicationErrorOfProject::DuplicateName,
                 FieldOfProject::Name,
             ),
 
             error @ ApplicationErrorOfProject::NotFound(_) => Self::new(
-                CommandErrorCodeOfProject::ProjectNotFound,
+                COMMAND_ERROR_CODES_OF_PROJECT.project_not_found,
                 error.to_string(),
                 None,
             ),
@@ -111,7 +115,7 @@ impl From<ApplicationErrorOfProject> for CommandErrorOfProject {
                 log_project_repository_error(&error);
 
                 Self::new(
-                    CommandErrorCodeOfProject::StorageError,
+                    COMMAND_ERROR_CODES_OF_PROJECT.storage_error,
                     format!(
                         "The {entity_name} operation could not be completed because of a storage error.",
                         entity_name = NAMES_OF_PROJECT.singular
@@ -142,7 +146,7 @@ mod tests {
         },
     };
 
-    use super::{CommandErrorCodeOfProject, CommandErrorOfProject, FieldOfProject};
+    use super::{COMMAND_ERROR_CODES_OF_PROJECT, CommandErrorOfProject};
 
     #[test]
     fn formats_an_empty_name_error_at_the_interface_boundary() {
@@ -151,12 +155,15 @@ mod tests {
             ErrorOfProject::InvalidName(domain_error),
         ));
 
-        assert_eq!(error.code, CommandErrorCodeOfProject::NameOfProjectRequired);
+        assert_eq!(
+            error.code,
+            COMMAND_ERROR_CODES_OF_PROJECT.name_of_project_required
+        );
         assert_eq!(
             error.message,
             "The name field of the project must not be empty."
         );
-        assert_eq!(error.field, Some(FieldOfProject::Name));
+        assert_eq!(error.field, Some("name".to_owned()));
     }
 
     #[test]
@@ -166,7 +173,10 @@ mod tests {
             ErrorOfProject::InvalidName(domain_error),
         ));
 
-        assert_eq!(error.code, CommandErrorCodeOfProject::NameOfProjectTooLong);
+        assert_eq!(
+            error.code,
+            COMMAND_ERROR_CODES_OF_PROJECT.name_of_project_too_long
+        );
         assert_eq!(
             error.message,
             format!(
@@ -174,7 +184,7 @@ mod tests {
                 RULES_OF_PROJECT.name.max_graphemes
             )
         );
-        assert_eq!(error.field, Some(FieldOfProject::Name));
+        assert_eq!(error.field, Some("name".to_owned()));
     }
 
     #[test]
@@ -187,7 +197,7 @@ mod tests {
 
         assert_eq!(
             error.code,
-            CommandErrorCodeOfProject::DescriptionOfProjectTooLong
+            COMMAND_ERROR_CODES_OF_PROJECT.description_of_project_too_long
         );
         assert_eq!(
             error.message,
@@ -196,7 +206,7 @@ mod tests {
                 RULES_OF_PROJECT.description.max_graphemes
             )
         );
-        assert_eq!(error.field, Some(FieldOfProject::Description));
+        assert_eq!(error.field, Some("description".to_owned()));
     }
 
     #[test]
@@ -205,13 +215,13 @@ mod tests {
 
         assert_eq!(
             error.code,
-            CommandErrorCodeOfProject::NameOfProjectAlreadyExists
+            COMMAND_ERROR_CODES_OF_PROJECT.name_of_project_already_exists
         );
         assert_eq!(
             error.message,
             "The name field of the project is already in use."
         );
-        assert_eq!(error.field, Some(FieldOfProject::Name));
+        assert_eq!(error.field, Some("name".to_owned()));
     }
 
     #[test]
@@ -222,7 +232,7 @@ mod tests {
         let application_error = ApplicationErrorOfProject::NotFound(id_of_project);
         let error = CommandErrorOfProject::from(application_error);
 
-        assert_eq!(error.code, CommandErrorCodeOfProject::ProjectNotFound);
+        assert_eq!(error.code, COMMAND_ERROR_CODES_OF_PROJECT.project_not_found);
         assert_eq!(
             error.message,
             format!("The project with identifier {id_of_project} was not found.")
@@ -233,7 +243,10 @@ mod tests {
     fn represents_invalid_ids_as_a_stable_error() {
         let error = CommandErrorOfProject::invalid_id_of_project();
 
-        assert_eq!(error.code, CommandErrorCodeOfProject::InvalidIdOfProject);
+        assert_eq!(
+            error.code,
+            COMMAND_ERROR_CODES_OF_PROJECT.invalid_id_of_project
+        );
         assert_eq!(error.message, "The identifier of the project is invalid.");
     }
 
@@ -246,7 +259,7 @@ mod tests {
             },
         ));
 
-        assert_eq!(error.code, CommandErrorCodeOfProject::StorageError);
+        assert_eq!(error.code, COMMAND_ERROR_CODES_OF_PROJECT.storage_error);
         assert_eq!(
             error.message,
             "The project operation could not be completed because of a storage error."

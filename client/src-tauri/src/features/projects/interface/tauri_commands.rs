@@ -91,9 +91,13 @@ async fn handle_update(
     request: UpdateRequestOfProject,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
     let id_of_project = parse_id_of_project(&request.id)?;
-    let updated_project =
-        update_project::execute(repository_of_project, id_of_project, request.name, request.description)
-            .await?;
+    let updated_project = update_project::execute(
+        repository_of_project,
+        id_of_project,
+        request.name,
+        request.description,
+    )
+    .await?;
 
     Ok(updated_project.into())
 }
@@ -116,12 +120,15 @@ fn parse_id_of_project(id: &str) -> Result<IdOfProject, CommandErrorOfProject> {
 #[cfg(test)]
 mod tests {
     use super::parse_id_of_project;
-    use crate::features::projects::interface::CommandErrorCodeOfProject;
+    use crate::features::projects::interface::COMMAND_ERROR_CODES_OF_PROJECT;
 
     #[test]
     fn rejects_malformed_id_of_project_at_the_ipc_boundary() {
         let error = parse_id_of_project("not-a-uuid").unwrap_err();
 
-        assert_eq!(error.code, CommandErrorCodeOfProject::InvalidIdOfProject);
+        assert_eq!(
+            error.code,
+            COMMAND_ERROR_CODES_OF_PROJECT.invalid_id_of_project
+        );
     }
 }

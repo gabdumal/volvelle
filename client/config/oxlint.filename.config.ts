@@ -1,6 +1,6 @@
 import { defineConfig } from "oxlint";
 
-export default defineConfig({
+const viteConfig = defineConfig({
   categories: {
     correctness: "off",
     nursery: "off",
@@ -18,7 +18,11 @@ export default defineConfig({
       "error",
       {
         case: "kebabCase",
+        ignore: ["routeTree.gen.ts"],
       },
     ],
   },
 });
+
+// oxlint-disable-next-line import/no-default-export
+export { viteConfig as default };

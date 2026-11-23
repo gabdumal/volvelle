@@ -1,29 +1,37 @@
-import "./index.css";
+import "@app/styles/index.css";
 
+import { QueryProvider } from "@app/providers/query-provider";
+import { router } from "@app/router/router";
+import { ThemeProvider } from "@shared/components/theme-provider";
+import { Toaster } from "@shared/components/ui/toast";
+import { QueryErrorResetBoundary } from "@tanstack/react-query";
+import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
-import { RouterProvider } from "react-router/dom";
 import { setupDevInvoke } from "tauri-plugin-dev-invoke-api";
 
-import { AppProviders } from "@/app/providers";
-import { router } from "@/app/router";
-import { ThemeProvider } from "@/components/theme-provider";
-import { Toaster } from "@/components/ui/toast";
+const mountApplication = async () => {
+  if (import.meta.env.DEV) {
+    await setupDevInvoke();
+  }
 
-if (import.meta.env.DEV) {
-  await setupDevInvoke();
-}
+  const rootElement = document.getElementById("root");
+  if (!rootElement) {
+    throw new Error("The root element was not found.");
+  }
 
-// oxlint-disable-next-line typescript/no-non-null-assertion
-const root = document.getElementById("root")!;
+  ReactDOM.createRoot(rootElement).render(
+    <StrictMode>
+      <QueryProvider>
+        <ThemeProvider>
+          <QueryErrorResetBoundary>
+            <RouterProvider router={router} />
+          </QueryErrorResetBoundary>
+          <Toaster />
+        </ThemeProvider>
+      </QueryProvider>
+    </StrictMode>,
+  );
+};
 
-ReactDOM.createRoot(root).render(
-  <StrictMode>
-    <AppProviders>
-      <ThemeProvider>
-        <RouterProvider router={router} useTransitions />
-        <Toaster />
-      </ThemeProvider>
-    </AppProviders>
-  </StrictMode>,
-);
+await mountApplication();

@@ -173,7 +173,8 @@ mod tests {
             application::{ports::RepositoryOfPrototype, testing::FakeRepositoryOfPrototype},
             domain::{IdOfPrototype, Prototype},
             interface::{
-                CommandErrorCodeOfPrototype, CreateRequestOfPrototype, UpdateRequestOfPrototype,
+                COMMAND_ERROR_CODES_OF_PROTOTYPE, CreateRequestOfPrototype,
+                UpdateRequestOfPrototype,
             },
         },
     };
@@ -182,7 +183,10 @@ mod tests {
     fn rejects_a_malformed_parent_id_of_project_at_the_prototype_ipc_boundary() {
         let error = parse_id_of_project("not-a-uuid").unwrap_err();
 
-        assert_eq!(error.code, CommandErrorCodeOfPrototype::InvalidIdOfProject);
+        assert_eq!(
+            error.code,
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.invalid_id_of_project
+        );
     }
 
     #[test]
@@ -191,7 +195,7 @@ mod tests {
 
         assert_eq!(
             error.code,
-            CommandErrorCodeOfPrototype::InvalidIdOfPrototype
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.invalid_id_of_prototype
         );
     }
 
@@ -298,7 +302,7 @@ mod tests {
 
         assert_eq!(
             repeated_delete.code,
-            CommandErrorCodeOfPrototype::PrototypeNotFound
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.prototype_not_found
         );
     }
 

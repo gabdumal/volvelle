@@ -54,22 +54,6 @@ impl LudiiRuntime {
     }
 }
 
-#[tauri::command]
-#[specta::specta]
-pub async fn ludii_ping(ludii_runtime: State<'_, LudiiRuntime>) -> Result<String, String> {
-    let rpc_peer = ludii_runtime.rpc_peer()?;
-    let ping_request = rpc_peer
-        .request("ping", json!([]))
-        .map_err(|error| format!("Could not send Ludii ping: {error}"))?;
-
-    let ping_response = ping_request
-        .await
-        .map_err(|error| format!("Ludii ping failed: {error}"))?;
-
-    serde_json::from_str::<String>(ping_response.as_str())
-        .map_err(|error| format!("Ludii returned an invalid ping result: {error}"))
-}
-
 pub struct LudiiState {
     rpc_peer: Peer,
     adapter_process: SharedAdapterProcess,

@@ -1,18 +1,14 @@
-import { Page } from "@/components/page/page";
+import { ENTITY_KEY } from "@entities/entity-key";
+import { ENTITY_REGISTRY } from "@entities/entity-registry";
+import { CreateFormOfProject } from "@features/projects/forms/create-form-of-project";
+import { Page } from "@shared/components/layout/page";
 
-import { CreateFormOfProject } from "../components/create-form-of-project";
-import { presentationOfProject } from "../presentation/presentation-of-project";
-
-const pageSubtitle = "Start a new workspace for your game design and development ideas.";
+const PROJECT_DEFINITION = ENTITY_REGISTRY[ENTITY_KEY.PROJECT];
 
 const CreatePageOfProject = () => (
   <Page
-    propsOfHeader={{
-      propsOfHeadingSection: {
-        subtitle: pageSubtitle,
-        title: `Create ${presentationOfProject.entity.name.singular}`,
-      },
-    }}
+    subtitle="Start a new workspace for your game design and development ideas."
+    title={`Create ${PROJECT_DEFINITION.names.singular}`}
   >
     <CreateFormOfProject />
   </Page>

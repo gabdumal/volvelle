@@ -47,6 +47,7 @@ const nativeRules = {
     },
   ],
   "no-ternary": "off",
+  "no-undefined": "error",
   "no-use-before-define": "error",
   "no-useless-call": "error",
   "no-void": "error",
@@ -76,14 +77,8 @@ const typescriptRules = {
   "typescript/explicit-function-return-type": "off",
   "typescript/explicit-member-accessibility": "error",
   "typescript/explicit-module-boundary-types": "off",
-  "typescript/no-misused-promises": [
-    "error",
-    {
-      checksVoidReturn: {
-        attributes: false,
-      },
-    },
-  ],
+  "typescript/no-floating-promises": "error",
+  "typescript/no-misused-promises": "error",
   "typescript/no-non-null-assertion": "error",
   "typescript/no-unnecessary-condition": "error",
   "typescript/no-unnecessary-type-parameters": "off",
@@ -91,19 +86,14 @@ const typescriptRules = {
   "typescript/no-useless-empty-export": "error",
   "typescript/prefer-enum-initializers": "error",
   "typescript/prefer-literal-enum-member": "error",
-  "typescript/prefer-readonly": "off",
-  "typescript/prefer-readonly-parameter-types": [
-    "off",
+  "typescript/prefer-nullish-coalescing": [
+    "error",
     {
-      allow: [
-        {
-          from: "package",
-          name: "LoaderFunctionArgs",
-          package: "react-router",
-        },
-      ],
+      ignoreTernaryTests: true,
     },
   ],
+  "typescript/prefer-readonly": "off",
+  "typescript/prefer-readonly-parameter-types": "off",
   "typescript/return-await": ["error", "always"],
   "typescript/strict-boolean-expressions": "error",
   "typescript/switch-exhaustiveness-check": "error",
@@ -147,7 +137,22 @@ const reactRules = {
   "react/rules-of-hooks": "error",
 } satisfies NonNullable<OxlintConfig["rules"]>;
 
-const eslintReactPluginRules = {
+const importRules = {
+  "import/consistent-type-specifier-style": ["error", "prefer-top-level-if-only-type-imports"],
+  "import/exports-last": "error",
+  "import/max-dependencies": "off",
+  "import/no-named-export": "off",
+  "import/no-nodejs-modules": [
+    "error",
+    {
+      allow: ["node:path", "node:process"],
+    },
+  ],
+  "import/no-unassigned-import": ["error", { allow: ["**/*.css"] }],
+  "import/prefer-default-export": "off",
+} satisfies NonNullable<OxlintConfig["rules"]>;
+
+const eprRules = {
   "epr/jsx-sort-props": [
     "error",
     {
@@ -157,7 +162,30 @@ const eslintReactPluginRules = {
   ],
 } satisfies NonNullable<OxlintConfig["rules"]>;
 
-export default defineConfig({
+const perfectionistRules = {
+  "perfectionist/sort-interfaces": [
+    "error",
+    {
+      order: "asc",
+      type: "natural",
+    },
+  ],
+  "perfectionist/sort-objects": [
+    "error",
+    {
+      order: "asc",
+      type: "natural",
+      useConfigurationIf: {
+        objectType: "destructured",
+      },
+    },
+    {
+      type: "unsorted",
+    },
+  ],
+} satisfies NonNullable<OxlintConfig["rules"]>;
+
+const viteConfig = defineConfig({
   lint: {
     categories: {
       correctness: "error",
@@ -181,20 +209,27 @@ export default defineConfig({
         name: "epr",
         specifier: "eslint-plugin-react",
       },
+      {
+        name: "perfectionist",
+        specifier: "eslint-plugin-perfectionist",
+      },
     ],
 
     options: {
+      reportUnusedDisableDirectives: "error",
       typeAware: true,
       typeCheck: true,
     },
 
-    plugins: ["eslint", "typescript", "react"],
+    plugins: ["eslint", "import", "typescript", "react"],
 
     rules: {
       ...nativeRules,
       ...typescriptRules,
       ...reactRules,
-      ...eslintReactPluginRules,
+      ...importRules,
+      ...eprRules,
+      ...perfectionistRules,
     },
 
     settings: {
@@ -204,3 +239,6 @@ export default defineConfig({
     },
   },
 });
+
+// oxlint-disable-next-line import/no-default-export
+export { viteConfig as default };

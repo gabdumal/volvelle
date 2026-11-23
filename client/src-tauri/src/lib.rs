@@ -3,11 +3,7 @@ pub mod infrastructure;
 mod ludii;
 pub mod shared;
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{fs, path::PathBuf, sync::Arc};
 
 use features::{
     projects::{
@@ -15,8 +11,8 @@ use features::{
         domain::{NAMES_OF_PROJECT, RULES_OF_PROJECT},
         infrastructure::SqliteRepositoryOfProject,
         interface::{
-            CommandStateOfProject, projects_create, projects_delete, projects_get, projects_list,
-            projects_update,
+            COMMAND_ERROR_CODES_OF_PROJECT, CommandStateOfProject, FIELD_OF_PROJECT,
+            projects_create, projects_delete, projects_get, projects_list, projects_update,
         },
     },
     prototypes::{
@@ -24,14 +20,15 @@ use features::{
         domain::{NAMES_OF_PROTOTYPE, RULES_OF_PROTOTYPE},
         infrastructure::SqliteRepositoryOfPrototype,
         interface::{
-            CommandStateOfPrototype, prototypes_create, prototypes_delete, prototypes_get,
-            prototypes_list, prototypes_update,
+            COMMAND_ERROR_CODES_OF_PROTOTYPE, CommandStateOfPrototype, FIELD_OF_PROTOTYPE,
+            prototypes_create, prototypes_delete, prototypes_get, prototypes_list,
+            prototypes_update,
         },
     },
 };
 use infrastructure::persistence::sqlite::connect_database;
-use shared::code_generation::typescript_constant_exporter::write_typescript_constant;
-use specta_typescript::Typescript;
+use shared::domain::entity_key::ENTITY_KEY;
+use specta_typescript::{Layout, Typescript};
 use tauri::Manager;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
@@ -48,75 +45,51 @@ fn specta_builder() -> Builder<tauri::Wry> {
             prototypes_list,
             prototypes_update,
             prototypes_delete,
-            ludii::ludii_ping,
         ])
+        .constant("NAMES_OF_PROJECT", NAMES_OF_PROJECT)
+        .constant("RULES_OF_PROJECT", RULES_OF_PROJECT)
+        .constant("NAMES_OF_PROTOTYPE", NAMES_OF_PROTOTYPE)
+        .constant("RULES_OF_PROTOTYPE", RULES_OF_PROTOTYPE)
+        .constant("ENTITY_KEY", ENTITY_KEY)
+        .constant("FIELD_OF_PROJECT", FIELD_OF_PROJECT)
+        .constant("FIELD_OF_PROTOTYPE", FIELD_OF_PROTOTYPE)
+        .constant(
+            "COMMAND_ERROR_CODES_OF_PROJECT",
+            COMMAND_ERROR_CODES_OF_PROJECT,
+        )
+        .constant(
+            "COMMAND_ERROR_CODES_OF_PROTOTYPE",
+            COMMAND_ERROR_CODES_OF_PROTOTYPE,
+        )
         .error_handling(ErrorHandlingMode::Result)
 }
 
 pub fn export_typescript_bindings() {
-    let output_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/shared/api/tauri.ts");
+    let generated_directory =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/shared/api/generated");
+    fs::create_dir_all(&generated_directory)
+        .expect("could not create TypeScript binding directory");
 
-    fs::create_dir_all(
-        output_path
-            .parent()
-            .expect("binding output path should have a parent"),
-    )
-    .expect("could not create TypeScript binding directory");
-
-    specta_builder()
-        .export(Typescript::default(), &output_path)
-        .expect("could not export Tauri TypeScript bindings");
-
-    let project_domain_path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/features/projects/domain");
-
-    export_project_domain_constants(&project_domain_path)
-        .expect("could not export Project domain constants");
-
-    let prototype_domain_path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/features/prototypes/domain");
-
-    export_prototype_domain_constants(&prototype_domain_path)
-        .expect("could not export prototype domain constants");
-}
-
-fn export_project_domain_constants(output_directory: &Path) -> std::io::Result<()> {
-    write_typescript_constant(
-        &output_directory.join("names-of-project.ts"),
-        "namesOfProject",
-        &NAMES_OF_PROJECT,
-    )?;
-    write_typescript_constant(
-        &output_directory.join("rules-of-project.ts"),
-        "rulesOfProject",
-        &RULES_OF_PROJECT,
-    )
-}
-
-fn export_prototype_domain_constants(output_directory: &Path) -> std::io::Result<()> {
-    write_typescript_constant(
-        &output_directory.join("names-of-prototype.ts"),
-        "namesOfPrototype",
-        &NAMES_OF_PROTOTYPE,
-    )?;
-    write_typescript_constant(
-        &output_directory.join("rules-of-prototype.ts"),
-        "rulesOfPrototype",
-        &RULES_OF_PROTOTYPE,
-    )
+    let builder = specta_builder();
+    builder
+        .export(
+            Typescript::default().layout(Layout::Files),
+            &generated_directory,
+        )
+        .expect("could not export modular Tauri commands and contract types");
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    #[cfg(debug_assertions)]
-    export_typescript_bindings();
-
     let command_builder = specta_builder();
 
-    let app = tauri::Builder::default()
-        .plugin(tauri_plugin_dev_invoke::init())
-        .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_opener::init())
+    let app_builder = tauri::Builder::default().plugin(tauri_plugin_shell::init());
+
+    // Developer invoke support is not included in release builds.
+    #[cfg(debug_assertions)]
+    let app_builder = app_builder.plugin(tauri_plugin_dev_invoke::init());
+
+    let app = app_builder
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir()?;
             let database_path = app_data_dir.join("volvelle.sqlite3");
@@ -163,64 +136,22 @@ pub fn run() {
 
 #[cfg(test)]
 mod binding_tests {
+    use super::specta_builder;
+    use specta_typescript::{Layout, Typescript};
     use std::fs;
 
-    use specta_typescript::Typescript;
-
-    use super::{
-        export_project_domain_constants, export_prototype_domain_constants, specta_builder,
-    };
-
     #[test]
-    fn exports_project_domain_constants_to_typescript() {
+    fn exports_modular_commands_contracts_and_constant_objects() {
         let temporary_directory = tempfile::tempdir().expect("temporary directory");
-        let names_output_path = temporary_directory.path().join("names-of-project.ts");
-        let rules_output_path = temporary_directory.path().join("rules-of-project.ts");
-
-        export_project_domain_constants(temporary_directory.path())
-            .expect("Project domain constants should be exportable");
-
-        assert_eq!(
-            fs::read_to_string(names_output_path).expect("names export should be readable"),
-            include_str!("../../src/features/projects/domain/names-of-project.ts")
-        );
-        assert_eq!(
-            fs::read_to_string(rules_output_path).expect("rules export should be readable"),
-            include_str!("../../src/features/projects/domain/rules-of-project.ts")
-        );
-    }
-
-    #[test]
-    fn exports_prototype_domain_constants_to_typescript() {
-        let temporary_directory = tempfile::tempdir().expect("temporary directory");
-        let names_output_path = temporary_directory.path().join("names-of-prototype.ts");
-        let rules_output_path = temporary_directory.path().join("rules-of-prototype.ts");
-
-        export_prototype_domain_constants(temporary_directory.path())
-            .expect("Prototype domain constants should be exportable");
-
-        assert_eq!(
-            fs::read_to_string(names_output_path).expect("names export should be readable"),
-            include_str!("../../src/features/prototypes/domain/names-of-prototype.ts")
-        );
-        assert_eq!(
-            fs::read_to_string(rules_output_path).expect("rules export should be readable"),
-            include_str!("../../src/features/prototypes/domain/rules-of-prototype.ts")
-        );
-    }
-
-    #[test]
-    fn exports_project_prototype_and_ludii_command_bindings() {
-        let temporary_directory = tempfile::tempdir().expect("temporary directory");
-        let bindings_output_path = temporary_directory.path().join("tauri.ts");
-
         specta_builder()
-            .export(Typescript::default(), &bindings_output_path)
-            .expect("Specta should export the command bindings");
+            .export(
+                Typescript::default().layout(Layout::Files),
+                temporary_directory.path(),
+            )
+            .expect("Specta should export modular bindings");
 
-        let generated_bindings =
-            fs::read_to_string(bindings_output_path).expect("bindings should be written");
-
+        let generated = fs::read_to_string(temporary_directory.path().join("index.ts"))
+            .expect("generated entry point should exist");
         for command in [
             "projectsCreate",
             "projectsGet",
@@ -232,41 +163,41 @@ mod binding_tests {
             "prototypesList",
             "prototypesUpdate",
             "prototypesDelete",
-            "ludiiPing",
+        ] {
+            assert!(generated.contains(command), "missing command {command}");
+        }
+        for constant in [
+            "ENTITY_KEY",
+            "NAMES_OF_PROJECT",
+            "RULES_OF_PROJECT",
+            "NAMES_OF_PROTOTYPE",
+            "RULES_OF_PROTOTYPE",
+            "COMMAND_ERROR_CODES_OF_PROJECT",
+            "COMMAND_ERROR_CODES_OF_PROTOTYPE",
         ] {
             assert!(
-                generated_bindings.contains(command),
-                "generated TypeScript should contain {command}"
+                generated.contains(constant),
+                "missing exported constant {constant}"
             );
         }
 
-        for exported_type in [
-            "CreateRequestOfProject",
-            "UpdateRequestOfProject",
-            "DtoOfProject",
-            "FieldOfProject",
-            "CommandErrorOfProject",
-            "CommandErrorCodeOfProject",
-            "CreateRequestOfPrototype",
-            "UpdateRequestOfPrototype",
-            "DtoOfPrototype",
-            "DtoOfPrototypeSummary",
-            "FieldOfPrototype",
-            "CommandErrorOfPrototype",
-            "CommandErrorCodeOfPrototype",
-        ] {
-            assert!(
-                generated_bindings.contains(exported_type),
-                "generated TypeScript should contain {exported_type}"
-            );
-        }
-
-        assert!(generated_bindings.contains("NAME_OF_PROJECT_ALREADY_EXISTS"));
-        assert!(generated_bindings.contains("PROJECT_NOT_FOUND"));
-        assert!(generated_bindings.contains("PROTOTYPE_NOT_FOUND"));
-        assert!(generated_bindings.contains("INVALID_ID_OF_PROJECT"));
-        assert!(generated_bindings.contains("INVALID_ID_OF_PROTOTYPE"));
-        assert!(generated_bindings.contains("NAME_OF_PROTOTYPE_ALREADY_EXISTS"));
-        assert!(generated_bindings.contains("idOfProject"));
+        let prototype_dto = fs::read_to_string(
+            temporary_directory
+                .path()
+                .join("client_lib/features/prototypes/interface/dto.ts"),
+        )
+        .expect("prototype DTO module should exist");
+        let update_request_start = prototype_dto
+            .find("export type UpdateRequestOfPrototype")
+            .expect("prototype update request should be exported");
+        let update_request = &prototype_dto[update_request_start..];
+        let update_request_end = update_request
+            .find("};")
+            .expect("prototype update request should be an object");
+        assert!(
+            !update_request[..update_request_end].contains("ludeme"),
+            "prototype update request must not export Ludeme"
+        );
+        assert!(prototype_dto.contains("ludeme"));
     }
 }

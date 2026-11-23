@@ -1,5 +1,3 @@
-// oxlint-disable no-undefined, typescript/strict-boolean-expressions typescript/no-unsafe-type-assertion no-magic-numbers
-
 import resolve from "node:path";
 import process from "node:process";
 import { type PluginOption, defineConfig, lazyPlugins } from "vite-plus";
@@ -7,31 +5,60 @@ import { type PluginOption, defineConfig, lazyPlugins } from "vite-plus";
 import formattingConfig from "./config/formatting";
 import lintingConfig from "./config/linting";
 
-const host = process.env.TAURI_DEV_HOST,
-  // React and Tailwind plugins use their own Vite type imports.
-  // Normalize their plugin arrays at this boundary to Vite+'s bundled Vite PluginOption type.
-  // Lazy imports also keep these plugins out of `vp fmt`, `vp lint`, and metadata config loads.
-  loadPlugins = async (): Promise<PluginOption[]> => {
-    const [{ default: react }, { default: tailwindcss }] = await Promise.all([
-      import("@vitejs/plugin-react"),
-      import("@tailwindcss/vite"),
-    ]);
+const VITE_DEV_SERVER_PORT = 1420;
+const TAURI_HMR_PORT = 1421;
+const CHROMIUM_BUILD_TARGET = "chrome105";
+const SAFARI_BUILD_TARGET = "safari13";
+const host = process.env.TAURI_DEV_HOST ?? null;
 
-    return [
-      ...(react() as unknown as PluginOption[]),
-      ...(tailwindcss() as unknown as PluginOption[]),
-    ];
+const loadPlugins = async (): Promise<PluginOption[]> => {
+  const [{ tanstackRouter }, { default: react }, { default: tailwindcss }] = await Promise.all([
+    import("@tanstack/router-plugin/vite"),
+    import("@vitejs/plugin-react"),
+    import("@tailwindcss/vite"),
+  ]);
+
+  const routerPluginOptions = tanstackRouter({
+    autoCodeSplitting: true,
+    generatedRouteTree: "./src/routeTree.gen.ts",
+    quoteStyle: "double",
+    routesDirectory: "./src/routes",
+    semicolons: true,
+    target: "react",
+  });
+
+  const reactPlugin = react();
+  const tailwindPlugin = tailwindcss();
+
+  return [routerPluginOptions, reactPlugin, tailwindPlugin];
+};
+
+let buildTarget = SAFARI_BUILD_TARGET;
+if (process.env.TAURI_ENV_PLATFORM === "windows") {
+  buildTarget = CHROMIUM_BUILD_TARGET;
+}
+
+const serverOptions: { hmr?: { host: string; port: number; protocol: "ws" } } = {};
+
+if (host !== null) {
+  serverOptions.hmr = {
+    host,
+    port: TAURI_HMR_PORT,
+    protocol: "ws",
   };
+}
 
-// https://vite.dev/config/
-export default defineConfig({
+const debugValue = process.env.TAURI_ENV_DEBUG;
+const isDebugBuild = typeof debugValue === "undefined" ? false : debugValue !== "";
+
+const viteConfig = defineConfig({
   ...formattingConfig,
   ...lintingConfig,
 
   build: {
-    minify: !process.env.TAURI_ENV_DEBUG,
+    minify: !isDebugBuild,
     sourcemap: Boolean(process.env.TAURI_ENV_DEBUG),
-    target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "safari13",
+    target: buildTarget,
   },
 
   clearScreen: false,
@@ -42,22 +69,24 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": resolve.resolve(import.meta.dirname, "./src"),
+      "@app": resolve.resolve(import.meta.dirname, "./src/app"),
+      "@entities": resolve.resolve(import.meta.dirname, "./src/entities"),
+      "@features": resolve.resolve(import.meta.dirname, "./src/features"),
+      "@routes": resolve.resolve(import.meta.dirname, "./src/routes"),
+      "@shared": resolve.resolve(import.meta.dirname, "./src/shared"),
     },
   },
 
   server: {
-    hmr: host
-      ? {
-          host,
-          port: 1421,
-          protocol: "ws",
-        }
-      : undefined,
+    ...serverOptions,
     host: host ?? false,
-    port: 1420,
+    port: VITE_DEV_SERVER_PORT,
     strictPort: true,
     watch: {
       ignored: ["**/src-tauri/**"],
     },
   },
 });
+
+// oxlint-disable-next-line import/no-default-export
+export { viteConfig as default };

@@ -2,7 +2,7 @@ import { defineConfig } from "vite-plus";
 
 import { ignorePatterns } from "./ignore-patterns";
 
-export default defineConfig({
+const viteConfig = defineConfig({
   fmt: {
     endOfLine: "lf",
     ignorePatterns,
@@ -27,7 +27,10 @@ export default defineConfig({
     },
     sortTailwindcss: {
       functions: ["clsx", "cx", "cn", "cva", "tw"],
-      stylesheet: "src/app/index.css",
+      stylesheet: "src/app/styles/index.css",
     },
   },
 });
+
+// oxlint-disable-next-line import/no-default-export
+export { viteConfig as default };

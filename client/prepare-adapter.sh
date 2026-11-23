@@ -9,6 +9,13 @@ LUDII_ADAPTER="$WORKSPACE_ROOT/ludii-adapter"
 DIST="$LUDII_ADAPTER/modules/app/build/install/ludii-adapter"
 STAGING="$CLIENT_DIR/src-tauri/resources/ludii-adapter"
 
+if [[ ! -x "$LUDII_ADAPTER/gradlew" ]]; then
+    echo "Ludii adapter source was not found at '$LUDII_ADAPTER'."
+    echo "Skipping optional adapter packaging; core Volvelle features remain available."
+    mkdir -p "$STAGING/lib"
+    exit 0
+fi
+
 echo "Building Ludii adapter..."
 
 "$LUDII_ADAPTER/gradlew" \

@@ -1,151 +1,157 @@
-import { IconRefresh } from "@tabler/icons-react";
-import { useState } from "react";
-
-import { BoundaryOfQuerySuspense } from "@/components/boundaries-of-query";
-import { DestructiveAlert } from "@/components/destructive-alert";
-import { EmptyForNotFoundResultsInList } from "@/components/empty/empty-for-not-found-results-in-list";
-import { EmptyForNotLoadedResultsInList } from "@/components/empty/empty-for-not-loaded-results-in-list";
-import { ListPage } from "@/components/entity/page/list";
-import { EmptyList } from "@/components/list/empty-list";
+import { useRouteRegistry } from "@app/router/route-registry-context";
+import { EntityList } from "@entities/components/entity-list";
+import { ENTITY_KEY } from "@entities/entity-key";
+import { ENTITY_REGISTRY } from "@entities/entity-registry";
+import { queriesOfProject } from "@features/projects/api/project.queries";
+import { BoundaryOfQuerySuspense } from "@shared/components/feedback/query-boundary";
+import { Page } from "@shared/components/layout/page";
+import { EmptyForNotFoundResultsInList } from "@shared/components/lists/empty-for-not-found-results-in-list";
+import { EmptyForNotLoadedResultsInList } from "@shared/components/lists/empty-for-not-loaded-results-in-list";
+import { EmptyList } from "@shared/components/lists/empty-list";
 import {
   AMOUNT_OF_SKELETON_ITEMS,
   List,
   ListItem,
   SkeletonOfListItem,
-} from "@/components/list/list";
-import { SearchInput, SearchInputSkeleton } from "@/components/list/search-input";
-import { Button } from "@/components/ui/button";
-import { capitalizeFirst } from "@/lib/capitalize";
-import { noResults } from "@/lib/definitions";
-import { retryQueryWithErrorToast } from "@/lib/retry-query-with-error-toast";
+} from "@shared/components/lists/list";
+import { SearchInput, SearchInputSkeleton } from "@shared/components/lists/search-input";
+import { Button } from "@shared/components/ui/button";
+import { capitalizeFirst } from "@shared/lib/strings";
+import { EMPTY } from "@shared/lib/utils";
+import { IconPlus } from "@tabler/icons-react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { type ReactNode, useMemo } from "react";
 
-import { useListQueryOfProject } from "../api/queries-of-project";
-import { namesOfProject } from "../domain/names-of-project";
-import { pathsOfProject, presentationOfProject } from "../presentation/presentation-of-project";
+const PROJECT_DEFINITION = ENTITY_REGISTRY[ENTITY_KEY.PROJECT];
 
 const LoadingResultsOfProject = () => (
-  <>
+  <div className="flex flex-col gap-3">
     <SearchInputSkeleton />
     <List>
-      {Array.from({ length: AMOUNT_OF_SKELETON_ITEMS }, (_, index) => (
-        <SkeletonOfListItem key={index} />
+      {Array.from({ length: AMOUNT_OF_SKELETON_ITEMS }, (_item, itemIndex) => (
+        <SkeletonOfListItem key={itemIndex} />
       ))}
     </List>
-  </>
+  </div>
 );
 
-const ContentOfListOfProject = () => {
-  const [searchQuery, setSearchQuery] = useState("");
-  const queryOfProject = useListQueryOfProject();
-  const entities = queryOfProject.data;
-  const areThereEntities = entities.length !== noResults;
-
-  const handleRetry = () => {
-    retryQueryWithErrorToast(
-      async () => await queryOfProject.refetch(),
-      presentationOfProject.entity.name.plural,
+const ContentOfListOfProject = ({
+  onSearchChange,
+  searchQuery,
+}: {
+  onSearchChange: (value: string) => void;
+  searchQuery: string;
+}) => {
+  const { data: projects } = useSuspenseQuery(queriesOfProject.list());
+  const routeRegistry = useRouteRegistry();
+  const filteredEntities = useMemo(() => {
+    const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
+    return projects.filter((project) =>
+      `${project.name} ${project.description}`.toLocaleLowerCase().includes(normalizedSearch),
     );
-  };
+  }, [projects, searchQuery]);
+  const listIsEmpty = projects.length === EMPTY;
 
-  const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
-  const filteredEntities = entities.filter((project) => {
-    const searchableText = `${project.name} ${project.description}`.toLocaleLowerCase();
-
-    return searchableText.includes(normalizedSearch);
-  });
-
-  const searchInput = (
-    <SearchInput
-      amountOfFilteredResults={filteredEntities.length}
-      onChange={(event) => {
-        setSearchQuery(event.currentTarget.value);
-      }}
-    />
-  );
-
-  const results = (() => {
-    if (areThereEntities) {
-      if (filteredEntities.length === noResults) {
-        return (
-          <EmptyForNotFoundResultsInList
-            nameOfItemInPlural={presentationOfProject.entity.name.plural}
-            searchQuery={searchQuery}
-          />
-        );
-      }
-      return (
-        <List>
-          {filteredEntities.map((project) => (
-            <ListItem
-              description={project.description}
-              key={project.id}
-              name={project.name}
-              to={pathsOfProject.detail(project.id)}
-            />
-          ))}
-        </List>
-      );
-    }
-    return (
-      <EmptyList
-        entityDescription={`${capitalizeFirst(namesOfProject.plural)} keep your game ideas, prototypes, and experiments organized in one place.`}
-        nameOfEntityInSingular={presentationOfProject.entity.name.singular}
-        propsOfButton={{
-          to: pathsOfProject.create,
+  let searchInput: ReactNode = null;
+  if (!listIsEmpty) {
+    searchInput = (
+      <SearchInput
+        amountOfFilteredResults={filteredEntities.length}
+        aria-label={`Search ${PROJECT_DEFINITION.names.plural}`}
+        onChange={(event) => {
+          onSearchChange(event.currentTarget.value);
         }}
+        value={searchQuery}
       />
     );
-  })();
+  }
+
+  let emptyState: ReactNode = null;
+  if (listIsEmpty) {
+    emptyState = (
+      <EmptyList
+        action={
+          <Button
+            nativeButton={false}
+            render={<Link to={routeRegistry.projects.create.to} />}
+            size="sm"
+          >
+            <IconPlus />
+            New {PROJECT_DEFINITION.names.singular}
+          </Button>
+        }
+        description={`${capitalizeFirst(PROJECT_DEFINITION.names.plural)} keep your game ideas, prototypes, and experiments organized in one place.`}
+        entityName={PROJECT_DEFINITION.names.singular}
+      />
+    );
+  } else {
+    emptyState = (
+      <EmptyForNotFoundResultsInList
+        nameOfItemInPlural={PROJECT_DEFINITION.names.plural}
+        searchQuery={searchQuery}
+      />
+    );
+  }
 
   return (
-    <>
-      {queryOfProject.isRefetchError && (
-        <DestructiveAlert
-          action={
-            <Button
-              disabled={queryOfProject.isFetching}
-              onClick={handleRetry}
-              size="sm"
-              variant="outline"
-            >
-              <IconRefresh />
-              {queryOfProject.isFetching ? "Refreshing..." : "Try again"}
-            </Button>
-          }
-          description={
-            `Could not refresh your ${presentationOfProject.entity.name.plural}. ` +
-            "Showing the last loaded results."
-          }
-          title="Unable to refresh"
-        />
-      )}
-      {areThereEntities && searchInput}
-      {results}
-    </>
+    <div className="flex flex-col gap-3">
+      {searchInput}
+      <EntityList
+        empty={emptyState}
+        getKey={(project) => project.id}
+        items={filteredEntities}
+        renderItem={(project) => (
+          <ListItem
+            description={project.description}
+            name={project.name}
+            render={
+              <Link params={{ idOfProject: project.id }} to={routeRegistry.projects.detail.to} />
+            }
+          />
+        )}
+      />
+    </div>
   );
 };
 
-const ListPageOfProject = () => (
-  <ListPage
-    nameOfEntityInPlural={presentationOfProject.entity.name.plural}
-    nameOfEntityInSingular={presentationOfProject.entity.name.singular}
-    subtitle="Your game design workspaces."
-    toCreate={pathsOfProject.create}
-  >
-    <BoundaryOfQuerySuspense
-      fallback={<LoadingResultsOfProject />}
-      renderError={(_error, retry) => (
-        <EmptyForNotLoadedResultsInList
-          nameOfItemInPlural={presentationOfProject.entity.name.plural}
-          propsOfButton={{
-            onClick: retry,
-          }}
-        />
-      )}
+const ListPageOfProject = ({
+  onSearchChange,
+  searchQuery,
+}: {
+  onSearchChange: (value: string) => void;
+  searchQuery: string;
+}) => {
+  const routeRegistry = useRouteRegistry();
+
+  return (
+    <Page
+      actions={
+        <Button
+          nativeButton={false}
+          render={<Link to={routeRegistry.projects.create.to} />}
+          size="sm"
+        >
+          <IconPlus />
+          New {PROJECT_DEFINITION.names.singular}
+        </Button>
+      }
+      subtitle="Your game design workspaces."
+      title={capitalizeFirst(PROJECT_DEFINITION.names.plural)}
     >
-      <ContentOfListOfProject />
-    </BoundaryOfQuerySuspense>
-  </ListPage>
-);
+      <BoundaryOfQuerySuspense
+        fallback={<LoadingResultsOfProject />}
+        renderError={(_error, retry) => (
+          <EmptyForNotLoadedResultsInList
+            nameOfItemInPlural={PROJECT_DEFINITION.names.plural}
+            onRetry={retry}
+          />
+        )}
+      >
+        <ContentOfListOfProject onSearchChange={onSearchChange} searchQuery={searchQuery} />
+      </BoundaryOfQuerySuspense>
+    </Page>
+  );
+};
 
 export { ListPageOfProject };

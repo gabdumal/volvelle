@@ -335,4 +335,3 @@ fn application_propagates_repository_failures() {
         ))
     );
 }
-

@@ -2,8 +2,7 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::{
-    features::prototypes::domain::Prototype,
-    shared::interface::define_request_types_of_entity,
+    features::prototypes::domain::Prototype, shared::interface::define_request_types_of_entity,
 };
 
 define_request_types_of_entity!(
@@ -18,11 +17,29 @@ define_request_types_of_entity!(
         name: String,
         description: String,
     },
-    fields {
-        Name,
-        Description,
-    }
+    fields { Name, Description }
 );
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub struct FieldsOfPrototype {
+    pub name: &'static str,
+    pub description: &'static str,
+}
+
+pub const FIELD_OF_PROTOTYPE: FieldsOfPrototype = FieldsOfPrototype {
+    name: "name",
+    description: "description",
+};
+
+impl FieldOfPrototype {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Name => FIELD_OF_PROTOTYPE.name,
+            Self::Description => FIELD_OF_PROTOTYPE.description,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -70,10 +87,7 @@ impl From<Prototype> for DtoOfPrototype {
 mod tests {
     use serde_json::json;
 
-    use crate::features::{
-        projects::domain::IdOfProject,
-        prototypes::domain::Prototype,
-    };
+    use crate::features::{projects::domain::IdOfProject, prototypes::domain::Prototype};
 
     use super::{
         CreateRequestOfPrototype, DtoOfPrototype, DtoOfPrototypeSummary, FieldOfPrototype,
@@ -96,9 +110,8 @@ mod tests {
     fn converts_a_prototype_to_full_and_summary_dtos() {
         let id_of_project = IdOfProject::new_v4();
         let source = "  (game \"Chess\")\n";
-        let prototype =
-            Prototype::create(id_of_project, "Chess", "Opening research", source)
-                .expect("valid prototype");
+        let prototype = Prototype::create(id_of_project, "Chess", "Opening research", source)
+            .expect("valid prototype");
 
         let summary_dto = DtoOfPrototypeSummary::from(prototype.clone());
         let full_dto = DtoOfPrototype::from(prototype.clone());
@@ -143,5 +156,16 @@ mod tests {
         assert_eq!(update_request.id, "prototype-id");
         assert_eq!(update_request.name, "Chess 2");
         assert_eq!(update_request.description, "Updated");
+
+        let update_with_ludeme = serde_json::from_value::<UpdateRequestOfPrototype>(json!({
+            "id": "prototype-id",
+            "name": "Chess 2",
+            "description": "Updated",
+            "ludeme": "attempted replacement",
+        }));
+        assert!(
+            update_with_ludeme.is_err(),
+            "prototype update must reject a Ludeme field"
+        );
     }
 }

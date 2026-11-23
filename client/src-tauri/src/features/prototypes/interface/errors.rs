@@ -5,15 +5,9 @@ use specta::Type;
 
 use crate::{
     features::{
-        projects::{
-            application::ports::RepositoryErrorOfProject,
-            domain::NAMES_OF_PROJECT,
-        },
+        projects::{application::ports::RepositoryErrorOfProject, domain::NAMES_OF_PROJECT},
         prototypes::{
-            application::{
-                errors::ApplicationErrorOfPrototype,
-                ports::RepositoryErrorOfPrototype,
-            },
+            application::{errors::ApplicationErrorOfPrototype, ports::RepositoryErrorOfPrototype},
             domain::{
                 ErrorOfDescriptionOfPrototype, ErrorOfNameOfPrototype, ErrorOfPrototype,
                 NAMES_OF_PROTOTYPE,
@@ -25,32 +19,45 @@ use crate::{
 
 use super::dto::FieldOfPrototype;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum CommandErrorCodeOfPrototype {
-    InvalidIdOfPrototype,
-    InvalidIdOfProject,
-    PrototypeNotFound,
-    ProjectNotFound,
-    NameOfPrototypeRequired,
-    NameOfPrototypeTooLong,
-    DescriptionOfPrototypeTooLong,
-    NameOfPrototypeAlreadyExists,
-    StorageError,
+pub struct CommandErrorCodesOfPrototype {
+    pub invalid_id_of_prototype: &'static str,
+    pub invalid_id_of_project: &'static str,
+    pub prototype_not_found: &'static str,
+    pub project_not_found: &'static str,
+    pub name_of_prototype_required: &'static str,
+    pub name_of_prototype_too_long: &'static str,
+    pub description_of_prototype_too_long: &'static str,
+    pub name_of_prototype_already_exists: &'static str,
+    pub storage_error: &'static str,
 }
+
+pub const COMMAND_ERROR_CODES_OF_PROTOTYPE: CommandErrorCodesOfPrototype =
+    CommandErrorCodesOfPrototype {
+        invalid_id_of_prototype: "INVALID_ID_OF_PROTOTYPE",
+        invalid_id_of_project: "INVALID_ID_OF_PROJECT",
+        prototype_not_found: "PROTOTYPE_NOT_FOUND",
+        project_not_found: "PROJECT_NOT_FOUND",
+        name_of_prototype_required: "NAME_OF_PROTOTYPE_REQUIRED",
+        name_of_prototype_too_long: "NAME_OF_PROTOTYPE_TOO_LONG",
+        description_of_prototype_too_long: "DESCRIPTION_OF_PROTOTYPE_TOO_LONG",
+        name_of_prototype_already_exists: "NAME_OF_PROTOTYPE_ALREADY_EXISTS",
+        storage_error: "STORAGE_ERROR",
+    };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandErrorOfPrototype {
-    pub code: CommandErrorCodeOfPrototype,
+    pub code: String,
     pub message: String,
-    pub field: Option<FieldOfPrototype>,
+    pub field: Option<String>,
 }
 
 impl CommandErrorOfPrototype {
     pub fn invalid_id_of_prototype() -> Self {
         Self::new(
-            CommandErrorCodeOfPrototype::InvalidIdOfPrototype,
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.invalid_id_of_prototype,
             format!(
                 "The identifier of the {entity_name} is invalid.",
                 entity_name = NAMES_OF_PROTOTYPE.singular
@@ -61,7 +68,7 @@ impl CommandErrorOfPrototype {
 
     pub fn invalid_id_of_project() -> Self {
         Self::new(
-            CommandErrorCodeOfPrototype::InvalidIdOfProject,
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.invalid_id_of_project,
             format!(
                 "The identifier of the {entity_name} is invalid.",
                 entity_name = NAMES_OF_PROJECT.singular
@@ -70,33 +77,25 @@ impl CommandErrorOfPrototype {
         )
     }
 
-    fn new(
-        code: CommandErrorCodeOfPrototype,
-        message: impl Into<String>,
-        field: Option<FieldOfPrototype>,
-    ) -> Self {
+    fn new(code: &str, message: impl Into<String>, field: Option<FieldOfPrototype>) -> Self {
         Self {
-            code,
+            code: code.to_owned(),
             message: message.into(),
-            field,
+            field: field.map(|value| value.as_str().to_owned()),
         }
     }
 
-    fn error_of_field(
-        code: CommandErrorCodeOfPrototype,
-        message: impl Display,
-        field: FieldOfPrototype,
-    ) -> Self {
+    fn error_of_field(code: &str, message: impl Display, field: FieldOfPrototype) -> Self {
         Self::new(code, message.to_string(), Some(field))
     }
 
     fn from_error_of_name_of_prototype(error: ErrorOfNameOfPrototype) -> Self {
         let code = match error.kind() {
             KindOfValidationErrorOfName::Empty => {
-                CommandErrorCodeOfPrototype::NameOfPrototypeRequired
+                COMMAND_ERROR_CODES_OF_PROTOTYPE.name_of_prototype_required
             }
             KindOfValidationErrorOfName::TooLong { .. } => {
-                CommandErrorCodeOfPrototype::NameOfPrototypeTooLong
+                COMMAND_ERROR_CODES_OF_PROTOTYPE.name_of_prototype_too_long
             }
         };
 
@@ -105,7 +104,7 @@ impl CommandErrorOfPrototype {
 
     fn from_error_of_description_of_prototype(error: ErrorOfDescriptionOfPrototype) -> Self {
         Self::error_of_field(
-            CommandErrorCodeOfPrototype::DescriptionOfPrototypeTooLong,
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.description_of_prototype_too_long,
             error,
             FieldOfPrototype::Description,
         )
@@ -113,7 +112,7 @@ impl CommandErrorOfPrototype {
 
     fn storage_error() -> Self {
         Self::new(
-            CommandErrorCodeOfPrototype::StorageError,
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.storage_error,
             format!(
                 "The {entity_name} operation could not be completed because of a storage error.",
                 entity_name = NAMES_OF_PROTOTYPE.singular
@@ -133,17 +132,17 @@ impl From<ApplicationErrorOfPrototype> for CommandErrorOfPrototype {
                 ErrorOfPrototype::InvalidDescription(error),
             ) => Self::from_error_of_description_of_prototype(error),
             error @ ApplicationErrorOfPrototype::DuplicateName => Self::error_of_field(
-                CommandErrorCodeOfPrototype::NameOfPrototypeAlreadyExists,
+                COMMAND_ERROR_CODES_OF_PROTOTYPE.name_of_prototype_already_exists,
                 error,
                 FieldOfPrototype::Name,
             ),
             error @ ApplicationErrorOfPrototype::ProjectNotFound(_) => Self::new(
-                CommandErrorCodeOfPrototype::ProjectNotFound,
+                COMMAND_ERROR_CODES_OF_PROTOTYPE.project_not_found,
                 error.to_string(),
                 None,
             ),
             error @ ApplicationErrorOfPrototype::NotFound(_) => Self::new(
-                CommandErrorCodeOfPrototype::PrototypeNotFound,
+                COMMAND_ERROR_CODES_OF_PROTOTYPE.prototype_not_found,
                 error.to_string(),
                 None,
             ),
@@ -189,35 +188,37 @@ mod tests {
         },
     };
 
-    use super::{CommandErrorCodeOfPrototype, CommandErrorOfPrototype, FieldOfPrototype};
+    use super::{COMMAND_ERROR_CODES_OF_PROTOTYPE, CommandErrorOfPrototype, FieldOfPrototype};
 
     #[test]
     fn maps_an_empty_name_to_the_required_name_field_error() {
-        let error = CommandErrorOfPrototype::from(
-            ApplicationErrorOfPrototype::InvalidPrototype(ErrorOfPrototype::InvalidName(
-                ErrorOfNameOfPrototype::empty(),
-            )),
-        );
+        let error = CommandErrorOfPrototype::from(ApplicationErrorOfPrototype::InvalidPrototype(
+            ErrorOfPrototype::InvalidName(ErrorOfNameOfPrototype::empty()),
+        ));
 
-        assert_eq!(error.code, CommandErrorCodeOfPrototype::NameOfPrototypeRequired);
+        assert_eq!(
+            error.code,
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.name_of_prototype_required
+        );
         assert_eq!(
             error.message,
             "The name field of the prototype must not be empty."
         );
-        assert_eq!(error.field, Some(FieldOfPrototype::Name));
+        assert_eq!(error.field, Some("name".to_owned()));
     }
 
     #[test]
     fn maps_an_overlong_name_to_the_name_field_error() {
-        let error = CommandErrorOfPrototype::from(
-            ApplicationErrorOfPrototype::InvalidPrototype(ErrorOfPrototype::InvalidName(
-                ErrorOfNameOfPrototype::too_long(
-                    RULES_OF_PROTOTYPE.name.max_graphemes,
-                ),
+        let error = CommandErrorOfPrototype::from(ApplicationErrorOfPrototype::InvalidPrototype(
+            ErrorOfPrototype::InvalidName(ErrorOfNameOfPrototype::too_long(
+                RULES_OF_PROTOTYPE.name.max_graphemes,
             )),
-        );
+        ));
 
-        assert_eq!(error.code, CommandErrorCodeOfPrototype::NameOfPrototypeTooLong);
+        assert_eq!(
+            error.code,
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.name_of_prototype_too_long
+        );
         assert_eq!(
             error.message,
             format!(
@@ -225,22 +226,20 @@ mod tests {
                 RULES_OF_PROTOTYPE.name.max_graphemes
             )
         );
-        assert_eq!(error.field, Some(FieldOfPrototype::Name));
+        assert_eq!(error.field, Some("name".to_owned()));
     }
 
     #[test]
     fn maps_an_overlong_description_to_the_description_field_error() {
-        let error = CommandErrorOfPrototype::from(
-            ApplicationErrorOfPrototype::InvalidPrototype(ErrorOfPrototype::InvalidDescription(
-                ErrorOfDescriptionOfPrototype::too_long(
-                    RULES_OF_PROTOTYPE.description.max_graphemes,
-                ),
+        let error = CommandErrorOfPrototype::from(ApplicationErrorOfPrototype::InvalidPrototype(
+            ErrorOfPrototype::InvalidDescription(ErrorOfDescriptionOfPrototype::too_long(
+                RULES_OF_PROTOTYPE.description.max_graphemes,
             )),
-        );
+        ));
 
         assert_eq!(
             error.code,
-            CommandErrorCodeOfPrototype::DescriptionOfPrototypeTooLong
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.description_of_prototype_too_long
         );
         assert_eq!(
             error.message,
@@ -249,23 +248,22 @@ mod tests {
                 RULES_OF_PROTOTYPE.description.max_graphemes
             )
         );
-        assert_eq!(error.field, Some(FieldOfPrototype::Description));
+        assert_eq!(error.field, Some("description".to_owned()));
     }
 
     #[test]
     fn maps_duplicate_names_to_the_name_field_error() {
-        let error =
-            CommandErrorOfPrototype::from(ApplicationErrorOfPrototype::DuplicateName);
+        let error = CommandErrorOfPrototype::from(ApplicationErrorOfPrototype::DuplicateName);
 
         assert_eq!(
             error.code,
-            CommandErrorCodeOfPrototype::NameOfPrototypeAlreadyExists
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.name_of_prototype_already_exists
         );
         assert_eq!(
             error.message,
             "The name field of the prototype is already in use."
         );
-        assert_eq!(error.field, Some(FieldOfPrototype::Name));
+        assert_eq!(error.field, Some("name".to_owned()));
     }
 
     #[test]
@@ -276,7 +274,7 @@ mod tests {
         );
         assert_eq!(
             project_error.code,
-            CommandErrorCodeOfPrototype::ProjectNotFound
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.project_not_found
         );
         assert_eq!(
             project_error.message,
@@ -284,12 +282,11 @@ mod tests {
         );
 
         let id_of_prototype = IdOfPrototype::new_v4();
-        let prototype_error = CommandErrorOfPrototype::from(
-            ApplicationErrorOfPrototype::NotFound(id_of_prototype),
-        );
+        let prototype_error =
+            CommandErrorOfPrototype::from(ApplicationErrorOfPrototype::NotFound(id_of_prototype));
         assert_eq!(
             prototype_error.code,
-            CommandErrorCodeOfPrototype::PrototypeNotFound
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.prototype_not_found
         );
         assert_eq!(
             prototype_error.message,
@@ -302,7 +299,7 @@ mod tests {
         let id_of_project_error = CommandErrorOfPrototype::invalid_id_of_project();
         assert_eq!(
             id_of_project_error.code,
-            CommandErrorCodeOfPrototype::InvalidIdOfProject
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.invalid_id_of_project
         );
         assert_eq!(
             id_of_project_error.message,
@@ -312,7 +309,7 @@ mod tests {
         let id_of_prototype_error = CommandErrorOfPrototype::invalid_id_of_prototype();
         assert_eq!(
             id_of_prototype_error.code,
-            CommandErrorCodeOfPrototype::InvalidIdOfPrototype
+            COMMAND_ERROR_CODES_OF_PROTOTYPE.invalid_id_of_prototype
         );
         assert_eq!(
             id_of_prototype_error.message,
@@ -329,7 +326,7 @@ mod tests {
             },
         ));
 
-        assert_eq!(error.code, CommandErrorCodeOfPrototype::StorageError);
+        assert_eq!(error.code, COMMAND_ERROR_CODES_OF_PROTOTYPE.storage_error);
         assert_eq!(
             error.message,
             "The prototype operation could not be completed because of a storage error."
@@ -340,16 +337,14 @@ mod tests {
 
     #[test]
     fn hides_parent_project_repository_diagnostics() {
-        let error = CommandErrorOfPrototype::from(
-            ApplicationErrorOfPrototype::ProjectRepository(
-                RepositoryErrorOfProject::OperationFailed {
-                    operation: RepositoryOperationOfProject::FindById,
-                    message: "private database path and SQL details.".to_owned(),
-                },
-            ),
-        );
+        let error = CommandErrorOfPrototype::from(ApplicationErrorOfPrototype::ProjectRepository(
+            RepositoryErrorOfProject::OperationFailed {
+                operation: RepositoryOperationOfProject::FindById,
+                message: "private database path and SQL details.".to_owned(),
+            },
+        ));
 
-        assert_eq!(error.code, CommandErrorCodeOfPrototype::StorageError);
+        assert_eq!(error.code, COMMAND_ERROR_CODES_OF_PROTOTYPE.storage_error);
         assert_eq!(
             error.message,
             "The prototype operation could not be completed because of a storage error."

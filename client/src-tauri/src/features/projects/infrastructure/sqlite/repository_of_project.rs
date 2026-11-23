@@ -11,9 +11,7 @@ use crate::{
         domain::{IdOfProject, NameOfProject, Project},
         infrastructure::sqlite::TABLE_OF_PROJECTS,
     },
-    infrastructure::persistence::sqlite::{
-        append_quoted_identifier, operation_failure_message,
-    },
+    infrastructure::persistence::sqlite::{append_quoted_identifier, operation_failure_message},
 };
 
 #[derive(Clone)]
@@ -282,9 +280,7 @@ mod tests {
         infrastructure::sqlite::TABLE_OF_PROJECTS,
     };
 
-    use crate::infrastructure::persistence::sqlite::{
-        connect_database, temporary_sqlite_database,
-    };
+    use crate::infrastructure::persistence::sqlite::{connect_database, temporary_sqlite_database};
 
     use super::SqliteRepositoryOfProject;
 
@@ -292,10 +288,7 @@ mod tests {
         Project::create(name, description).expect("test project should be valid")
     }
 
-    async fn temporary_sqlite_repository() -> (
-        tempfile::TempDir,
-        SqliteRepositoryOfProject,
-    ) {
+    async fn temporary_sqlite_repository() -> (tempfile::TempDir, SqliteRepositoryOfProject) {
         let (temporary_directory, connection_pool) = temporary_sqlite_database().await;
         let sqlite_repository = SqliteRepositoryOfProject::from_pool(connection_pool);
 
@@ -611,5 +604,4 @@ mod tests {
             Some(stored_project)
         );
     }
-
 }

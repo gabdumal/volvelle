@@ -15,11 +15,29 @@ define_request_types_of_entity!(
         name: String,
         description: String,
     },
-    fields {
-        Name,
-        Description,
-    }
+    fields { Name, Description }
 );
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub struct FieldsOfProject {
+    pub name: &'static str,
+    pub description: &'static str,
+}
+
+pub const FIELD_OF_PROJECT: FieldsOfProject = FieldsOfProject {
+    name: "name",
+    description: "description",
+};
+
+impl FieldOfProject {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Name => FIELD_OF_PROJECT.name,
+            Self::Description => FIELD_OF_PROJECT.description,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]

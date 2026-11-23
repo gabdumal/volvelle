@@ -12,20 +12,20 @@ macro_rules! define_request_types_of_entity {
             $($variant:ident),+ $(,)?
         }
     ) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, specta::Type)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
         #[serde(rename_all = "camelCase")]
         pub enum $field_enum {
             $($variant),+
         }
 
         #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, specta::Type)]
-        #[serde(rename_all = "camelCase")]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
         pub struct $create_request {
             $(pub $create_field: $create_type),+
         }
 
         #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, specta::Type)]
-        #[serde(rename_all = "camelCase")]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
         pub struct $update_request {
             pub id: String,
             $(pub $update_field: $update_type),+

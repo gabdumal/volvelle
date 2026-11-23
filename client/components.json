@@ -1,11 +1,11 @@
 {
   "$schema": "https://ui.shadcn.com/schema.json",
   "aliases": {
-    "components": "@/components",
-    "hooks": "@/hooks",
-    "lib": "@/lib",
-    "ui": "@/components/ui",
-    "utils": "@/lib/utils"
+    "components": "@/shared/components",
+    "hooks": "@/shared/hooks",
+    "lib": "@/shared/lib",
+    "ui": "@/shared/components/ui",
+    "utils": "@/shared/lib/utils"
   },
   "iconLibrary": "tabler",
   "menuAccent": "subtle",
@@ -17,9 +17,10 @@
   "tailwind": {
     "baseColor": "neutral",
     "config": "",
-    "css": "src/app/index.css",
+    "css": "src/app/styles/index.css",
     "cssVariables": true,
     "prefix": ""
   },
-  "tsx": true
+  "tsx": true,
+  "css": "src/app/styles/index.css"
 }

@@ -11,9 +11,8 @@ const ignorePatterns = [
   "public/**",
   "src-tauri/**",
   "target/**",
-  "src/features/**/domain/names-of-*.ts",
-  "src/features/**/domain/rules-of-*.ts",
-  "src/shared/api/tauri.ts",
+  "src/routeTree.gen.ts",
+  "src/shared/api/generated/**",
   ".vscode/**",
 ];
 
