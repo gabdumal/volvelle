@@ -6,7 +6,6 @@ export default defineConfig({
   fmt: {
     endOfLine: "lf",
     ignorePatterns,
-
     sortImports: {
       groups: [
         "side_effect_style",
@@ -26,7 +25,6 @@ export default defineConfig({
       order: "asc",
       sortSideEffects: true,
     },
-
     sortTailwindcss: {
       functions: ["clsx", "cx", "cn", "cva", "tw"],
       stylesheet: "src/app/index.css",

@@ -1,8 +1,4 @@
-import {
-  type QueryClient,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { DtoOfPrototype } from "@/shared/api/tauri";
 
@@ -29,8 +25,9 @@ const useCreateMutationOfPrototype = () => {
   return useMutation({
     mutationFn: apiOfPrototype.create,
     mutationKey: [...keysOfPrototype.all, "create"],
-    onSuccess: async (prototype) =>
-      synchronizeQueriesOfPrototype(queryClient, prototype),
+    onSuccess: async (prototype) => {
+      await synchronizeQueriesOfPrototype(queryClient, prototype);
+    },
   });
 };
 
@@ -40,8 +37,9 @@ const useUpdateMutationOfPrototype = () => {
   return useMutation({
     mutationFn: apiOfPrototype.update,
     mutationKey: [...keysOfPrototype.all, "update"],
-    onSuccess: async (prototype) =>
-      synchronizeQueriesOfPrototype(queryClient, prototype),
+    onSuccess: async (prototype) => {
+      await synchronizeQueriesOfPrototype(queryClient, prototype);
+    },
   });
 };
 
@@ -54,14 +52,14 @@ const useDeleteMutationOfPrototype = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ idOfPrototype }: VariablesOfDeletePrototype) =>
-      apiOfPrototype.delete(idOfPrototype),
+    mutationFn: async ({ idOfPrototype }: VariablesOfDeletePrototype) => {
+      await apiOfPrototype.delete(idOfPrototype);
+    },
     mutationKey: [...keysOfPrototype.all, "delete"],
     onSuccess: async (_data, { idOfProject, idOfPrototype }) => {
       queryClient.removeQueries({
         exact: true,
-        queryKey: queriesOfPrototype.detail(idOfProject, idOfPrototype)
-          .queryKey,
+        queryKey: queriesOfPrototype.detail(idOfProject, idOfPrototype).queryKey,
       });
 
       await queryClient.invalidateQueries({
@@ -71,8 +69,4 @@ const useDeleteMutationOfPrototype = () => {
   });
 };
 
-export {
-  useCreateMutationOfPrototype,
-  useDeleteMutationOfPrototype,
-  useUpdateMutationOfPrototype,
-};
+export { useCreateMutationOfPrototype, useDeleteMutationOfPrototype, useUpdateMutationOfPrototype };

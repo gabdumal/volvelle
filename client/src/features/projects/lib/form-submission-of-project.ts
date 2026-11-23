@@ -32,11 +32,11 @@ const notifyMutationSuccessOfProject = (
   });
 };
 
-const submitFormMutationOfProject = async <T>(
+const submitFormMutationOfProject = async <MutationResult>(
   form: UseFormReturn<FormValuesOfProject>,
-  mutation: () => Promise<T>,
+  mutation: () => Promise<MutationResult>,
   action: ActionOfMutationOfProject,
-): Promise<null | T> => {
+): Promise<null | MutationResult> => {
   try {
     return await mutation();
   } catch (error: unknown) {

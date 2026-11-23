@@ -17,6 +17,9 @@ import { Button } from "@/components/ui/button";
 
 const toast = ToastPrimitive.createToastManager();
 
+const defaultToastAction = <Button size="sm" variant="outline" />;
+const defaultToastClose = <Button size="icon-sm" variant="ghost" />;
+
 const ToastProvider = ({ ...props }: ToastPrimitive.Provider.Props) => (
   <ToastPrimitive.Provider {...props} />
 );
@@ -25,10 +28,7 @@ const ToastPortal = ({ ...props }: ToastPrimitive.Portal.Props) => (
   <ToastPrimitive.Portal data-slot="toast-portal" {...props} />
 );
 
-const ToastViewport = ({
-  className,
-  ...props
-}: ToastPrimitive.Viewport.Props) => (
+const ToastViewport = ({ className, ...props }: ToastPrimitive.Viewport.Props) => (
   <ToastPrimitive.Viewport
     className={cn(
       "pointer-events-none fixed inset-x-4 bottom-4 z-50 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
@@ -64,10 +64,7 @@ const Toast = ({ className, ...props }: ToastPrimitive.Root.Props) => (
   />
 );
 
-const ToastContent = ({
-  className,
-  ...props
-}: ToastPrimitive.Content.Props) => (
+const ToastContent = ({ className, ...props }: ToastPrimitive.Content.Props) => (
   <ToastPrimitive.Content
     className={cn(
       "flex h-full items-center gap-3 overflow-hidden p-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
@@ -86,10 +83,7 @@ const ToastTitle = ({ className, ...props }: ToastPrimitive.Title.Props) => (
   />
 );
 
-const ToastDescription = ({
-  className,
-  ...props
-}: ToastPrimitive.Description.Props) => (
+const ToastDescription = ({ className, ...props }: ToastPrimitive.Description.Props) => (
   <ToastPrimitive.Description
     className={cn("text-sm text-muted-foreground", className)}
     data-slot="toast-description"
@@ -99,7 +93,7 @@ const ToastDescription = ({
 
 const ToastAction = ({
   className,
-  render = <Button size="sm" variant="outline" />,
+  render = defaultToastAction,
   ...props
 }: ToastPrimitive.Action.Props) => (
   <ToastPrimitive.Action
@@ -113,7 +107,7 @@ const ToastAction = ({
 const ToastClose = ({
   children,
   className,
-  render = <Button size="icon-sm" variant="ghost" />,
+  render = defaultToastClose,
   ...props
 }: ToastPrimitive.Close.Props) => (
   <ToastPrimitive.Close
@@ -185,11 +179,7 @@ function ToastList() {
   ));
 }
 
-const Toaster = ({
-  children,
-  toastManager = toast,
-  ...props
-}: ToastPrimitive.Provider.Props) => (
+const Toaster = ({ children, toastManager = toast, ...props }: ToastPrimitive.Provider.Props) => (
   <ToastProvider toastManager={toastManager} {...props}>
     {children}
     <ToastPortal>

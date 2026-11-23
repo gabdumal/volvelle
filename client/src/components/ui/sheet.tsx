@@ -21,10 +21,7 @@ const SheetPortal = ({ ...props }: SheetPrimitive.Portal.Props) => (
   <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
 );
 
-const SheetOverlay = ({
-  className,
-  ...props
-}: SheetPrimitive.Backdrop.Props) => (
+const SheetOverlay = ({ className, ...props }: SheetPrimitive.Backdrop.Props) => (
   <SheetPrimitive.Backdrop
     className={cn(
       "bg-black/30 fixed inset-0 z-50 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-sm",
@@ -77,11 +74,7 @@ const SheetContent = ({
 );
 
 const SheetHeader = ({ className, ...props }: React.ComponentProps<"div">) => (
-  <div
-    className={cn("flex flex-col gap-1.5 p-6", className)}
-    data-slot="sheet-header"
-    {...props}
-  />
+  <div className={cn("flex flex-col gap-1.5 p-6", className)} data-slot="sheet-header" {...props} />
 );
 
 const SheetFooter = ({ className, ...props }: React.ComponentProps<"div">) => (
@@ -94,19 +87,13 @@ const SheetFooter = ({ className, ...props }: React.ComponentProps<"div">) => (
 
 const SheetTitle = ({ className, ...props }: SheetPrimitive.Title.Props) => (
   <SheetPrimitive.Title
-    className={cn(
-      "font-heading text-base font-medium text-foreground",
-      className,
-    )}
+    className={cn("font-heading text-base font-medium text-foreground", className)}
     data-slot="sheet-title"
     {...props}
   />
 );
 
-const SheetDescription = ({
-  className,
-  ...props
-}: SheetPrimitive.Description.Props) => (
+const SheetDescription = ({ className, ...props }: SheetPrimitive.Description.Props) => (
   <SheetPrimitive.Description
     className={cn("text-sm text-muted-foreground", className)}
     data-slot="sheet-description"

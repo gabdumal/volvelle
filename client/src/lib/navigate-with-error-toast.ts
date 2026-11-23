@@ -26,8 +26,7 @@ const navigateWithErrorToast = (
   };
 
   try {
-    const navigationResult =
-      typeof target === "number" ? navigate(target) : navigate(target);
+    const navigationResult = typeof target === "number" ? navigate(target) : navigate(target);
 
     Promise.resolve(navigationResult).catch(showErrorToast);
   } catch {

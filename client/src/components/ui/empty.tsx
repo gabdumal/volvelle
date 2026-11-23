@@ -1,4 +1,4 @@
-import { cva, type VariantProps } from "class-variance-authority";
+import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
 
 const Empty = ({ className, ...props }: React.ComponentProps<"div">) => (
@@ -57,10 +57,7 @@ const EmptyTitle = ({ className, ...props }: React.ComponentProps<"div">) => (
   />
 );
 
-const EmptyDescription = ({
-  className,
-  ...props
-}: React.ComponentProps<"p">) => (
+const EmptyDescription = ({ className, ...props }: React.ComponentProps<"p">) => (
   <div
     className={cn(
       "text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
@@ -82,11 +79,4 @@ const EmptyContent = ({ className, ...props }: React.ComponentProps<"div">) => (
   />
 );
 
-export {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-};
+export { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle };

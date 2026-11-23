@@ -1,8 +1,4 @@
-import {
-  type QueryClient,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { DtoOfProject } from "@/shared/api/tauri";
 
@@ -11,14 +7,8 @@ import { keysOfPrototype } from "@/features/prototypes/api/queries-of-prototype"
 import { apiOfProject } from "./api-of-project";
 import { keysOfProject, queriesOfProject } from "./queries-of-project";
 
-const synchronizeQueriesOfProject = async (
-  queryClient: QueryClient,
-  project: DtoOfProject,
-) => {
-  queryClient.setQueryData(
-    queriesOfProject.detail(project.id).queryKey,
-    project,
-  );
+const synchronizeQueriesOfProject = async (queryClient: QueryClient, project: DtoOfProject) => {
+  queryClient.setQueryData(queriesOfProject.detail(project.id).queryKey, project);
 
   await queryClient.invalidateQueries({
     queryKey: queriesOfProject.list().queryKey,
@@ -31,8 +21,9 @@ const useCreateMutationOfProject = () => {
   return useMutation({
     mutationFn: apiOfProject.create,
     mutationKey: [...keysOfProject.all, "create"],
-    onSuccess: async (project) =>
-      synchronizeQueriesOfProject(queryClient, project),
+    onSuccess: async (project) => {
+      await synchronizeQueriesOfProject(queryClient, project);
+    },
   });
 };
 
@@ -42,8 +33,9 @@ const useUpdateMutationOfProject = () => {
   return useMutation({
     mutationFn: apiOfProject.update,
     mutationKey: [...keysOfProject.all, "update"],
-    onSuccess: async (project) =>
-      synchronizeQueriesOfProject(queryClient, project),
+    onSuccess: async (project) => {
+      await synchronizeQueriesOfProject(queryClient, project);
+    },
   });
 };
 
@@ -70,8 +62,4 @@ const useDeleteMutationOfProject = () => {
   });
 };
 
-export {
-  useCreateMutationOfProject,
-  useDeleteMutationOfProject,
-  useUpdateMutationOfProject,
-};
+export { useCreateMutationOfProject, useDeleteMutationOfProject, useUpdateMutationOfProject };

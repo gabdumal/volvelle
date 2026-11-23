@@ -8,13 +8,7 @@ import {
 
 import { ButtonsContainer } from "@/components/page/buttons-container";
 import { Button } from "@/components/ui/button";
-import {
-  Field,
-  FieldContent,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
+import { Field, FieldContent, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   InputGroup,
@@ -66,11 +60,8 @@ const NameAndDescriptionFields = ({
     };
 
   return (
-    <form
-      aria-busy={isSubmitting}
-      id={formId}
-      onSubmit={form.handleSubmit(onSubmit)}
-    >
+    // oxlint-disable-next-line typescript/strict-void-return
+    <form aria-busy={isSubmitting} id={formId} onSubmit={form.handleSubmit(onSubmit)}>
       <FieldGroup>
         <Controller<FormValuesOfNameAndDescription, "name">
           control={form.control}
@@ -85,17 +76,12 @@ const NameAndDescriptionFields = ({
                 aria-invalid={fieldState.invalid}
                 autoComplete="off"
                 id={nameFieldId}
-                onChange={clearServerError<ChangeEvent<HTMLInputElement>>(
-                  "name",
-                  field.onChange,
-                )}
+                onChange={clearServerError<ChangeEvent<HTMLInputElement>>("name", field.onChange)}
                 placeholder="Chess"
                 type="text"
                 value={field.value}
               />
-              {fieldState.invalid ? (
-                <FieldError errors={[fieldState.error]} />
-              ) : null}
+              {fieldState.invalid ? <FieldError errors={[fieldState.error]} /> : null}
             </Field>
           )}
         />
@@ -105,9 +91,7 @@ const NameAndDescriptionFields = ({
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldContent>
-                <FieldLabel htmlFor={descriptionFieldId}>
-                  Description
-                </FieldLabel>
+                <FieldLabel htmlFor={descriptionFieldId}>Description</FieldLabel>
               </FieldContent>
               <InputGroup>
                 <InputGroupTextarea
@@ -127,24 +111,17 @@ const NameAndDescriptionFields = ({
                 />
                 <InputGroupAddon align="block-end">
                   <InputGroupText className="tabular-nums">
-                    {graphemeCount(field.value)}/
-                    {rules.description.maxGraphemes} characters
+                    {graphemeCount(field.value)}/{rules.description.maxGraphemes} characters
                   </InputGroupText>
                 </InputGroupAddon>
               </InputGroup>
-              {fieldState.invalid ? (
-                <FieldError errors={[fieldState.error]} />
-              ) : null}
+              {fieldState.invalid ? <FieldError errors={[fieldState.error]} /> : null}
             </Field>
           )}
         />
         <Field className="grid grid-flow-col" orientation="horizontal">
           <ButtonsContainer>
-            <Button
-              disabled={isSubmitting || isSubmitDisabled}
-              form={formId}
-              type="submit"
-            >
+            <Button disabled={isSubmitting || isSubmitDisabled} form={formId} type="submit">
               {isSubmitting ? submittingLabel : submitLabel}
             </Button>
           </ButtonsContainer>

@@ -10,22 +10,16 @@ const formatErrorMessage = (message: unknown, fallback: string): string => {
     return "";
   })();
 
-  const normalizedMessage = (rawMessage.trim() || fallback.trim()).replace(
-    /\s+/gu,
-    " ",
-  );
+  const normalizedMessage = (rawMessage.trim() || fallback.trim()).replace(/\s+/gu, " ");
 
   if (normalizedMessage.length === emptyText) {
     return "An unexpected error occurred.";
   }
 
   const firstCharacter = normalizedMessage.charAt(firstIndex).toUpperCase();
-  const capitalizedMessage =
-    firstCharacter + normalizedMessage.slice(secondIndex);
+  const capitalizedMessage = firstCharacter + normalizedMessage.slice(secondIndex);
 
-  return /[.!?…]$/u.test(capitalizedMessage)
-    ? capitalizedMessage
-    : `${capitalizedMessage}.`;
+  return /[.!?…]$/u.test(capitalizedMessage) ? capitalizedMessage : `${capitalizedMessage}.`;
 };
 
 export { formatErrorMessage };

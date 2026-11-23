@@ -2,12 +2,7 @@
 /* oxlint-disable no-magic-numbers */
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
-import {
-  IconCheck,
-  IconChevronDown,
-  IconChevronUp,
-  IconSelector,
-} from "@tabler/icons-react";
+import { IconCheck, IconChevronDown, IconChevronUp, IconSelector } from "@tabler/icons-react";
 import { cn } from "cn";
 import * as React from "react";
 
@@ -48,9 +43,7 @@ const SelectTrigger = ({
   >
     {children}
     <SelectPrimitive.Icon
-      render={
-        <IconSelector className="pointer-events-none size-4 text-muted-foreground" />
-      }
+      render={<IconSelector className="pointer-events-none size-4 text-muted-foreground" />}
     />
   </SelectPrimitive.Trigger>
 );
@@ -95,10 +88,7 @@ const SelectContent = ({
   </SelectPrimitive.Portal>
 );
 
-const SelectLabel = ({
-  className,
-  ...props
-}: SelectPrimitive.GroupLabel.Props) => (
+const SelectLabel = ({ className, ...props }: SelectPrimitive.GroupLabel.Props) => (
   <SelectPrimitive.GroupLabel
     className={cn("px-3 py-2.5 text-xs text-muted-foreground", className)}
     data-slot="select-label"
@@ -106,11 +96,7 @@ const SelectLabel = ({
   />
 );
 
-const SelectItem = ({
-  children,
-  className,
-  ...props
-}: SelectPrimitive.Item.Props) => (
+const SelectItem = ({ children, className, ...props }: SelectPrimitive.Item.Props) => (
   <SelectPrimitive.Item
     className={cn(
       "relative flex w-full cursor-default items-center gap-2.5 rounded-2xl py-2 pr-8 pl-3 text-sm font-medium outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
@@ -132,15 +118,9 @@ const SelectItem = ({
   </SelectPrimitive.Item>
 );
 
-const SelectSeparator = ({
-  className,
-  ...props
-}: SelectPrimitive.Separator.Props) => (
+const SelectSeparator = ({ className, ...props }: SelectPrimitive.Separator.Props) => (
   <SelectPrimitive.Separator
-    className={cn(
-      "pointer-events-none -mx-1.5 my-1.5 h-px bg-border",
-      className,
-    )}
+    className={cn("pointer-events-none -mx-1.5 my-1.5 h-px bg-border", className)}
     data-slot="select-separator"
     {...props}
   />

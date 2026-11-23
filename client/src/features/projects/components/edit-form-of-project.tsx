@@ -13,14 +13,8 @@ import {
   notifyMutationSuccessOfProject,
   submitFormMutationOfProject,
 } from "../lib/form-submission-of-project";
-import {
-  pathsOfProject,
-  presentationOfProject,
-} from "../presentation/presentation-of-project";
-import {
-  formSchemaOfProject,
-  type FormValuesOfProject,
-} from "../schemas/form-schema-of-project";
+import { pathsOfProject, presentationOfProject } from "../presentation/presentation-of-project";
+import { type FormValuesOfProject, formSchemaOfProject } from "../schemas/form-schema-of-project";
 
 interface PropsOfEditFormOfProject {
   project: DtoOfProject;
@@ -40,8 +34,7 @@ const EditFormOfProject = ({ project }: PropsOfEditFormOfProject) => {
   const onSubmit = async (data: FormValuesOfProject) => {
     const updatedProject = await submitFormMutationOfProject(
       form,
-      async () =>
-        updateProjectMutation.mutateAsync({ id: project.id, ...data }),
+      async () => await updateProjectMutation.mutateAsync({ id: project.id, ...data }),
       "update",
     );
 

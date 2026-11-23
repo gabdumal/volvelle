@@ -1,4 +1,5 @@
 import { IconCompass, IconHome } from "@tabler/icons-react";
+import { cn } from "cn";
 import { Link } from "react-router";
 
 import { Page } from "@/components/page/page";
@@ -23,13 +24,10 @@ const Message = () => (
       Page not found
     </p>
 
-    <h1 className="text-3xl font-semibold tracking-tight">
-      We couldn't find that page
-    </h1>
+    <h1 className="text-3xl font-semibold tracking-tight">We couldn&apos;t find that page</h1>
 
     <p className="mx-auto max-w-md text-muted-foreground">
-      The address may be incorrect, or the page you're looking for may have
-      moved.
+      The address may be incorrect, or the page you&apos;re looking for may have moved.
     </p>
   </div>
 );
@@ -43,7 +41,12 @@ const ReturnButton = () => (
 
 const NotFoundPage = () => (
   <Page>
-    <div className="flex grow flex-col items-center justify-center gap-3 text-center">
+    <div
+      className={cn(
+        "flex grow flex-col items-center justify-center gap-3 text-center",
+        "@2xl/page:-mt-17",
+      )}
+    >
       <Illustration />
       <Message />
       <ReturnButton />

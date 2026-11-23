@@ -38,8 +38,14 @@ const AppHeader = () => {
   const matches = useMatches();
   const location = useLocation();
   const lastBreadcrumbRef = useRef<HTMLLIElement>(null);
+  const previousPathnameRef = useRef(location.pathname);
 
   useEffect(() => {
+    if (previousPathnameRef.current === location.pathname) {
+      return;
+    }
+
+    previousPathnameRef.current = location.pathname;
     lastBreadcrumbRef.current?.scrollIntoView({
       behavior: "smooth",
       block: "nearest",
@@ -54,8 +60,7 @@ const AppHeader = () => {
 
     const { breadcrumb } = match.handle;
 
-    const label =
-      typeof breadcrumb === "function" ? breadcrumb(match) : breadcrumb;
+    const label = typeof breadcrumb === "function" ? breadcrumb(match) : breadcrumb;
 
     return [
       {

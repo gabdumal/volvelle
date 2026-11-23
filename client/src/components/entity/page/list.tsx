@@ -22,8 +22,8 @@ const ListPage = ({
     propsOfHeader={{
       buttons: [
         <NewEntityButton
-          nameOfEntityInSingular={nameOfEntityInSingular}
           key={`new-${toCreate}-button`}
+          nameOfEntityInSingular={nameOfEntityInSingular}
           to={toCreate}
         />,
       ],

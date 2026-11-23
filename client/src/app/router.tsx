@@ -9,30 +9,30 @@ import { emptyText } from "@/lib/definitions";
 
 const router = createBrowserRouter([
   {
+    Component: ApplicationLayout,
     children: [
       {
         index: true,
         lazy: async () => {
-          const { Dashboard } = await import("@/features/dashboard");
-          return { Component: Dashboard };
+          const { OverviewPage } = await import("@/features/overview-page");
+          return { Component: OverviewPage };
         },
       },
       {
         children: [
           {
             index: true,
-            loader: async () => {
-              const { queriesOfProject } =
-                await import("@/features/projects/api/queries-of-project");
-              // Warm the query cache without blocking route navigation.
-              // oxlint-disable-next-line no-void
-              void queryClient.query(queriesOfProject.list()).catch(noop);
-              return null;
-            },
             lazy: async () => {
               const { ListPageOfProject } =
                 await import("@/features/projects/pages/list-page-of-project");
               return { Component: ListPageOfProject };
+            },
+            loader: async () => {
+              const { queriesOfProject } =
+                await import("@/features/projects/api/queries-of-project");
+              // Warm the query cache without blocking route navigation.
+              queryClient.query(queriesOfProject.list()).catch(noop);
+              return null;
             },
           },
           {
@@ -69,32 +69,24 @@ const router = createBrowserRouter([
               },
             ],
             handle: {
-              breadcrumb: capitalizeFirst(
-                presentationOfProject.entity.name.singular,
-              ),
-            },
-            loader: async ({ params }) => {
-              const { idOfProject } = params;
-
-              if (
-                typeof idOfProject === "string" &&
-                idOfProject.length > emptyText
-              ) {
-                const { queriesOfProject } =
-                  await import("@/features/projects/api/queries-of-project");
-                // Warm the query cache without blocking route navigation.
-                // oxlint-disable-next-line no-void
-                void queryClient
-                  .query(queriesOfProject.detail(idOfProject))
-                  .catch(noop);
-              }
-
-              return null;
+              breadcrumb: capitalizeFirst(presentationOfProject.entity.name.singular),
             },
             lazy: async () => {
               const { RouteBoundaryOfProject } =
                 await import("@/features/projects/components/route-boundary-of-project");
               return { Component: RouteBoundaryOfProject };
+            },
+            loader: async ({ params }) => {
+              const { idOfProject } = params;
+
+              if (typeof idOfProject === "string" && idOfProject.length > emptyText) {
+                const { queriesOfProject } =
+                  await import("@/features/projects/api/queries-of-project");
+                // Warm the query cache without blocking route navigation.
+                queryClient.query(queriesOfProject.detail(idOfProject)).catch(noop);
+              }
+
+              return null;
             },
             path: ":idOfProject",
           },
@@ -109,8 +101,8 @@ const router = createBrowserRouter([
           breadcrumb: "Settings",
         },
         lazy: async () => {
-          const { Settings } = await import("@/features/settings");
-          return { Component: Settings };
+          const { SettingsPage } = await import("@/features/settings-page");
+          return { Component: SettingsPage };
         },
         path: "/settings",
       },
@@ -119,13 +111,12 @@ const router = createBrowserRouter([
           breadcrumb: "Not found",
         },
         lazy: async () => {
-          const { NotFoundPage } = await import("@/features/not-found");
+          const { NotFoundPage } = await import("@/features/not-found-page");
           return { Component: NotFoundPage };
         },
         path: "*",
       },
     ],
-    Component: ApplicationLayout,
     path: "/",
   },
 ]);

@@ -1,14 +1,11 @@
-import {
-  CommandApiError,
-  createCommandResultUnwrapper,
-} from "@/shared/api/command-api";
+import { CommandApiError, createCommandResultUnwrapper } from "@/shared/api/command-api";
 import {
   type CommandErrorOfPrototype,
-  commands,
   type CreateRequestOfPrototype,
   type DtoOfPrototype,
   type DtoOfPrototypeSummary,
   type UpdateRequestOfPrototype,
+  commands,
 } from "@/shared/api/tauri";
 
 class ApiErrorOfPrototype extends CommandApiError<CommandErrorOfPrototype> {
@@ -19,13 +16,11 @@ class ApiErrorOfPrototype extends CommandApiError<CommandErrorOfPrototype> {
 
 const isNotFoundTheErrorOfPrototype = (error: unknown): boolean =>
   error instanceof ApiErrorOfPrototype &&
-  (error.code === "PROTOTYPE_NOT_FOUND" ||
-    error.code === "INVALID_ID_OF_PROTOTYPE");
+  (error.code === "PROTOTYPE_NOT_FOUND" || error.code === "INVALID_ID_OF_PROTOTYPE");
 
 const isNotFoundTheErrorOfProjectOfPrototype = (error: unknown): boolean =>
   error instanceof ApiErrorOfPrototype &&
-  (error.code === "PROJECT_NOT_FOUND" ||
-    error.code === "INVALID_ID_OF_PROJECT");
+  (error.code === "PROJECT_NOT_FOUND" || error.code === "INVALID_ID_OF_PROJECT");
 
 const unwrapCommandResultOfPrototype = createCommandResultUnwrapper(
   (error: CommandErrorOfPrototype) => new ApiErrorOfPrototype(error),
@@ -36,9 +31,7 @@ const apiOfPrototype = {
     unwrapCommandResultOfPrototype(await commands.prototypesCreate(request)),
 
   delete: async (idOfPrototype: string): Promise<void> => {
-    unwrapCommandResultOfPrototype(
-      await commands.prototypesDelete(idOfPrototype),
-    );
+    unwrapCommandResultOfPrototype(await commands.prototypesDelete(idOfPrototype));
   },
 
   get: async (idOfPrototype: string): Promise<DtoOfPrototype> =>

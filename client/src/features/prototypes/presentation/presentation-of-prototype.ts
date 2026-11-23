@@ -8,8 +8,7 @@ const pathsOfPrototype = {
     `${pathsOfPrototype.list(idOfProject)}/${idOfPrototype}`,
   edit: (idOfProject: string, idOfPrototype: string) =>
     `${pathsOfPrototype.detail(idOfProject, idOfPrototype)}/edit`,
-  list: (idOfProject: string) =>
-    `${pathsOfProject.detail(idOfProject)}/prototypes`,
+  list: (idOfProject: string) => `${pathsOfProject.detail(idOfProject)}/prototypes`,
 };
 
 const presentationOfPrototype = {

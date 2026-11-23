@@ -1,13 +1,10 @@
-import {
-  CommandApiError,
-  createCommandResultUnwrapper,
-} from "@/shared/api/command-api";
+import { CommandApiError, createCommandResultUnwrapper } from "@/shared/api/command-api";
 import {
   type CommandErrorOfProject,
-  commands,
   type CreateRequestOfProject,
   type DtoOfProject,
   type UpdateRequestOfProject,
+  commands,
 } from "@/shared/api/tauri";
 
 class ApiErrorOfProject extends CommandApiError<CommandErrorOfProject> {
@@ -18,8 +15,7 @@ class ApiErrorOfProject extends CommandApiError<CommandErrorOfProject> {
 
 const isNotFoundTheErrorOfProject = (error: unknown): boolean =>
   error instanceof ApiErrorOfProject &&
-  (error.code === "PROJECT_NOT_FOUND" ||
-    error.code === "INVALID_ID_OF_PROJECT");
+  (error.code === "PROJECT_NOT_FOUND" || error.code === "INVALID_ID_OF_PROJECT");
 
 const unwrapCommandResultOfProject = createCommandResultUnwrapper(
   (error: CommandErrorOfProject) => new ApiErrorOfProject(error),

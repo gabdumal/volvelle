@@ -8,9 +8,7 @@ const AlertDialog = ({ ...props }: AlertDialogPrimitive.Root.Props) => (
   <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
 );
 
-const AlertDialogTrigger = ({
-  ...props
-}: AlertDialogPrimitive.Trigger.Props) => (
+const AlertDialogTrigger = ({ ...props }: AlertDialogPrimitive.Trigger.Props) => (
   <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
 );
 
@@ -18,10 +16,7 @@ const AlertDialogPortal = ({ ...props }: AlertDialogPrimitive.Portal.Props) => (
   <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />
 );
 
-const AlertDialogOverlay = ({
-  className,
-  ...props
-}: AlertDialogPrimitive.Backdrop.Props) => (
+const AlertDialogOverlay = ({ className, ...props }: AlertDialogPrimitive.Backdrop.Props) => (
   <AlertDialogPrimitive.Backdrop
     className={cn(
       "bg-black/30 fixed inset-0 isolate z-50 duration-100 supports-backdrop-filter:backdrop-blur-sm data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
@@ -53,10 +48,7 @@ const AlertDialogContent = ({
   </AlertDialogPortal>
 );
 
-const AlertDialogHeader = ({
-  className,
-  ...props
-}: React.ComponentProps<"div">) => (
+const AlertDialogHeader = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     className={cn(
       "grid grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-6 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]",
@@ -67,10 +59,7 @@ const AlertDialogHeader = ({
   />
 );
 
-const AlertDialogFooter = ({
-  className,
-  ...props
-}: React.ComponentProps<"div">) => (
+const AlertDialogFooter = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     className={cn(
       "flex flex-col-reverse gap-2 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:justify-end",
@@ -81,10 +70,7 @@ const AlertDialogFooter = ({
   />
 );
 
-const AlertDialogMedia = ({
-  className,
-  ...props
-}: React.ComponentProps<"div">) => (
+const AlertDialogMedia = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     className={cn(
       "mb-2 inline-flex size-16 items-center justify-center rounded-full bg-muted sm:group-data-[size=default]/alert-dialog-content:row-span-2 *:[svg:not([class*='size-'])]:size-8",
@@ -123,15 +109,8 @@ const AlertDialogDescription = ({
   />
 );
 
-const AlertDialogAction = ({
-  className,
-  ...props
-}: React.ComponentProps<typeof Button>) => (
-  <Button
-    className={cn(className)}
-    data-slot="alert-dialog-action"
-    {...props}
-  />
+const AlertDialogAction = ({ className, ...props }: React.ComponentProps<typeof Button>) => (
+  <Button className={cn(className)} data-slot="alert-dialog-action" {...props} />
 );
 
 const AlertDialogCancel = ({

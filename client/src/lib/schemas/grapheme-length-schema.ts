@@ -7,9 +7,7 @@ interface GraphemeLengthMessages {
   min?: string;
 }
 
-const graphemeLengthSchema = <
-  Rule extends { maxGraphemes: number; minGraphemes: number },
->(
+const graphemeLengthSchema = <Rule extends { maxGraphemes: number; minGraphemes: number }>(
   rule: Rule,
   messages: GraphemeLengthMessages,
 ) =>
@@ -19,9 +17,7 @@ const graphemeLengthSchema = <
     if (length < rule.minGraphemes) {
       context.addIssue({
         code: "custom",
-        message:
-          messages.min ??
-          `Must contain at least ${rule.minGraphemes} characters.`,
+        message: messages.min ?? `Must contain at least ${rule.minGraphemes} characters.`,
       });
     }
 

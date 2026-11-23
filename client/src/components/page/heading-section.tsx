@@ -12,17 +12,11 @@ interface PropsOfHeadingSection {
   title: string;
 }
 
-const HeadingSection = ({
-  level = "h1",
-  subtitle,
-  title,
-}: PropsOfHeadingSection) => {
+const HeadingSection = ({ level = "h1", subtitle, title }: PropsOfHeadingSection) => {
   const Heading = level;
 
   const subHeading =
-    typeof subtitle === "undefined" ? null : (
-      <p className="muted-caption">{subtitle}</p>
-    );
+    typeof subtitle === "undefined" ? null : <p className="muted-caption">{subtitle}</p>;
 
   return (
     <section className="flex flex-col">

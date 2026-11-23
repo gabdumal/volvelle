@@ -14,9 +14,7 @@ interface PropsOfHeader {
 const Header = ({ buttons, propsOfHeadingSection }: PropsOfHeader) => (
   <header className={cn("flex flex-col gap-2")}>
     <HeadingSection {...propsOfHeadingSection} />
-    {typeof buttons === "undefined" ? null : (
-      <ButtonsContainer>{buttons}</ButtonsContainer>
-    )}
+    {typeof buttons === "undefined" ? null : <ButtonsContainer>{buttons}</ButtonsContainer>}
   </header>
 );
 

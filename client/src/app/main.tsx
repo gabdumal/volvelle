@@ -1,6 +1,6 @@
 import "./index.css";
 
-import React from "react";
+import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 import { setupDevInvoke } from "tauri-plugin-dev-invoke-api";
@@ -18,12 +18,12 @@ if (import.meta.env.DEV) {
 const root = document.getElementById("root")!;
 
 ReactDOM.createRoot(root).render(
-  <React.StrictMode>
+  <StrictMode>
     <AppProviders>
       <ThemeProvider>
         <RouterProvider router={router} useTransitions />
         <Toaster />
       </ThemeProvider>
     </AppProviders>
-  </React.StrictMode>,
+  </StrictMode>,
 );

@@ -1,9 +1,4 @@
-import {
-  IconFolder,
-  IconLayoutDashboard,
-  IconOrbit,
-  IconSettings,
-} from "@tabler/icons-react";
+import { IconFolder, IconLayoutDashboard, IconOrbit, IconSettings } from "@tabler/icons-react";
 import { NavLink, useLocation } from "react-router";
 
 import {
@@ -33,9 +28,7 @@ const Logotype = () => (
 const AppDescription = () => (
   <div className="grid flex-1 text-left leading-tight">
     <span className="truncate text-sm font-semibold">Volvelle</span>
-    <span className="truncate text-xs text-sidebar-foreground/70">
-      Game design workspace.
-    </span>
+    <span className="truncate text-xs text-sidebar-foreground/70">Game design workspace.</span>
   </div>
 );
 
@@ -56,15 +49,11 @@ const AppSidebar = () => {
   const isOverviewPageActive = pathname === "/";
 
   const pathOfListPageOfProjects = pathsOfProject.list;
-  const labelOfProjects = capitalizeFirst(
-    presentationOfProject.entity.name.plural,
-  );
+  const labelOfProjects = capitalizeFirst(presentationOfProject.entity.name.plural);
   const isAnyPageOfProjectsActive =
-    pathname === pathOfListPageOfProjects ||
-    pathname.startsWith(`${pathOfListPageOfProjects}/`);
+    pathname === pathOfListPageOfProjects || pathname.startsWith(`${pathOfListPageOfProjects}/`);
 
-  const isSettingsPageActive =
-    pathname === "/settings" || pathname.startsWith("/settings/");
+  const isSettingsPageActive = pathname === "/settings" || pathname.startsWith("/settings/");
 
   return (
     <Sidebar collapsible="icon" variant="sidebar">

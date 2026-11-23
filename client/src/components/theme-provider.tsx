@@ -24,9 +24,7 @@ interface ThemeProviderState {
 const COLOR_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 const THEME_VALUES: Theme[] = ["dark", "light", "system"];
 
-const ThemeProviderContext = React.createContext<
-  ThemeProviderState | undefined
->(undefined);
+const ThemeProviderContext = React.createContext<ThemeProviderState | undefined>(undefined);
 
 export const ThemeProvider = ({
   children,
@@ -35,7 +33,7 @@ export const ThemeProvider = ({
   storageKey = "theme",
   ...props
 }: ThemeProviderProps) => {
-  const [theme, setThemeState] = React.useState<Theme>(() => {
+  const [themeState, setThemeState] = React.useState<Theme>(() => {
     const storedTheme = localStorage.getItem(storageKey);
     if (isTheme(storedTheme)) {
       return storedTheme;
@@ -55,11 +53,8 @@ export const ThemeProvider = ({
   const applyTheme = React.useCallback(
     (nextTheme: Theme) => {
       const root = document.documentElement;
-      const resolvedTheme =
-        nextTheme === "system" ? getSystemTheme() : nextTheme;
-      const restoreTransitions = disableTransitionOnChange
-        ? disableTransitionsTemporarily()
-        : null;
+      const resolvedTheme = nextTheme === "system" ? getSystemTheme() : nextTheme;
+      const restoreTransitions = disableTransitionOnChange ? disableTransitionsTemporarily() : null;
 
       root.classList.remove("light", "dark");
       root.classList.add(resolvedTheme);
@@ -72,9 +67,9 @@ export const ThemeProvider = ({
   );
 
   React.useEffect(() => {
-    applyTheme(theme);
+    applyTheme(themeState);
 
-    if (theme !== "system") {
+    if (themeState !== "system") {
       return undefined;
     }
 
@@ -88,7 +83,7 @@ export const ThemeProvider = ({
     return () => {
       mediaQuery.removeEventListener("change", handleChange);
     };
-  }, [theme, applyTheme]);
+  }, [themeState, applyTheme]);
 
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -158,9 +153,9 @@ export const ThemeProvider = ({
   const value = React.useMemo(
     () => ({
       setTheme,
-      theme,
+      theme: themeState,
     }),
-    [theme, setTheme],
+    [themeState, setTheme],
   );
 
   return (
@@ -206,9 +201,7 @@ function isEditableTarget(target: EventTarget | null) {
     return true;
   }
 
-  const editableParent = target.closest(
-    "input, textarea, select, [contenteditable='true']",
-  );
+  const editableParent = target.closest("input, textarea, select, [contenteditable='true']");
   if (editableParent) {
     return true;
   }

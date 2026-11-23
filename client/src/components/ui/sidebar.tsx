@@ -1,3 +1,4 @@
+// oxlint-disable react/hook-use-state
 /* oxlint-disable no-magic-numbers */
 /* oxlint-disable no-shadow */
 /* oxlint-disable typescript/no-unsafe-type-assertion */
@@ -12,7 +13,7 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { IconLayoutSidebar } from "@tabler/icons-react";
-import { cva, type VariantProps } from "class-variance-authority";
+import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";
 
@@ -27,11 +28,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 const SIDEBAR_STORAGE_KEY = "volvelle.sidebar.open";
@@ -69,9 +66,7 @@ const SidebarContext = React.createContext<null | SidebarContextProps>(null);
 function useSidebar() {
   const context = React.useContext(SidebarContext);
   if (!context) {
-    throw new Error(
-      "The useSidebar hook must be used within a SidebarProvider.",
-    );
+    throw new Error("The useSidebar hook must be used within a SidebarProvider.");
   }
 
   return context;
@@ -179,10 +174,7 @@ const Sidebar = ({
   );
 };
 
-const SidebarContent = ({
-  className,
-  ...props
-}: React.ComponentProps<"div">) => (
+const SidebarContent = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     className={cn(
       "no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-auto [--radius:var(--radius-xl)] group-data-[collapsible=icon]:overflow-hidden",
@@ -194,10 +186,7 @@ const SidebarContent = ({
   />
 );
 
-const SidebarFooter = ({
-  className,
-  ...props
-}: React.ComponentProps<"div">) => (
+const SidebarFooter = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     className={cn("flex flex-col gap-2 p-2", className)}
     data-sidebar="footer"
@@ -239,10 +228,7 @@ function SidebarGroupAction({
   });
 }
 
-const SidebarGroupContent = ({
-  className,
-  ...props
-}: React.ComponentProps<"div">) => (
+const SidebarGroupContent = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     className={cn("w-full text-sm", className)}
     data-sidebar="group-content"
@@ -275,25 +261,16 @@ function SidebarGroupLabel({
   });
 }
 
-const SidebarHeader = ({
-  className,
-  ...props
-}: React.ComponentProps<"div">) => (
+const SidebarHeader = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
-    className={cn(
-      "flex flex-col gap-2 p-2 [--radius:var(--radius-xl)]",
-      className,
-    )}
+    className={cn("flex flex-col gap-2 p-2 [--radius:var(--radius-xl)]", className)}
     data-sidebar="header"
     data-slot="sidebar-header"
     {...props}
   />
 );
 
-const SidebarInput = ({
-  className,
-  ...props
-}: React.ComponentProps<typeof Input>) => (
+const SidebarInput = ({ className, ...props }: React.ComponentProps<typeof Input>) => (
   <Input
     className={cn("h-8 w-full bg-input/50 shadow-none", className)}
     data-sidebar="input"
@@ -302,10 +279,7 @@ const SidebarInput = ({
   />
 );
 
-const SidebarInset = ({
-  className,
-  ...props
-}: React.ComponentProps<"main">) => (
+const SidebarInset = ({ className, ...props }: React.ComponentProps<"main">) => (
   <main
     className={cn(
       "relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-2xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2 [&>div]:min-h-0",
@@ -325,10 +299,7 @@ const SidebarMenu = ({ className, ...props }: React.ComponentProps<"ul">) => (
   />
 );
 
-const SidebarMenuItem = ({
-  className,
-  ...props
-}: React.ComponentProps<"li">) => (
+const SidebarMenuItem = ({ className, ...props }: React.ComponentProps<"li">) => (
   <li
     className={cn("group/menu-item relative", className)}
     data-sidebar="menu-item"
@@ -355,9 +326,7 @@ const SidebarProvider = ({
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
-  const [_open, _setOpen] = React.useState(() =>
-    getStoredSidebarOpen(defaultOpen),
-  );
+  const [_open, _setOpen] = React.useState(() => getStoredSidebarOpen(defaultOpen));
   const open = openProp ?? _open;
   const setOpen = React.useCallback(
     (value: ((value: boolean) => boolean) | boolean) => {
@@ -382,10 +351,7 @@ const SidebarProvider = ({
   // Adds a keyboard shortcut to toggle the sidebar.
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
-        (event.metaKey || event.ctrlKey)
-      ) {
+      if (event.key === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         toggleSidebar();
       }
@@ -437,10 +403,7 @@ const SidebarProvider = ({
   );
 };
 
-const SidebarRail = ({
-  className,
-  ...props
-}: React.ComponentProps<"button">) => {
+const SidebarRail = ({ className, ...props }: React.ComponentProps<"button">) => {
   const { toggleSidebar } = useSidebar();
 
   return (
@@ -460,15 +423,13 @@ const SidebarRail = ({
       onClick={toggleSidebar}
       tabIndex={-1}
       title="Toggle Sidebar"
+      type="button"
       {...props}
     />
   );
 };
 
-const SidebarSeparator = ({
-  className,
-  ...props
-}: React.ComponentProps<typeof Separator>) => (
+const SidebarSeparator = ({ className, ...props }: React.ComponentProps<typeof Separator>) => (
   <Separator
     className={cn("mx-2 w-auto bg-sidebar-border", className)}
     data-sidebar="separator"
@@ -477,11 +438,7 @@ const SidebarSeparator = ({
   />
 );
 
-const SidebarTrigger = ({
-  className,
-  onClick,
-  ...props
-}: React.ComponentProps<typeof Button>) => {
+const SidebarTrigger = ({ className, onClick, ...props }: React.ComponentProps<typeof Button>) => {
   const { toggleSidebar } = useSidebar();
 
   return (
@@ -555,10 +512,7 @@ function SidebarMenuAction({
   });
 }
 
-const SidebarMenuBadge = ({
-  className,
-  ...props
-}: React.ComponentProps<"div">) => (
+const SidebarMenuBadge = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     className={cn(
       "pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-xl px-1 text-xs font-medium text-sidebar-foreground tabular-nums select-none group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-active/menu-button:text-sidebar-accent-foreground",
@@ -633,9 +587,7 @@ const SidebarMenuSkeleton = ({
   showIcon?: boolean;
 }) => {
   // Random width between 50 to 90%.
-  const [width] = React.useState(
-    () => `${Math.floor(Math.random() * 40) + 50}%`,
-  );
+  const [width] = React.useState(() => `${Math.floor(Math.random() * 40) + 50}%`);
 
   return (
     <div
@@ -645,10 +597,7 @@ const SidebarMenuSkeleton = ({
       {...props}
     >
       {showIcon ? (
-        <Skeleton
-          className="size-4 rounded-xl"
-          data-sidebar="menu-skeleton-icon"
-        />
+        <Skeleton className="size-4 rounded-xl" data-sidebar="menu-skeleton-icon" />
       ) : null}
       <Skeleton
         className="h-4 max-w-(--skeleton-width) flex-1"
@@ -663,10 +612,7 @@ const SidebarMenuSkeleton = ({
   );
 };
 
-const SidebarMenuSub = ({
-  className,
-  ...props
-}: React.ComponentProps<"ul">) => (
+const SidebarMenuSub = ({ className, ...props }: React.ComponentProps<"ul">) => (
   <ul
     className={cn(
       "mx-3.5 flex min-w-0 translate-x-px flex-col gap-1 border-l border-sidebar-border px-2.5 py-0.5 group-data-[collapsible=icon]:hidden",
@@ -710,10 +656,7 @@ function SidebarMenuSubButton({
   });
 }
 
-const SidebarMenuSubItem = ({
-  className,
-  ...props
-}: React.ComponentProps<"li">) => (
+const SidebarMenuSubItem = ({ className, ...props }: React.ComponentProps<"li">) => (
   <li
     className={cn("group/menu-sub-item relative", className)}
     data-sidebar="menu-sub-item"

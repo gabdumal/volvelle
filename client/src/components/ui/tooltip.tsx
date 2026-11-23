@@ -5,15 +5,8 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import { cn } from "cn";
 
-const TooltipProvider = ({
-  delay = 0,
-  ...props
-}: TooltipPrimitive.Provider.Props) => (
-  <TooltipPrimitive.Provider
-    data-slot="tooltip-provider"
-    delay={delay}
-    {...props}
-  />
+const TooltipProvider = ({ delay = 0, ...props }: TooltipPrimitive.Provider.Props) => (
+  <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} {...props} />
 );
 
 const Tooltip = ({ ...props }: TooltipPrimitive.Root.Props) => (
@@ -32,10 +25,7 @@ const TooltipContent = ({
   side = "top",
   sideOffset = 4,
   ...props
-}: Pick<
-  TooltipPrimitive.Positioner.Props,
-  "align" | "alignOffset" | "side" | "sideOffset"
-> &
+}: Pick<TooltipPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset"> &
   TooltipPrimitive.Popup.Props) => (
   <TooltipPrimitive.Portal>
     <TooltipPrimitive.Positioner

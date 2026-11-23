@@ -1,7 +1,5 @@
-import type { ReactNode } from "react";
-
 import { QueryErrorResetBoundary } from "@tanstack/react-query";
-import { Component, Suspense } from "react";
+import { Component, type ReactNode, Suspense } from "react";
 
 interface PropsOfBoundaryOfQueryError {
   children: ReactNode;
@@ -17,13 +15,15 @@ class BoundaryOfQueryError extends Component<
   PropsOfBoundaryOfQueryError,
   StateOfBoundaryOfQueryError
 > {
-  public state: StateOfBoundaryOfQueryError = {
-    error: null,
-  };
+  public constructor(props: PropsOfBoundaryOfQueryError) {
+    super(props);
 
-  public static getDerivedStateFromError(
-    error: unknown,
-  ): StateOfBoundaryOfQueryError {
+    this.state = {
+      error: null,
+    };
+  }
+
+  public static getDerivedStateFromError(error: unknown): StateOfBoundaryOfQueryError {
     return {
       error:
         error instanceof Error

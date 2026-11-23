@@ -1,11 +1,6 @@
 import type { ReactNode } from "react";
 
-import {
-  Alert,
-  AlertAction,
-  AlertDescription,
-  AlertTitle,
-} from "@/components/ui/alert";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 interface PropsOfDestructiveAlert {
   action?: ReactNode;
@@ -13,11 +8,7 @@ interface PropsOfDestructiveAlert {
   title: string;
 }
 
-const DestructiveAlert = ({
-  action,
-  description,
-  title,
-}: PropsOfDestructiveAlert) => (
+const DestructiveAlert = ({ action, description, title }: PropsOfDestructiveAlert) => (
   <Alert variant="destructive">
     <AlertTitle>{title}</AlertTitle>
     <AlertDescription>{description}</AlertDescription>

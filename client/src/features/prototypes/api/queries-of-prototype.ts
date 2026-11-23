@@ -6,29 +6,21 @@ const queryRootOfPrototype = ["prototypes"] as const;
 
 const keysOfPrototype = {
   all: queryRootOfPrototype,
-  byProject: (idOfProject: string) =>
-    [...queryRootOfPrototype, "project", idOfProject] as const,
+  byProject: (idOfProject: string) => [...queryRootOfPrototype, "project", idOfProject] as const,
   detail: (idOfProject: string, idOfPrototype: string) =>
-    [
-      ...queryRootOfPrototype,
-      "project",
-      idOfProject,
-      "detail",
-      idOfPrototype,
-    ] as const,
-  list: (idOfProject: string) =>
-    [...queryRootOfPrototype, "project", idOfProject, "list"] as const,
+    [...queryRootOfPrototype, "project", idOfProject, "detail", idOfPrototype] as const,
+  list: (idOfProject: string) => [...queryRootOfPrototype, "project", idOfProject, "list"] as const,
 };
 
 const queriesOfPrototype = {
   detail: (idOfProject: string, idOfPrototype: string) =>
     queryOptions({
-      queryFn: async () => apiOfPrototype.get(idOfPrototype),
+      queryFn: async () => await apiOfPrototype.get(idOfPrototype),
       queryKey: keysOfPrototype.detail(idOfProject, idOfPrototype),
     }),
   list: (idOfProject: string) =>
     queryOptions({
-      queryFn: async () => apiOfPrototype.list(idOfProject),
+      queryFn: async () => await apiOfPrototype.list(idOfProject),
       queryKey: keysOfPrototype.list(idOfProject),
     }),
 };
@@ -36,14 +28,7 @@ const queriesOfPrototype = {
 const useListQueryOfPrototype = (idOfProject: string) =>
   useSuspenseQuery(queriesOfPrototype.list(idOfProject));
 
-const useDetailQueryOfPrototype = (
-  idOfProject: string,
-  idOfPrototype: string,
-) => useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
+const useDetailQueryOfPrototype = (idOfProject: string, idOfPrototype: string) =>
+  useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
 
-export {
-  keysOfPrototype,
-  queriesOfPrototype,
-  useDetailQueryOfPrototype,
-  useListQueryOfPrototype,
-};
+export { keysOfPrototype, queriesOfPrototype, useDetailQueryOfPrototype, useListQueryOfPrototype };

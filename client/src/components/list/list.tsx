@@ -35,9 +35,7 @@ const ListItem = ({ description, name, to }: PropsOfListItem) => (
   <Item render={<Link to={to} />} role="listitem" size="sm" variant="outline">
     <ItemContent>
       <ItemTitle className="truncate">{name}</ItemTitle>
-      <ItemDescription>
-        {description || "No description provided."}
-      </ItemDescription>
+      <ItemDescription>{description || "No description provided."}</ItemDescription>
     </ItemContent>
     <ItemActions>
       <IconChevronRight />

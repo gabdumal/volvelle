@@ -35,9 +35,7 @@ const createNameAndDescriptionSchema = (
       ),
   });
 
-type FormValuesOfNameAndDescription = z.infer<
-  ReturnType<typeof createNameAndDescriptionSchema>
->;
+type FormValuesOfNameAndDescription = z.infer<ReturnType<typeof createNameAndDescriptionSchema>>;
 
 export type { FormValuesOfNameAndDescription, RulesOfNameAndDescription };
 export { createNameAndDescriptionSchema };

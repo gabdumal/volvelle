@@ -1,7 +1,7 @@
 /* oxlint-disable id-length */
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 
-import { cva, type VariantProps } from "class-variance-authority";
+import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";
 
@@ -44,8 +44,7 @@ const InputGroupAddon = ({
   align = "inline-start",
   className,
   ...props
-}: React.ComponentProps<"div"> &
-  VariantProps<typeof inputGroupAddonVariants>) => (
+}: React.ComponentProps<"div"> & VariantProps<typeof inputGroupAddonVariants>) => (
   <div
     className={cn(inputGroupAddonVariants({ align }), className)}
     data-align={align}
@@ -61,22 +60,19 @@ const InputGroupAddon = ({
   />
 );
 
-const inputGroupButtonVariants = cva(
-  "flex items-center gap-2 rounded-4xl text-sm shadow-none",
-  {
-    defaultVariants: {
-      size: "xs",
-    },
-    variants: {
-      size: {
-        "icon-sm": "size-8 p-0 has-[>svg]:p-0",
-        "icon-xs": "size-6 rounded-xl p-0 has-[>svg]:p-0",
-        sm: "",
-        xs: "h-6 gap-1 rounded-xl px-1.5 [&>svg:not([class*='size-'])]:size-3.5",
-      },
+const inputGroupButtonVariants = cva("flex items-center gap-2 rounded-4xl text-sm shadow-none", {
+  defaultVariants: {
+    size: "xs",
+  },
+  variants: {
+    size: {
+      "icon-sm": "size-8 p-0 has-[>svg]:p-0",
+      "icon-xs": "size-6 rounded-xl p-0 has-[>svg]:p-0",
+      sm: "",
+      xs: "h-6 gap-1 rounded-xl px-1.5 [&>svg:not([class*='size-'])]:size-3.5",
     },
   },
-);
+});
 
 const InputGroupButton = ({
   className,
@@ -97,10 +93,7 @@ const InputGroupButton = ({
   />
 );
 
-const InputGroupText = ({
-  className,
-  ...props
-}: React.ComponentProps<"span">) => (
+const InputGroupText = ({ className, ...props }: React.ComponentProps<"span">) => (
   <span
     className={cn(
       "flex items-center gap-2 text-sm text-muted-foreground [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
@@ -110,10 +103,7 @@ const InputGroupText = ({
   />
 );
 
-const InputGroupInput = ({
-  className,
-  ...props
-}: React.ComponentProps<"input">) => (
+const InputGroupInput = ({ className, ...props }: React.ComponentProps<"input">) => (
   <Input
     className={cn(
       "flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent",
@@ -124,10 +114,7 @@ const InputGroupInput = ({
   />
 );
 
-const InputGroupTextarea = ({
-  className,
-  ...props
-}: React.ComponentProps<"textarea">) => (
+const InputGroupTextarea = ({ className, ...props }: React.ComponentProps<"textarea">) => (
   <Textarea
     className={cn(
       "flex-1 resize-none rounded-none border-0 bg-transparent py-2.5 shadow-none ring-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent",

@@ -7,18 +7,10 @@ import { cn } from "cn";
 import * as React from "react";
 
 const Breadcrumb = ({ className, ...props }: React.ComponentProps<"nav">) => (
-  <nav
-    aria-label="breadcrumb"
-    className={cn(className)}
-    data-slot="breadcrumb"
-    {...props}
-  />
+  <nav aria-label="breadcrumb" className={cn(className)} data-slot="breadcrumb" {...props} />
 );
 
-const BreadcrumbList = ({
-  className,
-  ...props
-}: React.ComponentProps<"ol">) => (
+const BreadcrumbList = ({ className, ...props }: React.ComponentProps<"ol">) => (
   <ol
     className={cn(
       "flex flex-wrap items-center gap-1.5 text-sm wrap-break-word text-muted-foreground sm:gap-2.5",
@@ -29,10 +21,7 @@ const BreadcrumbList = ({
   />
 );
 
-const BreadcrumbItem = ({
-  className,
-  ...props
-}: React.ComponentProps<"li">) => (
+const BreadcrumbItem = ({ className, ...props }: React.ComponentProps<"li">) => (
   <li
     className={cn("inline-flex items-center gap-1.5", className)}
     data-slot="breadcrumb-item"
@@ -40,11 +29,7 @@ const BreadcrumbItem = ({
   />
 );
 
-function BreadcrumbLink({
-  className,
-  render,
-  ...props
-}: useRender.ComponentProps<"a">) {
+function BreadcrumbLink({ className, render, ...props }: useRender.ComponentProps<"a">) {
   return useRender({
     defaultTagName: "a",
     props: mergeProps<"a">(
@@ -60,10 +45,7 @@ function BreadcrumbLink({
   });
 }
 
-const BreadcrumbPage = ({
-  className,
-  ...props
-}: React.ComponentProps<"span">) => (
+const BreadcrumbPage = ({ className, ...props }: React.ComponentProps<"span">) => (
   <span
     aria-current="page"
     aria-disabled="true"
@@ -74,11 +56,7 @@ const BreadcrumbPage = ({
   />
 );
 
-const BreadcrumbSeparator = ({
-  children,
-  className,
-  ...props
-}: React.ComponentProps<"li">) => (
+const BreadcrumbSeparator = ({ children, className, ...props }: React.ComponentProps<"li">) => (
   <li
     aria-hidden="true"
     className={cn("[&>svg]:size-3.5", className)}
@@ -90,16 +68,10 @@ const BreadcrumbSeparator = ({
   </li>
 );
 
-const BreadcrumbEllipsis = ({
-  className,
-  ...props
-}: React.ComponentProps<"span">) => (
+const BreadcrumbEllipsis = ({ className, ...props }: React.ComponentProps<"span">) => (
   <span
     aria-hidden="true"
-    className={cn(
-      "flex size-5 items-center justify-center [&>svg]:size-4",
-      className,
-    )}
+    className={cn("flex size-5 items-center justify-center [&>svg]:size-4", className)}
     data-slot="breadcrumb-ellipsis"
     role="presentation"
     {...props}

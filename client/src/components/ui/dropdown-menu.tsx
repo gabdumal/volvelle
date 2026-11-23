@@ -25,10 +25,7 @@ const DropdownMenuContent = ({
   sideOffset = 4,
   ...props
 }: MenuPrimitive.Popup.Props &
-  Pick<
-    MenuPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
-  >) => (
+  Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) => (
   <MenuPrimitive.Portal>
     <MenuPrimitive.Positioner
       align={align}
@@ -61,10 +58,7 @@ const DropdownMenuLabel = ({
   inset?: boolean;
 }) => (
   <MenuPrimitive.GroupLabel
-    className={cn(
-      "px-3 py-2.5 text-xs text-muted-foreground data-inset:pl-9.5",
-      className,
-    )}
+    className={cn("px-3 py-2.5 text-xs text-muted-foreground data-inset:pl-9.5", className)}
     data-inset={inset}
     data-slot="dropdown-menu-label"
     {...props}
@@ -171,9 +165,7 @@ const DropdownMenuCheckboxItem = ({
   </MenuPrimitive.CheckboxItem>
 );
 
-const DropdownMenuRadioGroup = ({
-  ...props
-}: MenuPrimitive.RadioGroup.Props) => (
+const DropdownMenuRadioGroup = ({ ...props }: MenuPrimitive.RadioGroup.Props) => (
   <MenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />
 );
 
@@ -206,10 +198,7 @@ const DropdownMenuRadioItem = ({
   </MenuPrimitive.RadioItem>
 );
 
-const DropdownMenuSeparator = ({
-  className,
-  ...props
-}: MenuPrimitive.Separator.Props) => (
+const DropdownMenuSeparator = ({ className, ...props }: MenuPrimitive.Separator.Props) => (
   <MenuPrimitive.Separator
     className={cn("-mx-1.5 my-1.5 h-px bg-border/50", className)}
     data-slot="dropdown-menu-separator"
@@ -217,10 +206,7 @@ const DropdownMenuSeparator = ({
   />
 );
 
-const DropdownMenuShortcut = ({
-  className,
-  ...props
-}: React.ComponentProps<"span">) => (
+const DropdownMenuShortcut = ({ className, ...props }: React.ComponentProps<"span">) => (
   <span
     className={cn(
       "ml-auto text-xs tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground",

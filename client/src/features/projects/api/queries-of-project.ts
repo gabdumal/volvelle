@@ -6,15 +6,14 @@ const queryRootOfProject = ["projects"] as const;
 
 const keysOfProject = {
   all: queryRootOfProject,
-  detail: (idOfProject: string) =>
-    [...queryRootOfProject, "detail", idOfProject] as const,
+  detail: (idOfProject: string) => [...queryRootOfProject, "detail", idOfProject] as const,
   list: () => [...queryRootOfProject, "list"] as const,
 };
 
 const queriesOfProject = {
   detail: (idOfProject: string) =>
     queryOptions({
-      queryFn: async () => apiOfProject.get(idOfProject),
+      queryFn: async () => await apiOfProject.get(idOfProject),
       queryKey: keysOfProject.detail(idOfProject),
     }),
   list: () =>
@@ -29,9 +28,4 @@ const useListQueryOfProject = () => useSuspenseQuery(queriesOfProject.list());
 const useDetailQueryOfProject = (idOfProject: string) =>
   useSuspenseQuery(queriesOfProject.detail(idOfProject));
 
-export {
-  keysOfProject,
-  queriesOfProject,
-  useDetailQueryOfProject,
-  useListQueryOfProject,
-};
+export { keysOfProject, queriesOfProject, useDetailQueryOfProject, useListQueryOfProject };

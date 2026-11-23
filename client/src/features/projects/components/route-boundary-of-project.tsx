@@ -14,10 +14,7 @@ import { retryQueryWithErrorToast } from "@/lib/retry-query-with-error-toast";
 
 import { isNotFoundTheErrorOfProject } from "../api/api-of-project";
 import { useDetailQueryOfProject } from "../api/queries-of-project";
-import {
-  pathsOfProject,
-  presentationOfProject,
-} from "../presentation/presentation-of-project";
+import { pathsOfProject, presentationOfProject } from "../presentation/presentation-of-project";
 
 const EmptyForProjectIsNotFound = () => (
   <EmptyForEntityIsNotFound
@@ -32,16 +29,13 @@ const EmptyForProjectIsNotFound = () => (
 const RouteContentOfProject = ({ idOfProject }: { idOfProject: string }) => {
   const queryOfProject = useDetailQueryOfProject(idOfProject);
 
-  if (
-    queryOfProject.isRefetchError &&
-    isNotFoundTheErrorOfProject(queryOfProject.error)
-  ) {
+  if (queryOfProject.isRefetchError && isNotFoundTheErrorOfProject(queryOfProject.error)) {
     return <EmptyForProjectIsNotFound />;
   }
 
   const handleRetry = () => {
     retryQueryWithErrorToast(
-      async () => queryOfProject.refetch(),
+      async () => await queryOfProject.refetch(),
       presentationOfProject.entity.name.singular,
     );
   };
@@ -81,8 +75,8 @@ const RouteBoundaryOfProject = () => {
 
   return (
     <BoundaryOfQuerySuspense
-      key={idOfProject}
       fallback={<Skeleton className="h-24 w-full" />}
+      key={idOfProject}
       renderError={(error, retry) =>
         isNotFoundTheErrorOfProject(error) ? (
           <EmptyForProjectIsNotFound />

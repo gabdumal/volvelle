@@ -53,9 +53,7 @@ const AppearanceSection = () => {
     >
       <FieldSet>
         <FieldLegend>Theme</FieldLegend>
-        <FieldDescription>
-          Customize how Volvelle looks on your device.
-        </FieldDescription>
+        <FieldDescription>Customize how Volvelle looks on your device.</FieldDescription>
 
         <RadioGroup
           aria-label="Theme"
@@ -84,7 +82,7 @@ const AppearanceSection = () => {
   );
 };
 
-const Settings = () => (
+const SettingsPage = () => (
   <Page
     propsOfHeader={{
       propsOfHeadingSection: {
@@ -96,4 +94,4 @@ const Settings = () => (
   </Page>
 );
 
-export { Settings };
+export { SettingsPage };

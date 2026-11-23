@@ -3,8 +3,8 @@
 import { useSyncExternalStore } from "react";
 
 type NavigationApi = EventTarget & {
-  readonly canGoBack: boolean;
-  readonly canGoForward: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
 };
 
 interface NavigationAvailability {

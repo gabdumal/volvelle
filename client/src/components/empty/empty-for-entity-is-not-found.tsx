@@ -29,9 +29,7 @@ const EmptyForEntityIsNotFound = ({
       <EmptyMedia className="bg-destructive/10 text-destructive" variant="icon">
         <IconDatabaseX />
       </EmptyMedia>
-      <EmptyTitle>
-        {capitalizeFirst(nameOfEntityInSingular)} does not exist
-      </EmptyTitle>
+      <EmptyTitle>{capitalizeFirst(nameOfEntityInSingular)} does not exist</EmptyTitle>
       <EmptyDescription>
         This {nameOfEntityInSingular} does not exist or could not be accessed.
       </EmptyDescription>

@@ -2,7 +2,7 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { cva, type VariantProps } from "class-variance-authority";
+import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";
 
@@ -20,10 +20,7 @@ const ItemGroup = ({ className, ...props }: React.ComponentProps<"div">) => (
   />
 );
 
-const ItemSeparator = ({
-  className,
-  ...props
-}: React.ComponentProps<typeof Separator>) => (
+const ItemSeparator = ({ className, ...props }: React.ComponentProps<typeof Separator>) => (
   <Separator
     className={cn("my-2", className)}
     data-slot="item-separator"
@@ -130,10 +127,7 @@ const ItemTitle = ({ className, ...props }: React.ComponentProps<"div">) => (
   />
 );
 
-const ItemDescription = ({
-  className,
-  ...props
-}: React.ComponentProps<"p">) => (
+const ItemDescription = ({ className, ...props }: React.ComponentProps<"p">) => (
   <p
     className={cn(
       "line-clamp-2 text-left text-sm font-normal text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
@@ -145,19 +139,12 @@ const ItemDescription = ({
 );
 
 const ItemActions = ({ className, ...props }: React.ComponentProps<"div">) => (
-  <div
-    className={cn("flex items-center gap-2", className)}
-    data-slot="item-actions"
-    {...props}
-  />
+  <div className={cn("flex items-center gap-2", className)} data-slot="item-actions" {...props} />
 );
 
 const ItemHeader = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
-    className={cn(
-      "flex basis-full items-center justify-between gap-2",
-      className,
-    )}
+    className={cn("flex basis-full items-center justify-between gap-2", className)}
     data-slot="item-header"
     {...props}
   />
@@ -165,10 +152,7 @@ const ItemHeader = ({ className, ...props }: React.ComponentProps<"div">) => (
 
 const ItemFooter = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
-    className={cn(
-      "flex basis-full items-center justify-between gap-2",
-      className,
-    )}
+    className={cn("flex basis-full items-center justify-between gap-2", className)}
     data-slot="item-footer"
     {...props}
   />

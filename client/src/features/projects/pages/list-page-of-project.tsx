@@ -13,10 +13,7 @@ import {
 } from "@/components/list/list";
 import { NotFoundResultsInList } from "@/components/list/not-found-results-in-list";
 import { NotLoadedResultsInList } from "@/components/list/not-loaded-results-in-list";
-import {
-  SearchInput,
-  SearchInputSkeleton,
-} from "@/components/list/search-input";
+import { SearchInput, SearchInputSkeleton } from "@/components/list/search-input";
 import { Button } from "@/components/ui/button";
 import { capitalizeFirst } from "@/lib/capitalize";
 import { noResults } from "@/lib/definitions";
@@ -24,10 +21,7 @@ import { retryQueryWithErrorToast } from "@/lib/retry-query-with-error-toast";
 
 import { useListQueryOfProject } from "../api/queries-of-project";
 import { namesOfProject } from "../domain/names-of-project";
-import {
-  pathsOfProject,
-  presentationOfProject,
-} from "../presentation/presentation-of-project";
+import { pathsOfProject, presentationOfProject } from "../presentation/presentation-of-project";
 
 const LoadingResultsOfProject = () => (
   <>
@@ -48,15 +42,14 @@ const ContentOfListOfProject = () => {
 
   const handleRetry = () => {
     retryQueryWithErrorToast(
-      async () => queryOfProject.refetch(),
+      async () => await queryOfProject.refetch(),
       presentationOfProject.entity.name.plural,
     );
   };
 
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
   const filteredEntities = entities.filter((project) => {
-    const searchableText =
-      `${project.name} ${project.description}`.toLocaleLowerCase();
+    const searchableText = `${project.name} ${project.description}`.toLocaleLowerCase();
 
     return searchableText.includes(normalizedSearch);
   });
@@ -70,33 +63,39 @@ const ContentOfListOfProject = () => {
     />
   );
 
-  const results = areThereEntities ? (
-    filteredEntities.length === noResults ? (
-      <NotFoundResultsInList
-        nameOfItemInPlural={presentationOfProject.entity.name.plural}
-        searchQuery={searchQuery}
-      />
-    ) : (
-      <List>
-        {filteredEntities.map((project) => (
-          <ListItem
-            description={project.description}
-            key={project.id}
-            name={project.name}
-            to={pathsOfProject.detail(project.id)}
+  const results = (() => {
+    if (areThereEntities) {
+      if (filteredEntities.length === noResults) {
+        return (
+          <NotFoundResultsInList
+            nameOfItemInPlural={presentationOfProject.entity.name.plural}
+            searchQuery={searchQuery}
           />
-        ))}
-      </List>
-    )
-  ) : (
-    <EmptyList
-      entityDescription={`${capitalizeFirst(namesOfProject.plural)} keep your game ideas, prototypes, and experiments organized in one place.`}
-      nameOfEntityInSingular={presentationOfProject.entity.name.singular}
-      propsOfButton={{
-        to: pathsOfProject.create,
-      }}
-    />
-  );
+        );
+      }
+      return (
+        <List>
+          {filteredEntities.map((project) => (
+            <ListItem
+              description={project.description}
+              key={project.id}
+              name={project.name}
+              to={pathsOfProject.detail(project.id)}
+            />
+          ))}
+        </List>
+      );
+    }
+    return (
+      <EmptyList
+        entityDescription={`${capitalizeFirst(namesOfProject.plural)} keep your game ideas, prototypes, and experiments organized in one place.`}
+        nameOfEntityInSingular={presentationOfProject.entity.name.singular}
+        propsOfButton={{
+          to: pathsOfProject.create,
+        }}
+      />
+    );
+  })();
 
   return (
     <>

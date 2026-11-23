@@ -20,6 +20,8 @@ const nativeRules = {
       properties: true,
     },
   ],
+  "max-lines": "off",
+  "max-lines-per-function": "off",
   "max-statements": ["warn", 30],
   "no-continue": "error",
   "no-magic-numbers": [
@@ -47,9 +49,17 @@ const nativeRules = {
   "no-ternary": "off",
   "no-use-before-define": "error",
   "no-useless-call": "error",
+  "no-void": "error",
   "no-warning-comments": "warn",
   "one-var": "off",
-  "sort-imports": "off",
+  "sort-imports": [
+    "error",
+    {
+      ignoreCase: false,
+      ignoreDeclarationSort: true,
+      ignoreMemberSort: false,
+    },
+  ],
   "sort-keys": [
     "error",
     "asc",
@@ -63,16 +73,38 @@ const nativeRules = {
 const typescriptRules = {
   "typescript/consistent-type-exports": "error",
   "typescript/consistent-type-imports": "error",
+  "typescript/explicit-function-return-type": "off",
   "typescript/explicit-member-accessibility": "error",
-  "typescript/no-misused-promises": "error",
+  "typescript/explicit-module-boundary-types": "off",
+  "typescript/no-misused-promises": [
+    "error",
+    {
+      checksVoidReturn: {
+        attributes: false,
+      },
+    },
+  ],
   "typescript/no-non-null-assertion": "error",
   "typescript/no-unnecessary-condition": "error",
+  "typescript/no-unnecessary-type-parameters": "off",
   "typescript/no-unsafe-type-assertion": "error",
   "typescript/no-useless-empty-export": "error",
   "typescript/prefer-enum-initializers": "error",
   "typescript/prefer-literal-enum-member": "error",
-  "typescript/prefer-readonly": "error",
-  "typescript/prefer-readonly-parameter-types": "error",
+  "typescript/prefer-readonly": "off",
+  "typescript/prefer-readonly-parameter-types": [
+    "off",
+    {
+      allow: [
+        {
+          from: "package",
+          name: "LoaderFunctionArgs",
+          package: "react-router",
+        },
+      ],
+    },
+  ],
+  "typescript/return-await": ["error", "always"],
   "typescript/strict-boolean-expressions": "error",
   "typescript/switch-exhaustiveness-check": "error",
 } satisfies NonNullable<OxlintConfig["rules"]>;
@@ -81,6 +113,7 @@ const reactRules = {
   "react/button-has-type": "error",
   "react/checked-requires-onchange-or-readonly": "error",
   "react/exhaustive-deps": "error",
+  "react/forbid-component-props": "off",
   "react/forward-ref-uses-ref": "error",
   "react/function-component-definition": [
     "error",
@@ -95,8 +128,10 @@ const reactRules = {
   "react/jsx-filename-extension": "off",
   "react/jsx-handler-names": "error",
   "react/jsx-key": "error",
+  "react/jsx-max-depth": "off",
   "react/jsx-no-constructed-context-values": "error",
   "react/jsx-no-duplicate-props": "error",
+  "react/jsx-no-literals": "off",
   "react/jsx-no-target-blank": "error",
   "react/jsx-pascal-case": "error",
   "react/jsx-props-no-spread-multi": "error",
@@ -105,9 +140,21 @@ const reactRules = {
   "react/no-multi-comp": ["warn", { ignoreStateless: true }],
   "react/no-namespace": "error",
   "react/no-object-type-as-default-prop": "error",
+  "react/no-set-state": "off",
   "react/no-string-refs": "error",
   "react/only-export-components": "off",
+  "react/react-in-jsx-scope": "off",
   "react/rules-of-hooks": "error",
+} satisfies NonNullable<OxlintConfig["rules"]>;
+
+const eslintReactPluginRules = {
+  "epr/jsx-sort-props": [
+    "error",
+    {
+      ignoreCase: false,
+      noSortAlphabetically: false,
+    },
+  ],
 } satisfies NonNullable<OxlintConfig["rules"]>;
 
 export default defineConfig({
@@ -129,6 +176,13 @@ export default defineConfig({
 
     ignorePatterns,
 
+    jsPlugins: [
+      {
+        name: "epr",
+        specifier: "eslint-plugin-react",
+      },
+    ],
+
     options: {
       typeAware: true,
       typeCheck: true,
@@ -140,6 +194,7 @@ export default defineConfig({
       ...nativeRules,
       ...typescriptRules,
       ...reactRules,
+      ...eslintReactPluginRules,
     },
 
     settings: {

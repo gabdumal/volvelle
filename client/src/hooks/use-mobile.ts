@@ -18,16 +18,11 @@ const subscribeToMobileMediaQuery = (onStoreChange: () => void) => {
 };
 
 const getIsMobileSnapshot = () =>
-  typeof window !== "undefined" &&
-  window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+  typeof window !== "undefined" && window.matchMedia(MOBILE_MEDIA_QUERY).matches;
 
 const getServerIsMobileSnapshot = () => false;
 
 const useIsMobile = () =>
-  useSyncExternalStore(
-    subscribeToMobileMediaQuery,
-    getIsMobileSnapshot,
-    getServerIsMobileSnapshot,
-  );
+  useSyncExternalStore(subscribeToMobileMediaQuery, getIsMobileSnapshot, getServerIsMobileSnapshot);
 
 export { useIsMobile };

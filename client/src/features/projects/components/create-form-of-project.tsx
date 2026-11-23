@@ -11,14 +11,8 @@ import {
   notifyMutationSuccessOfProject,
   submitFormMutationOfProject,
 } from "../lib/form-submission-of-project";
-import {
-  pathsOfProject,
-  presentationOfProject,
-} from "../presentation/presentation-of-project";
-import {
-  formSchemaOfProject,
-  type FormValuesOfProject,
-} from "../schemas/form-schema-of-project";
+import { pathsOfProject, presentationOfProject } from "../presentation/presentation-of-project";
+import { type FormValuesOfProject, formSchemaOfProject } from "../schemas/form-schema-of-project";
 
 const CreateFormOfProject = () => {
   const createProjectMutation = useCreateMutationOfProject();
@@ -34,7 +28,7 @@ const CreateFormOfProject = () => {
   const onSubmit = async (data: FormValuesOfProject) => {
     const project = await submitFormMutationOfProject(
       form,
-      async () => createProjectMutation.mutateAsync(data),
+      async () => await createProjectMutation.mutateAsync(data),
       "create",
     );
 

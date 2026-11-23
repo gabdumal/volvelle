@@ -25,10 +25,7 @@ interface DeleteCallbacksOfEntity {
   onSuccess: () => void;
 }
 
-type DeleteRecordOfEntity = (
-  id: string,
-  callbacks: DeleteCallbacksOfEntity,
-) => void;
+type DeleteRecordOfEntity = (id: string, callbacks: DeleteCallbacksOfEntity) => void;
 
 interface PropsOfDeleteEntityDialog {
   deleteRecord: DeleteRecordOfEntity;
@@ -103,17 +100,13 @@ const DeleteEntityDialog = ({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete “{nameOfRecord}”?</AlertDialogTitle>
           <AlertDialogDescription>
-            This will permanently delete this {nameOfEntityInSingular}. This
-            action cannot be undone.
+            This will permanently delete this {nameOfEntityInSingular}. This action cannot be
+            undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={isDeleting}
-            onClick={handleDelete}
-            variant="destructive"
-          >
+          <AlertDialogAction disabled={isDeleting} onClick={handleDelete} variant="destructive">
             <IconTrash />
             {isDeleting ? "Deleting..." : "Delete"}
           </AlertDialogAction>

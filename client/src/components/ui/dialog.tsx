@@ -21,10 +21,7 @@ const DialogClose = ({ ...props }: DialogPrimitive.Close.Props) => (
   <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 );
 
-const DialogOverlay = ({
-  className,
-  ...props
-}: DialogPrimitive.Backdrop.Props) => (
+const DialogOverlay = ({ className, ...props }: DialogPrimitive.Backdrop.Props) => (
   <DialogPrimitive.Backdrop
     className={cn(
       "bg-black/30 fixed inset-0 isolate z-50 duration-100 supports-backdrop-filter:backdrop-blur-sm data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
@@ -74,11 +71,7 @@ const DialogContent = ({
 );
 
 const DialogHeader = ({ className, ...props }: React.ComponentProps<"div">) => (
-  <div
-    className={cn("flex flex-col gap-1.5", className)}
-    data-slot="dialog-header"
-    {...props}
-  />
+  <div className={cn("flex flex-col gap-1.5", className)} data-slot="dialog-header" {...props} />
 );
 
 const DialogFooter = ({
@@ -90,18 +83,13 @@ const DialogFooter = ({
   showCloseButton?: boolean;
 }) => (
   <div
-    className={cn(
-      "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
-      className,
-    )}
+    className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)}
     data-slot="dialog-footer"
     {...props}
   >
     {children}
     {showCloseButton ? (
-      <DialogPrimitive.Close render={<Button variant="outline" />}>
-        Close
-      </DialogPrimitive.Close>
+      <DialogPrimitive.Close render={<Button variant="outline" />}>Close</DialogPrimitive.Close>
     ) : null}
   </div>
 );
@@ -114,10 +102,7 @@ const DialogTitle = ({ className, ...props }: DialogPrimitive.Title.Props) => (
   />
 );
 
-const DialogDescription = ({
-  className,
-  ...props
-}: DialogPrimitive.Description.Props) => (
+const DialogDescription = ({ className, ...props }: DialogPrimitive.Description.Props) => (
   <DialogPrimitive.Description
     className={cn(
       "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",

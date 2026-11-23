@@ -13,10 +13,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 
-interface PropsOfEmptyList extends Pick<
-  PropsOfNewEntityButton,
-  "nameOfEntityInSingular"
-> {
+interface PropsOfEmptyList extends Pick<PropsOfNewEntityButton, "nameOfEntityInSingular"> {
   entityDescription: string;
   propsOfButton?: Omit<PropsOfNewEntityButton, "nameOfEntityInSingular">;
 }
