@@ -1,20 +1,19 @@
-import { graphemeCount } from "@shared/lib/graphemes";
 import { z } from "zod";
 
-const createSchemaOfEntityDetails = (
-  singularName: string,
-  rules: {
-    name: { minGraphemes: number; maxGraphemes: number };
-    description: { minGraphemes: number; maxGraphemes: number };
-  },
-) =>
-  z.object({
+import { type DefinitionOfEntity, getNameOfEntity } from "@/entities/definition-of-entity";
+import { graphemeCount } from "@/shared/lib/graphemes";
+
+const createSchemaOfEntityDetails = (definition: DefinitionOfEntity) => {
+  const nameOfEntityInSingular = getNameOfEntity(definition);
+  const { rules } = definition;
+
+  return z.object({
     description: z.string().superRefine((value, context) => {
       const count = graphemeCount(value);
       if (count > rules.description.maxGraphemes) {
         context.addIssue({
           code: "custom",
-          message: `The description field of the ${singularName} must not exceed ${rules.description.maxGraphemes} characters.`,
+          message: `The description field of the ${nameOfEntityInSingular} must not exceed ${rules.description.maxGraphemes} characters.`,
         });
       }
     }),
@@ -26,16 +25,17 @@ const createSchemaOfEntityDetails = (
         if (count < rules.name.minGraphemes) {
           context.addIssue({
             code: "custom",
-            message: `The name field of the ${singularName} must not be empty.`,
+            message: `The name field of the ${nameOfEntityInSingular} must not be empty.`,
           });
         }
         if (count > rules.name.maxGraphemes) {
           context.addIssue({
             code: "custom",
-            message: `The name field of the ${singularName} must not exceed ${rules.name.maxGraphemes} characters.`,
+            message: `The name field of the ${nameOfEntityInSingular} must not exceed ${rules.name.maxGraphemes} characters.`,
           });
         }
       }),
   });
+};
 
 export { createSchemaOfEntityDetails };

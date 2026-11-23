@@ -1,4 +1,4 @@
-import { EMPTY } from "@shared/lib/utils";
+import { EMPTY } from "@/shared/lib/utils";
 
 const FALLBACK_FIELD_ERROR_MESSAGE = "Invalid value.";
 

@@ -1,13 +1,18 @@
-import { ENTITY_KEY } from "@entities/entity-key";
-import { ENTITY_REGISTRY } from "@entities/entity-registry";
-import { capitalizeFirst } from "@shared/lib/strings";
 import { Outlet, createFileRoute } from "@tanstack/react-router";
 
-const PROJECT_DEFINITION = ENTITY_REGISTRY[ENTITY_KEY.PROJECT];
+import { getNameOfEntity } from "@/entities/definition-of-entity";
+import { DEFINITION_OF_PROJECT } from "@/entities/entity-registry";
+import { capitalizeFirst } from "@/shared/lib/strings";
+
+const nameOfProjectInPlural = getNameOfEntity(DEFINITION_OF_PROJECT, {
+  grammaticalNumber: "plural",
+});
 
 const Route = createFileRoute("/projects")({
   component: Outlet,
-  staticData: { breadcrumb: capitalizeFirst(PROJECT_DEFINITION.names.plural) },
+  staticData: {
+    breadcrumb: capitalizeFirst(nameOfProjectInPlural),
+  },
 });
 
 export { Route };

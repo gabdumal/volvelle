@@ -1,5 +1,6 @@
-import { Page, type PropsOfPage } from "@shared/components/layout/page";
 import { cn } from "cn";
+
+import { Page, type PropsOfPage } from "@/shared/components/layout/page";
 
 type PropsOfCenteredPage = PropsOfPage;
 

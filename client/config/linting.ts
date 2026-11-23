@@ -38,14 +38,7 @@ const nativeRules = {
     },
   ],
   "no-nested-ternary": "error",
-  "no-shadow": [
-    "error",
-    {
-      hoist: "all",
-      ignoreFunctionTypeParameterNameValueShadow: false,
-      ignoreTypeValueShadow: false,
-    },
-  ],
+  "no-shadow": "off",
   "no-ternary": "off",
   "no-undefined": "error",
   "no-use-before-define": "error",
@@ -84,6 +77,18 @@ const typescriptRules = {
   "typescript/no-unnecessary-type-parameters": "off",
   "typescript/no-unsafe-type-assertion": "error",
   "typescript/no-useless-empty-export": "error",
+  "typescript/only-throw-error": [
+    "error",
+    {
+      allow: [
+        {
+          from: "package",
+          name: ["NotFoundError", "Redirect"],
+          package: "@tanstack/router-core",
+        },
+      ],
+    },
+  ],
   "typescript/prefer-enum-initializers": "error",
   "typescript/prefer-literal-enum-member": "error",
   "typescript/prefer-nullish-coalescing": [

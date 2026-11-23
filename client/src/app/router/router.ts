@@ -1,8 +1,8 @@
-import { queryClient } from "@app/query/query-client";
-import { NotFoundPage } from "@shared/components/feedback/not-found-page";
 import { createRouter } from "@tanstack/react-router";
 
+import { queryClient } from "@/app/query/query-client";
 import { routeTree } from "@/routeTree.gen";
+import { NotFoundPage } from "@/shared/components/feedback/not-found-page";
 
 const router = createRouter({
   context: { queryClient },

@@ -1,12 +1,12 @@
 import type {
   CreateRequestOfProject,
   UpdateRequestOfProject,
-} from "@shared/api/generated/client_lib/features/projects/interface/dto";
-import type { CommandErrorOfProject } from "@shared/api/generated/client_lib/features/projects/interface/errors";
+} from "@/shared/api/generated/client_lib/features/projects/interface/dto";
+import type { CommandErrorOfProject } from "@/shared/api/generated/client_lib/features/projects/interface/errors";
 
-import { adapterOfProject } from "@features/projects/project.adapter";
-import { CommandApiError, unwrapCommandResult } from "@shared/api/command-api";
-import { COMMAND_ERROR_CODES_OF_PROJECT, commands } from "@shared/api/generated";
+import { adapterOfProject } from "@/features/projects/project.adapter";
+import { CommandApiError, unwrapCommandResult } from "@/shared/api/command-api";
+import { COMMAND_ERROR_CODES_OF_PROJECT, commands } from "@/shared/api/generated";
 
 class ApiErrorOfProject extends CommandApiError<CommandErrorOfProject> {
   public constructor(error: CommandErrorOfProject) {

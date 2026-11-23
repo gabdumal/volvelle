@@ -1,7 +1,8 @@
-import { CenteredPage } from "@shared/components/layout/centered-page";
-import { Button } from "@shared/components/ui/button";
 import { IconCompass, IconHome } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
+
+import { CenteredPage } from "@/shared/components/layout/centered-page";
+import { Button } from "@/shared/components/ui/button";
 
 const Illustration = () => (
   <div

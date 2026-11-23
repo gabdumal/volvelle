@@ -1,6 +1,3 @@
-import { useRouteRegistry } from "@app/router/route-registry-context";
-import { ListPageOfProject } from "@features/projects/pages/list-page-of-project";
-import { QUERY_PARAMETER_OF_LIST } from "@shared/lib/search-parameters";
 import {
   createFileRoute,
   stripSearchParams,
@@ -8,6 +5,10 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { z } from "zod";
+
+import { useRouteRegistry } from "@/app/router/route-registry-context";
+import { ListPageOfProject } from "@/features/projects/pages/list-page-of-project";
+import { QUERY_PARAMETER_OF_LIST } from "@/shared/lib/search-parameters";
 
 const DEFAULT_SEARCH_OF_PROJECT_LIST = { [QUERY_PARAMETER_OF_LIST]: "" };
 const SCHEMA_OF_SEARCH_OF_PROJECT_LIST = z.object({

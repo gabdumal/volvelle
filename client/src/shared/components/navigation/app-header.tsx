@@ -1,4 +1,7 @@
-import { HistoryNavigator } from "@shared/components/navigation/history-navigator";
+import { Link, useLocation, useRouter, useRouterState } from "@tanstack/react-router";
+import { Fragment, useEffect, useRef } from "react";
+
+import { HistoryNavigator } from "@/shared/components/navigation/history-navigator";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -6,12 +9,10 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from "@shared/components/ui/breadcrumb";
-import { Separator } from "@shared/components/ui/separator";
-import { SidebarTrigger } from "@shared/components/ui/sidebar";
-import { EMPTY } from "@shared/lib/utils";
-import { Link, useLocation, useRouter, useRouterState } from "@tanstack/react-router";
-import { Fragment, useEffect, useRef } from "react";
+} from "@/shared/components/ui/breadcrumb";
+import { Separator } from "@/shared/components/ui/separator";
+import { SidebarTrigger } from "@/shared/components/ui/sidebar";
+import { EMPTY } from "@/shared/lib/utils";
 
 const FIRST_BREADCRUMB_INDEX = 0;
 const TAB_INDEX_OF_BREADCRUMB_SCROLL_CONTAINER = 0;

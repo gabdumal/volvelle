@@ -1,9 +1,10 @@
 import type { ComponentProps } from "react";
 
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
-import { Button } from "@shared/components/ui/button";
 import { IconX } from "@tabler/icons-react";
 import { cn } from "cn";
+
+import { Button } from "@/shared/components/ui/button";
 
 const Sheet = ({ ...props }: SheetPrimitive.Root.Props) => (
   <SheetPrimitive.Root data-slot="sheet" {...props} />

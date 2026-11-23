@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 
+import { IconFolderPlus } from "@tabler/icons-react";
+
+import { type DefinitionOfEntity, getNameOfEntity } from "@/entities/definition-of-entity";
 import {
   Empty,
   EmptyContent,
@@ -7,22 +10,21 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@shared/components/ui/empty";
-import { IconFolderPlus } from "@tabler/icons-react";
+} from "@/shared/components/ui/empty";
 
 interface PropsOfEmptyList {
   action?: ReactNode;
+  definition: DefinitionOfEntity;
   description: string;
-  entityName: string;
 }
 
-const EmptyList = ({ action, description, entityName }: PropsOfEmptyList) => (
+const EmptyList = ({ action, definition, description }: PropsOfEmptyList) => (
   <Empty className="border border-dashed">
     <EmptyHeader>
       <EmptyMedia className="bg-primary/10 text-primary" variant="icon">
         <IconFolderPlus />
       </EmptyMedia>
-      <EmptyTitle>Create your first {entityName}</EmptyTitle>
+      <EmptyTitle>Create your first {getNameOfEntity(definition)}</EmptyTitle>
       <EmptyDescription>{description}</EmptyDescription>
     </EmptyHeader>
     {typeof action === "undefined" ? null : <EmptyContent>{action}</EmptyContent>}

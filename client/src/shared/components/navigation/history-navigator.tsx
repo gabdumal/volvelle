@@ -1,8 +1,9 @@
-import { Button } from "@shared/components/ui/button";
-import { ButtonGroup } from "@shared/components/ui/button-group";
-import { useNavigationAvailability } from "@shared/hooks/use-navigation-availability";
 import { IconArrowLeft, IconArrowRight } from "@tabler/icons-react";
 import { useRouter } from "@tanstack/react-router";
+
+import { Button } from "@/shared/components/ui/button";
+import { ButtonGroup } from "@/shared/components/ui/button-group";
+import { useNavigationAvailability } from "@/shared/hooks/use-navigation-availability";
 
 const HistoryNavigator = () => {
   const router = useRouter();

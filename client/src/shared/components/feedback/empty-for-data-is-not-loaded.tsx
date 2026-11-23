@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { IconZoomCancel } from "@tabler/icons-react";
+
 import {
   Empty,
   EmptyContent,
@@ -7,8 +9,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@shared/components/ui/empty";
-import { IconZoomCancel } from "@tabler/icons-react";
+} from "@/shared/components/ui/empty";
 
 interface PropsOfEmptyForDataIsNotLoaded {
   content?: ReactNode;

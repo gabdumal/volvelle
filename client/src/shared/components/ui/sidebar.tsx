@@ -4,19 +4,6 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { Button } from "@shared/components/ui/button";
-import { Input } from "@shared/components/ui/input";
-import { Separator } from "@shared/components/ui/separator";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@shared/components/ui/sheet";
-import { Skeleton } from "@shared/components/ui/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@shared/components/ui/tooltip";
-import { useIsMobile } from "@shared/hooks/use-mobile";
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
@@ -30,6 +17,20 @@ import {
   useMemo,
   useState,
 } from "react";
+
+import { Button } from "@/shared/components/ui/button";
+import { Input } from "@/shared/components/ui/input";
+import { Separator } from "@/shared/components/ui/separator";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/shared/components/ui/sheet";
+import { Skeleton } from "@/shared/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
+import { useIsMobile } from "@/shared/hooks/use-mobile";
 
 const SIDEBAR_STORAGE_KEY = "volvelle.sidebar.open";
 const SIDEBAR_WIDTH = "16rem";

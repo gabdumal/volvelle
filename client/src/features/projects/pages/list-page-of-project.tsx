@@ -1,40 +1,29 @@
-import { useRouteRegistry } from "@app/router/route-registry-context";
-import { EntityList } from "@entities/components/entity-list";
-import { ENTITY_KEY } from "@entities/entity-key";
-import { ENTITY_REGISTRY } from "@entities/entity-registry";
-import { queriesOfProject } from "@features/projects/api/project.queries";
-import { BoundaryOfQuerySuspense } from "@shared/components/feedback/query-boundary";
-import { Page } from "@shared/components/layout/page";
-import { EmptyForNotFoundResultsInList } from "@shared/components/lists/empty-for-not-found-results-in-list";
-import { EmptyForNotLoadedResultsInList } from "@shared/components/lists/empty-for-not-loaded-results-in-list";
-import { EmptyList } from "@shared/components/lists/empty-list";
-import {
-  AMOUNT_OF_SKELETON_ITEMS,
-  List,
-  ListItem,
-  SkeletonOfListItem,
-} from "@shared/components/lists/list";
-import { SearchInput, SearchInputSkeleton } from "@shared/components/lists/search-input";
-import { Button } from "@shared/components/ui/button";
-import { capitalizeFirst } from "@shared/lib/strings";
-import { EMPTY } from "@shared/lib/utils";
 import { IconPlus } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useMemo } from "react";
 
-const PROJECT_DEFINITION = ENTITY_REGISTRY[ENTITY_KEY.PROJECT];
+import { useRouteRegistry } from "@/app/router/route-registry-context";
+import { EntityList } from "@/entities/components/entity-list";
+import { getNameOfEntity } from "@/entities/definition-of-entity";
+import { DEFINITION_OF_PROJECT } from "@/entities/entity-registry";
+import { filterEntitiesOfQuery } from "@/entities/filter-entities-of-query";
+import { queriesOfProject } from "@/features/projects/api/project.queries";
+import { BoundaryOfQuerySuspense } from "@/shared/components/feedback/query-boundary";
+import { Page } from "@/shared/components/layout/page";
+import { EmptyForNotFoundResultsInList } from "@/shared/components/lists/empty-for-not-found-results-in-list";
+import { EmptyForNotLoadedResultsInList } from "@/shared/components/lists/empty-for-not-loaded-results-in-list";
+import { EmptyList } from "@/shared/components/lists/empty-list";
+import { ListItem } from "@/shared/components/lists/list";
+import { SearchInput } from "@/shared/components/lists/search-input";
+import { SkeletonOfEntityList } from "@/shared/components/lists/skeleton-of-entity-list";
+import { Button } from "@/shared/components/ui/button";
+import { capitalizeFirst } from "@/shared/lib/strings";
+import { EMPTY } from "@/shared/lib/utils";
 
-const LoadingResultsOfProject = () => (
-  <div className="flex flex-col gap-3">
-    <SearchInputSkeleton />
-    <List>
-      {Array.from({ length: AMOUNT_OF_SKELETON_ITEMS }, (_item, itemIndex) => (
-        <SkeletonOfListItem key={itemIndex} />
-      ))}
-    </List>
-  </div>
-);
+const nameOfProjectInPlural = getNameOfEntity(DEFINITION_OF_PROJECT, {
+  grammaticalNumber: "plural",
+});
 
 const ContentOfListOfProject = ({
   onSearchChange,
@@ -45,12 +34,10 @@ const ContentOfListOfProject = ({
 }) => {
   const { data: projects } = useSuspenseQuery(queriesOfProject.list());
   const routeRegistry = useRouteRegistry();
-  const filteredEntities = useMemo(() => {
-    const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
-    return projects.filter((project) =>
-      `${project.name} ${project.description}`.toLocaleLowerCase().includes(normalizedSearch),
-    );
-  }, [projects, searchQuery]);
+  const filteredEntities = useMemo(
+    () => filterEntitiesOfQuery(projects, searchQuery),
+    [projects, searchQuery],
+  );
   const listIsEmpty = projects.length === EMPTY;
 
   let searchInput: ReactNode = null;
@@ -58,7 +45,7 @@ const ContentOfListOfProject = ({
     searchInput = (
       <SearchInput
         amountOfFilteredResults={filteredEntities.length}
-        aria-label={`Search ${PROJECT_DEFINITION.names.plural}`}
+        aria-label={`Search ${nameOfProjectInPlural}`}
         onChange={(event) => {
           onSearchChange(event.currentTarget.value);
         }}
@@ -78,19 +65,16 @@ const ContentOfListOfProject = ({
             size="sm"
           >
             <IconPlus />
-            New {PROJECT_DEFINITION.names.singular}
+            New {getNameOfEntity(DEFINITION_OF_PROJECT)}
           </Button>
         }
-        description={`${capitalizeFirst(PROJECT_DEFINITION.names.plural)} keep your game ideas, prototypes, and experiments organized in one place.`}
-        entityName={PROJECT_DEFINITION.names.singular}
+        definition={DEFINITION_OF_PROJECT}
+        description={`${capitalizeFirst(nameOfProjectInPlural)} keep your game ideas, prototypes, and experiments organized in one place.`}
       />
     );
   } else {
     emptyState = (
-      <EmptyForNotFoundResultsInList
-        nameOfItemInPlural={PROJECT_DEFINITION.names.plural}
-        searchQuery={searchQuery}
-      />
+      <EmptyForNotFoundResultsInList definition={DEFINITION_OF_PROJECT} searchQuery={searchQuery} />
     );
   }
 
@@ -133,19 +117,16 @@ const ListPageOfProject = ({
           size="sm"
         >
           <IconPlus />
-          New {PROJECT_DEFINITION.names.singular}
+          New {getNameOfEntity(DEFINITION_OF_PROJECT)}
         </Button>
       }
       subtitle="Your game design workspaces."
-      title={capitalizeFirst(PROJECT_DEFINITION.names.plural)}
+      title={capitalizeFirst(nameOfProjectInPlural)}
     >
       <BoundaryOfQuerySuspense
-        fallback={<LoadingResultsOfProject />}
+        fallback={<SkeletonOfEntityList />}
         renderError={(_error, retry) => (
-          <EmptyForNotLoadedResultsInList
-            nameOfItemInPlural={PROJECT_DEFINITION.names.plural}
-            onRetry={retry}
-          />
+          <EmptyForNotLoadedResultsInList definition={DEFINITION_OF_PROJECT} onRetry={retry} />
         )}
       >
         <ContentOfListOfProject onSearchChange={onSearchChange} searchQuery={searchQuery} />

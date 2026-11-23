@@ -1,6 +1,7 @@
-import { ENTITY_KEY } from "@entities/entity-key";
-import { apiOfPrototype } from "@features/prototypes/api/prototype.api";
 import { queryOptions } from "@tanstack/react-query";
+
+import { ENTITY_KEY } from "@/entities/entity-key";
+import { apiOfPrototype } from "@/features/prototypes/api/prototype.api";
 
 const keysOfPrototype = {
   all: [ENTITY_KEY.PROTOTYPE] as const,

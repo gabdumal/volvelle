@@ -1,15 +1,16 @@
-import { Button } from "@shared/components/ui/button";
+import { type ChangeEvent, useId, useState } from "react";
+
+import { Button } from "@/shared/components/ui/button";
 import {
   Field,
   FieldContent,
   FieldDescription,
   FieldError,
   FieldLabel,
-} from "@shared/components/ui/field";
-import { Input } from "@shared/components/ui/input";
-import { InputGroup, InputGroupTextarea } from "@shared/components/ui/input-group";
-import { EMPTY } from "@shared/lib/utils";
-import { type ChangeEvent, useId, useState } from "react";
+} from "@/shared/components/ui/field";
+import { Input } from "@/shared/components/ui/input";
+import { InputGroup, InputGroupTextarea } from "@/shared/components/ui/input-group";
+import { EMPTY } from "@/shared/lib/utils";
 
 const ROWS_OF_LUDEME_SOURCE_PREVIEW = 12;
 

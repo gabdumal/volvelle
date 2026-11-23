@@ -1,26 +1,22 @@
-import { useRouteRegistry } from "@app/router/route-registry-context";
-import { DeleteEntityDialog } from "@entities/components/delete-entity-dialog";
-import { ENTITY_KEY } from "@entities/entity-key";
-import { ENTITY_REGISTRY } from "@entities/entity-registry";
-import { useDeleteMutationOfProject } from "@features/projects/api/project.mutations";
-import { Route as routeOfProject } from "@routes/projects/$idOfProject/route";
-import { Page } from "@shared/components/layout/page";
-import { Section } from "@shared/components/layout/section";
-import { Button } from "@shared/components/ui/button";
-import { capitalizeFirst } from "@shared/lib/strings";
-import { EMPTY } from "@shared/lib/utils";
 import { IconPencil } from "@tabler/icons-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 
-const PROJECT_DEFINITION = ENTITY_REGISTRY[ENTITY_KEY.PROJECT];
+import { useRouteRegistry } from "@/app/router/route-registry-context";
+import { DeleteEntityDialog } from "@/entities/components/delete-entity-dialog";
+import { getNameOfEntity } from "@/entities/definition-of-entity";
+import { getDescriptionOfEntity } from "@/entities/description-of-entity";
+import { DEFINITION_OF_PROJECT, DEFINITION_OF_PROTOTYPE } from "@/entities/entity-registry";
+import { useDeleteMutationOfProject } from "@/features/projects/api/project.mutations";
+import { Route as routeOfProject } from "@/routes/projects/$idOfProject/route";
+import { Page } from "@/shared/components/layout/page";
+import { Section } from "@/shared/components/layout/section";
+import { Button } from "@/shared/components/ui/button";
+import { capitalizeFirst } from "@/shared/lib/strings";
 
-const getDescriptionOfProject = (description: string) => {
-  if (description.length > EMPTY) {
-    return description;
-  }
-
-  return "No description provided.";
-};
+const nameOfProjectInSingular = getNameOfEntity(DEFINITION_OF_PROJECT);
+const nameOfPrototypeInPlural = getNameOfEntity(DEFINITION_OF_PROTOTYPE, {
+  grammaticalNumber: "plural",
+});
 
 const DetailPageOfProject = () => {
   const { project } = routeOfProject.useRouteContext();
@@ -42,29 +38,28 @@ const DetailPageOfProject = () => {
           Edit
         </Button>,
         <DeleteEntityDialog
+          definition={DEFINITION_OF_PROJECT}
           deleteRecord={async () => {
             await deleteMutation.mutateAsync(project.id);
           }}
           isDeleting={deleteMutation.isPending}
           key="delete"
-          nameOfEntityInPlural={PROJECT_DEFINITION.names.plural}
-          nameOfEntityInSingular={PROJECT_DEFINITION.names.singular}
           nameOfRecord={project.name}
           onSuccess={async () => {
             await navigate({ to: routeRegistry.projects.root.to });
           }}
         />,
       ]}
-      subtitle={`Review this ${PROJECT_DEFINITION.names.singular}'s details.`}
+      subtitle={`Review this ${nameOfProjectInSingular}'s details.`}
       title={project.name}
     >
       <div className="flex flex-col gap-3">
         <Section title="Description">
-          <p>{getDescriptionOfProject(project.description)}</p>
+          <p>{getDescriptionOfEntity(project.description)}</p>
         </Section>
         <Section
-          subtitle={`Explore the source ${ENTITY_REGISTRY[ENTITY_KEY.PROTOTYPE].names.plural} belonging to this ${PROJECT_DEFINITION.names.singular}.`}
-          title={capitalizeFirst(ENTITY_REGISTRY[ENTITY_KEY.PROTOTYPE].names.plural)}
+          subtitle={`Explore the source ${nameOfPrototypeInPlural} belonging to this ${nameOfProjectInSingular}.`}
+          title={capitalizeFirst(nameOfPrototypeInPlural)}
         >
           <div className="flex flex-wrap gap-1 *:grow *:basis-39">
             <Button
@@ -77,7 +72,7 @@ const DetailPageOfProject = () => {
               }
               size="sm"
             >
-              Open {ENTITY_REGISTRY[ENTITY_KEY.PROTOTYPE].names.plural}
+              Open {nameOfPrototypeInPlural}
             </Button>
           </div>
         </Section>

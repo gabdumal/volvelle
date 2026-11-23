@@ -1,14 +1,15 @@
-import "@app/styles/index.css";
+import "@/app/styles/index.css";
 
-import { QueryProvider } from "@app/providers/query-provider";
-import { router } from "@app/router/router";
-import { ThemeProvider } from "@shared/components/theme-provider";
-import { Toaster } from "@shared/components/ui/toast";
 import { QueryErrorResetBoundary } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 import { setupDevInvoke } from "tauri-plugin-dev-invoke-api";
+
+import { QueryProvider } from "@/app/providers/query-provider";
+import { router } from "@/app/router/router";
+import { ThemeProvider } from "@/shared/components/theme-provider";
+import { Toaster } from "@/shared/components/ui/toast";
 
 const mountApplication = async () => {
   if (import.meta.env.DEV) {

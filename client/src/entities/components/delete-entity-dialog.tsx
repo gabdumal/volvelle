@@ -1,3 +1,7 @@
+import { IconTrash } from "@tabler/icons-react";
+import { useState } from "react";
+
+import { type DefinitionOfEntity, getNameOfEntity } from "@/entities/definition-of-entity";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -8,31 +12,30 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@shared/components/ui/alert-dialog";
-import { Button } from "@shared/components/ui/button";
-import { toast } from "@shared/components/ui/toast";
-import { getMessageOfError } from "@shared/lib/errors";
-import { capitalizeFirst } from "@shared/lib/strings";
-import { IconTrash } from "@tabler/icons-react";
-import { useState } from "react";
+} from "@/shared/components/ui/alert-dialog";
+import { Button } from "@/shared/components/ui/button";
+import { toast } from "@/shared/components/ui/toast";
+import { getMessageOfError } from "@/shared/lib/errors";
+import { capitalizeFirst } from "@/shared/lib/strings";
 
 interface PropsOfDeleteEntityDialog {
+  definition: DefinitionOfEntity;
   deleteRecord: () => Promise<unknown>;
   isDeleting: boolean;
-  nameOfEntityInPlural: string;
-  nameOfEntityInSingular: string;
   nameOfRecord: string;
   onSuccess: () => Promise<unknown>;
 }
 
 const DeleteEntityDialog = ({
+  definition,
   deleteRecord,
   isDeleting,
-  nameOfEntityInPlural,
-  nameOfEntityInSingular,
   nameOfRecord,
   onSuccess,
 }: PropsOfDeleteEntityDialog) => {
+  const nameOfEntityInSingular = getNameOfEntity(definition);
+  const nameOfEntityInPlural = getNameOfEntity(definition, { grammaticalNumber: "plural" });
+
   const [isOpen, setIsOpen] = useState(false);
   let deleteLabel = "Delete";
 
@@ -53,9 +56,7 @@ const DeleteEntityDialog = ({
         await onSuccess();
       } catch {
         toast.add({
-          description:
-            `The ${nameOfEntityInSingular} was deleted, but navigation failed. ` +
-            `Please return to the ${nameOfEntityInPlural} list.`,
+          description: `The ${nameOfEntityInSingular} was deleted, but navigation failed. Please return to the ${nameOfEntityInPlural} list.`,
           title: "Navigation failed",
           type: "error",
         });

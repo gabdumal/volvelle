@@ -1,10 +1,23 @@
-import { RULES_OF_PROJECT } from "@shared/api/generated";
-import { withFieldGroup } from "@shared/forms/create-app-form";
+import { withFieldGroup } from "@/shared/forms/create-app-form";
 
-const DEFAULT_VALUES_OF_ENTITY_DETAILS = {
+interface ValuesOfEntityDetails {
+  description: string;
+  name: string;
+}
+
+interface PropsOfFieldsOfEntityDetails {
+  maxGraphemes: number;
+}
+
+const DEFAULT_VALUES_OF_ENTITY_DETAILS: ValuesOfEntityDetails = {
   description: "",
   name: "",
 };
+
+const getDefaultValuesOfEntityDetails = (entity: ValuesOfEntityDetails): ValuesOfEntityDetails => ({
+  description: entity.description,
+  name: entity.name,
+});
 
 const FIELD_MAP_OF_ENTITY_DETAILS = {
   description: "description",
@@ -12,16 +25,17 @@ const FIELD_MAP_OF_ENTITY_DETAILS = {
 } as const;
 
 const FIELDS_OF_ENTITY_DETAILS = Object.values(FIELD_MAP_OF_ENTITY_DETAILS);
+type FieldOfEntityDetails = (typeof FIELDS_OF_ENTITY_DETAILS)[number];
 
 const DESCRIPTION_PLACEHOLDER =
-  "Tabletop game for 2 players, on a square board of 8x8 slots. " +
-  "Each player has a specific set of pieces.";
+  "Tabletop game for 2 players, on a square board of 8x8 slots. Each player has a specific set of pieces.";
 
-const FieldsOfEntityDetails = withFieldGroup({
+const FieldsOfEntityDetails = withFieldGroup<
+  ValuesOfEntityDetails,
+  never,
+  PropsOfFieldsOfEntityDetails
+>({
   defaultValues: DEFAULT_VALUES_OF_ENTITY_DETAILS,
-  props: {
-    maxGraphemes: RULES_OF_PROJECT.description.maxGraphemes,
-  },
   render: ({ group, maxGraphemes }) => (
     <>
       <group.AppField name="name">
@@ -40,4 +54,11 @@ const FieldsOfEntityDetails = withFieldGroup({
   ),
 });
 
-export { FieldsOfEntityDetails, FIELD_MAP_OF_ENTITY_DETAILS, FIELDS_OF_ENTITY_DETAILS };
+export {
+  DEFAULT_VALUES_OF_ENTITY_DETAILS,
+  FieldsOfEntityDetails,
+  FIELD_MAP_OF_ENTITY_DETAILS,
+  FIELDS_OF_ENTITY_DETAILS,
+  getDefaultValuesOfEntityDetails,
+};
+export type { FieldOfEntityDetails, ValuesOfEntityDetails };

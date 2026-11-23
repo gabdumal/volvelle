@@ -1,9 +1,10 @@
 import type { PropsWithChildren, ReactNode } from "react";
 
-import { ButtonsContainer } from "@shared/components/layout/buttons-container";
-import { HeadingSection } from "@shared/components/layout/heading-section";
 import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
+
+import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
+import { HeadingSection } from "@/shared/components/layout/heading-section";
 
 const pageVariants = cva(cn("@container/page flex w-full grow flex-col gap-3", "w-full"), {
   defaultVariants: {

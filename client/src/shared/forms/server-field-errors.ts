@@ -1,7 +1,12 @@
-interface PropsOfApplyServerFieldError<TField extends string> {
-  allowedFields: readonly TField[];
-  field?: null | string;
+interface ServerFieldErrorOfFormOfEntity {
+  field: null | string | undefined;
   message: string;
+}
+
+interface PropsOfApplyServerFieldError<
+  TField extends string,
+> extends ServerFieldErrorOfFormOfEntity {
+  allowedFields: readonly TField[];
   setFieldError: (field: TField, message: string) => void;
 }
 
@@ -22,4 +27,4 @@ const applyServerFieldError = <TField extends string>({
 };
 
 export { applyServerFieldError };
-export type { PropsOfApplyServerFieldError };
+export type { PropsOfApplyServerFieldError, ServerFieldErrorOfFormOfEntity };

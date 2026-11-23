@@ -1,11 +1,9 @@
-import { useRouteRegistry } from "@app/router/route-registry-context";
-import { EmptyForEntityIsNotFound } from "@entities/components/empty-for-entity-is-not-found";
-import { ENTITY_KEY } from "@entities/entity-key";
-import { ENTITY_REGISTRY } from "@entities/entity-registry";
-import { CenteredPage } from "@shared/components/layout/centered-page";
 import { Link } from "@tanstack/react-router";
 
-const PROJECT_DEFINITION = ENTITY_REGISTRY[ENTITY_KEY.PROJECT];
+import { useRouteRegistry } from "@/app/router/route-registry-context";
+import { EmptyForEntityIsNotFound } from "@/entities/components/empty-for-entity-is-not-found";
+import { DEFINITION_OF_PROJECT } from "@/entities/entity-registry";
+import { CenteredPage } from "@/shared/components/layout/centered-page";
 
 const NotFoundPageOfProject = () => {
   const routeRegistry = useRouteRegistry();
@@ -14,7 +12,7 @@ const NotFoundPageOfProject = () => {
     <CenteredPage>
       <div>
         <EmptyForEntityIsNotFound
-          definition={PROJECT_DEFINITION}
+          definition={DEFINITION_OF_PROJECT}
           renderReturn={<Link to={routeRegistry.projects.root.to} />}
         />
       </div>

@@ -1,13 +1,12 @@
-import { ENTITY_KEY } from "@entities/entity-key";
-import { ENTITY_REGISTRY } from "@entities/entity-registry";
-import { CreatePageOfPrototype } from "@features/prototypes/pages/create-page-of-prototype";
 import { createFileRoute } from "@tanstack/react-router";
 
-const PROTOTYPE_DEFINITION = ENTITY_REGISTRY[ENTITY_KEY.PROTOTYPE];
+import { getNameOfEntity } from "@/entities/definition-of-entity";
+import { DEFINITION_OF_PROTOTYPE } from "@/entities/entity-registry";
+import { CreatePageOfPrototype } from "@/features/prototypes/pages/create-page-of-prototype";
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/new")({
   component: CreatePageOfPrototype,
-  staticData: { breadcrumb: `Create ${PROTOTYPE_DEFINITION.names.singular}` },
+  staticData: { breadcrumb: `Create ${getNameOfEntity(DEFINITION_OF_PROTOTYPE)}` },
 });
 
 export { Route };

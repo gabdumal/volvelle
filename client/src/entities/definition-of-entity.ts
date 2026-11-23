@@ -1,4 +1,4 @@
-import type { EntityKey } from "@entities/entity-key";
+import type { EntityKey } from "@/entities/entity-key";
 
 interface RulesOfEntity {
   readonly description: { readonly minGraphemes: number; readonly maxGraphemes: number };
@@ -17,9 +17,25 @@ interface DefinitionOfEntity<TKey extends EntityKey = EntityKey> {
   readonly rules: RulesOfEntity;
 }
 
+type GrammaticalNumberOfEntity = "singular" | "plural";
+
+interface OptionsOfGetNameOfEntity {
+  grammaticalNumber?: GrammaticalNumberOfEntity;
+}
+
+const getNameOfEntity = (
+  definition: DefinitionOfEntity,
+  { grammaticalNumber = "singular" }: OptionsOfGetNameOfEntity = {},
+): string => definition.names[grammaticalNumber];
+
 const defineEntity = <TDefinition extends DefinitionOfEntity>(
   definition: TDefinition,
 ): TDefinition => definition;
 
-export { defineEntity };
-export type { RulesOfEntity, DefinitionOfEntity };
+export { defineEntity, getNameOfEntity };
+export type {
+  DefinitionOfEntity,
+  GrammaticalNumberOfEntity,
+  OptionsOfGetNameOfEntity,
+  RulesOfEntity,
+};

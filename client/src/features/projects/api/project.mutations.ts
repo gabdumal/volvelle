@@ -1,8 +1,9 @@
-import { apiOfProject } from "@features/projects/api/project.api";
-import { keysOfProject, queriesOfProject } from "@features/projects/api/project.queries";
-import { keysOfPrototype } from "@features/prototypes/api/prototype.queries";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+
+import { apiOfProject } from "@/features/projects/api/project.api";
+import { keysOfProject, queriesOfProject } from "@/features/projects/api/project.queries";
+import { keysOfPrototype } from "@/features/prototypes/api/prototype.queries";
 
 const useCreateMutationOfProject = () => {
   const queryClient = useQueryClient();

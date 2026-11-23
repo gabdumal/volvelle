@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from "react";
 
-import { HeadingSection } from "@shared/components/layout/heading-section";
+import { HeadingSection } from "@/shared/components/layout/heading-section";
 
 interface PropsOfSection extends PropsWithChildren {
   subtitle?: string;

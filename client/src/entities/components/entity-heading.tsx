@@ -1,6 +1,8 @@
-import type { DefinitionOfEntity } from "@entities/definition-of-entity";
-import type { EntityKey } from "@entities/entity-key";
 import type { ReactNode } from "react";
+
+import type { EntityKey } from "@/entities/entity-key";
+
+import { type DefinitionOfEntity, getNameOfEntity } from "@/entities/definition-of-entity";
 
 interface PropsOfEntityHeading<TKey extends EntityKey> {
   actions?: ReactNode;
@@ -26,7 +28,7 @@ const EntityHeading = <TKey extends EntityKey>({
   return (
     <header className="mb-6 flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <p className="text-sm text-muted-foreground">{definition.names.singular}</p>
+        <p className="text-sm text-muted-foreground">{getNameOfEntity(definition)}</p>
         <h1 className="mt-1 heading-1">{title}</h1>
         {typeof subtitle === "undefined" ? null : (
           <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>

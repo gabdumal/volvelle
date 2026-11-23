@@ -1,4 +1,4 @@
-import { Page } from "@shared/components/layout/page";
+import { Page } from "@/shared/components/layout/page";
 
 const OverviewPage = () => (
   <Page subtitle="Welcome to Volvelle." title="Overview">

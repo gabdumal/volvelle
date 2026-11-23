@@ -1,5 +1,7 @@
 import type { PropsWithChildren, ReactElement } from "react";
 
+import { IconChevronRight } from "@tabler/icons-react";
+
 import {
   Item,
   ItemActions,
@@ -7,10 +9,9 @@ import {
   ItemDescription,
   ItemGroup,
   ItemTitle,
-} from "@shared/components/ui/item";
-import { Skeleton } from "@shared/components/ui/skeleton";
-import { EMPTY } from "@shared/lib/utils";
-import { IconChevronRight } from "@tabler/icons-react";
+} from "@/shared/components/ui/item";
+import { Skeleton } from "@/shared/components/ui/skeleton";
+import { EMPTY } from "@/shared/lib/utils";
 
 const AMOUNT_OF_SKELETON_ITEMS = 6;
 

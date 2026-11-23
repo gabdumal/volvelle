@@ -1,16 +1,17 @@
-import { Field, FieldContent, FieldError, FieldLabel } from "@shared/components/ui/field";
+import { useSelector } from "@tanstack/react-form";
+import { useId } from "react";
+
+import { Field, FieldContent, FieldError, FieldLabel } from "@/shared/components/ui/field";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupText,
   InputGroupTextarea,
-} from "@shared/components/ui/input-group";
-import { getMessagesOfFieldErrors } from "@shared/forms/field-errors";
-import { useFieldContext } from "@shared/forms/form-context";
-import { graphemeCount } from "@shared/lib/graphemes";
-import { EMPTY } from "@shared/lib/utils";
-import { useSelector } from "@tanstack/react-form";
-import { useId } from "react";
+} from "@/shared/components/ui/input-group";
+import { getMessagesOfFieldErrors } from "@/shared/forms/field-errors";
+import { useFieldContext } from "@/shared/forms/form-context";
+import { graphemeCount } from "@/shared/lib/graphemes";
+import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfTextareaField {
   label: string;

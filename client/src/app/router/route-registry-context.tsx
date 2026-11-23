@@ -1,6 +1,6 @@
-import type { RouteRegistry } from "@app/router/route-registry";
-
 import { type PropsWithChildren, createContext, useContext } from "react";
+
+import type { RouteRegistry } from "@/app/router/route-registry";
 
 interface PropsOfProviderOfRouteRegistry extends PropsWithChildren {
   registry: RouteRegistry;

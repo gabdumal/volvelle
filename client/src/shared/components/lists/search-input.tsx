@@ -1,8 +1,9 @@
 import type { ComponentProps } from "react";
 
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@shared/components/ui/input-group";
-import { Skeleton } from "@shared/components/ui/skeleton";
 import { IconSearch } from "@tabler/icons-react";
+
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/shared/components/ui/input-group";
+import { Skeleton } from "@/shared/components/ui/skeleton";
 
 const ONE_RESULT = 1;
 

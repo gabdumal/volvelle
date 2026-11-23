@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 
 import { Toast as ToastPrimitive } from "@base-ui/react/toast";
-import { Button } from "@shared/components/ui/button";
 import {
   IconAlertOctagon,
   IconAlertTriangle,
@@ -13,6 +12,8 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { cn } from "cn";
+
+import { Button } from "@/shared/components/ui/button";
 
 const toast = ToastPrimitive.createToastManager();
 

@@ -1,5 +1,6 @@
-import { graphemeCount } from "@shared/lib/graphemes";
 import { z } from "zod";
+
+import { graphemeCount } from "@/shared/lib/graphemes";
 
 const schemaOfGraphemeLength = (minGraphemes: number, maxGraphemes: number, label: string) =>
   z.string().superRefine((value, context) => {

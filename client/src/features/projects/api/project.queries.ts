@@ -1,6 +1,7 @@
-import { ENTITY_KEY } from "@entities/entity-key";
-import { apiOfProject } from "@features/projects/api/project.api";
 import { queryOptions } from "@tanstack/react-query";
+
+import { ENTITY_KEY } from "@/entities/entity-key";
+import { apiOfProject } from "@/features/projects/api/project.api";
 
 const keysOfProject = {
   all: [ENTITY_KEY.PROJECT] as const,

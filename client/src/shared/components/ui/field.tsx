@@ -1,9 +1,10 @@
-import { Label } from "@shared/components/ui/label";
-import { Separator } from "@shared/components/ui/separator";
-import { EMPTY } from "@shared/lib/utils";
 import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
 import { type ComponentProps, type ReactNode, useMemo } from "react";
+
+import { Label } from "@/shared/components/ui/label";
+import { Separator } from "@/shared/components/ui/separator";
+import { EMPTY } from "@/shared/lib/utils";
 
 const ONE_ERROR = 1;
 

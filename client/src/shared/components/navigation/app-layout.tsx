@@ -1,10 +1,11 @@
-import { ROUTE_REGISTRY } from "@app/router/route-registry";
-import { ProviderOfRouteRegistry } from "@app/router/route-registry-context";
-import { AppHeader } from "@shared/components/navigation/app-header";
-import { AppSidebar } from "@shared/components/navigation/app-sidebar";
-import { SidebarInset, SidebarProvider } from "@shared/components/ui/sidebar";
 import { Outlet } from "@tanstack/react-router";
 import { type PropsWithChildren, ViewTransition } from "react";
+
+import { ROUTE_REGISTRY } from "@/app/router/route-registry";
+import { ProviderOfRouteRegistry } from "@/app/router/route-registry-context";
+import { AppHeader } from "@/shared/components/navigation/app-header";
+import { AppSidebar } from "@/shared/components/navigation/app-sidebar";
+import { SidebarInset, SidebarProvider } from "@/shared/components/ui/sidebar";
 
 const AppLayout = ({ children }: PropsWithChildren) => (
   <ProviderOfRouteRegistry registry={ROUTE_REGISTRY}>

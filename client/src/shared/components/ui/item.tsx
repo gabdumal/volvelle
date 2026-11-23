@@ -4,9 +4,10 @@ import type { ComponentProps } from "react";
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { Separator } from "@shared/components/ui/separator";
 import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
+
+import { Separator } from "@/shared/components/ui/separator";
 
 const ItemGroup = ({ className, ...props }: ComponentProps<"div">) => (
   <div

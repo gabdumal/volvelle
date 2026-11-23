@@ -1,6 +1,9 @@
-import { useRouteRegistry } from "@app/router/route-registry-context";
-import { ENTITY_KEY } from "@entities/entity-key";
-import { ENTITY_REGISTRY } from "@entities/entity-registry";
+import { IconFolder, IconLayoutDashboard, IconOrbit, IconSettings } from "@tabler/icons-react";
+import { Link, useRouterState } from "@tanstack/react-router";
+
+import { useRouteRegistry } from "@/app/router/route-registry-context";
+import { getNameOfEntity } from "@/entities/definition-of-entity";
+import { DEFINITION_OF_PROJECT } from "@/entities/entity-registry";
 import {
   Sidebar,
   SidebarContent,
@@ -12,11 +15,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-} from "@shared/components/ui/sidebar";
-import { capitalizeFirst } from "@shared/lib/strings";
-import { EMPTY } from "@shared/lib/utils";
-import { IconFolder, IconLayoutDashboard, IconOrbit, IconSettings } from "@tabler/icons-react";
-import { Link, useRouterState } from "@tanstack/react-router";
+} from "@/shared/components/ui/sidebar";
+import { capitalizeFirst } from "@/shared/lib/strings";
+import { EMPTY } from "@/shared/lib/utils";
 
 const STROKE_WIDTH_OF_LOGOTYPE = 1.75;
 
@@ -52,12 +53,15 @@ const isPathActive = (pathname: string, path: string) => {
   return matchingPath === path;
 };
 
+const nameOfProjectInPlural = getNameOfEntity(DEFINITION_OF_PROJECT, {
+  grammaticalNumber: "plural",
+});
+
 const AppSidebar = () => {
   const routeRegistry = useRouteRegistry();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const PROJECT_DEFINITION = ENTITY_REGISTRY[ENTITY_KEY.PROJECT];
   const isOverviewPageActive = pathname === routeRegistry.overview.to;
-  const labelOfProjects = capitalizeFirst(PROJECT_DEFINITION.names.plural);
+  const labelOfProjects = capitalizeFirst(nameOfProjectInPlural);
   const isAnyPageOfProjectsActive = isPathActive(pathname, routeRegistry.projects.root.to);
   const isSettingsPageActive = isPathActive(pathname, routeRegistry.settings.to);
 

@@ -1,10 +1,11 @@
 import type { ComponentProps } from "react";
 
-import { Button } from "@shared/components/ui/button";
-import { Input } from "@shared/components/ui/input";
-import { Textarea } from "@shared/components/ui/textarea";
 import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
+
+import { Button } from "@/shared/components/ui/button";
+import { Input } from "@/shared/components/ui/input";
+import { Textarea } from "@/shared/components/ui/textarea";
 
 const InputGroup = ({ className, ...props }: ComponentProps<"div">) => (
   <div

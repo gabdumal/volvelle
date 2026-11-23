@@ -1,14 +1,14 @@
 import type {
   CreateRequestOfPrototype,
   UpdateRequestOfPrototype,
-} from "@shared/api/generated/client_lib/features/prototypes/interface/dto";
-import type { CommandErrorOfPrototype } from "@shared/api/generated/client_lib/features/prototypes/interface/errors";
+} from "@/shared/api/generated/client_lib/features/prototypes/interface/dto";
+import type { CommandErrorOfPrototype } from "@/shared/api/generated/client_lib/features/prototypes/interface/errors";
 
-import { ENTITY_KEY } from "@entities/entity-key";
-import { ENTITY_REGISTRY } from "@entities/entity-registry";
-import { adapterOfPrototype } from "@features/prototypes/prototype.adapter";
-import { CommandApiError, unwrapCommandResult } from "@shared/api/command-api";
-import { COMMAND_ERROR_CODES_OF_PROTOTYPE, commands } from "@shared/api/generated";
+import { getNameOfEntity } from "@/entities/definition-of-entity";
+import { DEFINITION_OF_PROJECT, DEFINITION_OF_PROTOTYPE } from "@/entities/entity-registry";
+import { adapterOfPrototype } from "@/features/prototypes/prototype.adapter";
+import { CommandApiError, unwrapCommandResult } from "@/shared/api/command-api";
+import { COMMAND_ERROR_CODES_OF_PROTOTYPE, commands } from "@/shared/api/generated";
 
 class ApiErrorOfPrototype extends CommandApiError<CommandErrorOfPrototype> {
   public constructor(error: CommandErrorOfPrototype) {
@@ -42,7 +42,7 @@ const apiOfPrototype = {
       throw new ApiErrorOfPrototype({
         code: COMMAND_ERROR_CODES_OF_PROTOTYPE.PROTOTYPE_NOT_FOUND,
         field: null,
-        message: `The requested ${ENTITY_REGISTRY[ENTITY_KEY.PROTOTYPE].names.singular} does not belong to this ${ENTITY_REGISTRY[ENTITY_KEY.PROJECT].names.singular}.`,
+        message: `The requested ${getNameOfEntity(DEFINITION_OF_PROTOTYPE)} does not belong to this ${getNameOfEntity(DEFINITION_OF_PROJECT)}.`,
       });
     }
 

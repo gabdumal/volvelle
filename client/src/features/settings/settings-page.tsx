@@ -1,6 +1,6 @@
-import { Page } from "@shared/components/layout/page";
-import { Section } from "@shared/components/layout/section";
-import { type Theme, isTheme, useTheme } from "@shared/components/theme-provider";
+import { Page } from "@/shared/components/layout/page";
+import { Section } from "@/shared/components/layout/section";
+import { type Theme, isTheme, useTheme } from "@/shared/components/theme-provider";
 import {
   Field,
   FieldContent,
@@ -9,8 +9,8 @@ import {
   FieldLegend,
   FieldSet,
   FieldTitle,
-} from "@shared/components/ui/field";
-import { RadioGroup, RadioGroupItem } from "@shared/components/ui/radio-group";
+} from "@/shared/components/ui/field";
+import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
 
 const ThemeOption = ({
   optionDescription,

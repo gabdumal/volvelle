@@ -1,6 +1,7 @@
-import { List } from "@shared/components/lists/list";
-import { EMPTY } from "@shared/lib/utils";
 import { Fragment, type ReactNode } from "react";
+
+import { List } from "@/shared/components/lists/list";
+import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfEntityList<TItem> {
   empty: ReactNode;

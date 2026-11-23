@@ -1,41 +1,31 @@
-import { useRouteRegistry } from "@app/router/route-registry-context";
-import { EntityList } from "@entities/components/entity-list";
-import { ENTITY_KEY } from "@entities/entity-key";
-import { ENTITY_REGISTRY } from "@entities/entity-registry";
-import { queriesOfPrototype } from "@features/prototypes/api/prototype.queries";
-import { Route as routeOfProject } from "@routes/projects/$idOfProject/route";
-import { BoundaryOfQuerySuspense } from "@shared/components/feedback/query-boundary";
-import { Page } from "@shared/components/layout/page";
-import { EmptyForNotFoundResultsInList } from "@shared/components/lists/empty-for-not-found-results-in-list";
-import { EmptyForNotLoadedResultsInList } from "@shared/components/lists/empty-for-not-loaded-results-in-list";
-import { EmptyList } from "@shared/components/lists/empty-list";
-import {
-  AMOUNT_OF_SKELETON_ITEMS,
-  List,
-  ListItem,
-  SkeletonOfListItem,
-} from "@shared/components/lists/list";
-import { SearchInput, SearchInputSkeleton } from "@shared/components/lists/search-input";
-import { Button } from "@shared/components/ui/button";
-import { capitalizeFirst } from "@shared/lib/strings";
-import { EMPTY } from "@shared/lib/utils";
 import { IconPlus } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useMemo } from "react";
 
-const PROTOTYPE_DEFINITION = ENTITY_REGISTRY[ENTITY_KEY.PROTOTYPE];
+import { useRouteRegistry } from "@/app/router/route-registry-context";
+import { EntityList } from "@/entities/components/entity-list";
+import { getNameOfEntity } from "@/entities/definition-of-entity";
+import { DEFINITION_OF_PROTOTYPE } from "@/entities/entity-registry";
+import { filterEntitiesOfQuery } from "@/entities/filter-entities-of-query";
+import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
+import { Route as routeOfProject } from "@/routes/projects/$idOfProject/route";
+import { BoundaryOfQuerySuspense } from "@/shared/components/feedback/query-boundary";
+import { Page } from "@/shared/components/layout/page";
+import { EmptyForNotFoundResultsInList } from "@/shared/components/lists/empty-for-not-found-results-in-list";
+import { EmptyForNotLoadedResultsInList } from "@/shared/components/lists/empty-for-not-loaded-results-in-list";
+import { EmptyList } from "@/shared/components/lists/empty-list";
+import { ListItem } from "@/shared/components/lists/list";
+import { SearchInput } from "@/shared/components/lists/search-input";
+import { SkeletonOfEntityList } from "@/shared/components/lists/skeleton-of-entity-list";
+import { Button } from "@/shared/components/ui/button";
+import { capitalizeFirst } from "@/shared/lib/strings";
+import { EMPTY } from "@/shared/lib/utils";
 
-const LoadingResultsOfPrototype = () => (
-  <div className="flex flex-col gap-3">
-    <SearchInputSkeleton />
-    <List>
-      {Array.from({ length: AMOUNT_OF_SKELETON_ITEMS }, (_item, itemIndex) => (
-        <SkeletonOfListItem key={itemIndex} />
-      ))}
-    </List>
-  </div>
-);
+const nameOfPrototypeInSingular = getNameOfEntity(DEFINITION_OF_PROTOTYPE);
+const nameOfPrototypeInPlural = getNameOfEntity(DEFINITION_OF_PROTOTYPE, {
+  grammaticalNumber: "plural",
+});
 
 const ContentOfListOfPrototype = ({
   idOfProject,
@@ -50,12 +40,10 @@ const ContentOfListOfPrototype = ({
 }) => {
   const { data: prototypes } = useSuspenseQuery(queriesOfPrototype.list(idOfProject));
   const routeRegistry = useRouteRegistry();
-  const filteredEntities = useMemo(() => {
-    const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
-    return prototypes.filter((prototype) =>
-      `${prototype.name} ${prototype.description}`.toLocaleLowerCase().includes(normalizedSearch),
-    );
-  }, [prototypes, searchQuery]);
+  const filteredEntities = useMemo(
+    () => filterEntitiesOfQuery(prototypes, searchQuery),
+    [prototypes, searchQuery],
+  );
   const listIsEmpty = prototypes.length === EMPTY;
 
   let searchInput: ReactNode = null;
@@ -63,7 +51,7 @@ const ContentOfListOfPrototype = ({
     searchInput = (
       <SearchInput
         amountOfFilteredResults={filteredEntities.length}
-        aria-label={`Search ${PROTOTYPE_DEFINITION.names.plural}`}
+        aria-label={`Search ${nameOfPrototypeInPlural}`}
         onChange={(event) => {
           onSearchChange(event.currentTarget.value);
         }}
@@ -85,17 +73,17 @@ const ContentOfListOfPrototype = ({
             size="sm"
           >
             <IconPlus />
-            New {PROTOTYPE_DEFINITION.names.singular}
+            New {nameOfPrototypeInSingular}
           </Button>
         }
-        description={`${capitalizeFirst(PROTOTYPE_DEFINITION.names.plural)} associated with ${nameOfProject} hold game ideas and source prototypes in one place.`}
-        entityName={PROTOTYPE_DEFINITION.names.singular}
+        definition={DEFINITION_OF_PROTOTYPE}
+        description={`${capitalizeFirst(nameOfPrototypeInPlural)} associated with ${nameOfProject} hold game ideas and source prototypes in one place.`}
       />
     );
   } else {
     emptyState = (
       <EmptyForNotFoundResultsInList
-        nameOfItemInPlural={PROTOTYPE_DEFINITION.names.plural}
+        definition={DEFINITION_OF_PROTOTYPE}
         searchQuery={searchQuery}
       />
     );
@@ -149,19 +137,16 @@ const ListPageOfPrototype = ({
           size="sm"
         >
           <IconPlus />
-          New {PROTOTYPE_DEFINITION.names.singular}
+          New {nameOfPrototypeInSingular}
         </Button>
       }
-      subtitle={`${capitalizeFirst(PROTOTYPE_DEFINITION.names.plural)} associated with ${project.name}.`}
-      title={capitalizeFirst(PROTOTYPE_DEFINITION.names.plural)}
+      subtitle={`${capitalizeFirst(nameOfPrototypeInPlural)} associated with ${project.name}.`}
+      title={capitalizeFirst(nameOfPrototypeInPlural)}
     >
       <BoundaryOfQuerySuspense
-        fallback={<LoadingResultsOfPrototype />}
+        fallback={<SkeletonOfEntityList />}
         renderError={(_error, retry) => (
-          <EmptyForNotLoadedResultsInList
-            nameOfItemInPlural={PROTOTYPE_DEFINITION.names.plural}
-            onRetry={retry}
-          />
+          <EmptyForNotLoadedResultsInList definition={DEFINITION_OF_PROTOTYPE} onRetry={retry} />
         )}
       >
         <ContentOfListOfPrototype

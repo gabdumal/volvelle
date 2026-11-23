@@ -1,5 +1,5 @@
-import { Page } from "@shared/components/layout/page";
-import { Skeleton } from "@shared/components/ui/skeleton";
+import { Page } from "@/shared/components/layout/page";
+import { Skeleton } from "@/shared/components/ui/skeleton";
 
 const SkeletonOfDetailOfProject = () => (
   <Page>
