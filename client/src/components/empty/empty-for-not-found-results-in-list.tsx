@@ -8,15 +8,15 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 
-interface PropsOfNotFoundResultsInList {
+interface PropsOfEmptyForNotFoundResultsInList {
   nameOfItemInPlural: string;
   searchQuery: string;
 }
 
-const NotFoundResultsInList = ({
+const EmptyForNotFoundResultsInList = ({
   nameOfItemInPlural,
   searchQuery,
-}: PropsOfNotFoundResultsInList) => (
+}: PropsOfEmptyForNotFoundResultsInList) => (
   <Empty className="border border-dashed">
     <EmptyHeader>
       <EmptyMedia variant="icon">
@@ -30,5 +30,5 @@ const NotFoundResultsInList = ({
   </Empty>
 );
 
-export type { PropsOfNotFoundResultsInList };
-export { NotFoundResultsInList };
+export type { PropsOfEmptyForNotFoundResultsInList };
+export { EmptyForNotFoundResultsInList };

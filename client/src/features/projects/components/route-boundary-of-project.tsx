@@ -1,11 +1,10 @@
 import { IconRefresh } from "@tabler/icons-react";
-import { Link, Outlet, useOutletContext, useParams } from "react-router";
+import { Outlet, useOutletContext, useParams } from "react-router";
 
 import type { DtoOfProject } from "@/shared/api/tauri";
 
 import { BoundaryOfQuerySuspense } from "@/components/boundaries-of-query";
 import { DestructiveAlert } from "@/components/destructive-alert";
-import { EmptyForEntityIsNotFound } from "@/components/empty/empty-for-entity-is-not-found";
 import { EmptyForEntityIsNotLoaded } from "@/components/empty/empty-for-entity-is-not-loaded";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,23 +13,14 @@ import { retryQueryWithErrorToast } from "@/lib/retry-query-with-error-toast";
 
 import { isNotFoundTheErrorOfProject } from "../api/api-of-project";
 import { useDetailQueryOfProject } from "../api/queries-of-project";
-import { pathsOfProject, presentationOfProject } from "../presentation/presentation-of-project";
-
-const EmptyForProjectIsNotFound = () => (
-  <EmptyForEntityIsNotFound
-    nameOfEntityInPlural={presentationOfProject.entity.name.plural}
-    nameOfEntityInSingular={presentationOfProject.entity.name.singular}
-    propsOfButton={{
-      render: <Link to={pathsOfProject.list} />,
-    }}
-  />
-);
+import { NotFoundPageOfProject } from "../pages/not-found-page-of-project";
+import { presentationOfProject } from "../presentation/presentation-of-project";
 
 const RouteContentOfProject = ({ idOfProject }: { idOfProject: string }) => {
   const queryOfProject = useDetailQueryOfProject(idOfProject);
 
   if (queryOfProject.isRefetchError && isNotFoundTheErrorOfProject(queryOfProject.error)) {
-    return <EmptyForProjectIsNotFound />;
+    return <NotFoundPageOfProject />;
   }
 
   const handleRetry = () => {
@@ -70,7 +60,7 @@ const RouteBoundaryOfProject = () => {
   const { idOfProject } = useParams<{ idOfProject: string }>();
 
   if (typeof idOfProject !== "string" || idOfProject.length === emptyText) {
-    return <EmptyForProjectIsNotFound />;
+    return <NotFoundPageOfProject />;
   }
 
   return (
@@ -79,7 +69,7 @@ const RouteBoundaryOfProject = () => {
       key={idOfProject}
       renderError={(error, retry) =>
         isNotFoundTheErrorOfProject(error) ? (
-          <EmptyForProjectIsNotFound />
+          <NotFoundPageOfProject />
         ) : (
           <EmptyForEntityIsNotLoaded
             nameOfEntityInSingular={presentationOfProject.entity.name.singular}

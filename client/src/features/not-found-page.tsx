@@ -1,8 +1,7 @@
 import { IconCompass, IconHome } from "@tabler/icons-react";
-import { cn } from "cn";
 import { Link } from "react-router";
 
-import { Page } from "@/components/page/page";
+import { CenteredPage } from "@/components/page/centered-page";
 import { Button } from "@/components/ui/button";
 
 const Illustration = () => (
@@ -40,18 +39,11 @@ const ReturnButton = () => (
 );
 
 const NotFoundPage = () => (
-  <Page>
-    <div
-      className={cn(
-        "flex grow flex-col items-center justify-center gap-3 text-center",
-        "@2xl/page:-mt-17",
-      )}
-    >
-      <Illustration />
-      <Message />
-      <ReturnButton />
-    </div>
-  </Page>
+  <CenteredPage>
+    <Illustration />
+    <Message />
+    <ReturnButton />
+  </CenteredPage>
 );
 
 export { NotFoundPage };

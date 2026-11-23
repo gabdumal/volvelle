@@ -6,15 +6,15 @@ import { EmptyForDataIsNotLoaded } from "@/components/empty/empty-for-data-is-no
 import { Button } from "@/components/ui/button";
 import { capitalizeFirst } from "@/lib/capitalize";
 
-interface PropsOfNotLoadedResultsInList {
+interface PropsOfEmptyForNotLoadedResultsInList {
   nameOfItemInPlural: string;
   propsOfButton: PrimitiveButtonProps;
 }
 
-const NotLoadedResultsInList = ({
+const EmptyForNotLoadedResultsInList = ({
   nameOfItemInPlural,
   propsOfButton,
-}: PropsOfNotLoadedResultsInList) => (
+}: PropsOfEmptyForNotLoadedResultsInList) => (
   <EmptyForDataIsNotLoaded
     content={
       <Button size="sm" variant="outline" {...propsOfButton}>
@@ -27,5 +27,5 @@ const NotLoadedResultsInList = ({
   />
 );
 
-export type { PropsOfNotLoadedResultsInList };
-export { NotLoadedResultsInList };
+export type { PropsOfEmptyForNotLoadedResultsInList };
+export { EmptyForNotLoadedResultsInList };

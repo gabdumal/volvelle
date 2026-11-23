@@ -3,6 +3,8 @@ import { useState } from "react";
 
 import { BoundaryOfQuerySuspense } from "@/components/boundaries-of-query";
 import { DestructiveAlert } from "@/components/destructive-alert";
+import { EmptyForNotFoundResultsInList } from "@/components/empty/empty-for-not-found-results-in-list";
+import { EmptyForNotLoadedResultsInList } from "@/components/empty/empty-for-not-loaded-results-in-list";
 import { ListPage } from "@/components/entity/page/list";
 import { EmptyList } from "@/components/list/empty-list";
 import {
@@ -11,8 +13,6 @@ import {
   ListItem,
   SkeletonOfListItem,
 } from "@/components/list/list";
-import { NotFoundResultsInList } from "@/components/list/not-found-results-in-list";
-import { NotLoadedResultsInList } from "@/components/list/not-loaded-results-in-list";
 import { SearchInput, SearchInputSkeleton } from "@/components/list/search-input";
 import { Button } from "@/components/ui/button";
 import { capitalizeFirst } from "@/lib/capitalize";
@@ -67,7 +67,7 @@ const ContentOfListOfProject = () => {
     if (areThereEntities) {
       if (filteredEntities.length === noResults) {
         return (
-          <NotFoundResultsInList
+          <EmptyForNotFoundResultsInList
             nameOfItemInPlural={presentationOfProject.entity.name.plural}
             searchQuery={searchQuery}
           />
@@ -135,7 +135,7 @@ const ListPageOfProject = () => (
     <BoundaryOfQuerySuspense
       fallback={<LoadingResultsOfProject />}
       renderError={(_error, retry) => (
-        <NotLoadedResultsInList
+        <EmptyForNotLoadedResultsInList
           nameOfItemInPlural={presentationOfProject.entity.name.plural}
           propsOfButton={{
             onClick: retry,
