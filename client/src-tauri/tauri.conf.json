@@ -4,9 +4,9 @@
   "version": "0.2.0",
   "identifier": "com.gabdumal.volvelle.client",
   "build": {
-    "beforeDevCommand": "./prepare-adapter.sh && pnpm dev",
+    "beforeDevCommand": "./prepare-ludii-service.sh && cargo run --manifest-path src-tauri/Cargo.toml --bin export_bindings && pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "./prepare-adapter.sh && pnpm build",
+    "beforeBuildCommand": "./prepare-ludii-service.sh && cargo run --manifest-path src-tauri/Cargo.toml --bin export_bindings && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -45,7 +45,9 @@
     }
   },
   "bundle": {
-    "resources": ["resources/ludii-service/"],
+    "resources": [
+      "resources/ludii-service/"
+    ],
     "active": true,
     "targets": "all",
     "icon": [

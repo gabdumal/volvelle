@@ -10,7 +10,7 @@ body = """
   "request": {
     "id": "4e49e346-63e2-4654-97a6-6374e151f75c",
     "name": "Chess Research [updated]",
-    "description": "Exploring chess variants"
+    "notes": "Exploring chess variants"
   }
 }"""
 

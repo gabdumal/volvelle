@@ -1,0 +1,182 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use specta_typescript::{Layout, Typescript};
+use tauri::Manager;
+use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
+
+use crate::{
+    app::state::AppState,
+    features::{projects, prototypes},
+    infrastructure::{database::connect_database, logging::initialize_logging},
+    integrations::ludii::LudiiRuntime,
+};
+
+type SpectaBuilder = Builder<tauri::Wry>;
+
+fn commands_builder() -> SpectaBuilder {
+    Builder::<tauri::Wry>::new()
+        .commands(collect_commands![
+            projects::commands::projects_create,
+            projects::commands::projects_get,
+            projects::commands::projects_list,
+            projects::commands::projects_update,
+            projects::commands::projects_delete,
+            prototypes::commands::prototypes_create,
+            prototypes::commands::prototypes_get,
+            prototypes::commands::prototypes_list,
+            prototypes::commands::prototypes_update,
+            prototypes::commands::prototypes_delete,
+        ])
+        .error_handling(ErrorHandlingMode::Result)
+}
+
+fn projects_commands_builder() -> SpectaBuilder {
+    Builder::<tauri::Wry>::new()
+        .commands(collect_commands![
+            projects::commands::projects_create,
+            projects::commands::projects_get,
+            projects::commands::projects_list,
+            projects::commands::projects_update,
+            projects::commands::projects_delete,
+        ])
+        .error_handling(ErrorHandlingMode::Result)
+}
+
+fn prototypes_commands_builder() -> SpectaBuilder {
+    Builder::<tauri::Wry>::new()
+        .commands(collect_commands![
+            prototypes::commands::prototypes_create,
+            prototypes::commands::prototypes_get,
+            prototypes::commands::prototypes_list,
+            prototypes::commands::prototypes_update,
+            prototypes::commands::prototypes_delete,
+        ])
+        .error_handling(ErrorHandlingMode::Result)
+}
+
+fn export_builder_file(builder: SpectaBuilder, path_of_generated_file: &Path) {
+    if let Some(directory_of_generated_file) = path_of_generated_file.parent() {
+        fs::create_dir_all(directory_of_generated_file)
+            .expect("could not create feature binding directory");
+    }
+
+    // Each feature artifact is an independent, flat TypeScript module. The multi-file
+    // layout treats the output as a generated directory and replaces its contents on
+    // export; using it for several builders in one directory leaves only the last one.
+    builder
+        .export(
+            Typescript::default().layout(Layout::FlatFile),
+            path_of_generated_file,
+        )
+        .expect("could not export TypeScript bindings");
+}
+
+pub(crate) fn export_feature_bindings(directory_of_generated_bindings: &Path) {
+    fs::create_dir_all(directory_of_generated_bindings)
+        .expect("could not create generated TypeScript binding directory");
+
+    let directory_of_project_bindings = directory_of_generated_bindings.join("projects");
+    let directory_of_prototype_bindings = directory_of_generated_bindings.join("prototypes");
+
+    export_builder_file(
+        projects_commands_builder(),
+        &directory_of_project_bindings.join("commands.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new()
+            .constant("RULES_OF_PROJECT", projects::rules::RULES_OF_PROJECT),
+        &directory_of_project_bindings.join("rules.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new()
+            .constant("NAMES_OF_PROJECT", projects::names::NAMES_OF_PROJECT),
+        &directory_of_project_bindings.join("names.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new().constant(
+            "ERROR_CODES_OF_PROJECT",
+            projects::errors::ERROR_CODES_OF_PROJECT,
+        ),
+        &directory_of_project_bindings.join("errors.ts"),
+    );
+
+    export_builder_file(
+        prototypes_commands_builder(),
+        &directory_of_prototype_bindings.join("commands.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new()
+            .constant("RULES_OF_PROTOTYPE", prototypes::rules::RULES_OF_PROTOTYPE),
+        &directory_of_prototype_bindings.join("rules.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new()
+            .constant("NAMES_OF_PROTOTYPE", prototypes::names::NAMES_OF_PROTOTYPE),
+        &directory_of_prototype_bindings.join("names.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new().constant(
+            "ERROR_CODES_OF_PROTOTYPE",
+            prototypes::errors::ERROR_CODES_OF_PROTOTYPE,
+        ),
+        &directory_of_prototype_bindings.join("errors.ts"),
+    );
+}
+
+pub fn export_typescript_bindings() {
+    let directory_of_generated_bindings =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/shared/api/generated");
+
+    if directory_of_generated_bindings.exists() {
+        fs::remove_dir_all(&directory_of_generated_bindings)
+            .expect("could not clean generated TypeScript binding directory");
+    }
+
+    export_feature_bindings(&directory_of_generated_bindings);
+}
+
+pub fn run() {
+    initialize_logging();
+
+    let builder_of_commands = commands_builder();
+
+    let builder_of_application = tauri::Builder::default().plugin(tauri_plugin_shell::init());
+
+    // Dev Invoke is intentionally restricted to debug builds.
+    #[cfg(debug_assertions)]
+    let builder_of_application = builder_of_application.plugin(tauri_plugin_dev_invoke::init());
+
+    let application = builder_of_application
+        .setup(|application| {
+            let directory_of_application_data = application.path().app_data_dir()?;
+            fs::create_dir_all(&directory_of_application_data)?;
+            let path_of_database = directory_of_application_data.join("volvelle.sqlite3");
+
+            let database = tauri::async_runtime::block_on(connect_database(&path_of_database))?;
+            application.manage(AppState { database });
+
+            // Preserve the existing LudiiService process/RPC integration. It is not
+            // called by Projects or Prototypes in v2, but remains available to the app.
+            let ludii_runtime = LudiiRuntime::start(application.handle());
+            if let Some(reason) = ludii_runtime.unavailable_reason() {
+                tracing::warn!(reason = %reason, "LudiiService is unavailable");
+            }
+            application.manage(ludii_runtime);
+
+            Ok(())
+        })
+        .invoke_handler(builder_of_commands.invoke_handler())
+        .build(tauri::generate_context!())
+        .expect("failed to build Tauri application");
+
+    application.run(|application_handle, event| {
+        if let tauri::RunEvent::Exit = event
+            && let Some(ludii_runtime) = application_handle.try_state::<LudiiRuntime>()
+        {
+            ludii_runtime.shutdown();
+        }
+    });
+}

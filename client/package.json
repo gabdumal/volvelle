@@ -10,13 +10,12 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "pnpm tauri:bindings && vp dev",
-    "build": "pnpm tauri:bindings && vp check --no-fmt --no-lint && vp build",
-    "check": "pnpm tauri:bindings && vp check && pnpm check:filenames",
+    "dev": "vp dev",
+    "build": "vp check --no-fmt --no-lint && vp build",
+    "check": "vp check && pnpm check:filenames",
     "check:filenames": "oxlint --config config/oxlint.filename.config.ts",
-    "check:fix": "pnpm tauri:bindings && vp check --fix && pnpm check:filenames",
+    "check:fix": "vp check --fix && pnpm check:filenames",
     "tauri": "tauri",
-    "tauri:bindings": "cd src-tauri && cargo run --quiet --bin export_bindings",
     "tauri:headless": "DEV_INVOKE_HEADLESS=1 tauri"
   },
   "dependencies": {

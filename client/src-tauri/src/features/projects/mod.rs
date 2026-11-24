@@ -1,10 +1,9 @@
-pub mod application;
-pub mod domain;
-pub mod infrastructure;
-pub mod interface;
-
-pub use domain::{
-    DescriptionOfProject, ErrorOfDescriptionOfProject, ErrorOfNameOfProject, ErrorOfProject,
-    IdOfProject, NAMES_OF_PROJECT, NameOfProject, NamesOfProject, Project, RULES_OF_PROJECT,
-    RulesOfProject,
-};
+pub mod commands;
+pub mod dto;
+pub mod errors;
+pub mod model;
+pub mod names;
+pub mod operations;
+pub mod persistence;
+pub mod rules;
+pub mod validation;

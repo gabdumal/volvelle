@@ -10,9 +10,11 @@ DIST="$LUDII_SERVICE/modules/app/build/install/ludii-service"
 STAGING="$CLIENT_DIR/src-tauri/resources/ludii-service"
 
 if [[ ! -x "$LUDII_SERVICE/gradlew" ]]; then
+    rm -rf "$STAGING"
+    mkdir -p "$STAGING/lib"
+    : > "$STAGING/lib/.keep"
     echo "Ludii service source was not found at '$LUDII_SERVICE'."
     echo "Skipping optional service packaging; core Volvelle features remain available."
-    mkdir -p "$STAGING/lib"
     exit 0
 fi
 

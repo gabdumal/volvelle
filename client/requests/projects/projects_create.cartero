@@ -9,7 +9,7 @@ body = """
 {
   "request": {
     "name": "Chess Research",
-    "description": "Exploring chess variants"
+    "notes": "Exploring chess variants"
   }
 }"""
 
