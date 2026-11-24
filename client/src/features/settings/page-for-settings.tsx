@@ -73,10 +73,10 @@ const AppearanceSection = () => {
   );
 };
 
-const SettingsPage = () => (
+const PageForSettings = () => (
   <Page title="Settings">
     <AppearanceSection />
   </Page>
 );
 
-export { SettingsPage };
+export { PageForSettings };

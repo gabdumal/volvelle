@@ -17,6 +17,14 @@ const Route = createRootRouteWithContext<RouteContextOfApplication>()({
         to: "/",
       },
       {
+        activeMatch: "subtree",
+        icon: "folder",
+        id: "projects",
+        label: "Projects",
+        section: "workspace",
+        to: "/projects",
+      },
+      {
         activeMatch: "exact",
         icon: "settings",
         id: "settings",

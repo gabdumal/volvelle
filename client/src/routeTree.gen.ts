@@ -10,11 +10,18 @@
 
 import { Route as rootRouteImport } from "./routes/__root";
 import { Route as IndexRouteImport } from "./routes/index";
+import { Route as ProjectsRouteRouteImport } from "./routes/projects/route";
 import { Route as SettingsRouteImport } from "./routes/settings";
+import { Route as ProjectsIndexRouteImport } from "./routes/projects/index";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
   path: "/",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ProjectsRouteRoute = ProjectsRouteRouteImport.update({
+  id: "/projects",
+  path: "/projects",
   getParentRoute: () => rootRouteImport,
 } as any);
 const SettingsRoute = SettingsRouteImport.update({
@@ -22,30 +29,41 @@ const SettingsRoute = SettingsRouteImport.update({
   path: "/settings",
   getParentRoute: () => rootRouteImport,
 } as any);
+const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => ProjectsRouteRoute,
+} as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
+  "/projects": typeof ProjectsRouteRouteWithChildren;
   "/settings": typeof SettingsRoute;
+  "/projects/": typeof ProjectsIndexRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
   "/settings": typeof SettingsRoute;
+  "/projects": typeof ProjectsIndexRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/": typeof IndexRoute;
+  "/projects": typeof ProjectsRouteRouteWithChildren;
   "/settings": typeof SettingsRoute;
+  "/projects/": typeof ProjectsIndexRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
-  fullPaths: "/" | "/settings";
+  fullPaths: "/" | "/projects" | "/settings" | "/projects/";
   fileRoutesByTo: FileRoutesByTo;
-  to: "/" | "/settings";
-  id: "__root__" | "/" | "/settings";
+  to: "/" | "/settings" | "/projects";
+  id: "__root__" | "/" | "/projects" | "/settings" | "/projects/";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
+  ProjectsRouteRoute: typeof ProjectsRouteRouteWithChildren;
   SettingsRoute: typeof SettingsRoute;
 }
 
@@ -58,6 +76,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof IndexRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/projects": {
+      id: "/projects";
+      path: "/projects";
+      fullPath: "/projects";
+      preLoaderRoute: typeof ProjectsRouteRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/settings": {
       id: "/settings";
       path: "/settings";
@@ -65,11 +90,31 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/projects/": {
+      id: "/projects/";
+      path: "/";
+      fullPath: "/projects/";
+      preLoaderRoute: typeof ProjectsIndexRouteImport;
+      parentRoute: typeof ProjectsRouteRoute;
+    };
   }
 }
 
+interface ProjectsRouteRouteChildren {
+  ProjectsIndexRoute: typeof ProjectsIndexRoute;
+}
+
+const ProjectsRouteRouteChildren: ProjectsRouteRouteChildren = {
+  ProjectsIndexRoute: ProjectsIndexRoute,
+};
+
+const ProjectsRouteRouteWithChildren = ProjectsRouteRoute._addFileChildren(
+  ProjectsRouteRouteChildren,
+);
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ProjectsRouteRoute: ProjectsRouteRouteWithChildren,
   SettingsRoute: SettingsRoute,
 };
 export const routeTree = rootRouteImport
