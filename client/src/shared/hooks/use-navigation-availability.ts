@@ -1,78 +1,119 @@
-import { useSyncExternalStore } from "react";
+import { useRouter } from "@tanstack/react-router";
+import { useCallback, useSyncExternalStore } from "react";
 
-type NavigationApi = EventTarget & {
-  canGoBack: boolean;
-  canGoForward: boolean;
-};
-
-interface NavigationAvailability {
-  canGoBack: boolean;
-  canGoForward: boolean;
+interface NavigationApiLike {
+  addEventListener: (type: "currententrychange", listener: () => void) => void;
+  readonly canGoBack: boolean;
+  readonly canGoForward: boolean;
+  removeEventListener: (type: "currententrychange", listener: () => void) => void;
 }
 
-const isNavigationApi = (value: unknown): value is NavigationApi => {
-  if (!(value instanceof EventTarget)) {
-    return false;
-  }
+interface NavigationAvailabilitySource {
+  readonly canGoBack: boolean;
+  readonly canGoForward: boolean;
+}
 
-  if (!("canGoBack" in value)) {
-    return false;
-  }
+type NavigationAvailabilitySnapshot = "back-and-forward" | "back" | "forward" | "neither";
 
-  if (!("canGoForward" in value)) {
-    return false;
-  }
+const NAVIGATION_BACK_AND_FORWARD = "back-and-forward";
+const NAVIGATION_BACK_ONLY = "back";
+const NAVIGATION_FORWARD_ONLY = "forward";
+const NAVIGATION_NEITHER = "neither";
 
-  if (typeof value.canGoBack !== "boolean") {
-    return false;
-  }
+const isNavigationApiLike = (value: unknown): value is NavigationApiLike =>
+  typeof value === "object" &&
+  value !== null &&
+  "canGoBack" in value &&
+  typeof value.canGoBack === "boolean" &&
+  "canGoForward" in value &&
+  typeof value.canGoForward === "boolean" &&
+  "addEventListener" in value &&
+  typeof value.addEventListener === "function" &&
+  "removeEventListener" in value &&
+  typeof value.removeEventListener === "function";
 
-  return typeof value.canGoForward === "boolean";
-};
-
-const getNavigationApi = (): NavigationApi | null => {
+const getNavigationApi = (): NavigationApiLike | null => {
   if (typeof window === "undefined") {
     return null;
   }
 
   const navigation: unknown = Reflect.get(window, "navigation");
 
-  if (isNavigationApi(navigation)) {
-    return navigation;
-  }
-
-  return null;
+  return isNavigationApiLike(navigation) ? navigation : null;
 };
 
-const subscribeToNavigation = (onStoreChange: () => void) => {
+const readNavigationAvailabilitySnapshot = (
+  navigation: NavigationAvailabilitySource | null,
+  canGoBackFallback: boolean,
+): NavigationAvailabilitySnapshot => {
+  const canGoBack = navigation?.canGoBack ?? canGoBackFallback;
+  const canGoForward = navigation?.canGoForward ?? false;
+
+  if (canGoBack && canGoForward) {
+    return NAVIGATION_BACK_AND_FORWARD;
+  }
+
+  if (canGoBack) {
+    return NAVIGATION_BACK_ONLY;
+  }
+
+  if (canGoForward) {
+    return NAVIGATION_FORWARD_ONLY;
+  }
+
+  return NAVIGATION_NEITHER;
+};
+
+const subscribeToNavigationAvailability = (
+  onStoreChange: () => void,
+  subscribeToRouterHistory: (listener: () => void) => () => void,
+) => {
   const navigation = getNavigationApi();
-  const eventTarget = navigation === null ? window : navigation;
-  const eventName = navigation === null ? "pageshow" : "currententrychange";
 
-  eventTarget.addEventListener(eventName, onStoreChange);
+  if (navigation !== null) {
+    navigation.addEventListener("currententrychange", onStoreChange);
 
-  return () => {
-    eventTarget.removeEventListener(eventName, onStoreChange);
+    return () => {
+      navigation.removeEventListener("currententrychange", onStoreChange);
+    };
+  }
+
+  return subscribeToRouterHistory(onStoreChange);
+};
+
+const getNavigationAvailabilitySnapshot = (
+  canGoBackFallback: boolean,
+): NavigationAvailabilitySnapshot =>
+  readNavigationAvailabilitySnapshot(getNavigationApi(), canGoBackFallback);
+
+const getServerNavigationAvailabilitySnapshot = (): NavigationAvailabilitySnapshot =>
+  NAVIGATION_NEITHER;
+
+const useNavigationAvailability = () => {
+  const router = useRouter();
+  const subscribe = useCallback(
+    (onStoreChange: () => void) =>
+      subscribeToNavigationAvailability(onStoreChange, (listener) =>
+        router.history.subscribe(() => {
+          listener();
+        }),
+      ),
+    [router],
+  );
+  const getSnapshot = useCallback(
+    () => getNavigationAvailabilitySnapshot(router.history.canGoBack()),
+    [router],
+  );
+  const snapshot = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getServerNavigationAvailabilitySnapshot,
+  );
+
+  return {
+    canGoBack: snapshot === NAVIGATION_BACK_ONLY || snapshot === NAVIGATION_BACK_AND_FORWARD,
+    canGoForward: snapshot === NAVIGATION_FORWARD_ONLY || snapshot === NAVIGATION_BACK_AND_FORWARD,
   };
 };
 
-const getCanGoBackSnapshot = () => getNavigationApi()?.canGoBack ?? true;
-const getCanGoForwardSnapshot = () => getNavigationApi()?.canGoForward ?? true;
-const getServerNavigationSnapshot = () => true;
-
-const useNavigationAvailability = (): NavigationAvailability => {
-  const canGoBack = useSyncExternalStore(
-    subscribeToNavigation,
-    getCanGoBackSnapshot,
-    getServerNavigationSnapshot,
-  );
-  const canGoForward = useSyncExternalStore(
-    subscribeToNavigation,
-    getCanGoForwardSnapshot,
-    getServerNavigationSnapshot,
-  );
-
-  return { canGoBack, canGoForward };
-};
-
-export { useNavigationAvailability };
+export { readNavigationAvailabilitySnapshot, useNavigationAvailability };
