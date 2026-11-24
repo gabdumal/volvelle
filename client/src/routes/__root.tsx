@@ -16,6 +16,14 @@ const Route = createRootRouteWithContext<RouteContextOfApplication>()({
         section: "workspace",
         to: "/",
       },
+      {
+        activeMatch: "exact",
+        icon: "settings",
+        id: "settings",
+        label: "Settings",
+        section: "footer",
+        to: "/settings",
+      },
     ],
   },
 });
