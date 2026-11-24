@@ -13,10 +13,10 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "adapter"
+rootProject.name = "service"
 
-include(":app", ":transport", ":adapter")
+include(":app", ":transport", ":service")
 
 project(":app").projectDir = file("modules/app")
 project(":transport").projectDir = file("modules/transport")
-project(":adapter").projectDir = file("modules/adapter")
+project(":service").projectDir = file("modules/service")

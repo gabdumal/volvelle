@@ -9,7 +9,7 @@ check(ludiiJar.isFile) {
     ${ludiiJar.absolutePath}
 
     Expected location:
-    modules/adapter/libs/Ludii-1.3.14.jar
+    modules/service/libs/Ludii-1.3.14.jar
     """.trimIndent()
 }
 

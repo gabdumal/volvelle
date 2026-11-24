@@ -4,27 +4,27 @@ set -euo pipefail
 CLIENT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$CLIENT_DIR/.." && pwd -P)"
 
-LUDII_ADAPTER="$WORKSPACE_ROOT/ludii-adapter"
+LUDII_SERVICE="$WORKSPACE_ROOT/ludii-service"
 
-DIST="$LUDII_ADAPTER/modules/app/build/install/ludii-adapter"
-STAGING="$CLIENT_DIR/src-tauri/resources/ludii-adapter"
+DIST="$LUDII_SERVICE/modules/app/build/install/ludii-service"
+STAGING="$CLIENT_DIR/src-tauri/resources/ludii-service"
 
-if [[ ! -x "$LUDII_ADAPTER/gradlew" ]]; then
-    echo "Ludii adapter source was not found at '$LUDII_ADAPTER'."
-    echo "Skipping optional adapter packaging; core Volvelle features remain available."
+if [[ ! -x "$LUDII_SERVICE/gradlew" ]]; then
+    echo "Ludii service source was not found at '$LUDII_SERVICE'."
+    echo "Skipping optional service packaging; core Volvelle features remain available."
     mkdir -p "$STAGING/lib"
     exit 0
 fi
 
-echo "Building Ludii adapter..."
+echo "Building Ludii service..."
 
-"$LUDII_ADAPTER/gradlew" \
-    -p "$LUDII_ADAPTER" \
+"$LUDII_SERVICE/gradlew" \
+    -p "$LUDII_SERVICE" \
     :app:installDist
 
 # Validate the Gradle output.
 if [[ ! -d "$DIST/lib" ]]; then
-    echo "Adapter distribution was not generated: $DIST/lib" >&2
+    echo "Service distribution was not generated: $DIST/lib" >&2
     exit 1
 fi
 
@@ -41,5 +41,5 @@ mkdir -p "$STAGING/lib"
 
 cp -R "$DIST/lib/." "$STAGING/lib/"
 
-echo "Ludii adapter is ready."
+echo "Ludii service is ready."
 echo "Resources: $STAGING"

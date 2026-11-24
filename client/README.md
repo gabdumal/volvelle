@@ -41,7 +41,7 @@ pnpm build
 pnpm tauri build
 ```
 
-The Tauri build commands invoke `prepare-adapter.sh`. The Ludii adapter is an optional sibling project expected at `../ludii-adapter`. When present, the script builds and stages its Java distribution. When absent, packaging is skipped and the rest of Volvelle remains usable; Ludii runtime operations will report that the adapter is unavailable. To enable the adapter, provide the sibling project and a compatible Java 25+ runtime.
+The Tauri build commands invoke `prepare-service.sh`. The Ludii service is an optional sibling project expected at `../ludii-service`. When present, the script builds and stages its Java distribution. When absent, packaging is skipped and the rest of Volvelle remains usable; Ludii runtime operations will report that the service is unavailable. To enable the service, provide the sibling project and a compatible Java 25+ runtime.
 
 ## Domain invariants
 
@@ -52,7 +52,7 @@ The Tauri build commands invoke `prepare-adapter.sh`. The Ludii adapter is an op
 
 ## Security
 
-Tauri's production CSP is explicitly configured. The development CSP permits the local Vite development server/HMR endpoints. The main-window capability retains the core, opener, and shell default permissions from the original project. The frontend does not receive unrestricted shell execute/spawn permissions; the Java adapter process is launched by Rust.
+Tauri's production CSP is explicitly configured. The development CSP permits the local Vite development server/HMR endpoints. The main-window capability retains the core, opener, and shell default permissions from the original project. The frontend does not receive unrestricted shell execute/spawn permissions; the Java service process is launched by Rust.
 
 ## Data storage
 

@@ -14,8 +14,8 @@ use tauri_plugin_shell::{
     process::{CommandChild, CommandEvent},
 };
 
-const ADAPTER_RESOURCE_LIB: &str = "resources/ludii-adapter/lib";
-const ADAPTER_MAIN_CLASS: &str = "com.gabdumal.volvelle.app.MainKt";
+const SERVICE_RESOURCE_LIB: &str = "resources/ludii-service/lib";
+const SERVICE_MAIN_CLASS: &str = "com.gabdumal.volvelle.app.MainKt";
 const LUDII_JAR_NAME: &str = "Ludii-1.3.14.jar";
 const MINIMUM_JAVA_MAJOR_VERSION: u32 = 25;
 const RPC_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -85,7 +85,7 @@ impl LudiiState {
             .command(java_executable.as_os_str())
             .arg("-cp")
             .arg(adapter_jar_classpath.as_os_str())
-            .arg(ADAPTER_MAIN_CLASS)
+            .arg(SERVICE_MAIN_CLASS)
             .current_dir(&adapter_working_directory)
             .set_raw_out(true)
             .set_process_group(true)
@@ -165,7 +165,7 @@ impl LudiiState {
 fn resolve_adapter_library_directory(application_handle: &AppHandle) -> Result<PathBuf, String> {
     let bundled_library_directory = application_handle
         .path()
-        .resolve(ADAPTER_RESOURCE_LIB, BaseDirectory::Resource)
+        .resolve(SERVICE_RESOURCE_LIB, BaseDirectory::Resource)
         .map_err(|error| format!("Could not resolve bundled Ludii adapter resources: {error}"))?;
 
     if contains_ludii_jar(&bundled_library_directory) {
@@ -175,7 +175,7 @@ fn resolve_adapter_library_directory(application_handle: &AppHandle) -> Result<P
     #[cfg(debug_assertions)]
     {
         let development_library_directory =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(ADAPTER_RESOURCE_LIB);
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(SERVICE_RESOURCE_LIB);
 
         if contains_ludii_jar(&development_library_directory) {
             return Ok(development_library_directory);

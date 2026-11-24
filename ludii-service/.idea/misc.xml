@@ -54,6 +54,6 @@
     </entry>
   </component>
   <component name="ProjectRootManager" version="2" languageLevel="JDK_25" default="true" project-jdk-name="temurin-25" project-jdk-type="JavaSDK">
-    <output url="file://$PROJECT_DIR$/../adapter/out" />
+    <output url="file://$PROJECT_DIR$/../service/out" />
   </component>
 </project>
