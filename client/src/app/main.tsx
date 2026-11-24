@@ -1,15 +1,20 @@
 import "@/app/styles/index.css";
 
-import { QueryErrorResetBoundary } from "@tanstack/react-query";
+import { TanStackDevtools } from "@tanstack/react-devtools";
+import { formDevtoolsPlugin } from "@tanstack/react-form-devtools";
+import { QueryClientProvider, QueryErrorResetBoundary } from "@tanstack/react-query";
+import { ReactQueryDevtoolsPanel } from "@tanstack/react-query-devtools";
 import { RouterProvider } from "@tanstack/react-router";
+import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 import { setupDevInvoke } from "tauri-plugin-dev-invoke-api";
 
-import { QueryProvider } from "@/app/providers/query-provider";
+import { queryClient } from "@/app/query/query-client";
 import { router } from "@/app/router/router";
 import { ThemeProvider } from "@/shared/components/theme-provider";
 import { Toaster } from "@/shared/components/ui/toast";
+import { TooltipProvider } from "@/shared/components/ui/tooltip";
 
 const mountApplication = async () => {
   if (import.meta.env.DEV) {
@@ -23,14 +28,31 @@ const mountApplication = async () => {
 
   ReactDOM.createRoot(rootElement).render(
     <StrictMode>
-      <QueryProvider>
+      <QueryClientProvider client={queryClient}>
         <ThemeProvider>
-          <QueryErrorResetBoundary>
-            <RouterProvider router={router} />
-          </QueryErrorResetBoundary>
-          <Toaster />
+          <TooltipProvider>
+            <QueryErrorResetBoundary>
+              <RouterProvider router={router} />
+            </QueryErrorResetBoundary>
+            <Toaster />
+            {import.meta.env.DEV ? (
+              <TanStackDevtools
+                plugins={[
+                  formDevtoolsPlugin(),
+                  {
+                    name: "TanStack Query",
+                    render: <ReactQueryDevtoolsPanel />,
+                  },
+                  {
+                    name: "TanStack Router",
+                    render: <TanStackRouterDevtoolsPanel router={router} />,
+                  },
+                ]}
+              />
+            ) : null}
+          </TooltipProvider>
         </ThemeProvider>
-      </QueryProvider>
+      </QueryClientProvider>
     </StrictMode>,
   );
 };

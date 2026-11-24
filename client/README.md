@@ -14,8 +14,9 @@ A local-first workspace for tabletop game designers to organize a game and its i
 - **Backend:** Rust, organized as a functional modular monolith with feature-oriented modules and vertical-slice operations.
 - **Persistence:** SQLite + SQLx, with embedded migrations.
 - **IPC contracts:** Tauri Specta generates TypeScript commands and types from Rust.
-- **Frontend:** React + TypeScript + Vite. The existing frontend files in this archive are retained as a visual/source reference; they still use the previous API shape and will be restructured separately.
-- **Development:** Tauri Dev Invoke remains enabled only for debug builds.
+- **Frontend:** React + TypeScript + Vite+ with TanStack Router, Query, and Form. The frontend has been reset to a minimal starting point; only the Overview and not-found pages are currently implemented.
+- **UI foundation:** Base UI, shadcn components, Tailwind CSS, Atkinson Hyperlegible fonts, and Tabler icons.
+- **Development:** TanStack Devtools and Testing Library are configured for development and tests. Tauri Dev Invoke remains enabled only for debug builds.
 - **LudiiService:** the existing independent Kotlin/JVM process and JSON-RPC bootstrap is retained. It is initialized at application startup but is not used by Project or Prototype features in v2.
 
 ## Development setup
@@ -30,14 +31,12 @@ Requirements:
 
 ```sh
 pnpm install
-pnpm tauri:bindings
+pnpm tauri dev
 ```
 
-`pnpm tauri:bindings` compiles the Rust Specta exporter and writes generated contracts to `src/shared/api/generated/`. Do not edit generated files manually.
+Tauri's `beforeDevCommand` and `beforeBuildCommand` compile and run the Rust Specta exporter before starting the frontend or building it. Generated contracts are written to `src/shared/api/generated/`; do not edit generated files manually.
 
-**Frontend transition note:** the existing `src/` tree is included as a visual and styling reference. It still consumes the previous API and has not yet been rewritten for the v2 contracts. Consequently, `pnpm dev`, `pnpm build` and the Tauri dev/build commands are not expected to work until the React client is rebuilt in the next step. The Rust backend and binding exporter are the focus of this archive.
-
-Tauri's before-dev and before-build hooks invoke `prepare-ludii-service.sh`. The script looks for the sibling `../ludii-service` project. When it is absent, packaging is skipped and the core Project/Prototype application remains available; the runtime reports LudiiService as unavailable.
+For frontend-only development, `pnpm dev` starts Vite+ directly and does not regenerate Rust bindings. `pnpm build` performs the frontend checks and build; use `pnpm tauri build` when building the desktop application.
 
 ## Backend checks
 
@@ -49,7 +48,7 @@ cargo test
 cargo check
 ```
 
-The Rust test suite includes pure validation/model tests, integration tests against isolated temporary SQLite databases, Specta contract tests, and the retained Ludii Java-version parser tests. The uploaded lockfile is retained to preserve existing resolved versions; because the manifest now adds `tracing-subscriber` and removes unused dependencies, run `cargo check` once to refresh `Cargo.lock` and commit the updated lockfile.
+The Rust test suite includes pure validation/model tests, integration tests against isolated temporary SQLite databases, Specta contract tests, and the retained Ludii Java-version parser tests.
 
 ## Data and migrations
 
@@ -68,8 +67,8 @@ Project names are globally unique using Unicode normalization and full Unicode c
 - Prototype create requests contain `idOfProject`, `name`, `notes` and `content`.
 - Prototype update requests contain `idOfProject`, `idOfPrototype`, `name` and `notes`; unknown fields are rejected, and content cannot be updated.
 - Prototype get operations are scoped by both Project and Prototype identifiers.
-- Project list commands return `SummaryOfDtoOfProject`.
-- Prototype list, create and metadata-update commands return `SummaryOfDtoOfPrototype`, which intentionally excludes content. Only the detail command returns `DtoOfPrototype` with source content.
+- Project list commands return `DtoOfSummaryOfProject`.
+- Prototype list, create and metadata-update commands return `DtoOfSummaryOfPrototype`, which intentionally excludes content. Only the detail command returns `DtoOfPrototype` with source content.
 
 ## LudiiService preservation
 

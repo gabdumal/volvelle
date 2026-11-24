@@ -45,13 +45,8 @@ const disableTransitionsTemporarily = () => {
   };
 };
 
-const getSystemTheme = (): ResolvedTheme => {
-  if (window.matchMedia(COLOR_SCHEME_QUERY).matches) {
-    return "dark";
-  }
-
-  return "light";
-};
+const getSystemTheme = (): ResolvedTheme =>
+  window.matchMedia(COLOR_SCHEME_QUERY).matches ? "dark" : "light";
 
 const getNextTheme = (currentTheme: Theme): Theme => {
   if (currentTheme === "dark") {
@@ -62,14 +57,10 @@ const getNextTheme = (currentTheme: Theme): Theme => {
     return "dark";
   }
 
-  if (getSystemTheme() === "dark") {
-    return "light";
-  }
-
-  return "dark";
+  return getSystemTheme() === "dark" ? "light" : "dark";
 };
 
-const isEditableTarget = (target: EventTarget | null) => {
+const isEditableTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) {
     return false;
   }
@@ -78,22 +69,11 @@ const isEditableTarget = (target: EventTarget | null) => {
     return true;
   }
 
-  const editableParent = target.closest("input, textarea, select, [contenteditable='true']");
-
-  if (editableParent !== null) {
-    return true;
-  }
-
-  return false;
+  return target.closest("input, textarea, select, [contenteditable='true']") !== null;
 };
 
-const isTheme = (value: unknown): value is Theme => {
-  if (typeof value !== "string") {
-    return false;
-  }
-
-  return THEME_VALUES.some((theme) => theme === value);
-};
+const isTheme = (value: unknown): value is Theme =>
+  typeof value === "string" && THEME_VALUES.some((theme) => theme === value);
 
 const themeProviderContext = createContext<ThemeProviderState | null>(null);
 
@@ -102,16 +82,10 @@ const ThemeProvider = ({
   defaultTheme = "system",
   disableTransitionOnChange = true,
   storageKey = "theme",
-  ...props
 }: ThemeProviderProps) => {
   const [themeState, setThemeState] = useState<Theme>(() => {
     const storedTheme = localStorage.getItem(storageKey);
-
-    if (isTheme(storedTheme)) {
-      return storedTheme;
-    }
-
-    return defaultTheme;
+    return isTheme(storedTheme) ? storedTheme : defaultTheme;
   });
 
   const setTheme = useCallback(
@@ -125,7 +99,7 @@ const ThemeProvider = ({
   const applyTheme = useCallback(
     (nextTheme: Theme) => {
       const root = document.documentElement;
-      const resolvedTheme: ResolvedTheme = nextTheme === "system" ? getSystemTheme() : nextTheme;
+      const resolvedTheme = nextTheme === "system" ? getSystemTheme() : nextTheme;
 
       root.classList.remove("light", "dark");
       root.classList.add(resolvedTheme);
@@ -146,32 +120,20 @@ const ThemeProvider = ({
       applyTheme("system");
     };
 
-    if (mediaQuery !== null) {
-      mediaQuery.addEventListener("change", handleChange);
-    }
+    mediaQuery?.addEventListener("change", handleChange);
 
     return () => {
-      if (mediaQuery !== null) {
-        mediaQuery.removeEventListener("change", handleChange);
-      }
+      mediaQuery?.removeEventListener("change", handleChange);
     };
-  }, [themeState, applyTheme]);
+  }, [applyTheme, themeState]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat) {
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
 
-      if ([event.metaKey, event.ctrlKey, event.altKey].some(Boolean)) {
-        return;
-      }
-
-      if (isEditableTarget(event.target)) {
-        return;
-      }
-
-      if (event.key.toLowerCase() !== "d") {
+      if (isEditableTarget(event.target) || event.key.toLowerCase() !== "d") {
         return;
       }
 
@@ -191,20 +153,11 @@ const ThemeProvider = ({
 
   useEffect(() => {
     const handleStorageChange = (event: StorageEvent) => {
-      if (event.storageArea !== localStorage) {
+      if (event.storageArea !== localStorage || event.key !== storageKey) {
         return;
       }
 
-      if (event.key !== storageKey) {
-        return;
-      }
-
-      if (isTheme(event.newValue)) {
-        setThemeState(event.newValue);
-        return;
-      }
-
-      setThemeState(defaultTheme);
+      setThemeState(isTheme(event.newValue) ? event.newValue : defaultTheme);
     };
 
     window.addEventListener("storage", handleStorageChange);
@@ -219,14 +172,10 @@ const ThemeProvider = ({
       setTheme,
       theme: themeState,
     }),
-    [themeState, setTheme],
+    [setTheme, themeState],
   );
 
-  return (
-    <themeProviderContext.Provider {...props} value={value}>
-      {children}
-    </themeProviderContext.Provider>
-  );
+  return <themeProviderContext.Provider value={value}>{children}</themeProviderContext.Provider>;
 };
 
 const useTheme = () => {

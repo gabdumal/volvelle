@@ -4,7 +4,6 @@ import { OverviewPage } from "@/features/overview/overview-page";
 
 const Route = createFileRoute("/")({
   component: OverviewPage,
-  staticData: { breadcrumb: "Overview" },
 });
 
 export { Route };

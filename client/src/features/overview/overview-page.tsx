@@ -1,9 +1,3 @@
-import { Page } from "@/shared/components/layout/page";
-
-const OverviewPage = () => (
-  <Page subtitle="Welcome to Volvelle." title="Overview">
-    Lorem ipsum
-  </Page>
-);
+const OverviewPage = () => <main>Overview</main>;
 
 export { OverviewPage };

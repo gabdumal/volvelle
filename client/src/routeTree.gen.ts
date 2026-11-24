@@ -10,195 +10,33 @@
 
 import { Route as rootRouteImport } from "./routes/__root";
 import { Route as IndexRouteImport } from "./routes/index";
-import { Route as ProjectsRouteRouteImport } from "./routes/projects/route";
-import { Route as SettingsRouteImport } from "./routes/settings";
-import { Route as ProjectsIndexRouteImport } from "./routes/projects/index";
-import { Route as ProjectsIdOfProjectRouteRouteImport } from "./routes/projects/$idOfProject/route";
-import { Route as ProjectsNewRouteImport } from "./routes/projects/new";
-import { Route as ProjectsIdOfProjectIndexRouteImport } from "./routes/projects/$idOfProject/index";
-import { Route as ProjectsIdOfProjectEditRouteImport } from "./routes/projects/$idOfProject/edit";
-import { Route as ProjectsIdOfProjectPrototypesRouteRouteImport } from "./routes/projects/$idOfProject/prototypes/route";
-import { Route as ProjectsIdOfProjectPrototypesIndexRouteImport } from "./routes/projects/$idOfProject/prototypes/index";
-import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
-import { Route as ProjectsIdOfProjectPrototypesNewRouteImport } from "./routes/projects/$idOfProject/prototypes/new";
-import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/index";
-import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeEditRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/edit";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
   path: "/",
   getParentRoute: () => rootRouteImport,
 } as any);
-const ProjectsRouteRoute = ProjectsRouteRouteImport.update({
-  id: "/projects",
-  path: "/projects",
-  getParentRoute: () => rootRouteImport,
-} as any);
-const SettingsRoute = SettingsRouteImport.update({
-  id: "/settings",
-  path: "/settings",
-  getParentRoute: () => rootRouteImport,
-} as any);
-const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
-  id: "/",
-  path: "/",
-  getParentRoute: () => ProjectsRouteRoute,
-} as any);
-const ProjectsIdOfProjectRouteRoute =
-  ProjectsIdOfProjectRouteRouteImport.update({
-    id: "/$idOfProject",
-    path: "/$idOfProject",
-    getParentRoute: () => ProjectsRouteRoute,
-  } as any);
-const ProjectsNewRoute = ProjectsNewRouteImport.update({
-  id: "/new",
-  path: "/new",
-  getParentRoute: () => ProjectsRouteRoute,
-} as any);
-const ProjectsIdOfProjectIndexRoute =
-  ProjectsIdOfProjectIndexRouteImport.update({
-    id: "/",
-    path: "/",
-    getParentRoute: () => ProjectsIdOfProjectRouteRoute,
-  } as any);
-const ProjectsIdOfProjectEditRoute = ProjectsIdOfProjectEditRouteImport.update({
-  id: "/edit",
-  path: "/edit",
-  getParentRoute: () => ProjectsIdOfProjectRouteRoute,
-} as any);
-const ProjectsIdOfProjectPrototypesRouteRoute =
-  ProjectsIdOfProjectPrototypesRouteRouteImport.update({
-    id: "/prototypes",
-    path: "/prototypes",
-    getParentRoute: () => ProjectsIdOfProjectRouteRoute,
-  } as any);
-const ProjectsIdOfProjectPrototypesIndexRoute =
-  ProjectsIdOfProjectPrototypesIndexRouteImport.update({
-    id: "/",
-    path: "/",
-    getParentRoute: () => ProjectsIdOfProjectPrototypesRouteRoute,
-  } as any);
-const ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute =
-  ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteImport.update({
-    id: "/$idOfPrototype",
-    path: "/$idOfPrototype",
-    getParentRoute: () => ProjectsIdOfProjectPrototypesRouteRoute,
-  } as any);
-const ProjectsIdOfProjectPrototypesNewRoute =
-  ProjectsIdOfProjectPrototypesNewRouteImport.update({
-    id: "/new",
-    path: "/new",
-    getParentRoute: () => ProjectsIdOfProjectPrototypesRouteRoute,
-  } as any);
-const ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute =
-  ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRouteImport.update({
-    id: "/",
-    path: "/",
-    getParentRoute: () => ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute,
-  } as any);
-const ProjectsIdOfProjectPrototypesIdOfPrototypeEditRoute =
-  ProjectsIdOfProjectPrototypesIdOfPrototypeEditRouteImport.update({
-    id: "/edit",
-    path: "/edit",
-    getParentRoute: () => ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute,
-  } as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
-  "/projects": typeof ProjectsRouteRouteWithChildren;
-  "/settings": typeof SettingsRoute;
-  "/projects/$idOfProject": typeof ProjectsIdOfProjectRouteRouteWithChildren;
-  "/projects/new": typeof ProjectsNewRoute;
-  "/projects/": typeof ProjectsIndexRoute;
-  "/projects/$idOfProject/prototypes": typeof ProjectsIdOfProjectPrototypesRouteRouteWithChildren;
-  "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRoute;
-  "/projects/$idOfProject/": typeof ProjectsIdOfProjectIndexRoute;
-  "/projects/$idOfProject/prototypes/$idOfPrototype": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren;
-  "/projects/$idOfProject/prototypes/new": typeof ProjectsIdOfProjectPrototypesNewRoute;
-  "/projects/$idOfProject/prototypes/": typeof ProjectsIdOfProjectPrototypesIndexRoute;
-  "/projects/$idOfProject/prototypes/$idOfPrototype/edit": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeEditRoute;
-  "/projects/$idOfProject/prototypes/$idOfPrototype/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
-  "/settings": typeof SettingsRoute;
-  "/projects/new": typeof ProjectsNewRoute;
-  "/projects": typeof ProjectsIndexRoute;
-  "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRoute;
-  "/projects/$idOfProject": typeof ProjectsIdOfProjectIndexRoute;
-  "/projects/$idOfProject/prototypes/new": typeof ProjectsIdOfProjectPrototypesNewRoute;
-  "/projects/$idOfProject/prototypes": typeof ProjectsIdOfProjectPrototypesIndexRoute;
-  "/projects/$idOfProject/prototypes/$idOfPrototype/edit": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeEditRoute;
-  "/projects/$idOfProject/prototypes/$idOfPrototype": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/": typeof IndexRoute;
-  "/projects": typeof ProjectsRouteRouteWithChildren;
-  "/settings": typeof SettingsRoute;
-  "/projects/$idOfProject": typeof ProjectsIdOfProjectRouteRouteWithChildren;
-  "/projects/new": typeof ProjectsNewRoute;
-  "/projects/": typeof ProjectsIndexRoute;
-  "/projects/$idOfProject/prototypes": typeof ProjectsIdOfProjectPrototypesRouteRouteWithChildren;
-  "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRoute;
-  "/projects/$idOfProject/": typeof ProjectsIdOfProjectIndexRoute;
-  "/projects/$idOfProject/prototypes/$idOfPrototype": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren;
-  "/projects/$idOfProject/prototypes/new": typeof ProjectsIdOfProjectPrototypesNewRoute;
-  "/projects/$idOfProject/prototypes/": typeof ProjectsIdOfProjectPrototypesIndexRoute;
-  "/projects/$idOfProject/prototypes/$idOfPrototype/edit": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeEditRoute;
-  "/projects/$idOfProject/prototypes/$idOfPrototype/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
-  fullPaths:
-    | "/"
-    | "/projects"
-    | "/settings"
-    | "/projects/$idOfProject"
-    | "/projects/new"
-    | "/projects/"
-    | "/projects/$idOfProject/prototypes"
-    | "/projects/$idOfProject/edit"
-    | "/projects/$idOfProject/"
-    | "/projects/$idOfProject/prototypes/$idOfPrototype"
-    | "/projects/$idOfProject/prototypes/new"
-    | "/projects/$idOfProject/prototypes/"
-    | "/projects/$idOfProject/prototypes/$idOfPrototype/edit"
-    | "/projects/$idOfProject/prototypes/$idOfPrototype/";
+  fullPaths: "/";
   fileRoutesByTo: FileRoutesByTo;
-  to:
-    | "/"
-    | "/settings"
-    | "/projects/new"
-    | "/projects"
-    | "/projects/$idOfProject/edit"
-    | "/projects/$idOfProject"
-    | "/projects/$idOfProject/prototypes/new"
-    | "/projects/$idOfProject/prototypes"
-    | "/projects/$idOfProject/prototypes/$idOfPrototype/edit"
-    | "/projects/$idOfProject/prototypes/$idOfPrototype";
-  id:
-    | "__root__"
-    | "/"
-    | "/projects"
-    | "/settings"
-    | "/projects/$idOfProject"
-    | "/projects/new"
-    | "/projects/"
-    | "/projects/$idOfProject/prototypes"
-    | "/projects/$idOfProject/edit"
-    | "/projects/$idOfProject/"
-    | "/projects/$idOfProject/prototypes/$idOfPrototype"
-    | "/projects/$idOfProject/prototypes/new"
-    | "/projects/$idOfProject/prototypes/"
-    | "/projects/$idOfProject/prototypes/$idOfPrototype/edit"
-    | "/projects/$idOfProject/prototypes/$idOfPrototype/";
+  to: "/";
+  id: "__root__" | "/";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
-  ProjectsRouteRoute: typeof ProjectsRouteRouteWithChildren;
-  SettingsRoute: typeof SettingsRoute;
 }
 
 declare module "@tanstack/react-router" {
@@ -210,178 +48,11 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof IndexRouteImport;
       parentRoute: typeof rootRouteImport;
     };
-    "/projects": {
-      id: "/projects";
-      path: "/projects";
-      fullPath: "/projects";
-      preLoaderRoute: typeof ProjectsRouteRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/settings": {
-      id: "/settings";
-      path: "/settings";
-      fullPath: "/settings";
-      preLoaderRoute: typeof SettingsRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/projects/": {
-      id: "/projects/";
-      path: "/";
-      fullPath: "/projects/";
-      preLoaderRoute: typeof ProjectsIndexRouteImport;
-      parentRoute: typeof ProjectsRouteRoute;
-    };
-    "/projects/$idOfProject": {
-      id: "/projects/$idOfProject";
-      path: "/$idOfProject";
-      fullPath: "/projects/$idOfProject";
-      preLoaderRoute: typeof ProjectsIdOfProjectRouteRouteImport;
-      parentRoute: typeof ProjectsRouteRoute;
-    };
-    "/projects/new": {
-      id: "/projects/new";
-      path: "/new";
-      fullPath: "/projects/new";
-      preLoaderRoute: typeof ProjectsNewRouteImport;
-      parentRoute: typeof ProjectsRouteRoute;
-    };
-    "/projects/$idOfProject/": {
-      id: "/projects/$idOfProject/";
-      path: "/";
-      fullPath: "/projects/$idOfProject/";
-      preLoaderRoute: typeof ProjectsIdOfProjectIndexRouteImport;
-      parentRoute: typeof ProjectsIdOfProjectRouteRoute;
-    };
-    "/projects/$idOfProject/edit": {
-      id: "/projects/$idOfProject/edit";
-      path: "/edit";
-      fullPath: "/projects/$idOfProject/edit";
-      preLoaderRoute: typeof ProjectsIdOfProjectEditRouteImport;
-      parentRoute: typeof ProjectsIdOfProjectRouteRoute;
-    };
-    "/projects/$idOfProject/prototypes": {
-      id: "/projects/$idOfProject/prototypes";
-      path: "/prototypes";
-      fullPath: "/projects/$idOfProject/prototypes";
-      preLoaderRoute: typeof ProjectsIdOfProjectPrototypesRouteRouteImport;
-      parentRoute: typeof ProjectsIdOfProjectRouteRoute;
-    };
-    "/projects/$idOfProject/prototypes/": {
-      id: "/projects/$idOfProject/prototypes/";
-      path: "/";
-      fullPath: "/projects/$idOfProject/prototypes/";
-      preLoaderRoute: typeof ProjectsIdOfProjectPrototypesIndexRouteImport;
-      parentRoute: typeof ProjectsIdOfProjectPrototypesRouteRoute;
-    };
-    "/projects/$idOfProject/prototypes/$idOfPrototype": {
-      id: "/projects/$idOfProject/prototypes/$idOfPrototype";
-      path: "/$idOfPrototype";
-      fullPath: "/projects/$idOfProject/prototypes/$idOfPrototype";
-      preLoaderRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteImport;
-      parentRoute: typeof ProjectsIdOfProjectPrototypesRouteRoute;
-    };
-    "/projects/$idOfProject/prototypes/new": {
-      id: "/projects/$idOfProject/prototypes/new";
-      path: "/new";
-      fullPath: "/projects/$idOfProject/prototypes/new";
-      preLoaderRoute: typeof ProjectsIdOfProjectPrototypesNewRouteImport;
-      parentRoute: typeof ProjectsIdOfProjectPrototypesRouteRoute;
-    };
-    "/projects/$idOfProject/prototypes/$idOfPrototype/": {
-      id: "/projects/$idOfProject/prototypes/$idOfPrototype/";
-      path: "/";
-      fullPath: "/projects/$idOfProject/prototypes/$idOfPrototype/";
-      preLoaderRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRouteImport;
-      parentRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute;
-    };
-    "/projects/$idOfProject/prototypes/$idOfPrototype/edit": {
-      id: "/projects/$idOfProject/prototypes/$idOfPrototype/edit";
-      path: "/edit";
-      fullPath: "/projects/$idOfProject/prototypes/$idOfPrototype/edit";
-      preLoaderRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeEditRouteImport;
-      parentRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute;
-    };
   }
 }
 
-interface ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteChildren {
-  ProjectsIdOfProjectPrototypesIdOfPrototypeEditRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeEditRoute;
-  ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute;
-}
-
-const ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteChildren: ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteChildren =
-  {
-    ProjectsIdOfProjectPrototypesIdOfPrototypeEditRoute:
-      ProjectsIdOfProjectPrototypesIdOfPrototypeEditRoute,
-    ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute:
-      ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute,
-  };
-
-const ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren =
-  ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute._addFileChildren(
-    ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteChildren,
-  );
-
-interface ProjectsIdOfProjectPrototypesRouteRouteChildren {
-  ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren;
-  ProjectsIdOfProjectPrototypesNewRoute: typeof ProjectsIdOfProjectPrototypesNewRoute;
-  ProjectsIdOfProjectPrototypesIndexRoute: typeof ProjectsIdOfProjectPrototypesIndexRoute;
-}
-
-const ProjectsIdOfProjectPrototypesRouteRouteChildren: ProjectsIdOfProjectPrototypesRouteRouteChildren =
-  {
-    ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute:
-      ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren,
-    ProjectsIdOfProjectPrototypesNewRoute:
-      ProjectsIdOfProjectPrototypesNewRoute,
-    ProjectsIdOfProjectPrototypesIndexRoute:
-      ProjectsIdOfProjectPrototypesIndexRoute,
-  };
-
-const ProjectsIdOfProjectPrototypesRouteRouteWithChildren =
-  ProjectsIdOfProjectPrototypesRouteRoute._addFileChildren(
-    ProjectsIdOfProjectPrototypesRouteRouteChildren,
-  );
-
-interface ProjectsIdOfProjectRouteRouteChildren {
-  ProjectsIdOfProjectPrototypesRouteRoute: typeof ProjectsIdOfProjectPrototypesRouteRouteWithChildren;
-  ProjectsIdOfProjectEditRoute: typeof ProjectsIdOfProjectEditRoute;
-  ProjectsIdOfProjectIndexRoute: typeof ProjectsIdOfProjectIndexRoute;
-}
-
-const ProjectsIdOfProjectRouteRouteChildren: ProjectsIdOfProjectRouteRouteChildren =
-  {
-    ProjectsIdOfProjectPrototypesRouteRoute:
-      ProjectsIdOfProjectPrototypesRouteRouteWithChildren,
-    ProjectsIdOfProjectEditRoute: ProjectsIdOfProjectEditRoute,
-    ProjectsIdOfProjectIndexRoute: ProjectsIdOfProjectIndexRoute,
-  };
-
-const ProjectsIdOfProjectRouteRouteWithChildren =
-  ProjectsIdOfProjectRouteRoute._addFileChildren(
-    ProjectsIdOfProjectRouteRouteChildren,
-  );
-
-interface ProjectsRouteRouteChildren {
-  ProjectsIdOfProjectRouteRoute: typeof ProjectsIdOfProjectRouteRouteWithChildren;
-  ProjectsNewRoute: typeof ProjectsNewRoute;
-  ProjectsIndexRoute: typeof ProjectsIndexRoute;
-}
-
-const ProjectsRouteRouteChildren: ProjectsRouteRouteChildren = {
-  ProjectsIdOfProjectRouteRoute: ProjectsIdOfProjectRouteRouteWithChildren,
-  ProjectsNewRoute: ProjectsNewRoute,
-  ProjectsIndexRoute: ProjectsIndexRoute,
-};
-
-const ProjectsRouteRouteWithChildren = ProjectsRouteRoute._addFileChildren(
-  ProjectsRouteRouteChildren,
-);
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  ProjectsRouteRoute: ProjectsRouteRouteWithChildren,
-  SettingsRoute: SettingsRoute,
 };
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
