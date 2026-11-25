@@ -1,8 +1,17 @@
+import { notFound } from "@tanstack/react-router";
+
+import type { DevelopmentRouteState } from "@/app/development/route-state-overrides.types";
 import type { RouteIdOfNavigableRoute } from "@/shared/router/route-id";
 
 import { getRouteStateOverride } from "@/app/development/get-route-state-override";
 
-interface PropsOfWaitForDevelopmentRouteState {
+interface PropsOfApplyDevelopmentRouteState {
+  abortController: AbortController;
+  routeId: RouteIdOfNavigableRoute;
+  routeState: DevelopmentRouteState | null;
+}
+
+interface PropsOfApplyDevelopmentRouteStateForNavigation {
   abortController: AbortController;
   preload: boolean;
   routeId: RouteIdOfNavigableRoute;
@@ -12,6 +21,10 @@ interface PropsOfLoaderForDevelopmentRouteState {
   abortController: AbortController;
   preload: boolean;
 }
+
+type LoaderOfDevelopmentRouteState = (
+  props: PropsOfLoaderForDevelopmentRouteState,
+) => Promise<null>;
 
 const waitForRouteAbort = async (signal: AbortSignal): Promise<void> => {
   await new Promise<void>((resolve) => {
@@ -36,36 +49,65 @@ const waitForRouteAbort = async (signal: AbortSignal): Promise<void> => {
 };
 
 /**
- * Holds a route in the Router's loader-pending phase when a local development
- * override selects "pending". Resolves true only after Router aborts that load,
- * allowing callers with additional loader work to skip it.
- *
- * The override is deliberately applied in `loader` so the simulated wait exercises
- * the route's normal loader-pending branch and its configured pendingComponent.
- * Route guards and other real beforeLoad work remain independent of this test hook.
+ * Applies one local development override through TanStack Router's real loader lifecycle.
+ * Returns true only when a simulated pending load was cancelled by Router; callers with
+ * additional loader work must then exit without starting that work.
  */
-const waitForDevelopmentRouteState = async ({
+const applyDevelopmentRouteState = async ({
+  abortController,
+  routeId,
+  routeState,
+}: PropsOfApplyDevelopmentRouteState): Promise<boolean> => {
+  switch (routeState) {
+    case null: {
+      return false;
+    }
+    case "pending": {
+      await waitForRouteAbort(abortController.signal);
+      return true;
+    }
+    case "not-found": {
+      throw notFound({ routeId });
+    }
+    default: {
+      const unhandledRouteState: never = routeState;
+      throw new Error("An unsupported development route state was configured.", {
+        cause: unhandledRouteState,
+      });
+    }
+  }
+};
+
+/**
+ * Skips speculative preloads and applies the configured state only to foreground
+ * navigation. Not-found is thrown using Router control flow; pending waits for abort.
+ */
+const applyDevelopmentRouteStateForNavigation = async ({
   abortController,
   preload,
   routeId,
-}: PropsOfWaitForDevelopmentRouteState): Promise<boolean> => {
-  if (!import.meta.env.DEV || preload || getRouteStateOverride(routeId) !== "pending") {
+}: PropsOfApplyDevelopmentRouteStateForNavigation): Promise<boolean> => {
+  if (!import.meta.env.DEV || preload) {
     return false;
   }
 
-  await waitForRouteAbort(abortController.signal);
-  return true;
+  return await applyDevelopmentRouteState({
+    abortController,
+    routeId,
+    routeState: getRouteStateOverride(routeId),
+  });
 };
-
-type LoaderOfDevelopmentRouteState = (
-  props: PropsOfLoaderForDevelopmentRouteState,
-) => Promise<null>;
 
 const loaderForDevelopmentRouteState =
   (routeId: RouteIdOfNavigableRoute): LoaderOfDevelopmentRouteState =>
   async ({ abortController, preload }): Promise<null> => {
-    await waitForDevelopmentRouteState({ abortController, preload, routeId });
+    await applyDevelopmentRouteStateForNavigation({ abortController, preload, routeId });
     return null;
   };
 
-export { loaderForDevelopmentRouteState, waitForDevelopmentRouteState, waitForRouteAbort };
+export {
+  applyDevelopmentRouteState,
+  applyDevelopmentRouteStateForNavigation,
+  loaderForDevelopmentRouteState,
+  waitForRouteAbort,
+};

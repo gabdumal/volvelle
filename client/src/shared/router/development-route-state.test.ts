@@ -1,22 +1,66 @@
+import { isNotFound } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  waitForDevelopmentRouteState,
+  applyDevelopmentRouteState,
+  applyDevelopmentRouteStateForNavigation,
   waitForRouteAbort,
 } from "@/shared/router/development-route-state";
 
-describe("development route pending gate", () => {
-  it("does not block speculative preloads, even for a configured pending route", async () => {
-    const wasDevelopmentPendingCancelled = await waitForDevelopmentRouteState({
+const ROUTE_ID_OF_PROJECT_DETAIL = "/projects/$idOfProject" as const;
+
+describe("development route state overrides", () => {
+  it("does nothing for the normal null state", async () => {
+    const wasPendingCancelled = await applyDevelopmentRouteState({
       abortController: new AbortController(),
-      preload: true,
-      routeId: "/projects/$idOfProject",
+      routeId: ROUTE_ID_OF_PROJECT_DETAIL,
+      routeState: null,
     });
 
-    expect(wasDevelopmentPendingCancelled).toBe(false);
+    expect(wasPendingCancelled).toBe(false);
   });
 
-  it("remains pending until the Router aborts the loader invocation", async () => {
+  it("throws Router not-found control flow for the configured route", async () => {
+    const error = await applyDevelopmentRouteState({
+      abortController: new AbortController(),
+      routeId: "/projects/$idOfProject",
+      routeState: "not-found",
+    }).catch((cause: unknown) => cause);
+
+    expect(isNotFound(error)).toBe(true);
+
+    if (isNotFound(error)) {
+      expect(error.routeId).toBe("/projects/$idOfProject");
+    }
+  });
+
+  it("holds a pending route until Router aborts its loader", async () => {
+    const abortController = new AbortController();
+    const pendingState = applyDevelopmentRouteState({
+      abortController,
+      routeId: ROUTE_ID_OF_PROJECT_DETAIL,
+      routeState: "pending",
+    });
+
+    await expect(Promise.race([pendingState, Promise.resolve(false)])).resolves.toBe(false);
+
+    abortController.abort();
+
+    await expect(pendingState).resolves.toBe(true);
+  });
+
+  it("does not apply configured states during speculative preloads", async () => {
+    const abortController = new AbortController();
+    const wasPendingCancelled = await applyDevelopmentRouteStateForNavigation({
+      abortController,
+      preload: true,
+      routeId: ROUTE_ID_OF_PROJECT_DETAIL,
+    });
+
+    expect(wasPendingCancelled).toBe(false);
+  });
+
+  it("resolves when Router aborts a pending loader", async () => {
     const abortController = new AbortController();
     const gate = waitForRouteAbort(abortController.signal).then(() => "released");
 

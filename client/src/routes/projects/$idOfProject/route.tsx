@@ -9,7 +9,7 @@ import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { PageForProjectIsNotFound } from "@/features/projects/page-for-project-is-not-found";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/page-for-error-on-route-of-entity";
-import { waitForDevelopmentRouteState } from "@/shared/router/development-route-state";
+import { applyDevelopmentRouteStateForNavigation } from "@/shared/router/development-route-state";
 import { loadEntityOfRoute } from "@/shared/router/resource-loading";
 
 const ComponentForErrorOnRouteOfProject = ({ error }: ErrorComponentProps) => {
@@ -30,7 +30,7 @@ const Route = createFileRoute("/projects/$idOfProject")({
   component: Outlet,
   errorComponent: ComponentForErrorOnRouteOfProject,
   loader: async ({ abortController, context, params, preload }) => {
-    const wasDevelopmentPendingCancelled = await waitForDevelopmentRouteState({
+    const wasDevelopmentPendingCancelled = await applyDevelopmentRouteStateForNavigation({
       abortController,
       preload,
       routeId: "/projects/$idOfProject",

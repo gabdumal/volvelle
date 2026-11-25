@@ -3,7 +3,7 @@ import {
   type UseSuspenseQueryOptions,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { Fragment, type ReactNode, Suspense, useMemo } from "react";
+import { Fragment, type ReactElement, type ReactNode, Suspense, useMemo } from "react";
 
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
@@ -29,7 +29,7 @@ const SkeletonOfContentForPageToListEntities = () => (
 );
 
 interface PropsOfContentOfLoadedList<TItem, TQueryKey extends QueryKey> {
-  actionForEmptyList?: ReactNode;
+  actionForEmptyList?: ReactElement;
   descriptionOfEmptyList?: string;
   getKey: (item: TItem) => string;
   getSearchableText: (item: TItem) => string;

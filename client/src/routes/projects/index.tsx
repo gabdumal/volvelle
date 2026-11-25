@@ -11,7 +11,7 @@ import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { PageToListProjects } from "@/features/projects/page-to-list-projects";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/page-for-error-on-route-of-entity";
-import { waitForDevelopmentRouteState } from "@/shared/router/development-route-state";
+import { applyDevelopmentRouteStateForNavigation } from "@/shared/router/development-route-state";
 import { startQueryOfRoute } from "@/shared/router/resource-loading";
 
 const DEFAULT_SEARCH_OF_PROJECT_LIST = { searchTerm: "" };
@@ -58,7 +58,7 @@ const Route = createFileRoute("/projects/")({
   // Search filtering is client-side, so changing searchTerm must not reload the list query.
   loaderDeps: () => ({}),
   loader: async ({ abortController, context, preload }) => {
-    const wasDevelopmentPendingCancelled = await waitForDevelopmentRouteState({
+    const wasDevelopmentPendingCancelled = await applyDevelopmentRouteStateForNavigation({
       abortController,
       preload,
       routeId: "/projects",

@@ -1,22 +1,16 @@
-import type { ReactNode } from "react";
+import type { ReactElement } from "react";
 
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import { CenteredPage } from "@/shared/components/layout/centered-page";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/shared/components/ui/empty";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
+import { EmptyDashed } from "./empty-dashed";
+
 interface PropsOfPageForEntityIsNotFound {
-  action: ReactNode;
+  action: ReactElement;
   description: string;
   namesOfEntity: NamesOfEntity;
 }
@@ -28,16 +22,12 @@ const PageForEntityIsNotFound = ({
 }: PropsOfPageForEntityIsNotFound) => (
   <CenteredPage>
     <div>
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <IconAlertCircle />
-          </EmptyMedia>
-          <EmptyTitle>{capitalizeFirst(namesOfEntity.singular)} not found</EmptyTitle>
-          <EmptyDescription>{description}</EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>{action}</EmptyContent>
-      </Empty>
+      <EmptyDashed
+        action={action}
+        description={description}
+        icon={<IconAlertCircle />}
+        title={`${capitalizeFirst(namesOfEntity.singular)} not found`}
+      />
     </div>
   </CenteredPage>
 );
