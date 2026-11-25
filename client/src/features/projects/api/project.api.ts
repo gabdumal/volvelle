@@ -21,6 +21,8 @@ const apiOfProject = {
       await commands.projectsCreate(request),
       (error) => new ApiErrorOfProject(error),
     ),
+  delete: async (id: DtoOfProject["id"]): Promise<null> =>
+    unwrapCommandResult(await commands.projectsDelete(id), (error) => new ApiErrorOfProject(error)),
   get: async (id: DtoOfProject["id"]): Promise<DtoOfProject> =>
     unwrapCommandResult(await commands.projectsGet(id), (error) => new ApiErrorOfProject(error)),
   list: async (): Promise<DtoOfSummaryOfProject[]> =>

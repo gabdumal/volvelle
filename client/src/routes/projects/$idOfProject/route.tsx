@@ -36,10 +36,12 @@ const Route = createFileRoute("/projects/$idOfProject")({
   errorComponent: ProjectRouteErrorComponent,
   loader: async ({ context, params }) => {
     try {
-      return await context.queryClient.query({
+      await context.queryClient.query({
         ...queriesOfProject.detail(params.idOfProject),
         staleTime: "static",
       });
+
+      return null;
     } catch (error) {
       if (isNotFoundErrorOfProject(error)) {
         throw notFound({ routeId: "/projects/$idOfProject" });
