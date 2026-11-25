@@ -10,25 +10,25 @@ import type { NamesOfEntity } from "@/shared/lib/entity";
 import { Page, type PropsOfPage } from "@/shared/components/layout/page";
 import { EmptyForNotFoundResultsInList } from "@/shared/components/lists/empty-for-not-found-results-in-list";
 import { EmptyList } from "@/shared/components/lists/empty-list";
-import { List, SkeletonOfListItem } from "@/shared/components/lists/list";
+import { List, SkeletonOfItemOnList } from "@/shared/components/lists/list";
 import { SearchInput, SearchInputSkeleton } from "@/shared/components/lists/search-input";
 import { capitalizeFirst } from "@/shared/lib/strings";
 import { EMPTY } from "@/shared/lib/utils";
 
 const KEYS_OF_SKELETON_ITEMS = ["first", "second", "third", "fourth", "fifth", "sixth"] as const;
 
-const SkeletonOfEntityList = () => (
+const SkeletonOfContentForPageToListEntities = () => (
   <>
     <SearchInputSkeleton />
     <List>
       {KEYS_OF_SKELETON_ITEMS.map((key) => (
-        <SkeletonOfListItem key={key} />
+        <SkeletonOfItemOnList key={key} />
       ))}
     </List>
   </>
 );
 
-interface PropsOfLoadedListContent<TItem, TQueryKey extends QueryKey> {
+interface PropsOfContentOfLoadedList<TItem, TQueryKey extends QueryKey> {
   actionForEmptyList?: ReactNode;
   descriptionOfEmptyList?: string;
   getKey: (item: TItem) => string;
@@ -41,7 +41,7 @@ interface PropsOfLoadedListContent<TItem, TQueryKey extends QueryKey> {
   searchQuery: string;
 }
 
-const LoadedListContent = <TItem, TQueryKey extends QueryKey>({
+const ContentOfLoadedList = <TItem, TQueryKey extends QueryKey>({
   actionForEmptyList,
   descriptionOfEmptyList,
   getKey,
@@ -52,7 +52,7 @@ const LoadedListContent = <TItem, TQueryKey extends QueryKey>({
   renderItem,
   searchLabel,
   searchQuery,
-}: PropsOfLoadedListContent<TItem, TQueryKey>) => {
+}: PropsOfContentOfLoadedList<TItem, TQueryKey>) => {
   const { data: items } = useSuspenseQuery(queryOptions);
   const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase();
   const filteredItems = useMemo(
@@ -105,8 +105,8 @@ const LoadedListContent = <TItem, TQueryKey extends QueryKey>({
   );
 };
 
-interface PropsOfListPage<TItem, TQueryKey extends QueryKey> extends Pick<
-  PropsOfLoadedListContent<TItem, TQueryKey>,
+interface PropsOfPageToListEntities<TItem, TQueryKey extends QueryKey> extends Pick<
+  PropsOfContentOfLoadedList<TItem, TQueryKey>,
   | "getKey"
   | "getSearchableText"
   | "onSearchChange"
@@ -122,7 +122,9 @@ interface PropsOfListPage<TItem, TQueryKey extends QueryKey> extends Pick<
   width?: PropsOfPage["width"];
 }
 
-const ListPage = <TItem, TQueryKey extends QueryKey>(props: PropsOfListPage<TItem, TQueryKey>) => (
+const PageToListEntities = <TItem, TQueryKey extends QueryKey>(
+  props: PropsOfPageToListEntities<TItem, TQueryKey>,
+) => (
   <Page
     actions={props.actions}
     subtitle={props.subtitle}
@@ -130,8 +132,8 @@ const ListPage = <TItem, TQueryKey extends QueryKey>(props: PropsOfListPage<TIte
     width={props.width}
   >
     <div className="flex flex-col gap-3">
-      <Suspense fallback={<SkeletonOfEntityList />}>
-        <LoadedListContent
+      <Suspense fallback={<SkeletonOfContentForPageToListEntities />}>
+        <ContentOfLoadedList
           actionForEmptyList={props.actionForEmptyList}
           descriptionOfEmptyList={props.descriptionOfEmptyList}
           getKey={props.getKey}
@@ -148,5 +150,5 @@ const ListPage = <TItem, TQueryKey extends QueryKey>(props: PropsOfListPage<TIte
   </Page>
 );
 
-export { ListPage };
-export type { PropsOfListPage };
+export { PageToListEntities };
+export type { PropsOfPageToListEntities };

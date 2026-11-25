@@ -1,4 +1,3 @@
-import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import {
   type ErrorComponentProps,
   createFileRoute,
@@ -9,9 +8,10 @@ import {
 import { z } from "zod";
 
 import { queriesOfProject } from "@/features/projects/api/project.queries";
-import { PageForProjectListing } from "@/features/projects/page-for-project-listing";
-import { NAMES_OF_PROJECT } from "@/shared/api/generated/projects/names";
-import { PageForEntityIsNotLoaded } from "@/shared/components/feedback/page-for-entity-is-not-loaded";
+import { PageToListProjects } from "@/features/projects/page-to-list-projects";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
+import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/page-for-error-on-route-of-entity";
+import { startQueryOfRoute } from "@/shared/router/resource-loading";
 
 const DEFAULT_SEARCH_OF_PROJECT_LIST = { searchTerm: "" };
 
@@ -19,18 +19,17 @@ const SCHEMA_OF_SEARCH_OF_PROJECT_LIST = z.object({
   searchTerm: z.string().default(""),
 });
 
-const ProjectListErrorComponent = ({ reset }: ErrorComponentProps) => {
-  const { reset: resetQueryErrorBoundary } = useQueryErrorResetBoundary();
+const ComponentForErrorOnRouteOfProjects = ({ error }: ErrorComponentProps) => (
+  <PageForErrorOnRouteOfEntity
+    definitionOfEntity={DEFINITION_OF_PROJECT}
+    error={error}
+    nameOfEntity={DEFINITION_OF_PROJECT.names.plural}
+    queryOptions={queriesOfProject.list()}
+    routeId="/projects/"
+  />
+);
 
-  const handleRetry = (): void => {
-    resetQueryErrorBoundary();
-    reset();
-  };
-
-  return <PageForEntityIsNotLoaded nameOfEntity={NAMES_OF_PROJECT.plural} onRetry={handleRetry} />;
-};
-
-const ProjectListRouteComponent = () => {
+const ComponentForRouteToListProjects = () => {
   const { searchTerm } = useSearch({ from: "/projects/" });
   const navigate = useNavigate({ from: "/projects/" });
 
@@ -44,13 +43,13 @@ const ProjectListRouteComponent = () => {
     });
   };
 
-  return <PageForProjectListing onSearchChange={handleSearchChange} searchQuery={searchTerm} />;
+  return <PageToListProjects onSearchChange={handleSearchChange} searchQuery={searchTerm} />;
 };
 
 /* oxlint-disable sort-keys */
 const Route = createFileRoute("/projects/")({
-  component: ProjectListRouteComponent,
-  errorComponent: ProjectListErrorComponent,
+  component: ComponentForRouteToListProjects,
+  errorComponent: ComponentForErrorOnRouteOfProjects,
   validateSearch: SCHEMA_OF_SEARCH_OF_PROJECT_LIST,
   search: {
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_PROJECT_LIST)],
@@ -58,11 +57,9 @@ const Route = createFileRoute("/projects/")({
   // Search filtering is client-side, so changing searchTerm must not reload the list query.
   loaderDeps: () => ({}),
   loader: ({ context }) => {
-    context.queryClient.query(queriesOfProject.list()).catch(() => null);
-
+    startQueryOfRoute({ queryClient: context.queryClient, queryOptions: queriesOfProject.list() });
     return null;
   },
-  pendingComponent: () => <div>TODO: Pending</div>,
 });
 /* oxlint-enable sort-keys */
 

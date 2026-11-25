@@ -1,28 +1,23 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
-import { mutationsOfProject } from "@/features/projects/api/project.mutations";
-import { keysOfProject, queriesOfProject } from "@/features/projects/api/project.queries";
+import { useUpdateMutationOfProject } from "@/features/projects/api/project.mutations";
 import { FormOfProject } from "@/features/projects/forms/form-of-project";
 import { getValuesOfFormOfProject } from "@/features/projects/forms/form-of-project.schema";
 
-interface PropsOfPageForProjectEditing {
+interface PropsOfPageToEditProject {
   project: DtoOfProject;
 }
 
-const PageForProjectEditing = ({ project }: PropsOfPageForProjectEditing) => {
-  const mutation = useMutation(mutationsOfProject.update());
+const PageToEditProject = ({ project }: PropsOfPageToEditProject) => {
+  const mutation = useUpdateMutationOfProject();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
   const submit = async (values: ReturnType<typeof getValuesOfFormOfProject>) =>
     await mutation.mutateAsync({ id: project.id, name: values.name.trim(), notes: values.notes });
 
-  const handleSuccess = async (updatedProject: DtoOfProject) => {
-    queryClient.setQueryData(queriesOfProject.detail(updatedProject.id).queryKey, updatedProject);
-    await queryClient.invalidateQueries({ queryKey: keysOfProject.list() });
+  const handleSuccess = async (updatedProject: DtoOfProject): Promise<void> => {
     await navigate({ params: { idOfProject: updatedProject.id }, to: "/projects/$idOfProject" });
   };
 
@@ -38,4 +33,5 @@ const PageForProjectEditing = ({ project }: PropsOfPageForProjectEditing) => {
   );
 };
 
-export { PageForProjectEditing };
+export { PageToEditProject };
+export type { PropsOfPageToEditProject };

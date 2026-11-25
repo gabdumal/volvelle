@@ -3,7 +3,8 @@ import type { PropsWithChildren, ReactNode } from "react";
 import { Page, type PropsOfPage } from "@/shared/components/layout/page";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 
-const SkeletonOfDetailPage = () => (
+// TODO: check this gap
+const SkeletonOfPageToDetailEntity = () => (
   <Page>
     <div className="flex flex-col gap-2">
       <Skeleton className="h-9 w-64 max-w-full" />
@@ -21,24 +22,24 @@ const SkeletonOfDetailPage = () => (
   </Page>
 );
 
-interface PropsOfDetailPage<TEntity extends { name: string }> extends PropsWithChildren {
+interface PropsOfPageToDetailEntity<TEntity extends { name: string }> extends PropsWithChildren {
   actions?: ReactNode;
   entity: TEntity;
   subtitle?: string;
   width?: PropsOfPage["width"];
 }
 
-const DetailPage = <TEntity extends { name: string }>({
+const PageToDetailEntity = <TEntity extends { name: string }>({
   actions,
   children,
   entity,
   subtitle,
   width,
-}: PropsOfDetailPage<TEntity>) => (
+}: PropsOfPageToDetailEntity<TEntity>) => (
   <Page actions={actions} subtitle={subtitle} title={entity.name} width={width}>
     <div className="flex flex-col gap-3">{children}</div>
   </Page>
 );
 
-export { DetailPage, SkeletonOfDetailPage };
-export type { PropsOfDetailPage };
+export { PageToDetailEntity, SkeletonOfPageToDetailEntity };
+export type { PropsOfPageToDetailEntity };

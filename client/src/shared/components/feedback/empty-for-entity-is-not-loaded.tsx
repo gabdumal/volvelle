@@ -3,7 +3,7 @@ import { capitalizeFirst } from "@/shared/lib/strings";
 
 interface PropsOfEmptyForEntityIsNotLoaded {
   nameOfEntity: string;
-  onRetry: () => void;
+  onRetry: () => Promise<void>;
 }
 
 const EmptyForEntityIsNotLoaded = ({ nameOfEntity, onRetry }: PropsOfEmptyForEntityIsNotLoaded) => (

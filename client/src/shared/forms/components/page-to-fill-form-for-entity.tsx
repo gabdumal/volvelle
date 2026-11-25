@@ -11,14 +11,20 @@ import { useFormContext } from "@/shared/forms/form-context";
 import { getMessageOfError } from "@/shared/lib/errors";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
-interface PropsOfFormOfEntity extends PropsWithChildren {
+interface PropsOfPageToFillFormForEntity extends PropsWithChildren {
   mode: "create" | "edit";
   namesOfEntity: NamesOfEntity;
   subtitle: string;
   width?: PropsOfPage["width"];
 }
 
-const FormOfEntity = ({ children, mode, namesOfEntity, subtitle, width }: PropsOfFormOfEntity) => {
+const PageToFillFormForEntity = ({
+  children,
+  mode,
+  namesOfEntity,
+  subtitle,
+  width,
+}: PropsOfPageToFillFormForEntity) => {
   const form = useFormContext();
   const action = mode === "create" ? "Create" : "Edit";
   const title = `${action} ${capitalizeFirst(namesOfEntity.singular)}`;
@@ -71,5 +77,5 @@ const FormOfEntity = ({ children, mode, namesOfEntity, subtitle, width }: PropsO
   );
 };
 
-export { FormOfEntity };
-export type { PropsOfFormOfEntity };
+export { PageToFillFormForEntity };
+export type { PropsOfPageToFillFormForEntity };

@@ -4,21 +4,21 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
 import { useDeleteMutationOfProject } from "@/features/projects/api/project.mutations";
-import { NAMES_OF_PROJECT } from "@/shared/api/generated/projects/names";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
 import { NAMES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/names";
-import { DeleteEntityDialog } from "@/shared/components/details/delete-entity-dialog";
-import { DetailPage } from "@/shared/components/details/detail-page";
+import { DialogToDeleteEntity } from "@/shared/components/details/dialog-to-delete-entity";
+import { PageToDetailEntity } from "@/shared/components/details/page-to-detail-entity";
 import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
 import { capitalizeFirst } from "@/shared/lib/strings";
 import { EMPTY } from "@/shared/lib/utils";
 
-interface PropsOfPageForProjectDetail {
+interface PropsOfPageToDetailProject {
   project: DtoOfProject;
 }
 
-const PageForProjectDetail = ({ project }: PropsOfPageForProjectDetail) => {
+const PageToDetailProject = ({ project }: PropsOfPageToDetailProject) => {
   const deleteMutation = useDeleteMutationOfProject();
   const navigate = useNavigate();
 
@@ -28,7 +28,7 @@ const PageForProjectDetail = ({ project }: PropsOfPageForProjectDetail) => {
   };
 
   return (
-    <DetailPage
+    <PageToDetailEntity
       actions={
         <>
           <Button
@@ -40,11 +40,11 @@ const PageForProjectDetail = ({ project }: PropsOfPageForProjectDetail) => {
             <IconPencil />
             Edit
           </Button>
-          <DeleteEntityDialog
+          <DialogToDeleteEntity
             deleteRecord={deleteRecord}
             isDeleting={deleteMutation.isPending}
             nameOfRecord={project.name}
-            namesOfEntity={NAMES_OF_PROJECT}
+            namesOfEntity={DEFINITION_OF_PROJECT.names}
             onSuccess={handleDeleteSuccess}
           />
         </>
@@ -56,7 +56,7 @@ const PageForProjectDetail = ({ project }: PropsOfPageForProjectDetail) => {
         <p>{project.notes.length > EMPTY ? project.notes : "No notes provided."}</p>
       </Section>
       <Section
-        subtitle={`Explore the source ${NAMES_OF_PROTOTYPE.plural} belonging to this ${NAMES_OF_PROJECT.singular}.`}
+        subtitle={`Explore the source ${NAMES_OF_PROTOTYPE.plural} belonging to this ${DEFINITION_OF_PROJECT.names.singular}.`}
         title={capitalizeFirst(NAMES_OF_PROTOTYPE.plural)}
       >
         <ButtonsContainer>
@@ -70,8 +70,9 @@ const PageForProjectDetail = ({ project }: PropsOfPageForProjectDetail) => {
           </Button>
         </ButtonsContainer>
       </Section>
-    </DetailPage>
+    </PageToDetailEntity>
   );
 };
 
-export { PageForProjectDetail };
+export { PageToDetailProject };
+export type { PropsOfPageToDetailProject };

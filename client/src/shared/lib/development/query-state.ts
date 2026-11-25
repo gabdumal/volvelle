@@ -3,6 +3,13 @@ import type {
   PropsOfDevelopmentQueryState,
 } from "@/shared/lib/development/query-state.types";
 
+class DevelopmentQueryError extends Error {
+  public constructor(id: string) {
+    super(`Simulated development query error: ${id}`);
+    this.name = "DevelopmentQueryError";
+  }
+}
+
 const getDevelopmentQueryState = (id: string): DevelopmentQueryState | null => {
   const selectedQueryState = import.meta.env.VITE_DEV_QUERY_STATE;
 
@@ -34,10 +41,10 @@ const withDevelopmentQueryState = async <TData>({
   }
 
   if (selectedQueryState === "error") {
-    return await Promise.reject(new Error(`Simulated development query error: ${id}`));
+    throw new DevelopmentQueryError(id);
   }
 
   return await queryFn();
 };
 
-export { withDevelopmentQueryState };
+export { DevelopmentQueryError, withDevelopmentQueryState };

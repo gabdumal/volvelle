@@ -4,15 +4,15 @@ import { Link } from "@tanstack/react-router";
 import type { DtoOfSummaryOfProject } from "@/shared/api/generated/projects/commands";
 
 import { queriesOfProject } from "@/features/projects/api/project.queries";
-import { NAMES_OF_PROJECT } from "@/shared/api/generated/projects/names";
-import { ListItem } from "@/shared/components/lists/list";
-import { ListPage } from "@/shared/components/lists/list-page";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
+import { ItemOnList } from "@/shared/components/lists/list";
+import { PageToListEntities } from "@/shared/components/lists/page-to-list-entities";
 import { Button } from "@/shared/components/ui/button";
 
 const actionForEmptyList = (
   <Button nativeButton={false} render={<Link to="/projects/create" />} size="sm">
     <IconPlus />
-    New {NAMES_OF_PROJECT.singular}
+    New {DEFINITION_OF_PROJECT.names.singular}
   </Button>
 );
 
@@ -22,24 +22,23 @@ const DESCRIPTION_OF_EMPTY_PROJECT_LIST =
 const getSearchableTextOfProject = (project: DtoOfSummaryOfProject): string =>
   `${project.name} ${project.notes}`;
 
-const PageForProjectListing = ({
-  onSearchChange,
-  searchQuery,
-}: {
+interface PropsOfPageToListProjects {
   onSearchChange: (value: string) => void;
   searchQuery: string;
-}) => (
-  <ListPage
+}
+
+const PageToListProjects = ({ onSearchChange, searchQuery }: PropsOfPageToListProjects) => (
+  <PageToListEntities
     actionForEmptyList={actionForEmptyList}
     actions={actionForEmptyList}
     descriptionOfEmptyList={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
     getKey={(project) => project.id}
     getSearchableText={getSearchableTextOfProject}
-    namesOfEntity={NAMES_OF_PROJECT}
+    namesOfEntity={DEFINITION_OF_PROJECT.names}
     onSearchChange={onSearchChange}
     queryOptions={queriesOfProject.list()}
     renderItem={(project) => (
-      <ListItem
+      <ItemOnList
         description={project.notes}
         name={project.name}
         render={<Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />}
@@ -50,4 +49,5 @@ const PageForProjectListing = ({
   />
 );
 
-export { PageForProjectListing };
+export { PageToListProjects };
+export type { PropsOfPageToListProjects };

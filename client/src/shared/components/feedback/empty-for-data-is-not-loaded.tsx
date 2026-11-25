@@ -13,7 +13,7 @@ import {
 
 interface PropsOfEmptyForDataIsNotLoaded {
   description: string;
-  onRetry: () => void;
+  onRetry: () => Promise<void>;
   title: string;
 }
 
@@ -25,8 +25,8 @@ const EmptyForDataIsNotLoaded = ({
   const [isPending, startTransition] = useTransition();
 
   const handleRetry = (): void => {
-    startTransition(() => {
-      onRetry();
+    startTransition(async () => {
+      await onRetry();
     });
   };
 

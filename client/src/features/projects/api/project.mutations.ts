@@ -4,6 +4,10 @@ import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
 import { apiOfProject } from "@/features/projects/api/project.api";
 import { keysOfProject, queriesOfProject } from "@/features/projects/api/project.queries";
+import {
+  removeEntityFromQueryCache,
+  synchronizeEntityInQueryCache,
+} from "@/shared/query/entity-query-cache";
 
 const mutationsOfProject = {
   create: () =>
@@ -23,19 +27,56 @@ const mutationsOfProject = {
     }),
 };
 
+const useCreateMutationOfProject = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    ...mutationsOfProject.create(),
+    onSuccess: async (project) => {
+      await synchronizeEntityInQueryCache({
+        detailQueryKey: queriesOfProject.detail(project.id).queryKey,
+        entity: project,
+        listQueryKey: keysOfProject.list(),
+        queryClient,
+      });
+    },
+  });
+};
+
+const useUpdateMutationOfProject = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    ...mutationsOfProject.update(),
+    onSuccess: async (project) => {
+      await synchronizeEntityInQueryCache({
+        detailQueryKey: queriesOfProject.detail(project.id).queryKey,
+        entity: project,
+        listQueryKey: keysOfProject.list(),
+        queryClient,
+      });
+    },
+  });
+};
+
 const useDeleteMutationOfProject = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
     ...mutationsOfProject.delete(),
     onSuccess: async (_data, idOfProject: DtoOfProject["id"]) => {
-      queryClient.removeQueries({
-        exact: true,
-        queryKey: queriesOfProject.detail(idOfProject).queryKey,
+      await removeEntityFromQueryCache({
+        detailQueryKey: queriesOfProject.detail(idOfProject).queryKey,
+        listQueryKey: keysOfProject.list(),
+        queryClient,
       });
-      await queryClient.invalidateQueries({ queryKey: keysOfProject.list() });
     },
   });
 };
 
-export { mutationsOfProject, useDeleteMutationOfProject };
+export {
+  mutationsOfProject,
+  useCreateMutationOfProject,
+  useDeleteMutationOfProject,
+  useUpdateMutationOfProject,
+};

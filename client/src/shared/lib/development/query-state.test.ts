@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { withDevelopmentQueryState } from "@/shared/lib/development/query-state";
+import {
+  DevelopmentQueryError,
+  withDevelopmentQueryState,
+} from "@/shared/lib/development/query-state";
 
 const QUERY_IDENTIFIER = "projects:list";
 const QUERY_RESULT = "project data";
@@ -45,9 +48,9 @@ describe("development query state", () => {
     vi.stubEnv("VITE_DEV_QUERY_STATE", `${QUERY_IDENTIFIER}:error`);
     const queryFn = createQueryFunction();
 
-    await expect(withDevelopmentQueryState({ id: QUERY_IDENTIFIER, queryFn })).rejects.toThrow(
-      `Simulated development query error: ${QUERY_IDENTIFIER}`,
-    );
+    await expect(
+      withDevelopmentQueryState({ id: QUERY_IDENTIFIER, queryFn }),
+    ).rejects.toBeInstanceOf(DevelopmentQueryError);
     expect(queryFn).not.toHaveBeenCalled();
   });
 

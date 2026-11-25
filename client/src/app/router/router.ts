@@ -3,14 +3,16 @@ import { createRouter } from "@tanstack/react-router";
 import { queryClient } from "@/app/query/query-client";
 import { routeTree } from "@/routeTree.gen";
 import { NotFoundPage } from "@/shared/components/feedback/not-found-page";
+import { PageForPending } from "@/shared/components/feedback/page-for-pending";
 
 const router = createRouter({
   context: { queryClient },
   defaultNotFoundComponent: NotFoundPage,
+  defaultPendingComponent: PageForPending,
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,
   defaultViewTransition: true,
-  notFoundMode: "root",
+  notFoundMode: "fuzzy",
   routeTree,
   scrollRestoration: true,
 });

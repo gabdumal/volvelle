@@ -16,7 +16,7 @@ import { EMPTY } from "@/shared/lib/utils";
 const getDescriptionOfListItem = (description: string): string =>
   description.length > EMPTY ? description : "No description provided.";
 
-const SkeletonOfListItem = () => (
+const SkeletonOfItemOnList = () => (
   <Item size="sm" variant="outline">
     <ItemContent>
       <Skeleton className="h-5 w-1/3" />
@@ -26,13 +26,13 @@ const SkeletonOfListItem = () => (
   </Item>
 );
 
-interface PropsOfListItem {
+interface PropsOfItemOnList {
   description: string;
   name: string;
   render?: ReactElement;
 }
 
-const ListItem = ({ description, name, render }: PropsOfListItem) => (
+const ItemOnList = ({ description, name, render }: PropsOfItemOnList) => (
   <Item render={render} role="listitem" size="sm" variant="outline">
     <ItemContent>
       <ItemTitle className="truncate">{name}</ItemTitle>
@@ -50,5 +50,5 @@ const List = ({ children }: PropsWithChildren) => (
   <ItemGroup className="grid @2xl/page:grid-cols-2">{children}</ItemGroup>
 );
 
-export { List, ListItem, SkeletonOfListItem };
-export type { PropsOfListItem };
+export { List, ItemOnList, SkeletonOfItemOnList };
+export type { PropsOfItemOnList };

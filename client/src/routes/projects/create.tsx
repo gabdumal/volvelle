@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { PageForProjectCreation } from "@/features/projects/page-for-project-creation";
+import { PageToCreateProject } from "@/features/projects/page-to-create-project";
 
 const Route = createFileRoute("/projects/create")({
-  component: PageForProjectCreation,
+  component: PageToCreateProject,
 });
 
 export { Route };

@@ -19,7 +19,7 @@ import { toast } from "@/shared/components/ui/toast";
 import { getMessageOfError } from "@/shared/lib/errors";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
-interface PropsOfDeleteEntityDialog {
+interface PropsOfDialogToDeleteEntity {
   deleteRecord: () => Promise<unknown>;
   isDeleting: boolean;
   nameOfRecord: string;
@@ -27,13 +27,13 @@ interface PropsOfDeleteEntityDialog {
   onSuccess: () => Promise<unknown>;
 }
 
-const DeleteEntityDialog = ({
+const DialogToDeleteEntity = ({
   deleteRecord,
   isDeleting,
   nameOfRecord,
   namesOfEntity,
   onSuccess,
-}: PropsOfDeleteEntityDialog) => {
+}: PropsOfDialogToDeleteEntity) => {
   const [isOpen, setIsOpen] = useState(false);
   const deleteLabel = isDeleting ? "Deleting..." : "Delete";
 
@@ -117,5 +117,5 @@ const DeleteEntityDialog = ({
   );
 };
 
-export { DeleteEntityDialog };
-export type { PropsOfDeleteEntityDialog };
+export { DialogToDeleteEntity };
+export type { PropsOfDialogToDeleteEntity };

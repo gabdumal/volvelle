@@ -10,8 +10,8 @@ import {
   VALIDATOR_OF_FORM_OF_PROJECT,
   type ValuesOfFormOfProject,
 } from "@/features/projects/forms/form-of-project.schema";
-import { NAMES_OF_PROJECT } from "@/shared/api/generated/projects/names";
-import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
+import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 
 interface PropsOfFormOfProject {
   defaultValues: ValuesOfFormOfProject;
@@ -28,7 +28,7 @@ const FormOfProject = ({
   submit,
   subtitle,
 }: PropsOfFormOfProject) => {
-  const form = useFormOfEntity<ValuesOfFormOfProject, DtoOfProject, FieldOfFormOfProject>({
+  const form = useFormForEntity<ValuesOfFormOfProject, DtoOfProject, FieldOfFormOfProject>({
     allowedFields: FIELDS_OF_FORM_OF_PROJECT,
     defaultValues,
     getServerFieldError: (error) =>
@@ -36,7 +36,7 @@ const FormOfProject = ({
         ? { field: error.field ?? null, message: error.message }
         : null,
     mode,
-    namesOfEntity: NAMES_OF_PROJECT,
+    namesOfEntity: DEFINITION_OF_PROJECT.names,
     onSuccess,
     submit,
     validator: VALIDATOR_OF_FORM_OF_PROJECT,
@@ -44,7 +44,11 @@ const FormOfProject = ({
 
   return (
     <form.AppForm>
-      <form.FormOfEntity mode={mode} namesOfEntity={NAMES_OF_PROJECT} subtitle={subtitle}>
+      <form.FormOfEntity
+        mode={mode}
+        namesOfEntity={DEFINITION_OF_PROJECT.names}
+        subtitle={subtitle}
+      >
         <FieldsOfFormOfProject form={form} />
       </form.FormOfEntity>
     </form.AppForm>
