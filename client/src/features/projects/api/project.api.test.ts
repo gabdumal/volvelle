@@ -8,7 +8,6 @@ import {
 import { CommandTransportError, InvalidCommandErrorResponse } from "@/shared/api/command-api";
 import { ERROR_CODES_OF_PROJECT } from "@/shared/api/generated/projects/errors";
 import { InvalidApiResponseError } from "@/shared/api/validate-api-response";
-import { DevelopmentQueryError } from "@/shared/lib/development/query-state";
 
 const createProjectApiError = (code: string): ApiErrorOfProject =>
   new ApiErrorOfProject({ code, field: null, message: "Project request failed." });
@@ -38,7 +37,6 @@ describe("Project resource error classification", () => {
     );
     expect(isLoadErrorOfProject(new InvalidApiResponseError("project"))).toBe(true);
     expect(isLoadErrorOfProject(new InvalidCommandErrorResponse())).toBe(true);
-    expect(isLoadErrorOfProject(new DevelopmentQueryError("projects:detail"))).toBe(true);
   });
 
   it("does not disguise unexpected programming errors as loading failures", () => {

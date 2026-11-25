@@ -11,6 +11,7 @@ import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { PageToListProjects } from "@/features/projects/page-to-list-projects";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/page-for-error-on-route-of-entity";
+import { beforeLoadForDevelopmentRouteState } from "@/shared/router/development-route-state";
 import { startQueryOfRoute } from "@/shared/router/resource-loading";
 
 const DEFAULT_SEARCH_OF_PROJECT_LIST = { searchTerm: "" };
@@ -48,6 +49,7 @@ const ComponentForRouteToListProjects = () => {
 
 /* oxlint-disable sort-keys */
 const Route = createFileRoute("/projects/")({
+  beforeLoad: beforeLoadForDevelopmentRouteState("/projects/"),
   component: ComponentForRouteToListProjects,
   errorComponent: ComponentForErrorOnRouteOfProjects,
   validateSearch: SCHEMA_OF_SEARCH_OF_PROJECT_LIST,

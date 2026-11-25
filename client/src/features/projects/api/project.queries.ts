@@ -3,7 +3,6 @@ import { queryOptions } from "@tanstack/react-query";
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
 import { apiOfProject } from "@/features/projects/api/project.api";
-import { withDevelopmentQueryState } from "@/shared/lib/development/query-state";
 
 const keysOfProject = {
   all: ["projects"] as const,
@@ -19,11 +18,7 @@ const queriesOfProject = {
     }),
   list: () =>
     queryOptions({
-      queryFn: async () =>
-        await withDevelopmentQueryState({
-          id: "projects:list",
-          queryFn: apiOfProject.list,
-        }),
+      queryFn: async () => await apiOfProject.list(),
       queryKey: keysOfProject.list(),
     }),
 };

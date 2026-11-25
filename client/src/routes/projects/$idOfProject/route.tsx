@@ -10,6 +10,7 @@ import { PageForProjectIsNotFound } from "@/features/projects/page-for-project-i
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
 import { SkeletonOfPageToDetailEntity } from "@/shared/components/details/page-to-detail-entity";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/page-for-error-on-route-of-entity";
+import { beforeLoadForDevelopmentRouteState } from "@/shared/router/development-route-state";
 import { loadEntityOfRoute } from "@/shared/router/resource-loading";
 
 const ComponentForErrorOnRouteOfProject = ({ error }: ErrorComponentProps) => {
@@ -27,6 +28,7 @@ const ComponentForErrorOnRouteOfProject = ({ error }: ErrorComponentProps) => {
 };
 
 const Route = createFileRoute("/projects/$idOfProject")({
+  beforeLoad: beforeLoadForDevelopmentRouteState("/projects/$idOfProject"),
   component: Outlet,
   errorComponent: ComponentForErrorOnRouteOfProject,
   loader: async ({ context, params }) =>

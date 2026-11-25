@@ -1,6 +1,8 @@
 import type { QueryClient, QueryKey, UseSuspenseQueryOptions } from "@tanstack/react-query";
 
-import { type RegisteredRouter, type RouteIds, notFound } from "@tanstack/react-router";
+import { notFound } from "@tanstack/react-router";
+
+import type { RouteIdOfApplication } from "@/shared/router/route-id";
 
 import { type DefinitionOfEntity, classifyErrorOfEntityLoad } from "@/shared/lib/entity";
 
@@ -13,8 +15,6 @@ interface PropsOfLoadQueryOfRoute<TData, TQueryKey extends QueryKey> {
   queryClient: QueryClient;
   queryOptions: OptionsOfRouteQuery<TData, TQueryKey>;
 }
-
-type RouteIdOfApplication = RouteIds<RegisteredRouter["routeTree"]>;
 
 interface PropsOfLoadEntityOfRoute<
   TData,

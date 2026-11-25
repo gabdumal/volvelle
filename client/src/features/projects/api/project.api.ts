@@ -19,7 +19,6 @@ import {
 } from "@/shared/api/generated/projects/commands";
 import { ERROR_CODES_OF_PROJECT } from "@/shared/api/generated/projects/errors";
 import { InvalidApiResponseError, validateApiResponse } from "@/shared/api/validate-api-response";
-import { DevelopmentQueryError } from "@/shared/lib/development/query-state";
 
 class ApiErrorOfProject extends CommandApiError<CommandErrorOfProject> {
   public constructor(error: CommandErrorOfProject) {
@@ -84,7 +83,6 @@ const isLoadErrorOfProject = (error: unknown): boolean =>
   error instanceof ApiErrorOfProject ||
   error instanceof CommandTransportError ||
   error instanceof InvalidApiResponseError ||
-  error instanceof InvalidCommandErrorResponse ||
-  error instanceof DevelopmentQueryError;
+  error instanceof InvalidCommandErrorResponse;
 
 export { ApiErrorOfProject, apiOfProject, isLoadErrorOfProject, isNotFoundErrorOfProject };
