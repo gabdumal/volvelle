@@ -1,21 +1,37 @@
-import { createFileRoute, stripSearchParams, useNavigate, useSearch } from "@tanstack/react-router";
+import { useQueryErrorResetBoundary } from "@tanstack/react-query";
+import {
+  type ErrorComponentProps,
+  createFileRoute,
+  stripSearchParams,
+  useNavigate,
+  useSearch,
+} from "@tanstack/react-router";
 import { z } from "zod";
 
 import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { ListPageForProject } from "@/features/projects/list-page-for-projects";
-import { LIST_PAGE_PREVIEW_STATES } from "@/shared/components/lists/list-page-state";
+import { NAMES_OF_PROJECT } from "@/shared/api/generated/projects/names";
+import { PageForEntityIsNotLoaded } from "@/shared/components/feedback/page-for-entity-is-not-loaded";
 
-// Preview a list state without requiring a matching backend response.
-// /projects?preview=loading|error|empty|no-results
 const DEFAULT_SEARCH_OF_PROJECT_LIST = { searchTerm: "" };
 
 const SCHEMA_OF_SEARCH_OF_PROJECT_LIST = z.object({
-  preview: z.enum(LIST_PAGE_PREVIEW_STATES).optional(),
   searchTerm: z.string().default(""),
 });
 
+const ProjectListErrorComponent = ({ reset }: ErrorComponentProps) => {
+  const { reset: resetQueryErrorBoundary } = useQueryErrorResetBoundary();
+
+  const handleRetry = (): void => {
+    resetQueryErrorBoundary();
+    reset();
+  };
+
+  return <PageForEntityIsNotLoaded nameOfEntity={NAMES_OF_PROJECT.plural} onRetry={handleRetry} />;
+};
+
 const ProjectListRouteComponent = () => {
-  const { preview, searchTerm } = useSearch({ from: "/projects/" });
+  const { searchTerm } = useSearch({ from: "/projects/" });
   const navigate = useNavigate({ from: "/projects/" });
 
   const handleSearchChange = (value: string): void => {
@@ -28,33 +44,21 @@ const ProjectListRouteComponent = () => {
     });
   };
 
-  return (
-    <ListPageForProject
-      onSearchChange={handleSearchChange}
-      previewState={preview}
-      searchQuery={searchTerm}
-    />
-  );
+  return <ListPageForProject onSearchChange={handleSearchChange} searchQuery={searchTerm} />;
 };
 
 /* oxlint-disable sort-keys */
 const Route = createFileRoute("/projects/")({
   component: ProjectListRouteComponent,
-  errorComponent: () => <div>TODO: Error</div>,
+  errorComponent: ProjectListErrorComponent,
   validateSearch: SCHEMA_OF_SEARCH_OF_PROJECT_LIST,
   search: {
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_PROJECT_LIST)],
   },
-  loaderDeps: ({ search }) => ({ preview: search.preview }),
-  loader: async ({ context, deps }) => {
-    if (deps.preview) {
-      return null;
-    }
-
-    await context.queryClient.query({
-      ...queriesOfProject.list(),
-      staleTime: "static",
-    });
+  // Search filtering is client-side, so changing searchTerm must not reload the list query.
+  loaderDeps: () => ({}),
+  loader: ({ context }) => {
+    context.queryClient.query(queriesOfProject.list()).catch(() => null);
 
     return null;
   },

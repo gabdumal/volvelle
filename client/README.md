@@ -14,7 +14,7 @@ A local-first workspace for tabletop game designers to organize a game and its i
 - **Backend:** Rust, organized as a functional modular monolith with feature-oriented modules and vertical-slice operations.
 - **Persistence:** SQLite + SQLx, with embedded migrations.
 - **IPC contracts:** Tauri Specta generates TypeScript commands and types from Rust.
-- **Frontend:** React + TypeScript + Vite+ with TanStack Router, Query, and Form. The frontend has been reset to a minimal starting point; only the Overview and not-found pages are currently implemented.
+- **Frontend:** React + TypeScript + Vite+ with TanStack Router, Query, and Form. The current frontend includes Overview, Projects list, Settings, and not-found pages; project creation and detail flows have not yet been migrated.
 - **UI foundation:** Base UI, shadcn components, Tailwind CSS, Atkinson Hyperlegible fonts, and Tabler icons.
 - **Development:** TanStack Devtools and Testing Library are configured for development and tests. Tauri Dev Invoke remains enabled only for debug builds.
 - **LudiiService:** the existing independent Kotlin/JVM process and JSON-RPC bootstrap is retained. It is initialized at application startup but is not used by Project or Prototype features in v2.
@@ -37,6 +37,8 @@ pnpm tauri dev
 Tauri's `beforeDevCommand` and `beforeBuildCommand` compile and run the Rust Specta exporter before starting the frontend or building it. Generated contracts are written to `src/shared/api/generated/`; do not edit generated files manually.
 
 For frontend-only development, `pnpm dev` starts Vite+ directly and does not regenerate Rust bindings. `pnpm build` performs the frontend checks and build; use `pnpm tauri build` when building the desktop application.
+
+To preview a query-backed list's loading or error state without changing application code, copy `.env.development.local.example` to `.env.development.local` and set `VITE_DEV_QUERY_STATE`. For example, use `projects:list:pending` or `projects:list:error`. Leave the variable empty to use the real API. Restart the Vite development server after changing this value. The actual `.env.development.local` file is ignored by Git, and the override is disabled in production builds.
 
 ## Backend checks
 

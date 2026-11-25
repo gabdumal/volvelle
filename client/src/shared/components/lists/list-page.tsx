@@ -3,40 +3,54 @@ import {
   type UseSuspenseQueryOptions,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { Fragment, type ReactNode, useMemo } from "react";
+import { Fragment, type ReactNode, Suspense, useMemo } from "react";
 
-import type { ListPagePreviewState } from "@/shared/components/lists/list-page-state";
+import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import { Page } from "@/shared/components/layout/page";
+import { EmptyForNotFoundResultsInList } from "@/shared/components/lists/empty-for-not-found-results-in-list";
+import { EmptyList } from "@/shared/components/lists/empty-list";
 import { List, SkeletonOfListItem } from "@/shared/components/lists/list";
 import { SearchInput, SearchInputSkeleton } from "@/shared/components/lists/search-input";
+import { capitalizeFirst } from "@/shared/lib/strings";
 import { EMPTY } from "@/shared/lib/utils";
 
 const AMOUNT_OF_SKELETON_ITEMS = 6;
 
 const SkeletonOfEntityList = () => (
-  <div className="flex flex-col gap-3">
+  <>
     <SearchInputSkeleton />
     <List>
       {Array.from({ length: AMOUNT_OF_SKELETON_ITEMS }, (_item, itemIndex) => (
         <SkeletonOfListItem key={itemIndex} />
       ))}
     </List>
-  </div>
+  </>
 );
 
-const LoadedListPage = <TItem, TQueryKey extends QueryKey>({
-  actions,
+interface PropsOfLoadedListContent<TItem, TQueryKey extends QueryKey> {
+  actionForEmptyList?: ReactNode;
+  getKey: (item: TItem) => string;
+  getSearchableText: (item: TItem) => string;
+  nameOfEntity: string;
+  onSearchChange: (value: string) => void;
+  queryOptions: UseSuspenseQueryOptions<TItem[], Error, TItem[], TQueryKey>;
+  renderItem: (item: TItem) => ReactNode;
+  searchLabel: string;
+  searchQuery: string;
+}
+
+const LoadedListContent = <TItem, TQueryKey extends QueryKey>({
+  actionForEmptyList,
   getKey,
   getSearchableText,
+  nameOfEntity,
   onSearchChange,
   queryOptions,
   renderItem,
   searchLabel,
   searchQuery,
-  subtitle,
-  title,
-}: PropsOfListPage<TItem, TQueryKey>) => {
+}: PropsOfLoadedListContent<TItem, TQueryKey>) => {
   const { data: items } = useSuspenseQuery(queryOptions);
   const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase();
   const filteredItems = useMemo(
@@ -51,60 +65,76 @@ const LoadedListPage = <TItem, TQueryKey extends QueryKey>({
   const noResultsWereFound = !listIsEmpty && filteredItems.length === EMPTY;
 
   return (
-    <Page actions={actions} subtitle={subtitle} title={title}>
-      <div className="flex flex-col gap-3">
-        {listIsEmpty ? null : (
-          <SearchInput
-            amountOfResults={filteredItems.length}
-            aria-label={searchLabel}
-            onChange={(event) => {
-              onSearchChange(event.currentTarget.value);
-            }}
-            value={searchQuery}
-          />
-        )}
+    <>
+      {listIsEmpty ? null : (
+        <SearchInput
+          amountOfResults={filteredItems.length}
+          aria-label={searchLabel}
+          onChange={(event) => {
+            onSearchChange(event.currentTarget.value);
+          }}
+          value={searchQuery}
+        />
+      )}
 
-        {(() => {
-          if (listIsEmpty) {
-            return <div>TODO: Empty</div>;
-          } else if (noResultsWereFound) {
-            return <div>TODO: No results</div>;
-          }
+      {(() => {
+        if (listIsEmpty) {
+          return <EmptyList action={actionForEmptyList} nameOfEntity={nameOfEntity} />;
+        } else if (noResultsWereFound) {
           return (
-            <List>
-              {filteredItems.map((item) => (
-                <Fragment key={getKey(item)}>{renderItem(item)}</Fragment>
-              ))}
-            </List>
+            <EmptyForNotFoundResultsInList nameOfEntity={nameOfEntity} searchQuery={searchQuery} />
           );
-        })()}
-      </div>
-    </Page>
+        }
+        return (
+          <List>
+            {filteredItems.map((item) => (
+              <Fragment key={getKey(item)}>{renderItem(item)}</Fragment>
+            ))}
+          </List>
+        );
+      })()}
+    </>
   );
 };
 
-interface PropsOfListPage<TItem, TQueryKey extends QueryKey> {
+interface PropsOfListPage<TItem, TQueryKey extends QueryKey> extends Pick<
+  PropsOfLoadedListContent<TItem, TQueryKey>,
+  | "getKey"
+  | "getSearchableText"
+  | "onSearchChange"
+  | "queryOptions"
+  | "renderItem"
+  | "searchQuery"
+  | "actionForEmptyList"
+> {
   actions?: ReactNode;
-  getKey: (item: TItem) => string;
-  getSearchableText: (item: TItem) => string;
-  onSearchChange: (value: string) => void;
-  previewState?: ListPagePreviewState;
-  queryOptions: UseSuspenseQueryOptions<TItem[], Error, TItem[], TQueryKey>;
-  renderItem: (item: TItem) => ReactNode;
-  searchLabel: string;
-  searchQuery: string;
+  namesOfEntity: NamesOfEntity;
   subtitle?: string;
-  title: string;
 }
 
-const ListPage = <TItem, TQueryKey extends QueryKey>(props: PropsOfListPage<TItem, TQueryKey>) => {
-  // Preview states intentionally bypass the query observer and backend request.
-  if (typeof props.previewState !== "undefined") {
-    return <div>TODO: Undefined</div>;
-  }
-
-  return <LoadedListPage {...props} />;
-};
+const ListPage = <TItem, TQueryKey extends QueryKey>(props: PropsOfListPage<TItem, TQueryKey>) => (
+  <Page
+    actions={props.actions}
+    subtitle={props.subtitle}
+    title={capitalizeFirst(props.namesOfEntity.plural)}
+  >
+    <div className="flex flex-col gap-3">
+      <Suspense fallback={<SkeletonOfEntityList />}>
+        <LoadedListContent
+          actionForEmptyList={props.actionForEmptyList}
+          getKey={props.getKey}
+          getSearchableText={props.getSearchableText}
+          nameOfEntity={props.namesOfEntity.singular}
+          onSearchChange={props.onSearchChange}
+          queryOptions={props.queryOptions}
+          renderItem={props.renderItem}
+          searchLabel={`Search ${props.namesOfEntity.plural}`}
+          searchQuery={props.searchQuery}
+        />
+      </Suspense>
+    </div>
+  </Page>
+);
 
 export { ListPage };
 export type { PropsOfListPage };
