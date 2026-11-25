@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import { IconAlertCircle } from "@tabler/icons-react";
+import { IconZoomCancel } from "@tabler/icons-react";
 
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
@@ -25,7 +25,7 @@ const PageForEntityIsNotFound = ({
       <EmptyDashed
         action={action}
         description={description}
-        icon={<IconAlertCircle />}
+        icon={<IconZoomCancel />}
         title={`${capitalizeFirst(namesOfEntity.singular)} not found`}
       />
     </div>

@@ -25,7 +25,7 @@ These conventions are the shared contract for list and detail resources. Feature
 
 1. Use `loadEntityOfRoute` in the parent resource route loader.
 2. It executes the shared Query options, classifies the feature's not-found errors, and throws TanStack Router's `notFound` control-flow error for known missing resources. The shared loader uses `staleTime: Infinity`, not `"static"`: the application relies on mutation invalidation, and Query documents that `"static"` blocks invalidation-driven refetching while `Infinity` still permits explicit invalidation.
-3. Unexpected failures propagate to the route error component.
+3. Unexpected failures propagate to the route error component and use the shared `PageForUnknownError`, which presents a user-facing `EmptyForUnknownError` rather than exposing TanStack Router's diagnostic ErrorComponent UI.
 4. The child Detail/Edit route reads the same query using `useSuspenseQuery`; it must not treat Router loader data as a second resource cache.
 5. Configure an entity-specific `notFoundComponent` on the resource route. The application router uses fuzzy not-found handling so the closest resource route can provide contextual recovery UI; unmatched paths still use the application fallback.
 
@@ -78,7 +78,8 @@ For each new resource:
 | Successful empty collection         | ListPage                                     | Empty-list component                                                     |
 | Successful search with zero matches | ListPage                                     | No-results component                                                     |
 | Known missing entity                | Router `notFound`                            | Entity-specific not-found page                                           |
-| Unexpected load failure             | Router error boundary                        | Entity-specific loading-error page                                       |
+| Recognized resource load failure    | Router error boundary                        | Entity-specific loading-error page                                       |
+| Unexpected load failure             | Router error boundary                        | Generic `PageForUnknownError` with `EmptyForUnknownError`                |
 | Retry in progress                   | React transition                             | Retry button remains pending                                             |
 | Retry fails                         | Shared retry hook                            | Loading-error page remains and an error toast appears                    |
 | Invalid IPC response                | Feature API validation                       | Normal loading-error path; malformed data never enters Query cache       |
@@ -88,9 +89,9 @@ For each new resource:
 | Delete failure                      | Shared delete dialog                         | Confirmation stays open and error toast appears                          |
 | Delete success                      | Feature mutation hook + shared delete dialog | Detail cache removed, list invalidated, then success feedback/navigation |
 
-## Development route pending overrides
+## Development route-state overrides
 
-Route pending inspection is configured in the ignored `src/app/development/route-state-overrides.local.ts` file. Copy `route-state-overrides.local.example.ts` to that filename and set any canonical route IDs to `"pending"` or `null` for normal behavior. The example is an exhaustive `Record<RouteIdOfDevelopmentRoute, DevelopmentRouteState | null>`, so every distinct navigable URL path is represented and checked against the generated route tree.
+Route pending inspection is configured in the ignored `src/app/development/route-state-overrides.local.ts` file. Copy `route-state-overrides.local.example.ts` to that filename and set any canonical route IDs to `"pending"`, `"not-found"`, `"error"`, or `null` for normal behavior. The example is an exhaustive `Record<RouteIdOfDevelopmentRoute, DevelopmentRouteState | null>`, so every distinct navigable URL path is represented and checked against the generated route tree.
 
 Route IDs that differ only by a trailing slash are one route-state identity. `normalizeRouteIdOfNavigableRoute` removes a trailing slash from every generated navigable route ID, except the root route `/`, which remains `/`. Consequently, `/projects` and `/projects/` share the single `/projects` configuration entry; `/projects/$idOfProject` and `/projects/$idOfProject/` share the single `/projects/$idOfProject` entry. The same normalization applies to any future route IDs with a trailing-slash alias. Do not add duplicate slash variants to the local configuration.
 
@@ -105,3 +106,5 @@ Routes without other loading work use `loaderForDevelopmentRouteState(routeId)`.
 The development route-state override also supports `"not-found"`. The route loader throws TanStack Router's `notFound({ routeId })` control-flow error, targeting the actual registered route ID. The nearest matching `notFoundComponent` (for example, the Project detail route's `PageForProjectIsNotFound`) or the router-wide default handles the result. This is not a manually rendered placeholder and does not invoke the feature API. Speculative preloads skip all development overrides.
 
 A route configured as `"not-found"` is not rendered as a fake 404 page. Its foreground loader throws TanStack Router's native `notFound({ routeId })` error, targeting that registered route. Router then selects the route's own `notFoundComponent` or the nearest applicable parent/default not-found component. This allows Projects detail to exercise `PageForProjectIsNotFound` using the same lifecycle as a genuinely missing Project. Speculative preloads skip the override.
+
+The development route-state override also supports `"error"`. The route loader throws a regular `Error` containing the canonical route ID. This intentionally exercises the route's unexpected-error branch: entity route error components classify it as `unexpected` and render TanStack Router's error component; routes without a custom error component use the configured Router fallback. It is deliberately not classified as a known resource load error or not-found error. Use this state to inspect generic error-boundary behavior.

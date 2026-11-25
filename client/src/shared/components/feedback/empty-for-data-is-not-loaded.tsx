@@ -1,15 +1,9 @@
-import { IconRefresh, IconZoomCancel } from "@tabler/icons-react";
+import { IconAlertCircle, IconRefresh } from "@tabler/icons-react";
 import { useTransition } from "react";
 
 import { Button } from "@/shared/components/ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/shared/components/ui/empty";
+
+import { EmptyDanger } from "./empty-danger";
 
 interface PropsOfEmptyForDataIsNotLoaded {
   description: string;
@@ -31,27 +25,18 @@ const EmptyForDataIsNotLoaded = ({
   };
 
   return (
-    <Empty className="border border-destructive/20 bg-destructive/5">
-      <EmptyHeader>
-        <EmptyMedia className="bg-destructive/10 text-destructive" variant="icon">
-          <IconZoomCancel />
-        </EmptyMedia>
-        <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{description}</EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent>
-        <Button
-          aria-busy={isPending}
-          disabled={isPending}
-          onClick={handleRetry}
-          size="sm"
-          variant="outline"
-        >
-          <IconRefresh className={isPending ? "animate-spin" : ""} />
-          {isPending ? "Loading..." : "Try again"}
-        </Button>
-      </EmptyContent>
-    </Empty>
+    <EmptyDanger description={description} icon={<IconAlertCircle />} title={title}>
+      <Button
+        aria-busy={isPending}
+        disabled={isPending}
+        onClick={handleRetry}
+        size="sm"
+        variant="outline"
+      >
+        <IconRefresh className={isPending ? "animate-spin" : ""} />
+        {isPending ? "Loading..." : "Try again"}
+      </Button>
+    </EmptyDanger>
   );
 };
 

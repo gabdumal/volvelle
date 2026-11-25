@@ -34,6 +34,24 @@ describe("development route state overrides", () => {
     }
   });
 
+  it("throws a regular route error for the configured error state", async () => {
+    const routeError = await applyDevelopmentRouteState({
+      abortController: new AbortController(),
+      routeId: ROUTE_ID_OF_PROJECT_DETAIL,
+      routeState: "error",
+    }).catch((error: unknown) => error);
+
+    expect(routeError).toBeInstanceOf(Error);
+
+    if (routeError instanceof Error) {
+      expect(routeError.message).toBe(
+        'Simulated development route error for "/projects/$idOfProject".',
+      );
+    }
+
+    expect(isNotFound(routeError)).toBe(false);
+  });
+
   it("holds a pending route until Router aborts its loader", async () => {
     const abortController = new AbortController();
     const pendingState = applyDevelopmentRouteState({

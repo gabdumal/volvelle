@@ -69,6 +69,9 @@ const applyDevelopmentRouteState = async ({
     case "not-found": {
       throw notFound({ routeId });
     }
+    case "error": {
+      throw new Error(`Simulated development route error for "${routeId}".`);
+    }
     default: {
       const unhandledRouteState: never = routeState;
       throw new Error("An unsupported development route state was configured.", {

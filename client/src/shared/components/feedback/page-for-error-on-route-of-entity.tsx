@@ -1,7 +1,5 @@
 import type { QueryKey } from "@tanstack/react-query";
 
-import { ErrorComponent as TanstackErrorComponent } from "@tanstack/react-router";
-
 import type { OptionsOfRouteQuery, RouteIdOfApplication } from "@/shared/router/resource-loading";
 
 import { CenteredPage } from "@/shared/components/layout/centered-page";
@@ -9,6 +7,7 @@ import { useRetryOfRouteOfEntity } from "@/shared/hooks/use-retry-of-route-of-en
 import { type DefinitionOfEntity, classifyErrorOfEntityLoad } from "@/shared/lib/entity";
 
 import { EmptyForEntityIsNotLoaded } from "./empty-for-entity-is-not-loaded";
+import { PageForUnknownError } from "./page-for-unknown-error";
 
 interface PropsOfPageForErrorOnRouteOfEntity<TData, TQueryKey extends QueryKey> {
   definitionOfEntity: DefinitionOfEntity;
@@ -49,24 +48,18 @@ const PageForErrorOnRouteOfEntity = <TData, TQueryKey extends QueryKey>({
 }: PropsOfPageForErrorOnRouteOfEntity<TData, TQueryKey>) => {
   const errorClassification = classifyErrorOfEntityLoad(definitionOfEntity, error);
 
-  if (errorClassification !== "load-error") {
+  if (errorClassification === "load-error") {
     return (
-      <CenteredPage>
-        <div>
-          <TanstackErrorComponent error={error} />
-        </div>
-      </CenteredPage>
+      <PageForEntityIsNotLoaded
+        definitionOfEntity={definitionOfEntity}
+        nameOfEntity={nameOfEntity}
+        queryOptions={queryOptions}
+        routeId={routeId}
+      />
     );
   }
 
-  return (
-    <PageForEntityIsNotLoaded
-      definitionOfEntity={definitionOfEntity}
-      nameOfEntity={nameOfEntity}
-      queryOptions={queryOptions}
-      routeId={routeId}
-    />
-  );
+  return <PageForUnknownError error={error} />;
 };
 
 export { PageForErrorOnRouteOfEntity };
