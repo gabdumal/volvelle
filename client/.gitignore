@@ -29,4 +29,4 @@ README.secret/
 .oxc
 
 # Local development route-pending overrides
-/src/app/development/route-state-overrides.local.ts
+# /src/app/development/route-state-overrides.local.ts

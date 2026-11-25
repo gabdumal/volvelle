@@ -1,7 +1,7 @@
-import type { RouteIdOfNavigableRoute } from "@/shared/router/route-id";
+import type { RouteIdOfNavigableRouteWithoutTrailingSlash } from "@/shared/router/route-id";
 
 type DevelopmentRouteState = "pending";
-type RouteIdOfDevelopmentRoute = RouteIdOfNavigableRoute;
-type RouteStateOverrides = Partial<Record<RouteIdOfDevelopmentRoute, DevelopmentRouteState>>;
+type RouteIdOfDevelopmentRoute = RouteIdOfNavigableRouteWithoutTrailingSlash;
+type RouteStateOverrides = Record<RouteIdOfDevelopmentRoute, DevelopmentRouteState | null>;
 
 export type { DevelopmentRouteState, RouteIdOfDevelopmentRoute, RouteStateOverrides };

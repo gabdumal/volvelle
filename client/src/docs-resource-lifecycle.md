@@ -90,26 +90,14 @@ For each new resource:
 
 ## Development route pending overrides
 
-Route pending inspection is configured in the ignored `src/app/development/route-state-overrides.local.ts` file. Copy `route-state-overrides.local.example.ts` to that filename and set one or more generated route IDs to `"pending"`. The `satisfies RouteStateOverrides` constraint catches route IDs that do not exist in the generated route tree.
+Route pending inspection is configured in the ignored `src/app/development/route-state-overrides.local.ts` file. Copy `route-state-overrides.local.example.ts` to that filename and set any canonical route IDs to `"pending"` or `null` for normal behavior. The example is an exhaustive `Record<RouteIdOfDevelopmentRoute, DevelopmentRouteState | null>`, so every distinct navigable URL path is represented and checked against the generated route tree.
 
-Each route uses `beforeLoadForDevelopmentRouteState` in `beforeLoad`. TanStack Router runs the matched route `beforeLoad` chain serially before it starts the matched loaders, so a configured route holds the navigation before any loader in that matched route tree starts. In development, a configured foreground navigation waits until its Router `abortController.signal` is aborted. This holds the actual route pending lifecycle without starting the destination loaders. Speculative preloads (`preload: true`) bypass the override so hovering a sidebar link cannot leave a shared preload operation stuck. Since `defaultPreloadStaleTime` is zero, a subsequent foreground navigation runs its own beforeLoad check.
+Route IDs that differ only by a trailing slash are one route-state identity. `normalizeRouteIdOfNavigableRoute` removes a trailing slash from every generated navigable route ID, except the root route `/`, which remains `/`. Consequently, `/projects` and `/projects/` share the single `/projects` configuration entry; `/projects/$idOfProject` and `/projects/$idOfProject/` share the single `/projects/$idOfProject` entry. The same normalization applies to any future route IDs with a trailing-slash alias. Do not add duplicate slash variants to the local configuration.
 
-The local override is DEV-only and should be ignored by Git using `/src/app/development/route-state-overrides.local.ts`. Production builds never activate it. The former `VITE_DEV_QUERY_STATE` mechanism and its `import.meta.env` typing have been removed; Query-specific scenario simulation is intentionally outside this route-pending-only scope. `.env.development.local` is not needed by this mechanism and should be removed from the project if present.
+The development override is applied in route `loader` functions, not `beforeLoad`, so it exercises the route-loading pending branch and the route's configured `pendingComponent`. The Projects layout route does not own a state gate: the Projects index loader owns the `/projects` URL state. The Project detail resource route owns `/projects/$idOfProject` and its `SkeletonOfPageToDetailEntity`; the detail index child does not install a second gate. This avoids making layout loaders hold descendant pages and avoids competing pending components for the same URL.
 
-### Configure local route pending states
+Routes without an explicit pending component use `defaultPendingComponent` (`PageForPending`). Routes with an explicit pending component, such as Project detail, use their specialized feedback.
 
-1. Copy `src/app/development/route-state-overrides.local.example.ts` to `src/app/development/route-state-overrides.local.ts`.
-2. Set any number of navigable route IDs to `"pending"`. The type `RouteStateOverrides` derives its keys from the generated TanStack Router route tree and excludes `__root__`.
-3. Restart Vite after creating the local file.
-4. Navigate to a configured route. Its `beforeLoad` waits on the Router-provided abort signal before its route loader can run. The pending state is released when Router cancels the outdated navigation, for example when navigating elsewhere.
+The gate skips speculative preloads (`preload: true`) so merely hovering over a sidebar link cannot leave a route preloaded in an unresolved state. A foreground navigation configured as `"pending"` waits until Router aborts that loader invocation. The loader then exits without starting any further query work. This makes the pending state cancellable by navigating elsewhere.
 
-Speculative intent preloads (`preload: true`) bypass the pending gate, so hovering/focusing a sidebar link does not leave a preload stuck. The foreground navigation still executes its own `beforeLoad` check. The route's explicit `pendingComponent`, when present, takes precedence over `defaultPendingComponent`; otherwise the global `PageForPending` is used.
-
-At the project root, merge these entries into the existing `.gitignore` (do not replace the file, since it may already contain other project-specific ignores):
-
-```gitignore
-/src/app/development/route-state-overrides.local.ts
-/.env.development.local
-```
-
-The uploaded source snapshot did not contain `.env.development.local`; if it exists in the project root, remove it with `rm -f .env.development.local`.
+Routes without other loading work use `loaderForDevelopmentRouteState(routeId)`. Routes with existing loader work call `waitForDevelopmentRouteState` at the beginning of their loader and return early when the pending gate is released by cancellation.

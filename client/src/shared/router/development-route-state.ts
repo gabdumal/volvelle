@@ -1,14 +1,14 @@
-import type { RouteIdOfDevelopmentRoute } from "@/app/development/route-state-overrides.types";
+import type { RouteIdOfNavigableRoute } from "@/shared/router/route-id";
 
-import { getRouteStateOverride } from "@/app/development/route-state-overrides";
+import { getRouteStateOverride } from "@/app/development/get-route-state-override";
 
 interface PropsOfWaitForDevelopmentRouteState {
   abortController: AbortController;
   preload: boolean;
-  routeId: RouteIdOfDevelopmentRoute;
+  routeId: RouteIdOfNavigableRoute;
 }
 
-interface PropsOfBeforeLoadForDevelopmentRouteState {
+interface PropsOfLoaderForDevelopmentRouteState {
   abortController: AbortController;
   preload: boolean;
 }
@@ -35,31 +35,37 @@ const waitForRouteAbort = async (signal: AbortSignal): Promise<void> => {
   });
 };
 
+/**
+ * Holds a route in the Router's loader-pending phase when a local development
+ * override selects "pending". Resolves true only after Router aborts that load,
+ * allowing callers with additional loader work to skip it.
+ *
+ * The override is deliberately applied in `loader` so the simulated wait exercises
+ * the route's normal loader-pending branch and its configured pendingComponent.
+ * Route guards and other real beforeLoad work remain independent of this test hook.
+ */
 const waitForDevelopmentRouteState = async ({
   abortController,
   preload,
   routeId,
-}: PropsOfWaitForDevelopmentRouteState): Promise<void> => {
+}: PropsOfWaitForDevelopmentRouteState): Promise<boolean> => {
   if (!import.meta.env.DEV || preload || getRouteStateOverride(routeId) !== "pending") {
-    return;
+    return false;
   }
 
-  // A pending override must not hold speculative hover/focus preloads.
-  // Foreground navigation waits until Router cancels this loader invocation.
   await waitForRouteAbort(abortController.signal);
+  return true;
 };
 
-type BeforeLoadHandlerOfDevelopmentRouteState = (
-  props: PropsOfBeforeLoadForDevelopmentRouteState,
-) => Promise<void>;
+type LoaderOfDevelopmentRouteState = (
+  props: PropsOfLoaderForDevelopmentRouteState,
+) => Promise<null>;
 
-const beforeLoadForDevelopmentRouteState =
-  (routeId: RouteIdOfDevelopmentRoute): BeforeLoadHandlerOfDevelopmentRouteState =>
-  async ({
-    abortController,
-    preload,
-  }: PropsOfBeforeLoadForDevelopmentRouteState): Promise<void> => {
+const loaderForDevelopmentRouteState =
+  (routeId: RouteIdOfNavigableRoute): LoaderOfDevelopmentRouteState =>
+  async ({ abortController, preload }): Promise<null> => {
     await waitForDevelopmentRouteState({ abortController, preload, routeId });
+    return null;
   };
 
-export { beforeLoadForDevelopmentRouteState, waitForDevelopmentRouteState, waitForRouteAbort };
+export { loaderForDevelopmentRouteState, waitForDevelopmentRouteState, waitForRouteAbort };
