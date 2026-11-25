@@ -9,7 +9,7 @@ import {
 import { z } from "zod";
 
 import { queriesOfProject } from "@/features/projects/api/project.queries";
-import { ListPageForProject } from "@/features/projects/list-page-for-projects";
+import { PageForProjectListing } from "@/features/projects/page-for-project-listing";
 import { NAMES_OF_PROJECT } from "@/shared/api/generated/projects/names";
 import { PageForEntityIsNotLoaded } from "@/shared/components/feedback/page-for-entity-is-not-loaded";
 
@@ -44,7 +44,7 @@ const ProjectListRouteComponent = () => {
     });
   };
 
-  return <ListPageForProject onSearchChange={handleSearchChange} searchQuery={searchTerm} />;
+  return <PageForProjectListing onSearchChange={handleSearchChange} searchQuery={searchTerm} />;
 };
 
 /* oxlint-disable sort-keys */

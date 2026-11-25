@@ -1,4 +1,5 @@
 import { IconPlus } from "@tabler/icons-react";
+import { Link } from "@tanstack/react-router";
 
 import type { DtoOfSummaryOfProject } from "@/shared/api/generated/projects/commands";
 
@@ -9,17 +10,19 @@ import { ListPage } from "@/shared/components/lists/list-page";
 import { Button } from "@/shared/components/ui/button";
 
 const actionForEmptyList = (
-  // The create route has not been migrated to the current frontend yet.
-  <Button disabled size="sm">
+  <Button nativeButton={false} render={<Link to="/projects/create" />} size="sm">
     <IconPlus />
     New {NAMES_OF_PROJECT.singular}
   </Button>
 );
 
+const DESCRIPTION_OF_EMPTY_PROJECT_LIST =
+  "Projects keep your game ideas, prototypes, and experiments organized in one place.";
+
 const getSearchableTextOfProject = (project: DtoOfSummaryOfProject): string =>
   `${project.name} ${project.notes}`;
 
-const ListPageForProject = ({
+const PageForProjectListing = ({
   onSearchChange,
   searchQuery,
 }: {
@@ -29,15 +32,22 @@ const ListPageForProject = ({
   <ListPage
     actionForEmptyList={actionForEmptyList}
     actions={actionForEmptyList}
+    descriptionOfEmptyList={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
     getKey={(project) => project.id}
     getSearchableText={getSearchableTextOfProject}
     namesOfEntity={NAMES_OF_PROJECT}
     onSearchChange={onSearchChange}
     queryOptions={queriesOfProject.list()}
-    renderItem={(project) => <ListItem description={project.notes} name={project.name} />}
+    renderItem={(project) => (
+      <ListItem
+        description={project.notes}
+        name={project.name}
+        render={<Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />}
+      />
+    )}
     searchQuery={searchQuery}
     subtitle="Your game design workspaces."
   />
 );
 
-export { ListPageForProject };
+export { PageForProjectListing };

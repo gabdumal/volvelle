@@ -7,7 +7,7 @@ import { Fragment, type ReactNode, Suspense, useMemo } from "react";
 
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
-import { Page } from "@/shared/components/layout/page";
+import { Page, type PropsOfPage } from "@/shared/components/layout/page";
 import { EmptyForNotFoundResultsInList } from "@/shared/components/lists/empty-for-not-found-results-in-list";
 import { EmptyList } from "@/shared/components/lists/empty-list";
 import { List, SkeletonOfListItem } from "@/shared/components/lists/list";
@@ -15,14 +15,14 @@ import { SearchInput, SearchInputSkeleton } from "@/shared/components/lists/sear
 import { capitalizeFirst } from "@/shared/lib/strings";
 import { EMPTY } from "@/shared/lib/utils";
 
-const AMOUNT_OF_SKELETON_ITEMS = 6;
+const KEYS_OF_SKELETON_ITEMS = ["first", "second", "third", "fourth", "fifth", "sixth"] as const;
 
 const SkeletonOfEntityList = () => (
   <>
     <SearchInputSkeleton />
     <List>
-      {Array.from({ length: AMOUNT_OF_SKELETON_ITEMS }, (_item, itemIndex) => (
-        <SkeletonOfListItem key={itemIndex} />
+      {KEYS_OF_SKELETON_ITEMS.map((key) => (
+        <SkeletonOfListItem key={key} />
       ))}
     </List>
   </>
@@ -30,6 +30,7 @@ const SkeletonOfEntityList = () => (
 
 interface PropsOfLoadedListContent<TItem, TQueryKey extends QueryKey> {
   actionForEmptyList?: ReactNode;
+  descriptionOfEmptyList?: string;
   getKey: (item: TItem) => string;
   getSearchableText: (item: TItem) => string;
   nameOfEntity: string;
@@ -42,6 +43,7 @@ interface PropsOfLoadedListContent<TItem, TQueryKey extends QueryKey> {
 
 const LoadedListContent = <TItem, TQueryKey extends QueryKey>({
   actionForEmptyList,
+  descriptionOfEmptyList,
   getKey,
   getSearchableText,
   nameOfEntity,
@@ -79,7 +81,13 @@ const LoadedListContent = <TItem, TQueryKey extends QueryKey>({
 
       {(() => {
         if (listIsEmpty) {
-          return <EmptyList action={actionForEmptyList} nameOfEntity={nameOfEntity} />;
+          return (
+            <EmptyList
+              action={actionForEmptyList}
+              description={descriptionOfEmptyList}
+              nameOfEntity={nameOfEntity}
+            />
+          );
         } else if (noResultsWereFound) {
           return (
             <EmptyForNotFoundResultsInList nameOfEntity={nameOfEntity} searchQuery={searchQuery} />
@@ -106,10 +114,12 @@ interface PropsOfListPage<TItem, TQueryKey extends QueryKey> extends Pick<
   | "renderItem"
   | "searchQuery"
   | "actionForEmptyList"
+  | "descriptionOfEmptyList"
 > {
   actions?: ReactNode;
   namesOfEntity: NamesOfEntity;
   subtitle?: string;
+  width?: PropsOfPage["width"];
 }
 
 const ListPage = <TItem, TQueryKey extends QueryKey>(props: PropsOfListPage<TItem, TQueryKey>) => (
@@ -117,11 +127,13 @@ const ListPage = <TItem, TQueryKey extends QueryKey>(props: PropsOfListPage<TIte
     actions={props.actions}
     subtitle={props.subtitle}
     title={capitalizeFirst(props.namesOfEntity.plural)}
+    width={props.width}
   >
     <div className="flex flex-col gap-3">
       <Suspense fallback={<SkeletonOfEntityList />}>
         <LoadedListContent
           actionForEmptyList={props.actionForEmptyList}
+          descriptionOfEmptyList={props.descriptionOfEmptyList}
           getKey={props.getKey}
           getSearchableText={props.getSearchableText}
           nameOfEntity={props.namesOfEntity.singular}

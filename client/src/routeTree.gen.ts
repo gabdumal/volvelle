@@ -13,6 +13,10 @@ import { Route as IndexRouteImport } from "./routes/index";
 import { Route as ProjectsRouteRouteImport } from "./routes/projects/route";
 import { Route as SettingsRouteImport } from "./routes/settings";
 import { Route as ProjectsIndexRouteImport } from "./routes/projects/index";
+import { Route as ProjectsIdOfProjectRouteRouteImport } from "./routes/projects/$idOfProject/route";
+import { Route as ProjectsCreateRouteImport } from "./routes/projects/create";
+import { Route as ProjectsIdOfProjectIndexRouteImport } from "./routes/projects/$idOfProject/index";
+import { Route as ProjectsIdOfProjectEditRouteImport } from "./routes/projects/$idOfProject/edit";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -34,31 +38,87 @@ const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   path: "/",
   getParentRoute: () => ProjectsRouteRoute,
 } as any);
+const ProjectsIdOfProjectRouteRoute =
+  ProjectsIdOfProjectRouteRouteImport.update({
+    id: "/$idOfProject",
+    path: "/$idOfProject",
+    getParentRoute: () => ProjectsRouteRoute,
+  } as any);
+const ProjectsCreateRoute = ProjectsCreateRouteImport.update({
+  id: "/create",
+  path: "/create",
+  getParentRoute: () => ProjectsRouteRoute,
+} as any);
+const ProjectsIdOfProjectIndexRoute =
+  ProjectsIdOfProjectIndexRouteImport.update({
+    id: "/",
+    path: "/",
+    getParentRoute: () => ProjectsIdOfProjectRouteRoute,
+  } as any);
+const ProjectsIdOfProjectEditRoute = ProjectsIdOfProjectEditRouteImport.update({
+  id: "/edit",
+  path: "/edit",
+  getParentRoute: () => ProjectsIdOfProjectRouteRoute,
+} as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
   "/projects": typeof ProjectsRouteRouteWithChildren;
   "/settings": typeof SettingsRoute;
+  "/projects/$idOfProject": typeof ProjectsIdOfProjectRouteRouteWithChildren;
+  "/projects/create": typeof ProjectsCreateRoute;
   "/projects/": typeof ProjectsIndexRoute;
+  "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRoute;
+  "/projects/$idOfProject/": typeof ProjectsIdOfProjectIndexRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
   "/settings": typeof SettingsRoute;
+  "/projects/create": typeof ProjectsCreateRoute;
   "/projects": typeof ProjectsIndexRoute;
+  "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRoute;
+  "/projects/$idOfProject": typeof ProjectsIdOfProjectIndexRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/": typeof IndexRoute;
   "/projects": typeof ProjectsRouteRouteWithChildren;
   "/settings": typeof SettingsRoute;
+  "/projects/$idOfProject": typeof ProjectsIdOfProjectRouteRouteWithChildren;
+  "/projects/create": typeof ProjectsCreateRoute;
   "/projects/": typeof ProjectsIndexRoute;
+  "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRoute;
+  "/projects/$idOfProject/": typeof ProjectsIdOfProjectIndexRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
-  fullPaths: "/" | "/projects" | "/settings" | "/projects/";
+  fullPaths:
+    | "/"
+    | "/projects"
+    | "/settings"
+    | "/projects/$idOfProject"
+    | "/projects/create"
+    | "/projects/"
+    | "/projects/$idOfProject/edit"
+    | "/projects/$idOfProject/";
   fileRoutesByTo: FileRoutesByTo;
-  to: "/" | "/settings" | "/projects";
-  id: "__root__" | "/" | "/projects" | "/settings" | "/projects/";
+  to:
+    | "/"
+    | "/settings"
+    | "/projects/create"
+    | "/projects"
+    | "/projects/$idOfProject/edit"
+    | "/projects/$idOfProject";
+  id:
+    | "__root__"
+    | "/"
+    | "/projects"
+    | "/settings"
+    | "/projects/$idOfProject"
+    | "/projects/create"
+    | "/projects/"
+    | "/projects/$idOfProject/edit"
+    | "/projects/$idOfProject/";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
@@ -97,14 +157,62 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ProjectsIndexRouteImport;
       parentRoute: typeof ProjectsRouteRoute;
     };
+    "/projects/$idOfProject": {
+      id: "/projects/$idOfProject";
+      path: "/$idOfProject";
+      fullPath: "/projects/$idOfProject";
+      preLoaderRoute: typeof ProjectsIdOfProjectRouteRouteImport;
+      parentRoute: typeof ProjectsRouteRoute;
+    };
+    "/projects/create": {
+      id: "/projects/create";
+      path: "/create";
+      fullPath: "/projects/create";
+      preLoaderRoute: typeof ProjectsCreateRouteImport;
+      parentRoute: typeof ProjectsRouteRoute;
+    };
+    "/projects/$idOfProject/": {
+      id: "/projects/$idOfProject/";
+      path: "/";
+      fullPath: "/projects/$idOfProject/";
+      preLoaderRoute: typeof ProjectsIdOfProjectIndexRouteImport;
+      parentRoute: typeof ProjectsIdOfProjectRouteRoute;
+    };
+    "/projects/$idOfProject/edit": {
+      id: "/projects/$idOfProject/edit";
+      path: "/edit";
+      fullPath: "/projects/$idOfProject/edit";
+      preLoaderRoute: typeof ProjectsIdOfProjectEditRouteImport;
+      parentRoute: typeof ProjectsIdOfProjectRouteRoute;
+    };
   }
 }
 
+interface ProjectsIdOfProjectRouteRouteChildren {
+  ProjectsIdOfProjectEditRoute: typeof ProjectsIdOfProjectEditRoute;
+  ProjectsIdOfProjectIndexRoute: typeof ProjectsIdOfProjectIndexRoute;
+}
+
+const ProjectsIdOfProjectRouteRouteChildren: ProjectsIdOfProjectRouteRouteChildren =
+  {
+    ProjectsIdOfProjectEditRoute: ProjectsIdOfProjectEditRoute,
+    ProjectsIdOfProjectIndexRoute: ProjectsIdOfProjectIndexRoute,
+  };
+
+const ProjectsIdOfProjectRouteRouteWithChildren =
+  ProjectsIdOfProjectRouteRoute._addFileChildren(
+    ProjectsIdOfProjectRouteRouteChildren,
+  );
+
 interface ProjectsRouteRouteChildren {
+  ProjectsIdOfProjectRouteRoute: typeof ProjectsIdOfProjectRouteRouteWithChildren;
+  ProjectsCreateRoute: typeof ProjectsCreateRoute;
   ProjectsIndexRoute: typeof ProjectsIndexRoute;
 }
 
 const ProjectsRouteRouteChildren: ProjectsRouteRouteChildren = {
+  ProjectsIdOfProjectRouteRoute: ProjectsIdOfProjectRouteRouteWithChildren,
+  ProjectsCreateRoute: ProjectsCreateRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
 };
 
