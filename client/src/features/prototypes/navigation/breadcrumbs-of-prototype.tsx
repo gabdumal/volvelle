@@ -31,6 +31,7 @@ const BreadcrumbsOfPrototype = ({ current, project, prototype }: PropsOfBreadcru
       render: (
         <Link
           params={{ idOfProject: project.id, idOfPrototype: prototype.id }}
+          search={(previous) => previous}
           to="/projects/$idOfProject/prototypes/$idOfPrototype"
         />
       ),

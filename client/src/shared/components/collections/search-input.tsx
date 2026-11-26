@@ -14,7 +14,7 @@ interface PropsOfSearchInput extends ComponentProps<"input"> {
 const getLabelOfSearchResults = (amountOfResults: number): string =>
   amountOfResults === ONE_RESULT ? "result" : "results";
 
-const SearchInputSkeleton = () => <Skeleton className="h-[40.5px] rounded-3xl" />;
+const SearchInputSkeleton = () => <Skeleton className="h-9 rounded-3xl" />;
 
 const SearchInput = ({ amountOfResults, ...props }: PropsOfSearchInput) => (
   <InputGroup>

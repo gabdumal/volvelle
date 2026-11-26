@@ -54,7 +54,7 @@ const ResourceBreadcrumbs = ({ ancestors, current }: PropsOfResourceBreadcrumbs)
 
   return (
     <>
-      <div className="min-w-0 md:hidden">
+      <div className="min-w-0 @md/page:hidden">
         <Button
           className="max-w-full justify-start px-0 text-muted-foreground"
           nativeButton={false}
@@ -63,11 +63,11 @@ const ResourceBreadcrumbs = ({ ancestors, current }: PropsOfResourceBreadcrumbs)
           variant="ghost"
         >
           <IconChevronLeft aria-hidden="true" />
-          <span className="max-w-[min(70vw,20rem)] truncate">{parent.label}</span>
+          <span className="max-w-64 truncate">{parent.label}</span>
         </Button>
       </div>
 
-      <Breadcrumb className="hidden min-w-0 md:block">
+      <Breadcrumb className="hidden min-w-0 @md/page:block">
         <BreadcrumbList className="flex-nowrap">
           {hasCollapsedAncestors ? (
             <>
@@ -104,7 +104,7 @@ const ResourceBreadcrumbs = ({ ancestors, current }: PropsOfResourceBreadcrumbs)
           )}
           <BreadcrumbSeparator />
           <BreadcrumbItem className="min-w-0">
-            <BreadcrumbPage className="max-w-[min(38vw,28rem)] truncate">{current}</BreadcrumbPage>
+            <BreadcrumbPage className="max-w-md truncate">{current}</BreadcrumbPage>
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>

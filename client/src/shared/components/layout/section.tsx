@@ -13,7 +13,7 @@ const Section = ({ actions, children, subtitle, title }: PropsOfSection) => {
 
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2">
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+      <div className="flex min-w-0 flex-col gap-2">
         <HeadingSection id={headingId} level="h2" subtitle={subtitle} title={title} />
         {actions}
       </div>

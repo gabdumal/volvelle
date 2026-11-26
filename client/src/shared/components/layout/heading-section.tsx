@@ -25,7 +25,8 @@ const HeadingSection = ({ id, level = "h1", subtitle, title }: PropsOfHeadingSec
       <Heading
         className={cn(
           HEADING_CLASSES[level],
-          "max-w-[42ch] text-balance wrap-anywhere hyphens-none",
+          level === "h1",
+          "max-w-xl text-balance wrap-anywhere hyphens-none",
         )}
         id={id}
       >

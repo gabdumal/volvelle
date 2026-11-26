@@ -18,7 +18,7 @@ interface PropsOfPageToEditPrototype {
 
 const PageToEditPrototype = ({ project, prototype }: PropsOfPageToEditPrototype) => {
   const mutation = useUpdateMutationOfPrototype();
-  const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype" });
+  const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype/edit" });
 
   const submit = async (values: ReturnType<typeof getValuesOfFormOfPrototype>) =>
     await mutation.mutateAsync({

@@ -55,7 +55,7 @@ const DataTableToolbar = ({
     : "";
 
   return (
-    <div className="flex min-w-0 flex-col gap-2 @sm/page:flex-row @sm/page:items-center">
+    <div className="flex min-w-0 flex-col gap-2 @md/page:flex-row @md/page:items-center">
       <div className="min-w-0 flex-1">
         <SearchInput
           amountOfResults={amountOfResults}
@@ -69,7 +69,7 @@ const DataTableToolbar = ({
         />
       </div>
       {hasMobileView && mobileSort ? (
-        <div className="w-full @sm/page:w-36 @md/page:hidden">
+        <div className="w-full @md/page:w-36 @2xl/page:hidden">
           <Select onValueChange={onMobileSortChange} value={mobileSortValue}>
             <SelectTrigger aria-label={`Sort by ${mobileSort.label}`} className="w-full" size="sm">
               <SelectValue>{selectedMobileSortLabel}</SelectValue>

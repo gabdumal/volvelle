@@ -10,7 +10,7 @@ import { EntityNotes } from "@/shared/components/collections/entity-notes";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
 const CLASS_NAME_OF_ENTITY_NAME_LINK =
-  "block max-w-[24rem] truncate font-medium text-foreground underline-offset-4 hover:underline";
+  "block max-w-sm truncate font-medium text-foreground underline-offset-4 hover:underline";
 
 interface EntitySummaryRecord {
   name: string;
