@@ -7,6 +7,7 @@ import { defineConfig } from "vite-plus";
 import { ignorePatterns } from "./ignore-patterns";
 
 const nativeRules = {
+  "capitalized-comments": "off",
   "class-methods-use-this": "error",
   "default-param-last": "error",
   "func-style": "warn",

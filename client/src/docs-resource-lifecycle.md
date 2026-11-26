@@ -116,3 +116,11 @@ The `not-loaded` override throws a `CommandTransportError`, which is classified 
 ### Development override: `not-loaded`
 
 `not-loaded` simulates a recognized resource-loading failure by throwing `CommandTransportError`. Project error classification recognizes that type as `load-error`, which renders `PageForEntityIsNotLoaded`. Configure `/projects/$idOfProject` to test the detail resource loader, or `/projects/$idOfProject/edit` to test the edit route loader. The edit route has a local entity error boundary so retry invalidates the route that owns the simulated failure.
+
+## Development query-state overrides
+
+Query pending inspection is configured separately from route state in `src/app/development/query-state-overrides.local.ts`. The exhaustive `QueryStateOverrides` record currently exposes `projects:list` and `projects:detail`. Set either entry to `"pending"` to hold that shared query before its feature API method is called, or `null` for normal behavior. These identifiers describe feature resources rather than URLs: `projects:list` affects all consumers of the Projects collection query, while `projects:detail` affects the detail query for every Project ID.
+
+The override is applied in the feature-owned query functions, so it is shared by route loaders and Suspense observers using the same query options. The Projects list starts its query without awaiting it in the route loader, so `projects:list: "pending"` leaves the list content in its local Suspense fallback. The Project detail parent loader awaits its detail query, so `projects:detail: "pending"` keeps the route in its Router pending state; it also prevents the Edit child from loading because Detail and Edit share the same parent detail resource query.
+
+Query-state overrides are development-only. They do not reset or replace cached data: the application uses `staleTime: Infinity`, so a query with successful cached data may not execute its query function again. Clear the relevant Query cache or restart the application with a fresh cache before inspecting a pending override. The route-state and query-state configurations are independent; use route-state overrides to inspect route lifecycle states and query-state overrides to prevent a particular shared resource fetch.
