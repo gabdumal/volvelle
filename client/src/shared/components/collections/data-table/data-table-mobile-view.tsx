@@ -6,7 +6,7 @@ interface PropsOfDataTableMobileView extends PropsWithChildren {
 }
 
 const DataTableMobileView = ({ children, emptyState, hasRows }: PropsOfDataTableMobileView) => (
-  <div className="grid gap-2 md:hidden">
+  <div className="grid gap-2 @md/page:hidden">
     {hasRows ? (
       <div className="grid gap-2" role="list">
         {children}

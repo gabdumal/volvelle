@@ -24,6 +24,21 @@ interface PropsOfDataTableToolbar {
   searchValue: string;
 }
 
+const getMobileSortLabel = (
+  value: PropsOfDataTableToolbar["mobileSortValue"],
+  label: string,
+): string => {
+  if (value === "asc") {
+    return `${label} (A–Z)`;
+  }
+
+  if (value === "desc") {
+    return `${label} (Z–A)`;
+  }
+
+  return "Default order";
+};
+
 const DataTableToolbar = ({
   amountOfResults,
   hasMobileView,
@@ -34,36 +49,42 @@ const DataTableToolbar = ({
   searchLabel,
   searchPlaceholder,
   searchValue,
-}: PropsOfDataTableToolbar) => (
-  <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-    <div className="min-w-0 flex-1">
-      <SearchInput
-        amountOfResults={amountOfResults}
-        aria-label={searchLabel}
-        className="w-full"
-        onChange={(event) => {
-          onSearchChange(event.currentTarget.value);
-        }}
-        placeholder={searchPlaceholder}
-        value={searchValue}
-      />
-    </div>
-    {hasMobileView && mobileSort ? (
-      <div className="w-full sm:w-40 md:hidden">
-        <Select onValueChange={onMobileSortChange} value={mobileSortValue}>
-          <SelectTrigger aria-label={`Sort by ${mobileSort.label}`} className="w-full" size="sm">
-            <SelectValue placeholder={`Sort by ${mobileSort.label}`} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">Default order</SelectItem>
-            <SelectItem value="asc">{`${mobileSort.label} (A–Z)`}</SelectItem>
-            <SelectItem value="desc">{`${mobileSort.label} (Z–A)`}</SelectItem>
-          </SelectContent>
-        </Select>
+}: PropsOfDataTableToolbar) => {
+  const selectedMobileSortLabel = mobileSort
+    ? getMobileSortLabel(mobileSortValue, mobileSort.label)
+    : "";
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2 @sm/page:flex-row @sm/page:items-center">
+      <div className="min-w-0 flex-1">
+        <SearchInput
+          amountOfResults={amountOfResults}
+          aria-label={searchLabel}
+          className="w-full"
+          onChange={(event) => {
+            onSearchChange(event.currentTarget.value);
+          }}
+          placeholder={searchPlaceholder}
+          value={searchValue}
+        />
       </div>
-    ) : null}
-  </div>
-);
+      {hasMobileView && mobileSort ? (
+        <div className="w-full @sm/page:w-36 @md/page:hidden">
+          <Select onValueChange={onMobileSortChange} value={mobileSortValue}>
+            <SelectTrigger aria-label={`Sort by ${mobileSort.label}`} className="w-full" size="sm">
+              <SelectValue>{selectedMobileSortLabel}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Default order</SelectItem>
+              <SelectItem value="asc">{`${mobileSort.label} (A–Z)`}</SelectItem>
+              <SelectItem value="desc">{`${mobileSort.label} (Z–A)`}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+    </div>
+  );
+};
 
 export { DataTableToolbar };
 export type { MobileSortOption, PropsOfDataTableToolbar };

@@ -68,10 +68,10 @@ const TextareaField = ({
           value={field.state.value}
         />
         {typeof maxGraphemes !== "number" || graphemeCount === null ? null : (
-          <InputGroupAddon align="block-end">
+          <InputGroupAddon align="block-end" className="justify-end">
             <InputGroupText
               aria-label={`${graphemeCount} of ${maxGraphemes} graphemes used`}
-              className="tabular-nums"
+              className="text-xs tabular-nums"
               id={counterId}
             >
               {graphemeCount}/{maxGraphemes} graphemes

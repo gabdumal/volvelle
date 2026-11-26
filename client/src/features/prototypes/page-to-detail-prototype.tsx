@@ -14,7 +14,13 @@ import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
 import { NotesSection } from "@/shared/components/resources/notes-section";
 import { ResourceDetailActions } from "@/shared/components/resources/resource-detail-actions";
-import { CodeBlock, CodeBlockContent } from "@/shared/components/ui/code-block";
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+} from "@/shared/components/ui/code-block";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import {
   type PrototypeTab,
@@ -67,6 +73,7 @@ const PageToDetailPrototype = () => {
       // The selected tab remains represented by the last committed route state.
     });
   };
+  const codeContent = prototype.content;
 
   return (
     <Page
@@ -100,8 +107,13 @@ const PageToDetailPrototype = () => {
           <div className="flex min-w-0 flex-col gap-4">
             <NotesSection notes={prototype.notes} />
             <Section title="Ludii description">
-              <CodeBlock>
-                <CodeBlockContent>{prototype.content}</CodeBlockContent>
+              <CodeBlock size="sm">
+                <CodeBlockHeader>
+                  <CodeBlockActions>
+                    <CodeBlockCopyButton value={codeContent} />
+                  </CodeBlockActions>
+                </CodeBlockHeader>
+                <CodeBlockContent lineNumbers>{prototype.content}</CodeBlockContent>
               </CodeBlock>
             </Section>
           </div>

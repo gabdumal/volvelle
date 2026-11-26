@@ -71,7 +71,7 @@ const TextField = ({
             {...inputProps}
             aria-describedby={invalid ? `${counterId} ${errorId}` : counterId}
           />
-          <InputGroupAddon align="inline-end">
+          <InputGroupAddon align="block-end" className="justify-end">
             <InputGroupText
               aria-label={`${graphemeCount} of ${maxGraphemes} graphemes used`}
               className="text-xs tabular-nums"

@@ -17,7 +17,7 @@ const DataTableDesktopView = ({
   hasMobileView,
   hasRows,
 }: PropsOfDataTableDesktopView) => (
-  <div className={cn("w-full min-w-0", hasMobileView && "hidden md:block")}>
+  <div className={cn("w-full min-w-0", hasMobileView && "hidden @md/page:block")}>
     {hasRows ? (
       <DataTableFrame>
         <Table>{children}</Table>

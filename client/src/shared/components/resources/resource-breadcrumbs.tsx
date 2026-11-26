@@ -56,7 +56,7 @@ const ResourceBreadcrumbs = ({ ancestors, current }: PropsOfResourceBreadcrumbs)
     <>
       <div className="min-w-0 md:hidden">
         <Button
-          className="max-w-full justify-start px-1 text-muted-foreground"
+          className="max-w-full justify-start px-0 text-muted-foreground"
           nativeButton={false}
           render={parent.render}
           size="sm"
