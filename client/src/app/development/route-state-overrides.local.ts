@@ -7,6 +7,8 @@ const ROUTE_STATE_OVERRIDES = {
   "/projects": null,
   "/projects/$idOfProject": null,
   "/projects/$idOfProject/edit": null,
+  "/projects/$idOfProject/prototypes/$idOfPrototype": null,
+  "/projects/$idOfProject/prototypes/create": null,
   "/projects/create": null,
   "/settings": null,
 } satisfies RouteStateOverrides;

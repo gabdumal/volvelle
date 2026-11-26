@@ -1,10 +1,11 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
 import { useUpdateMutationOfProject } from "@/features/projects/api/project.mutations";
 import { FormOfProject } from "@/features/projects/forms/form-of-project";
 import { getValuesOfFormOfProject } from "@/features/projects/forms/form-of-project.schema";
+import { ResourceBreadcrumbs } from "@/shared/components/resources/resource-breadcrumbs";
 
 interface PropsOfPageToEditProject {
   project: DtoOfProject;
@@ -23,6 +24,19 @@ const PageToEditProject = ({ project }: PropsOfPageToEditProject) => {
 
   return (
     <FormOfProject
+      breadcrumbs={
+        <ResourceBreadcrumbs
+          ancestors={[
+            { id: "projects", label: "Projects", render: <Link to="/projects" /> },
+            {
+              id: `project-${project.id}`,
+              label: project.name,
+              render: <Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />,
+            },
+          ]}
+          current="Edit project"
+        />
+      }
       defaultValues={getValuesOfFormOfProject(project)}
       key={project.id}
       mode="edit"

@@ -1,22 +1,42 @@
-import { IconPencil } from "@tabler/icons-react";
+import { IconPencil, IconPlus } from "@tabler/icons-react";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { Suspense } from "react";
 
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
 import { useDeleteMutationOfProject } from "@/features/projects/api/project.mutations";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
-import { NAMES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/names";
+import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
+import { PrototypesTable } from "@/features/prototypes/tables/prototypes-table";
+import { DataTableSkeleton } from "@/shared/components/collections/data-table/data-table-skeleton";
+import { EmptyCollection } from "@/shared/components/collections/empty-collection";
 import { DialogToDeleteEntity } from "@/shared/components/details/dialog-to-delete-entity";
-import { PageToDetailEntity } from "@/shared/components/details/page-to-detail-entity";
 import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
+import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
+import { ResourceBreadcrumbs } from "@/shared/components/resources/resource-breadcrumbs";
 import { Button } from "@/shared/components/ui/button";
-import { capitalizeFirst } from "@/shared/lib/strings";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfPageToDetailProject {
   project: DtoOfProject;
 }
+
+const ContentOfPrototypes = ({ idOfProject }: { idOfProject: string }) => {
+  const { data: prototypes } = useSuspenseQuery(queriesOfPrototype.list(idOfProject));
+
+  if (prototypes.length === EMPTY) {
+    return (
+      <EmptyCollection
+        description="Add a Ludii description to start exploring the rule configurations for this game."
+        nameOfEntity="prototype"
+      />
+    );
+  }
+
+  return <PrototypesTable data={prototypes} idOfProject={idOfProject} />;
+};
 
 const PageToDetailProject = ({ project }: PropsOfPageToDetailProject) => {
   const deleteMutation = useDeleteMutationOfProject();
@@ -28,7 +48,7 @@ const PageToDetailProject = ({ project }: PropsOfPageToDetailProject) => {
   };
 
   return (
-    <PageToDetailEntity
+    <Page
       actions={
         <>
           <Button
@@ -37,7 +57,7 @@ const PageToDetailProject = ({ project }: PropsOfPageToDetailProject) => {
             size="sm"
             variant="outline"
           >
-            <IconPencil />
+            <IconPencil aria-hidden="true" />
             Edit
           </Button>
           <DialogToDeleteEntity
@@ -49,31 +69,47 @@ const PageToDetailProject = ({ project }: PropsOfPageToDetailProject) => {
           />
         </>
       }
-      namesOfEntity={DEFINITION_OF_PROJECT.names}
-      subtitle="Review this project's details."
+      breadcrumbs={
+        <ResourceBreadcrumbs
+          ancestors={[{ id: "projects", label: "Projects", render: <Link to="/projects" /> }]}
+          current={project.name}
+        />
+      }
+      subtitle="Project workspace and prototypes."
+      title={project.name}
+      width="full"
     >
-      <Section title="Name">
-        <p>{project.name}</p>
-      </Section>
-      <Section title="Notes">
-        <p>{project.notes.length > EMPTY ? project.notes : "No notes provided."}</p>
-      </Section>
+      {project.notes.length > EMPTY ? (
+        <Section title="Notes">
+          <p className="text-sm whitespace-pre-wrap text-muted-foreground">{project.notes}</p>
+        </Section>
+      ) : null}
       <Section
-        subtitle={`Explore this ${DEFINITION_OF_PROJECT.names.singular}'s ${NAMES_OF_PROTOTYPE.plural}.`}
-        title={capitalizeFirst(NAMES_OF_PROTOTYPE.plural)}
+        actions={
+          <ButtonsContainer>
+            <Button
+              nativeButton={false}
+              render={
+                <Link
+                  params={{ idOfProject: project.id }}
+                  to="/projects/$idOfProject/prototypes/create"
+                />
+              }
+              size="sm"
+            >
+              <IconPlus aria-hidden="true" />
+              New prototype
+            </Button>
+          </ButtonsContainer>
+        }
+        subtitle="Ludii descriptions and their generated game variants."
+        title="Prototypes"
       >
-        <ButtonsContainer>
-          <Button
-            nativeButton={false}
-            // TODO: Link to the Prototype list route when its pages are added.
-            render={<Link params={{ idOfProject: project.id }} to="/" />}
-            size="xs"
-          >
-            Open {NAMES_OF_PROTOTYPE.plural}
-          </Button>
-        </ButtonsContainer>
+        <Suspense fallback={<DataTableSkeleton />}>
+          <ContentOfPrototypes idOfProject={project.id} />
+        </Suspense>
       </Section>
-    </PageToDetailEntity>
+    </Page>
   );
 };
 

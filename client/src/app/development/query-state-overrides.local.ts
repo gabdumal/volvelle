@@ -5,6 +5,8 @@ import type { QueryStateOverrides } from "@/app/development/query-state-override
 const QUERY_STATE_OVERRIDES = {
   "projects:detail": null,
   "projects:list": null,
+  "prototypes:detail": null,
+  "prototypes:list": null,
 } satisfies QueryStateOverrides;
 
 // oxlint-disable-next-line import/no-default-export

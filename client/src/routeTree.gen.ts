@@ -17,6 +17,9 @@ import { Route as ProjectsIdOfProjectRouteRouteImport } from "./routes/projects/
 import { Route as ProjectsCreateRouteImport } from "./routes/projects/create";
 import { Route as ProjectsIdOfProjectIndexRouteImport } from "./routes/projects/$idOfProject/index";
 import { Route as ProjectsIdOfProjectEditRouteImport } from "./routes/projects/$idOfProject/edit";
+import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
+import { Route as ProjectsIdOfProjectPrototypesCreateRouteImport } from "./routes/projects/$idOfProject/prototypes/create";
+import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/index";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -60,6 +63,24 @@ const ProjectsIdOfProjectEditRoute = ProjectsIdOfProjectEditRouteImport.update({
   path: "/edit",
   getParentRoute: () => ProjectsIdOfProjectRouteRoute,
 } as any);
+const ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute =
+  ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteImport.update({
+    id: "/prototypes/$idOfPrototype",
+    path: "/prototypes/$idOfPrototype",
+    getParentRoute: () => ProjectsIdOfProjectRouteRoute,
+  } as any);
+const ProjectsIdOfProjectPrototypesCreateRoute =
+  ProjectsIdOfProjectPrototypesCreateRouteImport.update({
+    id: "/prototypes/create",
+    path: "/prototypes/create",
+    getParentRoute: () => ProjectsIdOfProjectRouteRoute,
+  } as any);
+const ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute =
+  ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRouteImport.update({
+    id: "/",
+    path: "/",
+    getParentRoute: () => ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute,
+  } as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
@@ -70,6 +91,9 @@ export interface FileRoutesByFullPath {
   "/projects/": typeof ProjectsIndexRoute;
   "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRoute;
   "/projects/$idOfProject/": typeof ProjectsIdOfProjectIndexRoute;
+  "/projects/$idOfProject/prototypes/$idOfPrototype": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren;
+  "/projects/$idOfProject/prototypes/create": typeof ProjectsIdOfProjectPrototypesCreateRoute;
+  "/projects/$idOfProject/prototypes/$idOfPrototype/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
@@ -78,6 +102,8 @@ export interface FileRoutesByTo {
   "/projects": typeof ProjectsIndexRoute;
   "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRoute;
   "/projects/$idOfProject": typeof ProjectsIdOfProjectIndexRoute;
+  "/projects/$idOfProject/prototypes/create": typeof ProjectsIdOfProjectPrototypesCreateRoute;
+  "/projects/$idOfProject/prototypes/$idOfPrototype": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
@@ -89,6 +115,9 @@ export interface FileRoutesById {
   "/projects/": typeof ProjectsIndexRoute;
   "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRoute;
   "/projects/$idOfProject/": typeof ProjectsIdOfProjectIndexRoute;
+  "/projects/$idOfProject/prototypes/$idOfPrototype": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren;
+  "/projects/$idOfProject/prototypes/create": typeof ProjectsIdOfProjectPrototypesCreateRoute;
+  "/projects/$idOfProject/prototypes/$idOfPrototype/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
@@ -100,7 +129,10 @@ export interface FileRouteTypes {
     | "/projects/create"
     | "/projects/"
     | "/projects/$idOfProject/edit"
-    | "/projects/$idOfProject/";
+    | "/projects/$idOfProject/"
+    | "/projects/$idOfProject/prototypes/$idOfPrototype"
+    | "/projects/$idOfProject/prototypes/create"
+    | "/projects/$idOfProject/prototypes/$idOfPrototype/";
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
@@ -108,7 +140,9 @@ export interface FileRouteTypes {
     | "/projects/create"
     | "/projects"
     | "/projects/$idOfProject/edit"
-    | "/projects/$idOfProject";
+    | "/projects/$idOfProject"
+    | "/projects/$idOfProject/prototypes/create"
+    | "/projects/$idOfProject/prototypes/$idOfPrototype";
   id:
     | "__root__"
     | "/"
@@ -118,7 +152,10 @@ export interface FileRouteTypes {
     | "/projects/create"
     | "/projects/"
     | "/projects/$idOfProject/edit"
-    | "/projects/$idOfProject/";
+    | "/projects/$idOfProject/"
+    | "/projects/$idOfProject/prototypes/$idOfPrototype"
+    | "/projects/$idOfProject/prototypes/create"
+    | "/projects/$idOfProject/prototypes/$idOfPrototype/";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
@@ -185,18 +222,60 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ProjectsIdOfProjectEditRouteImport;
       parentRoute: typeof ProjectsIdOfProjectRouteRoute;
     };
+    "/projects/$idOfProject/prototypes/$idOfPrototype": {
+      id: "/projects/$idOfProject/prototypes/$idOfPrototype";
+      path: "/prototypes/$idOfPrototype";
+      fullPath: "/projects/$idOfProject/prototypes/$idOfPrototype";
+      preLoaderRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteImport;
+      parentRoute: typeof ProjectsIdOfProjectRouteRoute;
+    };
+    "/projects/$idOfProject/prototypes/create": {
+      id: "/projects/$idOfProject/prototypes/create";
+      path: "/prototypes/create";
+      fullPath: "/projects/$idOfProject/prototypes/create";
+      preLoaderRoute: typeof ProjectsIdOfProjectPrototypesCreateRouteImport;
+      parentRoute: typeof ProjectsIdOfProjectRouteRoute;
+    };
+    "/projects/$idOfProject/prototypes/$idOfPrototype/": {
+      id: "/projects/$idOfProject/prototypes/$idOfPrototype/";
+      path: "/";
+      fullPath: "/projects/$idOfProject/prototypes/$idOfPrototype/";
+      preLoaderRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRouteImport;
+      parentRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute;
+    };
   }
 }
+
+interface ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteChildren {
+  ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute;
+}
+
+const ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteChildren: ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteChildren =
+  {
+    ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute:
+      ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute,
+  };
+
+const ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren =
+  ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute._addFileChildren(
+    ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteChildren,
+  );
 
 interface ProjectsIdOfProjectRouteRouteChildren {
   ProjectsIdOfProjectEditRoute: typeof ProjectsIdOfProjectEditRoute;
   ProjectsIdOfProjectIndexRoute: typeof ProjectsIdOfProjectIndexRoute;
+  ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren;
+  ProjectsIdOfProjectPrototypesCreateRoute: typeof ProjectsIdOfProjectPrototypesCreateRoute;
 }
 
 const ProjectsIdOfProjectRouteRouteChildren: ProjectsIdOfProjectRouteRouteChildren =
   {
     ProjectsIdOfProjectEditRoute: ProjectsIdOfProjectEditRoute,
     ProjectsIdOfProjectIndexRoute: ProjectsIdOfProjectIndexRoute,
+    ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute:
+      ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren,
+    ProjectsIdOfProjectPrototypesCreateRoute:
+      ProjectsIdOfProjectPrototypesCreateRoute,
   };
 
 const ProjectsIdOfProjectRouteRouteWithChildren =
