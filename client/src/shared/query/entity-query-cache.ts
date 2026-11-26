@@ -6,8 +6,7 @@ interface PropsOfEntityQueryCacheOperation {
   queryClient: QueryClient;
 }
 
-interface PropsOfSynchronizeEntityInQueryCache<TEntity>
-  extends PropsOfEntityQueryCacheOperation {
+interface PropsOfSynchronizeEntityInQueryCache<TEntity> extends PropsOfEntityQueryCacheOperation {
   entity: TEntity;
 }
 
@@ -41,8 +40,4 @@ const removeEntityFromQueryCache = async ({
   await queryClient.invalidateQueries({ queryKey: listQueryKey });
 };
 
-export {
-  invalidateEntityInQueryCache,
-  removeEntityFromQueryCache,
-  synchronizeEntityInQueryCache,
-};
+export { invalidateEntityInQueryCache, removeEntityFromQueryCache, synchronizeEntityInQueryCache };
