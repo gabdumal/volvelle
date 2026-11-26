@@ -1,3 +1,3 @@
-# API request collection
+# Cartero requests
 
-The `.cartero` files use the `SERVER_URL` and `ORIGIN_URL` variables. Copy `.env.example` to `.env` and set both values for your local API environment. The local `.env` file is ignored by Git and should not be committed.
+The request files use `SERVER_URL` and `ORIGIN_URL`. Copy `.env.example` to `.env` in this folder and set both values for your local API environment. The local `.env` is ignored by Git; do not commit it.

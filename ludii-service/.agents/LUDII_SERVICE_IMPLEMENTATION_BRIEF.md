@@ -14,12 +14,14 @@
 
 The following labels distinguish evidence from plans:
 
-- **[CURRENT]** — directly present in the supplied `ludii-service.zip` or `src-tauri.zip` snapshot.
-- **[VERIFIED]** — observed in Kotlin diagnostics executed against Ludii 1.3.14 and reported during this project.
-- **[PROPOSED]** — the recommended target design; it is not yet implemented in the supplied Kotlin project.
-- **[OPEN]** — an implementation detail that must be investigated or agreed upon. Do not silently invent behavior for these items.
+- **[CURRENT]** — present in the repository being inspected.
+- **[VERIFIED]** — observed in project experiments against Ludii 1.3.14; this label does not mean the behavior has already been implemented in Volvelle.
+- **[PROPOSED]** — target design that has not yet been implemented.
+- **[OPEN]** — an implementation detail that still needs investigation or an explicit decision.
 
-The implementation agent must preserve the ownership boundaries in this document. In particular, the Kotlin process is **not** a second Volvelle backend. It is a specialized Ludii execution service.
+**Current implementation at a glance:** Rust provides Project and Prototype CRUD with SQLite persistence. Tauri starts the Kotlin sidecar and manages its lifetime. The Kotlin process currently exposes only `ping`; no game inspection, option/ruleset mapping, ruleset-variation expansion, compilation, Volvelle Variant catalogue, or simulation feature is implemented. The later architecture and API sections describe proposed work unless marked otherwise.
+
+The implementation agent must preserve the ownership boundaries in this document. The Kotlin process is **not** a second Volvelle backend; it is a specialized Ludii execution service.
 
 ### 0.1 Normative language
 
@@ -29,14 +31,9 @@ The implementation agent must preserve the ownership boundaries in this document
 
 ### 0.2 Source material considered
 
-The project-specific observations in this document are based on:
+The repository-specific observations are based on the current source under `client/src-tauri/` and `ludii-service/`. Ludii API observations are based on project experiments against Ludii 1.3.14, including Hex, Fox and Geese, equal-ruleset, ruleset-variation, and game-catalogue cases. Those experiment results are recorded project evidence, not implementation already present in this repository. Official Ludii references are listed at the end of this document.
 
-1. The supplied `ludii-service.zip` snapshot.
-2. The supplied `src-tauri.zip` snapshot.
-3. The Ludii 1.3.14 diagnostics and test outputs supplied during the conversation, including the Hex, Fox and Geese, equal-rulesets, ruleset-variation, and game-catalogue experiments.
-4. Official Ludii material linked in [References](#18-references).
-
-The Ludii JAR was deliberately omitted from the uploaded archive to reduce its size. The project owner confirmed that it exists locally at the expected path. Its absence from the ZIP **does not** mean Ludii is an optional or user-selected dependency.
+The required Ludii JAR is a local file dependency at `ludii-service/modules/service/libs/Ludii-1.3.14.jar`. It is intentionally absent from source-only handoff archives, so restore it locally before building the Kotlin service. Its omission from an archive does **not** make Ludii an optional dependency of the service build.
 
 ---
 
@@ -696,70 +693,35 @@ Although these are primarily Rust responsibilities, the Kotlin implementation mu
 
 ## 16. Current Rust/Tauri backend structure [CURRENT]
 
-The supplied `src-tauri.zip` already contains the central Rust backend. Its high-level structure is feature-oriented and uses SQLite for persistence.
-
-Simplified current tree:
+The Rust backend is in `client/src-tauri/`. It is feature-oriented and uses SQLite for persistence.
 
 ```text
-src-tauri/
+client/src-tauri/
 ├── Cargo.toml
 ├── tauri.conf.json
 ├── migrations/
-│   ├── 0001_create_projects.sql
-│   ├── 0002_create_prototypes.sql
-│   ├── 0003_rename_description_and_ludeme_to_notes_and_content.sql
-│   └── 0004_protect_prototype_content.sql
-│
+│   └── 0001_initial_schema.sql
 └── src/
-    ├── main.rs
-    ├── lib.rs
-    ├── app/
-    │   ├── setup.rs
-    │   └── state.rs
+    ├── app/                 # startup, managed state, commands, Specta export
     ├── features/
-    │   ├── projects/
-    │   │   ├── commands.rs
-    │   │   ├── dto.rs
-    │   │   ├── errors.rs
-    │   │   ├── model.rs
-    │   │   ├── operations/
-    │   │   ├── persistence.rs
-    │   │   ├── rules.rs
-    │   │   └── validation.rs
-    │   └── prototypes/
-    │       ├── commands.rs
-    │       ├── dto.rs
-    │       ├── errors.rs
-    │       ├── model.rs
-    │       ├── operations/
-    │       ├── persistence.rs
-    │       ├── rules.rs
-    │       └── validation.rs
-    ├── infrastructure/
-    │   ├── database.rs
-    │   └── logging.rs
-    ├── integrations/
-    │   └── ludii.rs
-    └── shared/
-        ├── domain/
-        └── messages.rs
+    │   ├── projects/        # Project domain and persistence
+    │   └── prototypes/     # Prototype domain and persistence
+    ├── infrastructure/    # database and logging
+    ├── integrations/       # Ludii sidecar process/RPC
+    └── shared/             # IDs, domain helpers, messages
 ```
 
 ### 16.1 Current Rust responsibilities
 
 - `app/`: application setup, managed state, command registration, and Specta TypeScript binding export.
-- `features/projects/`: Project model, commands, DTOs, operations, validation, rules, persistence, and errors.
-- `features/prototypes/`: corresponding Prototype functionality.
-- `infrastructure/database.rs`: SQLite connection/migration setup.
-- `infrastructure/logging.rs`: logging setup.
-- `integrations/ludii.rs`: starts and supervises the Java sidecar and establishes JSON-RPC communication.
-- `shared/domain/`: typed IDs and reusable domain validation/name types.
+- `features/projects/` and `features/prototypes/`: models, commands, DTOs, operations, validation, rules, persistence, and errors.
+- `infrastructure/`: SQLite connection/migration setup and logging.
+- `integrations/ludii.rs`: starts and supervises the Java sidecar and establishes JSON-RPC transport.
+- `shared/domain/`: typed IDs, canonical-name handling, entity names, and text validation.
 
-The Rust `architecture.md` describes the backend as a functional modular monolith with feature-oriented modules and vertical-slice operations. Rust owns validation, relationships, and persistence; SQLite is the source of truth. Tauri commands are thin typed IPC boundaries, and Specta generates TypeScript contracts.
+Rust owns validation, relationships, and persistence. Tauri commands are typed IPC boundaries, and Specta generates the frontend contracts.
 
 ### 16.2 Current Projects and Prototypes
-
-The supplied Rust architecture document states:
 
 - A Project has a name and notes.
 - A Prototype belongs to a Project and has a name, notes, and exact source content.
@@ -768,11 +730,11 @@ The supplied Rust architecture document states:
 - Project deletion cascades to Prototypes.
 - Project names are globally unique; Prototype names are unique within a Project.
 
-These entities already belong to Rust. Do not recreate them in Kotlin.
+These are existing Rust domain concepts. Do not recreate them in Kotlin.
 
 ## 17. Current Rust-to-Kotlin process integration [CURRENT]
 
-The current Rust integration is in `src/integrations/ludii.rs`.
+The current Rust integration is in `client/src-tauri/src/integrations/ludii.rs`.
 
 ### 17.1 Process constants
 
@@ -800,23 +762,21 @@ The current integration:
 6. Launches Java with `-cp` followed by the wildcard classpath for the `lib` directory.
 7. Executes `com.gabdumal.volvelle.app.MainKt`.
 8. Captures stdout as raw JSON-RPC transport bytes and stderr as logs.
-9. Terminates the child process when the application exits or the integration fails.
+9. Terminates the child process when the application exits or the process integration fails.
 
-The Ludii JAR is **bundled** with the service distribution. It is expected at:
+The local Gradle dependency is expected at:
 
 ```text
-modules/service/libs/Ludii-1.3.14.jar
+ludii-service/modules/service/libs/Ludii-1.3.14.jar
 ```
 
-in the local Kotlin project and inside the staged/bundled runtime library directory after packaging.
+The prepared runtime copy is placed inside the staged/bundled `resources/ludii-service/lib/` directory.
 
 ### 17.3 RPC framing
 
 Rust uses `rpc-io` with `Framing::ContentLength` and a 30-second request timeout.
 
 This is Content-Length-framed JSON-RPC, not newline-delimited JSON (JSONL).
-
-The transport uses the conventional header/body framing:
 
 ```text
 Content-Length: <number-of-UTF-8-bytes>\r\n
@@ -835,25 +795,24 @@ The Content-Length is a byte count, not a character count.
 
 ### 17.5 Process lifecycle
 
-The current Tauri setup starts `LudiiRuntime` while setting up the application and stores it as managed state. If the service is unavailable, the app logs a warning and continues. On application exit, the service is shut down.
+Tauri starts `LudiiRuntime` during application setup and stores it as managed state. If the service is unavailable, the app logs a warning and continues. On application exit, the service is shut down.
 
-The sidecar should therefore be a persistent process that handles multiple requests, not a one-shot JVM invocation for every game operation.
+The sidecar is intended to be a persistent process that can handle multiple requests, not a one-shot JVM invocation for each game operation.
 
 ### 17.6 Build and resource staging
 
-The supplied Tauri configuration includes `resources/ludii-service/` as a bundled resource. Its `beforeDevCommand` and `beforeBuildCommand` call `./prepare-ludii-service.sh` before the frontend build/dev command and before exporting the Rust/Specta bindings.
+`client/src-tauri/tauri.conf.json` configures both `beforeDevCommand` and `beforeBuildCommand` to run these steps in order:
 
-The preparation script is referenced by the Tauri config but was not included in the supplied `src-tauri.zip` snapshot. Inspect the actual script before changing its behavior. The intended packaging contract is that the Kotlin runtime libraries and bundled Ludii JAR are staged into:
+1. `client/prepare-ludii-service.sh` builds the Gradle application distribution with `:app:installDist`.
+2. The script verifies that the distribution contains `Ludii-1.3.14.jar`.
+3. It recreates `client/src-tauri/resources/ludii-service/lib/` and copies the distribution's runtime JARs there.
+4. Tauri runs the Rust Specta binding exporter, then the frontend dev or build command.
 
-```text
-src-tauri/resources/ludii-service/lib/
-```
+The preparation script is present in the repository. It skips sidecar packaging only when the Kotlin Gradle wrapper is absent; in the normal repository checkout, the wrapper exists and the required local Ludii JAR must be available for the Gradle build.
 
 ### 17.7 Current integration is not yet a feature integration
 
-The Rust setup currently starts and manages the sidecar, but the inspected Rust architecture says Projects and Prototypes v2 do not call it. The current Rust `rpc_peer` exists, but no game-inspection, game-compilation, or simulation feature commands are implemented in the supplied snapshot.
-
-This means process startup and transport framing exist, but the Ludii feature API still needs to be designed and implemented on both sides.
+The Rust setup starts and manages the sidecar, but Projects and Prototypes do not call it. `LudiiRuntime` creates and retains an RPC peer, but no game-inspection, game-compilation, or simulation Tauri commands are registered. The Kotlin RPC server currently exposes only the ping request.
 
 ---
 
@@ -861,7 +820,7 @@ This means process startup and transport framing exist, but the Ludii feature AP
 
 ## 18. Current Kotlin Gradle project [CURRENT]
 
-The supplied `ludii-service.zip` contains a three-module Gradle project.
+The repository contains a three-module Gradle project:
 
 ```text
 ludii-service/
@@ -872,8 +831,7 @@ ludii-service/
 └── modules/
     ├── app/
     │   ├── build.gradle.kts
-    │   └── src/main/kotlin/com/gabdumal/volvelle/app/
-    │       └── Main.kt
+    │   └── src/main/kotlin/com/gabdumal/volvelle/app/Main.kt
     ├── transport/
     │   ├── build.gradle.kts
     │   └── src/
@@ -882,13 +840,12 @@ ludii-service/
     │       │   ├── PingService.kt
     │       │   ├── PingServiceImpl.kt
     │       │   └── RpcServer.kt
-    │       └── test/kotlin/com/gabdumal/volvelle/transport/
-    │           └── PingServiceTest.kt
+    │       └── test/kotlin/com/gabdumal/volvelle/transport/PingServiceTest.kt
     └── service/
-        ├── build.gradle.kts
-        └── libs/
-            └── Ludii-1.3.14.jar  # Exists locally; omitted from supplied ZIP.
+        └── build.gradle.kts
 ```
+
+The required local Ludii JAR is expected under `modules/service/libs/`; it is not included in source-only handoff archives.
 
 ### 18.1 Root Gradle configuration
 
@@ -900,7 +857,7 @@ The root build:
 - Configures JUnit Platform tests.
 - Adds shared Kotest test dependencies.
 
-The version catalogue currently contains Kotlin, ktlint Gradle plugin, detekt, Kotest, coroutines, and Eclipse LSP4J JSON-RPC versions. Preserve the existing version catalogue and conventions unless implementation requires a deliberate change.
+The version catalogue contains Kotlin, ktlint, detekt, Kotest, coroutines, and Eclipse LSP4J JSON-RPC versions. Preserve the existing version catalogue and conventions unless implementation requires a deliberate change.
 
 ### 18.2 `:app` module
 
@@ -931,8 +888,6 @@ The package and main class MUST remain compatible with the Rust constant unless 
 
 The transport module currently depends on `org.eclipse.lsp4j:org.eclipse.lsp4j.jsonrpc`.
 
-Current classes:
-
 | Class | Current behavior |
 |---|---|
 | `HostService` | Declares a JSON-RPC notification `log(message: String)` for Kotlin-to-host communication. |
@@ -940,38 +895,24 @@ Current classes:
 | `PingServiceImpl` | Returns `"pong"`. |
 | `RpcServer` | Creates and starts an LSP4J launcher over `System.in` and `System.out`. |
 
-`RpcServer` currently calls:
-
-```kotlin
-Launcher.createLauncher(
-    PingServiceImpl(),
-    HostService::class.java,
-    System.`in`,
-    System.out,
-)
-```
-
-and blocks on `launcher.startListening().get()`.
+`RpcServer` currently registers `PingServiceImpl` and declares `HostService` as its remote interface. Rust does not yet route host callbacks, so the callback is not end-to-end available.
 
 The transport test verifies that `PingServiceImpl().ping().get()` returns `"pong"`.
 
 ### 18.4 `:service` module
 
-The service module currently contains no Kotlin implementation source in the supplied ZIP. Its `build.gradle.kts` checks that:
+The service module currently contains no Kotlin implementation source. Its `build.gradle.kts` checks that:
 
 ```text
 modules/service/libs/Ludii-1.3.14.jar
 ```
 
-exists and adds it as a file dependency.
-
-The local JAR is required and bundled. Do not remove the check or turn Ludii into an optional runtime dependency.
+exists and adds it as a file dependency. The JAR is required for building the service; do not remove the check or make Ludii a user-selected runtime dependency.
 
 ### 18.5 Current implementation gaps
 
-The following are not implemented in the supplied Kotlin snapshot:
+The following are not implemented:
 
-- Service composition/application lifecycle beyond the `main()` call.
 - Game inspection RPC interface or DTOs.
 - Game compilation RPC interface or DTOs.
 - Ludii game loader wrapper.
@@ -981,9 +922,7 @@ The following are not implemented in the supplied Kotlin snapshot:
 - Simulation job lifecycle.
 - Ludii integration tests.
 
-The only working RPC service behavior in the snapshot is the sample ping operation and the declared host logging callback interface.
-
----
+The only working RPC request is the ping operation. The host logging callback is declared but not connected end to end.
 
 # Part VII — Proposed Kotlin Architecture
 
@@ -1416,7 +1355,7 @@ Do not invent metrics such as win rate, average duration, branching factor, or a
 
 ### 26.4 Agents and simulation settings
 
-The detailed agent-selection and trial-configuration contract is not yet specified in the supplied repositories. Before implementation, inspect the Ludii 1.3.14 API and coordinate the request schema with Rust. Keep game loading/compilation separate from trial execution so both can be tested independently.
+The detailed agent-selection and trial-configuration contract is not yet specified in the repository. Before implementation, inspect the Ludii 1.3.14 API and coordinate the request schema with Rust. Keep game loading/compilation separate from trial execution so both can be tested independently.
 
 ---
 
@@ -1524,14 +1463,7 @@ The exact filenames are generated by Gradle; do not hand-maintain a list of JAR 
 
 Use the existing `:app` Application plugin and its runtime distribution output (`installDist`) as the staging source, provided it includes all runtime dependencies from `:service` and `:transport`.
 
-The build preparation script referenced by `tauri.conf.json` should:
-
-1. Build/install the Kotlin distribution.
-2. Copy every required runtime JAR into `src-tauri/resources/ludii-service/lib/`.
-3. Ensure the bundled Ludii JAR is included.
-4. Fail the build if the Ludii JAR or app entrypoint artifact is missing.
-
-Inspect the actual `prepare-ludii-service.sh` before editing it; it was not part of the supplied `src-tauri.zip` snapshot.
+`client/prepare-ludii-service.sh` already implements this staging flow: it runs `:app:installDist`, checks for `Ludii-1.3.14.jar`, recreates `client/src-tauri/resources/ludii-service/lib/`, and copies the runtime JARs. Preserve that behavior when changing packaging.
 
 ## 34. Java runtime
 
@@ -1720,11 +1652,12 @@ The agent must document any decision made for these items rather than silently g
 
 # Part XV — References
 
-## 40. Project-local source snapshots
+## 40. Project-local source and experiment references
 
-- `ludii-service.zip` — current Kotlin Gradle project; three modules (`app`, `transport`, `service`).
-- `src-tauri.zip` — current Rust/Tauri backend, Rust Ludii process integration, migrations, and `architecture.md`.
-- Ludii diagnostic outputs supplied during the conversation — GameLoader signatures, option/ruleset API observations, variation scans, and regression results.
+- `client/src-tauri/` — Rust/Tauri backend, process integration, database migration, and IPC contracts.
+- `client/prepare-ludii-service.sh` and `client/src-tauri/tauri.conf.json` — sidecar build and resource-staging workflow.
+- `ludii-service/` — current three-module Kotlin Gradle project.
+- Project experiment records for Ludii 1.3.14 — GameLoader signatures, option/ruleset API observations, ruleset-variation scans, and regression cases.
 
 ## 41. Official Ludii documentation and resources
 
