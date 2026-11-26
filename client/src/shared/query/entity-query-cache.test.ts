@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import {
+  invalidateEntityInQueryCache,
   removeEntityFromQueryCache,
   synchronizeEntityInQueryCache,
 } from "@/shared/query/entity-query-cache";
@@ -26,7 +27,7 @@ afterEach(() => {
   queryClients.length = 0;
 });
 
-describe("entity query cache synchronization", () => {
+describe("entity query cache operations", () => {
   it("writes the returned entity and invalidates its collection query", async () => {
     const queryClient = createQueryClient();
     queryClient.setQueryData(DETAIL_QUERY_KEY, INITIAL_ENTITY);
@@ -40,6 +41,22 @@ describe("entity query cache synchronization", () => {
     });
 
     expect(queryClient.getQueryData(DETAIL_QUERY_KEY)).toEqual(UPDATED_ENTITY);
+    expect(queryClient.getQueryState(LIST_QUERY_KEY)?.isInvalidated).toBe(true);
+  });
+
+  it("invalidates detail and collection queries without replacing cached detail data", async () => {
+    const queryClient = createQueryClient();
+    queryClient.setQueryData(DETAIL_QUERY_KEY, INITIAL_ENTITY);
+    queryClient.setQueryData(LIST_QUERY_KEY, [INITIAL_ENTITY]);
+
+    await invalidateEntityInQueryCache({
+      detailQueryKey: DETAIL_QUERY_KEY,
+      listQueryKey: LIST_QUERY_KEY,
+      queryClient,
+    });
+
+    expect(queryClient.getQueryData(DETAIL_QUERY_KEY)).toEqual(INITIAL_ENTITY);
+    expect(queryClient.getQueryState(DETAIL_QUERY_KEY)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(LIST_QUERY_KEY)?.isInvalidated).toBe(true);
   });
 

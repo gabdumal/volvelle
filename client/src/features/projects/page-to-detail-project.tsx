@@ -65,7 +65,7 @@ const PageToDetailProject = ({ project }: PropsOfPageToDetailProject) => {
         <ButtonsContainer>
           <Button
             nativeButton={false}
-            // TODO: Create prototype pages
+            // TODO: Link to the Prototype list route when its pages are added.
             render={<Link params={{ idOfProject: project.id }} to="/" />}
             size="xs"
           >

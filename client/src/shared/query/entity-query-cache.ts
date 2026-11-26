@@ -1,16 +1,14 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
-interface PropsOfSynchronizeEntityInQueryCache<TEntity> {
+interface PropsOfEntityQueryCacheOperation {
   detailQueryKey: QueryKey;
-  entity: TEntity;
   listQueryKey: QueryKey;
   queryClient: QueryClient;
 }
 
-interface PropsOfRemoveEntityFromQueryCache {
-  detailQueryKey: QueryKey;
-  listQueryKey: QueryKey;
-  queryClient: QueryClient;
+interface PropsOfSynchronizeEntityInQueryCache<TEntity>
+  extends PropsOfEntityQueryCacheOperation {
+  entity: TEntity;
 }
 
 const synchronizeEntityInQueryCache = async <TEntity>({
@@ -23,13 +21,28 @@ const synchronizeEntityInQueryCache = async <TEntity>({
   await queryClient.invalidateQueries({ queryKey: listQueryKey });
 };
 
+const invalidateEntityInQueryCache = async ({
+  detailQueryKey,
+  listQueryKey,
+  queryClient,
+}: PropsOfEntityQueryCacheOperation): Promise<void> => {
+  await Promise.all([
+    queryClient.invalidateQueries({ exact: true, queryKey: detailQueryKey }),
+    queryClient.invalidateQueries({ queryKey: listQueryKey }),
+  ]);
+};
+
 const removeEntityFromQueryCache = async ({
   detailQueryKey,
   listQueryKey,
   queryClient,
-}: PropsOfRemoveEntityFromQueryCache): Promise<void> => {
+}: PropsOfEntityQueryCacheOperation): Promise<void> => {
   queryClient.removeQueries({ exact: true, queryKey: detailQueryKey });
   await queryClient.invalidateQueries({ queryKey: listQueryKey });
 };
 
-export { removeEntityFromQueryCache, synchronizeEntityInQueryCache };
+export {
+  invalidateEntityInQueryCache,
+  removeEntityFromQueryCache,
+  synchronizeEntityInQueryCache,
+};
