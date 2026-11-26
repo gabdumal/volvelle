@@ -108,3 +108,11 @@ The development route-state override also supports `"not-found"`. The route load
 A route configured as `"not-found"` is not rendered as a fake 404 page. Its foreground loader throws TanStack Router's native `notFound({ routeId })` error, targeting that registered route. Router then selects the route's own `notFoundComponent` or the nearest applicable parent/default not-found component. This allows Projects detail to exercise `PageForProjectIsNotFound` using the same lifecycle as a genuinely missing Project. Speculative preloads skip the override.
 
 The development route-state override also supports `"error"`. The route loader throws a regular `Error` containing the canonical route ID. This intentionally exercises the route's unexpected-error branch: entity route error components classify it as `unexpected` and render TanStack Router's error component; routes without a custom error component use the configured Router fallback. It is deliberately not classified as a known resource load error or not-found error. Use this state to inspect generic error-boundary behavior.
+
+### Development route state: `not-loaded`
+
+The `not-loaded` override throws a `CommandTransportError`, which is classified by entity definitions as a recognized resource loading failure. For Projects, use `/projects/$idOfProject` to exercise the detail resource loader and `/projects/$idOfProject/edit` to exercise the Edit child loader. Both render the entity-specific not-loaded feedback; the Edit route has its own error boundary so retry invalidates the route whose loader failed.
+
+### Development override: `not-loaded`
+
+`not-loaded` simulates a recognized resource-loading failure by throwing `CommandTransportError`. Project error classification recognizes that type as `load-error`, which renders `PageForEntityIsNotLoaded`. Configure `/projects/$idOfProject` to test the detail resource loader, or `/projects/$idOfProject/edit` to test the edit route loader. The edit route has a local entity error boundary so retry invalidates the route that owns the simulated failure.

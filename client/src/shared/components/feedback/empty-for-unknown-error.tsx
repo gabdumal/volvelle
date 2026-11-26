@@ -14,7 +14,7 @@ const EmptyForUnknownError = ({ error }: PropsOfEmptyForUnknownError) => (
     icon={<IconAlertTriangle />}
     title="Something went wrong"
   >
-    <pre className="rounded-xl bg-muted p-2 text-left text-xs wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+    <pre className="w-full rounded-xl bg-muted p-2 text-left text-xs wrap-anywhere whitespace-pre-wrap text-muted-foreground">
       {getMessageOfError(error, "The route did not provide an error message.")}
     </pre>
   </EmptyDanger>

@@ -1,6 +1,9 @@
 import { isNotFound } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";
 
+import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
+import { CommandTransportError } from "@/shared/api/command-transport-error";
+import { classifyErrorOfEntityLoad } from "@/shared/lib/entity";
 import {
   applyDevelopmentRouteState,
   applyDevelopmentRouteStateForNavigation,
@@ -18,6 +21,23 @@ describe("development route state overrides", () => {
     });
 
     expect(wasPendingCancelled).toBe(false);
+  });
+
+  it("throws a recognized resource loading error for the configured not-loaded state", async () => {
+    const routeError = await applyDevelopmentRouteState({
+      abortController: new AbortController(),
+      routeId: ROUTE_ID_OF_PROJECT_DETAIL,
+      routeState: "not-loaded",
+    }).catch((error: unknown) => error);
+
+    expect(routeError).toBeInstanceOf(CommandTransportError);
+    expect(routeError).toBeInstanceOf(Error);
+    expect(classifyErrorOfEntityLoad(DEFINITION_OF_PROJECT, routeError)).toBe("load-error");
+
+    if (routeError instanceof CommandTransportError) {
+      expect(routeError.message).toContain("Unable to load the resource");
+      expect(routeError.originalError).toBeInstanceOf(Error);
+    }
   });
 
   it("throws Router not-found control flow for the configured route", async () => {

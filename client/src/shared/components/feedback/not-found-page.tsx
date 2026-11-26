@@ -1,6 +1,7 @@
 import { IconCompass, IconHome } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
+import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
 import { CenteredPage } from "@/shared/components/layout/centered-page";
 import { Button } from "@/shared/components/ui/button";
 
@@ -21,7 +22,7 @@ const Message = () => (
     <p className="text-sm font-medium tracking-widest text-muted-foreground uppercase">
       Page not found
     </p>
-    <h1 className="text-3xl font-semibold tracking-tight">We couldn&apos;t find that page</h1>
+    <h1 className="heading-1">We couldn&apos;t find that page</h1>
     <p className="mx-auto max-w-md text-muted-foreground">
       The address may be incorrect, or the page you&apos;re looking for may have moved.
     </p>
@@ -32,10 +33,12 @@ const NotFoundPage = () => (
   <CenteredPage>
     <Illustration />
     <Message />
-    <Button nativeButton={false} render={<Link to="/" />}>
-      <IconHome className="size-4" />
-      Return to overview
-    </Button>
+    <ButtonsContainer>
+      <Button nativeButton={false} render={<Link to="/" />}>
+        <IconHome className="size-4" />
+        Return to overview
+      </Button>
+    </ButtonsContainer>
   </CenteredPage>
 );
 

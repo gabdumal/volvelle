@@ -4,6 +4,7 @@ import type { DevelopmentRouteState } from "@/app/development/route-state-overri
 import type { RouteIdOfNavigableRoute } from "@/shared/router/route-id";
 
 import { getRouteStateOverride } from "@/app/development/get-route-state-override";
+import { CommandTransportError } from "@/shared/api/command-transport-error";
 
 interface PropsOfApplyDevelopmentRouteState {
   abortController: AbortController;
@@ -66,6 +67,12 @@ const applyDevelopmentRouteState = async ({
       await waitForRouteAbort(abortController.signal);
       return true;
     }
+    case "not-loaded": {
+      throw new CommandTransportError(
+        `load the resource for route "${routeId}"`,
+        new Error("Simulated development resource loading failure."),
+      );
+    }
     case "not-found": {
       throw notFound({ routeId });
     }
@@ -83,7 +90,8 @@ const applyDevelopmentRouteState = async ({
 
 /**
  * Skips speculative preloads and applies the configured state only to foreground
- * navigation. Not-found is thrown using Router control flow; pending waits for abort.
+ * navigation. Not-loaded throws a recognized transport error, not-found uses Router control flow,
+ * and pending waits for abort.
  */
 const applyDevelopmentRouteStateForNavigation = async ({
   abortController,

@@ -4,6 +4,7 @@ import { IconZoomCancel } from "@tabler/icons-react";
 
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
+import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
 import { CenteredPage } from "@/shared/components/layout/centered-page";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
@@ -23,7 +24,7 @@ const PageForEntityIsNotFound = ({
   <CenteredPage>
     <div>
       <EmptyDashed
-        action={action}
+        action={<ButtonsContainer>{action}</ButtonsContainer>}
         description={description}
         icon={<IconZoomCancel />}
         title={`${capitalizeFirst(namesOfEntity.singular)} not found`}
