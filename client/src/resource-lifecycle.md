@@ -65,7 +65,7 @@ The local development override mechanism remains part of the application. Route 
 
 Query states are configured separately in `src/app/development/query-state-overrides.local.ts`. A `pending` resource state leaves its query unresolved before the feature API call. This affects every consumer of that query, not a specific route. With `staleTime: Infinity`, previously cached successful data may prevent the query function from running; use a fresh Query cache when testing.
 
-The current overrides cover Project and Prototype details and collections. Keep the override mechanism development-only and exercise the actual shared feedback components through the real route/query lifecycle.
+The current overrides cover Project and Prototype details, edit routes, and collections. Keep the override mechanism development-only and exercise the actual shared feedback components through the real route/query lifecycle.
 
 ## Adding a feature
 
@@ -76,3 +76,7 @@ The current overrides cover Project and Prototype details and collections. Keep 
 5. Use `Page` directly and compose feature-owned content. Do not add generic page wrappers for each entity.
 6. For structured collections, define feature-specific TanStack Table columns and compact mobile rows, then compose them with the shared `DataTable`.
 7. Use the cache helper that matches the mutation response shape.
+
+## Prototype update and deletion
+
+Prototype detail pages expose Edit and Delete actions. Editing changes the prototype name and notes; the Ludii description remains unchanged because the generated `UpdateRequestOfPrototype` contract does not include source content. Deletion requires confirmation and returns the user to the containing Project. Prototype update invalidates the detail and list queries; deletion removes the detail query and invalidates the containing Project's prototype list.

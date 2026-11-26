@@ -5,6 +5,7 @@ import type { DtoOfSummaryOfPrototype } from "@/shared/api/generated/prototypes/
 import { ApiErrorOfPrototype } from "@/features/prototypes/api/prototype.api";
 import {
   FIELDS_OF_FORM_OF_PROTOTYPE,
+  FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT,
   type FieldOfFormOfPrototype,
   FieldsOfFormOfPrototype,
 } from "@/features/prototypes/forms/fields-of-form-of-prototype";
@@ -19,6 +20,7 @@ import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 interface PropsOfFormOfPrototype {
   breadcrumbs?: ReactNode;
   defaultValues?: ValuesOfFormOfPrototype;
+  mode?: "create" | "edit";
   onSuccess: (prototype: DtoOfSummaryOfPrototype) => Promise<unknown>;
   submit: (values: ValuesOfFormOfPrototype) => Promise<DtoOfSummaryOfPrototype>;
 }
@@ -26,6 +28,7 @@ interface PropsOfFormOfPrototype {
 const FormOfPrototype = ({
   breadcrumbs,
   defaultValues = DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE,
+  mode = "create",
   onSuccess,
   submit,
 }: PropsOfFormOfPrototype) => {
@@ -34,13 +37,14 @@ const FormOfPrototype = ({
     DtoOfSummaryOfPrototype,
     FieldOfFormOfPrototype
   >({
-    allowedFields: FIELDS_OF_FORM_OF_PROTOTYPE,
+    allowedFields:
+      mode === "create" ? FIELDS_OF_FORM_OF_PROTOTYPE : FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT,
     defaultValues,
     getServerFieldError: (error) =>
       error instanceof ApiErrorOfPrototype
         ? { field: error.field ?? null, message: error.message }
         : null,
-    mode: "create",
+    mode,
     namesOfEntity: DEFINITION_OF_PROTOTYPE.names,
     onSuccess,
     submit,
@@ -51,11 +55,15 @@ const FormOfPrototype = ({
     <form.AppForm>
       <form.FormOfEntity
         breadcrumbs={breadcrumbs}
-        mode="create"
+        mode={mode}
         namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
-        subtitle="Add a Ludii description to create a new game prototype."
+        subtitle={
+          mode === "create"
+            ? "Add a Ludii description to create a new game prototype."
+            : "Update the prototype's name and notes. Its Ludii description will remain unchanged."
+        }
       >
-        <FieldsOfFormOfPrototype form={form} />
+        <FieldsOfFormOfPrototype form={form} mode={mode} />
       </form.FormOfEntity>
     </form.AppForm>
   );

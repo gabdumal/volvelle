@@ -1,15 +1,20 @@
-import { IconGitBranch } from "@tabler/icons-react";
+import { IconGitBranch, IconPencil } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { queriesOfProject } from "@/features/projects/api/project.queries";
+import { useDeleteMutationOfPrototype } from "@/features/prototypes/api/prototype.mutations";
 import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
+import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
 import { Route as PrototypeRoute } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
+import { DialogToDeleteEntity } from "@/shared/components/details/dialog-to-delete-entity";
 import { EmptyDashed } from "@/shared/components/feedback/empty-dashed";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
 import { ResourceBreadcrumbs } from "@/shared/components/resources/resource-breadcrumbs";
+import { Button } from "@/shared/components/ui/button";
+import { CodeBlock, CodeBlockContent } from "@/shared/components/ui/code-block";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import {
   type PrototypeTab,
@@ -26,6 +31,15 @@ const PageToDetailPrototype = () => {
   const { data: prototype } = useSuspenseQuery(
     queriesOfPrototype.detail(idOfProject, idOfPrototype),
   );
+  const deleteMutation = useDeleteMutationOfPrototype();
+  const deleteRecord = async () => await deleteMutation.mutateAsync({ idOfProject, idOfPrototype });
+  const handleDeleteSuccess = async () => {
+    await navigate({
+      params: { idOfProject },
+      search: () => ({}),
+      to: "/projects/$idOfProject",
+    });
+  };
   const selectedTab: PrototypeTab = tab ?? getLastSelectedPrototypeTab() ?? "overview";
 
   useEffect(() => {
@@ -57,6 +71,32 @@ const PageToDetailPrototype = () => {
 
   return (
     <Page
+      actions={
+        <>
+          <Button
+            nativeButton={false}
+            render={
+              <Link
+                params={{ idOfProject, idOfPrototype }}
+                search={(previous) => previous}
+                to="/projects/$idOfProject/prototypes/$idOfPrototype/edit"
+              />
+            }
+            size="sm"
+            variant="outline"
+          >
+            <IconPencil aria-hidden="true" />
+            Edit
+          </Button>
+          <DialogToDeleteEntity
+            deleteRecord={deleteRecord}
+            isDeleting={deleteMutation.isPending}
+            nameOfRecord={prototype.name}
+            namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
+            onSuccess={handleDeleteSuccess}
+          />
+        </>
+      }
       breadcrumbs={
         <ResourceBreadcrumbs
           ancestors={[
@@ -70,7 +110,7 @@ const PageToDetailPrototype = () => {
           current={prototype.name}
         />
       }
-      subtitle="Prototype"
+      subtitle="Prototype's description and its variants."
       title={prototype.name}
       width="full"
     >
@@ -89,9 +129,9 @@ const PageToDetailPrototype = () => {
               </Section>
             ) : null}
             <Section title="Ludii description">
-              <pre className="max-h-[min(65vh,48rem)] overflow-auto rounded-2xl border bg-muted/30 p-4 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
-                {prototype.content}
-              </pre>
+              <CodeBlock>
+                <CodeBlockContent>{prototype.content}</CodeBlockContent>
+              </CodeBlock>
             </Section>
           </div>
         </TabsContent>

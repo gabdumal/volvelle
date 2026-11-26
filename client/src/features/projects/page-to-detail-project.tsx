@@ -20,10 +20,22 @@ import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfPageToDetailProject {
+  onSearchChange: (value: string) => void;
   project: DtoOfProject;
+  searchQuery: string;
 }
 
-const ContentOfPrototypes = ({ idOfProject }: { idOfProject: string }) => {
+interface PropsOfContentOfPrototypes {
+  idOfProject: string;
+  onSearchChange: (value: string) => void;
+  searchQuery: string;
+}
+
+const ContentOfPrototypes = ({
+  idOfProject,
+  onSearchChange,
+  searchQuery,
+}: PropsOfContentOfPrototypes) => {
   const { data: prototypes } = useSuspenseQuery(queriesOfPrototype.list(idOfProject));
 
   if (prototypes.length === EMPTY) {
@@ -35,10 +47,21 @@ const ContentOfPrototypes = ({ idOfProject }: { idOfProject: string }) => {
     );
   }
 
-  return <PrototypesTable data={prototypes} idOfProject={idOfProject} />;
+  return (
+    <PrototypesTable
+      data={prototypes}
+      idOfProject={idOfProject}
+      onSearchChange={onSearchChange}
+      searchValue={searchQuery}
+    />
+  );
 };
 
-const PageToDetailProject = ({ project }: PropsOfPageToDetailProject) => {
+const PageToDetailProject = ({
+  onSearchChange,
+  project,
+  searchQuery,
+}: PropsOfPageToDetailProject) => {
   const deleteMutation = useDeleteMutationOfProject();
   const navigate = useNavigate();
 
@@ -106,7 +129,11 @@ const PageToDetailProject = ({ project }: PropsOfPageToDetailProject) => {
         title="Prototypes"
       >
         <Suspense fallback={<DataTableSkeleton />}>
-          <ContentOfPrototypes idOfProject={project.id} />
+          <ContentOfPrototypes
+            idOfProject={project.id}
+            onSearchChange={onSearchChange}
+            searchQuery={searchQuery}
+          />
         </Suspense>
       </Section>
     </Page>

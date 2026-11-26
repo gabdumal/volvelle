@@ -1,4 +1,5 @@
 import {
+  SCHEMA_OF_DELETE_PROTOTYPE_RESPONSE,
   SCHEMA_OF_PROTOTYPE,
   SCHEMA_OF_PROTOTYPE_LIST,
   SCHEMA_OF_SUMMARY_OF_PROTOTYPE,
@@ -14,6 +15,7 @@ import {
   type CreateRequestOfPrototype,
   type DtoOfPrototype,
   type DtoOfSummaryOfPrototype,
+  type UpdateRequestOfPrototype,
   commands,
 } from "@/shared/api/generated/prototypes/commands";
 import { ERROR_CODES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/errors";
@@ -35,6 +37,18 @@ const apiOfPrototype = {
 
     return validateApiResponse(SCHEMA_OF_SUMMARY_OF_PROTOTYPE, response, "prototype");
   },
+  delete: async (
+    idOfProject: DtoOfPrototype["idOfProject"],
+    idOfPrototype: DtoOfPrototype["id"],
+  ): Promise<null> => {
+    const response = await executeCommand({
+      command: async () => await commands.prototypesDelete(idOfProject, idOfPrototype),
+      commandName: "delete that prototype",
+      createError: (error) => new ApiErrorOfPrototype(error),
+    });
+
+    return validateApiResponse(SCHEMA_OF_DELETE_PROTOTYPE_RESPONSE, response, "prototype deletion");
+  },
   get: async (
     idOfProject: DtoOfPrototype["idOfProject"],
     idOfPrototype: DtoOfPrototype["id"],
@@ -55,6 +69,15 @@ const apiOfPrototype = {
     });
 
     return validateApiResponse(SCHEMA_OF_PROTOTYPE_LIST, response, "prototype list");
+  },
+  update: async (request: UpdateRequestOfPrototype): Promise<DtoOfSummaryOfPrototype> => {
+    const response = await executeCommand({
+      command: async () => await commands.prototypesUpdate(request),
+      commandName: "update that prototype",
+      createError: (error) => new ApiErrorOfPrototype(error),
+    });
+
+    return validateApiResponse(SCHEMA_OF_SUMMARY_OF_PROTOTYPE, response, "prototype");
   },
 };
 

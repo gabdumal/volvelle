@@ -2,6 +2,8 @@ import type { StandardSchemaV1 } from "@tanstack/react-form";
 
 import { z } from "zod";
 
+import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
+
 import { RULES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/rules";
 import { countGraphemes } from "@/shared/lib/strings";
 import { EMPTY } from "@/shared/lib/utils";
@@ -36,8 +38,15 @@ const DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE: ValuesOfFormOfPrototype = {
   notes: "",
 };
 
+const getValuesOfFormOfPrototype = (prototype: DtoOfPrototype): ValuesOfFormOfPrototype => ({
+  content: prototype.content,
+  name: prototype.name,
+  notes: prototype.notes,
+});
+
 export {
   DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE,
+  getValuesOfFormOfPrototype,
   SCHEMA_OF_FORM_OF_PROTOTYPE,
   VALIDATOR_OF_FORM_OF_PROTOTYPE,
 };

@@ -107,11 +107,21 @@ const LudiiDescriptionFileField = () => {
 };
 
 const FIELDS_OF_FORM_OF_PROTOTYPE = ["name", "notes", "content"] as const;
+const FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT = ["name", "notes"] as const;
 type FieldOfFormOfPrototype = (typeof FIELDS_OF_FORM_OF_PROTOTYPE)[number];
+
+interface PropsOfFieldsOfFormOfPrototype {
+  mode: "create" | "edit";
+}
+
+const DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_PROTOTYPE: PropsOfFieldsOfFormOfPrototype = {
+  mode: "create",
+};
 
 const FieldsOfFormOfPrototype = withForm({
   defaultValues: DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE,
-  render: function render({ form }) {
+  props: DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_PROTOTYPE,
+  render: function render({ form, mode }) {
     return (
       <>
         <form.AppField name="name">
@@ -126,12 +136,28 @@ const FieldsOfFormOfPrototype = withForm({
             />
           )}
         </form.AppField>
-        <form.AppField name="content">{() => <LudiiDescriptionFileField />}</form.AppField>
+        {mode === "create" ? (
+          <form.AppField name="content">{() => <LudiiDescriptionFileField />}</form.AppField>
+        ) : (
+          <Field>
+            <FieldContent>
+              <FieldLabel>Source description</FieldLabel>
+              <FieldDescription>
+                The original Ludii description is preserved. Its content cannot be changed when
+                editing prototype details.
+              </FieldDescription>
+            </FieldContent>
+          </Field>
+        )}
       </>
     );
   },
   validators: { onSubmit: VALIDATOR_OF_FORM_OF_PROTOTYPE },
 });
 
-export { FIELDS_OF_FORM_OF_PROTOTYPE, FieldsOfFormOfPrototype };
+export {
+  FIELDS_OF_FORM_OF_PROTOTYPE,
+  FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT,
+  FieldsOfFormOfPrototype,
+};
 export type { FieldOfFormOfPrototype };
