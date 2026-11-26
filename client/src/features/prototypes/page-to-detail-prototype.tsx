@@ -1,4 +1,4 @@
-import { IconGitBranch, IconPencil } from "@tabler/icons-react";
+import { IconGitBranch } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -6,14 +6,14 @@ import { useEffect } from "react";
 import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/api/prototype.mutations";
 import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
+import { BreadcrumbsOfPrototype } from "@/features/prototypes/navigation/breadcrumbs-of-prototype";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
 import { Route as PrototypeRoute } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
-import { DialogToDeleteEntity } from "@/shared/components/details/dialog-to-delete-entity";
 import { EmptyDashed } from "@/shared/components/feedback/empty-dashed";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
-import { ResourceBreadcrumbs } from "@/shared/components/resources/resource-breadcrumbs";
-import { Button } from "@/shared/components/ui/button";
+import { NotesSection } from "@/shared/components/resources/notes-section";
+import { ResourceDetailActions } from "@/shared/components/resources/resource-detail-actions";
 import { CodeBlock, CodeBlockContent } from "@/shared/components/ui/code-block";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import {
@@ -21,7 +21,6 @@ import {
   getLastSelectedPrototypeTab,
   saveLastSelectedPrototypeTab,
 } from "@/shared/lib/prototype-tab-preference";
-import { EMPTY } from "@/shared/lib/utils";
 
 const PageToDetailPrototype = () => {
   const { idOfProject, idOfPrototype } = PrototypeRoute.useParams();
@@ -72,44 +71,22 @@ const PageToDetailPrototype = () => {
   return (
     <Page
       actions={
-        <>
-          <Button
-            nativeButton={false}
-            render={
-              <Link
-                params={{ idOfProject, idOfPrototype }}
-                search={(previous) => previous}
-                to="/projects/$idOfProject/prototypes/$idOfPrototype/edit"
-              />
-            }
-            size="sm"
-            variant="outline"
-          >
-            <IconPencil aria-hidden="true" />
-            Edit
-          </Button>
-          <DialogToDeleteEntity
-            deleteRecord={deleteRecord}
-            isDeleting={deleteMutation.isPending}
-            nameOfRecord={prototype.name}
-            namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
-            onSuccess={handleDeleteSuccess}
-          />
-        </>
-      }
-      breadcrumbs={
-        <ResourceBreadcrumbs
-          ancestors={[
-            { id: "projects", label: "Projects", render: <Link to="/projects" /> },
-            {
-              id: `project-${project.id}`,
-              label: project.name,
-              render: <Link params={{ idOfProject }} to="/projects/$idOfProject" />,
-            },
-          ]}
-          current={prototype.name}
+        <ResourceDetailActions
+          deleteRecord={deleteRecord}
+          editLink={
+            <Link
+              params={{ idOfProject, idOfPrototype }}
+              search={(previous) => previous}
+              to="/projects/$idOfProject/prototypes/$idOfPrototype/edit"
+            />
+          }
+          isDeleting={deleteMutation.isPending}
+          nameOfRecord={prototype.name}
+          namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
+          onSuccess={handleDeleteSuccess}
         />
       }
+      breadcrumbs={<BreadcrumbsOfPrototype current={prototype.name} project={project} />}
       subtitle="Prototype's description and its variants."
       title={prototype.name}
       width="full"
@@ -121,13 +98,7 @@ const PageToDetailPrototype = () => {
         </TabsList>
         <TabsContent className="pt-3" value="overview">
           <div className="flex min-w-0 flex-col gap-4">
-            {prototype.notes.length > EMPTY ? (
-              <Section title="Notes">
-                <p className="text-sm whitespace-pre-wrap text-muted-foreground">
-                  {prototype.notes}
-                </p>
-              </Section>
-            ) : null}
+            <NotesSection notes={prototype.notes} />
             <Section title="Ludii description">
               <CodeBlock>
                 <CodeBlockContent>{prototype.content}</CodeBlockContent>

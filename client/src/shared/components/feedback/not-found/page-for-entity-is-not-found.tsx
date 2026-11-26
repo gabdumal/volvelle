@@ -9,40 +9,50 @@ import { Button, type ButtonProps } from "@/shared/components/ui/button";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
 type PropsOfActionOfPageForEntityIsNotFound = Pick<ButtonProps, "render"> & {
-  namesOfEntity: NamesOfEntity;
+  label: string;
 };
 
 const ActionOfPageForEntityIsNotFound = ({
-  namesOfEntity,
+  label,
   render,
 }: PropsOfActionOfPageForEntityIsNotFound) => (
   <Button nativeButton={false} render={render} size="sm">
     <IconArrowLeft />
-    Return to {namesOfEntity.plural}
+    Return to {label}
   </Button>
 );
 
 interface PropsOfPageForEntityIsNotFound {
   linkToList: PropsOfActionOfPageForEntityIsNotFound["render"];
   namesOfEntity: NamesOfEntity;
+  returnToLabel?: string;
 }
 
-const PageForEntityIsNotFound = ({ linkToList, namesOfEntity }: PropsOfPageForEntityIsNotFound) => (
-  <CenteredPage>
-    <div>
-      <EmptyDashed
-        action={
-          <ButtonsContainer>
-            <ActionOfPageForEntityIsNotFound namesOfEntity={namesOfEntity} render={linkToList} />
-          </ButtonsContainer>
-        }
-        description={`The requested ${namesOfEntity.singular} does not exist or may have been deleted.`}
-        icon={<IconZoomCancel />}
-        title={`${capitalizeFirst(namesOfEntity.singular)} not found`}
-      />
-    </div>
-  </CenteredPage>
-);
+const PageForEntityIsNotFound = ({
+  linkToList,
+  namesOfEntity,
+  returnToLabel,
+}: PropsOfPageForEntityIsNotFound) => {
+  const assertedReturnToLabel =
+    typeof returnToLabel === "undefined" ? namesOfEntity.plural : returnToLabel;
+
+  return (
+    <CenteredPage>
+      <div>
+        <EmptyDashed
+          action={
+            <ButtonsContainer>
+              <ActionOfPageForEntityIsNotFound label={assertedReturnToLabel} render={linkToList} />
+            </ButtonsContainer>
+          }
+          description={`The requested ${namesOfEntity.singular} does not exist or may have been deleted.`}
+          icon={<IconZoomCancel />}
+          title={`${capitalizeFirst(namesOfEntity.singular)} not found`}
+        />
+      </div>
+    </CenteredPage>
+  );
+};
 
 export { PageForEntityIsNotFound };
 export type { PropsOfPageForEntityIsNotFound };

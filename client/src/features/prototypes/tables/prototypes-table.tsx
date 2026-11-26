@@ -1,32 +1,23 @@
 import type { DtoOfSummaryOfPrototype } from "@/shared/api/generated/prototypes/commands";
 
+import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
 import { columnsOfPrototype } from "@/features/prototypes/tables/columns-of-prototype";
 import { PrototypeMobileRow } from "@/features/prototypes/tables/prototype-mobile-row";
-import { DataTable } from "@/shared/components/collections/data-table/data-table";
-import { EmptySearchResults } from "@/shared/components/collections/empty-search-results";
+import { EntityDataTable } from "@/shared/components/collections/entity-data-table";
 
 interface PropsOfPrototypesTable {
   data: DtoOfSummaryOfPrototype[];
-  idOfProject: string;
   onSearchChange: (value: string) => void;
   searchValue: string;
 }
 
-const PrototypesTable = ({
-  data,
-  idOfProject,
-  onSearchChange,
-  searchValue,
-}: PropsOfPrototypesTable) => (
-  <DataTable
-    columns={columnsOfPrototype(idOfProject)}
+const PrototypesTable = ({ data, onSearchChange, searchValue }: PropsOfPrototypesTable) => (
+  <EntityDataTable
+    columns={columnsOfPrototype}
     data={data}
-    emptyResult={<EmptySearchResults nameOfEntity="prototypes" searchQuery={searchValue} />}
     mobileRow={PrototypeMobileRow}
-    mobileSort={{ columnId: "name", label: "Name" }}
+    namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
     onSearchChange={onSearchChange}
-    searchLabel="Search prototypes"
-    searchPlaceholder="Search prototypes..."
     searchValue={searchValue}
   />
 );

@@ -1,9 +1,9 @@
 import type { DtoOfSummaryOfProject } from "@/shared/api/generated/projects/commands";
 
+import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
 import { columnsOfProject } from "@/features/projects/tables/columns-of-project";
 import { ProjectMobileRow } from "@/features/projects/tables/project-mobile-row";
-import { DataTable } from "@/shared/components/collections/data-table/data-table";
-import { EmptySearchResults } from "@/shared/components/collections/empty-search-results";
+import { EntityDataTable } from "@/shared/components/collections/entity-data-table";
 
 interface PropsOfProjectsTable {
   data: DtoOfSummaryOfProject[];
@@ -12,15 +12,12 @@ interface PropsOfProjectsTable {
 }
 
 const ProjectsTable = ({ data, onSearchChange, searchValue }: PropsOfProjectsTable) => (
-  <DataTable
+  <EntityDataTable
     columns={columnsOfProject}
     data={data}
-    emptyResult={<EmptySearchResults nameOfEntity="projects" searchQuery={searchValue} />}
     mobileRow={ProjectMobileRow}
-    mobileSort={{ columnId: "name", label: "Name" }}
+    namesOfEntity={DEFINITION_OF_PROJECT.names}
     onSearchChange={onSearchChange}
-    searchLabel="Search projects"
-    searchPlaceholder="Search projects..."
     searchValue={searchValue}
   />
 );

@@ -6,7 +6,6 @@ import {
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
-import { z } from "zod";
 
 import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { PageToDetailProject } from "@/features/projects/page-to-detail-project";
@@ -14,12 +13,11 @@ import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries"
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
 import { Route as ProjectRoute } from "@/routes/projects/$idOfProject/route";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
-
-const DEFAULT_SEARCH_OF_PROTOTYPE_LIST = { searchTerm: "" };
-
-const SCHEMA_OF_SEARCH_OF_PROTOTYPE_LIST = z.object({
-  searchTerm: z.string().default(""),
-});
+import {
+  DEFAULT_SEARCH_OF_COLLECTION,
+  SCHEMA_OF_SEARCH_OF_COLLECTION,
+  createHandlerToChangeCollectionSearch,
+} from "@/shared/router/collection-search";
 
 const ComponentForRouteToDetailProject = () => {
   const { idOfProject } = ProjectRoute.useParams();
@@ -27,15 +25,12 @@ const ComponentForRouteToDetailProject = () => {
   const navigate = useNavigate({ from: "/projects/$idOfProject/" });
   const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
 
-  const handleSearchChange = (value: string): void => {
-    navigate({
+  const handleSearchChange = createHandlerToChangeCollectionSearch(async (searchTerm) => {
+    await navigate({
       replace: true,
-      search: (previous) => ({ ...previous, searchTerm: value }),
-    }).catch(() => {
-      // A later keystroke can supersede an earlier search navigation.
-      // The latest committed route state remains the source of truth.
+      search: (previous) => ({ ...previous, searchTerm }),
     });
-  };
+  });
 
   return (
     <PageToDetailProject
@@ -64,9 +59,9 @@ const ComponentForErrorOnRouteToDetailProject = ({ error }: ErrorComponentProps)
 const Route = createFileRoute("/projects/$idOfProject/")({
   component: ComponentForRouteToDetailProject,
   errorComponent: ComponentForErrorOnRouteToDetailProject,
-  validateSearch: SCHEMA_OF_SEARCH_OF_PROTOTYPE_LIST,
+  validateSearch: SCHEMA_OF_SEARCH_OF_COLLECTION,
   search: {
-    middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_PROTOTYPE_LIST)],
+    middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_COLLECTION)],
   },
 });
 /* oxlint-enable sort-keys */

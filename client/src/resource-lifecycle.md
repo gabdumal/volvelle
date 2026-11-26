@@ -13,15 +13,23 @@ Feature modules own entity-specific APIs, query keys, validation, mutations, and
 
 - `Page` is the shared route-page layout. It owns the page heading, optional breadcrumb, optional subtitle, optional page actions, and width behavior.
 - Feature page components compose their own content inside `Page`; there are no generic `PageToListEntities` or `PageToDetailEntity` wrappers.
-- `HeadingSection` clamps long headings to two lines and uses Base UI `Collapsible` to reveal the complete title.
-- `Section` is used for meaningful content groups within a resource page.
+- `HeadingSection` uses a native HTML `details` / `summary` disclosure. CSS clamps the title to two lines while closed and reveals the full title while open; no JavaScript measurement, length threshold, or separate expand button is used.
+- `Section` is used for meaningful content groups within a resource page. `NotesSection` centralizes the conditional Notes section and its typography.
+- `ResourceDetailActions` standardizes Edit and Delete actions while feature pages continue to own the edit destination and mutation callbacks.
+- `BreadcrumbsOfProject` and `BreadcrumbsOfPrototype` own feature-specific ancestry; `ResourceBreadcrumbs` owns the shared responsive presentation.
+- `EmptyState` owns the common Shadcn Empty composition and visual variants. `EmptyDashed`, `EmptyDanger`, and `EmptySearchResults` remain semantic wrappers.
+- `PageForEntityIsNotFound` is reused for both Project and Prototype missing-resource states. `returnToLabel` allows a nested resource to return to its parent instead of its collection.
 - `EmptyCollection` represents a collection with no records. `EmptySearchResults` represents a populated collection with no matches. These are distinct from the page layout.
 
 ## Collections and tables
 
-- `DataTable` is the shared TanStack Table v9 collection renderer. Feature-specific table modules own their columns and row presentations.
+- `EntityDataTable` is the standard wrapper for entity collections. It derives search labels, placeholders, mobile name sorting, and no-results feedback from `NamesOfEntity`; feature table modules supply only data, columns, and the compact mobile-row adapter.
+- `DataTable` is the lower-level TanStack Table v9 renderer. It composes shared toolbar, desktop view, mobile view, frame, and pagination components while owning the single table instance and its state.
 - `data-table-features.ts` explicitly registers sorting, filtering, visibility, pagination, row-model factories, and only the sort/filter functions used by current columns. This follows the Shadcn Base UI Data Table v9 setup.
-- Desktop renders a semantic Shadcn Base UI table. Narrow layouts render feature-specific compact resource rows from the same TanStack row model. The table's sorting, filtering, and pagination state is shared by both presentations.
+- `createEntityColumns` generates the common name, notes, and hidden combined-search columns. It uses `SortableColumnHeader` and `EntityNotes`; feature modules provide only each entity's TanStack Router link.
+- `ResourceMobileRow` is the standard compact row for entity collections. It shares entity note fallback text and layout; feature modules provide the resource link.
+- Desktop renders a semantic Shadcn Base UI table. Narrow layouts render compact resource rows from the same TanStack row model. Sorting, filtering, and pagination state are shared by both presentations.
+- `DataTableFrame` and `ResourceMobileRowSkeleton` keep loading-state geometry aligned with the real table and mobile rows.
 - `Item` is for simple standalone resource rows, not a replacement for the collection table abstraction.
 - Project and Prototype summaries do not currently contain creation/update timestamps or Prototype counts, so their tables must not fabricate those values.
 
@@ -51,6 +59,11 @@ Feature modules own entity-specific APIs, query keys, validation, mutations, and
 - Delete removes the exact detail query and invalidates the collection query with `removeEntityFromQueryCache`.
 - Form success callbacks navigate; mutation hooks own cache synchronization. Shared forms handle field errors and operation feedback.
 
+## Collection URL search
+
+- `shared/router/collection-search.ts` owns the common `searchTerm` schema, default value, and replace-navigation handler used by collection routes.
+- Collection search is URL-backed and uses `replace`, preserving other route search parameters. The route's loader does not refetch client-filtered collection data for each keystroke.
+
 ## Retry and errors
 
 `classifyErrorOfEntityLoad` checks not-found predicates first, then recognized load-error predicates, and otherwise returns `unexpected`. Route loaders and route error components use this same classification.
@@ -73,8 +86,8 @@ The current overrides cover Project and Prototype details, edit routes, and coll
 2. Add a feature API with runtime schemas, reuse `SCHEMA_OF_ENTITY_ID`, and define feature-specific error predicates.
 3. Define feature-owned query keys/options and development query IDs. Include parent IDs in keys for nested resources.
 4. Add the resource route/layout and use `ResourceBreadcrumbs` for parent navigation.
-5. Use `Page` directly and compose feature-owned content. Do not add generic page wrappers for each entity.
-6. For structured collections, define feature-specific TanStack Table columns and compact mobile rows, then compose them with the shared `DataTable`.
+5. Use `Page` directly and compose feature-owned content. Use feature-owned breadcrumb adapters with `ResourceBreadcrumbs`, `NotesSection`, and `ResourceDetailActions` where applicable. Do not add generic page wrappers for each entity.
+6. For structured entity collections, use `EntityDataTable`, generate common fields with `createEntityColumns`, and provide the route-specific link adapter. Use `ResourceMobileRow` unless the entity needs a genuinely different mobile presentation.
 7. Use the cache helper that matches the mutation response shape.
 
 ## Prototype update and deletion

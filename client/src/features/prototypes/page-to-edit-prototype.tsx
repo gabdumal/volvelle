@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 import type {
@@ -9,7 +9,7 @@ import type {
 import { useUpdateMutationOfPrototype } from "@/features/prototypes/api/prototype.mutations";
 import { FormOfPrototype } from "@/features/prototypes/forms/form-of-prototype";
 import { getValuesOfFormOfPrototype } from "@/features/prototypes/forms/form-of-prototype.schema";
-import { ResourceBreadcrumbs } from "@/shared/components/resources/resource-breadcrumbs";
+import { BreadcrumbsOfPrototype } from "@/features/prototypes/navigation/breadcrumbs-of-prototype";
 
 interface PropsOfPageToEditPrototype {
   project: DtoOfProject;
@@ -42,27 +42,7 @@ const PageToEditPrototype = ({ project, prototype }: PropsOfPageToEditPrototype)
   return (
     <FormOfPrototype
       breadcrumbs={
-        <ResourceBreadcrumbs
-          ancestors={[
-            { id: "projects", label: "Projects", render: <Link to="/projects" /> },
-            {
-              id: `project-${project.id}`,
-              label: project.name,
-              render: <Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />,
-            },
-            {
-              id: `prototype-${prototype.id}`,
-              label: prototype.name,
-              render: (
-                <Link
-                  params={{ idOfProject: project.id, idOfPrototype: prototype.id }}
-                  to="/projects/$idOfProject/prototypes/$idOfPrototype"
-                />
-              ),
-            },
-          ]}
-          current="Edit prototype"
-        />
+        <BreadcrumbsOfPrototype current="Edit prototype" project={project} prototype={prototype} />
       }
       defaultValues={getValuesOfFormOfPrototype(prototype)}
       key={prototype.id}

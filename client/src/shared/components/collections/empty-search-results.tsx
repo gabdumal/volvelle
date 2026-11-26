@@ -1,12 +1,6 @@
 import { IconSearch } from "@tabler/icons-react";
 
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/shared/components/ui/empty";
+import { EmptyState } from "@/shared/components/feedback/empty-state";
 
 interface PropsOfEmptySearchResults {
   nameOfEntity: string;
@@ -14,17 +8,16 @@ interface PropsOfEmptySearchResults {
 }
 
 const EmptySearchResults = ({ nameOfEntity, searchQuery }: PropsOfEmptySearchResults) => (
-  <Empty className="border border-dashed">
-    <EmptyHeader>
-      <EmptyMedia variant="icon">
-        <IconSearch />
-      </EmptyMedia>
-      <EmptyTitle>No matching {nameOfEntity}</EmptyTitle>
-      <EmptyDescription>
+  <EmptyState
+    description={
+      <>
         No {nameOfEntity} match “{searchQuery}”. Try a different search.
-      </EmptyDescription>
-    </EmptyHeader>
-  </Empty>
+      </>
+    }
+    icon={<IconSearch />}
+    title={`No matching ${nameOfEntity}`}
+    variant="search"
+  />
 );
 
 export { EmptySearchResults };

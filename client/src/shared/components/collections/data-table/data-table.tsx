@@ -1,4 +1,3 @@
-import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import {
   type ColumnDef,
   type PaginationState,
@@ -6,24 +5,17 @@ import {
   type SortingState,
   useTable,
 } from "@tanstack/react-table";
-import { cn } from "cn";
 import { type ComponentType, type ReactNode, useState } from "react";
 
+import { DataTableDesktopView } from "@/shared/components/collections/data-table/data-table-desktop-view";
 import {
   type DataTableFeatures,
   featuresOfDataTable,
 } from "@/shared/components/collections/data-table/data-table-features";
-import { SearchInput } from "@/shared/components/collections/search-input";
-import { Button } from "@/shared/components/ui/button";
+import { DataTableMobileView } from "@/shared/components/collections/data-table/data-table-mobile-view";
+import { DataTablePagination } from "@/shared/components/collections/data-table/data-table-pagination";
+import { DataTableToolbar } from "@/shared/components/collections/data-table/data-table-toolbar";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shared/components/ui/select";
-import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -33,6 +25,21 @@ import {
 import { ADJUST_POSITION_OF_INDEX, AT_LEAST_ONE, EMPTY, FIRST_INDEX } from "@/shared/lib/utils";
 
 const DEFAULT_PAGE_SIZE = 10;
+
+const getMobileSortValue = (
+  firstSort: SortingState[number] | undefined,
+  mobileSort: { columnId: string; label: string } | undefined,
+): "asc" | "desc" | "none" => {
+  if (!mobileSort || firstSort?.id !== mobileSort.columnId) {
+    return "none";
+  }
+
+  if (firstSort.desc) {
+    return "desc";
+  }
+
+  return "asc";
+};
 
 interface PropsOfDataTable<TData extends RowData> {
   columns: ColumnDef<DataTableFeatures, TData>[];
@@ -94,146 +101,92 @@ const DataTable = <TData extends RowData>({
     }
   };
 
+  const handleMobileSortChange = (value: string | null): void => {
+    if (value === "none") {
+      setSorting([]);
+      return;
+    }
+
+    if (value === "asc" || value === "desc") {
+      setSorting([{ desc: value === "desc", id: mobileSort?.columnId ?? "name" }]);
+    }
+  };
+
   const visibleRows = table.getRowModel().rows;
   const filteredRows = table.getFilteredRowModel().rows;
   const pageCount = Math.max(table.getPageCount(), AT_LEAST_ONE);
-  const mobileSortValue = (() => {
-    if (sorting[0]?.id === mobileSort?.columnId) {
-      return sorting[0].desc ? "desc" : "asc";
-    }
-    return "none";
-  })();
+  const mobileSortValue = getMobileSortValue(sorting[0], mobileSort);
   const pageLabel = `Page ${table.state.pagination.pageIndex + ADJUST_POSITION_OF_INDEX} of ${pageCount}`;
-  const noVisibleRows = visibleRows.length === EMPTY;
-  const MobileRow = mobileRow;
-
+  const hasRows = visibleRows.length > EMPTY;
   const emptyState = emptyResult ?? (
     <p className="py-8 text-center text-sm text-muted-foreground">{emptyMessage}</p>
   );
+  const MobileRow = mobileRow;
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-3">
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1">
-          <SearchInput
-            amountOfResults={filteredRows.length}
-            aria-label={searchLabel}
-            className="w-full"
-            onChange={(event) => {
-              handleSearchChange(event.currentTarget.value);
-            }}
-            placeholder={searchPlaceholder}
-            value={activeSearchValue}
-          />
-        </div>
-        {mobileRow && mobileSort ? (
-          <div className="w-full sm:w-40 md:hidden">
-            <Select
-              onValueChange={(value) => {
-                if (value === "none") {
-                  setSorting([]);
-                  return;
-                }
+      <DataTableToolbar
+        amountOfResults={filteredRows.length}
+        hasMobileView={Boolean(MobileRow)}
+        mobileSort={mobileSort}
+        mobileSortValue={mobileSortValue}
+        onMobileSortChange={handleMobileSortChange}
+        onSearchChange={handleSearchChange}
+        searchLabel={searchLabel}
+        searchPlaceholder={searchPlaceholder}
+        searchValue={activeSearchValue}
+      />
 
-                if (value === "asc" || value === "desc") {
-                  setSorting([{ desc: value === "desc", id: mobileSort.columnId }]);
-                }
-              }}
-              value={mobileSortValue}
-            >
-              <SelectTrigger
-                aria-label={`Sort by ${mobileSort.label}`}
-                className="w-full"
-                size="sm"
-              >
-                <SelectValue placeholder={`Sort by ${mobileSort.label}`} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Default order</SelectItem>
-                <SelectItem value="asc">{`${mobileSort.label} (A–Z)`}</SelectItem>
-                <SelectItem value="desc">{`${mobileSort.label} (Z–A)`}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-      </div>
-
-      {mobileRow ? (
-        <div className="grid gap-2 md:hidden">
-          {noVisibleRows ? (
-            emptyState
-          ) : (
-            <div className="grid gap-2" role="list">
-              {visibleRows.map((row) => (
-                <div key={row.id} role="listitem">
-                  {MobileRow ? <MobileRow record={row.original} /> : null}
-                </div>
-              ))}
+      {MobileRow ? (
+        <DataTableMobileView emptyState={emptyState} hasRows={hasRows}>
+          {visibleRows.map((row) => (
+            <div key={row.id} role="listitem">
+              <MobileRow record={row.original} />
             </div>
-          )}
-        </div>
+          ))}
+        </DataTableMobileView>
       ) : null}
 
-      <div className={cn("w-full min-w-0", mobileRow && "hidden md:block")}>
-        {noVisibleRows ? (
-          emptyState
-        ) : (
-          <div className="overflow-hidden rounded-2xl border">
-            <Table>
-              <TableHeader>
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <TableRow key={headerGroup.id}>
-                    {headerGroup.headers.map((header) => (
-                      <TableHead key={header.id}>
-                        {header.isPlaceholder ? null : <table.FlexRender header={header} />}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableHeader>
-              <TableBody>
-                {visibleRows.map((row) => (
-                  <TableRow key={row.id}>
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id}>
-                        <table.FlexRender cell={cell} />
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </div>
+      <DataTableDesktopView
+        emptyState={emptyState}
+        hasMobileView={Boolean(MobileRow)}
+        hasRows={hasRows}
+      >
+        <TableHeader>
+          {table.getHeaderGroups().map((headerGroup) => (
+            <TableRow key={headerGroup.id}>
+              {headerGroup.headers.map((header) => (
+                <TableHead key={header.id}>
+                  {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                </TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {visibleRows.map((row) => (
+            <TableRow key={row.id}>
+              {row.getVisibleCells().map((cell) => (
+                <TableCell key={cell.id}>
+                  <table.FlexRender cell={cell} />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </DataTableDesktopView>
 
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground tabular-nums">{pageLabel}</p>
-        <div className="flex items-center gap-1">
-          <Button
-            aria-label="Previous page"
-            disabled={!table.getCanPreviousPage()}
-            onClick={() => {
-              table.previousPage();
-            }}
-            size="icon-sm"
-            variant="outline"
-          >
-            <IconChevronLeft aria-hidden="true" />
-          </Button>
-          <Button
-            aria-label="Next page"
-            disabled={!table.getCanNextPage()}
-            onClick={() => {
-              table.nextPage();
-            }}
-            size="icon-sm"
-            variant="outline"
-          >
-            <IconChevronRight aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
+      <DataTablePagination
+        canGoToNextPage={table.getCanNextPage()}
+        canGoToPreviousPage={table.getCanPreviousPage()}
+        label={pageLabel}
+        onNextPage={() => {
+          table.nextPage();
+        }}
+        onPreviousPage={() => {
+          table.previousPage();
+        }}
+      />
     </div>
   );
 };

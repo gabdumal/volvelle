@@ -5,20 +5,18 @@ import {
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
-import { z } from "zod";
 
 import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { PageToListProjects } from "@/features/projects/page-to-list-projects";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
+import {
+  DEFAULT_SEARCH_OF_COLLECTION,
+  SCHEMA_OF_SEARCH_OF_COLLECTION,
+  createHandlerToChangeCollectionSearch,
+} from "@/shared/router/collection-search";
 import { applyDevelopmentRouteStateForNavigation } from "@/shared/router/development-route-state";
 import { startQueryOfRoute } from "@/shared/router/resource-loading";
-
-const DEFAULT_SEARCH_OF_PROJECT_LIST = { searchTerm: "" };
-
-const SCHEMA_OF_SEARCH_OF_PROJECT_LIST = z.object({
-  searchTerm: z.string().default(""),
-});
 
 const ComponentForErrorOnRouteOfProjects = ({ error }: ErrorComponentProps) => (
   <PageForErrorOnRouteOfEntity
@@ -34,15 +32,12 @@ const ComponentForRouteToListProjects = () => {
   const { searchTerm } = useSearch({ from: "/projects/" });
   const navigate = useNavigate({ from: "/projects/" });
 
-  const handleSearchChange = (value: string): void => {
-    navigate({
+  const handleSearchChange = createHandlerToChangeCollectionSearch(async (searchTerm) => {
+    await navigate({
       replace: true,
-      search: (previous) => ({ ...previous, searchTerm: value }),
-    }).catch(() => {
-      // A later keystroke can supersede an earlier search navigation.
-      // The latest committed route state remains the source of truth.
+      search: (previous) => ({ ...previous, searchTerm }),
     });
-  };
+  });
 
   return <PageToListProjects onSearchChange={handleSearchChange} searchQuery={searchTerm} />;
 };
@@ -51,9 +46,9 @@ const ComponentForRouteToListProjects = () => {
 const Route = createFileRoute("/projects/")({
   component: ComponentForRouteToListProjects,
   errorComponent: ComponentForErrorOnRouteOfProjects,
-  validateSearch: SCHEMA_OF_SEARCH_OF_PROJECT_LIST,
+  validateSearch: SCHEMA_OF_SEARCH_OF_COLLECTION,
   search: {
-    middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_PROJECT_LIST)],
+    middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_COLLECTION)],
   },
   // Search filtering is client-side, so changing searchTerm must not reload the list query.
   loaderDeps: () => ({}),

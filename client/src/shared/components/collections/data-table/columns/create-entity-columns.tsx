@@ -1,0 +1,65 @@
+import type { ReactElement } from "react";
+
+import { createColumnHelper } from "@tanstack/react-table";
+
+import type { DataTableFeatures } from "@/shared/components/collections/data-table/data-table-features";
+import type { NamesOfEntity } from "@/shared/lib/entity";
+
+import { SortableColumnHeader } from "@/shared/components/collections/data-table/columns/sortable-column-header";
+import { EntityNotes } from "@/shared/components/collections/entity-notes";
+import { capitalizeFirst } from "@/shared/lib/strings";
+
+const CLASS_NAME_OF_ENTITY_NAME_LINK =
+  "block max-w-[24rem] truncate font-medium text-foreground underline-offset-4 hover:underline";
+
+interface EntitySummaryRecord {
+  name: string;
+  notes: string;
+}
+
+interface OptionsOfEntityColumns<TData extends EntitySummaryRecord> {
+  namesOfEntity: NamesOfEntity;
+  renderNameLink: (record: TData, className: string) => ReactElement;
+}
+
+const createEntityColumns = <TData extends EntitySummaryRecord>({
+  namesOfEntity,
+  renderNameLink,
+}: OptionsOfEntityColumns<TData>) => {
+  const columnHelper = createColumnHelper<DataTableFeatures, TData>();
+  const labelOfEntity = capitalizeFirst(namesOfEntity.singular);
+
+  return columnHelper.columns([
+    columnHelper.accessor((record) => record.name, {
+      cell: ({ row }) => renderNameLink(row.original, CLASS_NAME_OF_ENTITY_NAME_LINK),
+      header: ({ column }) => (
+        <SortableColumnHeader
+          ariaLabel={`Sort ${namesOfEntity.plural} by name`}
+          direction={column.getIsSorted()}
+          label={labelOfEntity}
+          onToggle={() => {
+            column.toggleSorting(column.getIsSorted() === "asc");
+          }}
+        />
+      ),
+      id: "name",
+      sortFn: "text",
+    }),
+    columnHelper.accessor((record) => record.notes, {
+      cell: ({ row }) => <EntityNotes notes={row.original.notes} variant="cell" />,
+      enableSorting: false,
+      header: "Notes",
+      id: "notes",
+    }),
+    columnHelper.accessor((record) => `${record.name} ${record.notes}`, {
+      cell: () => null,
+      enableSorting: false,
+      filterFn: "includesString",
+      header: () => null,
+      id: "search",
+    }),
+  ]);
+};
+
+export { createEntityColumns };
+export type { EntitySummaryRecord, OptionsOfEntityColumns };
