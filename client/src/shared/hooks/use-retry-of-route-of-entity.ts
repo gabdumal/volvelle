@@ -2,7 +2,7 @@ import { type QueryKey, useQueryClient, useQueryErrorResetBoundary } from "@tans
 import { isNotFound, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { addErrorToastOfEntityLoading } from "@/shared/components/feedback/messages-for-entity-loading";
+import { addErrorToastOfEntityLoading } from "@/shared/components/feedback/loading/messages-for-entity-loading";
 import { type DefinitionOfEntity, classifyErrorOfEntityLoad } from "@/shared/lib/entity";
 import {
   type OptionsOfRouteQuery,

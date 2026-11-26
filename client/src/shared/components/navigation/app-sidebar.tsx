@@ -6,8 +6,8 @@ import {
   IconFolder,
   IconFolderOpen,
   IconLayoutDashboard,
-  IconOrbit,
   IconSettings,
+  IconUniverse,
 } from "@tabler/icons-react";
 import { Link, useMatches, useRouterState } from "@tanstack/react-router";
 
@@ -44,7 +44,7 @@ const SECTION_ORDER: readonly SidebarNavigationSection[] = ["workspace", "footer
 
 const Logotype = () => (
   <div className="flex aspect-square size-8 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
-    <IconOrbit className="size-5" stroke={STROKE_WIDTH_OF_LOGOTYPE} />
+    <IconUniverse className="size-5" stroke={STROKE_WIDTH_OF_LOGOTYPE} />
   </div>
 );
 

@@ -28,7 +28,7 @@ const PageToEditProject = ({ project }: PropsOfPageToEditProject) => {
       mode="edit"
       onSuccess={handleSuccess}
       submit={submit}
-      subtitle="Update this project's name and notes."
+      subtitle="Update this project's details."
     />
   );
 };

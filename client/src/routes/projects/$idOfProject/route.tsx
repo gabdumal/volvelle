@@ -1,16 +1,24 @@
 import {
   type ErrorComponentProps,
+  Link,
   Outlet,
   createFileRoute,
   useParams,
 } from "@tanstack/react-router";
 
 import { queriesOfProject } from "@/features/projects/api/project.queries";
-import { PageForProjectIsNotFound } from "@/features/projects/page-for-project-is-not-found";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/page-for-error-on-route-of-entity";
+import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
+import { PageForEntityIsNotFound } from "@/shared/components/feedback/not-found/page-for-entity-is-not-found";
 import { applyDevelopmentRouteStateForNavigation } from "@/shared/router/development-route-state";
 import { loadEntityOfRoute } from "@/shared/router/resource-loading";
+
+const PageForProjectIsNotFound = () => (
+  <PageForEntityIsNotFound
+    linkToList={<Link to="/projects" />}
+    namesOfEntity={DEFINITION_OF_PROJECT.names}
+  />
+);
 
 const ComponentForErrorOnRouteOfProject = ({ error }: ErrorComponentProps) => {
   const { idOfProject } = useParams({ from: "/projects/$idOfProject" });

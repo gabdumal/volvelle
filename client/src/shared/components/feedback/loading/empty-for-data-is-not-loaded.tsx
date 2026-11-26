@@ -1,10 +1,9 @@
 import { IconAlertCircle, IconRefresh } from "@tabler/icons-react";
 import { useTransition } from "react";
 
+import { EmptyDanger } from "@/shared/components/feedback/empty-danger";
 import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
 import { Button } from "@/shared/components/ui/button";
-
-import { EmptyDanger } from "./empty-danger";
 
 interface PropsOfEmptyForDataIsNotLoaded {
   description: string;

@@ -5,7 +5,7 @@ import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { PageToEditProject } from "@/features/projects/page-to-edit-project";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
 import { Route as ProjectRoute } from "@/routes/projects/$idOfProject/route";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/page-for-error-on-route-of-entity";
+import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
 import { loaderForDevelopmentRouteState } from "@/shared/router/development-route-state";
 
 const ComponentForRouteToEditProject = () => {

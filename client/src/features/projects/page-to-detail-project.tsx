@@ -49,14 +49,17 @@ const PageToDetailProject = ({ project }: PropsOfPageToDetailProject) => {
           />
         </>
       }
-      entity={project}
+      namesOfEntity={DEFINITION_OF_PROJECT.names}
       subtitle="Review this project's details."
     >
+      <Section title="Name">
+        <p>{project.name}</p>
+      </Section>
       <Section title="Notes">
         <p>{project.notes.length > EMPTY ? project.notes : "No notes provided."}</p>
       </Section>
       <Section
-        subtitle={`Explore the source ${NAMES_OF_PROTOTYPE.plural} belonging to this ${DEFINITION_OF_PROJECT.names.singular}.`}
+        subtitle={`Explore this ${DEFINITION_OF_PROJECT.names.singular}'s ${NAMES_OF_PROTOTYPE.plural}.`}
         title={capitalizeFirst(NAMES_OF_PROTOTYPE.plural)}
       >
         <ButtonsContainer>
@@ -64,7 +67,7 @@ const PageToDetailProject = ({ project }: PropsOfPageToDetailProject) => {
             nativeButton={false}
             // TODO: Create prototype pages
             render={<Link params={{ idOfProject: project.id }} to="/" />}
-            size="sm"
+            size="xs"
           >
             Open {NAMES_OF_PROTOTYPE.plural}
           </Button>

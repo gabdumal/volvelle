@@ -10,7 +10,7 @@ import { z } from "zod";
 import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { PageToListProjects } from "@/features/projects/page-to-list-projects";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/page-for-error-on-route-of-entity";
+import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
 import { applyDevelopmentRouteStateForNavigation } from "@/shared/router/development-route-state";
 import { startQueryOfRoute } from "@/shared/router/resource-loading";
 

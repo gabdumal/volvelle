@@ -1,8 +1,7 @@
 import { IconAlertTriangle } from "@tabler/icons-react";
 
+import { EmptyDanger } from "@/shared/components/feedback/empty-danger";
 import { getMessageOfError } from "@/shared/lib/errors";
-
-import { EmptyDanger } from "./empty-danger";
 
 interface PropsOfEmptyForUnknownError {
   error: unknown;

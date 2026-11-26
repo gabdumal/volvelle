@@ -1,4 +1,4 @@
-import { EmptyForDataIsNotLoaded } from "@/shared/components/feedback/empty-for-data-is-not-loaded";
+import { EmptyForDataIsNotLoaded } from "@/shared/components/feedback/loading/empty-for-data-is-not-loaded";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
 interface PropsOfEmptyForEntityIsNotLoaded {

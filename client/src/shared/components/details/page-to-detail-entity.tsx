@@ -1,22 +1,30 @@
 import type { PropsWithChildren, ReactNode } from "react";
 
-import { Page, type PropsOfPage } from "@/shared/components/layout/page";
+import type { NamesOfEntity } from "@/shared/lib/entity";
 
-interface PropsOfPageToDetailEntity<TEntity extends { name: string }> extends PropsWithChildren {
+import { Page, type PropsOfPage } from "@/shared/components/layout/page";
+import { capitalizeFirst } from "@/shared/lib/strings";
+
+interface PropsOfPageToDetailEntity extends PropsWithChildren {
   actions?: ReactNode;
-  entity: TEntity;
+  namesOfEntity: NamesOfEntity;
   subtitle?: string;
   width?: PropsOfPage["width"];
 }
 
-const PageToDetailEntity = <TEntity extends { name: string }>({
+const PageToDetailEntity = ({
   actions,
   children,
-  entity,
+  namesOfEntity,
   subtitle,
   width,
-}: PropsOfPageToDetailEntity<TEntity>) => (
-  <Page actions={actions} subtitle={subtitle} title={entity.name} width={width}>
+}: PropsOfPageToDetailEntity) => (
+  <Page
+    actions={actions}
+    subtitle={subtitle}
+    title={capitalizeFirst(namesOfEntity.singular)}
+    width={width}
+  >
     <div className="flex flex-col gap-3">{children}</div>
   </Page>
 );
