@@ -8,27 +8,22 @@ import { Skeleton } from "@/shared/components/ui/skeleton";
 const ONE_RESULT = 1;
 
 interface PropsOfSearchInput extends ComponentProps<"input"> {
-  amountOfFilteredResults: number;
+  amountOfResults: number;
 }
 
-const getLabelOfSearchResults = (amountOfFilteredResults: number) => {
-  if (amountOfFilteredResults === ONE_RESULT) {
-    return "result";
-  }
-
-  return "results";
-};
+const getLabelOfSearchResults = (amountOfResults: number): string =>
+  amountOfResults === ONE_RESULT ? "result" : "results";
 
 const SearchInputSkeleton = () => <Skeleton className="h-[40.5px] rounded-3xl" />;
 
-const SearchInput = ({ amountOfFilteredResults, ...props }: PropsOfSearchInput) => (
+const SearchInput = ({ amountOfResults, ...props }: PropsOfSearchInput) => (
   <InputGroup>
     <InputGroupInput placeholder="Search..." {...props} />
     <InputGroupAddon>
       <IconSearch />
     </InputGroupAddon>
     <InputGroupAddon align="inline-end">
-      {amountOfFilteredResults} {getLabelOfSearchResults(amountOfFilteredResults)}
+      {amountOfResults} {getLabelOfSearchResults(amountOfResults)}
     </InputGroupAddon>
   </InputGroup>
 );

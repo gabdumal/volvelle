@@ -1,9 +1,25 @@
-import { IconFolder, IconLayoutDashboard, IconOrbit, IconSettings } from "@tabler/icons-react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import type { ReactElement } from "react";
 
-import { useRouteRegistry } from "@/app/router/route-registry-context";
-import { getNameOfEntity } from "@/entities/definition-of-entity";
-import { DEFINITION_OF_PROJECT } from "@/entities/entity-registry";
+import {
+  IconCode,
+  IconFileText,
+  IconFolder,
+  IconFolderOpen,
+  IconLayoutDashboard,
+  IconSettings,
+  IconUniverse,
+} from "@tabler/icons-react";
+import { Link, useMatches, useRouterState } from "@tanstack/react-router";
+
+import {
+  type SidebarNavigationIcon,
+  type SidebarNavigationNode,
+  type SidebarNavigationSection,
+  buildSidebarNavigationTree,
+  getSidebarNavigationItems,
+  isSidebarNavigationItemActive,
+  isSidebarNavigationItemCurrent,
+} from "@/app/router/sidebar-navigation";
 import {
   Sidebar,
   SidebarContent,
@@ -15,15 +31,20 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  useSidebar,
 } from "@/shared/components/ui/sidebar";
-import { capitalizeFirst } from "@/shared/lib/strings";
 import { EMPTY } from "@/shared/lib/utils";
 
 const STROKE_WIDTH_OF_LOGOTYPE = 1.75;
 
+const SECTION_ORDER: readonly SidebarNavigationSection[] = ["workspace", "footer"];
+
 const Logotype = () => (
   <div className="flex aspect-square size-8 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
-    <IconOrbit className="size-5" stroke={STROKE_WIDTH_OF_LOGOTYPE} />
+    <IconUniverse className="size-5" stroke={STROKE_WIDTH_OF_LOGOTYPE} />
   </div>
 );
 
@@ -45,25 +66,116 @@ const AppBranding = () => (
   </SidebarMenu>
 );
 
-const isPathActive = (pathname: string, path: string) => {
-  const pathnameSegments = pathname.split("/");
-  const pathSegments = path.split("/");
-  const matchingPath = pathnameSegments.slice(EMPTY, pathSegments.length).join("/");
-
-  return matchingPath === path;
+const renderIcon = (icon: SidebarNavigationIcon | null) => {
+  switch (icon) {
+    case "dashboard":
+      return <IconLayoutDashboard aria-hidden="true" />;
+    case "file-code":
+      return <IconCode aria-hidden="true" />;
+    case "file-text":
+      return <IconFileText aria-hidden="true" />;
+    case "folder":
+      return <IconFolder aria-hidden="true" />;
+    case "folder-open":
+      return <IconFolderOpen aria-hidden="true" />;
+    case "settings":
+      return <IconSettings aria-hidden="true" />;
+    case null:
+    default:
+      return null;
+  }
 };
 
-const nameOfProjectInPlural = getNameOfEntity(DEFINITION_OF_PROJECT, {
-  grammaticalNumber: "plural",
-});
+const renderNestedNavigationItem = (
+  item: SidebarNavigationNode,
+  pathname: string,
+  closeMobileSidebar: () => void,
+): ReactElement => {
+  const isActive = isSidebarNavigationItemActive(item, pathname);
+
+  return (
+    <SidebarMenuSubItem key={item.id}>
+      <SidebarMenuSubButton
+        aria-current={isSidebarNavigationItemCurrent(item, pathname) ? "page" : false}
+        isActive={isActive}
+        render={
+          <Link
+            activeOptions={{ exact: item.activeMatch !== "subtree" }}
+            onClick={closeMobileSidebar}
+            to={item.to}
+          />
+        }
+      >
+        {renderIcon(item.icon ?? null)}
+        <span>{item.label}</span>
+      </SidebarMenuSubButton>
+      {item.children.length > EMPTY ? (
+        <SidebarMenuSub>
+          {item.children.map((child) =>
+            renderNestedNavigationItem(child, pathname, closeMobileSidebar),
+          )}
+        </SidebarMenuSub>
+      ) : null}
+    </SidebarMenuSubItem>
+  );
+};
+
+const renderRootNavigationItem = (
+  item: SidebarNavigationNode,
+  pathname: string,
+  closeMobileSidebar: () => void,
+): ReactElement => {
+  const isActive = isSidebarNavigationItemActive(item, pathname);
+
+  return (
+    <SidebarMenuItem key={item.id}>
+      <SidebarMenuButton
+        aria-current={isSidebarNavigationItemCurrent(item, pathname) ? "page" : false}
+        isActive={isActive}
+        render={
+          <Link
+            activeOptions={{ exact: item.activeMatch !== "subtree" }}
+            onClick={closeMobileSidebar}
+            to={item.to}
+          />
+        }
+        tooltip={item.label}
+      >
+        {renderIcon(item.icon ?? null)}
+        <span>{item.label}</span>
+      </SidebarMenuButton>
+      {item.children.length > EMPTY ? (
+        <SidebarMenuSub>
+          {item.children.map((child) =>
+            renderNestedNavigationItem(child, pathname, closeMobileSidebar),
+          )}
+        </SidebarMenuSub>
+      ) : null}
+    </SidebarMenuItem>
+  );
+};
 
 const AppSidebar = () => {
-  const routeRegistry = useRouteRegistry();
+  const matches = useMatches();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const isOverviewPageActive = pathname === routeRegistry.overview.to;
-  const labelOfProjects = capitalizeFirst(nameOfProjectInPlural);
-  const isAnyPageOfProjectsActive = isPathActive(pathname, routeRegistry.projects.root.to);
-  const isSettingsPageActive = isPathActive(pathname, routeRegistry.settings.to);
+  const { isMobile, setOpenMobile } = useSidebar();
+  const closeMobileSidebar = () => {
+    if (isMobile) {
+      setOpenMobile(false);
+    }
+  };
+  const navigationTree = buildSidebarNavigationTree(getSidebarNavigationItems(matches));
+  const navigationBySection = new Map<SidebarNavigationSection, SidebarNavigationNode[]>();
+
+  for (const section of SECTION_ORDER) {
+    navigationBySection.set(
+      section,
+      navigationTree.filter((item) => (item.section ?? "workspace") === section),
+    );
+  }
+
+  const workspaceNavigation = navigationBySection.get("workspace") ?? [];
+  const footerNavigation = navigationBySection.get("footer") ?? [];
 
   return (
     <Sidebar collapsible="icon" variant="sidebar">
@@ -72,49 +184,33 @@ const AppSidebar = () => {
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Workspace</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={isOverviewPageActive}
-                  render={<Link activeOptions={{ exact: true }} to={routeRegistry.overview.to} />}
-                  tooltip="Overview"
-                >
-                  <IconLayoutDashboard />
-                  <span>Overview</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={isAnyPageOfProjectsActive}
-                  render={<Link to={routeRegistry.projects.root.to} />}
-                  tooltip={labelOfProjects}
-                >
-                  <IconFolder />
-                  <span>{labelOfProjects}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {workspaceNavigation.length > EMPTY ? (
+          <SidebarGroup>
+            <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <nav aria-label="Workspace navigation">
+                <SidebarMenu>
+                  {workspaceNavigation.map((item) =>
+                    renderRootNavigationItem(item, pathname, closeMobileSidebar),
+                  )}
+                </SidebarMenu>
+              </nav>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ) : null}
       </SidebarContent>
 
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              isActive={isSettingsPageActive}
-              render={<Link to={routeRegistry.settings.to} />}
-              tooltip="Settings"
-            >
-              <IconSettings />
-              <span>Settings</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
+      {footerNavigation.length > EMPTY ? (
+        <SidebarFooter>
+          <nav aria-label="Application settings navigation">
+            <SidebarMenu>
+              {footerNavigation.map((item) =>
+                renderRootNavigationItem(item, pathname, closeMobileSidebar),
+              )}
+            </SidebarMenu>
+          </nav>
+        </SidebarFooter>
+      ) : null}
     </Sidebar>
   );
 };

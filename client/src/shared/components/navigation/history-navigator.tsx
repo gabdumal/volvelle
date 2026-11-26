@@ -21,7 +21,7 @@ const HistoryNavigator = () => {
         title="Go back"
         variant="outline"
       >
-        <IconArrowLeft />
+        <IconArrowLeft aria-hidden="true" />
       </Button>
 
       <Button
@@ -34,7 +34,7 @@ const HistoryNavigator = () => {
         title="Go forward"
         variant="outline"
       >
-        <IconArrowRight />
+        <IconArrowRight aria-hidden="true" />
       </Button>
     </ButtonGroup>
   );

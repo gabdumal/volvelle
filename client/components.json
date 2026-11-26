@@ -21,6 +21,5 @@
     "cssVariables": true,
     "prefix": ""
   },
-  "tsx": true,
-  "css": "src/app/styles/index.css"
+  "tsx": true
 }

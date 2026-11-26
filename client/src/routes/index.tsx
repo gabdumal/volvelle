@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { OverviewPage } from "@/features/overview/overview-page";
+import { PageForOverview } from "@/features/overview/page-for-overview";
+import { loaderForDevelopmentRouteState } from "@/shared/router/development-route-state";
 
 const Route = createFileRoute("/")({
-  component: OverviewPage,
-  staticData: { breadcrumb: "Overview" },
+  component: PageForOverview,
+  loader: loaderForDevelopmentRouteState("/"),
 });
 
 export { Route };

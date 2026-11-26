@@ -1,6 +1,5 @@
 import { IconSearch } from "@tabler/icons-react";
 
-import { type DefinitionOfEntity, getNameOfEntity } from "@/entities/definition-of-entity";
 import {
   Empty,
   EmptyDescription,
@@ -10,30 +9,26 @@ import {
 } from "@/shared/components/ui/empty";
 
 interface PropsOfEmptyForNotFoundResultsInList {
-  definition: DefinitionOfEntity;
+  nameOfEntity: string;
   searchQuery: string;
 }
 
 const EmptyForNotFoundResultsInList = ({
-  definition,
+  nameOfEntity,
   searchQuery,
-}: PropsOfEmptyForNotFoundResultsInList) => {
-  const nameOfEntityInPlural = getNameOfEntity(definition, { grammaticalNumber: "plural" });
-
-  return (
-    <Empty className="border border-dashed">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <IconSearch />
-        </EmptyMedia>
-        <EmptyTitle>No matching {nameOfEntityInPlural}</EmptyTitle>
-        <EmptyDescription>
-          No {nameOfEntityInPlural} match “{searchQuery}”. Try a different search.
-        </EmptyDescription>
-      </EmptyHeader>
-    </Empty>
-  );
-};
+}: PropsOfEmptyForNotFoundResultsInList) => (
+  <Empty className="border border-dashed">
+    <EmptyHeader>
+      <EmptyMedia variant="icon">
+        <IconSearch />
+      </EmptyMedia>
+      <EmptyTitle>No matching {nameOfEntity}</EmptyTitle>
+      <EmptyDescription>
+        No {nameOfEntity} match “{searchQuery}”. Try a different search.
+      </EmptyDescription>
+    </EmptyHeader>
+  </Empty>
+);
 
 export { EmptyForNotFoundResultsInList };
 export type { PropsOfEmptyForNotFoundResultsInList };

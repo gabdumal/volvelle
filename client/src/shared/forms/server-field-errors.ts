@@ -1,5 +1,5 @@
 interface ServerFieldErrorOfFormOfEntity {
-  field: null | string | undefined;
+  field: null | string;
   message: string;
 }
 
@@ -27,4 +27,4 @@ const applyServerFieldError = <TField extends string>({
 };
 
 export { applyServerFieldError };
-export type { PropsOfApplyServerFieldError, ServerFieldErrorOfFormOfEntity };
+export type { ServerFieldErrorOfFormOfEntity };

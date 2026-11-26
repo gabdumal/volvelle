@@ -1,12 +1,24 @@
-import type {
-  CreateRequestOfProject,
-  UpdateRequestOfProject,
-} from "@/shared/api/generated/client_lib/features/projects/interface/dto";
-import type { CommandErrorOfProject } from "@/shared/api/generated/client_lib/features/projects/interface/errors";
-
-import { adapterOfProject } from "@/features/projects/project.adapter";
-import { CommandApiError, unwrapCommandResult } from "@/shared/api/command-api";
-import { COMMAND_ERROR_CODES_OF_PROJECT, commands } from "@/shared/api/generated";
+import {
+  SCHEMA_OF_DELETE_PROJECT_RESPONSE,
+  SCHEMA_OF_PROJECT,
+  SCHEMA_OF_PROJECT_LIST,
+} from "@/features/projects/api/project.schemas";
+import {
+  CommandApiError,
+  CommandTransportError,
+  InvalidCommandErrorResponse,
+  executeCommand,
+} from "@/shared/api/command-api";
+import {
+  type CommandErrorOfProject,
+  type CreateRequestOfProject,
+  type DtoOfProject,
+  type DtoOfSummaryOfProject,
+  type UpdateRequestOfProject,
+  commands,
+} from "@/shared/api/generated/projects/commands";
+import { ERROR_CODES_OF_PROJECT } from "@/shared/api/generated/projects/errors";
+import { InvalidApiResponseError, validateApiResponse } from "@/shared/api/validate-api-response";
 
 class ApiErrorOfProject extends CommandApiError<CommandErrorOfProject> {
   public constructor(error: CommandErrorOfProject) {
@@ -15,44 +27,62 @@ class ApiErrorOfProject extends CommandApiError<CommandErrorOfProject> {
 }
 
 const apiOfProject = {
-  create: async (request: CreateRequestOfProject) =>
-    adapterOfProject.fromDto(
-      unwrapCommandResult(
-        await commands.projectsCreate(request),
-        (error) => new ApiErrorOfProject(error),
-      ),
-    ),
-  delete: async (id: string) => {
-    unwrapCommandResult(await commands.projectsDelete(id), (error) => new ApiErrorOfProject(error));
+  create: async (request: CreateRequestOfProject): Promise<DtoOfProject> => {
+    const response = await executeCommand({
+      command: async () => await commands.projectsCreate(request),
+      commandName: "create that project",
+      createError: (error) => new ApiErrorOfProject(error),
+    });
+
+    return validateApiResponse(SCHEMA_OF_PROJECT, response, "project");
   },
-  get: async (id: string) =>
-    adapterOfProject.fromDto(
-      unwrapCommandResult(await commands.projectsGet(id), (error) => new ApiErrorOfProject(error)),
-    ),
-  list: async () =>
-    unwrapCommandResult(await commands.projectsList(), (error) => new ApiErrorOfProject(error)).map(
-      (dto) => adapterOfProject.fromDto(dto),
-    ),
-  update: async (request: UpdateRequestOfProject) =>
-    adapterOfProject.fromDto(
-      unwrapCommandResult(
-        await commands.projectsUpdate(request),
-        (error) => new ApiErrorOfProject(error),
-      ),
-    ),
+  delete: async (id: DtoOfProject["id"]): Promise<null> => {
+    const response = await executeCommand({
+      command: async () => await commands.projectsDelete(id),
+      commandName: "delete that project",
+      createError: (error) => new ApiErrorOfProject(error),
+    });
+
+    return validateApiResponse(SCHEMA_OF_DELETE_PROJECT_RESPONSE, response, "project deletion");
+  },
+  get: async (id: DtoOfProject["id"]): Promise<DtoOfProject> => {
+    const response = await executeCommand({
+      command: async () => await commands.projectsGet(id),
+      commandName: "load that project",
+      createError: (error) => new ApiErrorOfProject(error),
+    });
+
+    return validateApiResponse(SCHEMA_OF_PROJECT, response, "project");
+  },
+  list: async (): Promise<DtoOfSummaryOfProject[]> => {
+    const response = await executeCommand({
+      command: commands.projectsList,
+      commandName: "load projects",
+      createError: (error) => new ApiErrorOfProject(error),
+    });
+
+    return validateApiResponse(SCHEMA_OF_PROJECT_LIST, response, "project list");
+  },
+  update: async (request: UpdateRequestOfProject): Promise<DtoOfProject> => {
+    const response = await executeCommand({
+      command: async () => await commands.projectsUpdate(request),
+      commandName: "update that project",
+      createError: (error) => new ApiErrorOfProject(error),
+    });
+
+    return validateApiResponse(SCHEMA_OF_PROJECT, response, "project");
+  },
 };
 
-const NOT_FOUND_ERROR_CODES_OF_PROJECT: ReadonlySet<string> = new Set([
-  COMMAND_ERROR_CODES_OF_PROJECT.PROJECT_NOT_FOUND,
-  COMMAND_ERROR_CODES_OF_PROJECT.INVALID_ID_OF_PROJECT,
-]);
+const isNotFoundErrorOfProject = (error: unknown): boolean =>
+  error instanceof ApiErrorOfProject &&
+  (error.code === ERROR_CODES_OF_PROJECT.projectWasNotFound ||
+    error.code === ERROR_CODES_OF_PROJECT.projectIdIsInvalid);
 
-const isNotFoundErrorOfProject = (error: unknown): boolean => {
-  if (!(error instanceof ApiErrorOfProject)) {
-    return false;
-  }
+const isLoadErrorOfProject = (error: unknown): boolean =>
+  error instanceof ApiErrorOfProject ||
+  error instanceof CommandTransportError ||
+  error instanceof InvalidApiResponseError ||
+  error instanceof InvalidCommandErrorResponse;
 
-  return NOT_FOUND_ERROR_CODES_OF_PROJECT.has(error.code);
-};
-
-export { ApiErrorOfProject, apiOfProject, isNotFoundErrorOfProject };
+export { ApiErrorOfProject, apiOfProject, isLoadErrorOfProject, isNotFoundErrorOfProject };

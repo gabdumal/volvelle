@@ -7,6 +7,7 @@ import { defineConfig } from "vite-plus";
 import { ignorePatterns } from "./ignore-patterns";
 
 const nativeRules = {
+  "capitalized-comments": "off",
   "class-methods-use-this": "error",
   "default-param-last": "error",
   "func-style": "warn",
@@ -75,6 +76,7 @@ const typescriptRules = {
   "typescript/no-non-null-assertion": "error",
   "typescript/no-unnecessary-condition": "error",
   "typescript/no-unnecessary-type-parameters": "off",
+  "typescript/no-unsafe-class-instance-assignment": "off",
   "typescript/no-unsafe-type-assertion": "error",
   "typescript/no-useless-empty-export": "error",
   "typescript/only-throw-error": [

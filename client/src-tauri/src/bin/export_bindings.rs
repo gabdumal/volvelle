@@ -1,3 +1,3 @@
 fn main() {
-    client_lib::export_typescript_bindings();
+    volvelle_lib::export_typescript_bindings();
 }

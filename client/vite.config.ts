@@ -12,11 +12,13 @@ const SAFARI_BUILD_TARGET = "safari13";
 const host = process.env.TAURI_DEV_HOST ?? null;
 
 const loadPlugins = async (): Promise<PluginOption[]> => {
-  const [{ tanstackRouter }, { default: react }, { default: tailwindcss }] = await Promise.all([
-    import("@tanstack/router-plugin/vite"),
-    import("@vitejs/plugin-react"),
-    import("@tailwindcss/vite"),
-  ]);
+  const [{ devtools }, { tanstackRouter }, { default: react }, { default: tailwindcss }] =
+    await Promise.all([
+      import("@tanstack/devtools-vite"),
+      import("@tanstack/router-plugin/vite"),
+      import("@vitejs/plugin-react"),
+      import("@tailwindcss/vite"),
+    ]);
 
   const routerPluginOptions = tanstackRouter({
     autoCodeSplitting: true,
@@ -30,7 +32,7 @@ const loadPlugins = async (): Promise<PluginOption[]> => {
   const reactPlugin = react();
   const tailwindPlugin = tailwindcss();
 
-  return [routerPluginOptions, reactPlugin, tailwindPlugin];
+  return [devtools(), routerPluginOptions, reactPlugin, tailwindPlugin];
 };
 
 let buildTarget = SAFARI_BUILD_TARGET;
@@ -62,6 +64,7 @@ const viteConfig = defineConfig({
   },
 
   clearScreen: false,
+
   envPrefix: ["VITE_", "TAURI_ENV_*"],
 
   plugins: lazyPlugins(loadPlugins),
@@ -69,11 +72,6 @@ const viteConfig = defineConfig({
   resolve: {
     alias: {
       "@": resolve.resolve(import.meta.dirname, "./src"),
-      "@app": resolve.resolve(import.meta.dirname, "./src/app"),
-      "@entities": resolve.resolve(import.meta.dirname, "./src/entities"),
-      "@features": resolve.resolve(import.meta.dirname, "./src/features"),
-      "@routes": resolve.resolve(import.meta.dirname, "./src/routes"),
-      "@shared": resolve.resolve(import.meta.dirname, "./src/shared"),
     },
   },
 
@@ -85,6 +83,12 @@ const viteConfig = defineConfig({
     watch: {
       ignored: ["**/src-tauri/**"],
     },
+  },
+
+  test: {
+    environment: "jsdom",
+    include: ["src/**/*.test.{ts,tsx}"],
+    setupFiles: ["./src/test/setup.ts"],
   },
 });
 

@@ -1,24 +1,26 @@
 import { Outlet } from "@tanstack/react-router";
-import { type PropsWithChildren, ViewTransition } from "react";
 
-import { ROUTE_REGISTRY } from "@/app/router/route-registry";
-import { ProviderOfRouteRegistry } from "@/app/router/route-registry-context";
 import { AppHeader } from "@/shared/components/navigation/app-header";
 import { AppSidebar } from "@/shared/components/navigation/app-sidebar";
-import { SidebarInset, SidebarProvider } from "@/shared/components/ui/sidebar";
+import { SidebarProvider } from "@/shared/components/ui/sidebar";
 
-const AppLayout = ({ children }: PropsWithChildren) => (
-  <ProviderOfRouteRegistry registry={ROUTE_REGISTRY}>
-    <SidebarProvider>
-      <AppSidebar />
-      <SidebarInset>
-        <AppHeader />
-        <div className="flex flex-1 flex-col items-center-safe justify-center-safe overflow-auto">
-          <ViewTransition>{typeof children === "undefined" ? <Outlet /> : children}</ViewTransition>
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
-  </ProviderOfRouteRegistry>
+const CLASS_NAME_OF_SIDEBAR_INSET = [
+  "relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-background",
+  "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0",
+  "md:peer-data-[variant=inset]:rounded-2xl md:peer-data-[variant=inset]:shadow-sm",
+  "md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2 [&>div]:min-h-0",
+].join(" ");
+
+const AppLayout = () => (
+  <SidebarProvider>
+    <AppSidebar />
+    <div className={CLASS_NAME_OF_SIDEBAR_INSET} data-slot="sidebar-inset">
+      <AppHeader />
+      <div className="flex flex-1 flex-col items-center-safe justify-center-safe overflow-auto">
+        <Outlet />
+      </div>
+    </div>
+  </SidebarProvider>
 );
 
 export { AppLayout };

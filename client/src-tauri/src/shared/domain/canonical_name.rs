@@ -1,8 +1,10 @@
 use caseless::Caseless;
 use unicode_normalization::UnicodeNormalization;
 
-pub fn canonical_name_key(name_text: &str) -> String {
-    name_text.chars().nfd().default_case_fold().nfd().collect()
+/// Produces a stable key for case-insensitive, canonically equivalent names.
+/// The original user-facing name is retained separately.
+pub fn canonical_name_key(name: &str) -> String {
+    name.chars().nfd().default_case_fold().nfd().collect()
 }
 
 #[cfg(test)]
@@ -15,7 +17,7 @@ mod tests {
     }
 
     #[test]
-    fn uses_canonical_unicode_equivalence() {
+    fn handles_canonical_unicode_equivalence() {
         assert_eq!(
             canonical_name_key("Café"),
             canonical_name_key("Cafe\u{301}")

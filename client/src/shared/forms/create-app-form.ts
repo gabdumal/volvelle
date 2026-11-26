@@ -1,15 +1,15 @@
 import { createFormHook } from "@tanstack/react-form";
 
-import { FormOfEntity } from "@/shared/forms/components/form-of-entity";
+import { PageToFillFormForEntity } from "@/shared/forms/components/page-to-fill-form-for-entity";
 import { TextField } from "@/shared/forms/components/text-field";
 import { TextareaField } from "@/shared/forms/components/textarea-field";
 import { fieldContext, formContext } from "@/shared/forms/form-context";
 
-const { useAppForm, withFieldGroup } = createFormHook({
+const { useAppForm, withFieldGroup, withForm } = createFormHook({
   fieldComponents: { TextField, TextareaField },
   fieldContext,
-  formComponents: { FormOfEntity },
+  formComponents: { FormOfEntity: PageToFillFormForEntity },
   formContext,
 });
 
-export { useAppForm, withFieldGroup };
+export { useAppForm, withFieldGroup, withForm };

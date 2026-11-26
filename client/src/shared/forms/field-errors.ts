@@ -3,20 +3,12 @@ import { EMPTY } from "@/shared/lib/utils";
 const FALLBACK_FIELD_ERROR_MESSAGE = "Invalid value.";
 
 const getMessageOfFieldError = (error: unknown): string => {
-  if (typeof error === "string") {
-    if (error.length > EMPTY) {
-      return error;
-    }
-
-    return FALLBACK_FIELD_ERROR_MESSAGE;
+  if (typeof error === "string" && error.length > EMPTY) {
+    return error;
   }
 
-  if (error instanceof Error) {
-    if (error.message.length > EMPTY) {
-      return error.message;
-    }
-
-    return FALLBACK_FIELD_ERROR_MESSAGE;
+  if (error instanceof Error && error.message.length > EMPTY) {
+    return error.message;
   }
 
   if (typeof error === "object" && error !== null && "message" in error) {

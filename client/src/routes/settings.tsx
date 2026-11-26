@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { SettingsPage } from "@/features/settings/settings-page";
+import { PageForSettings } from "@/features/settings/page-for-settings";
+import { loaderForDevelopmentRouteState } from "@/shared/router/development-route-state";
 
 const Route = createFileRoute("/settings")({
-  component: SettingsPage,
-  staticData: { breadcrumb: "Settings" },
+  component: PageForSettings,
+  loader: loaderForDevelopmentRouteState("/settings"),
 });
 
 export { Route };

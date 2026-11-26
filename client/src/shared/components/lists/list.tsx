@@ -13,17 +13,10 @@ import {
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
 
-const AMOUNT_OF_SKELETON_ITEMS = 6;
+const getDescriptionOfListItem = (description: string): string =>
+  description.length > EMPTY ? description : "No description provided.";
 
-const getDescriptionOfListItem = (description: string) => {
-  if (description.length > EMPTY) {
-    return description;
-  }
-
-  return "No description provided.";
-};
-
-const SkeletonOfListItem = () => (
+const SkeletonOfItemOnList = () => (
   <Item size="sm" variant="outline">
     <ItemContent>
       <Skeleton className="h-5 w-1/3" />
@@ -33,21 +26,23 @@ const SkeletonOfListItem = () => (
   </Item>
 );
 
-interface PropsOfListItem {
+interface PropsOfItemOnList {
   description: string;
   name: string;
-  render: ReactElement;
+  render?: ReactElement;
 }
 
-const ListItem = ({ description, name, render }: PropsOfListItem) => (
+const ItemOnList = ({ description, name, render }: PropsOfItemOnList) => (
   <Item render={render} role="listitem" size="sm" variant="outline">
     <ItemContent>
       <ItemTitle className="truncate">{name}</ItemTitle>
       <ItemDescription>{getDescriptionOfListItem(description)}</ItemDescription>
     </ItemContent>
-    <ItemActions>
-      <IconChevronRight />
-    </ItemActions>
+    {typeof render === "undefined" ? null : (
+      <ItemActions>
+        <IconChevronRight />
+      </ItemActions>
+    )}
   </Item>
 );
 
@@ -55,5 +50,5 @@ const List = ({ children }: PropsWithChildren) => (
   <ItemGroup className="grid @2xl/page:grid-cols-2">{children}</ItemGroup>
 );
 
-export { AMOUNT_OF_SKELETON_ITEMS, List, ListItem, SkeletonOfListItem };
-export type { PropsOfListItem };
+export { List, ItemOnList, SkeletonOfItemOnList };
+export type { PropsOfItemOnList };

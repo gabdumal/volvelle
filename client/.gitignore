@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 *.local
+.env.development.local
 
 # Editor directories and files
 .idea
@@ -20,9 +21,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-README.secret.md
+README.secret/
 
 # Vite+ / Oxc
 .vite-plus
 .vp
 .oxc
+
+# Local development route-pending overrides
+# /src/app/development/route-state-overrides.local.ts

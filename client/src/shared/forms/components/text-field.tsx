@@ -11,9 +11,15 @@ interface PropsOfTextField {
   autoComplete?: string;
   label: string;
   placeholder?: string;
+  required?: boolean;
 }
 
-const TextField = ({ autoComplete = "off", label, placeholder }: PropsOfTextField) => {
+const TextField = ({
+  autoComplete = "off",
+  label,
+  placeholder,
+  required = false,
+}: PropsOfTextField) => {
   const id = useId();
   const field = useFieldContext<string>();
   const errors = useSelector(field.store, (state) => getMessagesOfFieldErrors(state.meta.errors));
@@ -22,7 +28,10 @@ const TextField = ({ autoComplete = "off", label, placeholder }: PropsOfTextFiel
   return (
     <Field data-invalid={invalid}>
       <FieldContent>
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <FieldLabel htmlFor={id}>
+          {label}
+          {required ? <span className="text-destructive">*</span> : null}
+        </FieldLabel>
       </FieldContent>
       <Input
         aria-invalid={invalid}
@@ -34,6 +43,7 @@ const TextField = ({ autoComplete = "off", label, placeholder }: PropsOfTextFiel
           field.handleChange(event.currentTarget.value);
         }}
         placeholder={placeholder}
+        required={required}
         type="text"
         value={field.state.value}
       />

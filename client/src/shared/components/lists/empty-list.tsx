@@ -1,39 +1,23 @@
-import type { ReactNode } from "react";
+import type { ReactElement } from "react";
 
 import { IconFolderPlus } from "@tabler/icons-react";
 
-import { type DefinitionOfEntity, getNameOfEntity } from "@/entities/definition-of-entity";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/shared/components/ui/empty";
+import { EmptyDashed } from "@/shared/components/feedback/empty-dashed";
 
 interface PropsOfEmptyList {
-  action?: ReactNode;
-  definition: DefinitionOfEntity;
-  description: string;
+  action?: ReactElement;
+  description?: string;
+  nameOfEntity: string;
 }
 
-const EmptyList = ({ action, definition, description }: PropsOfEmptyList) => {
-  const nameOfEntityInSingular = getNameOfEntity(definition);
-
-  return (
-    <Empty className="border border-dashed">
-      <EmptyHeader>
-        <EmptyMedia className="bg-primary/10 text-primary" variant="icon">
-          <IconFolderPlus />
-        </EmptyMedia>
-        <EmptyTitle>Create your first {nameOfEntityInSingular}</EmptyTitle>
-        <EmptyDescription>{description}</EmptyDescription>
-      </EmptyHeader>
-      {typeof action === "undefined" ? null : <EmptyContent>{action}</EmptyContent>}
-    </Empty>
-  );
-};
+const EmptyList = ({ action, description, nameOfEntity }: PropsOfEmptyList) => (
+  <EmptyDashed
+    action={action}
+    description={description}
+    icon={<IconFolderPlus />}
+    title={`Create your first ${nameOfEntity}`}
+  />
+);
 
 export { EmptyList };
 export type { PropsOfEmptyList };

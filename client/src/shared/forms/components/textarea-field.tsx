@@ -10,17 +10,24 @@ import {
 } from "@/shared/components/ui/input-group";
 import { getMessagesOfFieldErrors } from "@/shared/forms/field-errors";
 import { useFieldContext } from "@/shared/forms/form-context";
-import { graphemeCount } from "@/shared/lib/graphemes";
+import { countGraphemes } from "@/shared/lib/strings";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfTextareaField {
   label: string;
   maxGraphemes?: number;
   placeholder?: string;
+  required?: boolean;
   rows?: number;
 }
 
-const TextareaField = ({ label, maxGraphemes, placeholder, rows = 4 }: PropsOfTextareaField) => {
+const TextareaField = ({
+  label,
+  maxGraphemes,
+  placeholder,
+  required = false,
+  rows = 4,
+}: PropsOfTextareaField) => {
   const id = useId();
   const field = useFieldContext<string>();
   const errors = useSelector(field.store, (state) => getMessagesOfFieldErrors(state.meta.errors));
@@ -29,7 +36,10 @@ const TextareaField = ({ label, maxGraphemes, placeholder, rows = 4 }: PropsOfTe
   return (
     <Field data-invalid={invalid}>
       <FieldContent>
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <FieldLabel htmlFor={id}>
+          {label}
+          {required ? <span className="text-destructive">*</span> : null}
+        </FieldLabel>
       </FieldContent>
       <InputGroup>
         <InputGroupTextarea
@@ -41,13 +51,14 @@ const TextareaField = ({ label, maxGraphemes, placeholder, rows = 4 }: PropsOfTe
             field.handleChange(event.currentTarget.value);
           }}
           placeholder={placeholder}
+          required={required}
           rows={rows}
           value={field.state.value}
         />
         {typeof maxGraphemes === "undefined" ? null : (
           <InputGroupAddon align="block-end">
             <InputGroupText className="tabular-nums">
-              {graphemeCount(field.state.value)}/{maxGraphemes} characters
+              {countGraphemes(field.state.value)}/{maxGraphemes} characters
             </InputGroupText>
           </InputGroupAddon>
         )}
