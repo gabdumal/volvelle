@@ -5,8 +5,15 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
+
+import {
+  getLocalStorageItem,
+  isLocalStorageArea,
+  setLocalStorageItem,
+} from "@/shared/lib/local-storage";
 
 type Theme = "dark" | "light" | "system";
 type ResolvedTheme = "dark" | "light";
@@ -84,16 +91,21 @@ const ThemeProvider = ({
   storageKey = "theme",
 }: ThemeProviderProps) => {
   const [themeState, setThemeState] = useState<Theme>(() => {
-    const storedTheme = localStorage.getItem(storageKey);
+    const storedTheme = getLocalStorageItem(storageKey);
     return isTheme(storedTheme) ? storedTheme : defaultTheme;
   });
+  const themeStateRef = useRef(themeState);
+
+  const commitTheme = useCallback((nextTheme: Theme) => {
+    themeStateRef.current = nextTheme;
+    setThemeState(nextTheme);
+  }, []);
 
   const setTheme = useCallback(
     (nextTheme: Theme) => {
-      localStorage.setItem(storageKey, nextTheme);
-      setThemeState(nextTheme);
+      commitTheme(nextTheme);
     },
-    [storageKey],
+    [commitTheme],
   );
 
   const applyTheme = useCallback(
@@ -128,6 +140,11 @@ const ThemeProvider = ({
   }, [applyTheme, themeState]);
 
   useEffect(() => {
+    setLocalStorageItem(storageKey, themeState);
+    themeStateRef.current = themeState;
+  }, [storageKey, themeState]);
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
         return;
@@ -137,11 +154,7 @@ const ThemeProvider = ({
         return;
       }
 
-      setThemeState((currentTheme) => {
-        const nextTheme = getNextTheme(currentTheme);
-        localStorage.setItem(storageKey, nextTheme);
-        return nextTheme;
-      });
+      commitTheme(getNextTheme(themeStateRef.current));
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -149,15 +162,19 @@ const ThemeProvider = ({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [storageKey]);
+  }, [commitTheme]);
 
   useEffect(() => {
     const handleStorageChange = (event: StorageEvent) => {
-      if (event.storageArea !== localStorage || event.key !== storageKey) {
+      if (!isLocalStorageArea(event.storageArea)) {
         return;
       }
 
-      setThemeState(isTheme(event.newValue) ? event.newValue : defaultTheme);
+      if (event.key !== null && event.key !== storageKey) {
+        return;
+      }
+
+      commitTheme(isTheme(event.newValue) ? event.newValue : defaultTheme);
     };
 
     window.addEventListener("storage", handleStorageChange);
@@ -165,7 +182,7 @@ const ThemeProvider = ({
     return () => {
       window.removeEventListener("storage", handleStorageChange);
     };
-  }, [defaultTheme, storageKey]);
+  }, [commitTheme, defaultTheme, storageKey]);
 
   const value = useMemo(
     () => ({

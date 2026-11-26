@@ -32,16 +32,11 @@ Specta writes feature-specific bindings to `src/shared/api/generated/{projects,p
 - Project deletion cascades to Prototypes. Project names are globally unique; Prototype names are unique within a Project.
 - Name uniqueness uses NFD normalization and full Unicode case folding. SQLite unique indexes remain authoritative.
 
-## Errors and migrations
+## Errors and schema
 
 Internal errors use `thiserror`. IPC errors are feature-specific serializable contracts containing a stable code, message, and optional field. Storage diagnostics are logged internally, not exposed to users.
 
-Applied migrations are immutable; add a new migration for schema changes:
-
-- `0001_create_projects.sql`: Projects table.
-- `0002_create_prototypes.sql`: Prototypes table and cascading Project foreign key.
-- `0003_rename_description_and_ludeme_to_notes_and_content.sql`: column renames.
-- `0004_protect_prototype_content.sql`: prevents Prototype content mutation.
+The canonical pre-release schema is defined in `migrations/0001_initial_schema.sql`. It creates both entity tables, required columns, primary keys, Unicode-aware uniqueness indexes, the cascading Project foreign key, and the trigger that makes Prototype source content immutable. Name length and other domain validation are enforced by Rust value objects and feature operations, not duplicated in SQL. This is a deliberate pre-release baseline reset, not an in-place upgrade. Delete any existing `volvelle.sqlite3` database and its `-wal`/`-shm` sidecar files before first launch with this schema. Future released schema changes should use additive migrations.
 
 ## LudiiService
 

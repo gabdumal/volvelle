@@ -11,7 +11,7 @@ import {
 } from "@/features/prototypes/forms/fields-of-form-of-prototype";
 import {
   DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE,
-  VALIDATOR_OF_FORM_OF_PROTOTYPE,
+  SCHEMA_OF_FORM_OF_PROTOTYPE,
   type ValuesOfFormOfPrototype,
 } from "@/features/prototypes/forms/form-of-prototype.schema";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
@@ -48,7 +48,7 @@ const FormOfPrototype = ({
     namesOfEntity: DEFINITION_OF_PROTOTYPE.names,
     onSuccess,
     submit,
-    validator: VALIDATOR_OF_FORM_OF_PROTOTYPE,
+    validator: SCHEMA_OF_FORM_OF_PROTOTYPE,
   });
 
   return (

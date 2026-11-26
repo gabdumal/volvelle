@@ -31,6 +31,7 @@ import {
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
 import { useIsMobile } from "@/shared/hooks/use-mobile";
+import { getLocalStorageItem, setLocalStorageItem } from "@/shared/lib/local-storage";
 
 const SIDEBAR_STORAGE_KEY = "volvelle.sidebar.open";
 const SIDEBAR_WIDTH = "16rem";
@@ -69,7 +70,7 @@ interface SidebarContextProps {
 }
 
 const getStoredSidebarOpen = (defaultOpen: boolean): boolean => {
-  const storedValue = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+  const storedValue = getLocalStorageItem(SIDEBAR_STORAGE_KEY);
 
   if (storedValue === "true") {
     return true;
@@ -360,7 +361,7 @@ const SidebarProvider = ({
       }
 
       // This sets the local storage key to keep the sidebar state.
-      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(openState));
+      setLocalStorageItem(SIDEBAR_STORAGE_KEY, String(openState));
     },
     [setOpenProp, open],
   );

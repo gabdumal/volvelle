@@ -99,7 +99,7 @@ impl Prototype {
 
 #[cfg(test)]
 mod tests {
-    use crate::shared::domain::ids::IdOfProject;
+    use crate::shared::domain::ids::{IdOfProject, IdOfPrototype};
 
     use super::{ContentOfPrototype, Prototype};
 

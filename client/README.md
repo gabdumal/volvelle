@@ -13,7 +13,7 @@ A local-first workspace for tabletop game designers to organize a game and its i
 - **Desktop:** Tauri 2.
 - **Backend:** Rust functional modular monolith, SQLite, and SQLx migrations.
 - **IPC:** Tauri Specta generates TypeScript commands and DTOs from Rust contracts.
-- **Frontend:** React, TypeScript, Vite+, TanStack Router, Query, and Form. The Project list, create, detail, and edit routes are implemented; Prototype frontend pages are not yet implemented.
+- **Frontend:** React, TypeScript, Vite+, TanStack Router, Query, and Form. Project and Prototype collections, detail pages, creation, editing, and deletion are implemented; Variants, simulations, and analysis remain out of scope.
 - **UI:** Base UI, shadcn components, Tailwind CSS, Atkinson Hyperlegible fonts, and Tabler icons.
 - **LudiiService:** the independent Kotlin/JVM process and JSON-RPC bootstrap is retained and initialized at startup, but is not used by Project or Prototype operations.
 
@@ -52,7 +52,7 @@ The Rust tests include validation and model tests, SQLite integration tests, Spe
 
 ## Data and contracts
 
-The database lives in Tauri's application data directory as `volvelle.sqlite3`. Applied migrations are immutable; add a new migration for schema changes. Migration `0003` renames Project/Prototype `description` columns to `notes` and Prototype `ludeme` to `content`. Migration `0004` prevents Prototype content updates with a database trigger.
+The database lives in Tauri's application data directory as `volvelle.sqlite3`. The current pre-release schema is consolidated in `src-tauri/migrations/0001_initial_schema.sql`; it creates Projects and Prototypes, their primary keys and uniqueness indexes, required columns, the cascading Project foreign key, and the immutable Prototype content trigger. Name-length validation belongs to the Rust domain layer, not SQL. Future released migrations should be additive and immutable. This intentionally resets the pre-release migration history; remove any existing `volvelle.sqlite3` and its `-wal`/`-shm` sidecar files from Tauri's application data directory before running this schema. It is not an in-place upgrade and does not preserve records created by the previous migration set.
 
 Project names are globally unique. Prototype names are unique within their parent Project. Both use Unicode normalization and full Unicode case folding for uniqueness.
 

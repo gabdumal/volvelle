@@ -9,7 +9,7 @@ import {
   FieldsOfFormOfProject,
 } from "@/features/projects/forms/fields-of-form-of-project";
 import {
-  VALIDATOR_OF_FORM_OF_PROJECT,
+  SCHEMA_OF_FORM_OF_PROJECT,
   type ValuesOfFormOfProject,
 } from "@/features/projects/forms/form-of-project.schema";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
@@ -43,7 +43,7 @@ const FormOfProject = ({
     namesOfEntity: DEFINITION_OF_PROJECT.names,
     onSuccess,
     submit,
-    validator: VALIDATOR_OF_FORM_OF_PROJECT,
+    validator: SCHEMA_OF_FORM_OF_PROJECT,
   });
 
   return (

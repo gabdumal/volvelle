@@ -33,7 +33,7 @@ const Page = ({ actions, breadcrumbs, children, subtitle, title, width }: PropsO
     typeof actions !== "undefined";
 
   return (
-    <section className="flex w-full grow flex-col items-center px-4 pt-2 pb-4">
+    <div className="flex w-full grow flex-col items-center px-4 pt-2 pb-4">
       <div className={pageVariants({ width })}>
         {hasHeader ? (
           <header className="flex min-w-0 flex-col gap-2">
@@ -46,7 +46,7 @@ const Page = ({ actions, breadcrumbs, children, subtitle, title, width }: PropsO
         ) : null}
         <div className="flex w-full min-w-0 grow flex-col gap-6 pt-3">{children}</div>
       </div>
-    </section>
+    </div>
   );
 };
 

@@ -13,9 +13,10 @@ Feature modules own entity-specific APIs, query keys, validation, mutations, and
 
 - `Page` is the shared route-page layout. It owns the page heading, optional breadcrumb, optional subtitle, optional page actions, and width behavior.
 - Feature page components compose their own content inside `Page`; there are no generic `PageToListEntities` or `PageToDetailEntity` wrappers.
-- `HeadingSection` uses a native HTML `details` / `summary` disclosure. CSS clamps the title to two lines while closed and reveals the full title while open; no JavaScript measurement, length threshold, or separate expand button is used.
+- `HeadingSection` displays the complete resource name. Names are limited to 40 grapheme clusters, so headings use responsive typography and natural line wrapping instead of truncation or expand/collapse controls.
 - `Section` is used for meaningful content groups within a resource page. `NotesSection` centralizes the conditional Notes section and its typography.
 - `ResourceDetailActions` standardizes Edit and Delete actions while feature pages continue to own the edit destination and mutation callbacks.
+- `getLocalStorageItem` and `setLocalStorageItem` centralize guarded preference access. Storage is optional: theme, sidebar, and last-selected-tab state remain usable in memory when a WebView denies storage. Theme state updates remain pure; persistence runs in an effect.
 - `BreadcrumbsOfProject` and `BreadcrumbsOfPrototype` own feature-specific ancestry; `ResourceBreadcrumbs` owns the shared responsive presentation.
 - `EmptyState` owns the common Shadcn Empty composition and visual variants. `EmptyDashed`, `EmptyDanger`, and `EmptySearchResults` remain semantic wrappers.
 - `PageForEntityIsNotFound` is reused for both Project and Prototype missing-resource states. `returnToLabel` allows a nested resource to return to its parent instead of its collection.
@@ -93,3 +94,24 @@ The current overrides cover Project and Prototype details, edit routes, and coll
 ## Prototype update and deletion
 
 Prototype detail pages expose Edit and Delete actions. Editing changes the prototype name and notes; the Ludii description remains unchanged because the generated `UpdateRequestOfPrototype` contract does not include source content. Deletion requires confirmation and returns the user to the containing Project. Prototype update invalidates the detail and list queries; deletion removes the detail query and invalidates the containing Project's prototype list.
+
+## Resource name length
+
+Project and Prototype names are limited to 40 extended grapheme clusters (user-perceived characters).
+The Rust domain layer is authoritative: `NameOfProject` and `NameOfPrototype` validate names before
+create or update operations persist them. Generated TypeScript rules and frontend form validation
+mirror this policy to provide immediate feedback, but they are not substitutes for backend validation.
+
+SQLite does not enforce grapheme length. Its responsibility is structural integrity: primary keys,
+`NOT NULL` columns, canonical-name uniqueness indexes, foreign keys, and the Prototype source-content
+immutability trigger. Canonical `name_key` values are produced by `canonical_name_key()` in Rust and
+uniqueness is enforced by SQLite's unique indexes. This keeps Unicode segmentation and other domain
+rules in the backend rather than introducing a connection-local SQLite function.
+
+The name fields display a grapheme counter; HTML `maxlength` is intentionally not used because it
+counts UTF-16 code units rather than grapheme clusters. The frontend FormatJS segmenter and Rust
+`unicode-segmentation` dependency currently use Unicode 17 data. Unicode UAX #29 version 18 was
+published in September 2026, but the versions pinned in this project document Unicode 17 support.
+Until both implementations support a newer version, the limit follows Unicode 17 segmentation.
+Upgrade both sides together so the frontend and backend continue to count the same user-perceived
+characters. Keep the backend's focused domain validation test as the authoritative boundary check.

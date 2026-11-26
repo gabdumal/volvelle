@@ -1,6 +1,8 @@
 use nutype::nutype;
 
-use crate::shared::domain::text::{ErrorOfName, ErrorOfNotes, validate_name, validate_notes};
+use crate::shared::domain::text::{
+    ErrorOfName, ErrorOfNotes, MAX_GRAPHEMES_OF_NAME, validate_name, validate_notes,
+};
 
 use super::rules::RULES_OF_PROJECT;
 
@@ -21,7 +23,7 @@ pub struct NameOfProject(String);
 pub struct NotesOfProject(String);
 
 fn validate_name_of_project(name: &str) -> Result<(), ErrorOfNameOfProject> {
-    validate_name(name, RULES_OF_PROJECT.name.max_graphemes)
+    validate_name(name, MAX_GRAPHEMES_OF_NAME)
 }
 
 fn validate_notes_of_project(notes: &str) -> Result<(), ErrorOfNotesOfProject> {

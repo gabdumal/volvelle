@@ -6,7 +6,7 @@ interface PropsOfNotesSection {
 }
 
 const NotesSection = ({ notes }: PropsOfNotesSection) => {
-  if (notes.length === EMPTY) {
+  if (notes.trim().length === EMPTY) {
     return null;
   }
 

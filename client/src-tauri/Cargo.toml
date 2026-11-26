@@ -23,7 +23,7 @@ rpc-io = "0.4.0"
 serde = { version = "1.0.229", features = ["derive"] }
 specta = { version = "2.0.0-rc.28", features = ["derive", "function"] }
 specta-typescript = "0.0.15"
-sqlx = { version = "0.9.0", default-features = false, features = [
+sqlx = { version = "0.9.1", default-features = false, features = [
     "runtime-tokio",
     "sqlite",
     "migrate",

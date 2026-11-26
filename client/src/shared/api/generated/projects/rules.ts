@@ -2,4 +2,4 @@
 
 
 /* Constants */
-export const RULES_OF_PROJECT = {"name":{"maxGraphemes":120,"minGraphemes":1},"notes":{"maxGraphemes":4000,"minGraphemes":0}} as const;
+export const RULES_OF_PROJECT = {"name":{"maxGraphemes":40,"minGraphemes":1},"notes":{"maxGraphemes":4000,"minGraphemes":0}} as const;

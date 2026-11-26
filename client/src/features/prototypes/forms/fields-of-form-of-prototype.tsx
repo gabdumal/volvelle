@@ -2,10 +2,7 @@ import { IconFileText, IconX } from "@tabler/icons-react";
 import { useSelector } from "@tanstack/react-form";
 import { type ChangeEvent, useId, useState } from "react";
 
-import {
-  DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE,
-  VALIDATOR_OF_FORM_OF_PROTOTYPE,
-} from "@/features/prototypes/forms/form-of-prototype.schema";
+import { DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE } from "@/features/prototypes/forms/form-of-prototype.schema";
 import { RULES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/rules";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -24,6 +21,7 @@ import { EMPTY } from "@/shared/lib/utils";
 
 const LudiiDescriptionFileField = () => {
   const id = useId();
+  const errorId = `${id}-error`;
   const field = useFieldContext<string>();
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileReadError, setFileReadError] = useState<string | null>(null);
@@ -62,13 +60,17 @@ const LudiiDescriptionFileField = () => {
     <Field data-invalid={invalid}>
       <FieldContent>
         <FieldLabel htmlFor={id}>
-          Ludii description file <span className="text-destructive">*</span>
+          Ludii description file{" "}
+          <span aria-hidden="true" className="text-destructive">
+            *
+          </span>
         </FieldLabel>
         <FieldDescription>Select a .lud file containing the game&apos;s rules.</FieldDescription>
       </FieldContent>
       {fileName === null ? (
         <Input
           accept=".lud,text/plain"
+          {...(invalid ? { "aria-describedby": errorId } : {})}
           aria-invalid={invalid}
           id={id}
           name={field.name}
@@ -101,6 +103,7 @@ const LudiiDescriptionFileField = () => {
           ...errors.map((message) => ({ message })),
           ...(fileReadError === null ? [] : [{ message: fileReadError }]),
         ]}
+        id={errorId}
       />
     </Field>
   );
@@ -125,7 +128,14 @@ const FieldsOfFormOfPrototype = withForm({
     return (
       <>
         <form.AppField name="name">
-          {(field) => <field.TextField label="Name" placeholder="Initial rules" required />}
+          {(field) => (
+            <field.TextField
+              label="Name"
+              maxGraphemes={RULES_OF_PROTOTYPE.name.maxGraphemes}
+              placeholder="Initial rules"
+              required
+            />
+          )}
         </form.AppField>
         <form.AppField name="notes">
           {(field) => (
@@ -152,7 +162,6 @@ const FieldsOfFormOfPrototype = withForm({
       </>
     );
   },
-  validators: { onSubmit: VALIDATOR_OF_FORM_OF_PROTOTYPE },
 });
 
 export {

@@ -77,6 +77,8 @@ mod binding_tests {
             fs::read_to_string(directory.path().join("prototypes/rules.ts")).unwrap();
         assert!(project_rules.contains("RULES_OF_PROJECT"));
         assert!(prototype_rules.contains("RULES_OF_PROTOTYPE"));
+        assert!(project_rules.contains("\"maxGraphemes\":40"));
+        assert!(prototype_rules.contains("\"maxGraphemes\":40"));
 
         let project_names = fs::read_to_string(directory.path().join("projects/names.ts")).unwrap();
         let prototype_names =

@@ -32,18 +32,30 @@ const TextareaField = ({
   const field = useFieldContext<string>();
   const errors = useSelector(field.store, (state) => getMessagesOfFieldErrors(state.meta.errors));
   const invalid = errors.length > EMPTY;
+  const graphemeCount = typeof maxGraphemes === "number" ? countGraphemes(field.state.value) : null;
+  const counterId = `${id}-grapheme-count`;
+  const errorId = `${id}-error`;
+  const describedBy = [
+    ...(typeof maxGraphemes === "number" ? [counterId] : []),
+    ...(invalid ? [errorId] : []),
+  ].join(" ");
 
   return (
     <Field data-invalid={invalid}>
       <FieldContent>
         <FieldLabel htmlFor={id}>
           {label}
-          {required ? <span className="text-destructive">*</span> : null}
+          {required ? (
+            <span aria-hidden="true" className="text-destructive">
+              *
+            </span>
+          ) : null}
         </FieldLabel>
       </FieldContent>
       <InputGroup>
         <InputGroupTextarea
           aria-invalid={invalid}
+          {...(describedBy.length > EMPTY ? { "aria-describedby": describedBy } : {})}
           id={id}
           name={field.name}
           onBlur={field.handleBlur}
@@ -55,15 +67,19 @@ const TextareaField = ({
           rows={rows}
           value={field.state.value}
         />
-        {typeof maxGraphemes === "undefined" ? null : (
+        {typeof maxGraphemes !== "number" || graphemeCount === null ? null : (
           <InputGroupAddon align="block-end">
-            <InputGroupText className="tabular-nums">
-              {countGraphemes(field.state.value)}/{maxGraphemes} characters
+            <InputGroupText
+              aria-label={`${graphemeCount} of ${maxGraphemes} graphemes used`}
+              className="tabular-nums"
+              id={counterId}
+            >
+              {graphemeCount}/{maxGraphemes} graphemes
             </InputGroupText>
           </InputGroupAddon>
         )}
       </InputGroup>
-      {invalid ? <FieldError errors={errors.map((message) => ({ message }))} /> : null}
+      {invalid ? <FieldError errors={errors.map((message) => ({ message }))} id={errorId} /> : null}
     </Field>
   );
 };

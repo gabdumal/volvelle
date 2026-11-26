@@ -1,7 +1,4 @@
-import {
-  DEFAULT_VALUES_OF_FORM_OF_PROJECT,
-  VALIDATOR_OF_FORM_OF_PROJECT,
-} from "@/features/projects/forms/form-of-project.schema";
+import { DEFAULT_VALUES_OF_FORM_OF_PROJECT } from "@/features/projects/forms/form-of-project.schema";
 import { RULES_OF_PROJECT } from "@/shared/api/generated/projects/rules";
 import { withForm } from "@/shared/forms/create-app-form";
 
@@ -15,7 +12,12 @@ const FieldsOfFormOfProject = withForm({
       <>
         <form.AppField name="name">
           {(field) => (
-            <field.TextField label="Name" placeholder="My game design project" required />
+            <field.TextField
+              label="Name"
+              maxGraphemes={RULES_OF_PROJECT.name.maxGraphemes}
+              placeholder="My game design project"
+              required
+            />
           )}
         </form.AppField>
         <form.AppField name="notes">
@@ -30,7 +32,6 @@ const FieldsOfFormOfProject = withForm({
       </>
     );
   },
-  validators: { onSubmit: VALIDATOR_OF_FORM_OF_PROJECT },
 });
 
 export { FIELDS_OF_FORM_OF_PROJECT, FieldsOfFormOfProject };

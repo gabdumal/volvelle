@@ -12,6 +12,7 @@ use sqlx::{
 use thiserror::Error;
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
+const MAX_CONNECTIONS: u32 = 5;
 
 #[derive(Debug, Error)]
 pub enum ErrorOfDatabaseInitialization {
@@ -53,7 +54,17 @@ pub async fn connect_database(
         .busy_timeout(Duration::from_secs(5));
 
     let pool_of_database = SqlitePoolOptions::new()
-        .max_connections(5)
+        .max_connections(MAX_CONNECTIONS)
+        .after_connect(|connection, _metadata| {
+            Box::pin(async move {
+                // Treat schema objects as untrusted even though the schema uses
+                // only built-in SQLite features and no application-defined functions.
+                sqlx::query("PRAGMA trusted_schema = OFF")
+                    .execute(connection)
+                    .await?;
+                Ok(())
+            })
+        })
         .connect_with(options_of_connection)
         .await?;
 
@@ -63,4 +74,34 @@ pub async fn connect_database(
     }
 
     Ok(pool_of_database)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::connect_database;
+
+    #[tokio::test]
+    async fn disables_trusted_schema_on_each_pool_connection() {
+        let directory =
+            tempfile::tempdir().expect("temporary database directory should be created");
+        let database = connect_database(directory.path().join("volvelle.sqlite3"))
+            .await
+            .expect("database should be initialized");
+
+        // Holding two connections simultaneously forces the pool to initialize both.
+        let mut first = database.acquire().await.unwrap();
+        let mut second = database.acquire().await.unwrap();
+
+        let trusted_schema_of_first = sqlx::query_scalar::<_, i64>("PRAGMA trusted_schema")
+            .fetch_one(&mut *first)
+            .await
+            .unwrap();
+        let trusted_schema_of_second = sqlx::query_scalar::<_, i64>("PRAGMA trusted_schema")
+            .fetch_one(&mut *second)
+            .await
+            .unwrap();
+
+        assert_eq!(trusted_schema_of_first, 0);
+        assert_eq!(trusted_schema_of_second, 0);
+    }
 }
