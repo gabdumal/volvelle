@@ -1,5 +1,4 @@
 import { IconFileText, IconX } from "@tabler/icons-react";
-import { useSelector } from "@tanstack/react-form";
 import { type ChangeEvent, useId, useState } from "react";
 
 import { DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE } from "@/features/prototypes/forms/form-of-prototype.schema";
@@ -16,16 +15,30 @@ import { Input } from "@/shared/components/ui/input";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/shared/components/ui/item";
 import { withForm } from "@/shared/forms/create-app-form";
 import { getMessagesOfFieldErrors } from "@/shared/forms/field-errors";
-import { useFieldContext } from "@/shared/forms/form-context";
 import { EMPTY } from "@/shared/lib/utils";
 
-const LudiiDescriptionFileField = () => {
+interface PropsOfLudiiDescriptionFileField {
+  contentErrors: string[];
+  onContentBlur: () => void;
+  onContentChange: (content: string) => void;
+  onSourceFileNameBlur: () => void;
+  onSourceFileNameChange: (fileName: string) => void;
+  sourceFileNameErrors: string[];
+}
+
+const LudiiDescriptionFileField = ({
+  contentErrors,
+  onContentBlur,
+  onContentChange,
+  onSourceFileNameBlur,
+  onSourceFileNameChange,
+  sourceFileNameErrors,
+}: PropsOfLudiiDescriptionFileField) => {
   const id = useId();
   const errorId = `${id}-error`;
-  const field = useFieldContext<string>();
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileReadError, setFileReadError] = useState<string | null>(null);
-  const errors = useSelector(field.store, (state) => getMessagesOfFieldErrors(state.meta.errors));
+  const errors = [...contentErrors, ...sourceFileNameErrors];
   const invalid = errors.length > EMPTY || fileReadError !== null;
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
@@ -39,19 +52,22 @@ const LudiiDescriptionFileField = () => {
     file
       .text()
       .then((content) => {
-        field.handleChange(content);
+        onContentChange(content);
+        onSourceFileNameChange(file.name);
         setFileName(file.name);
         setFileReadError(null);
       })
       .catch(() => {
-        field.handleChange("");
+        onContentChange("");
+        onSourceFileNameChange("");
         setFileName(null);
         setFileReadError("The selected file could not be read. Please choose it again.");
       });
   };
 
   const handleClearFile = (): void => {
-    field.handleChange("");
+    onContentChange("");
+    onSourceFileNameChange("");
     setFileName(null);
     setFileReadError(null);
   };
@@ -69,12 +85,15 @@ const LudiiDescriptionFileField = () => {
       </FieldContent>
       {fileName === null ? (
         <Input
-          accept=".lud,text/plain"
+          accept=".lud"
           {...(invalid ? { "aria-describedby": errorId } : {})}
           aria-invalid={invalid}
           id={id}
-          name={field.name}
-          onBlur={field.handleBlur}
+          name="content"
+          onBlur={() => {
+            onContentBlur();
+            onSourceFileNameBlur();
+          }}
           onChange={handleFileChange}
           required
           type="file"
@@ -109,8 +128,8 @@ const LudiiDescriptionFileField = () => {
   );
 };
 
-const FIELDS_OF_FORM_OF_PROTOTYPE = ["name", "notes", "content"] as const;
-const FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT = ["name", "notes"] as const;
+const FIELDS_OF_FORM_OF_PROTOTYPE = ["name", "notes", "sourceFileName", "content"] as const;
+const FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT = ["name", "notes", "sourceFileName"] as const;
 type FieldOfFormOfPrototype = (typeof FIELDS_OF_FORM_OF_PROTOTYPE)[number];
 
 interface PropsOfFieldsOfFormOfPrototype {
@@ -146,8 +165,37 @@ const FieldsOfFormOfPrototype = withForm({
             />
           )}
         </form.AppField>
+        {mode === "edit" ? (
+          <form.AppField name="sourceFileName">
+            {(field) => (
+              <field.TextField
+                label="Ludii source filename"
+                maxGraphemes={RULES_OF_PROTOTYPE.sourceFileName.maxGraphemes}
+                placeholder="Chess.lud"
+                required
+              />
+            )}
+          </form.AppField>
+        ) : null}
         {mode === "create" ? (
-          <form.AppField name="content">{() => <LudiiDescriptionFileField />}</form.AppField>
+          <form.AppField name="content">
+            {(contentField) => (
+              <form.AppField name="sourceFileName">
+                {(sourceFileNameField) => (
+                  <LudiiDescriptionFileField
+                    contentErrors={getMessagesOfFieldErrors(contentField.state.meta.errors)}
+                    onContentBlur={contentField.handleBlur}
+                    onContentChange={contentField.handleChange}
+                    onSourceFileNameBlur={sourceFileNameField.handleBlur}
+                    onSourceFileNameChange={sourceFileNameField.handleChange}
+                    sourceFileNameErrors={getMessagesOfFieldErrors(
+                      sourceFileNameField.state.meta.errors,
+                    )}
+                  />
+                )}
+              </form.AppField>
+            )}
+          </form.AppField>
         ) : (
           <Field>
             <FieldContent>

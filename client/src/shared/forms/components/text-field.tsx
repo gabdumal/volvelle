@@ -33,9 +33,17 @@ const TextField = ({
   const field = useFieldContext<string>();
   const errors = useSelector(field.store, (state) => getMessagesOfFieldErrors(state.meta.errors));
   const invalid = errors.length > EMPTY;
-  const graphemeCount =
-    typeof maxGraphemes === "number" ? countGraphemes(field.state.value.trim()) : null;
-  const counterId = `${id}-grapheme-count`;
+  const counter = (() => {
+    if (typeof maxGraphemes === "number") {
+      return {
+        current: countGraphemes(field.state.value.trim()),
+        maximum: maxGraphemes,
+        unit: "graphemes",
+      };
+    }
+    return null;
+  })();
+  const counterId = `${id}-counter`;
   const errorId = `${id}-error`;
 
   const inputProps = {
@@ -65,7 +73,9 @@ const TextField = ({
           ) : null}
         </FieldLabel>
       </FieldContent>
-      {typeof maxGraphemes === "number" && graphemeCount !== null ? (
+      {counter === null ? (
+        <Input {...inputProps} {...(invalid ? { "aria-describedby": errorId } : {})} />
+      ) : (
         <InputGroup>
           <InputGroupInput
             {...inputProps}
@@ -73,16 +83,14 @@ const TextField = ({
           />
           <InputGroupAddon align="block-end" className="justify-end">
             <InputGroupText
-              aria-label={`${graphemeCount} of ${maxGraphemes} graphemes used`}
+              aria-label={`${counter.current} of ${counter.maximum} ${counter.unit} used`}
               className="text-xs tabular-nums"
               id={counterId}
             >
-              {graphemeCount}/{maxGraphemes} graphemes
+              {counter.current}/{counter.maximum} {counter.unit}
             </InputGroupText>
           </InputGroupAddon>
         </InputGroup>
-      ) : (
-        <Input {...inputProps} {...(invalid ? { "aria-describedby": errorId } : {})} />
       )}
       {invalid ? <FieldError errors={errors.map((message) => ({ message }))} id={errorId} /> : null}
     </Field>

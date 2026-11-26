@@ -25,6 +25,7 @@ pub async fn prototypes_create(
         id_of_project,
         request.name,
         request.notes,
+        request.source_file_name,
         request.content,
     )
     .await
@@ -79,6 +80,7 @@ pub async fn prototypes_update(
         id_of_prototype,
         request.name,
         request.notes,
+        request.source_file_name,
     )
     .await
     .map(DtoOfSummaryOfPrototype::from)
@@ -122,6 +124,7 @@ mod tests {
             "idOfPrototype": "00000000-0000-4000-8000-000000000002",
             "name": "Updated",
             "notes": "New notes",
+            "sourceFileName": "Updated.lud",
             "content": "attempted source replacement"
         }));
         assert!(update.is_err());

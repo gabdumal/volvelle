@@ -26,6 +26,7 @@ const PageToEditPrototype = ({ project, prototype }: PropsOfPageToEditPrototype)
       idOfPrototype: prototype.id,
       name: values.name.trim(),
       notes: values.notes,
+      sourceFileName: values.sourceFileName,
     });
 
   const handleSuccess = async (updatedPrototype: DtoOfSummaryOfPrototype): Promise<void> => {

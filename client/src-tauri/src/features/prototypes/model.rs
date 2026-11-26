@@ -2,7 +2,7 @@ use crate::shared::domain::ids::{IdOfProject, IdOfPrototype};
 
 use super::{
     errors::ErrorOfPrototype,
-    validation::{NameOfPrototype, NotesOfPrototype},
+    validation::{NameOfPrototype, NotesOfPrototype, SourceFileNameOfPrototype},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -38,6 +38,7 @@ pub struct Prototype {
     id_of_project: IdOfProject,
     name: NameOfPrototype,
     notes: NotesOfPrototype,
+    source_file_name: SourceFileNameOfPrototype,
     content: ContentOfPrototype,
 }
 
@@ -46,9 +47,17 @@ impl Prototype {
         id_of_project: IdOfProject,
         name: impl AsRef<str>,
         notes: impl AsRef<str>,
+        source_file_name: impl Into<String>,
         content: impl Into<String>,
     ) -> Result<Self, ErrorOfPrototype> {
-        Self::reconstitute(IdOfPrototype::new_v4(), id_of_project, name, notes, content)
+        Self::reconstitute(
+            IdOfPrototype::new_v4(),
+            id_of_project,
+            name,
+            notes,
+            source_file_name,
+            content,
+        )
     }
 
     pub fn reconstitute(
@@ -56,6 +65,7 @@ impl Prototype {
         id_of_project: IdOfProject,
         name: impl AsRef<str>,
         notes: impl AsRef<str>,
+        source_file_name: impl Into<String>,
         content: impl Into<String>,
     ) -> Result<Self, ErrorOfPrototype> {
         Ok(Self {
@@ -63,6 +73,7 @@ impl Prototype {
             id_of_project,
             name: NameOfPrototype::try_new(name.as_ref().to_owned())?,
             notes: NotesOfPrototype::try_new(notes.as_ref().to_owned())?,
+            source_file_name: SourceFileNameOfPrototype::try_new(source_file_name)?,
             content: ContentOfPrototype::try_new(content)?,
         })
     }
@@ -72,11 +83,14 @@ impl Prototype {
         &mut self,
         name: impl AsRef<str>,
         notes: impl AsRef<str>,
+        source_file_name: impl Into<String>,
     ) -> Result<(), ErrorOfPrototype> {
         let name = NameOfPrototype::try_new(name.as_ref().to_owned())?;
         let notes = NotesOfPrototype::try_new(notes.as_ref().to_owned())?;
+        let source_file_name = SourceFileNameOfPrototype::try_new(source_file_name)?;
         self.name = name;
         self.notes = notes;
+        self.source_file_name = source_file_name;
         Ok(())
     }
 
@@ -92,6 +106,9 @@ impl Prototype {
     pub fn notes(&self) -> &NotesOfPrototype {
         &self.notes
     }
+    pub fn source_file_name(&self) -> &SourceFileNameOfPrototype {
+        &self.source_file_name
+    }
     pub fn content(&self) -> &ContentOfPrototype {
         &self.content
     }
@@ -106,8 +123,14 @@ mod tests {
     #[test]
     fn preserves_prototype_content_exactly() {
         let content = "  (game \"Chess\")\n\t";
-        let prototype =
-            Prototype::create(IdOfProject::new_v4(), "Chess", "notes", content).unwrap();
+        let prototype = Prototype::create(
+            IdOfProject::new_v4(),
+            "Chess",
+            "notes",
+            "Chess.lud",
+            content,
+        )
+        .unwrap();
         assert_eq!(prototype.content().as_ref(), content);
     }
 
@@ -115,11 +138,14 @@ mod tests {
     fn metadata_update_does_not_change_content_or_identity() {
         let id_of_project = IdOfProject::new_v4();
         let mut prototype =
-            Prototype::create(id_of_project, "Chess", "old", "(game Chess)").unwrap();
+            Prototype::create(id_of_project, "Chess", "old", "Chess.lud", "(game Chess)").unwrap();
         let id_of_prototype = *prototype.id();
-        prototype.update("Chess revised", "new notes").unwrap();
+        prototype
+            .update("Chess revised", "new notes", "Chess-revised.lud")
+            .unwrap();
         assert_eq!(prototype.id(), &id_of_prototype);
         assert_eq!(prototype.id_of_project(), &id_of_project);
+        assert_eq!(prototype.source_file_name().as_ref(), "Chess-revised.lud");
         assert_eq!(prototype.content().as_ref(), "(game Chess)");
     }
 

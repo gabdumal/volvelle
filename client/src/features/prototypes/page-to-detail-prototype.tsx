@@ -1,4 +1,4 @@
-import { IconGitBranch } from "@tabler/icons-react";
+import { IconDownload, IconGitBranch } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -14,12 +14,14 @@ import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
 import { NotesSection } from "@/shared/components/resources/notes-section";
 import { ResourceDetailActions } from "@/shared/components/resources/resource-detail-actions";
+import { Button } from "@/shared/components/ui/button";
 import {
   CodeBlock,
   CodeBlockActions,
   CodeBlockContent,
   CodeBlockCopyButton,
   CodeBlockHeader,
+  CodeBlockTitle,
 } from "@/shared/components/ui/code-block";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import {
@@ -27,6 +29,23 @@ import {
   getLastSelectedPrototypeTab,
   saveLastSelectedPrototypeTab,
 } from "@/shared/lib/prototype-tab-preference";
+
+const TIMEOUT_TO_DOWNLOAD = 1_000;
+
+const downloadSourceFile = (content: string, fileName: string): void => {
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.download = fileName;
+  anchor.href = objectUrl;
+  anchor.hidden = true;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => {
+    URL.revokeObjectURL(objectUrl);
+  }, TIMEOUT_TO_DOWNLOAD);
+};
 
 const PageToDetailPrototype = () => {
   const { idOfProject, idOfPrototype } = PrototypeRoute.useParams();
@@ -109,7 +128,21 @@ const PageToDetailPrototype = () => {
             <Section title="Ludii description">
               <CodeBlock size="sm">
                 <CodeBlockHeader>
+                  <CodeBlockTitle title={prototype.sourceFileName}>
+                    {prototype.sourceFileName}
+                  </CodeBlockTitle>
                   <CodeBlockActions>
+                    <Button
+                      aria-label={`Download ${prototype.sourceFileName}`}
+                      onClick={() => {
+                        downloadSourceFile(codeContent, prototype.sourceFileName);
+                      }}
+                      size="icon-xs"
+                      title={`Download ${prototype.sourceFileName}`}
+                      variant="ghost"
+                    >
+                      <IconDownload aria-hidden="true" />
+                    </Button>
                     <CodeBlockCopyButton value={codeContent} />
                   </CodeBlockActions>
                 </CodeBlockHeader>

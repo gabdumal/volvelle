@@ -14,12 +14,13 @@ CREATE UNIQUE INDEX ux_projects_name_key
     ON projects (name_key);
 
 CREATE TABLE prototypes (
-    id            TEXT NOT NULL PRIMARY KEY,
-    id_of_project TEXT NOT NULL,
-    name          TEXT NOT NULL,
-    name_key      TEXT NOT NULL,
-    notes         TEXT NOT NULL,
-    content       TEXT NOT NULL,
+    id               TEXT NOT NULL PRIMARY KEY,
+    id_of_project    TEXT NOT NULL,
+    name             TEXT NOT NULL,
+    name_key         TEXT NOT NULL,
+    notes            TEXT NOT NULL,
+    source_file_name TEXT NOT NULL,
+    content          TEXT NOT NULL,
     FOREIGN KEY (id_of_project)
         REFERENCES projects(id)
         ON DELETE CASCADE

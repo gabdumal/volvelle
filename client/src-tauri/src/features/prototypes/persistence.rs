@@ -9,7 +9,7 @@ use super::{
     errors::ErrorOfPrototype,
     model::Prototype,
     model::SummaryOfPrototype,
-    validation::{NameOfPrototype, NotesOfPrototype},
+    validation::{NameOfPrototype, NotesOfPrototype, SourceFileNameOfPrototype},
 };
 
 #[derive(Debug, FromRow)]
@@ -19,6 +19,7 @@ struct RowOfPrototype {
     name: String,
     name_key: String,
     notes: String,
+    source_file_name: String,
     content: String,
 }
 
@@ -36,13 +37,14 @@ pub async fn insert_prototype(
     prototype: &Prototype,
 ) -> Result<(), ErrorOfPrototype> {
     sqlx::query(
-        "INSERT INTO prototypes (id, id_of_project, name, name_key, notes, content) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO prototypes (id, id_of_project, name, name_key, notes, source_file_name, content) VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(prototype.id().to_string())
     .bind(prototype.id_of_project().to_string())
     .bind(prototype.name().as_ref())
     .bind(canonical_name_key(prototype.name().as_ref()))
     .bind(prototype.notes().as_ref())
+    .bind(prototype.source_file_name().as_ref())
     .bind(prototype.content().as_ref())
     .execute(database)
     .await
@@ -59,7 +61,7 @@ pub async fn get_prototype(
     ensure_project_exists(database, id_of_project).await?;
 
     let row = sqlx::query_as::<_, RowOfPrototype>(
-        "SELECT id, id_of_project, name, name_key, notes, content FROM prototypes WHERE id = ? AND id_of_project = ?",
+        "SELECT id, id_of_project, name, name_key, notes, source_file_name, content FROM prototypes WHERE id = ? AND id_of_project = ?",
     )
     .bind(id_of_prototype.to_string())
     .bind(id_of_project.to_string())
@@ -94,15 +96,17 @@ pub async fn update_prototype_metadata(
     id_of_prototype: IdOfPrototype,
     name: &NameOfPrototype,
     notes: &NotesOfPrototype,
+    source_file_name: &SourceFileNameOfPrototype,
 ) -> Result<(), ErrorOfPrototype> {
     ensure_project_exists(database, id_of_project).await?;
 
     let result = sqlx::query(
-        "UPDATE prototypes SET name = ?, name_key = ?, notes = ? WHERE id = ? AND id_of_project = ?",
+        "UPDATE prototypes SET name = ?, name_key = ?, notes = ?, source_file_name = ? WHERE id = ? AND id_of_project = ?",
     )
     .bind(name.as_ref())
     .bind(canonical_name_key(name.as_ref()))
     .bind(notes.as_ref())
+    .bind(source_file_name.as_ref())
     .bind(id_of_prototype.to_string())
     .bind(id_of_project.to_string())
     .execute(database)
@@ -163,11 +167,13 @@ fn prototype_from_row(row: RowOfPrototype) -> Result<Prototype, ErrorOfPrototype
     })?;
 
     let name_of_stored_prototype = row.name;
+    let source_file_name_of_stored_prototype = row.source_file_name;
     let prototype = Prototype::reconstitute(
         id_of_prototype,
         id_of_project,
         name_of_stored_prototype.clone(),
         row.notes,
+        source_file_name_of_stored_prototype.clone(),
         row.content,
     )
     .map_err(|error| ErrorOfPrototype::StoredDataIsInvalid(error.to_string()))?;
@@ -175,6 +181,12 @@ fn prototype_from_row(row: RowOfPrototype) -> Result<Prototype, ErrorOfPrototype
     if prototype.name().as_ref() != name_of_stored_prototype {
         return Err(ErrorOfPrototype::StoredDataIsInvalid(
             "the stored Prototype name is not normalized".to_owned(),
+        ));
+    }
+
+    if prototype.source_file_name().as_ref() != source_file_name_of_stored_prototype {
+        return Err(ErrorOfPrototype::StoredDataIsInvalid(
+            "the stored Prototype source filename is not normalized".to_owned(),
         ));
     }
 

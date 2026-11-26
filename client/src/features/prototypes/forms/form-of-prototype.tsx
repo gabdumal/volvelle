@@ -60,7 +60,7 @@ const FormOfPrototype = ({
         subtitle={
           mode === "create"
             ? "Add a Ludii description to create a new game prototype."
-            : "Update the prototype's name and notes. Its Ludii description will remain unchanged."
+            : "Update the prototype's name, notes, and Ludii source filename."
         }
       >
         <FieldsOfFormOfPrototype form={form} mode={mode} />

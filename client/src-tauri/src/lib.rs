@@ -71,6 +71,7 @@ mod binding_tests {
         }
 
         assert!(prototype_commands.contains("DtoOfSummaryOfPrototype"));
+        assert!(prototype_commands.contains("sourceFileName"));
 
         let project_rules = fs::read_to_string(directory.path().join("projects/rules.ts")).unwrap();
         let prototype_rules =
@@ -79,6 +80,8 @@ mod binding_tests {
         assert!(prototype_rules.contains("RULES_OF_PROTOTYPE"));
         assert!(project_rules.contains("\"maxGraphemes\":40"));
         assert!(prototype_rules.contains("\"maxGraphemes\":40"));
+        assert!(prototype_rules.contains("\"maxGraphemes\":200"));
+        assert!(!prototype_rules.contains("maxUtf8Bytes"));
 
         let project_names = fs::read_to_string(directory.path().join("projects/names.ts")).unwrap();
         let prototype_names =
@@ -102,6 +105,8 @@ mod binding_tests {
         assert!(prototype_errors.contains("as const"));
         assert!(project_errors.contains("nameIsRequired"));
         assert!(prototype_errors.contains("nameIsDuplicate"));
+        assert!(prototype_errors.contains("sourceFileNameIsRequired"));
+        assert!(prototype_errors.contains("sourceFileNameIsTooLong"));
 
         let all_generated_types = walkdir_contents(directory.path());
         assert!(all_generated_types.contains("DtoOfSummaryOfProject"));

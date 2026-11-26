@@ -19,9 +19,9 @@ A Project has a name and notes. Project names are globally unique.
 
 ### Prototypes
 
-A Prototype belongs to one Project and has a name, notes, and source content. Creation reads a selected `.lud` file with the browser `File.text()` API and sends the resulting text to Rust. The original file, filename, and file metadata are not persisted.
+A Prototype belongs to one Project and has a name, notes, a normalized source filename, and source content. Creation reads a selected `.lud` file with the browser `File.text()` API and sends the text and original filename to Rust. The frontend trims the filename and limits the input to 200 graphemes. Rust applies the same input limit, normalizes filesystem-unsafe characters and reserved names, ensures the `.lud` extension, and limits the final filename to 200 UTF-8 bytes without splitting grapheme clusters. The normalized filename is persisted as Prototype metadata, returned by the detail DTO, displayed in Edit and Detail, and used when downloading the source.
 
-Prototype source content is preserved exactly and cannot be changed after creation. Editing changes only the name and notes. Prototype names are unique within their Project. Deleting a Project cascades to its Prototypes.
+Prototype source content is preserved exactly and cannot be changed after creation. Editing changes the name, notes, and source filename, but not the source content. Prototype names are unique within their Project. Deleting a Project cascades to its Prototypes.
 
 ### Validation and uniqueness
 

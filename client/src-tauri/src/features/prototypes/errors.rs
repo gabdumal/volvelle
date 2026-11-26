@@ -25,6 +25,10 @@ pub enum ErrorOfPrototype {
     NotesAreTooLong { maximum_graphemes: usize },
     #[error("Prototype content is required.")]
     ContentIsRequired,
+    #[error("The Ludii source filename is required.")]
+    SourceFileNameIsRequired,
+    #[error("The Ludii source filename cannot exceed {maximum_graphemes} graphemes.")]
+    SourceFileNameIsTooLong { maximum_graphemes: usize },
     #[error("A Prototype with this name already exists in this Project.")]
     NameIsDuplicate,
     #[error("Project was not found.")]
@@ -71,6 +75,8 @@ pub struct ErrorCodesOfPrototype {
     pub name_is_duplicate: &'static str,
     pub notes_are_too_long: &'static str,
     pub content_is_required: &'static str,
+    pub source_file_name_is_required: &'static str,
+    pub source_file_name_is_too_long: &'static str,
     pub storage_error: &'static str,
 }
 
@@ -84,6 +90,8 @@ pub const ERROR_CODES_OF_PROTOTYPE: ErrorCodesOfPrototype = ErrorCodesOfPrototyp
     name_is_duplicate: "NAME_IS_DUPLICATE",
     notes_are_too_long: "NOTES_ARE_TOO_LONG",
     content_is_required: "CONTENT_IS_REQUIRED",
+    source_file_name_is_required: "SOURCE_FILE_NAME_IS_REQUIRED",
+    source_file_name_is_too_long: "SOURCE_FILE_NAME_IS_TOO_LONG",
     storage_error: "STORAGE_ERROR",
 };
 
@@ -136,6 +144,16 @@ impl From<ErrorOfPrototype> for CommandErrorOfPrototype {
                 message_of_content_is_required(NAMES_OF_PROTOTYPE),
                 Some(FieldOfPrototype::Content),
             ),
+            ErrorOfPrototype::SourceFileNameIsRequired => (
+                ERROR_CODES_OF_PROTOTYPE.source_file_name_is_required,
+                "A Ludii source filename is required.".to_owned(),
+                Some(FieldOfPrototype::SourceFileName),
+            ),
+            ErrorOfPrototype::SourceFileNameIsTooLong { maximum_graphemes } => (
+                ERROR_CODES_OF_PROTOTYPE.source_file_name_is_too_long,
+                format!("The Ludii source filename cannot exceed {maximum_graphemes} graphemes."),
+                Some(FieldOfPrototype::SourceFileName),
+            ),
             ErrorOfPrototype::NameIsDuplicate => (
                 ERROR_CODES_OF_PROTOTYPE.name_is_duplicate,
                 message_of_name_is_duplicate(NAMES_OF_PROTOTYPE, Some(NAMES_OF_PROJECT)),
@@ -185,6 +203,15 @@ mod tests {
     fn exposes_stable_error_code_constants_as_named_values() {
         let error_codes = serde_json::to_value(ERROR_CODES_OF_PROTOTYPE).unwrap();
         assert_eq!(error_codes["nameIsDuplicate"], "NAME_IS_DUPLICATE");
+        assert_eq!(
+            error_codes["sourceFileNameIsRequired"],
+            "SOURCE_FILE_NAME_IS_REQUIRED"
+        );
+        assert_eq!(
+            error_codes["sourceFileNameIsTooLong"],
+            "SOURCE_FILE_NAME_IS_TOO_LONG"
+        );
+        assert!(error_codes.get("sourceFileNameIsInvalid").is_none());
         assert_eq!(error_codes["storageError"], "STORAGE_ERROR");
     }
 }

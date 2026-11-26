@@ -20,6 +20,7 @@ newtype-uuid = { version = "1.4.0", features = ["v4"] }
 newtype-uuid-macros = "0.1.1"
 nutype = "0.8.0"
 rpc-io = "0.4.0"
+sanitise-file-name = "1.0.0"
 serde = { version = "1.0.229", features = ["derive"] }
 specta = { version = "2.0.0-rc.28", features = ["derive", "function"] }
 specta-typescript = "0.0.15"
