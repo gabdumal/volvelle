@@ -1,3 +1,4 @@
+pub mod activation;
 pub mod catalogue;
 pub mod errors;
 pub mod fingerprint;

@@ -38,6 +38,7 @@ impl VariantOrigin {
         }
     }
 
+    /// Whether this origin makes its generated Variant initially active.
     pub fn qualifies_for_initial_activation(&self) -> bool {
         matches!(self, Self::DefaultGame | Self::Ruleset { .. })
     }

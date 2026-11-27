@@ -1,7 +1,10 @@
 use std::collections::HashMap;
 
 use crate::{
-    features::variants::model::{GameMetadata, Variant, VariantOrigin},
+    features::variants::{
+        activation::is_active_by_default,
+        model::{GameMetadata, Variant, VariantOrigin},
+    },
     shared::domain::ids::IdOfPrototype,
 };
 
@@ -11,7 +14,7 @@ use super::{
     errors::{
         ErrorOfVariantCatalogue, VariantCatalogueDiagnostic, VariantCatalogueDiagnosticSeverity,
     },
-    naming::initial_variant_name,
+    naming::{initial_variant_name, make_initial_names_unique},
 };
 
 /// Boundary implemented by the persistent Kotlin Ludii sidecar and by test doubles.
@@ -257,18 +260,36 @@ pub fn generate_variant_catalogue(
         });
     }
 
-    let mut variants = collected_variants
-        .into_iter()
+    let mut initial_names = collected_variants
+        .iter()
         .map(|collected| {
-            let name = initial_variant_name(
+            initial_variant_name(
                 &collected.origins,
                 &collected.effective_options,
                 &inspection,
-            );
-            let is_active = collected
-                .origins
-                .iter()
-                .any(VariantOrigin::qualifies_for_initial_activation);
+            )
+        })
+        .collect::<Vec<_>>();
+    let origins_for_naming = collected_variants
+        .iter()
+        .map(|collected| collected.origins.as_slice())
+        .collect::<Vec<_>>();
+    let options_for_naming = collected_variants
+        .iter()
+        .map(|collected| collected.effective_options.as_slice())
+        .collect::<Vec<_>>();
+    make_initial_names_unique(
+        &mut initial_names,
+        &origins_for_naming,
+        &options_for_naming,
+        &inspection,
+    );
+
+    let mut variants = collected_variants
+        .into_iter()
+        .zip(initial_names)
+        .map(|(collected, name)| {
+            let is_active = is_active_by_default(&collected.origins);
 
             Variant::create_generated(
                 id_of_prototype,
@@ -573,6 +594,7 @@ mod tests {
             &VariantOrigin::DefaultGame
         );
         assert_eq!(default_variant.name().as_ref(), "Thirteen Geese");
+        assert_eq!(default_variant.notes().as_ref(), "");
         assert!(default_variant.is_active());
 
         for option in ["Start Rules/15 Geese", "Start Rules/17 Geese"] {
@@ -590,6 +612,99 @@ mod tests {
                 VariantOrigin::CartesianCombination { .. }
             ));
         }
+    }
+
+    #[test]
+    fn ruleset_only_variants_are_active_while_cartesian_only_variants_are_hidden() {
+        let mut service = mock_for_fox_and_geese();
+        service.inspection.rulesets = vec![ruleset(0, "Tournament Rules", "Start Rules/15 Geese")];
+
+        let catalogue = generate_variant_catalogue(
+            &service,
+            IdOfPrototype::new_v4(),
+            "(game \"Fox and Geese\")",
+        )
+        .unwrap();
+
+        let default_variant = catalogue
+            .variants()
+            .iter()
+            .find(|variant| {
+                variant
+                    .effective_options()
+                    .first()
+                    .is_some_and(|option| option.as_str() == "Start Rules/13 Geese")
+            })
+            .unwrap();
+        assert_eq!(default_variant.name().as_ref(), "Default");
+        assert!(default_variant.is_active());
+
+        let ruleset_variant = catalogue
+            .variants()
+            .iter()
+            .find(|variant| {
+                variant
+                    .effective_options()
+                    .first()
+                    .is_some_and(|option| option.as_str() == "Start Rules/15 Geese")
+            })
+            .unwrap();
+        assert_eq!(ruleset_variant.name().as_ref(), "Tournament Rules");
+        assert!(ruleset_variant.is_active());
+        assert!(ruleset_variant.origins().iter().any(|origin| matches!(
+            origin,
+            VariantOrigin::Ruleset {
+                ruleset_declaration_index: 0,
+                configuration_index: 0,
+                ..
+            }
+        )));
+
+        let cartesian_only_variant = catalogue
+            .variants()
+            .iter()
+            .find(|variant| {
+                variant
+                    .effective_options()
+                    .first()
+                    .is_some_and(|option| option.as_str() == "Start Rules/17 Geese")
+            })
+            .unwrap();
+        assert!(!cartesian_only_variant.is_active());
+    }
+
+    #[test]
+    fn duplicate_ruleset_headings_receive_distinct_initial_variant_names() {
+        let mut service = mock_for_fox_and_geese();
+        service.inspection.rulesets = vec![
+            ruleset(0, "Standard Rules", "Start Rules/15 Geese"),
+            ruleset(1, "Standard Rules", "Start Rules/17 Geese"),
+        ];
+
+        let catalogue = generate_variant_catalogue(
+            &service,
+            IdOfPrototype::new_v4(),
+            "(game \"Fox and Geese\")",
+        )
+        .unwrap();
+
+        let names = catalogue
+            .variants()
+            .iter()
+            .map(|variant| variant.name().as_ref().to_owned())
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(names.len(), catalogue.variants().len());
+        assert!(names.contains("Default"));
+        assert!(names.contains("Standard Rules · Start Rules: 15 Geese"));
+        assert!(names.contains("Standard Rules · Start Rules: 17 Geese"));
+
+        assert!(
+            catalogue
+                .variants()
+                .iter()
+                .filter(|variant| variant.primary_origin().precedence_key().0 == 1)
+                .all(|variant| variant.is_active())
+        );
     }
 
     #[test]
