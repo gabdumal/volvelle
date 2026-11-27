@@ -21,6 +21,7 @@ async fn creates_lists_updates_and_deletes_prototypes() {
 
     let prototype = create_prototype_for_project(
         &database,
+        support::NoOptionsLudiiService,
         *project.id(),
         "First version",
         "Prototype notes",
@@ -76,6 +77,7 @@ async fn scopes_prototype_names_to_their_parent_project() {
 
     create_prototype_for_project(
         &database,
+        support::NoOptionsLudiiService,
         *first_project.id(),
         "Default",
         "",
@@ -86,6 +88,7 @@ async fn scopes_prototype_names_to_their_parent_project() {
     .unwrap();
     create_prototype_for_project(
         &database,
+        support::NoOptionsLudiiService,
         *second_project.id(),
         "Default",
         "",
@@ -115,13 +118,28 @@ async fn scopes_prototype_names_to_their_parent_project() {
 async fn rejects_a_prototype_name_duplicate_within_the_same_project() {
     let (_directory, database) = support::temporary_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
-    create_prototype_for_project(&database, *project.id(), "Default", "", "A.lud", "(game A)")
-        .await
-        .unwrap();
+    create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *project.id(),
+        "Default",
+        "",
+        "A.lud",
+        "(game A)",
+    )
+    .await
+    .unwrap();
 
-    let result =
-        create_prototype_for_project(&database, *project.id(), "default", "", "B.lud", "(game B)")
-            .await;
+    let result = create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *project.id(),
+        "default",
+        "",
+        "B.lud",
+        "(game B)",
+    )
+    .await;
     assert!(matches!(result, Err(ErrorOfPrototype::NameIsDuplicate)));
 }
 
@@ -132,6 +150,7 @@ async fn does_not_return_a_prototype_through_the_wrong_project() {
     let second_project = create_project(&database, "Second", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,
+        support::NoOptionsLudiiService,
         *first_project.id(),
         "Default",
         "",
@@ -154,6 +173,7 @@ async fn parent_project_deletion_cascades_to_prototypes() {
     let project = create_project(&database, "Chess", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,
+        support::NoOptionsLudiiService,
         *project.id(),
         "Default",
         "",
@@ -181,6 +201,7 @@ async fn database_rejects_direct_prototype_content_changes() {
     let project = create_project(&database, "Chess", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,
+        support::NoOptionsLudiiService,
         *project.id(),
         "Default",
         "",
@@ -207,9 +228,16 @@ async fn database_rejects_direct_prototype_content_changes() {
 async fn rejects_empty_prototype_content() {
     let (_directory, database) = support::temporary_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
-    let result =
-        create_prototype_for_project(&database, *project.id(), "Default", "", "Empty.lud", "  ")
-            .await;
+    let result = create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *project.id(),
+        "Default",
+        "",
+        "Empty.lud",
+        "  ",
+    )
+    .await;
     assert!(matches!(result, Err(ErrorOfPrototype::ContentIsRequired)));
 }
 
@@ -218,6 +246,7 @@ async fn rejects_creation_for_a_missing_project() {
     let (_directory, database) = support::temporary_database().await;
     let result = create_prototype_for_project(
         &database,
+        support::NoOptionsLudiiService,
         volvelle_lib::shared::domain::ids::IdOfProject::new_v4(),
         "Default",
         "",
@@ -235,6 +264,7 @@ async fn prototype_summary_does_not_expose_source_content() {
     let project = create_project(&database, "Chess", "").await.unwrap();
     create_prototype_for_project(
         &database,
+        support::NoOptionsLudiiService,
         *project.id(),
         "Default",
         "Notes",
@@ -257,6 +287,7 @@ async fn persists_normalized_source_file_names_on_create_and_update() {
     let project = create_project(&database, "Chess", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,
+        support::NoOptionsLudiiService,
         *project.id(),
         "Default",
         "",

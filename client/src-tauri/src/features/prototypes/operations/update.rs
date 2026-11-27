@@ -4,9 +4,8 @@ use crate::shared::domain::ids::{IdOfProject, IdOfPrototype};
 
 use super::super::{
     errors::ErrorOfPrototype,
-    model::SummaryOfPrototype,
+    model::{PrototypeChanges, SummaryOfPrototype},
     persistence,
-    validation::{NameOfPrototype, NotesOfPrototype, SourceFileNameOfPrototype},
 };
 
 pub async fn update_prototype(
@@ -17,24 +16,19 @@ pub async fn update_prototype(
     notes: impl AsRef<str>,
     source_file_name: impl Into<String>,
 ) -> Result<SummaryOfPrototype, ErrorOfPrototype> {
-    let name = NameOfPrototype::try_new(name.as_ref().to_owned())?;
-    let notes = NotesOfPrototype::try_new(notes.as_ref().to_owned())?;
-    let source_file_name = SourceFileNameOfPrototype::try_new(source_file_name)?;
-
-    persistence::update_prototype_metadata(
-        database,
-        id_of_project,
-        id_of_prototype,
-        &name,
-        &notes,
-        &source_file_name,
-    )
-    .await?;
+    let mut prototype =
+        persistence::get_prototype(database, id_of_project, id_of_prototype).await?;
+    prototype.update(PrototypeChanges {
+        name: name.as_ref().to_owned(),
+        notes: notes.as_ref().to_owned(),
+        source_file_name: source_file_name.into(),
+    })?;
+    persistence::update_prototype_metadata(database, &prototype).await?;
 
     Ok(SummaryOfPrototype {
-        id: id_of_prototype,
-        id_of_project,
-        name,
-        notes,
+        id: *prototype.id(),
+        id_of_project: *prototype.id_of_project(),
+        name: prototype.name().clone(),
+        notes: prototype.notes().clone(),
     })
 }

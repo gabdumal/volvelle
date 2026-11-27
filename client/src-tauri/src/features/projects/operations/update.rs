@@ -2,7 +2,11 @@ use sqlx::SqlitePool;
 
 use crate::shared::domain::ids::IdOfProject;
 
-use super::super::{errors::ErrorOfProject, model::Project, persistence};
+use super::super::{
+    errors::ErrorOfProject,
+    model::{Project, ProjectChanges},
+    persistence,
+};
 
 pub async fn update_project(
     database: &SqlitePool,
@@ -11,7 +15,10 @@ pub async fn update_project(
     notes: impl AsRef<str>,
 ) -> Result<Project, ErrorOfProject> {
     let mut project = persistence::get_project(database, id_of_project).await?;
-    project.update(name, notes)?;
+    project.update(ProjectChanges {
+        name: name.as_ref().to_owned(),
+        notes: notes.as_ref().to_owned(),
+    })?;
     persistence::update_project(database, &project).await?;
     Ok(project)
 }

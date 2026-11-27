@@ -107,6 +107,8 @@ mod binding_tests {
         assert!(prototype_errors.contains("nameIsDuplicate"));
         assert!(prototype_errors.contains("sourceFileNameIsRequired"));
         assert!(prototype_errors.contains("sourceFileNameIsTooLong"));
+        assert!(prototype_errors.contains("variantCatalogueGenerationFailed"));
+        assert!(prototype_errors.contains("noVariantsWereCompiled"));
 
         let all_generated_types = walkdir_contents(directory.path());
         assert!(all_generated_types.contains("DtoOfSummaryOfProject"));

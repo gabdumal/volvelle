@@ -14,16 +14,17 @@
 
 ### Implementation handoff update — 2026-11-26
 
-The `[CURRENT]` repository snapshot below describes the codebase before the inspection/compilation implementation in this handoff. The Kotlin source now additionally implements:
+The repository now includes the Kotlin inspection/compilation implementation and the first Rust Variant catalogue/persistence workflow. In addition to the original Project and Prototype features, Rust now:
 
-- `game.inspect` and `game.compile` JSON-RPC methods with explicit dotted wire names.
-- Source-content materialization into isolated temporary `.lud` files.
-- Default effective option extraction, option category/choice mapping, and ruleset metadata mapping.
-- Ruleset variation configuration completion by merging fixed primary settings with Ludii's enumerated variation settings.
-- Single-candidate compilation with requested/effective option reporting and structured candidate diagnostics.
-- A single-worker request executor, preserving the existing `MainKt` entry point and Content-Length transport.
+- Owns the sibling `features/variants/` domain feature, including Variant identity, effective-option fingerprints, provenance, initial naming, activation policy, and candidate catalogue generation.
+- Calls the Kotlin `game.inspect` and `game.compile` JSON-RPC methods from Prototype creation. Each compile request contains one candidate configuration.
+- Persists the inspection, unique Variants, ordered origins, activation defaults, and candidate diagnostics through additive SQLite migration `0002_variant_catalogue.sql`.
+- Generates and compiles the catalogue before opening the SQLite write transaction, then atomically inserts the Prototype and all catalogue records.
+- Leaves compiled configuration and provenance immutable while keeping Variant name, notes, and activation editable.
 
-The simulation sections remain proposed work. The source-only handoff does not include `Ludii-1.3.14.jar`; restore that required local dependency before building or running the integration tests. The implementation handoff notes record the exact contract and verification limitation.
+The Kotlin service implements source-content materialization into isolated temporary `.lud` files, default effective-option extraction, option category/choice mapping, ruleset metadata mapping, complete ruleset variation configuration expansion, and single-candidate compilation with requested/effective option reporting and structured diagnostics. It retains the `MainKt` entry point and Content-Length transport.
+
+The simulation sections remain proposed work. The source-only handoff does not include `Ludii-1.3.14.jar`; restore that required local dependency before building or running the Ludii integration tests.
 
 The following labels distinguish evidence from plans:
 
@@ -32,7 +33,7 @@ The following labels distinguish evidence from plans:
 - **[PROPOSED]** — target design that has not yet been implemented.
 - **[OPEN]** — an implementation detail that still needs investigation or an explicit decision.
 
-**Current implementation at a glance:** Rust provides Project and Prototype CRUD with SQLite persistence. Tauri starts the Kotlin sidecar and manages its lifetime. The Kotlin process currently exposes only `ping`; no game inspection, option/ruleset mapping, ruleset-variation expansion, compilation, Volvelle Variant catalogue, or simulation feature is implemented. The later architecture and API sections describe proposed work unless marked otherwise.
+**Current implementation at a glance:** Rust provides Project and Prototype CRUD, a sibling Variant domain feature, catalogue generation, SQLite persistence, and atomic Variant population during Prototype creation. Tauri starts and manages the persistent Kotlin sidecar. Kotlin implements game inspection and single-configuration compilation. Simulation execution and its persistence remain proposed work unless marked otherwise.
 
 The implementation agent must preserve the ownership boundaries in this document. The Kotlin process is **not** a second Volvelle backend; it is a specialized Ludii execution service.
 
@@ -713,12 +714,14 @@ client/src-tauri/
 ├── Cargo.toml
 ├── tauri.conf.json
 ├── migrations/
-│   └── 0001_initial_schema.sql
+│   ├── 0001_initial_schema.sql
+│   └── 0002_variant_catalogue.sql
 └── src/
     ├── app/                 # startup, managed state, commands, Specta export
     ├── features/
     │   ├── projects/        # Project domain and persistence
-    │   └── prototypes/     # Prototype domain and persistence
+    │   ├── prototypes/      # Prototype lifecycle and atomic catalogue creation
+    │   └── variants/        # Variant domain, catalogue, naming, activation, persistence
     ├── infrastructure/    # database and logging
     ├── integrations/       # Ludii sidecar process/RPC
     └── shared/             # IDs, domain helpers, messages
@@ -727,7 +730,7 @@ client/src-tauri/
 ### 16.1 Current Rust responsibilities
 
 - `app/`: application setup, managed state, command registration, and Specta TypeScript binding export.
-- `features/projects/` and `features/prototypes/`: models, commands, DTOs, operations, validation, rules, persistence, and errors.
+- `features/projects/`, `features/prototypes/`, and `features/variants/`: sibling domain features with their own models, commands/operations, validation, rules, persistence, and errors as their workflows require. Variant catalogue generation and its persistence are owned by `features/variants/`; Prototype creation orchestrates that workflow.
 - `infrastructure/`: SQLite connection/migration setup and logging.
 - `integrations/ludii.rs`: starts and supervises the Java sidecar and establishes JSON-RPC transport.
 - `shared/domain/`: typed IDs, canonical-name handling, entity names, and text validation.
@@ -738,10 +741,12 @@ Rust owns validation, relationships, and persistence. Tauri commands are typed I
 
 - A Project has a name and notes.
 - A Prototype belongs to a Project and has a name, notes, and exact source content.
-- Prototype metadata updates cannot change source content.
+- A Prototype owns one generated Variant catalogue. Each Variant belongs to its Prototype through `id_of_prototype` but is owned by the sibling Variants feature.
+- Prototype creation inspects the Ludii source, generates and compiles candidates through the Kotlin sidecar, and atomically persists the Prototype with the successful unique Variants, origins, activation defaults, and candidate diagnostics.
+- Prototype metadata updates cannot change source content and do not regenerate the Variant catalogue.
 - Prototype get/update/delete operations require both Project and Prototype IDs.
-- Project deletion cascades to Prototypes.
-- Project names are globally unique; Prototype names are unique within a Project.
+- Project deletion cascades to Prototypes and their Variant catalogues; Prototype deletion cascades to its catalogue, Variants, origins, activation records, and diagnostics.
+- Project names are globally unique; Prototype names are unique within a Project; Variant names are unique within a Prototype.
 
 These are existing Rust domain concepts. Do not recreate them in Kotlin.
 

@@ -2,6 +2,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use specta::Type;
 
+/// Current canonical fingerprint algorithm version stored alongside each Variant.
+pub const CONFIGURATION_FINGERPRINT_VERSION: i64 = 1;
+
 /// Versioned identity of a Variant's effective Ludii option configuration.
 ///
 /// The fingerprint intentionally excludes the source text, display name, notes,

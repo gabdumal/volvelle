@@ -2,6 +2,7 @@ use tauri::State;
 
 use crate::{
     app::state::AppState,
+    integrations::ludii::LudiiRuntime,
     shared::domain::ids::{IdOfProject, IdOfPrototype},
 };
 
@@ -17,11 +18,13 @@ use super::{
 #[specta::specta]
 pub async fn prototypes_create(
     state: State<'_, AppState>,
+    ludii_service: State<'_, LudiiRuntime>,
     request: CreateRequestOfPrototype,
 ) -> Result<DtoOfSummaryOfPrototype, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&request.id_of_project)?;
     operations::create_prototype_for_project(
         &state.database,
+        ludii_service.inner().clone(),
         id_of_project,
         request.name,
         request.notes,

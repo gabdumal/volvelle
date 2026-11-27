@@ -31,24 +31,32 @@ fn validate_notes_of_variant(notes: &str) -> Result<(), ErrorOfNotesOfVariant> {
     validate_notes(notes, RULES_OF_VARIANT.notes.max_graphemes)
 }
 
-/// Truncates an automatically suggested name without splitting a Unicode grapheme.
-pub(crate) fn truncate_suggested_name(name: &str) -> String {
-    let maximum_graphemes = RULES_OF_VARIANT.name.max_graphemes;
-    if grapheme_count(name) <= maximum_graphemes {
-        return name.to_owned();
+/// Normalizes an imported ruleset heading for initial display.
+///
+/// Empty headings remain absent. Non-empty headings are trimmed and truncated
+/// at extended grapheme boundaries to satisfy the same limit as user-entered
+/// Variant names.
+pub(crate) fn normalize_imported_name(name: &str) -> Option<String> {
+    let normalized = name.trim();
+    if normalized.is_empty() {
+        return None;
     }
 
-    let mut graphemes = name.graphemes(true);
-    let shortened = graphemes
-        .by_ref()
+    let maximum_graphemes = RULES_OF_VARIANT.name.max_graphemes;
+    if grapheme_count(normalized) <= maximum_graphemes {
+        return Some(normalized.to_owned());
+    }
+
+    let shortened = normalized
+        .graphemes(true)
         .take(maximum_graphemes.saturating_sub(1))
         .collect::<String>();
-    format!("{shortened}…")
+    Some(format!("{shortened}…"))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{NameOfVariant, NotesOfVariant, truncate_suggested_name};
+    use super::{NameOfVariant, NotesOfVariant, normalize_imported_name};
     use crate::shared::domain::text::grapheme_count;
 
     #[test]
@@ -70,10 +78,25 @@ mod tests {
     }
 
     #[test]
-    fn suggested_name_truncation_respects_grapheme_boundaries() {
-        let source = "👨‍👩‍👧‍👦".repeat(60);
-        let result = truncate_suggested_name(&source);
+    fn imported_name_is_trimmed_before_grapheme_safe_truncation() {
+        let source = format!("  {}  ", "👨‍👩‍👧‍👦".repeat(60));
+        let result = normalize_imported_name(&source).unwrap();
         assert!(grapheme_count(&result) <= 40);
         assert!(result.ends_with('…'));
+        assert!(!result.starts_with(' '));
+        assert!(!result.ends_with(' '));
+    }
+
+    #[test]
+    fn blank_imported_name_remains_absent() {
+        assert_eq!(normalize_imported_name(" 	 "), None);
+    }
+
+    #[test]
+    fn imported_name_that_fits_is_preserved_after_trimming() {
+        assert_eq!(
+            normalize_imported_name("  Tournament Rules  ").as_deref(),
+            Some("Tournament Rules")
+        );
     }
 }

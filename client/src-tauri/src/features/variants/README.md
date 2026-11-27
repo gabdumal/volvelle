@@ -12,32 +12,55 @@ options, primary/all provenance origins, Ludii game metadata, and activation
 state. The compiled configuration and provenance have no mutation methods.
 Only annotations and activation can be changed by later application operations.
 
+Construction uses a `VariantAttributes` parameter object. `Variant::build`
+creates a new Variant with a fresh identifier, while `Variant::reconstitute`
+accepts the persisted identifier plus the same attributes object. This keeps
+constructor signatures short and makes the complete set of construction data
+explicit at call sites.
+
 `ConfigurationFingerprint` is a versioned SHA-256 digest over the sorted,
 length-prefixed effective option strings. The source text, requested options,
 name, notes, metadata, and provenance are deliberately excluded.
 
 ## Initial naming policy
 
-Every successfully generated Variant receives a non-empty initial name:
+Variant names are optional designer annotations. A generated Variant has no
+name by default (`name = None`). In particular, Volvelle does not invent names
+such as `Default`, `Variant`, or option-summary labels for unnamed configurations.
 
-1. If one or more ruleset origins exist, use the heading from the earliest
-   ruleset declaration, breaking ties by configuration index. This remains
-   true when the same Variant also has the default-game origin.
-2. When that ruleset has more than one distinct complete configuration, append
-   a concise summary of its varying option selections. Fixed ruleset settings
-   are omitted from this summary. If the variation metadata cannot identify a
-   selected setting, fall back to the effective-option summary.
-3. A Variant with only the default-game origin is named `Default`.
-4. A Cartesian-only Variant receives a readable summary of effective options,
-   ordered by Ludii option-category declaration order. A game with no options
-   and no default origin falls back to `Variant`.
-5. Names are truncated at Unicode grapheme boundaries to the domain's
-   40-grapheme limit. Initial names are made unique within a Prototype. When
-   headings collide, effective options are appended; a deterministic numeric
-   suffix is the final fallback.
+A Variant receives an initial name only when at least one of its provenance
+origins is a named Ludii ruleset:
 
-The original ruleset heading and declaration/configuration indexes remain in
-`origins`. Renaming a Variant later changes only `name`, not provenance.
+1. Select the earliest named ruleset origin by ruleset declaration index, then
+   configuration index. This applies even when the same effective configuration
+   also has the default-game origin.
+2. Use that origin's original Ludii heading without adding option summaries,
+   variation labels, or disambiguating suffixes.
+3. Normalize the heading through the shared imported-name normalizer: trim
+   surrounding whitespace and truncate to the 40-grapheme limit without
+   splitting Unicode grapheme clusters. The resulting value is then validated
+   by `NameOfVariant`, just like a designer-entered name.
+4. If no non-blank named ruleset heading exists, leave the Variant unnamed.
+5. Before naming generated Variants, order name candidates by ruleset declaration
+   index and configuration index. This ordering is independent of primary-origin
+   precedence, so a default-game origin cannot take a heading from an earlier
+   declared ruleset on another configuration.
+6. Claim the normalized name only if no earlier sibling Variant has the same
+   canonical name key. If the name is already claimed, leave this Variant unnamed.
+7. The database enforces the same per-Prototype uniqueness rule, and designer
+   edits are rejected when they would duplicate a sibling's name.
+
+Names must be unique among sibling Variants within the same Prototype. The
+uniqueness comparison uses the shared canonical name key (Unicode canonical
+equivalence and full case folding), while names in different Prototypes may be
+the same. When multiple generated Variants normalize to the same ruleset heading,
+the earliest declared ruleset configuration receives the name and later
+siblings remain unnamed. No suffixes or invented option summaries are added.
+Fingerprints—not names—identify Variants.
+
+Designers can assign, edit, or clear a name at any time. Clearing a name stores
+`None` and does not affect the compiled configuration or provenance. Notes are
+also empty initially and remain independently editable.
 
 ## Initial activation policy
 
@@ -69,7 +92,8 @@ activation changes are designer decisions and do not trigger compilation.
    compiled Cartesian candidate and attach `DefaultGame` to that Variant. No
    synthetic default Variant is created.
 9. Choose primary provenance using Default, Ruleset declaration/configuration
-   order, then Cartesian order. Apply the initial naming and activation policies.
+   order, then Cartesian order. Apply the optional ruleset-heading naming policy
+   and initial activation policy.
 
 A normal `game.compile` response with `successful: false` becomes a candidate
 diagnostic, and later candidates continue to be processed. A source-materialization
@@ -101,9 +125,57 @@ Catalogue generation is synchronous because the existing `rpc-io` call waits
 for the sidecar response. Application code invoking it from Tauri's async
 executor should run it in `tauri::async_runtime::spawn_blocking`.
 
-## Milestone boundary
+## Persistence and Prototype creation
 
-This milestone provides the independent Variant domain and an in-memory
-catalogue generator with automatic names and initial activation. It intentionally
-does not add SQLite persistence, Tauri commands, Prototype-creation orchestration,
-progress reporting, or frontend components; those belong to later milestones.
+`persistence.rs` stores the generated catalogue in SQLite. The
+`0002_variant_catalogue.sql` migration creates:
+
+- `prototype_variant_catalogues`: the complete Ludii inspection DTO and candidate
+  success/failure counts for each Prototype.
+- `prototype_variants`: one row per unique effective configuration, including
+  name, notes, versioned fingerprint, effective options, primary origin, and
+  compiled game metadata.
+- `variant_origins`: every immutable provenance origin, with stable ordering.
+- `variant_activation`: the mutable active/inactive state, separate from compiled
+  Variant data.
+- `variant_diagnostics`: candidate compilation warnings and failures.
+
+Compiled configuration, provenance, and record identities are protected by
+SQLite triggers. Direct deletion of individual catalogue records is rejected;
+records can only be removed through deletion of their owning Prototype. Optional
+Variant names and notes remain editable. A partial unique index enforces unique
+non-null names within each Prototype using the canonical `name_key`; names may
+be reused in different Prototypes, and multiple unnamed Variants are allowed.
+Activation is independently mutable. All catalogue records cascade when their
+owning Prototype is deleted.
+
+`get_catalogue_of_prototype()` reconstructs and validates a persisted catalogue.
+It recomputes each fingerprint, checks normalized name keys, verifies origin
+ordering and primary-origin consistency, and rejects missing activation or
+provenance rows instead of silently repairing corrupt data. The persistence
+boundary also exposes `update_variant_annotations()` and
+`update_variant_activation()` for later application operations; those functions
+change only the editable fields and keep compiled data untouched.
+
+Prototype creation now performs this workflow:
+
+1. Validate the Prototype and preflight its Project/name relationship.
+2. Generate the full in-memory catalogue using the persistent Kotlin Ludii
+   sidecar on Tauri's blocking thread pool.
+3. Abort without inserting a Prototype when no candidate compiled successfully.
+4. Preserve successful Variants and candidate diagnostics when the catalogue is
+   partial.
+5. Open one SQLite transaction and insert the Prototype, inspection metadata,
+   Variants, origins, activation defaults, and diagnostics.
+6. Commit all records together. Any insertion/serialization/database failure
+   rolls the entire creation back.
+
+Ludii inspection and compilation never run while a SQLite write transaction is
+open. Editing Prototype metadata does not trigger catalogue regeneration.
+
+## Current milestone boundary
+
+The Rust domain, naming, activation, persistence, and Prototype-creation
+integration are implemented. Tauri Variant read/update commands, frontend
+management UI, progress reporting, and companion asset materialization remain
+separate follow-up work.

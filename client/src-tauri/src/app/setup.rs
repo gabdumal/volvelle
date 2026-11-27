@@ -158,8 +158,8 @@ pub fn run() {
             let database = tauri::async_runtime::block_on(connect_database(&path_of_database))?;
             application.manage(AppState { database });
 
-            // Preserve the existing LudiiService process/RPC integration. It is not
-            // called by Projects or Prototypes in v2, but remains available to the app.
+            // The Prototype creation workflow uses this persistent sidecar to inspect
+            // Ludii sources and compile the candidate configurations for its Variant catalogue.
             let ludii_runtime = LudiiRuntime::start(application.handle());
             if let Some(reason) = ludii_runtime.unavailable_reason() {
                 tracing::warn!(reason = %reason, "LudiiService is unavailable");

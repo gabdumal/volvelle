@@ -53,11 +53,50 @@ pub struct GameMetadata {
     pub board_site_count: Option<i32>,
 }
 
+/// Input data shared by generated Variant construction and persistence reconstitution.
+///
+/// Keeping these related fields together makes the constructor APIs explicit and
+/// prevents long positional argument lists from becoming fragile as the domain grows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VariantAttributes {
+    pub id_of_prototype: IdOfPrototype,
+    pub name: Option<String>,
+    pub notes: String,
+    pub effective_options: Vec<String>,
+    pub origins: Vec<VariantOrigin>,
+    pub game_metadata: GameMetadata,
+    pub is_active: bool,
+}
+
+/// Designer-editable Variant annotations. Compiled data and provenance are excluded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VariantAnnotations {
+    pub name: Option<String>,
+    pub notes: String,
+}
+
+impl VariantAnnotations {
+    /// Validates and normalizes the editable values before applying or persisting them.
+    pub(crate) fn into_validated(
+        self,
+    ) -> Result<(Option<NameOfVariant>, NotesOfVariant), ErrorOfVariant> {
+        let name = self
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(|name| NameOfVariant::try_new(name.to_owned()))
+            .transpose()?;
+        let notes = NotesOfVariant::try_new(self.notes)?;
+        Ok((name, notes))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Variant {
     id: IdOfVariant,
     id_of_prototype: IdOfPrototype,
-    name: NameOfVariant,
+    name: Option<NameOfVariant>,
     notes: NotesOfVariant,
     fingerprint: ConfigurationFingerprint,
     effective_options: Vec<String>,
@@ -68,73 +107,57 @@ pub struct Variant {
 }
 
 impl Variant {
-    pub fn create_generated(
-        id_of_prototype: IdOfPrototype,
-        name: impl AsRef<str>,
-        notes: impl AsRef<str>,
-        effective_options: Vec<String>,
-        origins: Vec<VariantOrigin>,
-        game_metadata: GameMetadata,
-        is_active: bool,
-    ) -> Result<Self, ErrorOfVariant> {
-        Self::reconstitute(
-            IdOfVariant::new_v4(),
-            id_of_prototype,
-            name,
-            notes,
-            effective_options,
-            origins,
-            game_metadata,
-            is_active,
-        )
+    /// Builds a new generated Variant and assigns it a fresh identifier.
+    pub fn build(attributes: VariantAttributes) -> Result<Self, ErrorOfVariant> {
+        Self::reconstitute(IdOfVariant::new_v4(), attributes)
     }
 
     /// Rebuilds a Variant while preserving its persisted identifier.
     pub fn reconstitute(
         id: IdOfVariant,
-        id_of_prototype: IdOfPrototype,
-        name: impl AsRef<str>,
-        notes: impl AsRef<str>,
-        effective_options: Vec<String>,
-        mut origins: Vec<VariantOrigin>,
-        game_metadata: GameMetadata,
-        is_active: bool,
+        mut attributes: VariantAttributes,
     ) -> Result<Self, ErrorOfVariant> {
-        validate_effective_options(&effective_options)?;
+        validate_effective_options(&attributes.effective_options)?;
 
-        if origins.is_empty() {
+        if attributes.origins.is_empty() {
             return Err(ErrorOfVariant::OriginIsRequired);
         }
 
-        origins.sort_by_key(VariantOrigin::precedence_key);
-        origins.dedup();
-        let primary_origin = origins
+        attributes
+            .origins
+            .sort_by_key(VariantOrigin::precedence_key);
+        attributes.origins.dedup();
+        let primary_origin = attributes
+            .origins
             .first()
             .cloned()
             .ok_or(ErrorOfVariant::OriginIsRequired)?;
 
+        let name = attributes.name.map(NameOfVariant::try_new).transpose()?;
+        let notes = NotesOfVariant::try_new(attributes.notes)?;
+        let fingerprint =
+            ConfigurationFingerprint::from_effective_options(&attributes.effective_options);
+
         Ok(Self {
             id,
-            id_of_prototype,
-            name: NameOfVariant::try_new(name.as_ref().to_owned())?,
-            notes: NotesOfVariant::try_new(notes.as_ref().to_owned())?,
-            fingerprint: ConfigurationFingerprint::from_effective_options(&effective_options),
-            effective_options,
+            id_of_prototype: attributes.id_of_prototype,
+            name,
+            notes,
+            fingerprint,
+            effective_options: attributes.effective_options,
             primary_origin,
-            origins,
-            game_metadata,
-            is_active,
+            origins: attributes.origins,
+            game_metadata: attributes.game_metadata,
+            is_active: attributes.is_active,
         })
     }
 
     /// Edits only designer-authored annotations. Compiled data and provenance do not change.
     pub fn update_annotations(
         &mut self,
-        name: impl AsRef<str>,
-        notes: impl AsRef<str>,
+        annotations: VariantAnnotations,
     ) -> Result<(), ErrorOfVariant> {
-        let name = NameOfVariant::try_new(name.as_ref().to_owned())?;
-        let notes = NotesOfVariant::try_new(notes.as_ref().to_owned())?;
+        let (name, notes) = annotations.into_validated()?;
         self.name = name;
         self.notes = notes;
         Ok(())
@@ -152,8 +175,8 @@ impl Variant {
         &self.id_of_prototype
     }
 
-    pub fn name(&self) -> &NameOfVariant {
-        &self.name
+    pub fn name(&self) -> Option<&NameOfVariant> {
+        self.name.as_ref()
     }
 
     pub fn notes(&self) -> &NotesOfVariant {
@@ -200,19 +223,22 @@ fn validate_effective_options(effective_options: &[String]) -> Result<(), ErrorO
 mod tests {
     use crate::shared::domain::ids::IdOfPrototype;
 
-    use super::{GameMetadata, Variant, VariantOrigin};
+    use super::{GameMetadata, Variant, VariantAnnotations, VariantAttributes, VariantOrigin};
+
+    fn attributes() -> VariantAttributes {
+        VariantAttributes {
+            id_of_prototype: IdOfPrototype::new_v4(),
+            name: Some("Standard Rules".to_owned()),
+            notes: "Initial notes".to_owned(),
+            effective_options: vec!["Start Rules/13 Geese".to_owned()],
+            origins: vec![VariantOrigin::DefaultGame],
+            game_metadata: GameMetadata::default(),
+            is_active: true,
+        }
+    }
 
     fn example_variant() -> Variant {
-        Variant::create_generated(
-            IdOfPrototype::new_v4(),
-            "Standard Rules",
-            "Initial notes",
-            vec!["Start Rules/13 Geese".to_owned()],
-            vec![VariantOrigin::DefaultGame],
-            GameMetadata::default(),
-            true,
-        )
-        .unwrap()
+        Variant::build(attributes()).unwrap()
     }
 
     #[test]
@@ -226,7 +252,10 @@ mod tests {
         let original_metadata = variant.game_metadata().clone();
 
         variant
-            .update_annotations("Club Rules", "Used in local tournaments")
+            .update_annotations(VariantAnnotations {
+                name: Some("Club Rules".to_owned()),
+                notes: "Used in local tournaments".to_owned(),
+            })
             .unwrap();
 
         assert_eq!(variant.id(), &original_id);
@@ -235,27 +264,75 @@ mod tests {
         assert_eq!(variant.effective_options(), original_options.as_slice());
         assert_eq!(variant.origins(), original_origins);
         assert_eq!(variant.game_metadata(), &original_metadata);
-        assert_eq!(variant.name().as_ref(), "Club Rules");
+        assert_eq!(variant.name().map(|name| name.as_ref()), Some("Club Rules"));
         assert_eq!(variant.notes().as_ref(), "Used in local tournaments");
     }
 
     #[test]
-    fn failed_annotation_update_is_atomic() {
+    fn invalid_annotation_update_is_atomic() {
         let mut variant = example_variant();
         let original = variant.clone();
+        let too_long = "x".repeat(
+            crate::features::variants::rules::RULES_OF_VARIANT
+                .name
+                .max_graphemes
+                + 1,
+        );
 
-        assert!(variant.update_annotations(" ", "changed").is_err());
+        assert!(
+            variant
+                .update_annotations(VariantAnnotations {
+                    name: Some(too_long.clone()),
+                    notes: "changed".to_owned(),
+                })
+                .is_err()
+        );
         assert_eq!(variant, original);
     }
 
     #[test]
+    fn generated_variant_can_start_without_a_name_and_later_be_named_or_cleared() {
+        let variant_attributes = VariantAttributes {
+            name: None,
+            notes: String::new(),
+            effective_options: vec!["Players/2".to_owned()],
+            ..attributes()
+        };
+        let mut variant = Variant::build(variant_attributes).unwrap();
+
+        assert_eq!(variant.name(), None);
+        variant
+            .update_annotations(VariantAnnotations {
+                name: Some("Designer Name".to_owned()),
+                notes: String::new(),
+            })
+            .unwrap();
+        assert_eq!(
+            variant.name().map(|name| name.as_ref()),
+            Some("Designer Name")
+        );
+        variant
+            .update_annotations(VariantAnnotations {
+                name: None,
+                notes: String::new(),
+            })
+            .unwrap();
+        assert_eq!(variant.name(), None);
+        variant
+            .update_annotations(VariantAnnotations {
+                name: Some("  ".to_owned()),
+                notes: String::new(),
+            })
+            .unwrap();
+        assert_eq!(variant.name(), None);
+    }
+
+    #[test]
     fn default_origin_has_highest_primary_precedence() {
-        let variant = Variant::create_generated(
-            IdOfPrototype::new_v4(),
-            "Rules",
-            "",
-            vec!["Start Rules/13 Geese".to_owned()],
-            vec![
+        let variant_attributes = VariantAttributes {
+            notes: String::new(),
+            effective_options: vec!["Start Rules/13 Geese".to_owned()],
+            origins: vec![
                 VariantOrigin::CartesianCombination {
                     combination_index: 0,
                 },
@@ -266,10 +343,9 @@ mod tests {
                 },
                 VariantOrigin::DefaultGame,
             ],
-            GameMetadata::default(),
-            true,
-        )
-        .unwrap();
+            ..attributes()
+        };
+        let variant = Variant::build(variant_attributes).unwrap();
 
         assert_eq!(variant.primary_origin(), &VariantOrigin::DefaultGame);
         assert_eq!(variant.origins().len(), 3);
@@ -283,13 +359,15 @@ mod tests {
 
         let restored = Variant::reconstitute(
             id,
-            *generated.id_of_prototype(),
-            generated.name().as_ref(),
-            generated.notes().as_ref(),
-            generated.effective_options().to_vec(),
-            generated.origins().to_vec(),
-            generated.game_metadata().clone(),
-            generated.is_active(),
+            VariantAttributes {
+                id_of_prototype: *generated.id_of_prototype(),
+                name: generated.name().map(|name| name.as_ref().to_owned()),
+                notes: generated.notes().as_ref().to_owned(),
+                effective_options: generated.effective_options().to_vec(),
+                origins: generated.origins().to_vec(),
+                game_metadata: generated.game_metadata().clone(),
+                is_active: generated.is_active(),
+            },
         )
         .unwrap();
 
@@ -324,12 +402,11 @@ mod tests {
 
     #[test]
     fn ruleset_primary_origin_uses_declaration_then_configuration_order() {
-        let variant = Variant::create_generated(
-            IdOfPrototype::new_v4(),
-            "Combined Rules",
-            "",
-            vec!["Players/2".to_owned()],
-            vec![
+        let variant_attributes = VariantAttributes {
+            name: Some("Combined Rules".to_owned()),
+            notes: String::new(),
+            effective_options: vec!["Players/2".to_owned()],
+            origins: vec![
                 VariantOrigin::Ruleset {
                     ruleset_declaration_index: 4,
                     configuration_index: 0,
@@ -349,10 +426,9 @@ mod tests {
                     heading: "Earlier Ruleset".to_owned(),
                 },
             ],
-            GameMetadata::default(),
-            true,
-        )
-        .unwrap();
+            ..attributes()
+        };
+        let variant = Variant::build(variant_attributes).unwrap();
 
         assert_eq!(
             variant.primary_origin(),
