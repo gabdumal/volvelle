@@ -98,8 +98,8 @@ mod tests {
                 },
                 model::{VariantAnnotations, VariantOrigin},
                 persistence::{
-                    get_catalogue_of_prototype, update_variant_activation,
-                    update_variant_annotations,
+                    VariantActivationChange, get_catalogue_of_prototype, update_variant_activation,
+                    update_variant_activations, update_variant_annotations,
                 },
             },
         },
@@ -291,6 +291,93 @@ mod tests {
         assert_eq!(prototype_count, 1);
         assert_eq!(variant_count, 1);
         assert_eq!(activation_count, 1);
+    }
+
+    #[tokio::test]
+    async fn applies_staged_variant_activation_changes_atomically() {
+        let (_directory, database, id_of_project) = database_with_project().await;
+        let service = MockLudiiService {
+            inspection: inspection_with_two_board_sizes(),
+            failing_options: Vec::new(),
+        };
+        let prototype = create_prototype_for_project(
+            &database,
+            service,
+            id_of_project,
+            "Activation Batch",
+            "",
+            "Activation-Batch.lud",
+            "(game \"Activation Batch\")",
+        )
+        .await
+        .expect("Prototype and Variant catalogue should be created");
+        let catalogue = get_catalogue_of_prototype(&database, *prototype.id())
+            .await
+            .expect("catalogue should be readable");
+        assert_eq!(catalogue.variants.len(), 2);
+
+        let first_id = *catalogue.variants[0].id();
+        let second_id = *catalogue.variants[1].id();
+        update_variant_activations(
+            &database,
+            *prototype.id(),
+            &[
+                VariantActivationChange {
+                    id_of_variant: first_id,
+                    is_active: false,
+                },
+                VariantActivationChange {
+                    id_of_variant: second_id,
+                    is_active: true,
+                },
+            ],
+        )
+        .await
+        .expect("the activation batch should commit together");
+
+        let updated = get_catalogue_of_prototype(&database, *prototype.id())
+            .await
+            .unwrap();
+        let active_by_id = updated
+            .variants
+            .iter()
+            .map(|variant| (*variant.id(), variant.is_active()))
+            .collect::<std::collections::HashMap<_, _>>();
+        assert_eq!(active_by_id.get(&first_id), Some(&false));
+        assert_eq!(active_by_id.get(&second_id), Some(&true));
+
+        let rollback_result = update_variant_activations(
+            &database,
+            *prototype.id(),
+            &[
+                VariantActivationChange {
+                    id_of_variant: second_id,
+                    is_active: false,
+                },
+                VariantActivationChange {
+                    id_of_variant: crate::shared::domain::ids::IdOfVariant::new_v4(),
+                    is_active: true,
+                },
+            ],
+        )
+        .await;
+        assert!(matches!(
+            rollback_result,
+            Err(crate::features::variants::persistence::ErrorOfVariantPersistence::VariantWasNotFound)
+        ));
+
+        let after_rollback = get_catalogue_of_prototype(&database, *prototype.id())
+            .await
+            .unwrap();
+        let second_variant = after_rollback
+            .variants
+            .iter()
+            .find(|variant| variant.id() == &second_id)
+            .unwrap();
+        assert!(
+            second_variant.is_active(),
+            "the failed batch must roll back"
+        );
     }
 
     #[tokio::test]

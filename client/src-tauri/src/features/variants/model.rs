@@ -10,23 +10,30 @@ use super::{
 };
 
 /// Immutable provenance for a compiled Variant.
+///
+/// Provenance indexes use `u32` so Specta can export them as precise JavaScript
+/// `number` values. Conversion from Ludii's `usize` indexes is checked when
+/// candidate origins are created.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum VariantOrigin {
     DefaultGame,
     Ruleset {
-        ruleset_declaration_index: usize,
-        configuration_index: usize,
+        #[serde(rename = "rulesetDeclarationIndex")]
+        ruleset_declaration_index: u32,
+        #[serde(rename = "configurationIndex")]
+        configuration_index: u32,
         heading: String,
     },
     CartesianCombination {
-        combination_index: usize,
+        #[serde(rename = "combinationIndex")]
+        combination_index: u32,
     },
 }
 
 impl VariantOrigin {
     /// A stable ordering implementing Default > Ruleset > Cartesian provenance.
-    pub fn precedence_key(&self) -> (u8, usize, usize) {
+    pub fn precedence_key(&self) -> (u8, u32, u32) {
         match self {
             Self::DefaultGame => (0, 0, 0),
             Self::Ruleset {
@@ -239,6 +246,37 @@ mod tests {
 
     fn example_variant() -> Variant {
         Variant::build(attributes()).unwrap()
+    }
+
+    #[test]
+    fn ruleset_origin_serializes_its_fields_in_camel_case() {
+        let origin = VariantOrigin::Ruleset {
+            ruleset_declaration_index: 2,
+            configuration_index: 3,
+            heading: "Tournament Rules".to_owned(),
+        };
+
+        let value = serde_json::to_value(origin).unwrap();
+
+        assert_eq!(value["kind"], "ruleset");
+        assert_eq!(value["rulesetDeclarationIndex"], 2);
+        assert_eq!(value["configurationIndex"], 3);
+        assert_eq!(value["heading"], "Tournament Rules");
+        assert!(value.get("ruleset_declaration_index").is_none());
+        assert!(value.get("configuration_index").is_none());
+    }
+
+    #[test]
+    fn cartesian_origin_serializes_its_index_in_camel_case() {
+        let origin = VariantOrigin::CartesianCombination {
+            combination_index: 5,
+        };
+
+        let value = serde_json::to_value(origin).unwrap();
+
+        assert_eq!(value["kind"], "cartesianCombination");
+        assert_eq!(value["combinationIndex"], 5);
+        assert!(value.get("combination_index").is_none());
     }
 
     #[test]

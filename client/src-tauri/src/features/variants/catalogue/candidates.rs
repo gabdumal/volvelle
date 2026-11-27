@@ -36,6 +36,7 @@ pub fn generate_compilation_candidates(
     let mut candidate_indices_by_configuration = HashMap::new();
     let cartesian_combinations = cartesian_option_combinations(inspection)?;
     for (combination_index, option_settings) in cartesian_combinations.into_iter().enumerate() {
+        let combination_index = to_origin_index(combination_index, "Cartesian combination")?;
         insert_candidate(
             &mut candidates,
             &mut candidate_indices_by_configuration,
@@ -48,17 +49,21 @@ pub fn generate_compilation_candidates(
     rulesets.sort_by_key(|ruleset| ruleset.declaration_index);
 
     for ruleset in rulesets {
+        let ruleset_declaration_index =
+            to_origin_index(ruleset.declaration_index, "ruleset declaration")?;
         let mut configurations = ruleset.configurations.iter().collect::<Vec<_>>();
         configurations.sort_by_key(|configuration| configuration.configuration_index);
 
         for configuration in configurations {
+            let configuration_index =
+                to_origin_index(configuration.configuration_index, "ruleset configuration")?;
             insert_candidate(
                 &mut candidates,
                 &mut candidate_indices_by_configuration,
                 configuration.complete_option_settings.clone(),
                 VariantOrigin::Ruleset {
-                    ruleset_declaration_index: ruleset.declaration_index,
-                    configuration_index: configuration.configuration_index,
+                    ruleset_declaration_index,
+                    configuration_index,
                     heading: ruleset.heading.clone(),
                 },
             )?;
@@ -173,6 +178,9 @@ fn cartesian_option_combinations(
             .len()
             .checked_mul(category.choices.len())
             .ok_or(ErrorOfVariantCatalogue::CandidateSpaceSizeOverflow)?;
+        if u32::try_from(expanded_count).is_err() {
+            return Err(ErrorOfVariantCatalogue::CandidateSpaceSizeOverflow);
+        }
         let mut expanded = Vec::new();
         expanded
             .try_reserve_exact(expanded_count)
@@ -209,6 +217,14 @@ fn insert_candidate(
         return Ok(());
     }
 
+    let candidate_count = candidates
+        .len()
+        .checked_add(1)
+        .ok_or(ErrorOfVariantCatalogue::CandidateSpaceSizeOverflow)?;
+    if u32::try_from(candidate_count).is_err() {
+        return Err(ErrorOfVariantCatalogue::CandidateSpaceSizeOverflow);
+    }
+
     candidates.try_reserve(1).map_err(|error| {
         ErrorOfVariantCatalogue::CandidateSpaceAllocationFailed(error.to_string())
     })?;
@@ -222,6 +238,10 @@ fn insert_candidate(
     candidates.push(CompilationCandidate::new(option_settings, origin));
     candidate_indices_by_configuration.insert(configuration_key, candidate_index);
     Ok(())
+}
+
+fn to_origin_index(value: usize, field: &'static str) -> Result<u32, ErrorOfVariantCatalogue> {
+    u32::try_from(value).map_err(|_| ErrorOfVariantCatalogue::ProvenanceIndexOutOfRange { field })
 }
 
 /// An order-independent, length-prefixed key for comparing requested/effective settings.
@@ -246,8 +266,8 @@ mod tests {
     use super::{configuration_key, generate_compilation_candidates};
     use crate::features::variants::{
         catalogue::{
-            GameInspectionDto, GameMetadataDto, OptionCategoryDto, OptionChoiceDto,
-            RulesetConfigurationDto, RulesetDto,
+            ErrorOfVariantCatalogue, GameInspectionDto, GameMetadataDto, OptionCategoryDto,
+            OptionChoiceDto, RulesetConfigurationDto, RulesetDto,
         },
         model::VariantOrigin,
     };
@@ -421,6 +441,62 @@ mod tests {
             configuration_key(&ambiguous_a),
             configuration_key(&ambiguous_b)
         );
+    }
+
+    #[test]
+    fn rejects_ruleset_declaration_indexes_outside_the_specta_safe_range() {
+        let Ok(out_of_range_index) = usize::try_from(u64::from(u32::MAX) + 1) else {
+            return;
+        };
+        let mut game = inspection(Vec::new());
+        game.rulesets.push(RulesetDto {
+            declaration_index: out_of_range_index,
+            heading: "Large index".to_owned(),
+            priority: 0,
+            option_settings: Vec::new(),
+            all_option_settings: Vec::new(),
+            variations: BTreeMap::new(),
+            configurations: vec![RulesetConfigurationDto {
+                configuration_index: 0,
+                raw_option_settings: Vec::new(),
+                complete_option_settings: Vec::new(),
+            }],
+        });
+
+        assert!(matches!(
+            generate_compilation_candidates(&game),
+            Err(ErrorOfVariantCatalogue::ProvenanceIndexOutOfRange {
+                field: "ruleset declaration"
+            })
+        ));
+    }
+
+    #[test]
+    fn rejects_ruleset_configuration_indexes_outside_the_specta_safe_range() {
+        let Ok(out_of_range_index) = usize::try_from(u64::from(u32::MAX) + 1) else {
+            return;
+        };
+        let mut game = inspection(Vec::new());
+        game.rulesets.push(RulesetDto {
+            declaration_index: 0,
+            heading: "Large configuration index".to_owned(),
+            priority: 0,
+            option_settings: Vec::new(),
+            all_option_settings: Vec::new(),
+            variations: BTreeMap::new(),
+            configurations: vec![RulesetConfigurationDto {
+                configuration_index: out_of_range_index,
+                raw_option_settings: Vec::new(),
+                complete_option_settings: Vec::new(),
+            }],
+        });
+
+        assert!(matches!(
+            generate_compilation_candidates(&game),
+            Err(ErrorOfVariantCatalogue::ProvenanceIndexOutOfRange {
+                field: "ruleset configuration"
+            })
+        ));
     }
 
     fn ruleset(

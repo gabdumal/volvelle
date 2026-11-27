@@ -34,9 +34,9 @@ pub struct GeneratedVariantCatalogue {
     inspection: GameInspectionDto,
     variants: Vec<Variant>,
     diagnostics: Vec<VariantCatalogueDiagnostic>,
-    candidate_count: usize,
-    successful_candidate_count: usize,
-    failed_candidate_count: usize,
+    candidate_count: u32,
+    successful_candidate_count: u32,
+    failed_candidate_count: u32,
 }
 
 /// Owned catalogue data for the persistence/application layer.
@@ -46,9 +46,9 @@ pub struct GeneratedVariantCatalogueParts {
     pub inspection: GameInspectionDto,
     pub variants: Vec<Variant>,
     pub diagnostics: Vec<VariantCatalogueDiagnostic>,
-    pub candidate_count: usize,
-    pub successful_candidate_count: usize,
-    pub failed_candidate_count: usize,
+    pub candidate_count: u32,
+    pub successful_candidate_count: u32,
+    pub failed_candidate_count: u32,
 }
 
 impl GeneratedVariantCatalogue {
@@ -68,15 +68,18 @@ impl GeneratedVariantCatalogue {
         &self.diagnostics
     }
 
-    pub fn candidate_count(&self) -> usize {
+    /// Number of unique requested configurations, exported as a TypeScript-safe integer.
+    pub fn candidate_count(&self) -> u32 {
         self.candidate_count
     }
 
-    pub fn successful_candidate_count(&self) -> usize {
+    /// Number of successfully compiled candidate configurations.
+    pub fn successful_candidate_count(&self) -> u32 {
         self.successful_candidate_count
     }
 
-    pub fn failed_candidate_count(&self) -> usize {
+    /// Number of candidate configurations that failed compilation.
+    pub fn failed_candidate_count(&self) -> u32 {
         self.failed_candidate_count
     }
 
@@ -123,7 +126,8 @@ pub fn generate_variant_catalogue(
 
     let candidates = generate_compilation_candidates(&inspection)?;
     let mut diagnostics = Vec::new();
-    let candidate_count = candidates.len();
+    let candidate_count = u32::try_from(candidates.len())
+        .map_err(|_| ErrorOfVariantCatalogue::CandidateSpaceSizeOverflow)?;
     let default_configuration_key = configuration_key(&inspection.default_effective_options);
     let mut default_configuration_matched = false;
     let mut successful_candidate_count = 0;
@@ -265,13 +269,19 @@ pub fn generate_variant_catalogue(
     // Variant must not steal a heading from an earlier-declared ruleset on a
     // different configuration. Fingerprints break otherwise-equal ties.
     collected_variants.sort_by_key(|collected| {
-        let ruleset_name_order =
-            initial_variant_name_order_key(&collected.origins).unwrap_or((usize::MAX, usize::MAX));
+        let ruleset_name_order = initial_variant_name_order_key(&collected.origins);
+        let has_no_ruleset_name = ruleset_name_order.is_none();
+        let (ruleset_index, configuration_index) = ruleset_name_order.unwrap_or_default();
         let fingerprint =
             super::super::fingerprint::ConfigurationFingerprint::from_effective_options(
                 &collected.effective_options,
             );
-        (ruleset_name_order, fingerprint.to_string())
+        (
+            has_no_ruleset_name,
+            ruleset_index,
+            configuration_index,
+            fingerprint.to_string(),
+        )
     });
 
     let mut claimed_name_keys = HashSet::<String>::new();

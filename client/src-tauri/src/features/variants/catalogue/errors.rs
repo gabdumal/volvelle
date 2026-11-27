@@ -17,8 +17,12 @@ pub enum ErrorOfVariantCatalogue {
     FingerprintCollision { fingerprint: String },
     #[error("Ludii returned invalid inspection metadata: {0}")]
     InvalidInspection(String),
-    #[error("The Cartesian option product is too large to represent on this platform.")]
+    #[error(
+        "The candidate catalogue exceeds the supported 32-bit counter or provenance-index range."
+    )]
     CandidateSpaceSizeOverflow,
+    #[error("Ludii {field} index exceeds the supported 32-bit provenance range.")]
+    ProvenanceIndexOutOfRange { field: &'static str },
     #[error("Could not allocate memory for the candidate catalogue: {0}")]
     CandidateSpaceAllocationFailed(String),
     #[error("Could not create a Variant from a successful compilation: {0}")]

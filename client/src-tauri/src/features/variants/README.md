@@ -108,7 +108,12 @@ persistence, and exposes candidate/success/failure counts and diagnostics;
 recorded. The candidate generator orders categories, rulesets, and ruleset
 configurations by their explicit declaration indexes, validates duplicate
 indexes, and checks Cartesian-product size overflow and allocation failures.
-Those failures return structured errors rather than panicking. A
+Provenance indexes and candidate counters use `u32` in the persisted/domain
+contract so Specta can safely export them as JavaScript `number` values; the
+Ludii inspection adapter retains `usize` for local collection indexing and
+checks conversions at the boundary. Candidate catalogues larger than the
+supported `u32` range are rejected explicitly. Those failures return structured
+errors rather than panicking. A
 fingerprint collision between different effective configurations aborts
 catalogue generation instead of silently dropping a configuration. `into_parts()`
 exposes owned catalogue data for the later persistence/application layer.
@@ -179,3 +184,18 @@ The Rust domain, naming, activation, persistence, and Prototype-creation
 integration are implemented. Tauri Variant read/update commands, frontend
 management UI, progress reporting, and companion asset materialization remain
 separate follow-up work.
+
+## Tauri and frontend API
+
+The feature exposes the persisted catalogue through the typed Tauri commands:
+
+- `variants_get_catalogue`: loads every generated Variant, origin, diagnostic, and count for a Prototype.
+- `variants_update_activation`: applies a batch of staged active/inactive changes in one SQLite transaction, then returns the updated catalogue.
+- `variants_update_annotations`: updates only the optional name and notes for one Variant and returns its refreshed DTO.
+
+Specta exports command, rule, name, and error bindings under
+`src/shared/api/generated/variants/`. The frontend feature lives at
+`src/features/variants/`, while the Prototype detail page embeds its active-only
+Variants table. The manager operates on a local activation draft; Cancel discards
+the draft and Apply submits only changed IDs in a single command. Variant detail
+editing intentionally excludes compiled options, fingerprint, and provenance.

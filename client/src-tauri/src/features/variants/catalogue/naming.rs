@@ -7,7 +7,7 @@ use crate::{
 
 /// Returns the earliest named ruleset origin, ordered by declaration and
 /// configuration indexes rather than by the input origin-vector order.
-fn earliest_named_ruleset_origin(origins: &[VariantOrigin]) -> Option<(usize, usize, &str)> {
+fn earliest_named_ruleset_origin(origins: &[VariantOrigin]) -> Option<(u32, u32, &str)> {
     origins
         .iter()
         .filter_map(|origin| match origin {
@@ -31,7 +31,7 @@ fn earliest_named_ruleset_origin(origins: &[VariantOrigin]) -> Option<(usize, us
 
 /// Returns the earliest named ruleset origin's precedence key, if this Variant
 /// is eligible for an imported initial name.
-pub(super) fn initial_variant_name_order_key(origins: &[VariantOrigin]) -> Option<(usize, usize)> {
+pub(super) fn initial_variant_name_order_key(origins: &[VariantOrigin]) -> Option<(u32, u32)> {
     earliest_named_ruleset_origin(origins)
         .map(|(ruleset_index, configuration_index, _)| (ruleset_index, configuration_index))
 }

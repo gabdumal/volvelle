@@ -29,9 +29,16 @@ pub struct StoredVariantCatalogue {
     pub inspection: GameInspectionDto,
     pub variants: Vec<Variant>,
     pub diagnostics: Vec<VariantCatalogueDiagnostic>,
-    pub candidate_count: usize,
-    pub successful_candidate_count: usize,
-    pub failed_candidate_count: usize,
+    pub candidate_count: u32,
+    pub successful_candidate_count: u32,
+    pub failed_candidate_count: u32,
+}
+
+/// One staged active/inactive change submitted by the Variant manager.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VariantActivationChange {
+    pub id_of_variant: IdOfVariant,
+    pub is_active: bool,
 }
 
 #[derive(Debug, Error)]
@@ -50,6 +57,8 @@ pub enum ErrorOfVariantPersistence {
     VariantWasNotFound,
     #[error("Another Variant in this Prototype already has that name.")]
     DuplicateVariantName,
+    #[error("The same Variant was included more than once in an activation update.")]
+    DuplicateActivationUpdate,
     #[error("Variant annotations are invalid: {0}")]
     InvalidAnnotations(#[source] ErrorOfVariant),
     #[error("Stored Variant catalogue uses unsupported fingerprint algorithm version {0}.")]
@@ -117,9 +126,13 @@ pub async fn insert_generated_catalogue(
     )
     .bind(catalogue.id_of_prototype.to_string())
     .bind(inspection_json)
-    .bind(to_database_count(catalogue.candidate_count)?)
-    .bind(to_database_count(catalogue.successful_candidate_count)?)
-    .bind(to_database_count(catalogue.failed_candidate_count)?)
+    .bind(to_database_catalogue_count(catalogue.candidate_count))
+    .bind(to_database_catalogue_count(
+        catalogue.successful_candidate_count,
+    ))
+    .bind(to_database_catalogue_count(
+        catalogue.failed_candidate_count,
+    ))
     .bind(CONFIGURATION_FINGERPRINT_VERSION)
     .execute(&mut *connection)
     .await?;
@@ -159,7 +172,7 @@ pub async fn insert_generated_catalogue(
                  VALUES (?, ?, ?, ?)",
             )
             .bind(variant.id().to_string())
-            .bind(to_database_count(ordinal)?)
+            .bind(to_database_ordinal(ordinal)?)
             .bind(origin_kind)
             .bind(origin_json)
             .execute(&mut *connection)
@@ -216,7 +229,12 @@ fn validate_generated_catalogue(
                 .to_owned(),
         ));
     }
-    if catalogue.variants.len() > catalogue.successful_candidate_count {
+    let unique_variant_count = u32::try_from(catalogue.variants.len()).map_err(|_| {
+        ErrorOfVariantPersistence::StoredDataIsInvalid(
+            "unique Variant count exceeds the supported 32-bit counter range".to_owned(),
+        )
+    })?;
+    if unique_variant_count > catalogue.successful_candidate_count {
         return Err(ErrorOfVariantPersistence::StoredDataIsInvalid(
             "the number of unique Variants exceeds the number of successful compilation candidates"
                 .to_owned(),
@@ -351,47 +369,84 @@ pub async fn update_variant_annotations(
     Ok(())
 }
 
-/// Updates the designer-controlled active/inactive state without touching the
-/// immutable Variant row.
+/// Applies a staged set of activation changes in one SQLite transaction.
+/// Every Variant must belong to the requested Prototype, and duplicate IDs are
+/// rejected before commit. Compiled Variant records are never modified.
+pub async fn update_variant_activations(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+    updates: &[VariantActivationChange],
+) -> Result<(), ErrorOfVariantPersistence> {
+    let mut seen_ids = HashSet::with_capacity(updates.len());
+    for update in updates {
+        if !seen_ids.insert(update.id_of_variant) {
+            return Err(ErrorOfVariantPersistence::DuplicateActivationUpdate);
+        }
+    }
+
+    if updates.is_empty() {
+        return Ok(());
+    }
+
+    let mut transaction = database.begin().await?;
+    for update in updates {
+        let activation_row_exists = sqlx::query_scalar::<_, i64>(
+            "SELECT EXISTS(\
+                SELECT 1 FROM variant_activation AS activation \
+                INNER JOIN prototype_variants AS variant ON variant.id = activation.id_of_variant \
+                WHERE activation.id_of_variant = ? AND variant.id_of_prototype = ?\
+            )",
+        )
+        .bind(update.id_of_variant.to_string())
+        .bind(id_of_prototype.to_string())
+        .fetch_one(&mut *transaction)
+        .await?;
+
+        if activation_row_exists == 0 {
+            let variant_exists = sqlx::query_scalar::<_, i64>(
+                "SELECT EXISTS(SELECT 1 FROM prototype_variants WHERE id = ? AND id_of_prototype = ?)",
+            )
+            .bind(update.id_of_variant.to_string())
+            .bind(id_of_prototype.to_string())
+            .fetch_one(&mut *transaction)
+            .await?;
+
+            if variant_exists == 0 {
+                return Err(ErrorOfVariantPersistence::VariantWasNotFound);
+            }
+
+            return Err(ErrorOfVariantPersistence::StoredDataIsInvalid(
+                "Variant activation row is missing".to_owned(),
+            ));
+        }
+
+        sqlx::query("UPDATE variant_activation SET is_active = ? WHERE id_of_variant = ?")
+            .bind(if update.is_active { 1_i64 } else { 0_i64 })
+            .bind(update.id_of_variant.to_string())
+            .execute(&mut *transaction)
+            .await?;
+    }
+
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// Convenience wrapper for callers that intentionally change one Variant.
 pub async fn update_variant_activation(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
     id_of_variant: IdOfVariant,
     is_active: bool,
 ) -> Result<(), ErrorOfVariantPersistence> {
-    let result = sqlx::query(
-        "UPDATE variant_activation SET is_active = ? \
-         WHERE id_of_variant = ? AND EXISTS (\
-             SELECT 1 FROM prototype_variants \
-             WHERE id = ? AND id_of_prototype = ?\
-         )",
+    update_variant_activations(
+        database,
+        id_of_prototype,
+        &[VariantActivationChange {
+            id_of_variant,
+            is_active,
+        }],
     )
-    .bind(if is_active { 1_i64 } else { 0_i64 })
-    .bind(id_of_variant.to_string())
-    .bind(id_of_variant.to_string())
-    .bind(id_of_prototype.to_string())
-    .execute(database)
-    .await?;
-
-    if result.rows_affected() == 0 {
-        let variant_exists = sqlx::query_scalar::<_, i64>(
-            "SELECT EXISTS(SELECT 1 FROM prototype_variants WHERE id = ? AND id_of_prototype = ?)",
-        )
-        .bind(id_of_variant.to_string())
-        .bind(id_of_prototype.to_string())
-        .fetch_one(database)
-        .await?;
-
-        if variant_exists == 0 {
-            return Err(ErrorOfVariantPersistence::VariantWasNotFound);
-        }
-
-        return Err(ErrorOfVariantPersistence::StoredDataIsInvalid(
-            "Variant activation row is missing".to_owned(),
-        ));
-    }
-
-    Ok(())
+    .await
 }
 
 /// Reads and validates a persisted catalogue. Invalid JSON, identity mismatches,
@@ -447,7 +502,12 @@ pub async fn get_catalogue_of_prototype(
             ));
         }
     }
-    if variants.len() > successful_candidate_count {
+    let unique_variant_count = u32::try_from(variants.len()).map_err(|_| {
+        ErrorOfVariantPersistence::StoredDataIsInvalid(
+            "unique Variant count exceeds the supported 32-bit counter range".to_owned(),
+        )
+    })?;
+    if unique_variant_count > successful_candidate_count {
         return Err(ErrorOfVariantPersistence::StoredDataIsInvalid(
             "the number of unique Variants exceeds the number of successful compilation candidates"
                 .to_owned(),
@@ -708,18 +768,22 @@ fn parse_prototype_id(value: &str) -> Result<IdOfPrototype, ErrorOfVariantPersis
     })
 }
 
-fn to_database_count(value: usize) -> Result<i64, ErrorOfVariantPersistence> {
+fn to_database_catalogue_count(value: u32) -> i64 {
+    i64::from(value)
+}
+
+fn to_database_ordinal(value: usize) -> Result<i64, ErrorOfVariantPersistence> {
     i64::try_from(value).map_err(|_| {
         ErrorOfVariantPersistence::StoredDataIsInvalid(
-            "catalogue counter exceeds SQLite's integer range".to_owned(),
+            "Variant origin ordinal exceeds SQLite's integer range".to_owned(),
         )
     })
 }
 
-fn from_database_count(value: i64, field: &str) -> Result<usize, ErrorOfVariantPersistence> {
-    usize::try_from(value).map_err(|_| {
+fn from_database_count(value: i64, field: &str) -> Result<u32, ErrorOfVariantPersistence> {
+    u32::try_from(value).map_err(|_| {
         ErrorOfVariantPersistence::StoredDataIsInvalid(format!(
-            "stored {field} is negative or exceeds the platform integer range"
+            "stored {field} is negative or exceeds the supported 32-bit counter range"
         ))
     })
 }

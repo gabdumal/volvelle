@@ -1,9 +1,12 @@
 pub mod activation;
 pub mod catalogue;
+pub mod commands;
+pub mod dto;
 pub mod errors;
 pub mod fingerprint;
 pub mod model;
 pub mod names;
+pub mod operations;
 pub mod persistence;
 pub mod rules;
 pub mod validation;
