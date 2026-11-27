@@ -5,7 +5,6 @@ plugins {
 dependencies {
     implementation(project(":transport"))
     implementation(project(":service"))
-    implementation(libs.coroutines.core)
 }
 
 application {

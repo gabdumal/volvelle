@@ -12,6 +12,19 @@
 
 ## 0. How to read this document
 
+### Implementation handoff update — 2026-11-26
+
+The `[CURRENT]` repository snapshot below describes the codebase before the inspection/compilation implementation in this handoff. The Kotlin source now additionally implements:
+
+- `game.inspect` and `game.compile` JSON-RPC methods with explicit dotted wire names.
+- Source-content materialization into isolated temporary `.lud` files.
+- Default effective option extraction, option category/choice mapping, and ruleset metadata mapping.
+- Ruleset variation configuration completion by merging fixed primary settings with Ludii's enumerated variation settings.
+- Single-candidate compilation with requested/effective option reporting and structured candidate diagnostics.
+- A single-worker request executor, preserving the existing `MainKt` entry point and Content-Length transport.
+
+The simulation sections remain proposed work. The source-only handoff does not include `Ludii-1.3.14.jar`; restore that required local dependency before building or running the integration tests. The implementation handoff notes record the exact contract and verification limitation.
+
 The following labels distinguish evidence from plans:
 
 - **[CURRENT]** — present in the repository being inspected.

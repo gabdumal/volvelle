@@ -2,19 +2,33 @@
 
 This Kotlin/JVM process is launched and supervised by Volvelle's Rust/Tauri backend. It communicates over LSP4J JSON-RPC using the existing Content-Length-framed process transport. See [the client architecture](../client/docs/architecture.md) for the application boundary.
 
-## Current implementation
+## Implemented operations
 
-The Gradle project has three modules: `app` (executable), `transport` (RPC contracts/server), and `service` (Ludii dependency boundary). The only implemented RPC request is `ping`, which returns `pong`. `HostService.log` is declared as a callback contract, but Rust callback routing is not connected end to end. Game inspection, option/ruleset mapping, ruleset-variation expansion, game compilation, and simulation are future work.
+The sidecar exposes:
+
+- `ping` — process health check.
+- `game.inspect` — loads the supplied `.lud` source without option overrides and returns game metadata, default effective options, option categories/choices, and declared rulesets with expanded variation configurations.
+- `game.compile` — compiles exactly one supplied option-settings list and returns requested/effective options, metadata, and structured diagnostics. An empty option list is valid.
+
+Rust remains responsible for Cartesian-product generation, Variant identity, deduplication, provenance, and persistence. Kotlin does not create or store Volvelle Variants.
+
+## Gradle modules
+
+- `:app` — executable and dependency composition.
+- `:transport` — JSON-RPC interfaces and serializable DTOs.
+- `:service` — service handlers and the Ludii 1.3.14 adapter.
+
+All Ludii calls are centralized under `modules/service/.../ludii/`. A single worker currently serializes Ludii operations because the thread-safety of shared Ludii internals has not been established.
 
 ## Build
 
-Use Java 25 or newer. The service module requires Ludii 1.3.14 at:
+Use Java 25 or newer. The service module requires the locally supplied Ludii JAR at:
 
 ```text
 modules/service/libs/Ludii-1.3.14.jar
 ```
 
-This local JAR is not included in source-only handoff archives. Restore it at the expected path before running the Gradle build.
+The JAR is intentionally absent from source-only handoff archives. Restore it at the expected path before building.
 
 From this directory:
 
@@ -25,17 +39,10 @@ From this directory:
 
 The application distribution is generated under `modules/app/build/install/ludii-service/`.
 
-## Run through Volvelle
+## Source transfer
 
-From the repository root:
+Both game operations accept `sourceContent`, the exact `.lud` text held by Rust. Kotlin materializes it verbatim into an isolated temporary `.lud` file for Ludii's file-based loader and removes the temporary directory after the operation. The current contract does not transfer adjacent external assets; source descriptions that depend on relative image/resource files need a future managed asset-transfer contract.
 
-```sh
-cd client
-pnpm tauri dev
-```
+## Runtime I/O
 
-The Tauri command runs `prepare-ludii-service.sh`, which builds the Gradle distribution and stages its runtime libraries under `src-tauri/resources/ludii-service/`. That staging directory is generated; do not edit it manually.
-
-## Design proposal
-
-The detailed Ludii inspection, configuration, Variant, and simulation design is in [LUDII_SERVICE_IMPLEMENTATION_BRIEF.md](.agents/LUDII_SERVICE_IMPLEMENTATION_BRIEF.md). Its `[PROPOSED]` sections are a target design, not a description of implemented service features.
+stdout is reserved exclusively for Content-Length-framed JSON-RPC. Startup logs and Ludii diagnostics are written to stderr. The executable entry point remains `com.gabdumal.volvelle.app.MainKt`, matching the Rust launcher.

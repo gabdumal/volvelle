@@ -13,7 +13,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "service"
+rootProject.name = "ludii-service"
 
 include(":app", ":transport", ":service")
 
