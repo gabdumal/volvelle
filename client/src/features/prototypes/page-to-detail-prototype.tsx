@@ -1,14 +1,20 @@
-import { IconDownload, IconGitBranch } from "@tabler/icons-react";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { IconAlertCircle, IconDownload } from "@tabler/icons-react";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+
+import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
 import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/api/prototype.mutations";
 import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
 import { BreadcrumbsOfPrototype } from "@/features/prototypes/navigation/breadcrumbs-of-prototype";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
+import { queriesOfVariant } from "@/features/variants/api/variant.queries";
+import { VariantDetailsDialog } from "@/features/variants/components/variant-details-dialog";
+import { VariantWorkspace } from "@/features/variants/components/variant-workspace";
 import { Route as PrototypeRoute } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
+import { DataTableSkeleton } from "@/shared/components/collections/data-table/data-table-skeleton";
 import { EmptyDashed } from "@/shared/components/feedback/empty-dashed";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
@@ -56,6 +62,7 @@ const PageToDetailPrototype = () => {
     queriesOfPrototype.detail(idOfProject, idOfPrototype),
   );
   const deleteMutation = useDeleteMutationOfPrototype();
+  const [selectedVariant, setSelectedVariant] = useState<DtoOfVariant | null>(null);
   const deleteRecord = async () => await deleteMutation.mutateAsync({ idOfProject, idOfPrototype });
   const handleDeleteSuccess = async () => {
     await navigate({
@@ -65,6 +72,24 @@ const PageToDetailPrototype = () => {
     });
   };
   const selectedTab: PrototypeTab = tab ?? getLastSelectedPrototypeTab() ?? "overview";
+  const catalogueQuery = useQuery({
+    ...queriesOfVariant.catalogue(idOfPrototype),
+    enabled: selectedTab === "variants",
+    retry: false,
+  });
+  const handleRetryCatalogue = (): void => {
+    catalogueQuery.refetch().catch(() => {
+      // The query state renders the refresh failure while retaining cached data.
+    });
+  };
+  const handleVariantDetailsOpenChange = (open: boolean): void => {
+    if (!open) {
+      setSelectedVariant(null);
+    }
+  };
+  const handleDownloadSource = (): void => {
+    downloadSourceFile(prototype.content, prototype.sourceFileName);
+  };
 
   useEffect(() => {
     if (typeof tab !== "undefined") {
@@ -92,6 +117,37 @@ const PageToDetailPrototype = () => {
       // The selected tab remains represented by the last committed route state.
     });
   };
+
+  let variantsTabContent: ReactNode = null;
+
+  if (catalogueQuery.isPending) {
+    variantsTabContent = <DataTableSkeleton />;
+  } else if (typeof catalogueQuery.data === "undefined") {
+    variantsTabContent = (
+      <EmptyDashed
+        action={
+          <Button onClick={handleRetryCatalogue} variant="outline">
+            Try again
+          </Button>
+        }
+        description={catalogueQuery.error.message}
+        icon={<IconAlertCircle />}
+        title="Could not load variants"
+      />
+    );
+  } else {
+    variantsTabContent = (
+      <VariantWorkspace
+        catalogue={catalogueQuery.data}
+        idOfPrototype={idOfPrototype}
+        key={catalogueQuery.data.idOfPrototype}
+        onRetry={handleRetryCatalogue}
+        onSelectVariant={setSelectedVariant}
+        refreshError={catalogueQuery.error}
+      />
+    );
+  }
+
   const codeContent = prototype.content;
 
   return (
@@ -118,14 +174,17 @@ const PageToDetailPrototype = () => {
       width="full"
     >
       <Tabs className="min-w-0" onValueChange={handleTabChange} value={selectedTab}>
-        <TabsList className="max-w-full overflow-x-auto" variant="line">
+        <TabsList className="max-w-full overflow-x-auto">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="variants">Variants</TabsTrigger>
         </TabsList>
         <TabsContent className="pt-3" value="overview">
           <div className="flex min-w-0 flex-col gap-4">
             <NotesSection notes={prototype.notes} />
-            <Section title="Ludii description">
+            <Section
+              subtitle="Description of the rules on this prototype."
+              title="Ludii description"
+            >
               <CodeBlock size="sm">
                 <CodeBlockHeader>
                   <CodeBlockTitle title={prototype.sourceFileName}>
@@ -134,9 +193,7 @@ const PageToDetailPrototype = () => {
                   <CodeBlockActions>
                     <Button
                       aria-label={`Download ${prototype.sourceFileName}`}
-                      onClick={() => {
-                        downloadSourceFile(codeContent, prototype.sourceFileName);
-                      }}
+                      onClick={handleDownloadSource}
                       size="icon-xs"
                       title={`Download ${prototype.sourceFileName}`}
                       variant="ghost"
@@ -152,13 +209,16 @@ const PageToDetailPrototype = () => {
           </div>
         </TabsContent>
         <TabsContent className="pt-3" value="variants">
-          <EmptyDashed
-            description="Variants generated from the possible rule-option combinations will appear here."
-            icon={<IconGitBranch />}
-            title="No variants to show yet"
-          />
+          {variantsTabContent}
         </TabsContent>
       </Tabs>
+      {selectedVariant === null ? null : (
+        <VariantDetailsDialog
+          key={selectedVariant.id}
+          onOpenChange={handleVariantDetailsOpenChange}
+          variant={selectedVariant}
+        />
+      )}
     </Page>
   );
 };
