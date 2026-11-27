@@ -1,3 +1,9 @@
+use serde::{Serialize, de::DeserializeOwned};
+
+use crate::features::variants::catalogue::{
+    CompileGameRequest, GameCompilationDto, GameInspectionDto, InspectGameRequest, LudiiGameService,
+};
+
 use std::{
     env,
     io::{self, Write},
@@ -7,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use rpc_io::{Config, Endpoint, Framed, Framing, Next, Peer, Router, jsonx::json};
+use rpc_io::{Config, Endpoint, Framed, Framing, Next, Peer, Router};
 use tauri::{AppHandle, Manager, path::BaseDirectory};
 use tauri_plugin_shell::{
     ShellExt,
@@ -20,6 +26,7 @@ const LUDII_JAR_NAME: &str = "Ludii-1.3.14.jar";
 const MINIMUM_JAVA_MAJOR_VERSION: u32 = 25;
 const RPC_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
+#[derive(Clone)]
 pub enum LudiiRuntime {
     Running(LudiiServiceState),
     Unavailable(String),
@@ -47,6 +54,25 @@ impl LudiiRuntime {
         }
     }
 
+    fn request_typed<TRequest, TResponse>(
+        &self,
+        method: &str,
+        request: &TRequest,
+    ) -> Result<TResponse, String>
+    where
+        TRequest: Serialize + ?Sized,
+        TResponse: DeserializeOwned,
+    {
+        let peer = self.rpc_peer()?;
+        let call = peer
+            .request_typed(method, request)
+            .map_err(|error| format!("Could not send LudiiService request '{method}': {error}"))?;
+
+        call.wait_typed().map_err(|error| {
+            format!("LudiiService request '{method}' did not complete successfully: {error:?}")
+        })
+    }
+
     pub fn shutdown(&self) {
         if let Self::Running(running_state) = self {
             running_state.shutdown();
@@ -54,6 +80,32 @@ impl LudiiRuntime {
     }
 }
 
+impl LudiiGameService for LudiiRuntime {
+    fn inspect_game(&self, source_content: &str) -> Result<GameInspectionDto, String> {
+        self.request_typed(
+            "game.inspect",
+            &InspectGameRequest {
+                source_content: Some(source_content.to_owned()),
+            },
+        )
+    }
+
+    fn compile_game(
+        &self,
+        source_content: &str,
+        option_settings: &[String],
+    ) -> Result<GameCompilationDto, String> {
+        self.request_typed(
+            "game.compile",
+            &CompileGameRequest {
+                source_content: Some(source_content.to_owned()),
+                option_settings: Some(option_settings.to_vec()),
+            },
+        )
+    }
+}
+
+#[derive(Clone)]
 pub struct LudiiServiceState {
     rpc_peer: Peer,
     ludii_service_process: SharedLudiiServiceProcess,

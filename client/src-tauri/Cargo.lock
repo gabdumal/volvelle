@@ -417,6 +417,7 @@ dependencies = [
  "sanitise-file-name",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "specta",
  "specta-typescript",
  "sqlx",
@@ -3150,6 +3151,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "540b1da4e490b761b1d8a1061bf3746ab7b7934cb00e1a4e0417df48b989a41b"
 dependencies = [
  "jsonx-lib",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
