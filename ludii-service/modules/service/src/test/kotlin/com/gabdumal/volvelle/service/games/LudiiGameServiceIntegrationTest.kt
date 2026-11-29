@@ -12,7 +12,7 @@ import io.kotest.matchers.shouldBe
 class LudiiGameServiceIntegrationTest :
     FunSpec({
         val source =
-            requireNotNull(javaClass.getResourceAsStream("/games/tic-tac-toe.lud")) {
+            requireNotNull(javaClass.getResourceAsStream("/games/Tic-Tac-Toe.lud")) {
                 "Missing Tic-Tac-Toe integration fixture."
             }.bufferedReader().use { it.readText() }
 
