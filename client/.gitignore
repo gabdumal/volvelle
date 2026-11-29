@@ -34,3 +34,5 @@ README.secret/
 .vp
 .oxc
 
+# Cache
+.tanstack/

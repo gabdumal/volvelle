@@ -7,7 +7,7 @@ The Prototype's Variants area has two nested views:
 
 Both views use the same shared TanStack DataTable engine and the same Variant column factory. They share the **Name**, **Origins**, and **Options** columns with identical rendering. Manage variants adds the optional **Include** column and bulk activation actions. The table fills its available width and scrolls horizontally when its minimum column widths exceed the viewport. The Variants workspace and both tab panels use `min-w-0` so the wide table remains constrained to the page instead of expanding its flex ancestors.
 
-Variant names and notes remain editable through the Variant details dialog. Effective options, fingerprints, metadata, and provenance are read-only.
+Variant names are regular TanStack Router links. Selecting a Variant opens its nested Detail route at `/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant`. The Detail page presents its annotations, effective options, fingerprint, game metadata, and provenance. The nested Edit route at `/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit` edits the optional name and notes. Effective options, fingerprints, metadata, and provenance remain read-only. Both routes resolve the Variant from the parent Prototype catalogue; there is no standalone Variant read command. The parent Prototype route owns workspace state, preserving the selected Included/Manage view and staged activation changes while navigating to Variant Detail/Edit pages and back.
 
 ## Shared table system
 

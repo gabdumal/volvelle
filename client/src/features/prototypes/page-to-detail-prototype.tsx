@@ -1,9 +1,7 @@
 import { IconAlertCircle, IconDownload } from "@tabler/icons-react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
-
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
+import { type ReactNode, useEffect } from "react";
 
 import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/api/prototype.mutations";
@@ -11,7 +9,6 @@ import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries"
 import { BreadcrumbsOfPrototype } from "@/features/prototypes/navigation/breadcrumbs-of-prototype";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
 import { queriesOfVariant } from "@/features/variants/api/variant.queries";
-import { VariantDetailsDialog } from "@/features/variants/components/variant-details-dialog";
 import { VariantWorkspace } from "@/features/variants/components/variant-workspace";
 import { Route as PrototypeRoute } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { DataTableSkeleton } from "@/shared/components/collections/data-table/views/data-table-skeleton";
@@ -62,7 +59,6 @@ const PageToDetailPrototype = () => {
     queriesOfPrototype.detail(idOfProject, idOfPrototype),
   );
   const deleteMutation = useDeleteMutationOfPrototype();
-  const [selectedVariant, setSelectedVariant] = useState<DtoOfVariant | null>(null);
   const deleteRecord = async () => await deleteMutation.mutateAsync({ idOfProject, idOfPrototype });
   const handleDeleteSuccess = async () => {
     await navigate({
@@ -81,11 +77,6 @@ const PageToDetailPrototype = () => {
     catalogueQuery.refetch().catch(() => {
       // The query state renders the refresh failure while retaining cached data.
     });
-  };
-  const handleVariantDetailsOpenChange = (open: boolean): void => {
-    if (!open) {
-      setSelectedVariant(null);
-    }
   };
   const handleDownloadSource = (): void => {
     downloadSourceFile(prototype.content, prototype.sourceFileName);
@@ -146,7 +137,6 @@ const PageToDetailPrototype = () => {
         idOfPrototype={idOfPrototype}
         key={catalogueQuery.data.idOfPrototype}
         onRetry={handleRetryCatalogue}
-        onSelectVariant={setSelectedVariant}
         refreshError={catalogueQuery.error}
       />
     );
@@ -216,13 +206,6 @@ const PageToDetailPrototype = () => {
           {variantsTabContent}
         </TabsContent>
       </Tabs>
-      {selectedVariant === null ? null : (
-        <VariantDetailsDialog
-          key={selectedVariant.id}
-          onOpenChange={handleVariantDetailsOpenChange}
-          variant={selectedVariant}
-        />
-      )}
     </Page>
   );
 };

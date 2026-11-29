@@ -1,5 +1,6 @@
 import { type Dispatch, type SetStateAction, useMemo } from "react";
 
+import type { ActivationByVariantId } from "@/features/variants/state/variant-workspace-state";
 import type { DtoOfVariant, DtoOfVariantCatalogue } from "@/shared/api/generated/variants/commands";
 import type { OptionOfSelectWithLabel } from "@/shared/components/ui/select-with-label";
 
@@ -14,14 +15,11 @@ import { Alert, AlertDescription } from "@/shared/components/ui/alert";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 
-type ActivationByVariantId = Partial<Record<string, boolean>>;
-
 interface PropsOfManageVariantsPanel {
   activationById: Readonly<ActivationByVariantId>;
   idOfPrototype: string;
   onActivationByIdChange: Dispatch<SetStateAction<ActivationByVariantId>>;
   onCancel: () => void;
-  onSelectVariant: (variant: DtoOfVariant) => void;
   onSuccess: (catalogue: DtoOfVariantCatalogue) => void;
   variants: readonly DtoOfVariant[];
 }
@@ -47,7 +45,6 @@ const ManageVariantsPanel = ({
   idOfPrototype,
   onActivationByIdChange,
   onCancel,
-  onSelectVariant,
   onSuccess,
   variants,
 }: PropsOfManageVariantsPanel) => {
@@ -107,7 +104,6 @@ const ManageVariantsPanel = ({
       description="Choose which compiled configurations appear in the variants table. Hidden variants remain available here."
       emptyMessage="No variants match these filters."
       include={{ disabled: mutation.isPending, onChange: handleActivationChange }}
-      onSelectVariant={onSelectVariant}
       originFilterOptions={ORIGIN_FILTER_OPTIONS}
       renderAfterTable={() => (
         <>

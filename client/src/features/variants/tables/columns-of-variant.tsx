@@ -7,6 +7,7 @@ import {
   VariantOptionBadges,
   VariantOriginBadges,
 } from "@/features/variants/components/variant-display";
+import { VariantNameLink } from "@/features/variants/components/variant-name-link";
 import {
   type VariantOriginFilter,
   type VariantStatusFilter,
@@ -18,7 +19,6 @@ import {
   searchableTextOfVariant,
 } from "@/features/variants/variant.utils";
 import { SortableColumnHeader } from "@/shared/components/collections/data-table/columns/sortable-column-header";
-import { EntityNameButton } from "@/shared/components/collections/entity-name-button";
 import { Field, FieldLabel } from "@/shared/components/ui/field";
 
 interface IncludeColumnOfVariant {
@@ -28,7 +28,6 @@ interface IncludeColumnOfVariant {
 
 interface OptionsOfVariantColumns {
   include?: IncludeColumnOfVariant;
-  onSelectVariant: (variant: DtoOfVariant) => void;
 }
 
 const EMPTY_COLLECTION_LENGTH = 0;
@@ -39,21 +38,13 @@ const isVariantOriginFilter = (value: unknown): value is VariantOriginFilter =>
 const isVariantStatusFilter = (value: unknown): value is VariantStatusFilter =>
   value === "all" || value === "included" || value === "hidden";
 
-const createColumnsOfVariant = ({ include, onSelectVariant }: OptionsOfVariantColumns) => {
+const createColumnsOfVariant = ({ include }: OptionsOfVariantColumns) => {
   const columnHelper = createColumnHelper<DataTableFeatures, DtoOfVariant>();
 
   const nameColumn = columnHelper.accessor((variant) => labelOfVariant(variant), {
     cell: ({ row }) => (
       <div className="min-w-0">
-        <EntityNameButton
-          aria-label={`Open variant: ${labelOfVariant(row.original)}`}
-          disabled={include ? include.disabled : false}
-          onClick={() => {
-            onSelectVariant(row.original);
-          }}
-        >
-          {labelOfVariant(row.original)}
-        </EntityNameButton>
+        <VariantNameLink idOfVariant={row.original.id} name={labelOfVariant(row.original)} />
         {row.original.notes.length > EMPTY_COLLECTION_LENGTH ? (
           <p className="max-w-xs truncate text-xs text-muted-foreground">{row.original.notes}</p>
         ) : null}

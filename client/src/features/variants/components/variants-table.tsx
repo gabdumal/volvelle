@@ -23,7 +23,6 @@ interface PropsOfVariantsTable {
   description: string;
   emptyMessage: string;
   include?: IncludeColumnOfVariant;
-  onSelectVariant: (variant: DtoOfVariant) => void;
   optionFilterLabel?: string;
   originFilterOptions: readonly OptionOfSelectWithLabel[];
   renderAfterTable?: () => ReactNode;
@@ -47,7 +46,6 @@ const VariantsTable = ({
   description,
   emptyMessage,
   include,
-  onSelectVariant,
   optionFilterLabel = "Filter by effective option",
   originFilterOptions,
   renderAfterTable,
@@ -74,10 +72,7 @@ const VariantsTable = ({
     [availableOptions],
   );
   const tableData = useMemo(() => [...variants], [variants]);
-  const columns = useMemo(
-    () => createColumnsOfVariant({ include, onSelectVariant }),
-    [include, onSelectVariant],
-  );
+  const columns = useMemo(() => createColumnsOfVariant({ include }), [include]);
 
   return (
     <Section actions={sectionActions} subtitle={description} title={title} variant="data-table">

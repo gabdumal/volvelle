@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { type Dispatch, type SetStateAction, useMemo } from "react";
 
 import type { DtoOfVariant, DtoOfVariantCatalogue } from "@/shared/api/generated/variants/commands";
 
 import { ActiveVariantsTable } from "@/features/variants/components/active-variants-table";
 import { ManageVariantsPanel } from "@/features/variants/components/manage-variants-panel";
+import {
+  type ActivationByVariantId,
+  useVariantWorkspaceState,
+} from "@/features/variants/state/variant-workspace-state";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
 import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
@@ -12,7 +16,6 @@ interface PropsOfVariantWorkspace {
   catalogue: DtoOfVariantCatalogue;
   idOfPrototype: string;
   onRetry: () => void;
-  onSelectVariant: (variant: DtoOfVariant) => void;
   refreshError: Error | null;
 }
 
@@ -25,13 +28,26 @@ const VariantWorkspace = ({
   catalogue,
   idOfPrototype,
   onRetry,
-  onSelectVariant,
   refreshError,
 }: PropsOfVariantWorkspace) => {
-  const [activationById, setActivationById] = useState<Partial<Record<string, boolean>>>(() =>
-    createActivationStateOfVariants(catalogue.variants),
+  const {
+    activationById: stagedActivationById,
+    selectedView,
+    setActivationById: setStagedActivationById,
+    setSelectedView,
+  } = useVariantWorkspaceState();
+  const initialActivationById = useMemo(
+    () => createActivationStateOfVariants(catalogue.variants),
+    [catalogue.variants],
   );
-  const [selectedView, setSelectedView] = useState("included");
+  const activationById = stagedActivationById ?? initialActivationById;
+
+  const handleActivationByIdChange: Dispatch<SetStateAction<ActivationByVariantId>> = (action) => {
+    setStagedActivationById((current) => {
+      const previous = current ?? initialActivationById;
+      return typeof action === "function" ? action(previous) : action;
+    });
+  };
 
   const handleViewChange = (value: string): void => {
     if (value === "included" || value === "manage") {
@@ -40,12 +56,12 @@ const VariantWorkspace = ({
   };
 
   const handleCancelManagement = (): void => {
-    setActivationById(createActivationStateOfVariants(catalogue.variants));
+    setStagedActivationById(null);
     setSelectedView("included");
   };
 
   const handleActivationSaved = (savedCatalogue: DtoOfVariantCatalogue): void => {
-    setActivationById(createActivationStateOfVariants(savedCatalogue.variants));
+    setStagedActivationById(createActivationStateOfVariants(savedCatalogue.variants));
     setSelectedView("included");
   };
 
@@ -69,7 +85,6 @@ const VariantWorkspace = ({
         </TabsList>
         <TabsContent className="w-full min-w-0 pt-3" value="included">
           <ActiveVariantsTable
-            onSelectVariant={onSelectVariant}
             totalCount={catalogue.variants.length}
             variants={catalogue.variants.filter((variant) => variant.isActive)}
           />
@@ -78,9 +93,8 @@ const VariantWorkspace = ({
           <ManageVariantsPanel
             activationById={activationById}
             idOfPrototype={idOfPrototype}
-            onActivationByIdChange={setActivationById}
+            onActivationByIdChange={handleActivationByIdChange}
             onCancel={handleCancelManagement}
-            onSelectVariant={onSelectVariant}
             onSuccess={handleActivationSaved}
             variants={catalogue.variants}
           />

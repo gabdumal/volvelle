@@ -1,12 +1,12 @@
 # Volvelle
 
-Volvelle is a local-first desktop workspace for tabletop game designers. It currently supports Projects and immutable-source Prototypes.
+Volvelle is a local-first desktop workspace for tabletop game designers. It supports Projects, immutable-source Prototypes, and generated Variants.
 
 ## Current scope
 
 - **Projects:** create, view, edit, search, and delete game-design workspaces.
 - **Prototypes:** create from a `.lud` file, view, edit metadata, and delete. The file is read as text; its original file and metadata are not stored. Source content cannot be changed after creation.
-- **Variants:** the Prototype detail page has a Variants tab, but it is currently an empty placeholder. Variant generation, simulation, results, and analysis are not implemented yet.
+- **Variants:** generated configurations belong to a Prototype. The Variants tab supports browsing included configurations and managing their activation. Each Variant has a Detail route and an Edit route for its optional name and notes. Simulation, results, and analysis are not implemented yet.
 
 See [Architecture](docs/architecture.md) for current ownership, data rules, and application flows. See [the Ludii sidecar README](../ludii-service/README.md) for its current implementation status.
 

@@ -68,7 +68,7 @@ const ResourceBreadcrumbs = ({ ancestors, current }: PropsOfResourceBreadcrumbs)
       </div>
 
       <Breadcrumb className="hidden min-w-0 @md/page:block">
-        <BreadcrumbList className="flex-nowrap">
+        <BreadcrumbList className="h-6 flex-nowrap">
           {hasCollapsedAncestors ? (
             <>
               {renderAncestor(ancestors[0], "first-ancestor")}

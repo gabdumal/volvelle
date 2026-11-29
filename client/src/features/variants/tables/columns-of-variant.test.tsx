@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
-
 import { createColumnsOfVariant } from "@/features/variants/tables/columns-of-variant";
-
-const onSelectVariant = (variant: DtoOfVariant): void => {
-  expect(variant.id).toBeTruthy();
-};
 
 const onChangeOfActivation = (idOfVariant: string, isIncluded: boolean): void => {
   expect(idOfVariant).toBeTruthy();
@@ -15,7 +9,7 @@ const onChangeOfActivation = (idOfVariant: string, isIncluded: boolean): void =>
 
 describe("Variant table columns", () => {
   it("uses the same three display columns in both tabs", () => {
-    const columns = createColumnsOfVariant({ onSelectVariant });
+    const columns = createColumnsOfVariant({});
     const visibleColumnIds = columns
       .map((column) => column.id)
       .filter((id) => id === "name" || id === "origins" || id === "options");
@@ -24,10 +18,9 @@ describe("Variant table columns", () => {
   });
 
   it("adds the Include column only when the management controls are supplied", () => {
-    const includedColumns = createColumnsOfVariant({ onSelectVariant });
+    const includedColumns = createColumnsOfVariant({});
     const managementColumns = createColumnsOfVariant({
       include: { disabled: false, onChange: onChangeOfActivation },
-      onSelectVariant,
     });
 
     expect(includedColumns.some((column) => column.id === "include")).toBe(false);

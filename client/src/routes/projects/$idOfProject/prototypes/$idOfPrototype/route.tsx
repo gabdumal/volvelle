@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
+import { VariantWorkspaceStateProvider } from "@/features/variants/state/variant-workspace-state";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
 import { PageForEntityIsNotFound } from "@/shared/components/feedback/not-found/page-for-entity-is-not-found";
 import { applyDevelopmentRouteStateForNavigation } from "@/shared/router/development-route-state";
@@ -48,8 +49,20 @@ const ComponentForErrorOnRouteOfPrototype = ({ error }: ErrorComponentProps) => 
   );
 };
 
+const ComponentForPrototypeRoute = () => {
+  const { idOfPrototype } = useParams({
+    from: "/projects/$idOfProject/prototypes/$idOfPrototype",
+  });
+
+  return (
+    <VariantWorkspaceStateProvider key={idOfPrototype}>
+      <Outlet />
+    </VariantWorkspaceStateProvider>
+  );
+};
+
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype")({
-  component: Outlet,
+  component: ComponentForPrototypeRoute,
   errorComponent: ComponentForErrorOnRouteOfPrototype,
   loader: async ({ abortController, context, params, preload }) => {
     const wasDevelopmentPendingCancelled = await applyDevelopmentRouteStateForNavigation({

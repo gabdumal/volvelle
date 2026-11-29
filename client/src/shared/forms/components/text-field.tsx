@@ -16,6 +16,7 @@ import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfTextField {
   autoComplete?: string;
+  description?: string;
   label: string;
   maxGraphemes?: number;
   placeholder?: string;
@@ -24,6 +25,7 @@ interface PropsOfTextField {
 
 const TextField = ({
   autoComplete = "off",
+  description,
   label,
   maxGraphemes,
   placeholder,
@@ -38,9 +40,11 @@ const TextField = ({
   const isOverLimit =
     graphemeCount !== null && typeof maxGraphemes === "number" && graphemeCount > maxGraphemes;
   const invalid = hasErrors || isOverLimit;
+  const descriptionId = `${id}-description`;
   const counterId = `${id}-grapheme-count`;
   const errorId = `${id}-error`;
   const describedBy = [
+    ...(typeof description === "string" ? [descriptionId] : []),
     ...(graphemeCount === null ? [] : [counterId]),
     ...(hasErrors ? [errorId] : []),
   ].join(" ");
@@ -74,6 +78,9 @@ const TextField = ({
         </FieldLabel>
       </FieldContent>
       <Input {...inputProps} />
+      {typeof description === "string" ? (
+        <FieldDescription id={descriptionId}>{description}</FieldDescription>
+      ) : null}
       {graphemeCount === null || typeof maxGraphemes !== "number" ? null : (
         <FieldDescription
           className={graphemeCount > maxGraphemes ? "text-destructive" : ""}

@@ -6,7 +6,6 @@ import { DataTableResults } from "@/shared/components/collections/data-table";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfActiveVariantsTable {
-  onSelectVariant: (variant: DtoOfVariant) => void;
   totalCount: number;
   variants: readonly DtoOfVariant[];
 }
@@ -18,11 +17,7 @@ const ORIGIN_FILTER_OPTIONS: readonly OptionOfSelectWithLabel[] = [
   { label: "Option combinations", value: "cartesian" },
 ];
 
-const ActiveVariantsTable = ({
-  onSelectVariant,
-  totalCount,
-  variants,
-}: PropsOfActiveVariantsTable) => {
+const ActiveVariantsTable = ({ totalCount, variants }: PropsOfActiveVariantsTable) => {
   const hiddenCount = totalCount - variants.length;
   const emptyMessage =
     variants.length === EMPTY
@@ -33,7 +28,6 @@ const ActiveVariantsTable = ({
     <VariantsTable
       description="Review the compiled configurations currently available in this prototype. Use the search and filters to find a specific variant."
       emptyMessage={emptyMessage}
-      onSelectVariant={onSelectVariant}
       originFilterOptions={ORIGIN_FILTER_OPTIONS}
       renderResults={(filteredCount) => (
         <div className="flex flex-wrap items-center gap-2">
