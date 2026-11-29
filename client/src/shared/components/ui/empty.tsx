@@ -7,7 +7,7 @@ const Empty = ({ className, ...props }: ComponentProps<"div">) => (
   <div
     className={cn(
       "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-2xl text-center text-balance",
-      "p-6 sm:p-8 md:p-10 lg:p-12",
+      "p-6 @md/page:p-8 @2xl/page:p-10",
       className,
     )}
     data-slot="empty"

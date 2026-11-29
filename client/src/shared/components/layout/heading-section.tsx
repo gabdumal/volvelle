@@ -1,3 +1,5 @@
+import { cn } from "cn";
+
 const HEADING_CLASSES = {
   h1: "heading-1",
   h2: "heading-2",
@@ -7,22 +9,31 @@ const HEADING_CLASSES = {
 type HeadingLevel = keyof typeof HEADING_CLASSES;
 
 interface PropsOfHeadingSection {
+  id?: string;
   level?: HeadingLevel;
   subtitle?: string;
   title: string;
 }
 
-const HeadingSection = ({ level = "h1", subtitle, title }: PropsOfHeadingSection) => {
+const HeadingSection = ({ id, level = "h1", subtitle, title }: PropsOfHeadingSection) => {
   const Heading = level;
-
   const subHeading =
     typeof subtitle === "undefined" ? null : <p className="muted-caption">{subtitle}</p>;
 
   return (
-    <section className="flex flex-col">
-      <Heading className={HEADING_CLASSES[level]}>{title}</Heading>
+    <div className="flex min-w-0 flex-col">
+      <Heading
+        className={cn(
+          HEADING_CLASSES[level],
+          level === "h1",
+          "max-w-xl text-balance wrap-anywhere hyphens-none",
+        )}
+        id={id}
+      >
+        {title}
+      </Heading>
       {subHeading}
-    </section>
+    </div>
   );
 };
 

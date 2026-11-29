@@ -15,7 +15,10 @@ const nativeRules = {
   // Enforce camelCase/PascalCase identifiers and UPPER_SNAKE_CASE constants.
   "id-match": [
     "error",
-    "^(?:_|_*[a-z][a-zA-Z0-9]*_*|_*[A-Z][a-zA-Z0-9]*_*|_*[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_*)$",
+    // TanStack Table v9 exports these API identifiers with underscores.
+    // The id-match rule cannot scope exceptions to an import source, so whitelist
+    // only the exported names used from @tanstack/react-table.
+    "^(?:_|filterFn_includesString|sortFn_alphanumeric|sortFn_text|_*[a-z][a-zA-Z0-9]*_*|_*[A-Z][a-zA-Z0-9]*_*|_*[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_*)$",
     {
       classFields: true,
       properties: true,

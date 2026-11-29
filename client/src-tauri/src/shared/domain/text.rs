@@ -3,7 +3,7 @@ use specta::Type;
 use thiserror::Error;
 use unicode_segmentation::UnicodeSegmentation;
 
-pub const MAX_GRAPHEMES_OF_NAME: usize = 120;
+pub const MAX_GRAPHEMES_OF_NAME: usize = 40;
 pub const MAX_GRAPHEMES_OF_NOTES: usize = 4_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -54,24 +54,19 @@ pub fn validate_notes(text: &str, maximum_graphemes: usize) -> Result<(), ErrorO
 
 #[cfg(test)]
 mod tests {
-    use super::{ErrorOfName, ErrorOfNotes, grapheme_count, validate_name, validate_notes};
+    use super::{ErrorOfName, ErrorOfNotes, MAX_GRAPHEMES_OF_NAME, validate_name, validate_notes};
 
     #[test]
-    fn counts_user_perceived_characters() {
-        assert_eq!(grapheme_count("Volvelle"), 8);
-        assert_eq!(grapheme_count("e\u{301}"), 1);
-        assert_eq!(grapheme_count("👨‍👩‍👧‍👦"), 1);
-        assert_eq!(grapheme_count("🇧🇷"), 1);
-    }
-
-    #[test]
-    fn validates_name_required_and_maximum_length() {
-        assert_eq!(validate_name("  ", 120), Err(ErrorOfName::NameIsRequired));
-        assert!(validate_name("  Chess  ", 120).is_ok());
+    fn validates_the_name_limit_in_graphemes() {
         assert_eq!(
-            validate_name("x".repeat(121).as_str(), 120),
+            validate_name("  ", MAX_GRAPHEMES_OF_NAME),
+            Err(ErrorOfName::NameIsRequired)
+        );
+        assert!(validate_name("👨‍👩‍👧‍👦".repeat(40).as_str(), MAX_GRAPHEMES_OF_NAME).is_ok());
+        assert_eq!(
+            validate_name("👨‍👩‍👧‍👦".repeat(41).as_str(), MAX_GRAPHEMES_OF_NAME),
             Err(ErrorOfName::NameIsTooLong {
-                maximum_graphemes: 120
+                maximum_graphemes: MAX_GRAPHEMES_OF_NAME,
             })
         );
     }

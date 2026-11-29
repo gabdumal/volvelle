@@ -1,4 +1,4 @@
-import type { PropsWithChildren, SubmitEvent } from "react";
+import type { PropsWithChildren, ReactNode, SubmitEvent } from "react";
 
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
@@ -9,9 +9,9 @@ import { Field, FieldGroup } from "@/shared/components/ui/field";
 import { toast } from "@/shared/components/ui/toast";
 import { useFormContext } from "@/shared/forms/form-context";
 import { getMessageOfError } from "@/shared/lib/errors";
-import { capitalizeFirst } from "@/shared/lib/strings";
 
 interface PropsOfPageToFillFormForEntity extends PropsWithChildren {
+  breadcrumbs?: ReactNode;
   mode: "create" | "edit";
   namesOfEntity: NamesOfEntity;
   subtitle: string;
@@ -19,6 +19,7 @@ interface PropsOfPageToFillFormForEntity extends PropsWithChildren {
 }
 
 const PageToFillFormForEntity = ({
+  breadcrumbs,
   children,
   mode,
   namesOfEntity,
@@ -27,7 +28,7 @@ const PageToFillFormForEntity = ({
 }: PropsOfPageToFillFormForEntity) => {
   const form = useFormContext();
   const action = mode === "create" ? "Create" : "Edit";
-  const title = `${action} ${capitalizeFirst(namesOfEntity.singular)}`;
+  const title = `${action} ${namesOfEntity.singular}`;
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -44,7 +45,7 @@ const PageToFillFormForEntity = ({
   };
 
   return (
-    <Page subtitle={subtitle} title={title} width={width}>
+    <Page breadcrumbs={breadcrumbs} subtitle={subtitle} title={title} width={width}>
       <form.Subscribe
         selector={(state) => ({ isDirty: state.isDirty, isSubmitting: state.isSubmitting })}
       >

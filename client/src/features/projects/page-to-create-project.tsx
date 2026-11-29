@@ -5,6 +5,7 @@ import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 import { useCreateMutationOfProject } from "@/features/projects/api/project.mutations";
 import { FormOfProject } from "@/features/projects/forms/form-of-project";
 import { DEFAULT_VALUES_OF_FORM_OF_PROJECT } from "@/features/projects/forms/form-of-project.schema";
+import { BreadcrumbsOfProject } from "@/features/projects/navigation/breadcrumbs-of-project";
 
 const PageToCreateProject = () => {
   const mutation = useCreateMutationOfProject();
@@ -19,6 +20,7 @@ const PageToCreateProject = () => {
 
   return (
     <FormOfProject
+      breadcrumbs={<BreadcrumbsOfProject current="Create project" />}
       defaultValues={DEFAULT_VALUES_OF_FORM_OF_PROJECT}
       mode="create"
       onSuccess={handleSuccess}

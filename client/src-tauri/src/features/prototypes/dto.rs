@@ -9,6 +9,7 @@ pub struct CreateRequestOfPrototype {
     pub id_of_project: String,
     pub name: String,
     pub notes: String,
+    pub source_file_name: String,
     pub content: String,
 }
 
@@ -19,6 +20,7 @@ pub struct UpdateRequestOfPrototype {
     pub id_of_prototype: String,
     pub name: String,
     pub notes: String,
+    pub source_file_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -28,6 +30,7 @@ pub struct DtoOfPrototype {
     pub id_of_project: String,
     pub name: String,
     pub notes: String,
+    pub source_file_name: String,
     pub content: String,
 }
 
@@ -47,6 +50,7 @@ impl From<Prototype> for DtoOfPrototype {
             id_of_project: prototype.id_of_project().to_string(),
             name: prototype.name().to_string(),
             notes: prototype.notes().to_string(),
+            source_file_name: prototype.source_file_name().to_string(),
             content: prototype.content().as_ref().to_owned(),
         }
     }
@@ -80,4 +84,5 @@ pub enum FieldOfPrototype {
     Name,
     Notes,
     Content,
+    SourceFileName,
 }

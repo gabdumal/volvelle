@@ -31,6 +31,10 @@ mod binding_tests {
             "prototypes/rules.ts",
             "prototypes/names.ts",
             "prototypes/errors.ts",
+            "variants/commands.ts",
+            "variants/rules.ts",
+            "variants/names.ts",
+            "variants/errors.ts",
         ] {
             assert!(
                 directory.path().join(path).is_file(),
@@ -71,12 +75,38 @@ mod binding_tests {
         }
 
         assert!(prototype_commands.contains("DtoOfSummaryOfPrototype"));
+        assert!(prototype_commands.contains("sourceFileName"));
+
+        let variant_commands =
+            fs::read_to_string(directory.path().join("variants/commands.ts")).unwrap();
+        for command in [
+            "variantsGetCatalogue",
+            "variantsUpdateActivation",
+            "variantsUpdateAnnotations",
+        ] {
+            assert!(
+                variant_commands.contains(command),
+                "missing generated command {command}"
+            );
+        }
+        assert!(variant_commands.contains("DtoOfVariantCatalogue"));
+        assert!(variant_commands.contains("effectiveOptions"));
+        assert!(variant_commands.contains("candidateCount: number"));
+        assert!(variant_commands.contains("successfulCandidateCount: number"));
+        assert!(variant_commands.contains("failedCandidateCount: number"));
+        assert!(variant_commands.contains("rulesetDeclarationIndex: number"));
+        assert!(variant_commands.contains("configurationIndex: number"));
+        assert!(variant_commands.contains("combinationIndex: number"));
 
         let project_rules = fs::read_to_string(directory.path().join("projects/rules.ts")).unwrap();
         let prototype_rules =
             fs::read_to_string(directory.path().join("prototypes/rules.ts")).unwrap();
         assert!(project_rules.contains("RULES_OF_PROJECT"));
         assert!(prototype_rules.contains("RULES_OF_PROTOTYPE"));
+        assert!(project_rules.contains("\"maxGraphemes\":40"));
+        assert!(prototype_rules.contains("\"maxGraphemes\":40"));
+        assert!(prototype_rules.contains("\"maxGraphemes\":200"));
+        assert!(!prototype_rules.contains("maxUtf8Bytes"));
 
         let project_names = fs::read_to_string(directory.path().join("projects/names.ts")).unwrap();
         let prototype_names =
@@ -100,6 +130,10 @@ mod binding_tests {
         assert!(prototype_errors.contains("as const"));
         assert!(project_errors.contains("nameIsRequired"));
         assert!(prototype_errors.contains("nameIsDuplicate"));
+        assert!(prototype_errors.contains("sourceFileNameIsRequired"));
+        assert!(prototype_errors.contains("sourceFileNameIsTooLong"));
+        assert!(prototype_errors.contains("variantCatalogueGenerationFailed"));
+        assert!(prototype_errors.contains("noVariantsWereCompiled"));
 
         let all_generated_types = walkdir_contents(directory.path());
         assert!(all_generated_types.contains("DtoOfSummaryOfProject"));
@@ -109,7 +143,7 @@ mod binding_tests {
         assert!(all_generated_types.contains("NAME_IS_DUPLICATE"));
         assert!(all_generated_types.contains("STORAGE_ERROR"));
 
-        for feature in ["projects", "prototypes"] {
+        for feature in ["projects", "prototypes", "variants"] {
             for expected_file in ["commands.ts", "rules.ts", "names.ts", "errors.ts"] {
                 assert!(
                     directory.path().join(feature).join(expected_file).is_file(),

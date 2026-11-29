@@ -15,7 +15,7 @@ const ComponentForRouteToEditProject = () => {
   return <PageToEditProject project={project} />;
 };
 
-// Keep Edit errors local so retries invalidate the Edit route loader that owns the failure.
+// Keep retry local to the route whose loader failed.
 const ComponentForErrorOnRouteToEditProject = ({ error }: ErrorComponentProps) => {
   const { idOfProject } = ProjectRoute.useParams();
 

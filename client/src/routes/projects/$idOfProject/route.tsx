@@ -55,6 +55,8 @@ const Route = createFileRoute("/projects/$idOfProject")({
       routeId: "/projects/$idOfProject",
     });
   },
+  // The child Project page filters prototypes client-side; its search term does not affect this query.
+  loaderDeps: () => ({}),
   notFoundComponent: PageForProjectIsNotFound,
 });
 

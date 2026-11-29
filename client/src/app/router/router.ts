@@ -13,7 +13,10 @@ const router = createRouter({
   defaultPendingComponent: PageForPending,
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,
-  defaultViewTransition: true,
+  defaultViewTransition: {
+    // Search/hash updates should not supersede the page transition that brought us here.
+    types: ({ pathChanged }) => (pathChanged ? [] : false),
+  },
   notFoundMode: "fuzzy",
   routeTree,
   scrollRestoration: true,

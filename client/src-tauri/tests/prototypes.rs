@@ -21,14 +21,17 @@ async fn creates_lists_updates_and_deletes_prototypes() {
 
     let prototype = create_prototype_for_project(
         &database,
+        support::NoOptionsLudiiService,
         *project.id(),
         "First version",
         "Prototype notes",
+        "Chess.lud",
         content,
     )
     .await
     .unwrap();
 
+    assert_eq!(prototype.source_file_name().as_ref(), "Chess.lud");
     assert_eq!(prototype.content().as_ref(), content);
     assert_eq!(
         list_prototypes_of_project(&database, *project.id())
@@ -44,6 +47,7 @@ async fn creates_lists_updates_and_deletes_prototypes() {
         *prototype.id(),
         "Second name",
         "New notes",
+        "Chess-revised.lud",
     )
     .await
     .unwrap();
@@ -53,6 +57,7 @@ async fn creates_lists_updates_and_deletes_prototypes() {
     let restored = get_prototype(&database, *project.id(), *prototype.id())
         .await
         .unwrap();
+    assert_eq!(restored.source_file_name().as_ref(), "Chess-revised.lud");
     assert_eq!(restored.content().as_ref(), content);
 
     delete_prototype(&database, *project.id(), *prototype.id())
@@ -70,12 +75,28 @@ async fn scopes_prototype_names_to_their_parent_project() {
     let first_project = create_project(&database, "First", "").await.unwrap();
     let second_project = create_project(&database, "Second", "").await.unwrap();
 
-    create_prototype_for_project(&database, *first_project.id(), "Default", "", "(game A)")
-        .await
-        .unwrap();
-    create_prototype_for_project(&database, *second_project.id(), "Default", "", "(game B)")
-        .await
-        .unwrap();
+    create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *first_project.id(),
+        "Default",
+        "",
+        "A.lud",
+        "(game A)",
+    )
+    .await
+    .unwrap();
+    create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *second_project.id(),
+        "Default",
+        "",
+        "B.lud",
+        "(game B)",
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         list_prototypes_of_project(&database, *first_project.id())
@@ -97,12 +118,28 @@ async fn scopes_prototype_names_to_their_parent_project() {
 async fn rejects_a_prototype_name_duplicate_within_the_same_project() {
     let (_directory, database) = support::temporary_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
-    create_prototype_for_project(&database, *project.id(), "Default", "", "(game A)")
-        .await
-        .unwrap();
+    create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *project.id(),
+        "Default",
+        "",
+        "A.lud",
+        "(game A)",
+    )
+    .await
+    .unwrap();
 
-    let result =
-        create_prototype_for_project(&database, *project.id(), "default", "", "(game B)").await;
+    let result = create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *project.id(),
+        "default",
+        "",
+        "B.lud",
+        "(game B)",
+    )
+    .await;
     assert!(matches!(result, Err(ErrorOfPrototype::NameIsDuplicate)));
 }
 
@@ -111,10 +148,17 @@ async fn does_not_return_a_prototype_through_the_wrong_project() {
     let (_directory, database) = support::temporary_database().await;
     let first_project = create_project(&database, "First", "").await.unwrap();
     let second_project = create_project(&database, "Second", "").await.unwrap();
-    let prototype =
-        create_prototype_for_project(&database, *first_project.id(), "Default", "", "(game A)")
-            .await
-            .unwrap();
+    let prototype = create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *first_project.id(),
+        "Default",
+        "",
+        "A.lud",
+        "(game A)",
+    )
+    .await
+    .unwrap();
 
     let result = get_prototype(&database, *second_project.id(), *prototype.id()).await;
     assert!(matches!(
@@ -127,10 +171,17 @@ async fn does_not_return_a_prototype_through_the_wrong_project() {
 async fn parent_project_deletion_cascades_to_prototypes() {
     let (_directory, database) = support::temporary_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
-    let prototype =
-        create_prototype_for_project(&database, *project.id(), "Default", "", "(game Chess)")
-            .await
-            .unwrap();
+    let prototype = create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *project.id(),
+        "Default",
+        "",
+        "Chess.lud",
+        "(game Chess)",
+    )
+    .await
+    .unwrap();
 
     volvelle_lib::features::projects::operations::delete_project(&database, *project.id())
         .await
@@ -148,10 +199,17 @@ async fn parent_project_deletion_cascades_to_prototypes() {
 async fn database_rejects_direct_prototype_content_changes() {
     let (_directory, database) = support::temporary_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
-    let prototype =
-        create_prototype_for_project(&database, *project.id(), "Default", "", "(game Chess)")
-            .await
-            .unwrap();
+    let prototype = create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *project.id(),
+        "Default",
+        "",
+        "Chess.lud",
+        "(game Chess)",
+    )
+    .await
+    .unwrap();
 
     let result = sqlx::query("UPDATE prototypes SET content = ? WHERE id = ?")
         .bind("(game Go)")
@@ -170,7 +228,16 @@ async fn database_rejects_direct_prototype_content_changes() {
 async fn rejects_empty_prototype_content() {
     let (_directory, database) = support::temporary_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
-    let result = create_prototype_for_project(&database, *project.id(), "Default", "", "  ").await;
+    let result = create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *project.id(),
+        "Default",
+        "",
+        "Empty.lud",
+        "  ",
+    )
+    .await;
     assert!(matches!(result, Err(ErrorOfPrototype::ContentIsRequired)));
 }
 
@@ -179,9 +246,11 @@ async fn rejects_creation_for_a_missing_project() {
     let (_directory, database) = support::temporary_database().await;
     let result = create_prototype_for_project(
         &database,
+        support::NoOptionsLudiiService,
         volvelle_lib::shared::domain::ids::IdOfProject::new_v4(),
         "Default",
         "",
+        "Chess.lud",
         "(game Chess)",
     )
     .await;
@@ -193,13 +262,56 @@ async fn rejects_creation_for_a_missing_project() {
 async fn prototype_summary_does_not_expose_source_content() {
     let (_directory, database) = support::temporary_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
-    create_prototype_for_project(&database, *project.id(), "Default", "Notes", "(game Chess)")
-        .await
-        .unwrap();
+    create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *project.id(),
+        "Default",
+        "Notes",
+        "Chess.lud",
+        "(game Chess)",
+    )
+    .await
+    .unwrap();
 
     let summaries = list_prototypes_of_project(&database, *project.id())
         .await
         .unwrap();
     assert_eq!(summaries.len(), 1);
     assert_eq!(summaries[0].name.as_ref(), "Default");
+}
+
+#[tokio::test]
+async fn persists_normalized_source_file_names_on_create_and_update() {
+    let (_directory, database) = support::temporary_database().await;
+    let project = create_project(&database, "Chess", "").await.unwrap();
+    let prototype = create_prototype_for_project(
+        &database,
+        support::NoOptionsLudiiService,
+        *project.id(),
+        "Default",
+        "",
+        "Chess?.LUD",
+        "(game Chess)",
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(prototype.source_file_name().as_ref(), "Chess_.lud");
+
+    update_prototype(
+        &database,
+        *project.id(),
+        *prototype.id(),
+        "Default",
+        "",
+        "CON.LUD.",
+    )
+    .await
+    .unwrap();
+
+    let restored = get_prototype(&database, *project.id(), *prototype.id())
+        .await
+        .unwrap();
+    assert_eq!(restored.source_file_name().as_ref(), "CON_.lud");
 }

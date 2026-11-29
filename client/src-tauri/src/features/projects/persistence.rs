@@ -2,7 +2,10 @@ use sqlx::{FromRow, SqlitePool};
 
 use crate::shared::domain::{canonical_name::canonical_name_key, ids::IdOfProject};
 
-use super::{errors::ErrorOfProject, model::Project};
+use super::{
+    errors::ErrorOfProject,
+    model::{Project, ProjectAttributes},
+};
 
 #[derive(Debug, FromRow)]
 struct RowOfProject {
@@ -98,8 +101,14 @@ fn project_from_row(row: RowOfProject) -> Result<Project, ErrorOfProject> {
     })?;
 
     let name_of_stored_project = row.name;
-    let project = Project::reconstitute(id_of_project, name_of_stored_project.clone(), row.notes)
-        .map_err(|error| ErrorOfProject::StoredDataIsInvalid(error.to_string()))?;
+    let project = Project::reconstitute(
+        id_of_project,
+        ProjectAttributes {
+            name: name_of_stored_project.clone(),
+            notes: row.notes,
+        },
+    )
+    .map_err(|error| ErrorOfProject::StoredDataIsInvalid(error.to_string()))?;
 
     if project.name().as_ref() != name_of_stored_project {
         return Err(ErrorOfProject::StoredDataIsInvalid(

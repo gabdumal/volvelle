@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 
 import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
 import { CenteredPage } from "@/shared/components/layout/centered-page";
+import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 
 const Illustration = () => (
@@ -11,9 +12,9 @@ const Illustration = () => (
     className="relative flex size-28 items-center justify-center rounded-2xl bg-muted"
   >
     <IconCompass className="size-14 text-muted-foreground" stroke={1.5} />
-    <span className="absolute -top-2 -right-2 rounded-md border bg-background px-2 py-1 text-xs font-semibold text-muted-foreground">
+    <Badge className="absolute -top-2 -right-2 bg-background" variant="outline">
       404
-    </span>
+    </Badge>
   </div>
 );
 

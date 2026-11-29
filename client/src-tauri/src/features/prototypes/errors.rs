@@ -25,6 +25,10 @@ pub enum ErrorOfPrototype {
     NotesAreTooLong { maximum_graphemes: usize },
     #[error("Prototype content is required.")]
     ContentIsRequired,
+    #[error("The Ludii source filename is required.")]
+    SourceFileNameIsRequired,
+    #[error("The Ludii source filename cannot exceed {maximum_graphemes} graphemes.")]
+    SourceFileNameIsTooLong { maximum_graphemes: usize },
     #[error("A Prototype with this name already exists in this Project.")]
     NameIsDuplicate,
     #[error("Project was not found.")]
@@ -33,6 +37,12 @@ pub enum ErrorOfPrototype {
     PrototypeWasNotFound,
     #[error("Stored Prototype data is invalid: {0}")]
     StoredDataIsInvalid(String),
+    #[error("Ludii Variant catalogue generation failed: {0}")]
+    VariantCatalogueGenerationFailed(String),
+    #[error("Ludii did not successfully compile any Variant configuration: {0}")]
+    NoVariantsWereCompiled(String),
+    #[error("Variant catalogue persistence failed: {0}")]
+    VariantCataloguePersistenceFailed(String),
     #[error("Prototype storage operation failed: {0}")]
     StorageError(#[source] sqlx::Error),
 }
@@ -71,6 +81,10 @@ pub struct ErrorCodesOfPrototype {
     pub name_is_duplicate: &'static str,
     pub notes_are_too_long: &'static str,
     pub content_is_required: &'static str,
+    pub source_file_name_is_required: &'static str,
+    pub source_file_name_is_too_long: &'static str,
+    pub variant_catalogue_generation_failed: &'static str,
+    pub no_variants_were_compiled: &'static str,
     pub storage_error: &'static str,
 }
 
@@ -84,6 +98,10 @@ pub const ERROR_CODES_OF_PROTOTYPE: ErrorCodesOfPrototype = ErrorCodesOfPrototyp
     name_is_duplicate: "NAME_IS_DUPLICATE",
     notes_are_too_long: "NOTES_ARE_TOO_LONG",
     content_is_required: "CONTENT_IS_REQUIRED",
+    source_file_name_is_required: "SOURCE_FILE_NAME_IS_REQUIRED",
+    source_file_name_is_too_long: "SOURCE_FILE_NAME_IS_TOO_LONG",
+    variant_catalogue_generation_failed: "VARIANT_CATALOGUE_GENERATION_FAILED",
+    no_variants_were_compiled: "NO_VARIANTS_WERE_COMPILED",
     storage_error: "STORAGE_ERROR",
 };
 
@@ -136,6 +154,16 @@ impl From<ErrorOfPrototype> for CommandErrorOfPrototype {
                 message_of_content_is_required(NAMES_OF_PROTOTYPE),
                 Some(FieldOfPrototype::Content),
             ),
+            ErrorOfPrototype::SourceFileNameIsRequired => (
+                ERROR_CODES_OF_PROTOTYPE.source_file_name_is_required,
+                "A Ludii source filename is required.".to_owned(),
+                Some(FieldOfPrototype::SourceFileName),
+            ),
+            ErrorOfPrototype::SourceFileNameIsTooLong { maximum_graphemes } => (
+                ERROR_CODES_OF_PROTOTYPE.source_file_name_is_too_long,
+                format!("The Ludii source filename cannot exceed {maximum_graphemes} graphemes."),
+                Some(FieldOfPrototype::SourceFileName),
+            ),
             ErrorOfPrototype::NameIsDuplicate => (
                 ERROR_CODES_OF_PROTOTYPE.name_is_duplicate,
                 message_of_name_is_duplicate(NAMES_OF_PROTOTYPE, Some(NAMES_OF_PROJECT)),
@@ -151,6 +179,31 @@ impl From<ErrorOfPrototype> for CommandErrorOfPrototype {
                 message_of_entity_was_not_found_in_scope(NAMES_OF_PROTOTYPE, NAMES_OF_PROJECT),
                 None,
             ),
+            ErrorOfPrototype::VariantCatalogueGenerationFailed(reason) => {
+                tracing::error!(reason = %reason, "Variant catalogue generation failed");
+                (
+                    ERROR_CODES_OF_PROTOTYPE.variant_catalogue_generation_failed,
+                    "The Ludii Variant catalogue could not be generated. Verify the game source and LudiiService availability.".to_owned(),
+                    None,
+                )
+            }
+            ErrorOfPrototype::NoVariantsWereCompiled(reason) => {
+                tracing::error!(reason = %reason, "No Ludii Variant configuration compiled");
+                (
+                    ERROR_CODES_OF_PROTOTYPE.no_variants_were_compiled,
+                    "Ludii could not compile any valid Variant configurations for this Prototype."
+                        .to_owned(),
+                    None,
+                )
+            }
+            ErrorOfPrototype::VariantCataloguePersistenceFailed(reason) => {
+                tracing::error!(reason = %reason, "Variant catalogue persistence failed");
+                (
+                    ERROR_CODES_OF_PROTOTYPE.storage_error,
+                    message_of_storage_error(NAMES_OF_PROTOTYPE),
+                    None,
+                )
+            }
             ErrorOfPrototype::StoredDataIsInvalid(reason) => {
                 tracing::error!(reason = %reason, "Stored Prototype data is invalid");
                 (
@@ -185,6 +238,23 @@ mod tests {
     fn exposes_stable_error_code_constants_as_named_values() {
         let error_codes = serde_json::to_value(ERROR_CODES_OF_PROTOTYPE).unwrap();
         assert_eq!(error_codes["nameIsDuplicate"], "NAME_IS_DUPLICATE");
+        assert_eq!(
+            error_codes["sourceFileNameIsRequired"],
+            "SOURCE_FILE_NAME_IS_REQUIRED"
+        );
+        assert_eq!(
+            error_codes["sourceFileNameIsTooLong"],
+            "SOURCE_FILE_NAME_IS_TOO_LONG"
+        );
+        assert!(error_codes.get("sourceFileNameIsInvalid").is_none());
+        assert_eq!(
+            error_codes["variantCatalogueGenerationFailed"],
+            "VARIANT_CATALOGUE_GENERATION_FAILED"
+        );
+        assert_eq!(
+            error_codes["noVariantsWereCompiled"],
+            "NO_VARIANTS_WERE_COMPILED"
+        );
         assert_eq!(error_codes["storageError"], "STORAGE_ERROR");
     }
 }

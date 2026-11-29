@@ -162,14 +162,6 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -192,7 +184,7 @@
 }
 
 @utility heading-1 {
-  @apply text-3xl font-extrabold tracking-tight;
+  @apply text-2xl leading-tight font-semibold tracking-tight;
 }
 
 @utility heading-2 {

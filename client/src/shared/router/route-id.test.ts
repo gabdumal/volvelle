@@ -26,6 +26,9 @@ describe("canonical route IDs", () => {
     expect(normalizeRouteIdOfNavigableRoute("/projects/$idOfProject/edit")).toBe(
       "/projects/$idOfProject/edit",
     );
+    expect(
+      normalizeRouteIdOfNavigableRoute("/projects/$idOfProject/prototypes/$idOfPrototype/edit"),
+    ).toBe("/projects/$idOfProject/prototypes/$idOfPrototype/edit");
     expect(normalizeRouteIdOfNavigableRoute("/settings")).toBe("/settings");
   });
 });

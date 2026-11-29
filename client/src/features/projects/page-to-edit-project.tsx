@@ -5,6 +5,7 @@ import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 import { useUpdateMutationOfProject } from "@/features/projects/api/project.mutations";
 import { FormOfProject } from "@/features/projects/forms/form-of-project";
 import { getValuesOfFormOfProject } from "@/features/projects/forms/form-of-project.schema";
+import { BreadcrumbsOfProject } from "@/features/projects/navigation/breadcrumbs-of-project";
 
 interface PropsOfPageToEditProject {
   project: DtoOfProject;
@@ -23,6 +24,7 @@ const PageToEditProject = ({ project }: PropsOfPageToEditProject) => {
 
   return (
     <FormOfProject
+      breadcrumbs={<BreadcrumbsOfProject current="Edit project" project={project} />}
       defaultValues={getValuesOfFormOfProject(project)}
       key={project.id}
       mode="edit"

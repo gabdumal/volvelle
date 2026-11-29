@@ -1,52 +1,59 @@
 import { IconPlus } from "@tabler/icons-react";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-
-import type { DtoOfSummaryOfProject } from "@/shared/api/generated/projects/commands";
+import { Suspense } from "react";
 
 import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
-import { ItemOnList } from "@/shared/components/lists/list";
-import { PageToListEntities } from "@/shared/components/lists/page-to-list-entities";
+import { ProjectsTable } from "@/features/projects/tables/projects-table";
+import { DataTableSkeleton } from "@/shared/components/collections/data-table/views/data-table-skeleton";
+import { EmptyCollection } from "@/shared/components/collections/empty-collection";
+import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
-
-const actionForEmptyList = (
-  <Button nativeButton={false} render={<Link to="/projects/create" />} size="sm">
-    <IconPlus />
-    New {DEFINITION_OF_PROJECT.names.singular}
-  </Button>
-);
+import { capitalizeFirst } from "@/shared/lib/strings";
+import { EMPTY } from "@/shared/lib/utils";
 
 const DESCRIPTION_OF_EMPTY_PROJECT_LIST =
   "Projects keep your game ideas, prototypes, and experiments organized in one place.";
-
-const getSearchableTextOfProject = (project: DtoOfSummaryOfProject): string =>
-  `${project.name} ${project.notes}`;
 
 interface PropsOfPageToListProjects {
   onSearchChange: (value: string) => void;
   searchQuery: string;
 }
 
-const PageToListProjects = ({ onSearchChange, searchQuery }: PropsOfPageToListProjects) => (
-  <PageToListEntities
-    actionForEmptyList={actionForEmptyList}
-    actions={actionForEmptyList}
-    descriptionOfEmptyList={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
-    getKey={(project) => project.id}
-    getSearchableText={getSearchableTextOfProject}
-    namesOfEntity={DEFINITION_OF_PROJECT.names}
-    onSearchChange={onSearchChange}
-    queryOptions={queriesOfProject.list()}
-    renderItem={(project) => (
-      <ItemOnList
-        description={project.notes}
-        name={project.name}
-        render={<Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />}
+const ContentOfProjects = ({ onSearchChange, searchQuery }: PropsOfPageToListProjects) => {
+  const { data: projects } = useSuspenseQuery(queriesOfProject.list());
+
+  if (projects.length === EMPTY) {
+    return (
+      <EmptyCollection
+        description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
+        nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
       />
-    )}
-    searchQuery={searchQuery}
+    );
+  }
+
+  return (
+    <ProjectsTable data={projects} onSearchChange={onSearchChange} searchValue={searchQuery} />
+  );
+};
+
+const PageToListProjects = ({ onSearchChange, searchQuery }: PropsOfPageToListProjects) => (
+  <Page
+    actions={
+      <Button nativeButton={false} render={<Link to="/projects/create" />} size="sm">
+        <IconPlus aria-hidden="true" />
+        New project
+      </Button>
+    }
     subtitle="Your game design workspaces."
-  />
+    title={capitalizeFirst(DEFINITION_OF_PROJECT.names.plural)}
+    width="full"
+  >
+    <Suspense fallback={<DataTableSkeleton />}>
+      <ContentOfProjects onSearchChange={onSearchChange} searchQuery={searchQuery} />
+    </Suspense>
+  </Page>
 );
 
 export { PageToListProjects };

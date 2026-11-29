@@ -1,5 +1,4 @@
 import dev.detekt.gradle.extensions.DetektExtension
-import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 
 plugins {
@@ -12,15 +11,25 @@ group = "com.gabdumal.volvelle"
 version = "0.1.0"
 
 // Resolve plugin IDs and shared test dependencies once in the root project.
-val kotlinJvmPluginId = libs.plugins.kotlin.jvm.get().pluginId
-val ktlintPluginId = libs.plugins.ktlint.get().pluginId
-val detektPluginId = libs.plugins.detekt.get().pluginId
+val kotlinJvmPluginId =
+    libs.plugins.kotlin.jvm
+        .get()
+        .pluginId
+val ktlintPluginId =
+    libs.plugins.ktlint
+        .get()
+        .pluginId
+val detektPluginId =
+    libs.plugins.detekt
+        .get()
+        .pluginId
 
-val sharedTestDependencies = listOf(
-    libs.kotest.runner,
-    libs.kotest.assertions,
-    libs.kotest.property,
-)
+val sharedTestDependencies =
+    listOf(
+        libs.kotest.runner,
+        libs.kotest.assertions,
+        libs.kotest.property,
+    )
 
 subprojects {
     group = rootProject.group

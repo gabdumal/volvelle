@@ -31,6 +31,7 @@ export type CreateRequestOfPrototype = {
 	idOfProject: string,
 	name: string,
 	notes: string,
+	sourceFileName: string,
 	content: string,
 };
 
@@ -39,6 +40,7 @@ export type DtoOfPrototype = {
 	idOfProject: string,
 	name: string,
 	notes: string,
+	sourceFileName: string,
 	content: string,
 };
 
@@ -49,13 +51,14 @@ export type DtoOfSummaryOfPrototype = {
 	notes: string,
 };
 
-export type FieldOfPrototype = "name" | "notes" | "content";
+export type FieldOfPrototype = "name" | "notes" | "content" | "sourceFileName";
 
 export type UpdateRequestOfPrototype = {
 	idOfProject: string,
 	idOfPrototype: string,
 	name: string,
 	notes: string,
+	sourceFileName: string,
 };
 
 /* Tauri Specta runtime */

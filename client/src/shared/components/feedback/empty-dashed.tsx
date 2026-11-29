@@ -1,14 +1,6 @@
 import type { ReactElement } from "react";
 
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/shared/components/ui/empty";
-import { EMPTY } from "@/shared/lib/utils";
+import { EmptyState } from "@/shared/components/feedback/empty-state";
 
 interface PropsOfEmptyDashed {
   action?: ReactElement;
@@ -18,18 +10,7 @@ interface PropsOfEmptyDashed {
 }
 
 const EmptyDashed = ({ action, description, icon, title }: PropsOfEmptyDashed) => (
-  <Empty className="border border-dashed">
-    <EmptyHeader>
-      <EmptyMedia className="bg-primary/10 text-primary" variant="icon">
-        {icon}
-      </EmptyMedia>
-      <EmptyTitle>{title}</EmptyTitle>
-      {typeof description === "string" && description.length > EMPTY ? (
-        <EmptyDescription>{description}</EmptyDescription>
-      ) : null}
-    </EmptyHeader>
-    {typeof action === "undefined" ? null : <EmptyContent>{action}</EmptyContent>}
-  </Empty>
+  <EmptyState action={action} description={description} icon={icon} title={title} />
 );
 
 export { EmptyDashed };

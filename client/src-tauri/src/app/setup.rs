@@ -9,7 +9,7 @@ use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
 use crate::{
     app::state::AppState,
-    features::{projects, prototypes},
+    features::{projects, prototypes, variants},
     infrastructure::{database::connect_database, logging::initialize_logging},
     integrations::ludii::LudiiRuntime,
 };
@@ -29,6 +29,9 @@ fn commands_builder() -> SpectaBuilder {
             prototypes::commands::prototypes_list,
             prototypes::commands::prototypes_update,
             prototypes::commands::prototypes_delete,
+            variants::commands::variants_get_catalogue,
+            variants::commands::variants_update_activation,
+            variants::commands::variants_update_annotations,
         ])
         .error_handling(ErrorHandlingMode::Result)
 }
@@ -57,6 +60,16 @@ fn prototypes_commands_builder() -> SpectaBuilder {
         .error_handling(ErrorHandlingMode::Result)
 }
 
+fn variants_commands_builder() -> SpectaBuilder {
+    Builder::<tauri::Wry>::new()
+        .commands(collect_commands![
+            variants::commands::variants_get_catalogue,
+            variants::commands::variants_update_activation,
+            variants::commands::variants_update_annotations,
+        ])
+        .error_handling(ErrorHandlingMode::Result)
+}
+
 fn export_builder_file(builder: SpectaBuilder, path_of_generated_file: &Path) {
     if let Some(directory_of_generated_file) = path_of_generated_file.parent() {
         fs::create_dir_all(directory_of_generated_file)
@@ -80,6 +93,7 @@ pub(crate) fn export_feature_bindings(directory_of_generated_bindings: &Path) {
 
     let directory_of_project_bindings = directory_of_generated_bindings.join("projects");
     let directory_of_prototype_bindings = directory_of_generated_bindings.join("prototypes");
+    let directory_of_variant_bindings = directory_of_generated_bindings.join("variants");
 
     export_builder_file(
         projects_commands_builder(),
@@ -124,6 +138,28 @@ pub(crate) fn export_feature_bindings(directory_of_generated_bindings: &Path) {
         ),
         &directory_of_prototype_bindings.join("errors.ts"),
     );
+
+    export_builder_file(
+        variants_commands_builder(),
+        &directory_of_variant_bindings.join("commands.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new()
+            .constant("RULES_OF_VARIANT", variants::rules::RULES_OF_VARIANT),
+        &directory_of_variant_bindings.join("rules.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new()
+            .constant("NAMES_OF_VARIANT", variants::names::NAMES_OF_VARIANT),
+        &directory_of_variant_bindings.join("names.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new().constant(
+            "ERROR_CODES_OF_VARIANT",
+            variants::errors::ERROR_CODES_OF_VARIANT,
+        ),
+        &directory_of_variant_bindings.join("errors.ts"),
+    );
 }
 
 pub fn export_typescript_bindings() {
@@ -158,8 +194,8 @@ pub fn run() {
             let database = tauri::async_runtime::block_on(connect_database(&path_of_database))?;
             application.manage(AppState { database });
 
-            // Preserve the existing LudiiService process/RPC integration. It is not
-            // called by Projects or Prototypes in v2, but remains available to the app.
+            // The Prototype creation workflow uses this persistent sidecar to inspect
+            // Ludii sources and compile the candidate configurations for its Variant catalogue.
             let ludii_runtime = LudiiRuntime::start(application.handle());
             if let Some(reason) = ludii_runtime.unavailable_reason() {
                 tracing::warn!(reason = %reason, "LudiiService is unavailable");

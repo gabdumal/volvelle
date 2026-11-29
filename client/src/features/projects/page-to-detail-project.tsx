@@ -1,24 +1,64 @@
-import { IconPencil } from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { Suspense } from "react";
 
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
 import { useDeleteMutationOfProject } from "@/features/projects/api/project.mutations";
+import { BreadcrumbsOfProject } from "@/features/projects/navigation/breadcrumbs-of-project";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
-import { NAMES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/names";
-import { DialogToDeleteEntity } from "@/shared/components/details/dialog-to-delete-entity";
-import { PageToDetailEntity } from "@/shared/components/details/page-to-detail-entity";
+import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
+import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
+import { PrototypesTable } from "@/features/prototypes/tables/prototypes-table";
+import { DataTableSkeleton } from "@/shared/components/collections/data-table/views/data-table-skeleton";
+import { EmptyCollection } from "@/shared/components/collections/empty-collection";
 import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
+import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
+import { NotesSection } from "@/shared/components/resources/notes-section";
+import { ResourceDetailActions } from "@/shared/components/resources/resource-detail-actions";
 import { Button } from "@/shared/components/ui/button";
-import { capitalizeFirst } from "@/shared/lib/strings";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfPageToDetailProject {
+  onSearchChange: (value: string) => void;
   project: DtoOfProject;
+  searchQuery: string;
 }
 
-const PageToDetailProject = ({ project }: PropsOfPageToDetailProject) => {
+interface PropsOfContentOfPrototypes {
+  idOfProject: string;
+  onSearchChange: (value: string) => void;
+  searchQuery: string;
+}
+
+const ContentOfPrototypes = ({
+  idOfProject,
+  onSearchChange,
+  searchQuery,
+}: PropsOfContentOfPrototypes) => {
+  const { data: prototypes } = useSuspenseQuery(queriesOfPrototype.list(idOfProject));
+
+  if (prototypes.length === EMPTY) {
+    return (
+      <EmptyCollection
+        description="Add a Ludii description to start exploring the rule configurations for this game."
+        nameOfEntity={DEFINITION_OF_PROTOTYPE.names.singular}
+      />
+    );
+  }
+
+  return (
+    <PrototypesTable data={prototypes} onSearchChange={onSearchChange} searchValue={searchQuery} />
+  );
+};
+
+const PageToDetailProject = ({
+  onSearchChange,
+  project,
+  searchQuery,
+}: PropsOfPageToDetailProject) => {
   const deleteMutation = useDeleteMutationOfProject();
   const navigate = useNavigate();
 
@@ -28,52 +68,53 @@ const PageToDetailProject = ({ project }: PropsOfPageToDetailProject) => {
   };
 
   return (
-    <PageToDetailEntity
+    <Page
       actions={
-        <>
-          <Button
-            nativeButton={false}
-            render={<Link params={{ idOfProject: project.id }} to="/projects/$idOfProject/edit" />}
-            size="sm"
-            variant="outline"
-          >
-            <IconPencil />
-            Edit
-          </Button>
-          <DialogToDeleteEntity
-            deleteRecord={deleteRecord}
-            isDeleting={deleteMutation.isPending}
-            nameOfRecord={project.name}
-            namesOfEntity={DEFINITION_OF_PROJECT.names}
-            onSuccess={handleDeleteSuccess}
-          />
-        </>
+        <ResourceDetailActions
+          deleteRecord={deleteRecord}
+          editLink={<Link params={{ idOfProject: project.id }} to="/projects/$idOfProject/edit" />}
+          isDeleting={deleteMutation.isPending}
+          nameOfRecord={project.name}
+          namesOfEntity={DEFINITION_OF_PROJECT.names}
+          onSuccess={handleDeleteSuccess}
+        />
       }
-      namesOfEntity={DEFINITION_OF_PROJECT.names}
-      subtitle="Review this project's details."
+      breadcrumbs={<BreadcrumbsOfProject current={project.name} />}
+      subtitle="Project workspace and prototypes."
+      title={project.name}
+      width="full"
     >
-      <Section title="Name">
-        <p>{project.name}</p>
-      </Section>
-      <Section title="Notes">
-        <p>{project.notes.length > EMPTY ? project.notes : "No notes provided."}</p>
-      </Section>
+      <NotesSection notes={project.notes} />
       <Section
-        subtitle={`Explore this ${DEFINITION_OF_PROJECT.names.singular}'s ${NAMES_OF_PROTOTYPE.plural}.`}
-        title={capitalizeFirst(NAMES_OF_PROTOTYPE.plural)}
+        actions={
+          <ButtonsContainer>
+            <Button
+              nativeButton={false}
+              render={
+                <Link
+                  params={{ idOfProject: project.id }}
+                  to="/projects/$idOfProject/prototypes/create"
+                />
+              }
+              size="sm"
+            >
+              <IconPlus aria-hidden="true" />
+              New prototype
+            </Button>
+          </ButtonsContainer>
+        }
+        subtitle="Ludii descriptions and their generated game variants."
+        title="Prototypes"
       >
-        <ButtonsContainer>
-          <Button
-            nativeButton={false}
-            // TODO: Create prototype pages
-            render={<Link params={{ idOfProject: project.id }} to="/" />}
-            size="xs"
-          >
-            Open {NAMES_OF_PROTOTYPE.plural}
-          </Button>
-        </ButtonsContainer>
+        <Suspense fallback={<DataTableSkeleton />}>
+          <ContentOfPrototypes
+            idOfProject={project.id}
+            onSearchChange={onSearchChange}
+            searchQuery={searchQuery}
+          />
+        </Suspense>
       </Section>
-    </PageToDetailEntity>
+    </Page>
   );
 };
 

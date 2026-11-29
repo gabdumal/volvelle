@@ -2,6 +2,7 @@ use tauri::State;
 
 use crate::{
     app::state::AppState,
+    integrations::ludii::LudiiRuntime,
     shared::domain::ids::{IdOfProject, IdOfPrototype},
 };
 
@@ -17,14 +18,17 @@ use super::{
 #[specta::specta]
 pub async fn prototypes_create(
     state: State<'_, AppState>,
+    ludii_service: State<'_, LudiiRuntime>,
     request: CreateRequestOfPrototype,
 ) -> Result<DtoOfSummaryOfPrototype, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&request.id_of_project)?;
     operations::create_prototype_for_project(
         &state.database,
+        ludii_service.inner().clone(),
         id_of_project,
         request.name,
         request.notes,
+        request.source_file_name,
         request.content,
     )
     .await
@@ -79,6 +83,7 @@ pub async fn prototypes_update(
         id_of_prototype,
         request.name,
         request.notes,
+        request.source_file_name,
     )
     .await
     .map(DtoOfSummaryOfPrototype::from)
@@ -122,6 +127,7 @@ mod tests {
             "idOfPrototype": "00000000-0000-4000-8000-000000000002",
             "name": "Updated",
             "notes": "New notes",
+            "sourceFileName": "Updated.lud",
             "content": "attempted source replacement"
         }));
         assert!(update.is_err());

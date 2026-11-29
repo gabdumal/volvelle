@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
 import { ApiErrorOfProject } from "@/features/projects/api/project.api";
@@ -7,13 +9,14 @@ import {
   FieldsOfFormOfProject,
 } from "@/features/projects/forms/fields-of-form-of-project";
 import {
-  VALIDATOR_OF_FORM_OF_PROJECT,
+  SCHEMA_OF_FORM_OF_PROJECT,
   type ValuesOfFormOfProject,
 } from "@/features/projects/forms/form-of-project.schema";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 
 interface PropsOfFormOfProject {
+  breadcrumbs?: ReactNode;
   defaultValues: ValuesOfFormOfProject;
   mode: "create" | "edit";
   onSuccess: (project: DtoOfProject) => Promise<unknown>;
@@ -22,6 +25,7 @@ interface PropsOfFormOfProject {
 }
 
 const FormOfProject = ({
+  breadcrumbs,
   defaultValues,
   mode,
   onSuccess,
@@ -39,12 +43,13 @@ const FormOfProject = ({
     namesOfEntity: DEFINITION_OF_PROJECT.names,
     onSuccess,
     submit,
-    validator: VALIDATOR_OF_FORM_OF_PROJECT,
+    validator: SCHEMA_OF_FORM_OF_PROJECT,
   });
 
   return (
     <form.AppForm>
       <form.FormOfEntity
+        breadcrumbs={breadcrumbs}
         mode={mode}
         namesOfEntity={DEFINITION_OF_PROJECT.names}
         subtitle={subtitle}

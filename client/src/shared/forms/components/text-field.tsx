@@ -1,15 +1,23 @@
 import { useSelector } from "@tanstack/react-form";
-import { useId } from "react";
+import { type ChangeEvent, useId } from "react";
 
-import { Field, FieldContent, FieldError, FieldLabel } from "@/shared/components/ui/field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { getMessagesOfFieldErrors } from "@/shared/forms/field-errors";
 import { useFieldContext } from "@/shared/forms/form-context";
+import { countGraphemes } from "@/shared/lib/strings";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfTextField {
   autoComplete?: string;
   label: string;
+  maxGraphemes?: number;
   placeholder?: string;
   required?: boolean;
 }
@@ -17,37 +25,66 @@ interface PropsOfTextField {
 const TextField = ({
   autoComplete = "off",
   label,
+  maxGraphemes,
   placeholder,
   required = false,
 }: PropsOfTextField) => {
   const id = useId();
   const field = useFieldContext<string>();
   const errors = useSelector(field.store, (state) => getMessagesOfFieldErrors(state.meta.errors));
-  const invalid = errors.length > EMPTY;
+  const hasErrors = errors.length > EMPTY;
+  const graphemeCount =
+    typeof maxGraphemes === "number" ? countGraphemes(field.state.value.trim()) : null;
+  const isOverLimit =
+    graphemeCount !== null && typeof maxGraphemes === "number" && graphemeCount > maxGraphemes;
+  const invalid = hasErrors || isOverLimit;
+  const counterId = `${id}-grapheme-count`;
+  const errorId = `${id}-error`;
+  const describedBy = [
+    ...(graphemeCount === null ? [] : [counterId]),
+    ...(hasErrors ? [errorId] : []),
+  ].join(" ");
+
+  const inputProps = {
+    "aria-invalid": invalid,
+    ...(describedBy.length > EMPTY ? { "aria-describedby": describedBy } : {}),
+    autoComplete,
+    id,
+    name: field.name,
+    onBlur: field.handleBlur,
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      field.handleChange(event.currentTarget.value);
+    },
+    placeholder,
+    required,
+    type: "text" as const,
+    value: field.state.value,
+  };
 
   return (
     <Field data-invalid={invalid}>
       <FieldContent>
         <FieldLabel htmlFor={id}>
           {label}
-          {required ? <span className="text-destructive">*</span> : null}
+          {required ? (
+            <span aria-hidden="true" className="text-destructive">
+              *
+            </span>
+          ) : null}
         </FieldLabel>
       </FieldContent>
-      <Input
-        aria-invalid={invalid}
-        autoComplete={autoComplete}
-        id={id}
-        name={field.name}
-        onBlur={field.handleBlur}
-        onChange={(event) => {
-          field.handleChange(event.currentTarget.value);
-        }}
-        placeholder={placeholder}
-        required={required}
-        type="text"
-        value={field.state.value}
-      />
-      {invalid ? <FieldError errors={errors.map((message) => ({ message }))} /> : null}
+      <Input {...inputProps} />
+      {graphemeCount === null || typeof maxGraphemes !== "number" ? null : (
+        <FieldDescription
+          className={graphemeCount > maxGraphemes ? "text-destructive" : ""}
+          id={counterId}
+        >
+          {graphemeCount}/{maxGraphemes} graphemes
+        </FieldDescription>
+      )}
+      {hasErrors ? (
+        <FieldError errors={errors.map((message) => ({ message }))} id={errorId} />
+      ) : null}
     </Field>
   );
 };

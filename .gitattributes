@@ -1,0 +1,19 @@
+
+# Generated dependencies and build outputs
+**/node_modules/** export-ignore
+**/.pnpm-store/** export-ignore
+**/.gradle/** export-ignore
+**/build/** export-ignore
+**/target/** export-ignore
+**/dist/** export-ignore
+
+# Staged Ludii service distribution bundled by Tauri
+client/src-tauri/resources/ludii-service/** export-ignore
+
+# Locally vendored Ludii library
+ludii-service/modules/service/libs/** export-ignore
+
+# Generated archive artifacts
+client/client.zip export-ignore
+tree.txt export-ignore
+

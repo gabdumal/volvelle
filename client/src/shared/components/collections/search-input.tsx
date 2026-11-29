@@ -1,0 +1,48 @@
+import { IconSearch } from "@tabler/icons-react";
+import { type ComponentProps, useId } from "react";
+
+import { Field, FieldLabel } from "@/shared/components/ui/field";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/shared/components/ui/input-group";
+import { Skeleton } from "@/shared/components/ui/skeleton";
+
+const ONE_RESULT = 1;
+
+interface PropsOfSearchInput extends ComponentProps<"input"> {
+  amountOfResults: number;
+}
+
+const getLabelOfSearchResults = (amountOfResults: number): string =>
+  amountOfResults === ONE_RESULT ? "result" : "results";
+
+const SearchInputSkeleton = () => <Skeleton className="h-9 rounded-3xl" />;
+
+const SearchInput = ({
+  amountOfResults,
+  "aria-label": ariaLabel,
+  id,
+  placeholder = "Search...",
+  ...props
+}: PropsOfSearchInput) => {
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
+  const label = ariaLabel ?? "Search";
+
+  return (
+    <Field>
+      <FieldLabel className="sr-only" htmlFor={inputId}>
+        {label}
+      </FieldLabel>
+      <InputGroup>
+        <InputGroupInput aria-label={ariaLabel} id={inputId} placeholder={placeholder} {...props} />
+        <InputGroupAddon>
+          <IconSearch />
+        </InputGroupAddon>
+        <InputGroupAddon align="inline-end">
+          {amountOfResults} {getLabelOfSearchResults(amountOfResults)}
+        </InputGroupAddon>
+      </InputGroup>
+    </Field>
+  );
+};
+
+export { SearchInput, SearchInputSkeleton };

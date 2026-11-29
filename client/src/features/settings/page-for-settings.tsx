@@ -48,7 +48,7 @@ const AppearanceSection = () => {
         <FieldDescription>Customize how Volvelle looks on your device.</FieldDescription>
         <RadioGroup
           aria-label="Theme"
-          className="grid grid-cols-1 @lg/page:grid-cols-2 @2xl/page:grid-cols-3"
+          className="grid grid-cols-1 @md/page:grid-cols-2 @2xl/page:grid-cols-3"
           onValueChange={handleThemeChange}
           value={theme}
         >

@@ -7,8 +7,7 @@ use crate::shared::domain::{
 
 use super::{
     errors::ErrorOfPrototype,
-    model::Prototype,
-    model::SummaryOfPrototype,
+    model::{Prototype, PrototypeAttributes, SummaryOfPrototype},
     validation::{NameOfPrototype, NotesOfPrototype},
 };
 
@@ -19,6 +18,7 @@ struct RowOfPrototype {
     name: String,
     name_key: String,
     notes: String,
+    source_file_name: String,
     content: String,
 }
 
@@ -31,22 +31,69 @@ struct RowOfSummaryOfPrototype {
     notes: String,
 }
 
-pub async fn insert_prototype(
+pub async fn ensure_prototype_name_is_available(
+    database: &SqlitePool,
+    id_of_project: IdOfProject,
+    name: &NameOfPrototype,
+) -> Result<(), ErrorOfPrototype> {
+    let is_duplicate = sqlx::query_scalar::<_, i64>(
+        "SELECT EXISTS(SELECT 1 FROM prototypes WHERE id_of_project = ? AND name_key = ?)",
+    )
+    .bind(id_of_project.to_string())
+    .bind(canonical_name_key(name.as_ref()))
+    .fetch_one(database)
+    .await
+    .map_err(ErrorOfPrototype::StorageError)?;
+
+    if is_duplicate != 0 {
+        return Err(ErrorOfPrototype::NameIsDuplicate);
+    }
+
+    Ok(())
+}
+
+/// Persists the Prototype and its generated Variant catalogue atomically.
+/// Catalogue generation must already have completed before this function is called;
+/// no Ludii/JVM work is performed while the SQLite write transaction is open.
+pub async fn insert_prototype_with_catalogue(
     database: &SqlitePool,
     prototype: &Prototype,
+    catalogue: &crate::features::variants::catalogue::GeneratedVariantCatalogueParts,
 ) -> Result<(), ErrorOfPrototype> {
+    if catalogue.id_of_prototype != *prototype.id() {
+        return Err(ErrorOfPrototype::VariantCataloguePersistenceFailed(
+            "generated catalogue belongs to a different Prototype".to_owned(),
+        ));
+    }
+
+    let mut transaction = database
+        .begin()
+        .await
+        .map_err(ErrorOfPrototype::StorageError)?;
+
     sqlx::query(
-        "INSERT INTO prototypes (id, id_of_project, name, name_key, notes, content) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO prototypes (id, id_of_project, name, name_key, notes, source_file_name, content) \
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(prototype.id().to_string())
     .bind(prototype.id_of_project().to_string())
     .bind(prototype.name().as_ref())
     .bind(canonical_name_key(prototype.name().as_ref()))
     .bind(prototype.notes().as_ref())
+    .bind(prototype.source_file_name().as_ref())
     .bind(prototype.content().as_ref())
-    .execute(database)
+    .execute(&mut *transaction)
     .await
     .map_err(map_write_error)?;
+
+    crate::features::variants::persistence::insert_generated_catalogue(&mut transaction, catalogue)
+        .await
+        .map_err(|error| ErrorOfPrototype::VariantCataloguePersistenceFailed(error.to_string()))?;
+
+    transaction
+        .commit()
+        .await
+        .map_err(ErrorOfPrototype::StorageError)?;
 
     Ok(())
 }
@@ -59,7 +106,7 @@ pub async fn get_prototype(
     ensure_project_exists(database, id_of_project).await?;
 
     let row = sqlx::query_as::<_, RowOfPrototype>(
-        "SELECT id, id_of_project, name, name_key, notes, content FROM prototypes WHERE id = ? AND id_of_project = ?",
+        "SELECT id, id_of_project, name, name_key, notes, source_file_name, content FROM prototypes WHERE id = ? AND id_of_project = ?",
     )
     .bind(id_of_prototype.to_string())
     .bind(id_of_project.to_string())
@@ -90,21 +137,19 @@ pub async fn list_prototype_summaries_of_project(
 
 pub async fn update_prototype_metadata(
     database: &SqlitePool,
-    id_of_project: IdOfProject,
-    id_of_prototype: IdOfPrototype,
-    name: &NameOfPrototype,
-    notes: &NotesOfPrototype,
+    prototype: &Prototype,
 ) -> Result<(), ErrorOfPrototype> {
-    ensure_project_exists(database, id_of_project).await?;
+    ensure_project_exists(database, *prototype.id_of_project()).await?;
 
     let result = sqlx::query(
-        "UPDATE prototypes SET name = ?, name_key = ?, notes = ? WHERE id = ? AND id_of_project = ?",
+        "UPDATE prototypes SET name = ?, name_key = ?, notes = ?, source_file_name = ? WHERE id = ? AND id_of_project = ?",
     )
-    .bind(name.as_ref())
-    .bind(canonical_name_key(name.as_ref()))
-    .bind(notes.as_ref())
-    .bind(id_of_prototype.to_string())
-    .bind(id_of_project.to_string())
+    .bind(prototype.name().as_ref())
+    .bind(canonical_name_key(prototype.name().as_ref()))
+    .bind(prototype.notes().as_ref())
+    .bind(prototype.source_file_name().as_ref())
+    .bind(prototype.id().to_string())
+    .bind(prototype.id_of_project().to_string())
     .execute(database)
     .await
     .map_err(map_write_error)?;
@@ -137,7 +182,7 @@ pub async fn delete_prototype(
     Ok(())
 }
 
-async fn ensure_project_exists(
+pub(crate) async fn ensure_project_exists(
     database: &SqlitePool,
     id_of_project: IdOfProject,
 ) -> Result<(), ErrorOfPrototype> {
@@ -163,18 +208,28 @@ fn prototype_from_row(row: RowOfPrototype) -> Result<Prototype, ErrorOfPrototype
     })?;
 
     let name_of_stored_prototype = row.name;
+    let source_file_name_of_stored_prototype = row.source_file_name;
     let prototype = Prototype::reconstitute(
         id_of_prototype,
-        id_of_project,
-        name_of_stored_prototype.clone(),
-        row.notes,
-        row.content,
+        PrototypeAttributes {
+            id_of_project,
+            name: name_of_stored_prototype.clone(),
+            notes: row.notes,
+            source_file_name: source_file_name_of_stored_prototype.clone(),
+            content: row.content,
+        },
     )
     .map_err(|error| ErrorOfPrototype::StoredDataIsInvalid(error.to_string()))?;
 
     if prototype.name().as_ref() != name_of_stored_prototype {
         return Err(ErrorOfPrototype::StoredDataIsInvalid(
             "the stored Prototype name is not normalized".to_owned(),
+        ));
+    }
+
+    if prototype.source_file_name().as_ref() != source_file_name_of_stored_prototype {
+        return Err(ErrorOfPrototype::StoredDataIsInvalid(
+            "the stored Prototype source filename is not normalized".to_owned(),
         ));
     }
 

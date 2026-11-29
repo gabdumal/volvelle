@@ -10,6 +10,10 @@ impl_typed_uuid_kinds! {
             alias = IdOfPrototype,
             tag = "prototype",
         },
+        Variant = {
+            alias = IdOfVariant,
+            tag = "variant",
+        },
     },
 }
 
@@ -17,7 +21,7 @@ impl_typed_uuid_kinds! {
 mod tests {
     use std::str::FromStr;
 
-    use super::{IdOfProject, IdOfPrototype};
+    use super::{IdOfProject, IdOfPrototype, IdOfVariant};
 
     #[test]
     fn generates_and_round_trips_a_project_identifier() {
@@ -27,9 +31,11 @@ mod tests {
     }
 
     #[test]
-    fn project_and_prototype_identifiers_are_distinct_types() {
+    fn entity_identifier_kinds_are_distinct_types() {
         let id_of_project = IdOfProject::new_v4();
         let id_of_prototype = IdOfPrototype::new_v4();
+        let id_of_variant = IdOfVariant::new_v4();
         assert_ne!(id_of_project.to_string(), id_of_prototype.to_string());
+        assert_ne!(id_of_prototype.to_string(), id_of_variant.to_string());
     }
 }
