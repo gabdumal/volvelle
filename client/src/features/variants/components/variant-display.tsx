@@ -1,14 +1,7 @@
-import type { DtoOfVariant, VariantOrigin } from "@/shared/api/generated/variants/commands";
+import type { VariantOrigin } from "@/shared/api/generated/variants/commands";
 
-import { labelOfVariant, labelOfVariantOrigin } from "@/features/variants/variant.utils";
+import { labelOfVariantOrigin } from "@/features/variants/variant.utils";
 import { Badge } from "@/shared/components/ui/badge";
-import { Button } from "@/shared/components/ui/button";
-
-interface PropsOfVariantNameButton {
-  disabled?: boolean;
-  onSelect: (variant: DtoOfVariant) => void;
-  variant: DtoOfVariant;
-}
 
 interface PropsOfVariantOriginBadges {
   origins: readonly VariantOrigin[];
@@ -17,24 +10,6 @@ interface PropsOfVariantOriginBadges {
 interface PropsOfVariantOptionBadges {
   options: readonly string[];
 }
-
-const VariantNameButton = ({ disabled = false, onSelect, variant }: PropsOfVariantNameButton) => {
-  const handleSelect = (): void => {
-    onSelect(variant);
-  };
-
-  return (
-    <Button
-      aria-label={`Open variant: ${labelOfVariant(variant)}`}
-      className="h-auto max-w-full justify-start px-0 text-left font-medium whitespace-normal"
-      disabled={disabled}
-      onClick={handleSelect}
-      variant="link"
-    >
-      {labelOfVariant(variant)}
-    </Button>
-  );
-};
 
 const VariantOriginBadges = ({ origins }: PropsOfVariantOriginBadges) => (
   <div className="flex flex-wrap gap-1.5">
@@ -60,4 +35,4 @@ const VariantOptionBadges = ({ options }: PropsOfVariantOptionBadges) => (
   </div>
 );
 
-export { VariantNameButton, VariantOptionBadges, VariantOriginBadges };
+export { VariantOptionBadges, VariantOriginBadges };

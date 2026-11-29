@@ -1,12 +1,12 @@
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
 import {
-  VariantNameButton,
   VariantOptionBadges,
   VariantOriginBadges,
 } from "@/features/variants/components/variant-display";
 import { labelOfVariant } from "@/features/variants/variant.utils";
 import { BasicDataTable } from "@/shared/components/collections/basic-data-table";
+import { EntityNameButton } from "@/shared/components/collections/entity-name-button";
 import { TableCell, TableRow } from "@/shared/components/ui/table";
 
 type ActivationByVariantId = Readonly<Partial<Record<string, boolean>>>;
@@ -51,11 +51,15 @@ const VariantsTable = ({
       {variants.map((variant) => (
         <TableRow key={variant.id}>
           <TableCell className="whitespace-normal">
-            <VariantNameButton
+            <EntityNameButton
+              aria-label={`Open variant: ${labelOfVariant(variant)}`}
               disabled={include?.disabled ?? false}
-              onSelect={onSelectVariant}
-              variant={variant}
-            />
+              onClick={() => {
+                onSelectVariant(variant);
+              }}
+            >
+              {labelOfVariant(variant)}
+            </EntityNameButton>
             {variant.notes.length > EMPTY_COLLECTION_LENGTH ? (
               <p className="max-w-xs truncate text-xs text-muted-foreground">{variant.notes}</p>
             ) : null}

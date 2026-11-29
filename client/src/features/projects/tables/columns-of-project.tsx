@@ -7,10 +7,8 @@ import { createEntityColumns } from "@/shared/components/collections/data-table/
 
 const columnsOfProject = createEntityColumns<DtoOfSummaryOfProject>({
   namesOfEntity: DEFINITION_OF_PROJECT.names,
-  renderNameLink: (project, className) => (
-    <Link className={className} params={{ idOfProject: project.id }} to="/projects/$idOfProject">
-      {project.name}
-    </Link>
+  renderNameLink: (project) => (
+    <Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />
   ),
 });
 

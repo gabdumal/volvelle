@@ -6,11 +6,9 @@ import type { DataTableFeatures } from "@/shared/components/collections/data-tab
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import { SortableColumnHeader } from "@/shared/components/collections/data-table/columns/sortable-column-header";
+import { EntityNameButton } from "@/shared/components/collections/entity-name-button";
 import { EntityNotes } from "@/shared/components/collections/entity-notes";
 import { capitalizeFirst } from "@/shared/lib/strings";
-
-const CLASS_NAME_OF_ENTITY_NAME_LINK =
-  "block max-w-sm truncate font-medium text-foreground underline-offset-4 hover:underline";
 
 interface EntitySummaryRecord {
   name: string;
@@ -19,7 +17,7 @@ interface EntitySummaryRecord {
 
 interface OptionsOfEntityColumns<TData extends EntitySummaryRecord> {
   namesOfEntity: NamesOfEntity;
-  renderNameLink: (record: TData, className: string) => ReactElement;
+  renderNameLink: (record: TData) => ReactElement;
 }
 
 const createEntityColumns = <TData extends EntitySummaryRecord>({
@@ -31,7 +29,11 @@ const createEntityColumns = <TData extends EntitySummaryRecord>({
 
   return columnHelper.columns([
     columnHelper.accessor((record) => record.name, {
-      cell: ({ row }) => renderNameLink(row.original, CLASS_NAME_OF_ENTITY_NAME_LINK),
+      cell: ({ row }) => (
+        <EntityNameButton nativeButton={false} render={renderNameLink(row.original)}>
+          {row.original.name}
+        </EntityNameButton>
+      ),
       header: ({ column }) => (
         <SortableColumnHeader
           ariaLabel={`Sort ${namesOfEntity.plural} by name`}

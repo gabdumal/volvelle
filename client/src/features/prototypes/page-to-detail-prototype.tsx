@@ -100,6 +100,7 @@ const PageToDetailPrototype = () => {
     navigate({
       replace: true,
       search: (previous) => ({ ...previous, tab: selectedTab }),
+      viewTransition: false,
     }).catch(() => {
       // A newer navigation can supersede initial preference restoration.
     });
@@ -113,6 +114,7 @@ const PageToDetailPrototype = () => {
     navigate({
       replace: true,
       search: (previous) => ({ ...previous, tab: value }),
+      viewTransition: false,
     }).catch(() => {
       // The selected tab remains represented by the last committed route state.
     });
