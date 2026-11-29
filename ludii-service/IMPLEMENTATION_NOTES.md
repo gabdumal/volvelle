@@ -62,3 +62,21 @@ The ZIP used for this implementation does not contain `modules/service/libs/Ludi
 ## Ludii exception boundary
 
 Failures from the external Ludii API are converted to `LudiiOperationException` at the integration boundary. The original cause is retained. JVM `Error` instances are rethrown rather than converted into ordinary candidate failures. This lets `game.compile` return a structured failure for expected Ludii exceptions without using broad exception catches in the JSON-RPC handlers.
+
+## Option-selection verification
+
+`game.compile` now verifies that every explicitly requested option setting appears in the
+compiled game's effective option list. This is a subset check rather than full-list equality:
+callers may intentionally override only some categories, while Ludii supplies defaults for
+unmentioned categories. A request that Ludii does not apply is returned as a failed candidate
+with diagnostic code `OPTION_SETTINGS_NOT_APPLIED`; the returned effective options are retained
+for debugging.
+
+The Rust catalogue generator repeats this check defensively. A candidate with unapplied requested
+settings is counted as failed and is not assigned a fingerprint, merged into another Variant, or
+allowed to claim the default-game origin.
+
+The service integration fixtures cover parameterized choices (Adugo), multi-argument options
+(Bajr and Chisolo), independent categories (Gavalata), multiple choices (Fox and Geese),
+and parameterless/toggle options with a large choice list (Hex). The integration tests compile
+individual choices and a combined non-default configuration against the real Ludii loader.

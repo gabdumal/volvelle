@@ -88,6 +88,7 @@ const viteConfig = defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
+    pool: "vmThreads",
     setupFiles: ["./src/test/setup.ts"],
   },
 });

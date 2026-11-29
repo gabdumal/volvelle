@@ -322,7 +322,7 @@ mod tests {
                 "End Rules",
                 &[
                     "End Rules/Standard".to_owned(),
-                    "End Rules/Custom".to_owned(),
+                    "End Rules/Misere".to_owned(),
                 ],
             ),
         ]);
@@ -336,6 +336,29 @@ mod tests {
                 combination_index: 0
             }
         ));
+    }
+
+    #[test]
+    fn adugo_end_rules_generate_both_expected_candidates() {
+        let game = inspection(vec![category(
+            0,
+            "End Rules",
+            &[
+                "End Rules/Capture all the dogs".to_owned(),
+                "End Rules/Capture at least five dogs".to_owned(),
+            ],
+        )]);
+
+        let candidates = generate_compilation_candidates(&game).unwrap();
+        assert_eq!(candidates.len(), 2);
+        assert_eq!(
+            candidates[0].option_settings,
+            vec!["End Rules/Capture all the dogs".to_owned()]
+        );
+        assert_eq!(
+            candidates[1].option_settings,
+            vec!["End Rules/Capture at least five dogs".to_owned()]
+        );
     }
 
     #[test]

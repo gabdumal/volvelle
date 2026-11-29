@@ -21,7 +21,15 @@ class LudiiOptionMapper {
                 choices =
                     category.options().map { option ->
                         val menuHeadings = option.menuHeadings().toList()
-                        val selection = (listOf(categoryHeading) + menuHeadings).joinToString("/")
+                        // Ludii may include the category heading in menuHeadings already.
+                        // Prefix it only when it is not already the first path segment.
+                        val selectionHeadings =
+                            if (menuHeadings.firstOrNull() == categoryHeading) {
+                                menuHeadings
+                            } else {
+                                listOf(categoryHeading) + menuHeadings
+                            }
+                        val selection = selectionHeadings.joinToString("/")
 
                         OptionChoiceDto(
                             tag = option.tag(),

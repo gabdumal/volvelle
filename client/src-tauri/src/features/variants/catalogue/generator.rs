@@ -208,23 +208,32 @@ pub fn generate_variant_catalogue(
             continue;
         }
 
-        successful_candidate_count += 1;
-        if configuration_key(&compilation.requested_options)
-            != configuration_key(&compilation.effective_options)
-        {
+        let unapplied_options = candidate
+            .option_settings
+            .iter()
+            .filter(|requested| !compilation.effective_options.contains(requested))
+            .cloned()
+            .collect::<Vec<_>>();
+        if !unapplied_options.is_empty() {
+            failed_candidate_count += 1;
             diagnostics.push(VariantCatalogueDiagnostic {
-                severity: VariantCatalogueDiagnosticSeverity::Warning,
-                code: "EFFECTIVE_OPTIONS_DIFFER_FROM_REQUEST".to_owned(),
-                message: "Ludii successfully compiled the candidate but resolved a different effective option configuration.".to_owned(),
+                severity: VariantCatalogueDiagnosticSeverity::Error,
+                code: "OPTION_SETTINGS_NOT_APPLIED".to_owned(),
+                message:
+                    "Ludii compiled the game without applying every requested option selection."
+                        .to_owned(),
                 details: Some(format!(
-                    "Requested: [{}]; effective: [{}]",
-                    compilation.requested_options.join(", "),
+                    "Requested but not effective: [{}]; effective options: [{}]",
+                    unapplied_options.join(", "),
                     compilation.effective_options.join(", ")
                 )),
-                requested_options: candidate.option_settings.clone(),
-                origins: candidate.origins.clone(),
+                requested_options: candidate.option_settings,
+                origins: candidate.origins,
             });
+            continue;
         }
+
+        successful_candidate_count += 1;
 
         let mut origins = candidate.origins;
         let is_cartesian_candidate = origins
@@ -436,7 +445,7 @@ mod tests {
             catalogue::{
                 GameCompilationDto, GameDiagnosticDto, GameInspectionDto, GameMetadataDto,
                 LudiiGameService, OptionCategoryDto, OptionChoiceDto, RulesetConfigurationDto,
-                RulesetDto, generate_variant_catalogue,
+                RulesetDto, VariantCatalogueDiagnosticSeverity, generate_variant_catalogue,
             },
             model::VariantOrigin,
         },
@@ -787,7 +796,7 @@ mod tests {
     }
 
     #[test]
-    fn different_requests_with_the_same_effective_options_become_one_variant() {
+    fn a_candidate_whose_requested_option_is_not_effective_is_rejected() {
         let mut service = mock_for_fox_and_geese();
         service.compilations.insert(
             configuration_key_for_test(&["Start Rules/15 Geese".to_owned()]),
@@ -811,8 +820,21 @@ mod tests {
         )
         .unwrap();
 
+        assert_eq!(catalogue.candidate_count(), 3);
+        assert_eq!(catalogue.successful_candidate_count(), 2);
+        assert_eq!(catalogue.failed_candidate_count(), 1);
         assert_eq!(catalogue.variants().len(), 2);
-        let thirteen_geese = catalogue
+        assert!(catalogue.diagnostics().iter().any(|diagnostic| {
+            diagnostic.code == "OPTION_SETTINGS_NOT_APPLIED"
+                && diagnostic.severity == VariantCatalogueDiagnosticSeverity::Error
+                && diagnostic.requested_options == vec!["Start Rules/15 Geese".to_owned()]
+                && diagnostic.details.as_deref().is_some_and(|details| {
+                    details.contains("Start Rules/15 Geese")
+                        && details.contains("Start Rules/13 Geese")
+                })
+        }));
+
+        let default_variant = catalogue
             .variants()
             .iter()
             .find(|variant| {
@@ -820,18 +842,22 @@ mod tests {
                     && variant.effective_options()[0] == "Start Rules/13 Geese"
             })
             .unwrap();
-        assert!(thirteen_geese.origins().iter().any(|origin| {
-            matches!(
-                origin,
-                VariantOrigin::CartesianCombination {
+        assert!(
+            default_variant
+                .origins()
+                .contains(&VariantOrigin::DefaultGame)
+        );
+        assert!(
+            !default_variant
+                .origins()
+                .contains(&VariantOrigin::CartesianCombination {
                     combination_index: 1
-                }
-            )
-        }));
+                })
+        );
     }
 
     #[test]
-    fn default_origin_is_attached_by_effective_options_not_requested_options() {
+    fn an_unapplied_option_cannot_claim_the_default_game_origin() {
         let mut service = mock_for_fox_and_geese();
         service.compilations.insert(
             configuration_key_for_test(&["Start Rules/15 Geese".to_owned()]),
@@ -868,11 +894,15 @@ mod tests {
                 .origins()
                 .contains(&VariantOrigin::DefaultGame)
         );
-        assert!(matches!(
-            default_variant.primary_origin(),
-            VariantOrigin::DefaultGame
-        ));
-        assert!(catalogue.is_complete());
+        assert!(
+            !default_variant
+                .origins()
+                .contains(&VariantOrigin::CartesianCombination {
+                    combination_index: 1
+                })
+        );
+        assert_eq!(catalogue.failed_candidate_count(), 1);
+        assert!(!catalogue.is_complete());
     }
 
     #[test]

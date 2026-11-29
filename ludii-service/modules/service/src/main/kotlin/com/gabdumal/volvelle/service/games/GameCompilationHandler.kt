@@ -62,11 +62,11 @@ class GameCompilationHandler(
                     compiler.compile(sourceFile, requestedOptions)
                 }
             GameCompilationDto(
-                successful = true,
+                successful = compiled.diagnostics.isEmpty(),
                 requestedOptions = requestedOptions,
                 effectiveOptions = compiled.effectiveOptions,
                 gameMetadata = compiled.metadata,
-                diagnostics = emptyList(),
+                diagnostics = compiled.diagnostics,
             )
         } catch (exception: LudiiOperationException) {
             logCompilationFailure(requestedOptions, exception)
