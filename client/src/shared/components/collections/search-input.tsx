@@ -1,7 +1,7 @@
-import type { ComponentProps } from "react";
-
 import { IconSearch } from "@tabler/icons-react";
+import { type ComponentProps, useId } from "react";
 
+import { Field, FieldLabel } from "@/shared/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/shared/components/ui/input-group";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 
@@ -16,16 +16,33 @@ const getLabelOfSearchResults = (amountOfResults: number): string =>
 
 const SearchInputSkeleton = () => <Skeleton className="h-9 rounded-3xl" />;
 
-const SearchInput = ({ amountOfResults, ...props }: PropsOfSearchInput) => (
-  <InputGroup>
-    <InputGroupInput placeholder="Search..." {...props} />
-    <InputGroupAddon>
-      <IconSearch />
-    </InputGroupAddon>
-    <InputGroupAddon align="inline-end">
-      {amountOfResults} {getLabelOfSearchResults(amountOfResults)}
-    </InputGroupAddon>
-  </InputGroup>
-);
+const SearchInput = ({
+  amountOfResults,
+  "aria-label": ariaLabel,
+  id,
+  placeholder = "Search...",
+  ...props
+}: PropsOfSearchInput) => {
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
+  const label = ariaLabel ?? "Search";
+
+  return (
+    <Field>
+      <FieldLabel className="sr-only" htmlFor={inputId}>
+        {label}
+      </FieldLabel>
+      <InputGroup>
+        <InputGroupInput aria-label={ariaLabel} id={inputId} placeholder={placeholder} {...props} />
+        <InputGroupAddon>
+          <IconSearch />
+        </InputGroupAddon>
+        <InputGroupAddon align="inline-end">
+          {amountOfResults} {getLabelOfSearchResults(amountOfResults)}
+        </InputGroupAddon>
+      </InputGroup>
+    </Field>
+  );
+};
 
 export { SearchInput, SearchInputSkeleton };

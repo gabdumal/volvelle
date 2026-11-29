@@ -15,7 +15,7 @@ interface PropsOfBasicDataTable {
 }
 
 const BasicDataTable = ({ children, columns }: PropsOfBasicDataTable) => (
-  <DataTableFrame>
+  <DataTableFrame className="w-full min-w-0">
     <Table>
       <TableHeader>
         <TableRow>

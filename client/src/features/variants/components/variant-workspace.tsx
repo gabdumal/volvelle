@@ -4,6 +4,7 @@ import type { DtoOfVariant, DtoOfVariantCatalogue } from "@/shared/api/generated
 
 import { ActiveVariantsTable } from "@/features/variants/components/active-variants-table";
 import { ManageVariantsPanel } from "@/features/variants/components/manage-variants-panel";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
 import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 
@@ -14,9 +15,6 @@ interface PropsOfVariantWorkspace {
   onSelectVariant: (variant: DtoOfVariant) => void;
   refreshError: Error | null;
 }
-
-const CLASS_NAME_OF_CATALOGUE_REFRESH_ERROR =
-  "flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-destructive/30 bg-destructive/5 px-3 py-2";
 
 const createActivationStateOfVariants = (
   variants: readonly DtoOfVariant[],
@@ -41,10 +39,6 @@ const VariantWorkspace = ({
     }
   };
 
-  const handleOpenManagement = (): void => {
-    setSelectedView("manage");
-  };
-
   const handleCancelManagement = (): void => {
     setActivationById(createActivationStateOfVariants(catalogue.variants));
     setSelectedView("included");
@@ -58,14 +52,15 @@ const VariantWorkspace = ({
   return (
     <div className="grid min-w-0 gap-4">
       {refreshError === null ? null : (
-        <div className={CLASS_NAME_OF_CATALOGUE_REFRESH_ERROR}>
-          <p className="text-sm text-destructive">
-            The variant catalogue could not be refreshed. Showing the last available catalogue.
-          </p>
-          <Button onClick={onRetry} size="sm" variant="outline">
-            Try again
-          </Button>
-        </div>
+        <Alert className="grid-cols-[1fr_auto] items-center" variant="destructive">
+          <AlertTitle>Could not refresh the variant catalogue</AlertTitle>
+          <AlertDescription>Showing the last available catalogue.</AlertDescription>
+          <AlertAction className="static row-span-2 self-center">
+            <Button onClick={onRetry} size="sm" variant="outline">
+              Try again
+            </Button>
+          </AlertAction>
+        </Alert>
       )}
       <Tabs onValueChange={handleViewChange} value={selectedView}>
         <TabsList className="max-w-full overflow-x-auto">
@@ -74,7 +69,6 @@ const VariantWorkspace = ({
         </TabsList>
         <TabsContent className="pt-3" value="included">
           <ActiveVariantsTable
-            onManage={handleOpenManagement}
             onSelectVariant={onSelectVariant}
             totalCount={catalogue.variants.length}
             variants={catalogue.variants.filter((variant) => variant.isActive)}

@@ -1,13 +1,14 @@
 import { useSelector } from "@tanstack/react-form";
 import { useId } from "react";
 
-import { Field, FieldContent, FieldError, FieldLabel } from "@/shared/components/ui/field";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupText,
-  InputGroupTextarea,
-} from "@/shared/components/ui/input-group";
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/shared/components/ui/field";
+import { Textarea } from "@/shared/components/ui/textarea";
 import { getMessagesOfFieldErrors } from "@/shared/forms/field-errors";
 import { useFieldContext } from "@/shared/forms/form-context";
 import { countGraphemes } from "@/shared/lib/strings";
@@ -31,13 +32,16 @@ const TextareaField = ({
   const id = useId();
   const field = useFieldContext<string>();
   const errors = useSelector(field.store, (state) => getMessagesOfFieldErrors(state.meta.errors));
-  const invalid = errors.length > EMPTY;
+  const hasErrors = errors.length > EMPTY;
   const graphemeCount = typeof maxGraphemes === "number" ? countGraphemes(field.state.value) : null;
+  const isOverLimit =
+    graphemeCount !== null && typeof maxGraphemes === "number" && graphemeCount > maxGraphemes;
+  const invalid = hasErrors || isOverLimit;
   const counterId = `${id}-grapheme-count`;
   const errorId = `${id}-error`;
   const describedBy = [
-    ...(typeof maxGraphemes === "number" ? [counterId] : []),
-    ...(invalid ? [errorId] : []),
+    ...(graphemeCount === null ? [] : [counterId]),
+    ...(hasErrors ? [errorId] : []),
   ].join(" ");
 
   return (
@@ -52,34 +56,31 @@ const TextareaField = ({
           ) : null}
         </FieldLabel>
       </FieldContent>
-      <InputGroup>
-        <InputGroupTextarea
-          aria-invalid={invalid}
-          {...(describedBy.length > EMPTY ? { "aria-describedby": describedBy } : {})}
-          id={id}
-          name={field.name}
-          onBlur={field.handleBlur}
-          onChange={(event) => {
-            field.handleChange(event.currentTarget.value);
-          }}
-          placeholder={placeholder}
-          required={required}
-          rows={rows}
-          value={field.state.value}
-        />
-        {typeof maxGraphemes !== "number" || graphemeCount === null ? null : (
-          <InputGroupAddon align="block-end" className="justify-end">
-            <InputGroupText
-              aria-label={`${graphemeCount} of ${maxGraphemes} graphemes used`}
-              className="text-xs tabular-nums"
-              id={counterId}
-            >
-              {graphemeCount}/{maxGraphemes} graphemes
-            </InputGroupText>
-          </InputGroupAddon>
-        )}
-      </InputGroup>
-      {invalid ? <FieldError errors={errors.map((message) => ({ message }))} id={errorId} /> : null}
+      <Textarea
+        aria-invalid={invalid}
+        {...(describedBy.length > EMPTY ? { "aria-describedby": describedBy } : {})}
+        id={id}
+        name={field.name}
+        onBlur={field.handleBlur}
+        onChange={(event) => {
+          field.handleChange(event.currentTarget.value);
+        }}
+        placeholder={placeholder}
+        required={required}
+        rows={rows}
+        value={field.state.value}
+      />
+      {graphemeCount === null || typeof maxGraphemes !== "number" ? null : (
+        <FieldDescription
+          className={graphemeCount > maxGraphemes ? "text-destructive" : ""}
+          id={counterId}
+        >
+          {graphemeCount}/{maxGraphemes} graphemes
+        </FieldDescription>
+      )}
+      {hasErrors ? (
+        <FieldError errors={errors.map((message) => ({ message }))} id={errorId} />
+      ) : null}
     </Field>
   );
 };

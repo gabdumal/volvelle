@@ -1,4 +1,11 @@
-import { type ChangeEvent, type Dispatch, type SetStateAction, useMemo, useState } from "react";
+import {
+  type ChangeEvent,
+  type Dispatch,
+  type SetStateAction,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 
 import type { DtoOfVariant, DtoOfVariantCatalogue } from "@/shared/api/generated/variants/commands";
 
@@ -12,8 +19,10 @@ import {
   filterVariants,
 } from "@/features/variants/variant.utils";
 import { HeadingSection } from "@/shared/components/layout/heading-section";
+import { Alert, AlertDescription } from "@/shared/components/ui/alert";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
+import { Field, FieldLabel } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { SelectWithLabel } from "@/shared/components/ui/select-with-label";
 
@@ -54,6 +63,7 @@ const ManageVariantsPanel = ({
   onSuccess,
   variants,
 }: PropsOfManageVariantsPanel) => {
+  const searchFieldId = useId();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<VariantStatusFilter>("all");
   const [originFilter, setOriginFilter] = useState<VariantOriginFilter>("all");
@@ -146,13 +156,18 @@ const ManageVariantsPanel = ({
       </div>
 
       <div className="grid gap-2 md:grid-cols-[minmax(16rem,1fr)_12rem_14rem]">
-        <Input
-          aria-label="Search variants"
-          onChange={handleSearchChange}
-          placeholder="Search names and option settings…"
-          type="search"
-          value={query}
-        />
+        <Field>
+          <FieldLabel className="sr-only" htmlFor={searchFieldId}>
+            Search variants
+          </FieldLabel>
+          <Input
+            id={searchFieldId}
+            onChange={handleSearchChange}
+            placeholder="Search names and option settings…"
+            type="search"
+            value={query}
+          />
+        </Field>
         <SelectWithLabel
           ariaLabel="Filter by inclusion status"
           className="w-full"
@@ -203,9 +218,9 @@ const ManageVariantsPanel = ({
       />
 
       {mutation.error === null ? null : (
-        <p aria-live="polite" className="text-sm text-destructive">
-          {mutation.error.message}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{mutation.error.message}</AlertDescription>
+        </Alert>
       )}
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80">

@@ -173,7 +173,7 @@ const updateMockAnnotationsOfVariant = (
   if (name !== null && countGraphemes(name) > RULES_OF_VARIANT.name.maxGraphemes) {
     return errorOfMock(
       ERROR_CODES_OF_VARIANT.nameIsTooLong,
-      `Names cannot exceed ${RULES_OF_VARIANT.name.maxGraphemes} characters.`,
+      `Names cannot exceed ${RULES_OF_VARIANT.name.maxGraphemes} graphemes.`,
       "name",
     );
   }
@@ -181,7 +181,7 @@ const updateMockAnnotationsOfVariant = (
   if (countGraphemes(request.notes) > RULES_OF_VARIANT.notes.maxGraphemes) {
     return errorOfMock(
       ERROR_CODES_OF_VARIANT.notesAreTooLong,
-      `Notes cannot exceed ${RULES_OF_VARIANT.notes.maxGraphemes} characters.`,
+      `Notes cannot exceed ${RULES_OF_VARIANT.notes.maxGraphemes} graphemes.`,
       "notes",
     );
   }

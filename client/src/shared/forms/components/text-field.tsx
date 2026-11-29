@@ -1,14 +1,14 @@
 import { useSelector } from "@tanstack/react-form";
 import { type ChangeEvent, useId } from "react";
 
-import { Field, FieldContent, FieldError, FieldLabel } from "@/shared/components/ui/field";
-import { Input } from "@/shared/components/ui/input";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-  InputGroupText,
-} from "@/shared/components/ui/input-group";
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/shared/components/ui/field";
+import { Input } from "@/shared/components/ui/input";
 import { getMessagesOfFieldErrors } from "@/shared/forms/field-errors";
 import { useFieldContext } from "@/shared/forms/form-context";
 import { countGraphemes } from "@/shared/lib/strings";
@@ -32,22 +32,22 @@ const TextField = ({
   const id = useId();
   const field = useFieldContext<string>();
   const errors = useSelector(field.store, (state) => getMessagesOfFieldErrors(state.meta.errors));
-  const invalid = errors.length > EMPTY;
-  const counter = (() => {
-    if (typeof maxGraphemes === "number") {
-      return {
-        current: countGraphemes(field.state.value.trim()),
-        maximum: maxGraphemes,
-        unit: "graphemes",
-      };
-    }
-    return null;
-  })();
-  const counterId = `${id}-counter`;
+  const hasErrors = errors.length > EMPTY;
+  const graphemeCount =
+    typeof maxGraphemes === "number" ? countGraphemes(field.state.value.trim()) : null;
+  const isOverLimit =
+    graphemeCount !== null && typeof maxGraphemes === "number" && graphemeCount > maxGraphemes;
+  const invalid = hasErrors || isOverLimit;
+  const counterId = `${id}-grapheme-count`;
   const errorId = `${id}-error`;
+  const describedBy = [
+    ...(graphemeCount === null ? [] : [counterId]),
+    ...(hasErrors ? [errorId] : []),
+  ].join(" ");
 
   const inputProps = {
     "aria-invalid": invalid,
+    ...(describedBy.length > EMPTY ? { "aria-describedby": describedBy } : {}),
     autoComplete,
     id,
     name: field.name,
@@ -73,26 +73,18 @@ const TextField = ({
           ) : null}
         </FieldLabel>
       </FieldContent>
-      {counter === null ? (
-        <Input {...inputProps} {...(invalid ? { "aria-describedby": errorId } : {})} />
-      ) : (
-        <InputGroup>
-          <InputGroupInput
-            {...inputProps}
-            aria-describedby={invalid ? `${counterId} ${errorId}` : counterId}
-          />
-          <InputGroupAddon align="block-end" className="justify-end">
-            <InputGroupText
-              aria-label={`${counter.current} of ${counter.maximum} ${counter.unit} used`}
-              className="text-xs tabular-nums"
-              id={counterId}
-            >
-              {counter.current}/{counter.maximum} {counter.unit}
-            </InputGroupText>
-          </InputGroupAddon>
-        </InputGroup>
+      <Input {...inputProps} />
+      {graphemeCount === null || typeof maxGraphemes !== "number" ? null : (
+        <FieldDescription
+          className={graphemeCount > maxGraphemes ? "text-destructive" : ""}
+          id={counterId}
+        >
+          {graphemeCount}/{maxGraphemes} graphemes
+        </FieldDescription>
       )}
-      {invalid ? <FieldError errors={errors.map((message) => ({ message }))} id={errorId} /> : null}
+      {hasErrors ? (
+        <FieldError errors={errors.map((message) => ({ message }))} id={errorId} />
+      ) : null}
     </Field>
   );
 };

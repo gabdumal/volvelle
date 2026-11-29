@@ -7,6 +7,7 @@ import {
 import { labelOfVariant } from "@/features/variants/variant.utils";
 import { BasicDataTable } from "@/shared/components/collections/basic-data-table";
 import { EntityNameButton } from "@/shared/components/collections/entity-name-button";
+import { Field, FieldLabel } from "@/shared/components/ui/field";
 import { TableCell, TableRow } from "@/shared/components/ui/table";
 
 type ActivationByVariantId = Readonly<Partial<Record<string, boolean>>>;
@@ -76,18 +77,21 @@ const VariantsTable = ({
           </TableCell>
           {typeof include === "undefined" ? null : (
             <TableCell className="text-right">
-              <label className="inline-flex cursor-pointer items-center justify-end gap-2">
-                <span className="sr-only">Include {labelOfVariant(variant)}</span>
+              <Field className="w-auto justify-end" orientation="horizontal">
+                <FieldLabel className="sr-only" htmlFor={`include-${variant.id}`}>
+                  Include {labelOfVariant(variant)}
+                </FieldLabel>
                 <input
                   checked={include.activationById[variant.id] ?? variant.isActive}
                   className="size-4 accent-primary"
                   disabled={include.disabled}
+                  id={`include-${variant.id}`}
                   onChange={(event) => {
                     include.onChange(variant.id, event.currentTarget.checked);
                   }}
                   type="checkbox"
                 />
-              </label>
+              </Field>
             </TableCell>
           )}
         </TableRow>

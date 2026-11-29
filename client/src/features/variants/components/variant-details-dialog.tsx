@@ -10,7 +10,9 @@ import {
 } from "@/features/variants/components/variant-display";
 import { labelOfVariantOrigin } from "@/features/variants/variant.utils";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
+import { Alert, AlertDescription } from "@/shared/components/ui/alert";
 import { Button } from "@/shared/components/ui/button";
+import { Card, CardContent } from "@/shared/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -19,6 +21,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { countGraphemes } from "@/shared/lib/strings";
@@ -57,54 +67,73 @@ const VariantAnnotationFields = ({
   notesError,
   onNameChange,
   onNotesChange,
-}: PropsOfVariantAnnotationFields) => (
-  <div className="grid gap-4">
-    <div className="grid gap-1.5">
-      <label className="text-sm font-medium" htmlFor="variant-name">
-        Name <span className="font-normal text-muted-foreground">(optional)</span>
-      </label>
-      <Input
-        aria-invalid={nameError !== null}
-        autoComplete="off"
-        disabled={isPending}
-        id="variant-name"
-        onChange={onNameChange}
-        placeholder="Add a name"
-        value={name}
-      />
-      <p className="text-xs text-muted-foreground">
-        <span className={isNameWithinLimit ? "" : "text-destructive"}>
-          {countGraphemes(name.trim())}/{RULES_OF_VARIANT.name.maxGraphemes} characters.
-        </span>{" "}
-        Names must be unique within this prototype. Clear the field to leave this variant unnamed.
-      </p>
-      {nameError === null ? null : <p className="text-xs text-destructive">{nameError}</p>}
-    </div>
+}: PropsOfVariantAnnotationFields) => {
+  const isNameInvalid = !isNameWithinLimit || nameError !== null;
+  const isNotesInvalid = !areNotesWithinLimit || notesError !== null;
 
-    <div className="grid gap-1.5">
-      <label className="text-sm font-medium" htmlFor="variant-notes">
-        Notes
-      </label>
-      <Textarea
-        aria-invalid={notesError !== null}
-        disabled={isPending}
-        id="variant-notes"
-        onChange={onNotesChange}
-        placeholder="Add context about this variant…"
-        rows={ROWS_OF_NOTES}
-        value={notes}
-      />
-      <p
-        className={
-          areNotesWithinLimit ? "text-xs text-muted-foreground" : "text-xs text-destructive"
-        }
-      >
-        {countGraphemes(notes)}/{RULES_OF_VARIANT.notes.maxGraphemes} characters
-      </p>
-      {notesError === null ? null : <p className="text-xs text-destructive">{notesError}</p>}
-    </div>
-  </div>
-);
+  return (
+    <FieldGroup className="gap-4">
+      <Field data-invalid={isNameInvalid}>
+        <FieldContent>
+          <FieldLabel htmlFor="variant-name">
+            Name <span className="font-normal text-muted-foreground">(optional)</span>
+          </FieldLabel>
+        </FieldContent>
+        <Input
+          aria-describedby={
+            nameError === null
+              ? "variant-name-description"
+              : "variant-name-description variant-name-error"
+          }
+          aria-invalid={isNameInvalid}
+          autoComplete="off"
+          disabled={isPending}
+          id="variant-name"
+          onChange={onNameChange}
+          placeholder="Add a name"
+          value={name}
+        />
+        <FieldDescription
+          className={isNameWithinLimit ? "" : "text-destructive"}
+          id="variant-name-description"
+        >
+          {countGraphemes(name.trim())}/{RULES_OF_VARIANT.name.maxGraphemes} graphemes. Names must
+          be unique within this prototype. Clear the field to leave this variant unnamed.
+        </FieldDescription>
+        {nameError === null ? null : <FieldError id="variant-name-error">{nameError}</FieldError>}
+      </Field>
+
+      <Field data-invalid={isNotesInvalid}>
+        <FieldContent>
+          <FieldLabel htmlFor="variant-notes">Notes</FieldLabel>
+        </FieldContent>
+        <Textarea
+          aria-describedby={
+            notesError === null
+              ? "variant-notes-description"
+              : "variant-notes-description variant-notes-error"
+          }
+          aria-invalid={isNotesInvalid}
+          disabled={isPending}
+          id="variant-notes"
+          onChange={onNotesChange}
+          placeholder="Add context about this variant…"
+          rows={ROWS_OF_NOTES}
+          value={notes}
+        />
+        <FieldDescription
+          className={areNotesWithinLimit ? "" : "text-destructive"}
+          id="variant-notes-description"
+        >
+          {countGraphemes(notes)}/{RULES_OF_VARIANT.notes.maxGraphemes} graphemes
+        </FieldDescription>
+        {notesError === null ? null : (
+          <FieldError id="variant-notes-error">{notesError}</FieldError>
+        )}
+      </Field>
+    </FieldGroup>
+  );
+};
 
 const VariantConfigurationDetails = ({ variant }: PropsOfVariantConfigurationDetails) => {
   const metadataDetails = [
@@ -126,32 +155,44 @@ const VariantConfigurationDetails = ({ variant }: PropsOfVariantConfigurationDet
       <h3 className="text-sm font-semibold" id="variant-configuration-heading">
         Compiled configuration
       </h3>
-      <div className="grid gap-2 rounded-2xl border p-3">
-        <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
-          <span className="text-xs text-muted-foreground">Primary origin</span>
-          <span className="text-sm">{labelOfVariantOrigin(variant.primaryOrigin)}</span>
-        </div>
-        <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
-          <span className="text-xs text-muted-foreground">All origins</span>
-          <VariantOriginBadges origins={variant.origins} />
-        </div>
-        <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
-          <span className="text-xs text-muted-foreground">Effective options</span>
-          {variant.effectiveOptions.length > EMPTY_COLLECTION_LENGTH ? (
-            <VariantOptionBadges options={variant.effectiveOptions} />
-          ) : (
-            <span className="text-sm text-muted-foreground">Default options</span>
-          )}
-        </div>
-        <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
-          <span className="text-xs text-muted-foreground">Game metadata</span>
-          <span className="text-sm">{metadataLabel}</span>
-        </div>
-        <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
-          <span className="text-xs text-muted-foreground">Fingerprint</span>
-          <code className="text-xs break-all text-muted-foreground">{variant.fingerprint}</code>
-        </div>
-      </div>
+      <Card size="sm">
+        <CardContent>
+          <dl className="grid gap-3">
+            <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
+              <dt className="text-xs text-muted-foreground">Primary origin</dt>
+              <dd className="text-sm">{labelOfVariantOrigin(variant.primaryOrigin)}</dd>
+            </div>
+            <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
+              <dt className="text-xs text-muted-foreground">All origins</dt>
+              <dd>
+                <VariantOriginBadges origins={variant.origins} />
+              </dd>
+            </div>
+            <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
+              <dt className="text-xs text-muted-foreground">Effective options</dt>
+              <dd>
+                {variant.effectiveOptions.length > EMPTY_COLLECTION_LENGTH ? (
+                  <VariantOptionBadges options={variant.effectiveOptions} />
+                ) : (
+                  <span className="text-sm text-muted-foreground">Default options</span>
+                )}
+              </dd>
+            </div>
+            <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
+              <dt className="text-xs text-muted-foreground">Game metadata</dt>
+              <dd className="text-sm">{metadataLabel}</dd>
+            </div>
+            <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
+              <dt className="text-xs text-muted-foreground">Fingerprint</dt>
+              <dd>
+                <code className="text-xs break-all text-muted-foreground">
+                  {variant.fingerprint}
+                </code>
+              </dd>
+            </div>
+          </dl>
+        </CardContent>
+      </Card>
     </section>
   );
 };
@@ -243,9 +284,9 @@ const VariantDetailsDialog = ({ onOpenChange, variant }: PropsOfVariantDetailsDi
         <VariantConfigurationDetails variant={variant} />
 
         {generalError === null ? null : (
-          <p aria-live="polite" className="text-sm text-destructive">
-            {generalError}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{generalError}</AlertDescription>
+          </Alert>
         )}
 
         <DialogFooter>
