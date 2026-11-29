@@ -3,13 +3,17 @@
 The Prototype's Variants area has two nested views:
 
 - **Included** shows only Variants currently active in the Prototype workspace. It provides search plus origin and effective-option filters.
-- **Manage variants** is a full-width management view for the entire generated catalogue. It stages activation changes locally and saves them in one batch. It is intentionally not a dialog because search, filtering, bulk actions, and a catalogue table need the page's full working area.
+- **Manage variants** is a full-width management view for the entire generated catalogue. It stages activation changes locally and saves them in one batch. It provides search plus inclusion-status, origin, and effective-option filters.
+
+Both views use the same shared TanStack DataTable engine and the same Variant column factory. They share the **Name**, **Origins**, and **Options** columns with identical rendering. Manage variants adds the optional **Include** column and bulk activation actions. The table fills its available width and scrolls horizontally when its minimum column widths exceed the viewport. The Variants workspace and both tab panels use `min-w-0` so the wide table remains constrained to the page instead of expanding its flex ancestors.
 
 Variant names and notes remain editable through the Variant details dialog. Effective options, fingerprints, metadata, and provenance are read-only.
 
-## Shared table structure
+## Shared table system
 
-The Included and Manage variants views use the shared `components/variants-table.tsx` component. Both use the **Name**, **Origins**, and **Options** columns with identical rendering; only Manage variants supplies the optional **Include** column for staged activation changes. Tables fill their available width and scroll horizontally when their minimum column widths exceed the viewport.
+The shared collection DataTable owns sorting, column filters, pagination, search state, and row rendering. Its composable toolbar, filter controls, table/mobile views, results, and pagination are reused by Projects, Prototypes, Included variants, and Manage variants. Feature-specific column factories and filter functions remain with their respective features.
+
+The Variant tab headings use the shared `Section` component with its `data-table` CVA variant, keeping heading, description, and optional section actions consistent.
 
 ## Development fixture
 

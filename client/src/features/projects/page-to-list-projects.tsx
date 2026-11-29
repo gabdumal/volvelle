@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { queriesOfProject } from "@/features/projects/api/project.queries";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
 import { ProjectsTable } from "@/features/projects/tables/projects-table";
-import { DataTableSkeleton } from "@/shared/components/collections/data-table/data-table-skeleton";
+import { DataTableSkeleton } from "@/shared/components/collections/data-table/views/data-table-skeleton";
 import { EmptyCollection } from "@/shared/components/collections/empty-collection";
 import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";

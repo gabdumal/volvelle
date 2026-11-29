@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 
 import { createColumnHelper } from "@tanstack/react-table";
 
-import type { DataTableFeatures } from "@/shared/components/collections/data-table/data-table-features";
+import type { DataTableFeatures } from "@/shared/components/collections/data-table/core/data-table-features";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import { SortableColumnHeader } from "@/shared/components/collections/data-table/columns/sortable-column-header";

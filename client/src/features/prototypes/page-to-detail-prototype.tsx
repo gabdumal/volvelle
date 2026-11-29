@@ -14,7 +14,7 @@ import { queriesOfVariant } from "@/features/variants/api/variant.queries";
 import { VariantDetailsDialog } from "@/features/variants/components/variant-details-dialog";
 import { VariantWorkspace } from "@/features/variants/components/variant-workspace";
 import { Route as PrototypeRoute } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
-import { DataTableSkeleton } from "@/shared/components/collections/data-table/data-table-skeleton";
+import { DataTableSkeleton } from "@/shared/components/collections/data-table/views/data-table-skeleton";
 import { EmptyDashed } from "@/shared/components/feedback/empty-dashed";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
@@ -123,7 +123,9 @@ const PageToDetailPrototype = () => {
   let variantsTabContent: ReactNode = null;
 
   if (catalogueQuery.isPending) {
-    variantsTabContent = <DataTableSkeleton />;
+    variantsTabContent = (
+      <DataTableSkeleton columnCount={3} filterCount={2} responsiveMode="horizontal-scroll" />
+    );
   } else if (typeof catalogueQuery.data === "undefined") {
     variantsTabContent = (
       <EmptyDashed

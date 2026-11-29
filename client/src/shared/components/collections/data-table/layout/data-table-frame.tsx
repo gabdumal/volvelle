@@ -7,7 +7,9 @@ interface PropsOfDataTableFrame extends PropsWithChildren {
 }
 
 const DataTableFrame = ({ children, className }: PropsOfDataTableFrame) => (
-  <div className={cn("overflow-hidden rounded-2xl border", className)}>{children}</div>
+  <div className={cn("w-full max-w-full min-w-0 overflow-hidden rounded-2xl border", className)}>
+    {children}
+  </div>
 );
 
 export { DataTableFrame };

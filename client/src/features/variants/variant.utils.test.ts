@@ -5,9 +5,12 @@ import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 import {
   countActivationStates,
   createActivationUpdates,
-  filterVariants,
+  hasEffectiveOption,
+  hasOriginOfType,
+  hasVariantStatus,
   labelOfVariant,
   labelOfVariantOrigin,
+  searchableTextOfVariant,
 } from "@/features/variants/variant.utils";
 
 const variant = (overrides: Partial<DtoOfVariant> = {}): DtoOfVariant => ({
@@ -25,55 +28,26 @@ const variant = (overrides: Partial<DtoOfVariant> = {}): DtoOfVariant => ({
 });
 
 describe("Variant management helpers", () => {
-  it("filters using names and effective options", () => {
-    const variants = [
-      variant({ name: "Classic" }),
-      variant({ effectiveOptions: ["Players/4"], id: "second-variant" }),
-    ];
-    const states = { [variants[0].id]: true, "second-variant": false };
+  it("creates searchable text from names, effective options, and origins", () => {
+    const namedVariant = variant({ name: "Classic" });
+    const optionVariant = variant({ effectiveOptions: ["Players/4"] });
 
-    expect(
-      filterVariants(variants, { origin: "all", query: "classic", status: "all" }, states).map(
-        (item) => item.id,
-      ),
-    ).toEqual([variants[0].id]);
-    expect(
-      filterVariants(variants, { origin: "all", query: "players/4", status: "all" }, states).map(
-        (item) => item.id,
-      ),
-    ).toEqual(["second-variant"]);
+    expect(searchableTextOfVariant(namedVariant)).toContain("classic");
+    expect(searchableTextOfVariant(optionVariant)).toContain("players/4");
+    expect(searchableTextOfVariant(optionVariant)).toContain("option combination");
   });
 
-  it("filters by included state and any provenance origin", () => {
-    const variants = [
-      variant({
-        id: "default",
-        isActive: true,
-        origins: [{ kind: "defaultGame" }, { combinationIndex: 0, kind: "cartesianCombination" }],
-      }),
-      variant({
-        id: "ruleset",
-        origins: [
-          {
-            configurationIndex: 0,
-            heading: "Classic",
-            kind: "ruleset",
-            rulesetDeclarationIndex: 0,
-          },
-        ],
-      }),
-    ];
+  it("supports the individual table filter predicates", () => {
+    const includedVariant = variant({ isActive: true });
+    const hiddenVariant = variant({ isActive: false });
 
-    expect(
-      filterVariants(variants, { origin: "cartesian", query: "", status: "included" }, {}).map(
-        (item) => item.id,
-      ),
-    ).toEqual(["default"]);
-    expect(
-      filterVariants(variants, { origin: "ruleset", query: "", status: "hidden" }, {}).map(
-        (item) => item.id,
-      ),
-    ).toEqual(["ruleset"]);
+    expect(hasEffectiveOption(includedVariant, "all")).toBe(true);
+    expect(hasEffectiveOption(includedVariant, "Players/2")).toBe(true);
+    expect(hasEffectiveOption(includedVariant, "Players/4")).toBe(false);
+    expect(hasOriginOfType(includedVariant, "cartesian")).toBe(true);
+    expect(hasOriginOfType(includedVariant, "ruleset")).toBe(false);
+    expect(hasVariantStatus(includedVariant, "included")).toBe(true);
+    expect(hasVariantStatus(hiddenVariant, "hidden")).toBe(true);
   });
 
   it("creates only changed activation updates", () => {

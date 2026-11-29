@@ -62,19 +62,19 @@ const VariantWorkspace = ({
           </AlertAction>
         </Alert>
       )}
-      <Tabs onValueChange={handleViewChange} value={selectedView}>
+      <Tabs className="w-full min-w-0" onValueChange={handleViewChange} value={selectedView}>
         <TabsList className="max-w-full overflow-x-auto">
           <TabsTrigger value="included">Included</TabsTrigger>
           <TabsTrigger value="manage">Manage variants</TabsTrigger>
         </TabsList>
-        <TabsContent className="pt-3" value="included">
+        <TabsContent className="w-full min-w-0 pt-3" value="included">
           <ActiveVariantsTable
             onSelectVariant={onSelectVariant}
             totalCount={catalogue.variants.length}
             variants={catalogue.variants.filter((variant) => variant.isActive)}
           />
         </TabsContent>
-        <TabsContent className="pt-3" value="manage">
+        <TabsContent className="w-full min-w-0 pt-3" value="manage">
           <ManageVariantsPanel
             activationById={activationById}
             idOfPrototype={idOfPrototype}

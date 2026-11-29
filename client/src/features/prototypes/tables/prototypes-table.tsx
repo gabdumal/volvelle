@@ -15,6 +15,7 @@ const PrototypesTable = ({ data, onSearchChange, searchValue }: PropsOfPrototype
   <EntityDataTable
     columns={columnsOfPrototype}
     data={data}
+    getRowId={(prototype) => prototype.id}
     mobileRow={PrototypeMobileRow}
     namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
     onSearchChange={onSearchChange}

@@ -11,7 +11,7 @@ import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
 import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
 import { PrototypesTable } from "@/features/prototypes/tables/prototypes-table";
-import { DataTableSkeleton } from "@/shared/components/collections/data-table/data-table-skeleton";
+import { DataTableSkeleton } from "@/shared/components/collections/data-table/views/data-table-skeleton";
 import { EmptyCollection } from "@/shared/components/collections/empty-collection";
 import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
 import { Page } from "@/shared/components/layout/page";

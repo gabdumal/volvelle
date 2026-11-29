@@ -15,6 +15,7 @@ const ProjectsTable = ({ data, onSearchChange, searchValue }: PropsOfProjectsTab
   <EntityDataTable
     columns={columnsOfProject}
     data={data}
+    getRowId={(project) => project.id}
     mobileRow={ProjectMobileRow}
     namesOfEntity={DEFINITION_OF_PROJECT.names}
     onSearchChange={onSearchChange}

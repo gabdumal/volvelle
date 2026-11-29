@@ -3,12 +3,6 @@ import type { DtoOfVariant, VariantOrigin } from "@/shared/api/generated/variant
 type VariantOriginFilter = "all" | "default" | "ruleset" | "cartesian";
 type VariantStatusFilter = "all" | "included" | "hidden";
 
-interface FiltersOfVariants {
-  origin: VariantOriginFilter;
-  query: string;
-  status: VariantStatusFilter;
-}
-
 const EMPTY_COLLECTION_LENGTH = 0;
 
 const ORIGIN_KIND_BY_FILTER = {
@@ -45,39 +39,22 @@ const hasOriginOfType = (variant: DtoOfVariant, filter: VariantOriginFilter): bo
   return variant.origins.some((origin) => origin.kind === expectedKind);
 };
 
-const filterVariants = (
-  variants: readonly DtoOfVariant[],
-  filters: FiltersOfVariants,
-  activationById: Readonly<Partial<Record<string, boolean>>>,
-): DtoOfVariant[] => {
-  const normalizedQuery = filters.query.trim().toLocaleLowerCase();
+const hasEffectiveOption = (variant: DtoOfVariant, filter: string): boolean =>
+  filter === "all" || variant.effectiveOptions.includes(filter);
 
-  return variants.filter((variant) => {
-    const isActive = activationById[variant.id] ?? variant.isActive;
-    if (filters.status === "included" && !isActive) {
-      return false;
-    }
-    if (filters.status === "hidden" && isActive) {
-      return false;
-    }
-    if (!hasOriginOfType(variant, filters.origin)) {
-      return false;
-    }
-    if (normalizedQuery.length === EMPTY_COLLECTION_LENGTH) {
-      return true;
-    }
+const hasVariantStatus = (variant: DtoOfVariant, filter: VariantStatusFilter): boolean =>
+  filter === "all" ||
+  (filter === "included" && variant.isActive) ||
+  (filter === "hidden" && !variant.isActive);
 
-    const searchableText = [
-      variant.name ?? "",
-      variant.effectiveOptions.join(" "),
-      variant.origins.map(labelOfVariantOrigin).join(" "),
-    ]
-      .join(" ")
-      .toLocaleLowerCase();
-
-    return searchableText.includes(normalizedQuery);
-  });
-};
+const searchableTextOfVariant = (variant: DtoOfVariant): string =>
+  [
+    variant.name ?? "",
+    variant.effectiveOptions.join(" "),
+    variant.origins.map(labelOfVariantOrigin).join(" "),
+  ]
+    .join(" ")
+    .toLocaleLowerCase();
 
 const createActivationUpdates = (
   variants: readonly DtoOfVariant[],
@@ -108,11 +85,12 @@ const countActivationStates = (
 export {
   countActivationStates,
   createActivationUpdates,
-  filterVariants,
+  hasEffectiveOption,
   hasOriginOfType,
+  hasVariantStatus,
   labelOfVariant,
   labelOfVariantOrigin,
-  type FiltersOfVariants,
+  searchableTextOfVariant,
   type VariantOriginFilter,
   type VariantStatusFilter,
 };
