@@ -2,10 +2,10 @@ import { Link } from "@tanstack/react-router";
 
 import type { DtoOfSummaryOfPrototype } from "@/shared/api/generated/prototypes/commands";
 
-import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
-import { createEntityColumns } from "@/shared/components/collections/data-table/columns/create-entity-columns";
+import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
+import { createColumnsOfEntity } from "@/shared/components/collections/data-table/columns/create-columns-of-entity";
 
-const columnsOfPrototype = createEntityColumns<DtoOfSummaryOfPrototype>({
+const columnsOfPrototype = createColumnsOfEntity<DtoOfSummaryOfPrototype>({
   namesOfEntity: DEFINITION_OF_PROTOTYPE.names,
   renderNameLink: (prototype) => (
     <Link

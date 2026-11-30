@@ -4,7 +4,7 @@ import { type PropsWithChildren, type ReactNode, useId } from "react";
 
 import { HeadingBlock, type HeadingLevel } from "@/shared/components/layout/heading-block";
 
-const sectionVariants = cva("flex min-w-0 flex-col", {
+const variantsOfSection = cva("flex min-w-0 flex-col", {
   defaultVariants: {
     variant: "default",
   },
@@ -16,7 +16,7 @@ const sectionVariants = cva("flex min-w-0 flex-col", {
   },
 });
 
-const sectionHeaderVariants = cva("flex min-w-0", {
+const variantsOfSectionHeader = cva("flex min-w-0", {
   defaultVariants: {
     variant: "default",
   },
@@ -28,7 +28,7 @@ const sectionHeaderVariants = cva("flex min-w-0", {
   },
 });
 
-const sectionContentVariants = cva("flex min-w-0 flex-col", {
+const variantsOfSectionContent = cva("flex min-w-0 flex-col", {
   defaultVariants: {
     variant: "default",
   },
@@ -40,12 +40,12 @@ const sectionContentVariants = cva("flex min-w-0 flex-col", {
   },
 });
 
-type SectionHeadingLevel = Exclude<HeadingLevel, "h1">;
+type HeadingLevelOfSection = Exclude<HeadingLevel, "h1">;
 
-interface PropsOfSection extends PropsWithChildren, VariantProps<typeof sectionVariants> {
+interface PropsOfSection extends PropsWithChildren, VariantProps<typeof variantsOfSection> {
   actions?: ReactNode;
   className?: string;
-  headingLevel?: SectionHeadingLevel;
+  headingLevel?: HeadingLevelOfSection;
   subtitle?: string;
   title: string;
 }
@@ -59,18 +59,21 @@ const Section = ({
   title,
   variant,
 }: PropsOfSection) => {
-  const headingId = useId();
+  const idOfHeading = useId();
 
   return (
-    <section aria-labelledby={headingId} className={cn(sectionVariants({ variant }), className)}>
-      <header className={sectionHeaderVariants({ variant })}>
-        <HeadingBlock id={headingId} level={headingLevel} subtitle={subtitle} title={title} />
+    <section
+      aria-labelledby={idOfHeading}
+      className={cn(variantsOfSection({ variant }), className)}
+    >
+      <header className={variantsOfSectionHeader({ variant })}>
+        <HeadingBlock id={idOfHeading} level={headingLevel} subtitle={subtitle} title={title} />
         {actions}
       </header>
-      <div className={sectionContentVariants({ variant })}>{children}</div>
+      <div className={variantsOfSectionContent({ variant })}>{children}</div>
     </section>
   );
 };
 
 export { Section };
-export type { PropsOfSection, SectionHeadingLevel };
+export type { PropsOfSection, HeadingLevelOfSection };

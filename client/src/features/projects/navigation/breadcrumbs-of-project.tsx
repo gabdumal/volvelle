@@ -3,9 +3,9 @@ import { Link } from "@tanstack/react-router";
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
 import {
-  type ResourceAncestor,
-  ResourceBreadcrumbs,
-} from "@/shared/components/resources/resource-breadcrumbs";
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
 
 interface PropsOfBreadcrumbsOfProject {
   current: string;
@@ -13,7 +13,7 @@ interface PropsOfBreadcrumbsOfProject {
 }
 
 const BreadcrumbsOfProject = ({ current, project }: PropsOfBreadcrumbsOfProject) => {
-  const ancestors: ResourceAncestor[] = [
+  const ancestors: AncestorOfResource[] = [
     { id: "projects", label: "Projects", render: <Link to="/projects" /> },
   ];
 
@@ -25,7 +25,7 @@ const BreadcrumbsOfProject = ({ current, project }: PropsOfBreadcrumbsOfProject)
     });
   }
 
-  return <ResourceBreadcrumbs ancestors={ancestors} current={current} />;
+  return <BreadcrumbsOfResource ancestors={ancestors} current={current} />;
 };
 
 export { BreadcrumbsOfProject };

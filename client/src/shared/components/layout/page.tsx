@@ -2,10 +2,10 @@ import type { PropsWithChildren, ReactNode } from "react";
 
 import { type VariantProps, cva } from "class-variance-authority";
 
-import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
+import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { HeadingBlock } from "@/shared/components/layout/heading-block";
 
-const pageVariants = cva("@container/page flex w-full grow flex-col gap-3", {
+const variantsOfPage = cva("@container/page flex w-full grow flex-col gap-3", {
   defaultVariants: {
     width: "standard",
   },
@@ -17,7 +17,7 @@ const pageVariants = cva("@container/page flex w-full grow flex-col gap-3", {
   },
 });
 
-interface PropsOfPage extends PropsWithChildren, VariantProps<typeof pageVariants> {
+interface PropsOfPage extends PropsWithChildren, VariantProps<typeof variantsOfPage> {
   actions?: ReactNode;
   breadcrumbs?: ReactNode;
   subtitle?: string;
@@ -33,14 +33,16 @@ const Page = ({ actions, breadcrumbs, children, subtitle, title, width }: PropsO
 
   return (
     <div className="flex w-full grow flex-col items-center px-4 pt-2 pb-4">
-      <div className={pageVariants({ width })}>
+      <div className={variantsOfPage({ width })}>
         {hasHeader ? (
           <header className="flex min-w-0 flex-col gap-2">
             {breadcrumbs}
             {typeof title === "undefined" ? null : (
               <HeadingBlock subtitle={subtitle} title={title} />
             )}
-            {typeof actions === "undefined" ? null : <ButtonsContainer>{actions}</ButtonsContainer>}
+            {typeof actions === "undefined" ? null : (
+              <ContainerOfButtons>{actions}</ContainerOfButtons>
+            )}
           </header>
         ) : null}
         <div className="flex w-full min-w-0 grow flex-col gap-3 pt-3">{children}</div>

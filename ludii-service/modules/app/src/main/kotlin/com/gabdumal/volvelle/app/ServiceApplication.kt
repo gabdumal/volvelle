@@ -1,14 +1,14 @@
 package com.gabdumal.volvelle.app
 
-import com.gabdumal.volvelle.service.games.GameCompilationHandler
-import com.gabdumal.volvelle.service.games.GameInspectionHandler
-import com.gabdumal.volvelle.service.games.GameServiceImpl
-import com.gabdumal.volvelle.service.games.PingServiceImpl
-import com.gabdumal.volvelle.service.games.VolvelleServiceImpl
-import com.gabdumal.volvelle.service.ludii.compilation.LudiiGameCompiler
-import com.gabdumal.volvelle.service.ludii.inspection.LudiiGameInspector
-import com.gabdumal.volvelle.service.ludii.loading.LudiiGameLoader
-import com.gabdumal.volvelle.transport.RpcServer
+import com.gabdumal.volvelle.service.games.HandlerOfCompilationOfGame
+import com.gabdumal.volvelle.service.games.HandlerOfInspectionOfGame
+import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfGame
+import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfPing
+import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfVolvelle
+import com.gabdumal.volvelle.service.ludii.compilation.CompilerOfLudiiGame
+import com.gabdumal.volvelle.service.ludii.inspection.InspectorOfLudiiGame
+import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
+import com.gabdumal.volvelle.transport.ServerOfRpc
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
 
@@ -19,7 +19,7 @@ class ServiceApplication {
 
         // Ludii's concurrent access guarantees have not been established. A single worker
         // serializes inspection and compilation requests until that behavior is verified.
-        val requestExecutor =
+        val executorForRequests =
             Executors.newSingleThreadExecutor(
                 ThreadFactory { task ->
                     Thread(task, "ludii-request-worker").apply { isDaemon = true }
@@ -27,21 +27,21 @@ class ServiceApplication {
             )
 
         try {
-            val gameLoader = LudiiGameLoader()
-            val gameInspector = LudiiGameInspector()
-            val gameCompiler = LudiiGameCompiler(gameLoader)
+            val loaderOfGame = LoaderOfLudiiGame()
+            val inspectorOfGame = InspectorOfLudiiGame()
+            val compilerOfGame = CompilerOfLudiiGame(loaderOfGame)
 
-            val gameService =
-                GameServiceImpl(
-                    inspectionHandler = GameInspectionHandler(gameLoader, gameInspector),
-                    compilationHandler = GameCompilationHandler(gameLoader, gameCompiler),
-                    executor = requestExecutor,
+            val serviceOfGame =
+                ImplementationOfServiceOfGame(
+                    handlerOfInspection = HandlerOfInspectionOfGame(loaderOfGame, inspectorOfGame),
+                    handlerOfCompilation = HandlerOfCompilationOfGame(loaderOfGame, compilerOfGame),
+                    executor = executorForRequests,
                 )
 
-            val localService = VolvelleServiceImpl(PingServiceImpl(), gameService)
-            RpcServer.start(localService)
+            val serviceOfVolvelle = ImplementationOfServiceOfVolvelle(ImplementationOfServiceOfPing(), serviceOfGame)
+            ServerOfRpc.start(serviceOfVolvelle)
         } finally {
-            requestExecutor.shutdownNow()
+            executorForRequests.shutdownNow()
         }
     }
 }

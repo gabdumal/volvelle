@@ -1,9 +1,9 @@
 import { Segmenter } from "@formatjs/intl-segmenter";
 
-const GRAPHEME_SEGMENTER = new Segmenter("en", { granularity: "grapheme" });
+const SEGMENTER_OF_GRAPHEMES = new Segmenter("en", { granularity: "grapheme" });
 
 const countGraphemes = (text: string): number =>
-  Array.from(GRAPHEME_SEGMENTER.segment(text)).length;
+  Array.from(SEGMENTER_OF_GRAPHEMES.segment(text)).length;
 
 const capitalizeFirst = (text: string, locale = "en"): string => {
   const segments = Array.from(

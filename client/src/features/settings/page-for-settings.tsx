@@ -1,6 +1,6 @@
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
-import { type Theme, isTheme, useTheme } from "@/shared/components/theme-provider";
+import { type Theme, isTheme, useTheme } from "@/shared/components/provider-for-theme";
 import {
   Field,
   FieldContent,
@@ -12,27 +12,27 @@ import {
 } from "@/shared/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
 
-const ThemeOption = ({
-  optionDescription,
-  optionName,
-  optionValue,
+const OptionForTheme = ({
+  descriptionOfOption,
+  nameOfOption,
+  valueOfOption,
 }: {
-  optionDescription: string;
-  optionName: string;
-  optionValue: Theme;
+  descriptionOfOption: string;
+  nameOfOption: string;
+  valueOfOption: Theme;
 }) => (
-  <FieldLabel htmlFor={`theme-${optionValue}`}>
+  <FieldLabel htmlFor={`theme-${valueOfOption}`}>
     <Field orientation="horizontal">
       <FieldContent>
-        <FieldTitle>{optionName}</FieldTitle>
-        <FieldDescription>{optionDescription}</FieldDescription>
+        <FieldTitle>{nameOfOption}</FieldTitle>
+        <FieldDescription>{descriptionOfOption}</FieldDescription>
       </FieldContent>
-      <RadioGroupItem id={`theme-${optionValue}`} value={optionValue} />
+      <RadioGroupItem id={`theme-${valueOfOption}`} value={valueOfOption} />
     </Field>
   </FieldLabel>
 );
 
-const AppearanceSection = () => {
+const SectionForAppearance = () => {
   const { setTheme, theme } = useTheme();
 
   const handleThemeChange = (value: unknown) => {
@@ -52,20 +52,20 @@ const AppearanceSection = () => {
           onValueChange={handleThemeChange}
           value={theme}
         >
-          <ThemeOption
-            optionDescription="Always use the light appearance."
-            optionName="Light"
-            optionValue="light"
+          <OptionForTheme
+            descriptionOfOption="Always use the light appearance."
+            nameOfOption="Light"
+            valueOfOption="light"
           />
-          <ThemeOption
-            optionDescription="Always use the dark appearance."
-            optionName="Dark"
-            optionValue="dark"
+          <OptionForTheme
+            descriptionOfOption="Always use the dark appearance."
+            nameOfOption="Dark"
+            valueOfOption="dark"
           />
-          <ThemeOption
-            optionDescription="Follow your operating system preference."
-            optionName="System"
-            optionValue="system"
+          <OptionForTheme
+            descriptionOfOption="Follow your operating system preference."
+            nameOfOption="System"
+            valueOfOption="system"
           />
         </RadioGroup>
       </FieldSet>
@@ -75,7 +75,7 @@ const AppearanceSection = () => {
 
 const PageForSettings = () => (
   <Page title="Settings">
-    <AppearanceSection />
+    <SectionForAppearance />
   </Page>
 );
 

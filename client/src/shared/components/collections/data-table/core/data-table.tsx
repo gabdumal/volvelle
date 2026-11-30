@@ -8,28 +8,28 @@ import {
 } from "@tanstack/react-table";
 import { type ReactNode, useMemo, useState } from "react";
 
-import type { DataTableInstance } from "@/shared/components/collections/data-table/core/data-table-types";
+import type { InstanceOfDataTable } from "@/shared/components/collections/data-table/core/types-of-data-table";
 
 import {
-  type DataTableFeatures,
+  type FeaturesOfDataTable,
   featuresOfDataTable,
-} from "@/shared/components/collections/data-table/core/data-table-features";
-import { EMPTY, FIRST_INDEX } from "@/shared/lib/utils";
+} from "@/shared/components/collections/data-table/core/features-of-data-table";
+import { EMPTY, INDEX_OF_FIRST } from "@/shared/lib/utils";
 
 const DEFAULT_PAGE_SIZE = 10;
 const DEFAULT_HIDDEN_COLUMN_IDS: readonly string[] = ["search"];
 const DEFAULT_INITIAL_SORTING: SortingState = [];
 
 interface PropsOfDataTable<TData extends RowData> {
-  children: (table: DataTableInstance<TData>) => ReactNode;
-  columns: ColumnDef<DataTableFeatures, TData>[];
+  children: (table: InstanceOfDataTable<TData>) => ReactNode;
+  columns: ColumnDef<FeaturesOfDataTable, TData>[];
   data: TData[];
   getRowId?: (record: TData, index: number) => string;
-  hiddenColumnIds?: readonly string[];
-  initialSorting?: SortingState;
+  idsOfHiddenColumns?: readonly string[];
   onSearchChange?: (value: string) => void;
-  pageSize?: number;
-  searchValue?: string;
+  sizeOfPage?: number;
+  sortingOfInitialState?: SortingState;
+  valueOfSearch?: string;
 }
 
 const DataTable = <TData extends RowData>({
@@ -37,26 +37,26 @@ const DataTable = <TData extends RowData>({
   columns,
   data,
   getRowId,
-  hiddenColumnIds = DEFAULT_HIDDEN_COLUMN_IDS,
-  initialSorting = DEFAULT_INITIAL_SORTING,
+  idsOfHiddenColumns = DEFAULT_HIDDEN_COLUMN_IDS,
   onSearchChange,
-  pageSize = DEFAULT_PAGE_SIZE,
-  searchValue,
+  sizeOfPage = DEFAULT_PAGE_SIZE,
+  sortingOfInitialState = DEFAULT_INITIAL_SORTING,
+  valueOfSearch,
 }: PropsOfDataTable<TData>) => {
-  const [sorting, setSorting] = useState<SortingState>(initialSorting);
+  const [sorting, setSorting] = useState<SortingState>(sortingOfInitialState);
   const [pagination, setPagination] = useState<PaginationState>({
-    pageIndex: FIRST_INDEX,
-    pageSize,
+    pageIndex: INDEX_OF_FIRST,
+    pageSize: sizeOfPage,
   });
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-  const [localSearchValue, setLocalSearchValue] = useState("");
-  const activeSearchValue = searchValue ?? localSearchValue;
+  const [valueOfLocalSearch, setValueOfLocalSearch] = useState("");
+  const valueOfActiveSearch = valueOfSearch ?? valueOfLocalSearch;
   const effectiveColumnFilters = useMemo(() => {
     const filters = columnFilters.filter((filter) => filter.id !== "search");
-    return activeSearchValue.trim().length === EMPTY
+    return valueOfActiveSearch.trim().length === EMPTY
       ? filters
-      : [...filters, { id: "search", value: activeSearchValue.trim() }];
-  }, [activeSearchValue, columnFilters]);
+      : [...filters, { id: "search", value: valueOfActiveSearch.trim() }];
+  }, [valueOfActiveSearch, columnFilters]);
 
   const table = useTable({
     autoResetPageIndex: true,
@@ -65,19 +65,22 @@ const DataTable = <TData extends RowData>({
     features: featuresOfDataTable,
     ...(getRowId ? { getRowId: (record: TData, index: number) => getRowId(record, index) } : {}),
     initialState: {
-      columnVisibility: Object.fromEntries(hiddenColumnIds.map((columnId) => [columnId, false])),
+      columnVisibility: Object.fromEntries(
+        idsOfHiddenColumns.map((idOfColumn) => [idOfColumn, false]),
+      ),
     },
     onColumnFiltersChange: (updater) => {
       const nextFilters = typeof updater === "function" ? updater(effectiveColumnFilters) : updater;
-      const searchFilter = nextFilters.find((filter) => filter.id === "search");
-      const nextSearchValue = typeof searchFilter?.value === "string" ? searchFilter.value : "";
+      const filterOfSearch = nextFilters.find((filter) => filter.id === "search");
+      const valueOfNextSearch =
+        typeof filterOfSearch?.value === "string" ? filterOfSearch.value : "";
 
       setColumnFilters(nextFilters.filter((filter) => filter.id !== "search"));
 
-      if (typeof searchValue === "undefined") {
-        setLocalSearchValue(nextSearchValue);
-      } else if (nextSearchValue !== searchValue) {
-        onSearchChange?.(nextSearchValue);
+      if (typeof valueOfSearch === "undefined") {
+        setValueOfLocalSearch(valueOfNextSearch);
+      } else if (valueOfNextSearch !== valueOfSearch) {
+        onSearchChange?.(valueOfNextSearch);
       }
     },
     onPaginationChange: setPagination,

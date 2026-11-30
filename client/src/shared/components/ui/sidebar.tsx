@@ -33,11 +33,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/
 import { useIsMobile } from "@/shared/hooks/use-mobile";
 import { getLocalStorageItem, setLocalStorageItem } from "@/shared/lib/local-storage";
 
-const SIDEBAR_STORAGE_KEY = "volvelle.sidebar.open";
-const SIDEBAR_WIDTH = "16rem";
-const SIDEBAR_WIDTH_MOBILE = "18rem";
-const SIDEBAR_WIDTH_ICON = "3rem";
-const SIDEBAR_KEYBOARD_SHORTCUT = "b";
+const KEY_OF_SIDEBAR_STORAGE = "volvelle.sidebar.open";
+const WIDTH_OF_SIDEBAR = "16rem";
+const WIDTH_OF_MOBILE_SIDEBAR = "18rem";
+const WIDTH_OF_SIDEBAR_ICON = "3rem";
+const KEYBOARD_SHORTCUT_FOR_SIDEBAR = "b";
 const getSidebarGapClassName = (variant: "floating" | "inset" | "sidebar") => {
   if (["floating", "inset"].includes(variant)) {
     return "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]";
@@ -70,7 +70,7 @@ interface SidebarContextProps {
 }
 
 const getStoredSidebarOpen = (defaultOpen: boolean): boolean => {
-  const storedValue = getLocalStorageItem(SIDEBAR_STORAGE_KEY);
+  const storedValue = getLocalStorageItem(KEY_OF_SIDEBAR_STORAGE);
 
   if (storedValue === "true") {
     return true;
@@ -126,7 +126,7 @@ const Sidebar = ({
 
   if (isMobile) {
     const styleOfMobileSidebar: StyleOfSidebar = {
-      "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+      "--sidebar-width": WIDTH_OF_MOBILE_SIDEBAR,
     };
 
     return (
@@ -361,7 +361,7 @@ const SidebarProvider = ({
       }
 
       // This sets the local storage key to keep the sidebar state.
-      setLocalStorageItem(SIDEBAR_STORAGE_KEY, String(openState));
+      setLocalStorageItem(KEY_OF_SIDEBAR_STORAGE, String(openState));
     },
     [setOpenProp, open],
   );
@@ -379,7 +379,7 @@ const SidebarProvider = ({
   // Adds a keyboard shortcut to toggle the sidebar.
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== SIDEBAR_KEYBOARD_SHORTCUT) {
+      if (event.key !== KEYBOARD_SHORTCUT_FOR_SIDEBAR) {
         return;
       }
 
@@ -406,8 +406,8 @@ const SidebarProvider = ({
   }
 
   const styleOfSidebar: StyleOfSidebar = {
-    "--sidebar-width": SIDEBAR_WIDTH,
-    "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
+    "--sidebar-width": WIDTH_OF_SIDEBAR,
+    "--sidebar-width-icon": WIDTH_OF_SIDEBAR_ICON,
     ...style,
   };
 

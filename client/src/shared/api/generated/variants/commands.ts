@@ -5,9 +5,9 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	variantsGetCatalogue: (idOfPrototype: string, options?: InvokeOptions) => typedError<DtoOfVariantCatalogue_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("variants_get_catalogue", { idOfPrototype }, options)),
-	variantsUpdateActivation: (request: UpdateRequestOfVariantActivation, options?: InvokeOptions) => typedError<DtoOfVariantCatalogue_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("variants_update_activation", { request }, options)),
-	variantsUpdateAnnotations: (request: UpdateRequestOfVariantAnnotations_Deserialize, options?: InvokeOptions) => typedError<DtoOfVariant_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("variants_update_annotations", { request }, options)),
+	getCatalogueOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<DtoOfCatalogueOfVariants_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_catalogue_of_prototype", { idOfPrototype }, options)),
+	updateActivationOfVariants: (request: RequestToUpdateActivationOfVariants, options?: InvokeOptions) => typedError<DtoOfCatalogueOfVariants_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_activation_of_variants", { request }, options)),
+	updateAnnotationsOfVariant: (request: RequestToUpdateAnnotationsOfVariant_Deserialize, options?: InvokeOptions) => typedError<DtoOfVariant_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_annotations_of_variant", { request }, options)),
 };
 
 /* Types */
@@ -25,27 +25,47 @@ export type CommandErrorOfVariant_Serialize = {
 	field: FieldOfVariant | null,
 };
 
-export type DtoOfVariant = DtoOfVariant_Serialize | DtoOfVariant_Deserialize;
+export type DiagnosticOfVariantCatalogue = DiagnosticOfVariantCatalogue_Serialize | DiagnosticOfVariantCatalogue_Deserialize;
 
-export type DtoOfVariantCatalogue = DtoOfVariantCatalogue_Serialize | DtoOfVariantCatalogue_Deserialize;
+export type DiagnosticOfVariantCatalogue_Deserialize = {
+	severity: SeverityOfDiagnosticOfVariantCatalogue,
+	code: string,
+	message: string,
+	details?: string | null,
+	optionsOfRequest: string[],
+	origins: OriginOfVariant_Deserialize[],
+};
 
-export type DtoOfVariantCatalogue_Deserialize = {
+export type DiagnosticOfVariantCatalogue_Serialize = {
+	severity: SeverityOfDiagnosticOfVariantCatalogue,
+	code: string,
+	message: string,
+	details: string | null,
+	optionsOfRequest: string[],
+	origins: OriginOfVariant_Serialize[],
+};
+
+export type DtoOfCatalogueOfVariants = DtoOfCatalogueOfVariants_Serialize | DtoOfCatalogueOfVariants_Deserialize;
+
+export type DtoOfCatalogueOfVariants_Deserialize = {
 	idOfPrototype: string,
 	variants: DtoOfVariant_Deserialize[],
-	diagnostics: VariantCatalogueDiagnostic_Deserialize[],
-	candidateCount: number,
-	successfulCandidateCount: number,
-	failedCandidateCount: number,
+	diagnostics: DiagnosticOfVariantCatalogue_Deserialize[],
+	countOfCandidates: number,
+	countOfSuccessfulCandidates: number,
+	countOfFailedCandidates: number,
 };
 
-export type DtoOfVariantCatalogue_Serialize = {
+export type DtoOfCatalogueOfVariants_Serialize = {
 	idOfPrototype: string,
 	variants: DtoOfVariant_Serialize[],
-	diagnostics: VariantCatalogueDiagnostic_Serialize[],
-	candidateCount: number,
-	successfulCandidateCount: number,
-	failedCandidateCount: number,
+	diagnostics: DiagnosticOfVariantCatalogue_Serialize[],
+	countOfCandidates: number,
+	countOfSuccessfulCandidates: number,
+	countOfFailedCandidates: number,
 };
+
+export type DtoOfVariant = DtoOfVariant_Serialize | DtoOfVariant_Deserialize;
 
 export type DtoOfVariant_Deserialize = {
 	id: string,
@@ -53,10 +73,10 @@ export type DtoOfVariant_Deserialize = {
 	name?: string | null,
 	notes: string,
 	fingerprint: string,
-	effectiveOptions: string[],
-	primaryOrigin: VariantOrigin,
-	origins: VariantOrigin[],
-	gameMetadata: GameMetadata_Deserialize,
+	optionsInEffect: string[],
+	primaryOrigin: OriginOfVariant_Deserialize,
+	origins: OriginOfVariant_Deserialize[],
+	metadataOfGame: MetadataOfGame_Deserialize,
 	isActive: boolean,
 };
 
@@ -66,78 +86,36 @@ export type DtoOfVariant_Serialize = {
 	name: string | null,
 	notes: string,
 	fingerprint: string,
-	effectiveOptions: string[],
-	primaryOrigin: VariantOrigin,
-	origins: VariantOrigin[],
-	gameMetadata: GameMetadata_Serialize,
+	optionsInEffect: string[],
+	primaryOrigin: OriginOfVariant_Serialize,
+	origins: OriginOfVariant_Serialize[],
+	metadataOfGame: MetadataOfGame_Serialize,
 	isActive: boolean,
 };
 
 export type FieldOfVariant = "name" | "notes";
 
 /**  Metadata read from the successfully compiled Ludii Game. */
-export type GameMetadata = GameMetadata_Serialize | GameMetadata_Deserialize;
+export type MetadataOfGame = MetadataOfGame_Serialize | MetadataOfGame_Deserialize;
 
 /**  Metadata read from the successfully compiled Ludii Game. */
-export type GameMetadata_Deserialize = {
+export type MetadataOfGame_Deserialize = {
 	name?: string | null,
+} & ({
+	countOfPlayers?: number | null,
+} & {
 	playerCount?: number | null,
+}) & ({
+	countOfBoardSites?: number | null,
+} & {
 	boardSiteCount?: number | null,
-};
+});
 
 /**  Metadata read from the successfully compiled Ludii Game. */
-export type GameMetadata_Serialize = {
+export type MetadataOfGame_Serialize = {
 	name: string | null,
-	playerCount: number | null,
-	boardSiteCount: number | null,
-};
-
-export type UpdateOfVariantActivation = {
-	idOfVariant: string,
-	isActive: boolean,
-};
-
-export type UpdateRequestOfVariantActivation = {
-	idOfPrototype: string,
-	updates: UpdateOfVariantActivation[],
-};
-
-export type UpdateRequestOfVariantAnnotations = UpdateRequestOfVariantAnnotations_Serialize | UpdateRequestOfVariantAnnotations_Deserialize;
-
-export type UpdateRequestOfVariantAnnotations_Deserialize = {
-	idOfPrototype: string,
-	idOfVariant: string,
-	name?: string | null,
-	notes: string,
-};
-
-export type UpdateRequestOfVariantAnnotations_Serialize = {
-	idOfPrototype: string,
-	idOfVariant: string,
-	name: string | null,
-	notes: string,
-};
-
-export type VariantCatalogueDiagnostic = VariantCatalogueDiagnostic_Serialize | VariantCatalogueDiagnostic_Deserialize;
-
-export type VariantCatalogueDiagnosticSeverity = "warning" | "error";
-
-export type VariantCatalogueDiagnostic_Deserialize = {
-	severity: VariantCatalogueDiagnosticSeverity,
-	code: string,
-	message: string,
-	details?: string | null,
-	requestedOptions: string[],
-	origins: VariantOrigin[],
-};
-
-export type VariantCatalogueDiagnostic_Serialize = {
-	severity: VariantCatalogueDiagnosticSeverity,
-	code: string,
-	message: string,
-	details: string | null,
-	requestedOptions: string[],
-	origins: VariantOrigin[],
+	countOfPlayers: number | null,
+	countOfBoardSites: number | null,
 };
 
 /**
@@ -147,7 +125,73 @@ export type VariantCatalogueDiagnostic_Serialize = {
  *  `number` values. Conversion from Ludii's `usize` indexes is checked when
  *  candidate origins are created.
  */
-export type VariantOrigin = { kind: "defaultGame" } | { kind: "ruleset"; rulesetDeclarationIndex: number; configurationIndex: number; heading: string } | { kind: "cartesianCombination"; combinationIndex: number };
+export type OriginOfVariant = OriginOfVariant_Serialize | OriginOfVariant_Deserialize;
+
+/**
+ *  Immutable provenance for a compiled Variant.
+ * 
+ *  Provenance indexes use `u32` so Specta can export them as precise JavaScript
+ *  `number` values. Conversion from Ludii's `usize` indexes is checked when
+ *  candidate origins are created.
+ */
+export type OriginOfVariant_Deserialize = { kind: "defaultGame" } | {
+	kind: "ruleset",
+} & {
+	heading: string,
+} & ((({
+	indexOfDeclaration: number,
+} & {
+	rulesetDeclarationIndex: number,
+}) extends infer T extends object ? { [K in keyof T]: { [P in keyof T as P extends K ? P : never]: T[P] } & { [P in keyof T as P extends K ? never : P]?: never } }[keyof T] & object : never)) & ((({
+	indexOfConfiguration: number,
+} & {
+	configurationIndex: number,
+}) extends infer T extends object ? { [K in keyof T]: { [P in keyof T as P extends K ? P : never]: T[P] } & { [P in keyof T as P extends K ? never : P]?: never } }[keyof T] & object : never)) | {
+	kind: "cartesianCombination",
+} & ({
+	indexOfCombination: number,
+	combinationIndex?: never,
+} | {
+	combinationIndex: number,
+	indexOfCombination?: never,
+});
+
+/**
+ *  Immutable provenance for a compiled Variant.
+ * 
+ *  Provenance indexes use `u32` so Specta can export them as precise JavaScript
+ *  `number` values. Conversion from Ludii's `usize` indexes is checked when
+ *  candidate origins are created.
+ */
+export type OriginOfVariant_Serialize = { kind: "defaultGame" } | { kind: "ruleset"; indexOfDeclaration: number; indexOfConfiguration: number; heading: string } | { kind: "cartesianCombination"; indexOfCombination: number };
+
+export type RequestToUpdateActivationOfVariants = {
+	idOfPrototype: string,
+	updates: UpdateOfActivationOfVariant[],
+};
+
+export type RequestToUpdateAnnotationsOfVariant = RequestToUpdateAnnotationsOfVariant_Serialize | RequestToUpdateAnnotationsOfVariant_Deserialize;
+
+export type RequestToUpdateAnnotationsOfVariant_Deserialize = {
+	idOfPrototype: string,
+	idOfVariant: string,
+	name?: string | null,
+	notes: string,
+};
+
+export type RequestToUpdateAnnotationsOfVariant_Serialize = {
+	idOfPrototype: string,
+	idOfVariant: string,
+	name: string | null,
+	notes: string,
+};
+
+export type SeverityOfDiagnosticOfVariantCatalogue = "warning" | "error";
+
+export type UpdateOfActivationOfVariant = {
+	idOfVariant: string,
+	isActive: boolean,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

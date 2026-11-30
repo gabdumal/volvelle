@@ -1,26 +1,26 @@
 use std::collections::{HashMap, HashSet};
 
-use super::{dto::GameInspectionDto, errors::ErrorOfVariantCatalogue};
-use crate::features::variants::model::VariantOrigin;
+use super::{dto::DtoOfInspectionOfGame, errors::ErrorOfCatalogueOfVariants};
+use crate::features::variants::model::OriginOfVariant;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CompilationCandidate {
-    pub option_settings: Vec<String>,
-    pub origins: Vec<VariantOrigin>,
+pub struct CandidateForCompilation {
+    pub settings_of_options: Vec<String>,
+    pub origins: Vec<OriginOfVariant>,
 }
 
-impl CompilationCandidate {
-    fn new(option_settings: Vec<String>, origin: VariantOrigin) -> Self {
+impl CandidateForCompilation {
+    fn new(settings_of_options: Vec<String>, origin: OriginOfVariant) -> Self {
         Self {
-            option_settings,
+            settings_of_options,
             origins: vec![origin],
         }
     }
 
-    fn add_origin(&mut self, origin: VariantOrigin) {
+    fn add_origin(&mut self, origin: OriginOfVariant) {
         if !self.origins.contains(&origin) {
             self.origins.push(origin);
-            self.origins.sort_by_key(VariantOrigin::precedence_key);
+            self.origins.sort_by_key(OriginOfVariant::key_of_precedence);
         }
     }
 }
@@ -28,42 +28,48 @@ impl CompilationCandidate {
 /// Builds Cartesian and ruleset candidates, deduplicating identical requested
 /// option lists while retaining every origin that produced each candidate.
 pub fn generate_compilation_candidates(
-    inspection: &GameInspectionDto,
-) -> Result<Vec<CompilationCandidate>, ErrorOfVariantCatalogue> {
+    inspection: &DtoOfInspectionOfGame,
+) -> Result<Vec<CandidateForCompilation>, ErrorOfCatalogueOfVariants> {
     validate_inspection(inspection)?;
 
     let mut candidates = Vec::new();
-    let mut candidate_indices_by_configuration = HashMap::new();
+    let mut indices_of_candidates_by_configuration = HashMap::new();
     let cartesian_combinations = cartesian_option_combinations(inspection)?;
-    for (combination_index, option_settings) in cartesian_combinations.into_iter().enumerate() {
-        let combination_index = to_origin_index(combination_index, "Cartesian combination")?;
+    for (index_of_combination, settings_of_options) in
+        cartesian_combinations.into_iter().enumerate()
+    {
+        let index_of_combination = to_origin_index(index_of_combination, "Cartesian combination")?;
         insert_candidate(
             &mut candidates,
-            &mut candidate_indices_by_configuration,
-            option_settings,
-            VariantOrigin::CartesianCombination { combination_index },
+            &mut indices_of_candidates_by_configuration,
+            settings_of_options,
+            OriginOfVariant::CartesianCombination {
+                index_of_combination,
+            },
         )?;
     }
 
     let mut rulesets = inspection.rulesets.iter().collect::<Vec<_>>();
-    rulesets.sort_by_key(|ruleset| ruleset.declaration_index);
+    rulesets.sort_by_key(|ruleset| ruleset.index_of_declaration);
 
     for ruleset in rulesets {
-        let ruleset_declaration_index =
-            to_origin_index(ruleset.declaration_index, "ruleset declaration")?;
+        let index_of_declaration =
+            to_origin_index(ruleset.index_of_declaration, "ruleset declaration")?;
         let mut configurations = ruleset.configurations.iter().collect::<Vec<_>>();
-        configurations.sort_by_key(|configuration| configuration.configuration_index);
+        configurations.sort_by_key(|configuration| configuration.index_of_configuration);
 
         for configuration in configurations {
-            let configuration_index =
-                to_origin_index(configuration.configuration_index, "ruleset configuration")?;
+            let index_of_configuration = to_origin_index(
+                configuration.index_of_configuration,
+                "ruleset configuration",
+            )?;
             insert_candidate(
                 &mut candidates,
-                &mut candidate_indices_by_configuration,
-                configuration.complete_option_settings.clone(),
-                VariantOrigin::Ruleset {
-                    ruleset_declaration_index,
-                    configuration_index,
+                &mut indices_of_candidates_by_configuration,
+                configuration.complete_settings_of_options.clone(),
+                OriginOfVariant::Ruleset {
+                    index_of_declaration,
+                    index_of_configuration,
                     heading: ruleset.heading.clone(),
                 },
             )?;
@@ -71,30 +77,34 @@ pub fn generate_compilation_candidates(
     }
 
     for candidate in &mut candidates {
-        candidate.origins.sort_by_key(VariantOrigin::precedence_key);
+        candidate
+            .origins
+            .sort_by_key(OriginOfVariant::key_of_precedence);
     }
 
     Ok(candidates)
 }
 
-fn validate_inspection(inspection: &GameInspectionDto) -> Result<(), ErrorOfVariantCatalogue> {
+fn validate_inspection(
+    inspection: &DtoOfInspectionOfGame,
+) -> Result<(), ErrorOfCatalogueOfVariants> {
     let mut category_indices = HashSet::new();
-    for category in &inspection.option_categories {
-        if !category_indices.insert(category.declaration_index) {
-            return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
+    for category in &inspection.categories_of_options {
+        if !category_indices.insert(category.index_of_declaration) {
+            return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
                 "Option category declaration index {} is duplicated.",
-                category.declaration_index
+                category.index_of_declaration
             )));
         }
         if category.heading.trim().is_empty() {
-            return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
+            return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
                 "Option category at declaration index {} has an empty heading.",
-                category.declaration_index
+                category.index_of_declaration
             )));
         }
 
         if category.choices.is_empty() {
-            return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
+            return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
                 "Option category '{}' has no choices; the Cartesian product cannot be generated.",
                 category.heading
             )));
@@ -102,7 +112,7 @@ fn validate_inspection(inspection: &GameInspectionDto) -> Result<(), ErrorOfVari
 
         for choice in &category.choices {
             if choice.selection.trim().is_empty() {
-                return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
+                return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
                     "Option category '{}' contains a choice with an empty Ludii selection string.",
                     category.heading
                 )));
@@ -112,35 +122,35 @@ fn validate_inspection(inspection: &GameInspectionDto) -> Result<(), ErrorOfVari
 
     let mut ruleset_indices = HashSet::new();
     for ruleset in &inspection.rulesets {
-        if !ruleset_indices.insert(ruleset.declaration_index) {
-            return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
+        if !ruleset_indices.insert(ruleset.index_of_declaration) {
+            return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
                 "Ruleset declaration index {} is duplicated.",
-                ruleset.declaration_index
+                ruleset.index_of_declaration
             )));
         }
 
         if ruleset.heading.trim().is_empty() {
-            return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
+            return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
                 "Ruleset at declaration index {} has an empty heading.",
-                ruleset.declaration_index
+                ruleset.index_of_declaration
             )));
         }
 
         let mut configuration_indices = HashSet::new();
         for configuration in &ruleset.configurations {
-            if !configuration_indices.insert(configuration.configuration_index) {
-                return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
+            if !configuration_indices.insert(configuration.index_of_configuration) {
+                return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
                     "Ruleset '{}' contains duplicate configuration index {}.",
-                    ruleset.heading, configuration.configuration_index
+                    ruleset.heading, configuration.index_of_configuration
                 )));
             }
 
             if configuration
-                .complete_option_settings
+                .complete_settings_of_options
                 .iter()
                 .any(|setting| setting.trim().is_empty())
             {
-                return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
+                return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
                     "Ruleset '{}' contains a blank complete option setting.",
                     ruleset.heading
                 )));
@@ -149,12 +159,12 @@ fn validate_inspection(inspection: &GameInspectionDto) -> Result<(), ErrorOfVari
     }
 
     if inspection
-        .default_effective_options
+        .default_options_in_effect
         .iter()
         .any(|setting| setting.trim().is_empty())
     {
-        return Err(ErrorOfVariantCatalogue::InvalidInspection(
-            "The default effective option list contains a blank selection.".to_owned(),
+        return Err(ErrorOfCatalogueOfVariants::InvalidInspection(
+            "The default list of options in effect contains a blank selection.".to_owned(),
         ));
     }
 
@@ -162,30 +172,30 @@ fn validate_inspection(inspection: &GameInspectionDto) -> Result<(), ErrorOfVari
 }
 
 fn cartesian_option_combinations(
-    inspection: &GameInspectionDto,
-) -> Result<Vec<Vec<String>>, ErrorOfVariantCatalogue> {
-    if inspection.option_categories.is_empty() {
+    inspection: &DtoOfInspectionOfGame,
+) -> Result<Vec<Vec<String>>, ErrorOfCatalogueOfVariants> {
+    if inspection.categories_of_options.is_empty() {
         // The Cartesian product of zero categories is one empty combination.
         return Ok(vec![Vec::new()]);
     }
 
     let mut combinations = vec![Vec::new()];
-    let mut categories = inspection.option_categories.iter().collect::<Vec<_>>();
-    categories.sort_by_key(|category| category.declaration_index);
+    let mut categories = inspection.categories_of_options.iter().collect::<Vec<_>>();
+    categories.sort_by_key(|category| category.index_of_declaration);
 
     for category in categories {
         let expanded_count = combinations
             .len()
             .checked_mul(category.choices.len())
-            .ok_or(ErrorOfVariantCatalogue::CandidateSpaceSizeOverflow)?;
+            .ok_or(ErrorOfCatalogueOfVariants::OverflowOfCandidateSpaceSize)?;
         if u32::try_from(expanded_count).is_err() {
-            return Err(ErrorOfVariantCatalogue::CandidateSpaceSizeOverflow);
+            return Err(ErrorOfCatalogueOfVariants::OverflowOfCandidateSpaceSize);
         }
         let mut expanded = Vec::new();
         expanded
             .try_reserve_exact(expanded_count)
             .map_err(|error| {
-                ErrorOfVariantCatalogue::CandidateSpaceAllocationFailed(error.to_string())
+                ErrorOfCatalogueOfVariants::FailureOfAllocationOfCandidateSpace(error.to_string())
             })?;
 
         for prefix in &combinations {
@@ -203,50 +213,52 @@ fn cartesian_option_combinations(
 }
 
 fn insert_candidate(
-    candidates: &mut Vec<CompilationCandidate>,
-    candidate_indices_by_configuration: &mut HashMap<String, usize>,
-    option_settings: Vec<String>,
-    origin: VariantOrigin,
-) -> Result<(), ErrorOfVariantCatalogue> {
-    let configuration_key = configuration_key(&option_settings);
-    if let Some(candidate_index) = candidate_indices_by_configuration
-        .get(&configuration_key)
+    candidates: &mut Vec<CandidateForCompilation>,
+    indices_of_candidates_by_configuration: &mut HashMap<String, usize>,
+    settings_of_options: Vec<String>,
+    origin: OriginOfVariant,
+) -> Result<(), ErrorOfCatalogueOfVariants> {
+    let key_of_requested_configuration = key_of_configuration(&settings_of_options);
+    if let Some(index_of_candidate) = indices_of_candidates_by_configuration
+        .get(&key_of_requested_configuration)
         .copied()
     {
-        candidates[candidate_index].add_origin(origin);
+        candidates[index_of_candidate].add_origin(origin);
         return Ok(());
     }
 
-    let candidate_count = candidates
+    let count_of_candidates = candidates
         .len()
         .checked_add(1)
-        .ok_or(ErrorOfVariantCatalogue::CandidateSpaceSizeOverflow)?;
-    if u32::try_from(candidate_count).is_err() {
-        return Err(ErrorOfVariantCatalogue::CandidateSpaceSizeOverflow);
+        .ok_or(ErrorOfCatalogueOfVariants::OverflowOfCandidateSpaceSize)?;
+    if u32::try_from(count_of_candidates).is_err() {
+        return Err(ErrorOfCatalogueOfVariants::OverflowOfCandidateSpaceSize);
     }
 
     candidates.try_reserve(1).map_err(|error| {
-        ErrorOfVariantCatalogue::CandidateSpaceAllocationFailed(error.to_string())
+        ErrorOfCatalogueOfVariants::FailureOfAllocationOfCandidateSpace(error.to_string())
     })?;
-    candidate_indices_by_configuration
+    indices_of_candidates_by_configuration
         .try_reserve(1)
         .map_err(|error| {
-            ErrorOfVariantCatalogue::CandidateSpaceAllocationFailed(error.to_string())
+            ErrorOfCatalogueOfVariants::FailureOfAllocationOfCandidateSpace(error.to_string())
         })?;
 
-    let candidate_index = candidates.len();
-    candidates.push(CompilationCandidate::new(option_settings, origin));
-    candidate_indices_by_configuration.insert(configuration_key, candidate_index);
+    let index_of_candidate = candidates.len();
+    candidates.push(CandidateForCompilation::new(settings_of_options, origin));
+    indices_of_candidates_by_configuration
+        .insert(key_of_requested_configuration, index_of_candidate);
     Ok(())
 }
 
-fn to_origin_index(value: usize, field: &'static str) -> Result<u32, ErrorOfVariantCatalogue> {
-    u32::try_from(value).map_err(|_| ErrorOfVariantCatalogue::ProvenanceIndexOutOfRange { field })
+fn to_origin_index(value: usize, field: &'static str) -> Result<u32, ErrorOfCatalogueOfVariants> {
+    u32::try_from(value)
+        .map_err(|_| ErrorOfCatalogueOfVariants::IndexOfProvenanceOutOfRange { field })
 }
 
-/// An order-independent, length-prefixed key for comparing requested/effective settings.
-pub(crate) fn configuration_key(option_settings: &[String]) -> String {
-    let mut sorted_settings = option_settings.to_vec();
+/// An order-independent, length-prefixed key for comparing requested/in-effect settings.
+pub(crate) fn key_of_configuration(settings_of_options: &[String]) -> String {
+    let mut sorted_settings = settings_of_options.to_vec();
     sorted_settings.sort();
 
     let mut key = String::new();
@@ -263,19 +275,19 @@ pub(crate) fn configuration_key(option_settings: &[String]) -> String {
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{configuration_key, generate_compilation_candidates};
+    use super::{generate_compilation_candidates, key_of_configuration};
     use crate::features::variants::{
         catalogue::{
-            ErrorOfVariantCatalogue, GameInspectionDto, GameMetadataDto, OptionCategoryDto,
-            OptionChoiceDto, RulesetConfigurationDto, RulesetDto,
+            DtoOfCategoryOfOptions, DtoOfChoiceOfOption, DtoOfConfigurationOfRuleset,
+            DtoOfInspectionOfGame, DtoOfMetadataOfGame, DtoOfRuleset, ErrorOfCatalogueOfVariants,
         },
-        model::VariantOrigin,
+        model::OriginOfVariant,
     };
 
-    fn choice(selection: &str) -> OptionChoiceDto {
-        OptionChoiceDto {
+    fn choice(selection: &str) -> DtoOfChoiceOfOption {
+        DtoOfChoiceOfOption {
             tag: selection.to_owned(),
-            menu_headings: vec![selection.to_owned()],
+            headings_of_menu: vec![selection.to_owned()],
             selection: selection.to_owned(),
             description: None,
             priority: 0,
@@ -283,12 +295,12 @@ mod tests {
         }
     }
 
-    fn category(index: usize, heading: &str, selections: &[String]) -> OptionCategoryDto {
-        OptionCategoryDto {
-            declaration_index: index,
+    fn category(index: usize, heading: &str, selections: &[String]) -> DtoOfCategoryOfOptions {
+        DtoOfCategoryOfOptions {
+            index_of_declaration: index,
             heading: heading.to_owned(),
             tag: heading.to_owned(),
-            arg_tags: Vec::new(),
+            tags_of_arguments: Vec::new(),
             choices: selections
                 .iter()
                 .map(|selection| choice(selection))
@@ -296,11 +308,11 @@ mod tests {
         }
     }
 
-    fn inspection(categories: Vec<OptionCategoryDto>) -> GameInspectionDto {
-        GameInspectionDto {
-            game_metadata: GameMetadataDto::default(),
-            default_effective_options: Vec::new(),
-            option_categories: categories,
+    fn inspection(categories: Vec<DtoOfCategoryOfOptions>) -> DtoOfInspectionOfGame {
+        DtoOfInspectionOfGame {
+            metadata_of_game: DtoOfMetadataOfGame::default(),
+            default_options_in_effect: Vec::new(),
+            categories_of_options: categories,
             rulesets: Vec::new(),
         }
     }
@@ -329,11 +341,11 @@ mod tests {
 
         let candidates = generate_compilation_candidates(&inspection).unwrap();
         assert_eq!(candidates.len(), 68);
-        assert_eq!(candidates[0].option_settings.len(), 3);
+        assert_eq!(candidates[0].settings_of_options.len(), 3);
         assert!(matches!(
             &candidates[0].origins[0],
-            VariantOrigin::CartesianCombination {
-                combination_index: 0
+            OriginOfVariant::CartesianCombination {
+                index_of_combination: 0
             }
         ));
     }
@@ -352,11 +364,11 @@ mod tests {
         let candidates = generate_compilation_candidates(&game).unwrap();
         assert_eq!(candidates.len(), 2);
         assert_eq!(
-            candidates[0].option_settings,
+            candidates[0].settings_of_options,
             vec!["End Rules/Capture all the dogs".to_owned()]
         );
         assert_eq!(
-            candidates[1].option_settings,
+            candidates[1].settings_of_options,
             vec!["End Rules/Capture at least five dogs".to_owned()]
         );
     }
@@ -370,7 +382,7 @@ mod tests {
 
         let candidates = generate_compilation_candidates(&inspection).unwrap();
         assert_eq!(
-            candidates[0].option_settings,
+            candidates[0].settings_of_options,
             vec!["Players/2".to_owned(), "Board Size/9x9".to_owned()]
         );
     }
@@ -380,14 +392,18 @@ mod tests {
         let inspection = inspection(Vec::new());
         let candidates = generate_compilation_candidates(&inspection).unwrap();
         assert_eq!(candidates.len(), 1);
-        assert!(candidates[0].option_settings.is_empty());
+        assert!(candidates[0].settings_of_options.is_empty());
         assert!(candidates[0].origins.iter().any(|origin| matches!(
             origin,
-            VariantOrigin::CartesianCombination {
-                combination_index: 0
+            OriginOfVariant::CartesianCombination {
+                index_of_combination: 0
             }
         )));
-        assert!(!candidates[0].origins.contains(&VariantOrigin::DefaultGame));
+        assert!(
+            !candidates[0]
+                .origins
+                .contains(&OriginOfVariant::DefaultGame)
+        );
     }
 
     #[test]
@@ -401,7 +417,7 @@ mod tests {
                 "Start Rules/17 Geese".to_owned(),
             ],
         )]);
-        game.default_effective_options = vec!["Start Rules/13 Geese".to_owned()];
+        game.default_options_in_effect = vec!["Start Rules/13 Geese".to_owned()];
         game.rulesets = vec![
             ruleset(0, "Thirteen Geese", 0, vec!["Start Rules/13 Geese"]),
             ruleset(1, "Classic Geese", 0, vec!["Start Rules/13 Geese"]),
@@ -412,19 +428,23 @@ mod tests {
         assert_eq!(candidates[0].origins.len(), 3);
         assert!(candidates[0].origins.iter().any(|origin| matches!(
             origin,
-            VariantOrigin::CartesianCombination {
-                combination_index: 0
+            OriginOfVariant::CartesianCombination {
+                index_of_combination: 0
             }
         )));
-        assert!(!candidates[0].origins.contains(&VariantOrigin::DefaultGame));
-        assert!(candidates[0].origins.contains(&VariantOrigin::Ruleset {
-            ruleset_declaration_index: 0,
-            configuration_index: 0,
+        assert!(
+            !candidates[0]
+                .origins
+                .contains(&OriginOfVariant::DefaultGame)
+        );
+        assert!(candidates[0].origins.contains(&OriginOfVariant::Ruleset {
+            index_of_declaration: 0,
+            index_of_configuration: 0,
             heading: "Thirteen Geese".to_owned(),
         }));
-        assert!(candidates[0].origins.contains(&VariantOrigin::Ruleset {
-            ruleset_declaration_index: 1,
-            configuration_index: 0,
+        assert!(candidates[0].origins.contains(&OriginOfVariant::Ruleset {
+            index_of_declaration: 1,
+            index_of_configuration: 0,
             heading: "Classic Geese".to_owned(),
         }));
     }
@@ -436,7 +456,7 @@ mod tests {
             "Start Rules",
             &["Start Rules/13 Geese".to_owned()],
         )]);
-        game.default_effective_options = vec!["Start Rules/13 Geese".to_owned()];
+        game.default_options_in_effect = vec!["Start Rules/13 Geese".to_owned()];
         game.rulesets.push(ruleset(
             0,
             "Experimental Rules",
@@ -447,7 +467,7 @@ mod tests {
         let candidates = generate_compilation_candidates(&game).unwrap();
         assert_eq!(candidates.len(), 2);
         assert_eq!(
-            candidates[1].option_settings,
+            candidates[1].settings_of_options,
             vec!["Start Rules/99 Geese".to_owned()]
         );
     }
@@ -459,87 +479,87 @@ mod tests {
         let ambiguous_a = vec!["a".to_owned(), "bc".to_owned()];
         let ambiguous_b = vec!["ab".to_owned(), "c".to_owned()];
 
-        assert_eq!(configuration_key(&first), configuration_key(&second));
+        assert_eq!(key_of_configuration(&first), key_of_configuration(&second));
         assert_ne!(
-            configuration_key(&ambiguous_a),
-            configuration_key(&ambiguous_b)
+            key_of_configuration(&ambiguous_a),
+            key_of_configuration(&ambiguous_b)
         );
     }
 
     #[test]
-    fn rejects_ruleset_declaration_indexes_outside_the_specta_safe_range() {
+    fn rejects_ruleset_declaration_index_outside_the_specta_safe_range() {
         let Ok(out_of_range_index) = usize::try_from(u64::from(u32::MAX) + 1) else {
             return;
         };
         let mut game = inspection(Vec::new());
-        game.rulesets.push(RulesetDto {
-            declaration_index: out_of_range_index,
+        game.rulesets.push(DtoOfRuleset {
+            index_of_declaration: out_of_range_index,
             heading: "Large index".to_owned(),
             priority: 0,
-            option_settings: Vec::new(),
-            all_option_settings: Vec::new(),
+            settings_of_options: Vec::new(),
+            all_settings_of_options: Vec::new(),
             variations: BTreeMap::new(),
-            configurations: vec![RulesetConfigurationDto {
-                configuration_index: 0,
-                raw_option_settings: Vec::new(),
-                complete_option_settings: Vec::new(),
+            configurations: vec![DtoOfConfigurationOfRuleset {
+                index_of_configuration: 0,
+                raw_settings_of_options: Vec::new(),
+                complete_settings_of_options: Vec::new(),
             }],
         });
 
         assert!(matches!(
             generate_compilation_candidates(&game),
-            Err(ErrorOfVariantCatalogue::ProvenanceIndexOutOfRange {
+            Err(ErrorOfCatalogueOfVariants::IndexOfProvenanceOutOfRange {
                 field: "ruleset declaration"
             })
         ));
     }
 
     #[test]
-    fn rejects_ruleset_configuration_indexes_outside_the_specta_safe_range() {
+    fn rejects_ruleset_configuration_index_outside_the_specta_safe_range() {
         let Ok(out_of_range_index) = usize::try_from(u64::from(u32::MAX) + 1) else {
             return;
         };
         let mut game = inspection(Vec::new());
-        game.rulesets.push(RulesetDto {
-            declaration_index: 0,
+        game.rulesets.push(DtoOfRuleset {
+            index_of_declaration: 0,
             heading: "Large configuration index".to_owned(),
             priority: 0,
-            option_settings: Vec::new(),
-            all_option_settings: Vec::new(),
+            settings_of_options: Vec::new(),
+            all_settings_of_options: Vec::new(),
             variations: BTreeMap::new(),
-            configurations: vec![RulesetConfigurationDto {
-                configuration_index: out_of_range_index,
-                raw_option_settings: Vec::new(),
-                complete_option_settings: Vec::new(),
+            configurations: vec![DtoOfConfigurationOfRuleset {
+                index_of_configuration: out_of_range_index,
+                raw_settings_of_options: Vec::new(),
+                complete_settings_of_options: Vec::new(),
             }],
         });
 
         assert!(matches!(
             generate_compilation_candidates(&game),
-            Err(ErrorOfVariantCatalogue::ProvenanceIndexOutOfRange {
+            Err(ErrorOfCatalogueOfVariants::IndexOfProvenanceOutOfRange {
                 field: "ruleset configuration"
             })
         ));
     }
 
     fn ruleset(
-        declaration_index: usize,
+        index_of_declaration: usize,
         heading: &str,
-        configuration_index: usize,
+        index_of_configuration: usize,
         settings: Vec<&str>,
-    ) -> RulesetDto {
+    ) -> DtoOfRuleset {
         let settings = settings.into_iter().map(str::to_owned).collect::<Vec<_>>();
-        RulesetDto {
-            declaration_index,
+        DtoOfRuleset {
+            index_of_declaration,
             heading: heading.to_owned(),
             priority: 0,
-            option_settings: settings.clone(),
-            all_option_settings: vec![settings.clone()],
+            settings_of_options: settings.clone(),
+            all_settings_of_options: vec![settings.clone()],
             variations: BTreeMap::new(),
-            configurations: vec![RulesetConfigurationDto {
-                configuration_index,
-                raw_option_settings: settings.clone(),
-                complete_option_settings: settings,
+            configurations: vec![DtoOfConfigurationOfRuleset {
+                index_of_configuration,
+                raw_settings_of_options: settings.clone(),
+                complete_settings_of_options: settings,
             }],
         }
     }

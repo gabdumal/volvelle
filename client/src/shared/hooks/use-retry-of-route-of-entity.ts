@@ -2,60 +2,60 @@ import { type QueryKey, useQueryClient, useQueryErrorResetBoundary } from "@tans
 import { isNotFound, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { addErrorToastOfEntityLoading } from "@/shared/components/feedback/loading/messages-for-entity-loading";
+import { addErrorToastForEntityLoading } from "@/shared/components/feedback/loading/messages-for-entity-loading";
 import { type DefinitionOfEntity, classifyErrorOfEntityLoad } from "@/shared/lib/entity";
 import {
+  type IdOfRouteOfApplication,
   type OptionsOfRouteQuery,
-  type RouteIdOfApplication,
   loadQueryOfRoute,
-} from "@/shared/router/resource-loading";
+} from "@/shared/router/loading-of-resource";
 
 interface PropsOfUseRetryOfRouteOfEntity<TData, TQueryKey extends QueryKey> {
   definitionOfEntity: DefinitionOfEntity;
+  idOfRoute: IdOfRouteOfApplication;
   nameOfEntity: string;
-  queryOptions: OptionsOfRouteQuery<TData, TQueryKey>;
-  routeId: RouteIdOfApplication;
+  optionsOfQuery: OptionsOfRouteQuery<TData, TQueryKey>;
 }
 
 const useRetryOfRouteOfEntity = <TData, TQueryKey extends QueryKey>({
   definitionOfEntity,
+  idOfRoute,
   nameOfEntity,
-  queryOptions,
-  routeId,
+  optionsOfQuery,
 }: PropsOfUseRetryOfRouteOfEntity<TData, TQueryKey>) => {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const queryErrorResetBoundary = useQueryErrorResetBoundary();
+  const boundaryForResettingQueryError = useQueryErrorResetBoundary();
 
   useEffect(() => {
-    queryErrorResetBoundary.reset();
-  }, [queryErrorResetBoundary]);
+    boundaryForResettingQueryError.reset();
+  }, [boundaryForResettingQueryError]);
 
   const invalidateRoute = async (): Promise<void> => {
     try {
-      await router.invalidate({ filter: (match) => match.routeId === routeId });
+      await router.invalidate({ filter: (match) => match.routeId === idOfRoute });
     } catch (error: unknown) {
       if (!isNotFound(error)) {
-        addErrorToastOfEntityLoading({ error, nameOfEntity });
+        addErrorToastForEntityLoading({ error, nameOfEntity });
       }
     }
   };
 
   const retry = async (): Promise<void> => {
-    queryErrorResetBoundary.reset();
-    queryClient.removeQueries({ exact: true, queryKey: queryOptions.queryKey });
+    boundaryForResettingQueryError.reset();
+    queryClient.removeQueries({ exact: true, queryKey: optionsOfQuery.queryKey });
 
     try {
-      await loadQueryOfRoute({ queryClient, queryOptions });
+      await loadQueryOfRoute({ optionsOfQuery, queryClient });
     } catch (error: unknown) {
-      const errorClassification = classifyErrorOfEntityLoad(definitionOfEntity, error);
+      const classificationOfError = classifyErrorOfEntityLoad(definitionOfEntity, error);
 
-      if (errorClassification !== "load-error") {
+      if (classificationOfError !== "load-error") {
         await invalidateRoute();
         return;
       }
 
-      addErrorToastOfEntityLoading({ error, nameOfEntity });
+      addErrorToastForEntityLoading({ error, nameOfEntity });
       return;
     }
 

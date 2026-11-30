@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
-import { ApiErrorOfProject } from "@/features/projects/api/project.api";
+import { ErrorFromProjectApi } from "@/features/projects/api/api-of-project";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
 import {
   FIELDS_OF_FORM_OF_PROJECT,
   type FieldOfFormOfProject,
@@ -11,8 +12,7 @@ import {
 import {
   SCHEMA_OF_FORM_OF_PROJECT,
   type ValuesOfFormOfProject,
-} from "@/features/projects/forms/form-of-project.schema";
-import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
+} from "@/features/projects/forms/schema-of-form-of-project";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 
 interface PropsOfFormOfProject {
@@ -36,7 +36,7 @@ const FormOfProject = ({
     allowedFields: FIELDS_OF_FORM_OF_PROJECT,
     defaultValues,
     getServerFieldError: (error) =>
-      error instanceof ApiErrorOfProject
+      error instanceof ErrorFromProjectApi
         ? { field: error.field ?? null, message: error.message }
         : null,
     mode,

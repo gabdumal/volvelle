@@ -45,11 +45,11 @@ mod binding_tests {
         let project_commands =
             fs::read_to_string(directory.path().join("projects/commands.ts")).unwrap();
         for command in [
-            "projectsCreate",
-            "projectsGet",
-            "projectsList",
-            "projectsUpdate",
-            "projectsDelete",
+            "createProject",
+            "getProject",
+            "listProjects",
+            "updateProject",
+            "deleteProject",
         ] {
             assert!(
                 project_commands.contains(command),
@@ -62,11 +62,11 @@ mod binding_tests {
         let prototype_commands =
             fs::read_to_string(directory.path().join("prototypes/commands.ts")).unwrap();
         for command in [
-            "prototypesCreate",
-            "prototypesGet",
-            "prototypesList",
-            "prototypesUpdate",
-            "prototypesDelete",
+            "createPrototypeForProject",
+            "getPrototypeOfProject",
+            "listPrototypesOfProject",
+            "updatePrototypeOfProject",
+            "deletePrototypeOfProject",
         ] {
             assert!(
                 prototype_commands.contains(command),
@@ -75,28 +75,31 @@ mod binding_tests {
         }
 
         assert!(prototype_commands.contains("DtoOfSummaryOfPrototype"));
-        assert!(prototype_commands.contains("sourceFileName"));
+        assert!(prototype_commands.contains("nameOfSourceFile"));
 
         let variant_commands =
             fs::read_to_string(directory.path().join("variants/commands.ts")).unwrap();
         for command in [
-            "variantsGetCatalogue",
-            "variantsUpdateActivation",
-            "variantsUpdateAnnotations",
+            "getCatalogueOfPrototype",
+            "updateActivationOfVariants",
+            "updateAnnotationsOfVariant",
         ] {
             assert!(
                 variant_commands.contains(command),
                 "missing generated command {command}"
             );
         }
-        assert!(variant_commands.contains("DtoOfVariantCatalogue"));
-        assert!(variant_commands.contains("effectiveOptions"));
-        assert!(variant_commands.contains("candidateCount: number"));
-        assert!(variant_commands.contains("successfulCandidateCount: number"));
-        assert!(variant_commands.contains("failedCandidateCount: number"));
-        assert!(variant_commands.contains("rulesetDeclarationIndex: number"));
-        assert!(variant_commands.contains("configurationIndex: number"));
-        assert!(variant_commands.contains("combinationIndex: number"));
+        assert!(variant_commands.contains("DtoOfCatalogueOfVariants"));
+        assert!(variant_commands.contains("optionsInEffect"));
+        assert!(variant_commands.contains("optionsOfRequest: string[]"));
+        assert!(!variant_commands.contains("effectiveOptions"));
+        assert!(!variant_commands.contains("requestedOptions"));
+        assert!(variant_commands.contains("countOfCandidates: number"));
+        assert!(variant_commands.contains("countOfSuccessfulCandidates: number"));
+        assert!(variant_commands.contains("countOfFailedCandidates: number"));
+        assert!(variant_commands.contains("indexOfDeclaration: number"));
+        assert!(variant_commands.contains("indexOfConfiguration: number"));
+        assert!(variant_commands.contains("indexOfCombination: number"));
 
         let project_rules = fs::read_to_string(directory.path().join("projects/rules.ts")).unwrap();
         let prototype_rules =
@@ -130,10 +133,10 @@ mod binding_tests {
         assert!(prototype_errors.contains("as const"));
         assert!(project_errors.contains("nameIsRequired"));
         assert!(prototype_errors.contains("nameIsDuplicate"));
-        assert!(prototype_errors.contains("sourceFileNameIsRequired"));
-        assert!(prototype_errors.contains("sourceFileNameIsTooLong"));
-        assert!(prototype_errors.contains("variantCatalogueGenerationFailed"));
-        assert!(prototype_errors.contains("noVariantsWereCompiled"));
+        assert!(prototype_errors.contains("requiredNameOfSourceFile"));
+        assert!(prototype_errors.contains("nameOfSourceFileTooLong"));
+        assert!(prototype_errors.contains("generationFailureOfVariantCatalogue"));
+        assert!(prototype_errors.contains("noVariantsCompiled"));
 
         let all_generated_types = walkdir_contents(directory.path());
         assert!(all_generated_types.contains("DtoOfSummaryOfProject"));

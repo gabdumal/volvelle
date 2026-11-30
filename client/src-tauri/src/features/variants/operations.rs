@@ -3,41 +3,46 @@ use sqlx::SqlitePool;
 use crate::shared::domain::ids::{IdOfPrototype, IdOfVariant};
 
 use super::{
-    model::{Variant, VariantAnnotations},
+    model::{AnnotationsOfVariant, Variant},
     persistence::{
-        self, ErrorOfVariantPersistence, StoredVariantCatalogue, VariantActivationChange,
+        self, CatalogueFromStorage, ChangeOfActivationOfVariant, ErrorOfVariantPersistence,
     },
 };
 
 pub async fn get_catalogue_of_prototype(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
-) -> Result<StoredVariantCatalogue, ErrorOfVariantPersistence> {
+) -> Result<CatalogueFromStorage, ErrorOfVariantPersistence> {
     persistence::get_catalogue_of_prototype(database, id_of_prototype).await
 }
 
 pub async fn update_activation_of_variants(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
-    updates: Vec<VariantActivationChange>,
-) -> Result<StoredVariantCatalogue, ErrorOfVariantPersistence> {
-    persistence::update_variant_activations(database, id_of_prototype, &updates).await?;
+    updates: Vec<ChangeOfActivationOfVariant>,
+) -> Result<CatalogueFromStorage, ErrorOfVariantPersistence> {
+    persistence::update_activations_of_variants(database, id_of_prototype, &updates).await?;
     persistence::get_catalogue_of_prototype(database, id_of_prototype).await
 }
 
-pub async fn update_variant_annotations(
+pub async fn update_annotations_of_variant(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
     id_of_variant: IdOfVariant,
-    annotations: VariantAnnotations,
+    annotations: AnnotationsOfVariant,
 ) -> Result<Variant, ErrorOfVariantPersistence> {
-    persistence::update_variant_annotations(database, id_of_prototype, id_of_variant, annotations)
-        .await?;
+    persistence::update_annotations_of_variant(
+        database,
+        id_of_prototype,
+        id_of_variant,
+        annotations,
+    )
+    .await?;
 
     let catalogue = persistence::get_catalogue_of_prototype(database, id_of_prototype).await?;
     catalogue
         .variants
         .into_iter()
         .find(|variant| variant.id() == &id_of_variant)
-        .ok_or(ErrorOfVariantPersistence::VariantWasNotFound)
+        .ok_or(ErrorOfVariantPersistence::VariantNotFound)
 }

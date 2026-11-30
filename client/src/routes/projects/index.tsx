@@ -6,40 +6,40 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 
-import { queriesOfProject } from "@/features/projects/api/project.queries";
-import { PageToListProjects } from "@/features/projects/page-to-list-projects";
-import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
+import { queriesOfProject } from "@/features/projects/api/queries-of-project";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
+import { PageForProjectList } from "@/features/projects/page-for-project-list";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
+import { startQueryOfRoute } from "@/shared/router/loading-of-resource";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
   SCHEMA_OF_SEARCH_OF_COLLECTION,
-  createHandlerToChangeCollectionSearch,
-} from "@/shared/router/collection-search";
-import { applyDevelopmentRouteStateForNavigation } from "@/shared/router/development-route-state";
-import { startQueryOfRoute } from "@/shared/router/resource-loading";
+  createHandlerForChangingCollectionSearch,
+} from "@/shared/router/search-for-collection";
+import { applyStateOfDevelopmentRouteForNavigation } from "@/shared/router/state-of-development-route";
 
 const ComponentForErrorOnRouteOfProjects = ({ error }: ErrorComponentProps) => (
   <PageForErrorOnRouteOfEntity
     definitionOfEntity={DEFINITION_OF_PROJECT}
     error={error}
+    idOfRoute="/projects/"
     nameOfEntity={DEFINITION_OF_PROJECT.names.plural}
-    queryOptions={queriesOfProject.list()}
-    routeId="/projects/"
+    optionsOfQuery={queriesOfProject.list()}
   />
 );
 
 const ComponentForRouteToListProjects = () => {
-  const { searchTerm } = useSearch({ from: "/projects/" });
+  const { searchTerm: termOfSearch } = useSearch({ from: "/projects/" });
   const navigate = useNavigate({ from: "/projects/" });
 
-  const handleSearchChange = createHandlerToChangeCollectionSearch(async (searchTerm) => {
+  const handleSearchChange = createHandlerForChangingCollectionSearch(async (termOfSearch) => {
     await navigate({
       replace: true,
-      search: (previous) => ({ ...previous, searchTerm }),
+      search: (previous) => ({ ...previous, searchTerm: termOfSearch }),
     });
   });
 
-  return <PageToListProjects onSearchChange={handleSearchChange} searchQuery={searchTerm} />;
+  return <PageForProjectList onSearchChange={handleSearchChange} queryOfSearch={termOfSearch} />;
 };
 
 /* oxlint-disable sort-keys */
@@ -53,17 +53,20 @@ const Route = createFileRoute("/projects/")({
   // Search filtering is client-side, so changing searchTerm must not reload the list query.
   loaderDeps: () => ({}),
   loader: async ({ abortController, context, preload }) => {
-    const wasDevelopmentPendingCancelled = await applyDevelopmentRouteStateForNavigation({
+    const wasDevelopmentPendingCancelled = await applyStateOfDevelopmentRouteForNavigation({
       abortController,
       preload,
-      routeId: "/projects",
+      idOfRoute: "/projects",
     });
 
     if (wasDevelopmentPendingCancelled) {
       return null;
     }
 
-    startQueryOfRoute({ queryClient: context.queryClient, queryOptions: queriesOfProject.list() });
+    startQueryOfRoute({
+      queryClient: context.queryClient,
+      optionsOfQuery: queriesOfProject.list(),
+    });
     return null;
   },
 });

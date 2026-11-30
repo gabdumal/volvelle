@@ -2,7 +2,7 @@ use crate::shared::domain::ids::{IdOfProject, IdOfPrototype};
 
 use super::{
     errors::ErrorOfPrototype,
-    validation::{NameOfPrototype, NotesOfPrototype, SourceFileNameOfPrototype},
+    validation::{NameOfPrototype, NameOfSourceFileOfPrototype, NotesOfPrototype},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -12,7 +12,7 @@ impl ContentOfPrototype {
     pub fn try_new(content: impl Into<String>) -> Result<Self, ErrorOfPrototype> {
         let content = content.into();
         if content.trim().is_empty() {
-            return Err(ErrorOfPrototype::ContentIsRequired);
+            return Err(ErrorOfPrototype::RequiredContent);
         }
         Ok(Self(content))
     }
@@ -26,20 +26,20 @@ impl AsRef<str> for ContentOfPrototype {
 
 /// Complete source and metadata required to build or reconstitute a Prototype.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PrototypeAttributes {
+pub struct AttributesOfPrototype {
     pub id_of_project: IdOfProject,
     pub name: String,
     pub notes: String,
-    pub source_file_name: String,
+    pub name_of_source_file: String,
     pub content: String,
 }
 
 /// Editable Prototype metadata. Identity, relationship, and source content are excluded.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PrototypeChanges {
+pub struct ChangesOfPrototype {
     pub name: String,
     pub notes: String,
-    pub source_file_name: String,
+    pub name_of_source_file: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,40 +56,43 @@ pub struct Prototype {
     id_of_project: IdOfProject,
     name: NameOfPrototype,
     notes: NotesOfPrototype,
-    source_file_name: SourceFileNameOfPrototype,
+    name_of_source_file: NameOfSourceFileOfPrototype,
     content: ContentOfPrototype,
 }
 
 impl Prototype {
     /// Builds a new Prototype and assigns a fresh identifier.
-    pub fn build(attributes: PrototypeAttributes) -> Result<Self, ErrorOfPrototype> {
+    pub fn build(attributes: AttributesOfPrototype) -> Result<Self, ErrorOfPrototype> {
         Self::reconstitute(IdOfPrototype::new_v4(), attributes)
     }
 
     /// Reconstitutes a Prototype while preserving its persisted identifier.
     pub fn reconstitute(
         id: IdOfPrototype,
-        attributes: PrototypeAttributes,
+        attributes: AttributesOfPrototype,
     ) -> Result<Self, ErrorOfPrototype> {
         Ok(Self {
             id,
             id_of_project: attributes.id_of_project,
             name: NameOfPrototype::try_new(attributes.name)?,
             notes: NotesOfPrototype::try_new(attributes.notes)?,
-            source_file_name: SourceFileNameOfPrototype::try_new(attributes.source_file_name)?,
+            name_of_source_file: NameOfSourceFileOfPrototype::try_new(
+                attributes.name_of_source_file,
+            )?,
             content: ContentOfPrototype::try_new(attributes.content)?,
         })
     }
 
     /// Applies editable metadata atomically. Source content and identity do not change.
-    pub fn update(&mut self, changes: PrototypeChanges) -> Result<(), ErrorOfPrototype> {
+    pub fn update(&mut self, changes: ChangesOfPrototype) -> Result<(), ErrorOfPrototype> {
         let name = NameOfPrototype::try_new(changes.name)?;
         let notes = NotesOfPrototype::try_new(changes.notes)?;
-        let source_file_name = SourceFileNameOfPrototype::try_new(changes.source_file_name)?;
+        let name_of_source_file =
+            NameOfSourceFileOfPrototype::try_new(changes.name_of_source_file)?;
 
         self.name = name;
         self.notes = notes;
-        self.source_file_name = source_file_name;
+        self.name_of_source_file = name_of_source_file;
         Ok(())
     }
 
@@ -109,8 +112,8 @@ impl Prototype {
         &self.notes
     }
 
-    pub fn source_file_name(&self) -> &SourceFileNameOfPrototype {
-        &self.source_file_name
+    pub fn name_of_source_file(&self) -> &NameOfSourceFileOfPrototype {
+        &self.name_of_source_file
     }
 
     pub fn content(&self) -> &ContentOfPrototype {
@@ -122,14 +125,14 @@ impl Prototype {
 mod tests {
     use crate::shared::domain::ids::IdOfProject;
 
-    use super::{ContentOfPrototype, Prototype, PrototypeAttributes, PrototypeChanges};
+    use super::{AttributesOfPrototype, ChangesOfPrototype, ContentOfPrototype, Prototype};
 
-    fn attributes(id_of_project: IdOfProject, content: &str) -> PrototypeAttributes {
-        PrototypeAttributes {
+    fn attributes(id_of_project: IdOfProject, content: &str) -> AttributesOfPrototype {
+        AttributesOfPrototype {
             id_of_project,
             name: "Chess".to_owned(),
             notes: "notes".to_owned(),
-            source_file_name: "Chess.lud".to_owned(),
+            name_of_source_file: "Chess.lud".to_owned(),
             content: content.to_owned(),
         }
     }
@@ -147,15 +150,18 @@ mod tests {
         let mut prototype = Prototype::build(attributes(id_of_project, "(game Chess)")).unwrap();
         let id_of_prototype = *prototype.id();
         prototype
-            .update(PrototypeChanges {
+            .update(ChangesOfPrototype {
                 name: "Chess revised".to_owned(),
                 notes: "new notes".to_owned(),
-                source_file_name: "Chess-revised.lud".to_owned(),
+                name_of_source_file: "Chess-revised.lud".to_owned(),
             })
             .unwrap();
         assert_eq!(prototype.id(), &id_of_prototype);
         assert_eq!(prototype.id_of_project(), &id_of_project);
-        assert_eq!(prototype.source_file_name().as_ref(), "Chess-revised.lud");
+        assert_eq!(
+            prototype.name_of_source_file().as_ref(),
+            "Chess-revised.lud"
+        );
         assert_eq!(prototype.content().as_ref(), "(game Chess)");
     }
 
@@ -167,10 +173,10 @@ mod tests {
 
         assert!(
             prototype
-                .update(PrototypeChanges {
+                .update(ChangesOfPrototype {
                     name: "  ".to_owned(),
                     notes: "changed".to_owned(),
-                    source_file_name: "Updated.lud".to_owned(),
+                    name_of_source_file: "Updated.lud".to_owned(),
                 })
                 .is_err()
         );

@@ -1,14 +1,14 @@
 # Shared DataTable
 
-All collection tables use the same TanStack Table engine. Feature folders define their data, columns, and domain-specific filters; the shared collection components own table state and presentation.
+All collection tables use one TanStack Table engine. Feature folders define their row data, columns, and domain-specific filters; shared collection components own table state, controls, and presentation.
 
 ## Structure
 
-- `core/` owns the TanStack instance and the enabled table features.
+- `core/` owns the TanStack instance, enabled features, state, and shared types.
 - `columns/` contains reusable column factories and sortable headers.
-- `controls/` contains search, filter, bulk-action, result-count, and pagination controls.
-- `views/` renders desktop tables, optional mobile-card views, and loading skeletons.
-- `layout/` contains the shared bordered and horizontally scrollable table frame.
+- `controls/` contains search, filters, bulk actions, result counts, and pagination.
+- `views/` renders the shadcn table, optional mobile-card view, and loading skeleton.
+- `layout/` contains the shared bordered, width-constrained, horizontally scrollable frame.
 
 ## Responsibilities
 
@@ -16,12 +16,8 @@ All collection tables use the same TanStack Table engine. Feature folders define
 
 Feature-specific column factories define visible columns and hidden filter columns. They also provide domain-specific filter functions; the shared engine does not know what a Project, Prototype, or Variant represents.
 
-`DataTableToolbar`, `DataTableFilters`, `DataTableFilterSelect`, and `DataTableClearFilters` compose the controls for each table. `DataTableView` renders the configured rows with the existing shadcn Table primitives. It supports horizontal scrolling and an optional mobile-card renderer.
+`DataTableOfEntities` is a thin adapter for tables that share Name/Notes columns and a mobile-row renderer. Projects and Prototypes use it rather than duplicating table composition.
 
-`EntityDataTable` is a thin adapter for entities that share Name/Notes columns and a mobile row renderer. Projects and Prototypes use it rather than duplicating table composition.
+The responsive view can render a mobile-card representation or retain a table with horizontal overflow. The table frame constrains width to its parent so a wide table does not expand the page. Page-contained responsive behavior uses the `@md/page` and `@2xl/page` container queries.
 
-## Variant tables
-
-Both Variant tabs use the same `VariantsTable` and `createColumnsOfVariant` factory. Included omits the Include column and inclusion-status filter. Manage variants adds both through configuration and supplies staged activation state. Bulk actions operate on the complete filtered row model, not only the current page.
-
-Both tab headings use `Section` with its `data-table` CVA variant. The table itself remains full-width and horizontally scrolls when its configured minimum width exceeds the available space.
+For Variant-specific columns, filters, staged activation behavior, and workspace state, see the [Variant frontend guide](../../../../features/variants/README.md).

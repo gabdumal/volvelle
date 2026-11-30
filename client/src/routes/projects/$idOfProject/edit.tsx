@@ -1,31 +1,31 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-router";
 
-import { queriesOfProject } from "@/features/projects/api/project.queries";
-import { PageToEditProject } from "@/features/projects/page-to-edit-project";
-import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
-import { Route as ProjectRoute } from "@/routes/projects/$idOfProject/route";
+import { queriesOfProject } from "@/features/projects/api/queries-of-project";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
+import { PageForProjectEditing } from "@/features/projects/page-for-project-editing";
+import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
-import { loaderForDevelopmentRouteState } from "@/shared/router/development-route-state";
+import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 const ComponentForRouteToEditProject = () => {
-  const { idOfProject } = ProjectRoute.useParams();
+  const { idOfProject } = RouteOfProject.useParams();
   const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
 
-  return <PageToEditProject project={project} />;
+  return <PageForProjectEditing project={project} />;
 };
 
 // Keep retry local to the route whose loader failed.
 const ComponentForErrorOnRouteToEditProject = ({ error }: ErrorComponentProps) => {
-  const { idOfProject } = ProjectRoute.useParams();
+  const { idOfProject } = RouteOfProject.useParams();
 
   return (
     <PageForErrorOnRouteOfEntity
       definitionOfEntity={DEFINITION_OF_PROJECT}
       error={error}
+      idOfRoute="/projects/$idOfProject/edit"
       nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
-      queryOptions={queriesOfProject.detail(idOfProject)}
-      routeId="/projects/$idOfProject/edit"
+      optionsOfQuery={queriesOfProject.detail(idOfProject)}
     />
   );
 };
@@ -33,7 +33,7 @@ const ComponentForErrorOnRouteToEditProject = ({ error }: ErrorComponentProps) =
 const Route = createFileRoute("/projects/$idOfProject/edit")({
   component: ComponentForRouteToEditProject,
   errorComponent: ComponentForErrorOnRouteToEditProject,
-  loader: loaderForDevelopmentRouteState("/projects/$idOfProject/edit"),
+  loader: loaderForStateOfDevelopmentRoute("/projects/$idOfProject/edit"),
 });
 
 export { Route };

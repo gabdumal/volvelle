@@ -5,11 +5,11 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	prototypesCreate: (request: CreateRequestOfPrototype, options?: InvokeOptions) => typedError<DtoOfSummaryOfPrototype, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("prototypes_create", { request }, options)),
-	prototypesGet: (idOfProject: string, idOfPrototype: string, options?: InvokeOptions) => typedError<DtoOfPrototype, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("prototypes_get", { idOfProject, idOfPrototype }, options)),
-	prototypesList: (idOfProject: string, options?: InvokeOptions) => typedError<DtoOfSummaryOfPrototype[], CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("prototypes_list", { idOfProject }, options)),
-	prototypesUpdate: (request: UpdateRequestOfPrototype, options?: InvokeOptions) => typedError<DtoOfSummaryOfPrototype, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("prototypes_update", { request }, options)),
-	prototypesDelete: (idOfProject: string, idOfPrototype: string, options?: InvokeOptions) => typedError<null, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("prototypes_delete", { idOfProject, idOfPrototype }, options)),
+	createPrototypeForProject: (request: CreateRequestOfPrototype, options?: InvokeOptions) => typedError<DtoOfSummaryOfPrototype, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("create_prototype_for_project", { request }, options)),
+	getPrototypeOfProject: (idOfProject: string, idOfPrototype: string, options?: InvokeOptions) => typedError<DtoOfPrototype, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("get_prototype_of_project", { idOfProject, idOfPrototype }, options)),
+	listPrototypesOfProject: (idOfProject: string, options?: InvokeOptions) => typedError<DtoOfSummaryOfPrototype[], CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("list_prototypes_of_project", { idOfProject }, options)),
+	updatePrototypeOfProject: (request: UpdateRequestOfPrototype, options?: InvokeOptions) => typedError<DtoOfSummaryOfPrototype, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("update_prototype_of_project", { request }, options)),
+	deletePrototypeOfProject: (idOfProject: string, idOfPrototype: string, options?: InvokeOptions) => typedError<null, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("delete_prototype_of_project", { idOfProject, idOfPrototype }, options)),
 };
 
 /* Types */
@@ -31,7 +31,7 @@ export type CreateRequestOfPrototype = {
 	idOfProject: string,
 	name: string,
 	notes: string,
-	sourceFileName: string,
+	nameOfSourceFile: string,
 	content: string,
 };
 
@@ -40,7 +40,7 @@ export type DtoOfPrototype = {
 	idOfProject: string,
 	name: string,
 	notes: string,
-	sourceFileName: string,
+	nameOfSourceFile: string,
 	content: string,
 };
 
@@ -51,14 +51,14 @@ export type DtoOfSummaryOfPrototype = {
 	notes: string,
 };
 
-export type FieldOfPrototype = "name" | "notes" | "content" | "sourceFileName";
+export type FieldOfPrototype = "name" | "notes" | "content" | "nameOfSourceFile";
 
 export type UpdateRequestOfPrototype = {
 	idOfProject: string,
 	idOfPrototype: string,
 	name: string,
 	notes: string,
-	sourceFileName: string,
+	nameOfSourceFile: string,
 };
 
 /* Tauri Specta runtime */

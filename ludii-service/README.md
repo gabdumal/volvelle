@@ -7,8 +7,8 @@ This Kotlin/JVM process is launched and supervised by Volvelle's Rust/Tauri back
 The sidecar exposes:
 
 - `ping` — process health check.
-- `game.inspect` — loads the supplied `.lud` source without option overrides and returns game metadata, default effective options, option categories/choices, and declared rulesets with expanded variation configurations.
-- `game.compile` — compiles exactly one supplied option-settings list and returns requested/effective options, metadata, and structured diagnostics. An empty option list is valid.
+- `game.inspect` — loads the supplied `.lud` source without option overrides and returns game metadata, default options in effect, option categories/choices, and declared rulesets with expanded variation configurations.
+- `game.compile` — compiles exactly one supplied option-settings list and returns the request options and the options in effect, metadata, and structured diagnostics. An empty option list is valid.
 
 Rust remains responsible for Cartesian-product generation, Variant identity, deduplication, provenance, and persistence. Kotlin does not create or store Volvelle Variants.
 
@@ -41,7 +41,7 @@ The application distribution is generated under `modules/app/build/install/ludii
 
 ## Source transfer
 
-Both game operations accept `sourceContent`, the exact `.lud` text held by Rust. Kotlin materializes it verbatim into an isolated temporary `.lud` file for Ludii's file-based loader and removes the temporary directory after the operation. The current contract does not transfer adjacent external assets; source descriptions that depend on relative image/resource files need a future managed asset-transfer contract.
+Both game operations accept `contentOfSource`, the exact `.lud` text held by Rust. Kotlin materializes it verbatim into an isolated temporary `.lud` file for Ludii's file-based loader and removes the temporary directory after the operation. The current contract does not transfer adjacent external assets; source descriptions that depend on relative image/resource files need a future managed asset-transfer contract.
 
 ## Runtime I/O
 

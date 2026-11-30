@@ -1,6 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 
-const QUERY_GC_TIME_IN_MILLISECONDS = 1_800_000;
+const TIME_IN_MILLISECONDS_FOR_QUERY_GC = 1_800_000;
 
 /** Local Tauri IPC is not gated by the WebView's internet connectivity status. */
 const queryClient = new QueryClient({
@@ -10,7 +10,7 @@ const queryClient = new QueryClient({
       retry: false,
     },
     queries: {
-      gcTime: QUERY_GC_TIME_IN_MILLISECONDS,
+      gcTime: TIME_IN_MILLISECONDS_FOR_QUERY_GC,
       networkMode: "always",
       refetchOnWindowFocus: false,
       retry: false,

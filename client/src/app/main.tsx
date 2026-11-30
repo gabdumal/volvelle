@@ -12,7 +12,7 @@ import { setupDevInvoke } from "tauri-plugin-dev-invoke-api";
 
 import { queryClient } from "@/app/query/query-client";
 import { router } from "@/app/router/router";
-import { ThemeProvider } from "@/shared/components/theme-provider";
+import { ProviderForTheme } from "@/shared/components/provider-for-theme";
 import { Toaster } from "@/shared/components/ui/toast";
 import { TooltipProvider } from "@/shared/components/ui/tooltip";
 
@@ -29,7 +29,7 @@ const mountApplication = async () => {
   ReactDOM.createRoot(rootElement).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
+        <ProviderForTheme>
           <TooltipProvider>
             <QueryErrorResetBoundary>
               <RouterProvider router={router} />
@@ -51,7 +51,7 @@ const mountApplication = async () => {
               />
             ) : null}
           </TooltipProvider>
-        </ThemeProvider>
+        </ProviderForTheme>
       </QueryClientProvider>
     </StrictMode>,
   );

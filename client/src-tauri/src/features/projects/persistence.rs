@@ -1,17 +1,17 @@
 use sqlx::{FromRow, SqlitePool};
 
-use crate::shared::domain::{canonical_name::canonical_name_key, ids::IdOfProject};
+use crate::shared::domain::{canonical_name::key_of_canonical_name, ids::IdOfProject};
 
 use super::{
     errors::ErrorOfProject,
-    model::{Project, ProjectAttributes},
+    model::{AttributesOfProject, Project},
 };
 
 #[derive(Debug, FromRow)]
 struct RowOfProject {
     id: String,
     name: String,
-    name_key: String,
+    key_of_name: String,
     notes: String,
 }
 
@@ -19,10 +19,10 @@ pub async fn insert_project(
     database: &SqlitePool,
     project: &Project,
 ) -> Result<(), ErrorOfProject> {
-    sqlx::query("INSERT INTO projects (id, name, name_key, notes) VALUES (?, ?, ?, ?)")
+    sqlx::query("INSERT INTO projects (id, name, key_of_name, notes) VALUES (?, ?, ?, ?)")
         .bind(project.id().to_string())
         .bind(project.name().as_ref())
-        .bind(canonical_name_key(project.name().as_ref()))
+        .bind(key_of_canonical_name(project.name().as_ref()))
         .bind(project.notes().as_ref())
         .execute(database)
         .await
@@ -36,43 +36,44 @@ pub async fn get_project(
     id_of_project: IdOfProject,
 ) -> Result<Project, ErrorOfProject> {
     let row = sqlx::query_as::<_, RowOfProject>(
-        "SELECT id, name, name_key, notes FROM projects WHERE id = ?",
+        "SELECT id, name, key_of_name, notes FROM projects WHERE id = ?",
     )
     .bind(id_of_project.to_string())
     .fetch_optional(database)
     .await
-    .map_err(ErrorOfProject::StorageError)?
-    .ok_or(ErrorOfProject::ProjectWasNotFound)?;
+    .map_err(ErrorOfProject::StorageFailure)?
+    .ok_or(ErrorOfProject::ProjectNotFound)?;
 
-    project_from_row(row)
+    build_project_from_row(row)
 }
 
 pub async fn list_projects(database: &SqlitePool) -> Result<Vec<Project>, ErrorOfProject> {
     let rows = sqlx::query_as::<_, RowOfProject>(
-        "SELECT id, name, name_key, notes FROM projects ORDER BY name_key, id",
+        "SELECT id, name, key_of_name, notes FROM projects ORDER BY key_of_name, id",
     )
     .fetch_all(database)
     .await
-    .map_err(ErrorOfProject::StorageError)?;
+    .map_err(ErrorOfProject::StorageFailure)?;
 
-    rows.into_iter().map(project_from_row).collect()
+    rows.into_iter().map(build_project_from_row).collect()
 }
 
 pub async fn update_project(
     database: &SqlitePool,
     project: &Project,
 ) -> Result<(), ErrorOfProject> {
-    let result = sqlx::query("UPDATE projects SET name = ?, name_key = ?, notes = ? WHERE id = ?")
-        .bind(project.name().as_ref())
-        .bind(canonical_name_key(project.name().as_ref()))
-        .bind(project.notes().as_ref())
-        .bind(project.id().to_string())
-        .execute(database)
-        .await
-        .map_err(map_write_error)?;
+    let result =
+        sqlx::query("UPDATE projects SET name = ?, key_of_name = ?, notes = ? WHERE id = ?")
+            .bind(project.name().as_ref())
+            .bind(key_of_canonical_name(project.name().as_ref()))
+            .bind(project.notes().as_ref())
+            .bind(project.id().to_string())
+            .execute(database)
+            .await
+            .map_err(map_write_error)?;
 
     if result.rows_affected() == 0 {
-        return Err(ErrorOfProject::ProjectWasNotFound);
+        return Err(ErrorOfProject::ProjectNotFound);
     }
 
     Ok(())
@@ -86,38 +87,38 @@ pub async fn delete_project(
         .bind(id_of_project.to_string())
         .execute(database)
         .await
-        .map_err(ErrorOfProject::StorageError)?;
+        .map_err(ErrorOfProject::StorageFailure)?;
 
     if result.rows_affected() == 0 {
-        return Err(ErrorOfProject::ProjectWasNotFound);
+        return Err(ErrorOfProject::ProjectNotFound);
     }
 
     Ok(())
 }
 
-fn project_from_row(row: RowOfProject) -> Result<Project, ErrorOfProject> {
+fn build_project_from_row(row: RowOfProject) -> Result<Project, ErrorOfProject> {
     let id_of_project = row.id.parse::<IdOfProject>().map_err(|error| {
-        ErrorOfProject::StoredDataIsInvalid(format!("invalid Project identifier: {error}"))
+        ErrorOfProject::InvalidStoredData(format!("invalid Project identifier: {error}"))
     })?;
 
     let name_of_stored_project = row.name;
     let project = Project::reconstitute(
         id_of_project,
-        ProjectAttributes {
+        AttributesOfProject {
             name: name_of_stored_project.clone(),
             notes: row.notes,
         },
     )
-    .map_err(|error| ErrorOfProject::StoredDataIsInvalid(error.to_string()))?;
+    .map_err(|error| ErrorOfProject::InvalidStoredData(error.to_string()))?;
 
     if project.name().as_ref() != name_of_stored_project {
-        return Err(ErrorOfProject::StoredDataIsInvalid(
+        return Err(ErrorOfProject::InvalidStoredData(
             "the stored Project name is not normalized".to_owned(),
         ));
     }
 
-    if canonical_name_key(&name_of_stored_project) != row.name_key {
-        return Err(ErrorOfProject::StoredDataIsInvalid(
+    if key_of_canonical_name(&name_of_stored_project) != row.key_of_name {
+        return Err(ErrorOfProject::InvalidStoredData(
             "the stored Project name key does not match its name".to_owned(),
         ));
     }
@@ -130,8 +131,8 @@ fn map_write_error(error: sqlx::Error) -> ErrorOfProject {
         .as_database_error()
         .is_some_and(|database_error| database_error.is_unique_violation())
     {
-        ErrorOfProject::NameIsDuplicate
+        ErrorOfProject::DuplicateName
     } else {
-        ErrorOfProject::StorageError(error)
+        ErrorOfProject::StorageFailure(error)
     }
 }

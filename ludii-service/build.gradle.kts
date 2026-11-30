@@ -11,20 +11,20 @@ group = "com.gabdumal.volvelle"
 version = "0.1.0"
 
 // Resolve plugin IDs and shared test dependencies once in the root project.
-val kotlinJvmPluginId =
+val idOfKotlinJvmPlugin =
     libs.plugins.kotlin.jvm
         .get()
         .pluginId
-val ktlintPluginId =
+val idOfKtlintPlugin =
     libs.plugins.ktlint
         .get()
         .pluginId
-val detektPluginId =
+val idOfDetektPlugin =
     libs.plugins.detekt
         .get()
         .pluginId
 
-val sharedTestDependencies =
+val dependenciesForTests =
     listOf(
         libs.kotest.runner,
         libs.kotest.assertions,
@@ -36,9 +36,9 @@ subprojects {
     version = rootProject.version
 
     // Every module in this build is a Kotlin/JVM module.
-    apply(plugin = kotlinJvmPluginId)
-    apply(plugin = ktlintPluginId)
-    apply(plugin = detektPluginId)
+    apply(plugin = idOfKotlinJvmPlugin)
+    apply(plugin = idOfKtlintPlugin)
+    apply(plugin = idOfDetektPlugin)
 
     extensions.configure<KotlinJvmProjectExtension> {
         jvmToolchain(25)
@@ -49,7 +49,7 @@ subprojects {
     }
 
     dependencies {
-        sharedTestDependencies.forEach { dependency ->
+        dependenciesForTests.forEach { dependency ->
             add("testImplementation", dependency)
         }
     }

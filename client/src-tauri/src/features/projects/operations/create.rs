@@ -2,7 +2,7 @@ use sqlx::SqlitePool;
 
 use super::super::{
     errors::ErrorOfProject,
-    model::{Project, ProjectAttributes},
+    model::{AttributesOfProject, Project},
     persistence,
 };
 
@@ -11,7 +11,7 @@ pub async fn create_project(
     name: impl AsRef<str>,
     notes: impl AsRef<str>,
 ) -> Result<Project, ErrorOfProject> {
-    let project = Project::build(ProjectAttributes {
+    let project = Project::build(AttributesOfProject {
         name: name.as_ref().to_owned(),
         notes: notes.as_ref().to_owned(),
     })?;

@@ -1,15 +1,15 @@
 import { toast } from "@/shared/components/ui/toast";
 import { getMessageOfError } from "@/shared/lib/errors";
 
-interface PropsOfEntityLoadingErrorMessage {
+interface PropsOfErrorMessageForEntityLoading {
   error: unknown;
   nameOfEntity: string;
 }
 
-const addErrorToastOfEntityLoading = ({
+const addErrorToastForEntityLoading = ({
   error,
   nameOfEntity,
-}: PropsOfEntityLoadingErrorMessage): void => {
+}: PropsOfErrorMessageForEntityLoading): void => {
   toast.add({
     description: getMessageOfError(
       error,
@@ -20,4 +20,4 @@ const addErrorToastOfEntityLoading = ({
   });
 };
 
-export { addErrorToastOfEntityLoading };
+export { addErrorToastForEntityLoading };

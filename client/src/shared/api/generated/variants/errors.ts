@@ -2,4 +2,4 @@
 
 
 /* Constants */
-export const ERROR_CODES_OF_VARIANT = {"activationUpdateIsInvalid":"ACTIVATION_UPDATE_IS_INVALID","catalogueWasNotFound":"CATALOGUE_WAS_NOT_FOUND","nameIsDuplicate":"NAME_IS_DUPLICATE","nameIsRequired":"NAME_IS_REQUIRED","nameIsTooLong":"NAME_IS_TOO_LONG","notesAreTooLong":"NOTES_ARE_TOO_LONG","prototypeIdIsInvalid":"PROTOTYPE_ID_IS_INVALID","storageError":"STORAGE_ERROR","variantIdIsInvalid":"VARIANT_ID_IS_INVALID","variantWasNotFound":"VARIANT_WAS_NOT_FOUND"} as const;
+export const ERROR_CODES_OF_VARIANT = {"catalogueOfVariantsNotFound":"CATALOGUE_OF_VARIANTS_NOT_FOUND","invalidIdOfPrototype":"INVALID_ID_OF_PROTOTYPE","invalidIdOfVariant":"INVALID_ID_OF_VARIANT","invalidUpdateOfActivation":"INVALID_UPDATE_OF_ACTIVATION","nameIsDuplicate":"NAME_IS_DUPLICATE","nameIsRequired":"NAME_IS_REQUIRED","nameIsTooLong":"NAME_IS_TOO_LONG","notesAreTooLong":"NOTES_ARE_TOO_LONG","storageError":"STORAGE_ERROR","variantNotFound":"VARIANT_NOT_FOUND"} as const;

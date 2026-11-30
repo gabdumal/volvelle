@@ -1,0 +1,60 @@
+import type { RowData } from "@tanstack/react-table";
+
+import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
+
+import type { InstanceOfDataTable } from "@/shared/components/collections/data-table/core/types-of-data-table";
+
+import { Button } from "@/shared/components/ui/button";
+import { AT_LEAST_ONE, INDEX_OF_FIRST } from "@/shared/lib/utils";
+
+interface PropsOfPaginationOfDataTable<TData extends RowData> {
+  alwaysVisible?: boolean;
+  table: InstanceOfDataTable<TData>;
+}
+
+const PaginationOfDataTable = <TData extends RowData>({
+  alwaysVisible = false,
+  table,
+}: PropsOfPaginationOfDataTable<TData>) => {
+  const { pagination } = table.state;
+  const pageCount = Math.max(table.getPageCount(), AT_LEAST_ONE);
+
+  if (!alwaysVisible && pageCount <= AT_LEAST_ONE) {
+    return null;
+  }
+
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p className="text-xs text-muted-foreground tabular-nums">
+        Page {pagination.pageIndex + AT_LEAST_ONE} of {pageCount}
+      </p>
+      <div className="flex items-center gap-1">
+        <Button
+          aria-label="Previous page"
+          disabled={!table.getCanPreviousPage() || pagination.pageIndex === INDEX_OF_FIRST}
+          onClick={() => {
+            table.previousPage();
+          }}
+          size="icon-sm"
+          variant="outline"
+        >
+          <IconChevronLeft aria-hidden="true" />
+        </Button>
+        <Button
+          aria-label="Next page"
+          disabled={!table.getCanNextPage()}
+          onClick={() => {
+            table.nextPage();
+          }}
+          size="icon-sm"
+          variant="outline"
+        >
+          <IconChevronRight aria-hidden="true" />
+        </Button>
+      </div>
+    </div>
+  );
+};
+
+export { PaginationOfDataTable };
+export type { PropsOfPaginationOfDataTable };

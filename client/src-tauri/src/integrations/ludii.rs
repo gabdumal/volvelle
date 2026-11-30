@@ -1,7 +1,8 @@
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::features::variants::catalogue::{
-    CompileGameRequest, GameCompilationDto, GameInspectionDto, InspectGameRequest, LudiiGameService,
+    DtoOfCompilationOfGame, DtoOfInspectionOfGame, RequestToCompileGame, RequestToInspectGame,
+    ServiceForLudiiGame,
 };
 
 use std::{
@@ -20,36 +21,36 @@ use tauri_plugin_shell::{
     process::{CommandChild, CommandEvent},
 };
 
-const SERVICE_RESOURCE_LIB: &str = "resources/ludii-service/lib";
-const SERVICE_MAIN_CLASS: &str = "com.gabdumal.volvelle.app.MainKt";
-const LUDII_JAR_NAME: &str = "Ludii-1.3.14.jar";
-const MINIMUM_JAVA_MAJOR_VERSION: u32 = 25;
-const RPC_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const LIBRARY_OF_SERVICE_RESOURCES: &str = "resources/ludii-service/lib";
+const MAIN_CLASS_OF_SERVICE: &str = "com.gabdumal.volvelle.app.MainKt";
+const NAME_OF_LUDII_JAR: &str = "Ludii-1.3.14.jar";
+const MINIMUM_VERSION_OF_JAVA_MAJOR: u32 = 25;
+const TIMEOUT_OF_RPC_REQUEST: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
-pub enum LudiiRuntime {
-    Running(LudiiServiceState),
+pub enum RuntimeOfLudii {
+    Running(StateOfLudiiService),
     Unavailable(String),
 }
 
-impl LudiiRuntime {
+impl RuntimeOfLudii {
     pub fn start(application_handle: &AppHandle) -> Self {
-        match LudiiServiceState::start(application_handle) {
+        match StateOfLudiiService::start(application_handle) {
             Ok(running_state) => Self::Running(running_state),
             Err(error) => Self::Unavailable(error),
         }
     }
 
-    pub fn unavailable_reason(&self) -> Option<&str> {
+    pub fn reason_for_unavailability(&self) -> Option<&str> {
         match self {
             Self::Running(_) => None,
             Self::Unavailable(reason) => Some(reason),
         }
     }
 
-    fn rpc_peer(&self) -> Result<Peer, String> {
+    fn peer_of_rpc(&self) -> Result<Peer, String> {
         match self {
-            Self::Running(running_state) => Ok(running_state.rpc_peer.clone()),
+            Self::Running(running_state) => Ok(running_state.peer_of_rpc.clone()),
             Self::Unavailable(reason) => Err(reason.clone()),
         }
     }
@@ -63,7 +64,7 @@ impl LudiiRuntime {
         TRequest: Serialize + ?Sized,
         TResponse: DeserializeOwned,
     {
-        let peer = self.rpc_peer()?;
+        let peer = self.peer_of_rpc()?;
         let call = peer
             .request_typed(method, request)
             .map_err(|error| format!("Could not send LudiiService request '{method}': {error}"))?;
@@ -80,44 +81,44 @@ impl LudiiRuntime {
     }
 }
 
-impl LudiiGameService for LudiiRuntime {
-    fn inspect_game(&self, source_content: &str) -> Result<GameInspectionDto, String> {
+impl ServiceForLudiiGame for RuntimeOfLudii {
+    fn inspect_game(&self, content_of_source: &str) -> Result<DtoOfInspectionOfGame, String> {
         self.request_typed(
             "game.inspect",
-            &InspectGameRequest {
-                source_content: Some(source_content.to_owned()),
+            &RequestToInspectGame {
+                content_of_source: Some(content_of_source.to_owned()),
             },
         )
     }
 
     fn compile_game(
         &self,
-        source_content: &str,
-        option_settings: &[String],
-    ) -> Result<GameCompilationDto, String> {
+        content_of_source: &str,
+        settings_of_options: &[String],
+    ) -> Result<DtoOfCompilationOfGame, String> {
         self.request_typed(
             "game.compile",
-            &CompileGameRequest {
-                source_content: Some(source_content.to_owned()),
-                option_settings: Some(option_settings.to_vec()),
+            &RequestToCompileGame {
+                content_of_source: Some(content_of_source.to_owned()),
+                settings_of_options: Some(settings_of_options.to_vec()),
             },
         )
     }
 }
 
 #[derive(Clone)]
-pub struct LudiiServiceState {
-    rpc_peer: Peer,
-    ludii_service_process: SharedLudiiServiceProcess,
+pub struct StateOfLudiiService {
+    peer_of_rpc: Peer,
+    process_of_ludii_service: SharedProcessOfLudiiService,
 }
 
-type SharedLudiiServiceProcess = Arc<Mutex<Option<CommandChild>>>;
+type SharedProcessOfLudiiService = Arc<Mutex<Option<CommandChild>>>;
 
-impl LudiiServiceState {
+impl StateOfLudiiService {
     fn start(application_handle: &AppHandle) -> Result<Self, String> {
-        let ludii_service_library_directory =
+        let directory_of_ludii_service_library =
             resolve_ludii_service_library_directory(application_handle)?;
-        let java_executable = resolve_java_executable()?;
+        let executable_of_java = resolve_java_executable()?;
 
         let working_directory_of_ludii_service =
             application_handle.path().app_data_dir().map_err(|error| {
@@ -131,14 +132,14 @@ impl LudiiServiceState {
             )
         })?;
 
-        let jar_classpath_of_ludii_service = ludii_service_library_directory.join("*");
+        let jar_classpath_of_ludii_service = directory_of_ludii_service_library.join("*");
 
-        let (mut ludii_service_process_events, ludii_service_process) = application_handle
+        let (mut events_of_ludii_service_process, process_of_ludii_service) = application_handle
             .shell()
-            .command(java_executable.as_os_str())
+            .command(executable_of_java.as_os_str())
             .arg("-cp")
             .arg(jar_classpath_of_ludii_service.as_os_str())
-            .arg(SERVICE_MAIN_CLASS)
+            .arg(MAIN_CLASS_OF_SERVICE)
             .current_dir(&working_directory_of_ludii_service)
             .set_raw_out(true)
             .set_process_group(true)
@@ -146,40 +147,43 @@ impl LudiiServiceState {
             .spawn()
             .map_err(|error| format!("Could not start LudiiService with Java: {error}"))?;
 
-        let shared_ludii_service_process = Arc::new(Mutex::new(Some(ludii_service_process)));
+        let shared_process_of_ludii_service = Arc::new(Mutex::new(Some(process_of_ludii_service)));
 
-        let rpc_message_writer = Framed::new(
-            LudiiServiceProcessStdin {
-                shared_ludii_service_process: Arc::clone(&shared_ludii_service_process),
+        let writer_of_rpc_message = Framed::new(
+            StdinOfLudiiServiceProcess {
+                shared_process_of_ludii_service: Arc::clone(&shared_process_of_ludii_service),
             },
             Framing::ContentLength,
         );
 
-        let rpc_endpoint = Endpoint::new(rpc_message_writer, Router::<()>::new(), ())
-            .with_config(Config::new().with_request_timeout(Some(RPC_REQUEST_TIMEOUT)));
+        let endpoint_of_rpc = Endpoint::new(writer_of_rpc_message, Router::<()>::new(), ())
+            .with_config(Config::new().with_request_timeout(Some(TIMEOUT_OF_RPC_REQUEST)));
 
-        let rpc_peer = rpc_endpoint.peer();
-        let ludii_service_process_for_event_reader = Arc::clone(&shared_ludii_service_process);
+        let peer_of_rpc = endpoint_of_rpc.peer();
+        let process_of_ludii_service_for_event_reader =
+            Arc::clone(&shared_process_of_ludii_service);
 
         tauri::async_runtime::spawn(async move {
-            let mut rpc_endpoint = rpc_endpoint;
+            let mut endpoint_of_rpc = endpoint_of_rpc;
             let mut should_terminate_ludii_service = false;
 
-            while let Some(ludii_service_process_event) = ludii_service_process_events.recv().await
+            while let Some(event_of_ludii_service_process) =
+                events_of_ludii_service_process.recv().await
             {
-                match ludii_service_process_event {
-                    CommandEvent::Stdout(stdout_bytes) => {
-                        if let Err(error) =
-                            feed_stdout_bytes_into_rpc_endpoint(&mut rpc_endpoint, &stdout_bytes)
-                        {
+                match event_of_ludii_service_process {
+                    CommandEvent::Stdout(bytes_of_stdout) => {
+                        if let Err(error) = feed_stdout_bytes_into_rpc_endpoint(
+                            &mut endpoint_of_rpc,
+                            &bytes_of_stdout,
+                        ) {
                             eprintln!("LudiiService stdout/RPC failure: {error}");
                             should_terminate_ludii_service = true;
                             break;
                         }
                     }
-                    CommandEvent::Stderr(stderr_bytes) => {
-                        let stderr_message = String::from_utf8_lossy(&stderr_bytes);
-                        eprintln!("LudiiService: {stderr_message}");
+                    CommandEvent::Stderr(bytes_of_stderr) => {
+                        let message_of_stderr = String::from_utf8_lossy(&bytes_of_stderr);
+                        eprintln!("LudiiService: {message_of_stderr}");
                     }
                     CommandEvent::Error(error) => {
                         eprintln!("LudiiService process error: {error}");
@@ -198,21 +202,21 @@ impl LudiiServiceState {
             }
 
             if should_terminate_ludii_service {
-                rpc_endpoint.close();
-                stop_ludii_service_process(&ludii_service_process_for_event_reader);
-            } else if let Err(error) = rpc_endpoint.finish() {
+                endpoint_of_rpc.close();
+                stop_ludii_service_process(&process_of_ludii_service_for_event_reader);
+            } else if let Err(error) = endpoint_of_rpc.finish() {
                 eprintln!("Ludii RPC connection closed with an error: {error}");
             }
         });
 
         Ok(Self {
-            rpc_peer,
-            ludii_service_process: shared_ludii_service_process,
+            peer_of_rpc,
+            process_of_ludii_service: shared_process_of_ludii_service,
         })
     }
 
     fn shutdown(&self) {
-        stop_ludii_service_process(&self.ludii_service_process);
+        stop_ludii_service_process(&self.process_of_ludii_service);
     }
 }
 
@@ -221,7 +225,7 @@ fn resolve_ludii_service_library_directory(
 ) -> Result<PathBuf, String> {
     let bundled_library_directory = application_handle
         .path()
-        .resolve(SERVICE_RESOURCE_LIB, BaseDirectory::Resource)
+        .resolve(LIBRARY_OF_SERVICE_RESOURCES, BaseDirectory::Resource)
         .map_err(|error| format!("Could not resolve bundled LudiiService resources: {error}"))?;
 
     if contains_ludii_runtime_jar(&bundled_library_directory) {
@@ -231,7 +235,7 @@ fn resolve_ludii_service_library_directory(
     #[cfg(debug_assertions)]
     {
         let development_library_directory =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(SERVICE_RESOURCE_LIB);
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIBRARY_OF_SERVICE_RESOURCES);
 
         if contains_ludii_runtime_jar(&development_library_directory) {
             return Ok(development_library_directory);
@@ -243,80 +247,82 @@ fn resolve_ludii_service_library_directory(
             "The bundled LudiiService distribution is missing or incomplete. ",
             "Expected '{}' inside '{}'. Run client/prepare-ludii-service.sh before building."
         ),
-        LUDII_JAR_NAME,
+        NAME_OF_LUDII_JAR,
         bundled_library_directory.display()
     ))
 }
 
-fn contains_ludii_runtime_jar(ludii_service_library_directory: &Path) -> bool {
-    ludii_service_library_directory
-        .join(LUDII_JAR_NAME)
+fn contains_ludii_runtime_jar(directory_of_ludii_service_library: &Path) -> bool {
+    directory_of_ludii_service_library
+        .join(NAME_OF_LUDII_JAR)
         .is_file()
 }
 
 fn resolve_java_executable() -> Result<PathBuf, String> {
-    let java_executable_name = if cfg!(windows) { "java.exe" } else { "java" };
-    let mut java_executable_candidates = Vec::new();
+    let name_of_java_executable = if cfg!(windows) { "java.exe" } else { "java" };
+    let mut candidates_of_java_executable = Vec::new();
 
-    if let Some(java_home_directory) = env::var_os("JAVA_HOME") {
-        java_executable_candidates.push(
-            PathBuf::from(java_home_directory)
+    if let Some(directory_of_java_home) = env::var_os("JAVA_HOME") {
+        candidates_of_java_executable.push(
+            PathBuf::from(directory_of_java_home)
                 .join("bin")
-                .join(java_executable_name),
+                .join(name_of_java_executable),
         );
     }
 
-    if let Some(path_environment_variable) = env::var_os("PATH") {
-        java_executable_candidates.extend(
-            env::split_paths(&path_environment_variable)
-                .map(|directory| directory.join(java_executable_name)),
+    if let Some(variable_of_path_environment) = env::var_os("PATH") {
+        candidates_of_java_executable.extend(
+            env::split_paths(&variable_of_path_environment)
+                .map(|directory| directory.join(name_of_java_executable)),
         );
     }
 
     #[cfg(target_os = "macos")]
-    java_executable_candidates.push(PathBuf::from("/usr/bin/java"));
+    candidates_of_java_executable.push(PathBuf::from("/usr/bin/java"));
 
     let mut inspected_java_executables = std::collections::HashSet::new();
     let mut incompatible_java_runtime_errors = Vec::new();
 
-    for java_executable_candidate in java_executable_candidates {
-        if !inspected_java_executables.insert(java_executable_candidate.clone())
-            || !java_executable_candidate.is_file()
+    for candidate_of_java_executable in candidates_of_java_executable {
+        if !inspected_java_executables.insert(candidate_of_java_executable.clone())
+            || !candidate_of_java_executable.is_file()
         {
             continue;
         }
 
-        match check_java_version(&java_executable_candidate) {
-            Ok(()) => return Ok(java_executable_candidate),
-            Err(java_version_error) => incompatible_java_runtime_errors.push(java_version_error),
+        match check_java_version(&candidate_of_java_executable) {
+            Ok(()) => return Ok(candidate_of_java_executable),
+            Err(error_of_java_version) => {
+                incompatible_java_runtime_errors.push(error_of_java_version)
+            }
         }
     }
 
     if incompatible_java_runtime_errors.is_empty() {
         Err(format!(
-            "Java {MINIMUM_JAVA_MAJOR_VERSION} or newer was not found. Install a compatible Java runtime and make '{}' available through JAVA_HOME or PATH, then restart Volvelle.",
-            java_executable_name
+            "Java {MINIMUM_VERSION_OF_JAVA_MAJOR} or newer was not found. Install a compatible Java runtime and make '{}' available through JAVA_HOME or PATH, then restart Volvelle.",
+            name_of_java_executable
         ))
     } else {
         Err(format!(
-            "A Java executable was found, but no compatible Java {MINIMUM_JAVA_MAJOR_VERSION}+ runtime was available:\n{}",
+            "A Java executable was found, but no compatible Java {MINIMUM_VERSION_OF_JAVA_MAJOR}+ runtime was available:\n{}",
             incompatible_java_runtime_errors.join("\n")
         ))
     }
 }
 
-fn check_java_version(java_executable_path: &Path) -> Result<(), String> {
-    let version_command_output = ProcessCommand::new(java_executable_path)
+fn check_java_version(path_of_java_executable: &Path) -> Result<(), String> {
+    let version_command_output = ProcessCommand::new(path_of_java_executable)
         .arg("-version")
         .output()
         .map_err(|error| {
             format!(
                 "Found Java at '{}', but could not execute it: {error}",
-                java_executable_path.display()
+                path_of_java_executable.display()
             )
         })?;
 
-    let combined_version_output = format!(
+    let output_of_combined_version = format!(
         "{}\n{}",
         String::from_utf8_lossy(&version_command_output.stdout),
         String::from_utf8_lossy(&version_command_output.stderr)
@@ -325,32 +331,32 @@ fn check_java_version(java_executable_path: &Path) -> Result<(), String> {
     if !version_command_output.status.success() {
         return Err(format!(
             "Java was found at '{}', but `java -version` failed:\n{}",
-            java_executable_path.display(),
-            combined_version_output.trim()
+            path_of_java_executable.display(),
+            output_of_combined_version.trim()
         ));
     }
 
-    let java_major_version =
-        parse_java_major_version(&combined_version_output).ok_or_else(|| {
+    let major_version_of_java =
+        parse_java_major_version(&output_of_combined_version).ok_or_else(|| {
             format!(
                 "Could not determine the Java version from '{} -version' output:\n{}",
-                java_executable_path.display(),
-                combined_version_output.trim()
+                path_of_java_executable.display(),
+                output_of_combined_version.trim()
             )
         })?;
 
-    if java_major_version < MINIMUM_JAVA_MAJOR_VERSION {
+    if major_version_of_java < MINIMUM_VERSION_OF_JAVA_MAJOR {
         return Err(format!(
-            "Volvelle's LudiiService requires Java {MINIMUM_JAVA_MAJOR_VERSION} or newer, but Java {java_major_version} was found at '{}'. Install a compatible runtime and restart Volvelle.",
-            java_executable_path.display()
+            "Volvelle's LudiiService requires Java {MINIMUM_VERSION_OF_JAVA_MAJOR} or newer, but Java {major_version_of_java} was found at '{}'. Install a compatible runtime and restart Volvelle.",
+            path_of_java_executable.display()
         ));
     }
 
     Ok(())
 }
 
-fn parse_java_major_version(java_version_output: &str) -> Option<u32> {
-    for version_line in java_version_output.lines() {
+fn parse_java_major_version(output_of_java_version: &str) -> Option<u32> {
+    for version_line in output_of_java_version.lines() {
         let quoted_or_numeric_version = version_line.split('"').nth(1).or_else(|| {
             version_line.split_whitespace().find(|version_token| {
                 version_token
@@ -371,34 +377,35 @@ fn parse_java_major_version(java_version_output: &str) -> Option<u32> {
             .take_while(|character| character.is_ascii_digit())
             .collect();
 
-        if let Ok(java_major_version) = major_version_digits.parse::<u32>() {
-            return Some(java_major_version);
+        if let Ok(major_version_of_java) = major_version_digits.parse::<u32>() {
+            return Some(major_version_of_java);
         }
     }
 
     None
 }
 
-struct LudiiServiceProcessStdin {
-    shared_ludii_service_process: SharedLudiiServiceProcess,
+struct StdinOfLudiiServiceProcess {
+    shared_process_of_ludii_service: SharedProcessOfLudiiService,
 }
 
-impl Write for LudiiServiceProcessStdin {
-    fn write(&mut self, rpc_message_bytes: &[u8]) -> io::Result<usize> {
-        let mut ludii_service_process_guard = self
-            .shared_ludii_service_process
+impl Write for StdinOfLudiiServiceProcess {
+    fn write(&mut self, bytes_of_rpc_message: &[u8]) -> io::Result<usize> {
+        let mut guard_of_ludii_service_process = self
+            .shared_process_of_ludii_service
             .lock()
             .map_err(|_| io::Error::other("Ludii child-process lock was poisoned"))?;
 
-        let ludii_service_process = ludii_service_process_guard.as_mut().ok_or_else(|| {
-            io::Error::new(io::ErrorKind::BrokenPipe, "LudiiService is not running")
-        })?;
+        let process_of_ludii_service =
+            guard_of_ludii_service_process.as_mut().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::BrokenPipe, "LudiiService is not running")
+            })?;
 
-        ludii_service_process
-            .write(rpc_message_bytes)
+        process_of_ludii_service
+            .write(bytes_of_rpc_message)
             .map_err(|error| io::Error::new(io::ErrorKind::BrokenPipe, error.to_string()))?;
 
-        Ok(rpc_message_bytes.len())
+        Ok(bytes_of_rpc_message.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -407,57 +414,59 @@ impl Write for LudiiServiceProcessStdin {
 }
 
 fn feed_stdout_bytes_into_rpc_endpoint(
-    rpc_endpoint: &mut Endpoint<(), Framed<LudiiServiceProcessStdin>>,
-    stdout_bytes: &[u8],
+    endpoint_of_rpc: &mut Endpoint<(), Framed<StdinOfLudiiServiceProcess>>,
+    bytes_of_stdout: &[u8],
 ) -> Result<(), String> {
-    let mut stdout_bytes_consumed = 0;
+    let mut bytes_consumed_from_stdout = 0;
 
-    while stdout_bytes_consumed < stdout_bytes.len() {
-        let read_buffer_bytes_to_commit = match rpc_endpoint
+    while bytes_consumed_from_stdout < bytes_of_stdout.len() {
+        let bytes_to_commit_of_read_buffer = match endpoint_of_rpc
             .next_read(Framing::ContentLength)
             .map_err(|error| error.to_string())?
         {
-            Next::Read(rpc_read_buffer) => {
-                let read_buffer_bytes_to_commit =
-                    (stdout_bytes.len() - stdout_bytes_consumed).min(rpc_read_buffer.len());
-                if read_buffer_bytes_to_commit == 0 {
+            Next::Read(buffer_of_rpc_read) => {
+                let bytes_to_commit_of_read_buffer = (bytes_of_stdout.len()
+                    - bytes_consumed_from_stdout)
+                    .min(buffer_of_rpc_read.len());
+                if bytes_to_commit_of_read_buffer == 0 {
                     return Err("RPC decoder returned an empty read buffer".to_owned());
                 }
 
-                let next_stdout_bytes = &stdout_bytes
-                    [stdout_bytes_consumed..stdout_bytes_consumed + read_buffer_bytes_to_commit];
-                rpc_read_buffer[..read_buffer_bytes_to_commit].copy_from_slice(next_stdout_bytes);
-                read_buffer_bytes_to_commit
+                let bytes_of_next_stdout = &bytes_of_stdout[bytes_consumed_from_stdout
+                    ..bytes_consumed_from_stdout + bytes_to_commit_of_read_buffer];
+                buffer_of_rpc_read[..bytes_to_commit_of_read_buffer]
+                    .copy_from_slice(bytes_of_next_stdout);
+                bytes_to_commit_of_read_buffer
             }
             Next::Stopped => return Ok(()),
         };
 
-        rpc_endpoint.commit(read_buffer_bytes_to_commit);
-        stdout_bytes_consumed += read_buffer_bytes_to_commit;
+        endpoint_of_rpc.commit(bytes_to_commit_of_read_buffer);
+        bytes_consumed_from_stdout += bytes_to_commit_of_read_buffer;
     }
 
-    match rpc_endpoint
+    match endpoint_of_rpc
         .next_read(Framing::ContentLength)
         .map_err(|error| error.to_string())?
     {
-        Next::Read(_) => rpc_endpoint.commit(0),
+        Next::Read(_) => endpoint_of_rpc.commit(0),
         Next::Stopped => {}
     }
 
     Ok(())
 }
 
-fn stop_ludii_service_process(shared_ludii_service_process: &SharedLudiiServiceProcess) {
-    let ludii_service_process = match shared_ludii_service_process.lock() {
-        Ok(mut ludii_service_process_guard) => ludii_service_process_guard.take(),
+fn stop_ludii_service_process(shared_process_of_ludii_service: &SharedProcessOfLudiiService) {
+    let process_of_ludii_service = match shared_process_of_ludii_service.lock() {
+        Ok(mut guard_of_ludii_service_process) => guard_of_ludii_service_process.take(),
         Err(error) => {
             eprintln!("Could not lock the Ludii child process for shutdown: {error}");
             None
         }
     };
 
-    if let Some(ludii_service_process) = ludii_service_process
-        && let Err(error) = ludii_service_process.kill()
+    if let Some(process_of_ludii_service) = process_of_ludii_service
+        && let Err(error) = process_of_ludii_service.kill()
     {
         eprintln!("Could not terminate the LudiiService: {error}");
     }

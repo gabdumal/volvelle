@@ -1,6 +1,6 @@
 use tauri::State;
 
-use crate::{app::state::AppState, shared::domain::ids::IdOfProject};
+use crate::{app::state::StateOfApp, shared::domain::ids::IdOfProject};
 
 use super::{
     dto::{CreateRequestOfProject, DtoOfProject, DtoOfSummaryOfProject, UpdateRequestOfProject},
@@ -10,8 +10,8 @@ use super::{
 
 #[tauri::command]
 #[specta::specta]
-pub async fn projects_create(
-    state: State<'_, AppState>,
+pub async fn create_project(
+    state: State<'_, StateOfApp>,
     request: CreateRequestOfProject,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
     operations::create_project(&state.database, request.name, request.notes)
@@ -22,8 +22,8 @@ pub async fn projects_create(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn projects_get(
-    state: State<'_, AppState>,
+pub async fn get_project(
+    state: State<'_, StateOfApp>,
     id: String,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
     let id_of_project = parse_id_of_project(&id)?;
@@ -35,8 +35,8 @@ pub async fn projects_get(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn projects_list(
-    state: State<'_, AppState>,
+pub async fn list_projects(
+    state: State<'_, StateOfApp>,
 ) -> Result<Vec<DtoOfSummaryOfProject>, CommandErrorOfProject> {
     operations::list_projects(&state.database)
         .await
@@ -46,8 +46,8 @@ pub async fn projects_list(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn projects_update(
-    state: State<'_, AppState>,
+pub async fn update_project(
+    state: State<'_, StateOfApp>,
     request: UpdateRequestOfProject,
 ) -> Result<DtoOfProject, CommandErrorOfProject> {
     let id_of_project = parse_id_of_project(&request.id)?;
@@ -59,8 +59,8 @@ pub async fn projects_update(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn projects_delete(
-    state: State<'_, AppState>,
+pub async fn delete_project(
+    state: State<'_, StateOfApp>,
     id: String,
 ) -> Result<(), CommandErrorOfProject> {
     let id_of_project = parse_id_of_project(&id)?;
@@ -71,5 +71,5 @@ pub async fn projects_delete(
 
 fn parse_id_of_project(id: &str) -> Result<IdOfProject, CommandErrorOfProject> {
     id.parse::<IdOfProject>()
-        .map_err(|_| CommandErrorOfProject::project_id_is_invalid())
+        .map_err(|_| CommandErrorOfProject::invalid_id_of_project())
 }

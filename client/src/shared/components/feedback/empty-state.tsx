@@ -9,7 +9,7 @@ import {
   EmptyTitle,
 } from "@/shared/components/ui/empty";
 
-const EMPTY_STATE_VARIANTS = {
+const VARIANTS_OF_EMPTY_STATE = {
   danger: {
     media: "bg-destructive/10 text-destructive",
     root: "border border-destructive/20",
@@ -27,14 +27,14 @@ const EMPTY_STATE_VARIANTS = {
   },
 } as const;
 
-type EmptyStateVariant = keyof typeof EMPTY_STATE_VARIANTS;
+type VariantOfEmptyState = keyof typeof VARIANTS_OF_EMPTY_STATE;
 
 interface PropsOfEmptyState extends PropsWithChildren {
   action?: ReactNode;
   description?: ReactNode;
   icon: ReactNode;
   title: ReactNode;
-  variant?: EmptyStateVariant;
+  variant?: VariantOfEmptyState;
 }
 
 const EmptyState = ({
@@ -45,7 +45,7 @@ const EmptyState = ({
   title,
   variant = "dashed",
 }: PropsOfEmptyState) => {
-  const styles = EMPTY_STATE_VARIANTS[variant];
+  const styles = VARIANTS_OF_EMPTY_STATE[variant];
   const content = children ?? action;
 
   return (
@@ -65,4 +65,4 @@ const EmptyState = ({
 };
 
 export { EmptyState };
-export type { EmptyStateVariant, PropsOfEmptyState };
+export type { VariantOfEmptyState, PropsOfEmptyState };

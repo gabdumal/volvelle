@@ -1,46 +1,46 @@
 use tauri::State;
 
 use crate::{
-    app::state::AppState,
+    app::state::StateOfApp,
     shared::domain::ids::{IdOfPrototype, IdOfVariant},
 };
 
 use super::{
     dto::{
-        DtoOfVariant, DtoOfVariantCatalogue, UpdateRequestOfVariantActivation,
-        UpdateRequestOfVariantAnnotations,
+        DtoOfCatalogueOfVariants, DtoOfVariant, RequestToUpdateActivationOfVariants,
+        RequestToUpdateAnnotationsOfVariant,
     },
     errors::CommandErrorOfVariant,
-    model::VariantAnnotations,
+    model::AnnotationsOfVariant,
     operations,
-    persistence::VariantActivationChange,
+    persistence::ChangeOfActivationOfVariant,
 };
 
 #[tauri::command]
 #[specta::specta]
-pub async fn variants_get_catalogue(
-    state: State<'_, AppState>,
+pub async fn get_catalogue_of_prototype(
+    state: State<'_, StateOfApp>,
     id_of_prototype: String,
-) -> Result<DtoOfVariantCatalogue, CommandErrorOfVariant> {
+) -> Result<DtoOfCatalogueOfVariants, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
     operations::get_catalogue_of_prototype(&state.database, id_of_prototype)
         .await
-        .map(DtoOfVariantCatalogue::from)
+        .map(DtoOfCatalogueOfVariants::from)
         .map_err(Into::into)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn variants_update_activation(
-    state: State<'_, AppState>,
-    request: UpdateRequestOfVariantActivation,
-) -> Result<DtoOfVariantCatalogue, CommandErrorOfVariant> {
+pub async fn update_activation_of_variants(
+    state: State<'_, StateOfApp>,
+    request: RequestToUpdateActivationOfVariants,
+) -> Result<DtoOfCatalogueOfVariants, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     let updates = request
         .updates
         .into_iter()
         .map(|update| {
-            Ok(VariantActivationChange {
+            Ok(ChangeOfActivationOfVariant {
                 id_of_variant: parse_id_of_variant(&update.id_of_variant)?,
                 is_active: update.is_active,
             })
@@ -49,24 +49,24 @@ pub async fn variants_update_activation(
 
     operations::update_activation_of_variants(&state.database, id_of_prototype, updates)
         .await
-        .map(DtoOfVariantCatalogue::from)
+        .map(DtoOfCatalogueOfVariants::from)
         .map_err(Into::into)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn variants_update_annotations(
-    state: State<'_, AppState>,
-    request: UpdateRequestOfVariantAnnotations,
+pub async fn update_annotations_of_variant(
+    state: State<'_, StateOfApp>,
+    request: RequestToUpdateAnnotationsOfVariant,
 ) -> Result<DtoOfVariant, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     let id_of_variant = parse_id_of_variant(&request.id_of_variant)?;
 
-    operations::update_variant_annotations(
+    operations::update_annotations_of_variant(
         &state.database,
         id_of_prototype,
         id_of_variant,
-        VariantAnnotations {
+        AnnotationsOfVariant {
             name: request.name,
             notes: request.notes,
         },
@@ -78,23 +78,23 @@ pub async fn variants_update_annotations(
 
 fn parse_id_of_prototype(id: &str) -> Result<IdOfPrototype, CommandErrorOfVariant> {
     id.parse::<IdOfPrototype>()
-        .map_err(|_| CommandErrorOfVariant::prototype_id_is_invalid())
+        .map_err(|_| CommandErrorOfVariant::invalid_id_of_prototype())
 }
 
 fn parse_id_of_variant(id: &str) -> Result<IdOfVariant, CommandErrorOfVariant> {
     id.parse::<IdOfVariant>()
-        .map_err(|_| CommandErrorOfVariant::variant_id_is_invalid())
+        .map_err(|_| CommandErrorOfVariant::invalid_id_of_variant())
 }
 
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
-    use super::{UpdateRequestOfVariantActivation, UpdateRequestOfVariantAnnotations};
+    use super::{RequestToUpdateActivationOfVariants, RequestToUpdateAnnotationsOfVariant};
 
     #[test]
     fn annotation_request_accepts_an_unnamed_variant() {
-        let request = serde_json::from_value::<UpdateRequestOfVariantAnnotations>(json!({
+        let request = serde_json::from_value::<RequestToUpdateAnnotationsOfVariant>(json!({
             "idOfPrototype": "00000000-0000-4000-8000-000000000001",
             "idOfVariant": "00000000-0000-4000-8000-000000000002",
             "name": null,
@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn activation_request_preserves_a_batch_of_staged_changes() {
-        let request = serde_json::from_value::<UpdateRequestOfVariantActivation>(json!({
+        let request = serde_json::from_value::<RequestToUpdateActivationOfVariants>(json!({
             "idOfPrototype": "00000000-0000-4000-8000-000000000001",
             "updates": [
                 { "idOfVariant": "00000000-0000-4000-8000-000000000002", "isActive": true },

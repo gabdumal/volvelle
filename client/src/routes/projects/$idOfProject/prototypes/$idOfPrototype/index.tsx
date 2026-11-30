@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { PageToDetailPrototype } from "@/features/prototypes/page-to-detail-prototype";
+import { PageForPrototypeDetails } from "@/features/prototypes/page-for-prototype-details";
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype/")({
-  component: PageToDetailPrototype,
+  component: PageForPrototypeDetails,
 });
 
 export { Route };

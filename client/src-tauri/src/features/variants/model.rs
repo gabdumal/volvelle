@@ -5,7 +5,7 @@ use crate::shared::domain::ids::{IdOfPrototype, IdOfVariant};
 
 use super::{
     errors::ErrorOfVariant,
-    fingerprint::ConfigurationFingerprint,
+    fingerprint::FingerprintOfConfiguration,
     validation::{NameOfVariant, NotesOfVariant},
 };
 
@@ -16,32 +16,34 @@ use super::{
 /// candidate origins are created.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub enum VariantOrigin {
+pub enum OriginOfVariant {
     DefaultGame,
     Ruleset {
-        #[serde(rename = "rulesetDeclarationIndex")]
-        ruleset_declaration_index: u32,
-        #[serde(rename = "configurationIndex")]
-        configuration_index: u32,
+        #[serde(rename = "indexOfDeclaration", alias = "rulesetDeclarationIndex")]
+        index_of_declaration: u32,
+        #[serde(rename = "indexOfConfiguration", alias = "configurationIndex")]
+        index_of_configuration: u32,
         heading: String,
     },
     CartesianCombination {
-        #[serde(rename = "combinationIndex")]
-        combination_index: u32,
+        #[serde(rename = "indexOfCombination", alias = "combinationIndex")]
+        index_of_combination: u32,
     },
 }
 
-impl VariantOrigin {
+impl OriginOfVariant {
     /// A stable ordering implementing Default > Ruleset > Cartesian provenance.
-    pub fn precedence_key(&self) -> (u8, u32, u32) {
+    pub fn key_of_precedence(&self) -> (u8, u32, u32) {
         match self {
             Self::DefaultGame => (0, 0, 0),
             Self::Ruleset {
-                ruleset_declaration_index,
-                configuration_index,
+                index_of_declaration,
+                index_of_configuration,
                 ..
-            } => (1, *ruleset_declaration_index, *configuration_index),
-            Self::CartesianCombination { combination_index } => (2, *combination_index, 0),
+            } => (1, *index_of_declaration, *index_of_configuration),
+            Self::CartesianCombination {
+                index_of_combination,
+            } => (2, *index_of_combination, 0),
         }
     }
 
@@ -54,10 +56,12 @@ impl VariantOrigin {
 /// Metadata read from the successfully compiled Ludii Game.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct GameMetadata {
+pub struct MetadataOfGame {
     pub name: Option<String>,
-    pub player_count: Option<i32>,
-    pub board_site_count: Option<i32>,
+    #[serde(alias = "playerCount")]
+    pub count_of_players: Option<i32>,
+    #[serde(alias = "boardSiteCount")]
+    pub count_of_board_sites: Option<i32>,
 }
 
 /// Input data shared by generated Variant construction and persistence reconstitution.
@@ -65,24 +69,24 @@ pub struct GameMetadata {
 /// Keeping these related fields together makes the constructor APIs explicit and
 /// prevents long positional argument lists from becoming fragile as the domain grows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VariantAttributes {
+pub struct AttributesOfVariant {
     pub id_of_prototype: IdOfPrototype,
     pub name: Option<String>,
     pub notes: String,
-    pub effective_options: Vec<String>,
-    pub origins: Vec<VariantOrigin>,
-    pub game_metadata: GameMetadata,
+    pub options_in_effect: Vec<String>,
+    pub origins: Vec<OriginOfVariant>,
+    pub metadata_of_game: MetadataOfGame,
     pub is_active: bool,
 }
 
 /// Designer-editable Variant annotations. Compiled data and provenance are excluded.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VariantAnnotations {
+pub struct AnnotationsOfVariant {
     pub name: Option<String>,
     pub notes: String,
 }
 
-impl VariantAnnotations {
+impl AnnotationsOfVariant {
     /// Validates and normalizes the editable values before applying or persisting them.
     pub(crate) fn into_validated(
         self,
@@ -105,45 +109,45 @@ pub struct Variant {
     id_of_prototype: IdOfPrototype,
     name: Option<NameOfVariant>,
     notes: NotesOfVariant,
-    fingerprint: ConfigurationFingerprint,
-    effective_options: Vec<String>,
-    primary_origin: VariantOrigin,
-    origins: Vec<VariantOrigin>,
-    game_metadata: GameMetadata,
+    fingerprint: FingerprintOfConfiguration,
+    options_in_effect: Vec<String>,
+    primary_origin: OriginOfVariant,
+    origins: Vec<OriginOfVariant>,
+    metadata_of_game: MetadataOfGame,
     is_active: bool,
 }
 
 impl Variant {
     /// Builds a new generated Variant and assigns it a fresh identifier.
-    pub fn build(attributes: VariantAttributes) -> Result<Self, ErrorOfVariant> {
+    pub fn build(attributes: AttributesOfVariant) -> Result<Self, ErrorOfVariant> {
         Self::reconstitute(IdOfVariant::new_v4(), attributes)
     }
 
     /// Rebuilds a Variant while preserving its persisted identifier.
     pub fn reconstitute(
         id: IdOfVariant,
-        mut attributes: VariantAttributes,
+        mut attributes: AttributesOfVariant,
     ) -> Result<Self, ErrorOfVariant> {
-        validate_effective_options(&attributes.effective_options)?;
+        validate_options_in_effect(&attributes.options_in_effect)?;
 
         if attributes.origins.is_empty() {
-            return Err(ErrorOfVariant::OriginIsRequired);
+            return Err(ErrorOfVariant::RequiredOrigin);
         }
 
         attributes
             .origins
-            .sort_by_key(VariantOrigin::precedence_key);
+            .sort_by_key(OriginOfVariant::key_of_precedence);
         attributes.origins.dedup();
         let primary_origin = attributes
             .origins
             .first()
             .cloned()
-            .ok_or(ErrorOfVariant::OriginIsRequired)?;
+            .ok_or(ErrorOfVariant::RequiredOrigin)?;
 
         let name = attributes.name.map(NameOfVariant::try_new).transpose()?;
         let notes = NotesOfVariant::try_new(attributes.notes)?;
         let fingerprint =
-            ConfigurationFingerprint::from_effective_options(&attributes.effective_options);
+            FingerprintOfConfiguration::from_options_in_effect(&attributes.options_in_effect);
 
         Ok(Self {
             id,
@@ -151,10 +155,10 @@ impl Variant {
             name,
             notes,
             fingerprint,
-            effective_options: attributes.effective_options,
+            options_in_effect: attributes.options_in_effect,
             primary_origin,
             origins: attributes.origins,
-            game_metadata: attributes.game_metadata,
+            metadata_of_game: attributes.metadata_of_game,
             is_active: attributes.is_active,
         })
     }
@@ -162,7 +166,7 @@ impl Variant {
     /// Edits only designer-authored annotations. Compiled data and provenance do not change.
     pub fn update_annotations(
         &mut self,
-        annotations: VariantAnnotations,
+        annotations: AnnotationsOfVariant,
     ) -> Result<(), ErrorOfVariant> {
         let (name, notes) = annotations.into_validated()?;
         self.name = name;
@@ -190,24 +194,24 @@ impl Variant {
         &self.notes
     }
 
-    pub fn fingerprint(&self) -> &ConfigurationFingerprint {
+    pub fn fingerprint(&self) -> &FingerprintOfConfiguration {
         &self.fingerprint
     }
 
-    pub fn effective_options(&self) -> &[String] {
-        &self.effective_options
+    pub fn options_in_effect(&self) -> &[String] {
+        &self.options_in_effect
     }
 
-    pub fn primary_origin(&self) -> &VariantOrigin {
+    pub fn primary_origin(&self) -> &OriginOfVariant {
         &self.primary_origin
     }
 
-    pub fn origins(&self) -> &[VariantOrigin] {
+    pub fn origins(&self) -> &[OriginOfVariant] {
         &self.origins
     }
 
-    pub fn game_metadata(&self) -> &GameMetadata {
-        &self.game_metadata
+    pub fn metadata_of_game(&self) -> &MetadataOfGame {
+        &self.metadata_of_game
     }
 
     pub fn is_active(&self) -> bool {
@@ -215,12 +219,12 @@ impl Variant {
     }
 }
 
-fn validate_effective_options(effective_options: &[String]) -> Result<(), ErrorOfVariant> {
-    if effective_options
+fn validate_options_in_effect(options_in_effect: &[String]) -> Result<(), ErrorOfVariant> {
+    if options_in_effect
         .iter()
         .any(|option| option.trim().is_empty())
     {
-        return Err(ErrorOfVariant::EffectiveOptionIsBlank);
+        return Err(ErrorOfVariant::BlankOptionInEffect);
     }
 
     Ok(())
@@ -230,16 +234,18 @@ fn validate_effective_options(effective_options: &[String]) -> Result<(), ErrorO
 mod tests {
     use crate::shared::domain::ids::IdOfPrototype;
 
-    use super::{GameMetadata, Variant, VariantAnnotations, VariantAttributes, VariantOrigin};
+    use super::{
+        AnnotationsOfVariant, AttributesOfVariant, MetadataOfGame, OriginOfVariant, Variant,
+    };
 
-    fn attributes() -> VariantAttributes {
-        VariantAttributes {
+    fn attributes() -> AttributesOfVariant {
+        AttributesOfVariant {
             id_of_prototype: IdOfPrototype::new_v4(),
             name: Some("Standard Rules".to_owned()),
             notes: "Initial notes".to_owned(),
-            effective_options: vec!["Start Rules/13 Geese".to_owned()],
-            origins: vec![VariantOrigin::DefaultGame],
-            game_metadata: GameMetadata::default(),
+            options_in_effect: vec!["Start Rules/13 Geese".to_owned()],
+            origins: vec![OriginOfVariant::DefaultGame],
+            metadata_of_game: MetadataOfGame::default(),
             is_active: true,
         }
     }
@@ -250,33 +256,72 @@ mod tests {
 
     #[test]
     fn ruleset_origin_serializes_its_fields_in_camel_case() {
-        let origin = VariantOrigin::Ruleset {
-            ruleset_declaration_index: 2,
-            configuration_index: 3,
+        let origin = OriginOfVariant::Ruleset {
+            index_of_declaration: 2,
+            index_of_configuration: 3,
             heading: "Tournament Rules".to_owned(),
         };
 
         let value = serde_json::to_value(origin).unwrap();
 
         assert_eq!(value["kind"], "ruleset");
-        assert_eq!(value["rulesetDeclarationIndex"], 2);
-        assert_eq!(value["configurationIndex"], 3);
+        assert_eq!(value["indexOfDeclaration"], 2);
+        assert_eq!(value["indexOfConfiguration"], 3);
         assert_eq!(value["heading"], "Tournament Rules");
-        assert!(value.get("ruleset_declaration_index").is_none());
-        assert!(value.get("configuration_index").is_none());
+        assert!(value.get("index_of_declaration").is_none());
+        assert!(value.get("index_of_configuration").is_none());
+        assert!(value.get("rulesetDeclarationIndex").is_none());
+        assert!(value.get("configurationIndex").is_none());
+    }
+
+    #[test]
+    fn ruleset_origin_reads_legacy_persisted_field_names() {
+        let origin: OriginOfVariant = serde_json::from_value(serde_json::json!({
+            "kind": "ruleset",
+            "rulesetDeclarationIndex": 2,
+            "configurationIndex": 3,
+            "heading": "Tournament Rules"
+        }))
+        .unwrap();
+
+        assert_eq!(
+            origin,
+            OriginOfVariant::Ruleset {
+                index_of_declaration: 2,
+                index_of_configuration: 3,
+                heading: "Tournament Rules".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn cartesian_origin_reads_legacy_persisted_field_name() {
+        let origin: OriginOfVariant = serde_json::from_value(serde_json::json!({
+            "kind": "cartesianCombination",
+            "combinationIndex": 5
+        }))
+        .unwrap();
+
+        assert_eq!(
+            origin,
+            OriginOfVariant::CartesianCombination {
+                index_of_combination: 5,
+            }
+        );
     }
 
     #[test]
     fn cartesian_origin_serializes_its_index_in_camel_case() {
-        let origin = VariantOrigin::CartesianCombination {
-            combination_index: 5,
+        let origin = OriginOfVariant::CartesianCombination {
+            index_of_combination: 5,
         };
 
         let value = serde_json::to_value(origin).unwrap();
 
         assert_eq!(value["kind"], "cartesianCombination");
-        assert_eq!(value["combinationIndex"], 5);
-        assert!(value.get("combination_index").is_none());
+        assert_eq!(value["indexOfCombination"], 5);
+        assert!(value.get("combinationIndex").is_none());
+        assert!(value.get("index_of_combination").is_none());
     }
 
     #[test]
@@ -285,12 +330,12 @@ mod tests {
         let original_id = *variant.id();
         let original_prototype_id = *variant.id_of_prototype();
         let original_fingerprint = variant.fingerprint().clone();
-        let original_options = variant.effective_options().to_vec();
+        let original_options = variant.options_in_effect().to_vec();
         let original_origins = variant.origins().to_vec();
-        let original_metadata = variant.game_metadata().clone();
+        let original_metadata = variant.metadata_of_game().clone();
 
         variant
-            .update_annotations(VariantAnnotations {
+            .update_annotations(AnnotationsOfVariant {
                 name: Some("Club Rules".to_owned()),
                 notes: "Used in local tournaments".to_owned(),
             })
@@ -299,9 +344,9 @@ mod tests {
         assert_eq!(variant.id(), &original_id);
         assert_eq!(variant.id_of_prototype(), &original_prototype_id);
         assert_eq!(variant.fingerprint(), &original_fingerprint);
-        assert_eq!(variant.effective_options(), original_options.as_slice());
+        assert_eq!(variant.options_in_effect(), original_options.as_slice());
         assert_eq!(variant.origins(), original_origins);
-        assert_eq!(variant.game_metadata(), &original_metadata);
+        assert_eq!(variant.metadata_of_game(), &original_metadata);
         assert_eq!(variant.name().map(|name| name.as_ref()), Some("Club Rules"));
         assert_eq!(variant.notes().as_ref(), "Used in local tournaments");
     }
@@ -319,7 +364,7 @@ mod tests {
 
         assert!(
             variant
-                .update_annotations(VariantAnnotations {
+                .update_annotations(AnnotationsOfVariant {
                     name: Some(too_long.clone()),
                     notes: "changed".to_owned(),
                 })
@@ -330,17 +375,17 @@ mod tests {
 
     #[test]
     fn generated_variant_can_start_without_a_name_and_later_be_named_or_cleared() {
-        let variant_attributes = VariantAttributes {
+        let variant_attributes = AttributesOfVariant {
             name: None,
             notes: String::new(),
-            effective_options: vec!["Players/2".to_owned()],
+            options_in_effect: vec!["Players/2".to_owned()],
             ..attributes()
         };
         let mut variant = Variant::build(variant_attributes).unwrap();
 
         assert_eq!(variant.name(), None);
         variant
-            .update_annotations(VariantAnnotations {
+            .update_annotations(AnnotationsOfVariant {
                 name: Some("Designer Name".to_owned()),
                 notes: String::new(),
             })
@@ -350,14 +395,14 @@ mod tests {
             Some("Designer Name")
         );
         variant
-            .update_annotations(VariantAnnotations {
+            .update_annotations(AnnotationsOfVariant {
                 name: None,
                 notes: String::new(),
             })
             .unwrap();
         assert_eq!(variant.name(), None);
         variant
-            .update_annotations(VariantAnnotations {
+            .update_annotations(AnnotationsOfVariant {
                 name: Some("  ".to_owned()),
                 notes: String::new(),
             })
@@ -367,25 +412,25 @@ mod tests {
 
     #[test]
     fn default_origin_has_highest_primary_precedence() {
-        let variant_attributes = VariantAttributes {
+        let variant_attributes = AttributesOfVariant {
             notes: String::new(),
-            effective_options: vec!["Start Rules/13 Geese".to_owned()],
+            options_in_effect: vec!["Start Rules/13 Geese".to_owned()],
             origins: vec![
-                VariantOrigin::CartesianCombination {
-                    combination_index: 0,
+                OriginOfVariant::CartesianCombination {
+                    index_of_combination: 0,
                 },
-                VariantOrigin::Ruleset {
-                    ruleset_declaration_index: 0,
-                    configuration_index: 0,
+                OriginOfVariant::Ruleset {
+                    index_of_declaration: 0,
+                    index_of_configuration: 0,
                     heading: "Rules".to_owned(),
                 },
-                VariantOrigin::DefaultGame,
+                OriginOfVariant::DefaultGame,
             ],
             ..attributes()
         };
         let variant = Variant::build(variant_attributes).unwrap();
 
-        assert_eq!(variant.primary_origin(), &VariantOrigin::DefaultGame);
+        assert_eq!(variant.primary_origin(), &OriginOfVariant::DefaultGame);
         assert_eq!(variant.origins().len(), 3);
     }
 
@@ -397,13 +442,13 @@ mod tests {
 
         let restored = Variant::reconstitute(
             id,
-            VariantAttributes {
+            AttributesOfVariant {
                 id_of_prototype: *generated.id_of_prototype(),
                 name: generated.name().map(|name| name.as_ref().to_owned()),
                 notes: generated.notes().as_ref().to_owned(),
-                effective_options: generated.effective_options().to_vec(),
+                options_in_effect: generated.options_in_effect().to_vec(),
                 origins: generated.origins().to_vec(),
-                game_metadata: generated.game_metadata().clone(),
+                metadata_of_game: generated.metadata_of_game().clone(),
                 is_active: generated.is_active(),
             },
         )
@@ -418,17 +463,17 @@ mod tests {
     fn activation_changes_do_not_modify_compiled_configuration_or_provenance() {
         let mut variant = example_variant();
         let original_fingerprint = variant.fingerprint().clone();
-        let original_options = variant.effective_options().to_vec();
+        let original_options = variant.options_in_effect().to_vec();
         let original_origins = variant.origins().to_vec();
-        let original_metadata = variant.game_metadata().clone();
+        let original_metadata = variant.metadata_of_game().clone();
 
         variant.set_active(false);
 
         assert!(!variant.is_active());
         assert_eq!(variant.fingerprint(), &original_fingerprint);
-        assert_eq!(variant.effective_options(), original_options.as_slice());
+        assert_eq!(variant.options_in_effect(), original_options.as_slice());
         assert_eq!(variant.origins(), original_origins);
-        assert_eq!(variant.game_metadata(), &original_metadata);
+        assert_eq!(variant.metadata_of_game(), &original_metadata);
     }
 
     #[test]
@@ -440,27 +485,27 @@ mod tests {
 
     #[test]
     fn ruleset_primary_origin_uses_declaration_then_configuration_order() {
-        let variant_attributes = VariantAttributes {
+        let variant_attributes = AttributesOfVariant {
             name: Some("Combined Rules".to_owned()),
             notes: String::new(),
-            effective_options: vec!["Players/2".to_owned()],
+            options_in_effect: vec!["Players/2".to_owned()],
             origins: vec![
-                VariantOrigin::Ruleset {
-                    ruleset_declaration_index: 4,
-                    configuration_index: 0,
+                OriginOfVariant::Ruleset {
+                    index_of_declaration: 4,
+                    index_of_configuration: 0,
                     heading: "Later Ruleset".to_owned(),
                 },
-                VariantOrigin::CartesianCombination {
-                    combination_index: 0,
+                OriginOfVariant::CartesianCombination {
+                    index_of_combination: 0,
                 },
-                VariantOrigin::Ruleset {
-                    ruleset_declaration_index: 1,
-                    configuration_index: 2,
+                OriginOfVariant::Ruleset {
+                    index_of_declaration: 1,
+                    index_of_configuration: 2,
                     heading: "Earlier Ruleset".to_owned(),
                 },
-                VariantOrigin::Ruleset {
-                    ruleset_declaration_index: 1,
-                    configuration_index: 0,
+                OriginOfVariant::Ruleset {
+                    index_of_declaration: 1,
+                    index_of_configuration: 0,
                     heading: "Earlier Ruleset".to_owned(),
                 },
             ],
@@ -470,11 +515,28 @@ mod tests {
 
         assert_eq!(
             variant.primary_origin(),
-            &VariantOrigin::Ruleset {
-                ruleset_declaration_index: 1,
-                configuration_index: 0,
+            &OriginOfVariant::Ruleset {
+                index_of_declaration: 1,
+                index_of_configuration: 0,
                 heading: "Earlier Ruleset".to_owned(),
             }
         );
+    }
+
+    #[test]
+    fn legacy_metadata_json_field_names_remain_readable_after_the_rename() {
+        let metadata = serde_json::from_str::<MetadataOfGame>(
+            r#"{"name":"Adugo","playerCount":2,"boardSiteCount":31}"#,
+        )
+        .unwrap();
+
+        assert_eq!(metadata.count_of_players, Some(2));
+        assert_eq!(metadata.count_of_board_sites, Some(31));
+
+        let serialized = serde_json::to_value(metadata).unwrap();
+        assert_eq!(serialized["countOfPlayers"], 2);
+        assert_eq!(serialized["countOfBoardSites"], 31);
+        assert!(serialized.get("playerCount").is_none());
+        assert!(serialized.get("boardSiteCount").is_none());
     }
 }

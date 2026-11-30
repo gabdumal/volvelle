@@ -1,12 +1,12 @@
-val ludiiJar =
+val jarOfLudii =
     layout.projectDirectory
         .file("libs/Ludii-1.3.14.jar")
         .asFile
 
-check(ludiiJar.isFile) {
+check(jarOfLudii.isFile) {
     """
     Ludii dependency not found:
-    ${ludiiJar.absolutePath}
+    ${jarOfLudii.absolutePath}
 
     Expected location:
     modules/service/libs/Ludii-1.3.14.jar
@@ -18,5 +18,5 @@ check(ludiiJar.isFile) {
 dependencies {
     implementation(project(":transport"))
     implementation(libs.lsp4j.jsonrpc)
-    implementation(files(ludiiJar))
+    implementation(files(jarOfLudii))
 }

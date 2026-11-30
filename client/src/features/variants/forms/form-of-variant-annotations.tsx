@@ -2,17 +2,17 @@ import type { ReactNode } from "react";
 
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
-import { ApiErrorOfVariant } from "@/features/variants/api/variant.api";
-import { useUpdateAnnotationsMutationOfVariant } from "@/features/variants/api/variant.mutations";
+import { ErrorFromVariantApi } from "@/features/variants/api/api-of-variant";
+import { useUpdateAnnotationsMutationOfVariant } from "@/features/variants/api/mutations-of-variant";
+import { DEFINITION_OF_VARIANT } from "@/features/variants/definition-of-variant";
 import {
   FIELDS_OF_FORM_OF_VARIANT_ANNOTATIONS,
   type FieldOfFormOfVariantAnnotations,
   SCHEMA_OF_FORM_OF_VARIANT_ANNOTATIONS,
   type ValuesOfFormOfVariantAnnotations,
   getValuesOfFormOfVariantAnnotations,
-} from "@/features/variants/forms/form-of-variant-annotations.schema";
-import { DEFINITION_OF_VARIANT } from "@/features/variants/variant.definition";
-import { labelOfVariant } from "@/features/variants/variant.utils";
+} from "@/features/variants/forms/schema-of-form-of-variant-annotations";
+import { labelOfVariant } from "@/features/variants/utilities-of-variant";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 import { EMPTY } from "@/shared/lib/utils";
@@ -42,7 +42,7 @@ const FormOfVariantAnnotations = ({
     allowedFields: FIELDS_OF_FORM_OF_VARIANT_ANNOTATIONS,
     defaultValues: getValuesOfFormOfVariantAnnotations(variant),
     getServerFieldError: (error) =>
-      error instanceof ApiErrorOfVariant
+      error instanceof ErrorFromVariantApi
         ? { field: error.field ?? null, message: error.message }
         : null,
     mode: "edit",
@@ -74,7 +74,7 @@ const FormOfVariantAnnotations = ({
       >
         <form.AppField name="name">
           {(field) => (
-            <field.TextField
+            <field.FieldForText
               description="Names must be unique within this prototype. Leave the field blank to keep this variant unnamed."
               label="Name (optional)"
               maxGraphemes={RULES_OF_VARIANT.name.maxGraphemes}
@@ -84,7 +84,7 @@ const FormOfVariantAnnotations = ({
         </form.AppField>
         <form.AppField name="notes">
           {(field) => (
-            <field.TextareaField
+            <field.FieldForTextarea
               label="Notes"
               maxGraphemes={RULES_OF_VARIANT.notes.maxGraphemes}
               placeholder="Add context about this variant…"

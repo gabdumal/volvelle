@@ -1,7 +1,7 @@
 use sqlx::SqlitePool;
 use tempfile::TempDir;
 use volvelle_lib::features::variants::catalogue::{
-    GameCompilationDto, GameInspectionDto, GameMetadataDto, LudiiGameService,
+    DtoOfCompilationOfGame, DtoOfInspectionOfGame, DtoOfMetadataOfGame, ServiceForLudiiGame,
 };
 
 use volvelle_lib::infrastructure::database::connect_database;
@@ -23,26 +23,26 @@ pub async fn temporary_database() -> (TempDir, SqlitePool) {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoOptionsLudiiService;
 
-impl LudiiGameService for NoOptionsLudiiService {
-    fn inspect_game(&self, _source_content: &str) -> Result<GameInspectionDto, String> {
-        Ok(GameInspectionDto {
-            game_metadata: GameMetadataDto::default(),
-            default_effective_options: Vec::new(),
-            option_categories: Vec::new(),
+impl ServiceForLudiiGame for NoOptionsLudiiService {
+    fn inspect_game(&self, _content_of_source: &str) -> Result<DtoOfInspectionOfGame, String> {
+        Ok(DtoOfInspectionOfGame {
+            metadata_of_game: DtoOfMetadataOfGame::default(),
+            default_options_in_effect: Vec::new(),
+            categories_of_options: Vec::new(),
             rulesets: Vec::new(),
         })
     }
 
     fn compile_game(
         &self,
-        _source_content: &str,
-        option_settings: &[String],
-    ) -> Result<GameCompilationDto, String> {
-        Ok(GameCompilationDto {
-            successful: true,
-            requested_options: option_settings.to_vec(),
-            effective_options: Vec::new(),
-            game_metadata: Some(GameMetadataDto::default()),
+        _content_of_source: &str,
+        settings_of_options: &[String],
+    ) -> Result<DtoOfCompilationOfGame, String> {
+        Ok(DtoOfCompilationOfGame {
+            success_of_compilation: true,
+            options_of_request: settings_of_options.to_vec(),
+            options_in_effect: Vec::new(),
+            metadata_of_game: Some(DtoOfMetadataOfGame::default()),
             diagnostics: Vec::new(),
         })
     }

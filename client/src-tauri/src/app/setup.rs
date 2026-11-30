@@ -8,69 +8,69 @@ use tauri::Manager;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
 use crate::{
-    app::state::AppState,
+    app::state::StateOfApp,
     features::{projects, prototypes, variants},
     infrastructure::{database::connect_database, logging::initialize_logging},
-    integrations::ludii::LudiiRuntime,
+    integrations::ludii::RuntimeOfLudii,
 };
 
-type SpectaBuilder = Builder<tauri::Wry>;
+type BuilderOfSpecta = Builder<tauri::Wry>;
 
-fn commands_builder() -> SpectaBuilder {
+fn commands_builder() -> BuilderOfSpecta {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
-            projects::commands::projects_create,
-            projects::commands::projects_get,
-            projects::commands::projects_list,
-            projects::commands::projects_update,
-            projects::commands::projects_delete,
-            prototypes::commands::prototypes_create,
-            prototypes::commands::prototypes_get,
-            prototypes::commands::prototypes_list,
-            prototypes::commands::prototypes_update,
-            prototypes::commands::prototypes_delete,
-            variants::commands::variants_get_catalogue,
-            variants::commands::variants_update_activation,
-            variants::commands::variants_update_annotations,
+            projects::commands::create_project,
+            projects::commands::get_project,
+            projects::commands::list_projects,
+            projects::commands::update_project,
+            projects::commands::delete_project,
+            prototypes::commands::create_prototype_for_project,
+            prototypes::commands::get_prototype_of_project,
+            prototypes::commands::list_prototypes_of_project,
+            prototypes::commands::update_prototype_of_project,
+            prototypes::commands::delete_prototype_of_project,
+            variants::commands::get_catalogue_of_prototype,
+            variants::commands::update_activation_of_variants,
+            variants::commands::update_annotations_of_variant,
         ])
         .error_handling(ErrorHandlingMode::Result)
 }
 
-fn projects_commands_builder() -> SpectaBuilder {
+fn projects_commands_builder() -> BuilderOfSpecta {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
-            projects::commands::projects_create,
-            projects::commands::projects_get,
-            projects::commands::projects_list,
-            projects::commands::projects_update,
-            projects::commands::projects_delete,
+            projects::commands::create_project,
+            projects::commands::get_project,
+            projects::commands::list_projects,
+            projects::commands::update_project,
+            projects::commands::delete_project,
         ])
         .error_handling(ErrorHandlingMode::Result)
 }
 
-fn prototypes_commands_builder() -> SpectaBuilder {
+fn prototypes_commands_builder() -> BuilderOfSpecta {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
-            prototypes::commands::prototypes_create,
-            prototypes::commands::prototypes_get,
-            prototypes::commands::prototypes_list,
-            prototypes::commands::prototypes_update,
-            prototypes::commands::prototypes_delete,
+            prototypes::commands::create_prototype_for_project,
+            prototypes::commands::get_prototype_of_project,
+            prototypes::commands::list_prototypes_of_project,
+            prototypes::commands::update_prototype_of_project,
+            prototypes::commands::delete_prototype_of_project,
         ])
         .error_handling(ErrorHandlingMode::Result)
 }
 
-fn variants_commands_builder() -> SpectaBuilder {
+fn variants_commands_builder() -> BuilderOfSpecta {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
-            variants::commands::variants_get_catalogue,
-            variants::commands::variants_update_activation,
-            variants::commands::variants_update_annotations,
+            variants::commands::get_catalogue_of_prototype,
+            variants::commands::update_activation_of_variants,
+            variants::commands::update_annotations_of_variant,
         ])
         .error_handling(ErrorHandlingMode::Result)
 }
 
-fn export_builder_file(builder: SpectaBuilder, path_of_generated_file: &Path) {
+fn export_builder_file(builder: BuilderOfSpecta, path_of_generated_file: &Path) {
     if let Some(directory_of_generated_file) = path_of_generated_file.parent() {
         fs::create_dir_all(directory_of_generated_file)
             .expect("could not create feature binding directory");
@@ -192,12 +192,12 @@ pub fn run() {
             let path_of_database = directory_of_application_data.join("volvelle.sqlite3");
 
             let database = tauri::async_runtime::block_on(connect_database(&path_of_database))?;
-            application.manage(AppState { database });
+            application.manage(StateOfApp { database });
 
             // The Prototype creation workflow uses this persistent sidecar to inspect
             // Ludii sources and compile the candidate configurations for its Variant catalogue.
-            let ludii_runtime = LudiiRuntime::start(application.handle());
-            if let Some(reason) = ludii_runtime.unavailable_reason() {
+            let ludii_runtime = RuntimeOfLudii::start(application.handle());
+            if let Some(reason) = ludii_runtime.reason_for_unavailability() {
                 tracing::warn!(reason = %reason, "LudiiService is unavailable");
             }
             application.manage(ludii_runtime);
@@ -210,7 +210,7 @@ pub fn run() {
 
     application.run(|application_handle, event| {
         if let tauri::RunEvent::Exit = event
-            && let Some(ludii_runtime) = application_handle.try_state::<LudiiRuntime>()
+            && let Some(ludii_runtime) = application_handle.try_state::<RuntimeOfLudii>()
         {
             ludii_runtime.shutdown();
         }

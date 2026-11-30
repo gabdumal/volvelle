@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { readNavigationAvailabilitySnapshot } from "@/shared/hooks/use-navigation-availability";
+import { readSnapshotOfNavigationAvailability } from "@/shared/hooks/use-navigation-availability";
 
 describe("navigation availability snapshot", () => {
   it("uses the Navigation API back and forward capabilities", () => {
-    const snapshot = readNavigationAvailabilitySnapshot(
+    const snapshot = readSnapshotOfNavigationAvailability(
       { canGoBack: true, canGoForward: true },
       false,
     );
@@ -13,19 +13,19 @@ describe("navigation availability snapshot", () => {
   });
 
   it("uses the router fallback for back availability when the Navigation API is unavailable", () => {
-    const snapshot = readNavigationAvailabilitySnapshot(null, true);
+    const snapshot = readSnapshotOfNavigationAvailability(null, true);
 
     expect(snapshot).toBe("back");
   });
 
   it("does not claim forward availability without the Navigation API", () => {
-    const snapshot = readNavigationAvailabilitySnapshot(null, false);
+    const snapshot = readSnapshotOfNavigationAvailability(null, false);
 
     expect(snapshot).toBe("neither");
   });
 
   it("does not replace the Navigation API result with the router fallback", () => {
-    const snapshot = readNavigationAvailabilitySnapshot(
+    const snapshot = readSnapshotOfNavigationAvailability(
       { canGoBack: false, canGoForward: true },
       true,
     );
@@ -34,7 +34,7 @@ describe("navigation availability snapshot", () => {
   });
 
   it("supports a back-only Navigation API snapshot", () => {
-    const snapshot = readNavigationAvailabilitySnapshot(
+    const snapshot = readSnapshotOfNavigationAvailability(
       { canGoBack: true, canGoForward: false },
       false,
     );

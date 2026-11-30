@@ -16,27 +16,27 @@ use super::{dto::FieldOfProject, names::NAMES_OF_PROJECT};
 #[derive(Debug, Error)]
 pub enum ErrorOfProject {
     #[error("Name is required.")]
-    NameIsRequired,
+    RequiredName,
     #[error("Name cannot exceed {maximum_graphemes} graphemes.")]
-    NameIsTooLong { maximum_graphemes: usize },
+    NameTooLong { maximum_graphemes: usize },
     #[error("Notes cannot exceed {maximum_graphemes} graphemes.")]
-    NotesAreTooLong { maximum_graphemes: usize },
+    NotesTooLong { maximum_graphemes: usize },
     #[error("A Project with this name already exists.")]
-    NameIsDuplicate,
+    DuplicateName,
     #[error("Project was not found.")]
-    ProjectWasNotFound,
+    ProjectNotFound,
     #[error("Stored Project data is invalid: {0}")]
-    StoredDataIsInvalid(String),
+    InvalidStoredData(String),
     #[error("Project storage operation failed: {0}")]
-    StorageError(#[source] sqlx::Error),
+    StorageFailure(#[source] sqlx::Error),
 }
 
 impl From<ErrorOfName> for ErrorOfProject {
     fn from(error: ErrorOfName) -> Self {
         match error {
-            ErrorOfName::NameIsRequired => Self::NameIsRequired,
-            ErrorOfName::NameIsTooLong { maximum_graphemes } => {
-                Self::NameIsTooLong { maximum_graphemes }
+            ErrorOfName::RequiredName => Self::RequiredName,
+            ErrorOfName::NameTooLong { maximum_graphemes } => {
+                Self::NameTooLong { maximum_graphemes }
             }
         }
     }
@@ -45,8 +45,8 @@ impl From<ErrorOfName> for ErrorOfProject {
 impl From<ErrorOfNotes> for ErrorOfProject {
     fn from(error: ErrorOfNotes) -> Self {
         match error {
-            ErrorOfNotes::NotesAreTooLong { maximum_graphemes } => {
-                Self::NotesAreTooLong { maximum_graphemes }
+            ErrorOfNotes::NotesTooLong { maximum_graphemes } => {
+                Self::NotesTooLong { maximum_graphemes }
             }
         }
     }
@@ -56,8 +56,8 @@ impl From<ErrorOfNotes> for ErrorOfProject {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ErrorCodesOfProject {
-    pub project_id_is_invalid: &'static str,
-    pub project_was_not_found: &'static str,
+    pub invalid_id_of_project: &'static str,
+    pub project_not_found: &'static str,
     pub name_is_required: &'static str,
     pub name_is_too_long: &'static str,
     pub name_is_duplicate: &'static str,
@@ -66,8 +66,8 @@ pub struct ErrorCodesOfProject {
 }
 
 pub const ERROR_CODES_OF_PROJECT: ErrorCodesOfProject = ErrorCodesOfProject {
-    project_id_is_invalid: "PROJECT_ID_IS_INVALID",
-    project_was_not_found: "PROJECT_WAS_NOT_FOUND",
+    invalid_id_of_project: "INVALID_ID_OF_PROJECT",
+    project_not_found: "PROJECT_NOT_FOUND",
     name_is_required: "NAME_IS_REQUIRED",
     name_is_too_long: "NAME_IS_TOO_LONG",
     name_is_duplicate: "NAME_IS_DUPLICATE",
@@ -84,9 +84,9 @@ pub struct CommandErrorOfProject {
 }
 
 impl CommandErrorOfProject {
-    pub fn project_id_is_invalid() -> Self {
+    pub fn invalid_id_of_project() -> Self {
         Self {
-            code: ERROR_CODES_OF_PROJECT.project_id_is_invalid.to_owned(),
+            code: ERROR_CODES_OF_PROJECT.invalid_id_of_project.to_owned(),
             message: message_of_invalid_identifier(NAMES_OF_PROJECT),
             field: None,
         }
@@ -96,32 +96,32 @@ impl CommandErrorOfProject {
 impl From<ErrorOfProject> for CommandErrorOfProject {
     fn from(error: ErrorOfProject) -> Self {
         let (code, message, field) = match error {
-            ErrorOfProject::NameIsRequired => (
+            ErrorOfProject::RequiredName => (
                 ERROR_CODES_OF_PROJECT.name_is_required,
                 message_of_name_is_required(NAMES_OF_PROJECT),
                 Some(FieldOfProject::Name),
             ),
-            ErrorOfProject::NameIsTooLong { maximum_graphemes } => (
+            ErrorOfProject::NameTooLong { maximum_graphemes } => (
                 ERROR_CODES_OF_PROJECT.name_is_too_long,
                 message_of_name_is_too_long(NAMES_OF_PROJECT, maximum_graphemes),
                 Some(FieldOfProject::Name),
             ),
-            ErrorOfProject::NotesAreTooLong { maximum_graphemes } => (
+            ErrorOfProject::NotesTooLong { maximum_graphemes } => (
                 ERROR_CODES_OF_PROJECT.notes_are_too_long,
                 message_of_notes_are_too_long(NAMES_OF_PROJECT, maximum_graphemes),
                 Some(FieldOfProject::Notes),
             ),
-            ErrorOfProject::NameIsDuplicate => (
+            ErrorOfProject::DuplicateName => (
                 ERROR_CODES_OF_PROJECT.name_is_duplicate,
                 message_of_name_is_duplicate(NAMES_OF_PROJECT, None),
                 Some(FieldOfProject::Name),
             ),
-            ErrorOfProject::ProjectWasNotFound => (
-                ERROR_CODES_OF_PROJECT.project_was_not_found,
+            ErrorOfProject::ProjectNotFound => (
+                ERROR_CODES_OF_PROJECT.project_not_found,
                 message_of_entity_was_not_found(NAMES_OF_PROJECT),
                 None,
             ),
-            ErrorOfProject::StoredDataIsInvalid(reason) => {
+            ErrorOfProject::InvalidStoredData(reason) => {
                 tracing::error!(reason = %reason, "Stored Project data is invalid");
                 (
                     ERROR_CODES_OF_PROJECT.storage_error,
@@ -129,7 +129,7 @@ impl From<ErrorOfProject> for CommandErrorOfProject {
                     None,
                 )
             }
-            ErrorOfProject::StorageError(error) => {
+            ErrorOfProject::StorageFailure(error) => {
                 tracing::error!(%error, "Project storage operation failed");
                 (
                     ERROR_CODES_OF_PROJECT.storage_error,

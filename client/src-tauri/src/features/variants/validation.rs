@@ -2,7 +2,8 @@ use nutype::nutype;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::shared::domain::text::{
-    ErrorOfName, ErrorOfNotes, MAX_GRAPHEMES_OF_NAME, grapheme_count, validate_name, validate_notes,
+    ErrorOfName, ErrorOfNotes, MAX_GRAPHEMES_OF_NAME, count_graphemes, validate_name,
+    validate_notes,
 };
 
 use super::rules::RULES_OF_VARIANT;
@@ -43,7 +44,7 @@ pub(crate) fn normalize_imported_name(name: &str) -> Option<String> {
     }
 
     let maximum_graphemes = RULES_OF_VARIANT.name.max_graphemes;
-    if grapheme_count(normalized) <= maximum_graphemes {
+    if count_graphemes(normalized) <= maximum_graphemes {
         return Some(normalized.to_owned());
     }
 
@@ -57,7 +58,7 @@ pub(crate) fn normalize_imported_name(name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{NameOfVariant, NotesOfVariant, normalize_imported_name};
-    use crate::shared::domain::text::grapheme_count;
+    use crate::shared::domain::text::count_graphemes;
 
     #[test]
     fn names_are_trimmed_and_required() {
@@ -81,7 +82,7 @@ mod tests {
     fn imported_name_is_trimmed_before_grapheme_safe_truncation() {
         let source = format!("  {}  ", "👨‍👩‍👧‍👦".repeat(60));
         let result = normalize_imported_name(&source).unwrap();
-        assert!(grapheme_count(&result) <= 40);
+        assert!(count_graphemes(&result) <= 40);
         assert!(result.ends_with('…'));
         assert!(!result.starts_with(' '));
         assert!(!result.ends_with(' '));

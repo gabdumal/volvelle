@@ -5,11 +5,11 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	projectsCreate: (request: CreateRequestOfProject, options?: InvokeOptions) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_create", { request }, options)),
-	projectsGet: (id: string, options?: InvokeOptions) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_get", { id }, options)),
-	projectsList: (options?: InvokeOptions) => typedError<DtoOfSummaryOfProject[], CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_list", undefined, options)),
-	projectsUpdate: (request: UpdateRequestOfProject, options?: InvokeOptions) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_update", { request }, options)),
-	projectsDelete: (id: string, options?: InvokeOptions) => typedError<null, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("projects_delete", { id }, options)),
+	createProject: (request: CreateRequestOfProject, options?: InvokeOptions) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("create_project", { request }, options)),
+	getProject: (id: string, options?: InvokeOptions) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("get_project", { id }, options)),
+	listProjects: (options?: InvokeOptions) => typedError<DtoOfSummaryOfProject[], CommandErrorOfProject_Serialize>(__TAURI_INVOKE("list_projects", undefined, options)),
+	updateProject: (request: UpdateRequestOfProject, options?: InvokeOptions) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("update_project", { request }, options)),
+	deleteProject: (id: string, options?: InvokeOptions) => typedError<null, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("delete_project", { id }, options)),
 };
 
 /* Types */

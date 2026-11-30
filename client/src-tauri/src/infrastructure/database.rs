@@ -12,7 +12,7 @@ use sqlx::{
 use thiserror::Error;
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
-const MAX_CONNECTIONS: u32 = 5;
+const MAXIMUM_COUNT_OF_DATABASE_CONNECTIONS: u32 = 5;
 
 #[derive(Debug, Error)]
 pub enum ErrorOfDatabaseInitialization {
@@ -54,7 +54,7 @@ pub async fn connect_database(
         .busy_timeout(Duration::from_secs(5));
 
     let pool_of_database = SqlitePoolOptions::new()
-        .max_connections(MAX_CONNECTIONS)
+        .max_connections(MAXIMUM_COUNT_OF_DATABASE_CONNECTIONS)
         .after_connect(|connection, _metadata| {
             Box::pin(async move {
                 // Treat schema objects as untrusted even though the schema uses

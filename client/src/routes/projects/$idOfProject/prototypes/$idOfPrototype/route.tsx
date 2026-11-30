@@ -7,25 +7,25 @@ import {
 } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
-import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
-import { VariantWorkspaceStateProvider } from "@/features/variants/state/variant-workspace-state";
+import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
+import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
+import { ProviderOfVariantWorkspaceState } from "@/features/variants/state/state-of-variant-workspace";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
-import { PageForEntityIsNotFound } from "@/shared/components/feedback/not-found/page-for-entity-is-not-found";
-import { applyDevelopmentRouteStateForNavigation } from "@/shared/router/development-route-state";
-import { loadEntityOfRoute } from "@/shared/router/resource-loading";
+import { PageForNotFoundEntity } from "@/shared/components/feedback/not-found/page-for-not-found-entity";
+import { loadEntityOfRoute } from "@/shared/router/loading-of-resource";
+import { applyStateOfDevelopmentRouteForNavigation } from "@/shared/router/state-of-development-route";
 
 const SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL = z.object({
   tab: z.enum(["overview", "variants"]).optional().catch("overview"),
 });
 
-const PageForPrototypeIsNotFound = () => {
+const PageForNotFoundPrototype = () => {
   const { idOfProject } = useParams({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype",
   });
 
   return (
-    <PageForEntityIsNotFound
+    <PageForNotFoundEntity
       linkToList={<Link params={{ idOfProject }} to="/projects/$idOfProject" />}
       namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
       returnToLabel="project"
@@ -42,33 +42,33 @@ const ComponentForErrorOnRouteOfPrototype = ({ error }: ErrorComponentProps) => 
     <PageForErrorOnRouteOfEntity
       definitionOfEntity={DEFINITION_OF_PROTOTYPE}
       error={error}
+      idOfRoute="/projects/$idOfProject/prototypes/$idOfPrototype"
       nameOfEntity={DEFINITION_OF_PROTOTYPE.names.singular}
-      queryOptions={queriesOfPrototype.detail(idOfProject, idOfPrototype)}
-      routeId="/projects/$idOfProject/prototypes/$idOfPrototype"
+      optionsOfQuery={queriesOfPrototype.detail(idOfProject, idOfPrototype)}
     />
   );
 };
 
-const ComponentForPrototypeRoute = () => {
+const ComponentForRouteOfPrototype = () => {
   const { idOfPrototype } = useParams({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype",
   });
 
   return (
-    <VariantWorkspaceStateProvider key={idOfPrototype}>
+    <ProviderOfVariantWorkspaceState key={idOfPrototype}>
       <Outlet />
-    </VariantWorkspaceStateProvider>
+    </ProviderOfVariantWorkspaceState>
   );
 };
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype")({
-  component: ComponentForPrototypeRoute,
+  component: ComponentForRouteOfPrototype,
   errorComponent: ComponentForErrorOnRouteOfPrototype,
   loader: async ({ abortController, context, params, preload }) => {
-    const wasDevelopmentPendingCancelled = await applyDevelopmentRouteStateForNavigation({
+    const wasDevelopmentPendingCancelled = await applyStateOfDevelopmentRouteForNavigation({
       abortController,
+      idOfRoute: "/projects/$idOfProject/prototypes/$idOfPrototype",
       preload,
-      routeId: "/projects/$idOfProject/prototypes/$idOfPrototype",
     });
 
     if (wasDevelopmentPendingCancelled) {
@@ -77,12 +77,12 @@ const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype"
 
     return await loadEntityOfRoute({
       definitionOfEntity: DEFINITION_OF_PROTOTYPE,
+      idOfRoute: "/projects/$idOfProject/prototypes/$idOfPrototype",
+      optionsOfQuery: queriesOfPrototype.detail(params.idOfProject, params.idOfPrototype),
       queryClient: context.queryClient,
-      queryOptions: queriesOfPrototype.detail(params.idOfProject, params.idOfPrototype),
-      routeId: "/projects/$idOfProject/prototypes/$idOfPrototype",
     });
   },
-  notFoundComponent: PageForPrototypeIsNotFound,
+  notFoundComponent: PageForNotFoundPrototype,
   validateSearch: SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL,
 });
 

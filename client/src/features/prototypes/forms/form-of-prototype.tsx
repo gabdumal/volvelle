@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 
 import type { DtoOfSummaryOfPrototype } from "@/shared/api/generated/prototypes/commands";
 
-import { ApiErrorOfPrototype } from "@/features/prototypes/api/prototype.api";
+import { ErrorFromPrototypeApi } from "@/features/prototypes/api/api-of-prototype";
+import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
 import {
   FIELDS_OF_FORM_OF_PROTOTYPE,
   FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT,
@@ -13,8 +14,7 @@ import {
   DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE,
   SCHEMA_OF_FORM_OF_PROTOTYPE,
   type ValuesOfFormOfPrototype,
-} from "@/features/prototypes/forms/form-of-prototype.schema";
-import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
+} from "@/features/prototypes/forms/schema-of-form-of-prototype";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 
 interface PropsOfFormOfPrototype {
@@ -41,7 +41,7 @@ const FormOfPrototype = ({
       mode === "create" ? FIELDS_OF_FORM_OF_PROTOTYPE : FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT,
     defaultValues,
     getServerFieldError: (error) =>
-      error instanceof ApiErrorOfPrototype
+      error instanceof ErrorFromPrototypeApi
         ? { field: error.field ?? null, message: error.message }
         : null,
     mode,

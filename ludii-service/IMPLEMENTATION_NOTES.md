@@ -10,16 +10,16 @@ Request:
 
 ```json
 {
-  "sourceContent": "(game ...)"
+  "contentOfSource": "(game ...)"
 }
 ```
 
 Response fields:
 
-- `gameMetadata`: name, player count, and optional board site count.
-- `defaultEffectiveOptions`: the effective list returned by `GameOptions.allOptionStrings(game.options())` after loading with no overrides.
-- `optionCategories`: declaration index, heading, tag, category argument tags, and choice metadata.
-- `rulesets`: declaration index, heading, priority, raw primary settings, raw `allOptionSettings`, variations, and completed configurations.
+- `metadataOfGame`: name, `countOfPlayers`, and optional `countOfBoardSites`.
+- `defaultOptionsInEffect`: the list of options in effect returned by `GameOptions.allOptionStrings(game.options())` after loading with no overrides.
+- `categoriesOfOptions`: `indexOfDeclaration`, heading, tag, `tagsOfArguments`, and choice metadata (including `headingsOfMenu`).
+- `rulesets`: `indexOfDeclaration`, heading, priority, `settingsOfOptions`, `allSettingsOfOptions`, variations, and completed configurations (`indexOfConfiguration`, `rawSettingsOfOptions`, and `completeSettingsOfOptions`).
 
 ### `game.compile`
 
@@ -27,14 +27,14 @@ Request:
 
 ```json
 {
-  "sourceContent": "(game ...)",
-  "optionSettings": ["Start Rules/13 Geese"]
+  "contentOfSource": "(game ...)",
+  "settingsOfOptions": ["Start Rules/13 Geese"]
 }
 ```
 
-`optionSettings` may be an empty list. The method compiles only that candidate and returns `successful`, `requestedOptions`, `effectiveOptions`, `gameMetadata`, and `diagnostics`.
+`settingsOfOptions` may be an empty list. The method compiles only that candidate and returns `successOfCompilation`, `optionsOfRequest`, `optionsInEffect`, `metadataOfGame`, and `diagnostics`.
 
-A candidate failure is a normal response with `successful: false`; it does not terminate the service. Invalid request shapes are JSON-RPC `InvalidParams` errors. Inspection load failures are JSON-RPC errors with a stable `data.code` such as `GAME_LOAD_FAILED`.
+A candidate failure is a normal response with `successOfCompilation: false`; it does not terminate the service. Invalid request shapes are JSON-RPC `InvalidParams` errors. Inspection load failures are JSON-RPC errors with a stable `data.code` such as `GAME_LOAD_FAILED`.
 
 ## Ruleset variation composition
 
@@ -42,14 +42,14 @@ The mapper does not enumerate variations itself. It uses Ludii's `allOptionSetti
 
 ## Source transfer and temporary files
 
-The contract uses `sourceContent`, consistent with Rust's Prototype source-content ownership. Each request materializes the exact UTF-8 source string into its own temporary `.lud` file. The directory is removed after inspection/compilation, including error paths.
+The contract uses `contentOfSource`, consistent with Rust's Prototype source-content ownership. Each request materializes the exact UTF-8 source string into its own temporary `.lud` file. The directory is removed after inspection/compilation, including error paths.
 
 This first contract does not transfer companion assets. A `.lud` file with relative references to external images or resources will require a future managed asset-transfer convention; arbitrary client-provided filesystem paths are deliberately not accepted.
 
 ## Runtime behavior
 
 - All direct Ludii calls are under `service/ludii/`.
-- `GameLoader` calls are centralized in `LudiiGameLoader`.
+- `GameLoader` calls are centralized in `LoaderOfLudiiGame`.
 - Inspection and compilation handlers run asynchronously away from the LSP4J message-reader thread.
 - A single-thread executor serializes Ludii work until concurrency safety is established.
 - stdout remains exclusively for LSP4J Content-Length-framed JSON-RPC; diagnostics go to stderr.
@@ -61,18 +61,18 @@ The ZIP used for this implementation does not contain `modules/service/libs/Ludi
 
 ## Ludii exception boundary
 
-Failures from the external Ludii API are converted to `LudiiOperationException` at the integration boundary. The original cause is retained. JVM `Error` instances are rethrown rather than converted into ordinary candidate failures. This lets `game.compile` return a structured failure for expected Ludii exceptions without using broad exception catches in the JSON-RPC handlers.
+Failures from the external Ludii API are converted to `ExceptionOfLudiiOperation` at the integration boundary. The original cause is retained. JVM `Error` instances are rethrown rather than converted into ordinary candidate failures. This lets `game.compile` return a structured failure for expected Ludii exceptions without using broad exception catches in the JSON-RPC handlers.
 
 ## Option-selection verification
 
 `game.compile` now verifies that every explicitly requested option setting appears in the
-compiled game's effective option list. This is a subset check rather than full-list equality:
+compiled game's list of options in effect. This is a subset check rather than full-list equality:
 callers may intentionally override only some categories, while Ludii supplies defaults for
 unmentioned categories. A request that Ludii does not apply is returned as a failed candidate
-with diagnostic code `OPTION_SETTINGS_NOT_APPLIED`; the returned effective options are retained
+with diagnostic code `OPTIONS_NOT_IN_EFFECT`; the returned options in effect are retained
 for debugging.
 
-The Rust catalogue generator repeats this check defensively. A candidate with unapplied requested
+The Rust catalogue generator repeats this check defensively. A candidate with requested selections not in effect
 settings is counted as failed and is not assigned a fingerprint, merged into another Variant, or
 allowed to claim the default-game origin.
 

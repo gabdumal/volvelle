@@ -2,10 +2,10 @@ import { Link } from "@tanstack/react-router";
 
 import type { DtoOfSummaryOfProject } from "@/shared/api/generated/projects/commands";
 
-import { DEFINITION_OF_PROJECT } from "@/features/projects/project.definition";
-import { createEntityColumns } from "@/shared/components/collections/data-table/columns/create-entity-columns";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
+import { createColumnsOfEntity } from "@/shared/components/collections/data-table/columns/create-columns-of-entity";
 
-const columnsOfProject = createEntityColumns<DtoOfSummaryOfProject>({
+const columnsOfProject = createColumnsOfEntity<DtoOfSummaryOfProject>({
   namesOfEntity: DEFINITION_OF_PROJECT.names,
   renderNameLink: (project) => (
     <Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />

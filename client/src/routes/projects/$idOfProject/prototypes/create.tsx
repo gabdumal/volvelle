@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { PageToCreatePrototype } from "@/features/prototypes/page-to-create-prototype";
-import { loaderForDevelopmentRouteState } from "@/shared/router/development-route-state";
+import { PageForPrototypeCreation } from "@/features/prototypes/page-for-prototype-creation";
+import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/create")({
-  component: PageToCreatePrototype,
-  loader: loaderForDevelopmentRouteState("/projects/$idOfProject/prototypes/create"),
+  component: PageForPrototypeCreation,
+  loader: loaderForStateOfDevelopmentRoute("/projects/$idOfProject/prototypes/create"),
 });
 
 export { Route };

@@ -1,7 +1,7 @@
 import { IconFileText, IconX } from "@tabler/icons-react";
 import { type ChangeEvent, useId, useState } from "react";
 
-import { DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE } from "@/features/prototypes/forms/form-of-prototype.schema";
+import { DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE } from "@/features/prototypes/forms/schema-of-form-of-prototype";
 import { RULES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/rules";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -13,32 +13,32 @@ import {
 } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/shared/components/ui/item";
-import { withForm } from "@/shared/forms/create-app-form";
-import { getMessagesOfFieldErrors } from "@/shared/forms/field-errors";
+import { withForm } from "@/shared/forms/hooks-of-app-form";
+import { getMessagesOfFieldErrors } from "@/shared/forms/messages-of-field-errors";
 import { EMPTY } from "@/shared/lib/utils";
 
-interface PropsOfLudiiDescriptionFileField {
+interface PropsOfFieldForLudiiDescriptionFile {
   contentErrors: string[];
+  errorsOfNameOfSourceFile: string[];
+  onBlurOfNameOfSourceFile: () => void;
+  onChangeOfNameOfSourceFile: (nameOfFile: string) => void;
   onContentBlur: () => void;
   onContentChange: (content: string) => void;
-  onSourceFileNameBlur: () => void;
-  onSourceFileNameChange: (fileName: string) => void;
-  sourceFileNameErrors: string[];
 }
 
-const LudiiDescriptionFileField = ({
+const FieldForLudiiDescriptionFile = ({
   contentErrors,
+  errorsOfNameOfSourceFile,
+  onBlurOfNameOfSourceFile,
+  onChangeOfNameOfSourceFile,
   onContentBlur,
   onContentChange,
-  onSourceFileNameBlur,
-  onSourceFileNameChange,
-  sourceFileNameErrors,
-}: PropsOfLudiiDescriptionFileField) => {
+}: PropsOfFieldForLudiiDescriptionFile) => {
   const id = useId();
-  const errorId = `${id}-error`;
-  const [fileName, setFileName] = useState<string | null>(null);
+  const idOfError = `${id}-error`;
+  const [nameOfFile, setNameOfFile] = useState<string | null>(null);
   const [fileReadError, setFileReadError] = useState<string | null>(null);
-  const errors = [...contentErrors, ...sourceFileNameErrors];
+  const errors = [...contentErrors, ...errorsOfNameOfSourceFile];
   const invalid = errors.length > EMPTY || fileReadError !== null;
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
@@ -53,22 +53,22 @@ const LudiiDescriptionFileField = ({
       .text()
       .then((content) => {
         onContentChange(content);
-        onSourceFileNameChange(file.name);
-        setFileName(file.name);
+        onChangeOfNameOfSourceFile(file.name);
+        setNameOfFile(file.name);
         setFileReadError(null);
       })
       .catch(() => {
         onContentChange("");
-        onSourceFileNameChange("");
-        setFileName(null);
+        onChangeOfNameOfSourceFile("");
+        setNameOfFile(null);
         setFileReadError("The selected file could not be read. Please choose it again.");
       });
   };
 
   const handleClearFile = (): void => {
     onContentChange("");
-    onSourceFileNameChange("");
-    setFileName(null);
+    onChangeOfNameOfSourceFile("");
+    setNameOfFile(null);
     setFileReadError(null);
   };
 
@@ -83,16 +83,16 @@ const LudiiDescriptionFileField = ({
         </FieldLabel>
         <FieldDescription>Select a .lud file containing the game&apos;s rules.</FieldDescription>
       </FieldContent>
-      {fileName === null ? (
+      {nameOfFile === null ? (
         <Input
           accept=".lud"
-          {...(invalid ? { "aria-describedby": errorId } : {})}
+          {...(invalid ? { "aria-describedby": idOfError } : {})}
           aria-invalid={invalid}
           id={id}
           name="content"
           onBlur={() => {
             onContentBlur();
-            onSourceFileNameBlur();
+            onBlurOfNameOfSourceFile();
           }}
           onChange={handleFileChange}
           required
@@ -104,7 +104,7 @@ const LudiiDescriptionFileField = ({
             <IconFileText aria-hidden="true" />
           </ItemMedia>
           <ItemContent>
-            <ItemTitle className="max-w-full break-all">{fileName}</ItemTitle>
+            <ItemTitle className="max-w-full break-all">{nameOfFile}</ItemTitle>
           </ItemContent>
           <Button
             aria-label="Remove selected Ludii description file"
@@ -122,14 +122,14 @@ const LudiiDescriptionFileField = ({
           ...errors.map((message) => ({ message })),
           ...(fileReadError === null ? [] : [{ message: fileReadError }]),
         ]}
-        id={errorId}
+        id={idOfError}
       />
     </Field>
   );
 };
 
-const FIELDS_OF_FORM_OF_PROTOTYPE = ["name", "notes", "sourceFileName", "content"] as const;
-const FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT = ["name", "notes", "sourceFileName"] as const;
+const FIELDS_OF_FORM_OF_PROTOTYPE = ["name", "notes", "nameOfSourceFile", "content"] as const;
+const FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT = ["name", "notes", "nameOfSourceFile"] as const;
 type FieldOfFormOfPrototype = (typeof FIELDS_OF_FORM_OF_PROTOTYPE)[number];
 
 interface PropsOfFieldsOfFormOfPrototype {
@@ -148,7 +148,7 @@ const FieldsOfFormOfPrototype = withForm({
       <>
         <form.AppField name="name">
           {(field) => (
-            <field.TextField
+            <field.FieldForText
               label="Name"
               maxGraphemes={RULES_OF_PROTOTYPE.name.maxGraphemes}
               placeholder="Initial rules"
@@ -158,7 +158,7 @@ const FieldsOfFormOfPrototype = withForm({
         </form.AppField>
         <form.AppField name="notes">
           {(field) => (
-            <field.TextareaField
+            <field.FieldForTextarea
               label="Notes"
               maxGraphemes={RULES_OF_PROTOTYPE.notes.maxGraphemes}
               placeholder="What makes this prototype different?"
@@ -166,11 +166,11 @@ const FieldsOfFormOfPrototype = withForm({
           )}
         </form.AppField>
         {mode === "edit" ? (
-          <form.AppField name="sourceFileName">
+          <form.AppField name="nameOfSourceFile">
             {(field) => (
-              <field.TextField
+              <field.FieldForText
                 label="Ludii source filename"
-                maxGraphemes={RULES_OF_PROTOTYPE.sourceFileName.maxGraphemes}
+                maxGraphemes={RULES_OF_PROTOTYPE.nameOfSourceFile.maxGraphemes}
                 placeholder="Chess.lud"
                 required
               />
@@ -180,17 +180,17 @@ const FieldsOfFormOfPrototype = withForm({
         {mode === "create" ? (
           <form.AppField name="content">
             {(contentField) => (
-              <form.AppField name="sourceFileName">
-                {(sourceFileNameField) => (
-                  <LudiiDescriptionFileField
+              <form.AppField name="nameOfSourceFile">
+                {(fieldOfNameOfSourceFile) => (
+                  <FieldForLudiiDescriptionFile
                     contentErrors={getMessagesOfFieldErrors(contentField.state.meta.errors)}
+                    errorsOfNameOfSourceFile={getMessagesOfFieldErrors(
+                      fieldOfNameOfSourceFile.state.meta.errors,
+                    )}
+                    onBlurOfNameOfSourceFile={fieldOfNameOfSourceFile.handleBlur}
+                    onChangeOfNameOfSourceFile={fieldOfNameOfSourceFile.handleChange}
                     onContentBlur={contentField.handleBlur}
                     onContentChange={contentField.handleChange}
-                    onSourceFileNameBlur={sourceFileNameField.handleBlur}
-                    onSourceFileNameChange={sourceFileNameField.handleChange}
-                    sourceFileNameErrors={getMessagesOfFieldErrors(
-                      sourceFileNameField.state.meta.errors,
-                    )}
                   />
                 )}
               </form.AppField>

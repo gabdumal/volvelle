@@ -1,8 +1,8 @@
 use tauri::State;
 
 use crate::{
-    app::state::AppState,
-    integrations::ludii::LudiiRuntime,
+    app::state::StateOfApp,
+    integrations::ludii::RuntimeOfLudii,
     shared::domain::ids::{IdOfProject, IdOfPrototype},
 };
 
@@ -16,9 +16,9 @@ use super::{
 
 #[tauri::command]
 #[specta::specta]
-pub async fn prototypes_create(
-    state: State<'_, AppState>,
-    ludii_service: State<'_, LudiiRuntime>,
+pub async fn create_prototype_for_project(
+    state: State<'_, StateOfApp>,
+    ludii_service: State<'_, RuntimeOfLudii>,
     request: CreateRequestOfPrototype,
 ) -> Result<DtoOfSummaryOfPrototype, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&request.id_of_project)?;
@@ -28,7 +28,7 @@ pub async fn prototypes_create(
         id_of_project,
         request.name,
         request.notes,
-        request.source_file_name,
+        request.name_of_source_file,
         request.content,
     )
     .await
@@ -38,8 +38,8 @@ pub async fn prototypes_create(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn prototypes_get(
-    state: State<'_, AppState>,
+pub async fn get_prototype_of_project(
+    state: State<'_, StateOfApp>,
     id_of_project: String,
     id_of_prototype: String,
 ) -> Result<DtoOfPrototype, CommandErrorOfPrototype> {
@@ -53,8 +53,8 @@ pub async fn prototypes_get(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn prototypes_list(
-    state: State<'_, AppState>,
+pub async fn list_prototypes_of_project(
+    state: State<'_, StateOfApp>,
     id_of_project: String,
 ) -> Result<Vec<DtoOfSummaryOfPrototype>, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&id_of_project)?;
@@ -71,8 +71,8 @@ pub async fn prototypes_list(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn prototypes_update(
-    state: State<'_, AppState>,
+pub async fn update_prototype_of_project(
+    state: State<'_, StateOfApp>,
     request: UpdateRequestOfPrototype,
 ) -> Result<DtoOfSummaryOfPrototype, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&request.id_of_project)?;
@@ -83,7 +83,7 @@ pub async fn prototypes_update(
         id_of_prototype,
         request.name,
         request.notes,
-        request.source_file_name,
+        request.name_of_source_file,
     )
     .await
     .map(DtoOfSummaryOfPrototype::from)
@@ -92,8 +92,8 @@ pub async fn prototypes_update(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn prototypes_delete(
-    state: State<'_, AppState>,
+pub async fn delete_prototype_of_project(
+    state: State<'_, StateOfApp>,
     id_of_project: String,
     id_of_prototype: String,
 ) -> Result<(), CommandErrorOfPrototype> {
@@ -106,12 +106,12 @@ pub async fn prototypes_delete(
 
 fn parse_id_of_project(id: &str) -> Result<IdOfProject, CommandErrorOfPrototype> {
     id.parse::<IdOfProject>()
-        .map_err(|_| CommandErrorOfPrototype::project_id_is_invalid())
+        .map_err(|_| CommandErrorOfPrototype::invalid_id_of_project())
 }
 
 fn parse_id_of_prototype(id: &str) -> Result<IdOfPrototype, CommandErrorOfPrototype> {
     id.parse::<IdOfPrototype>()
-        .map_err(|_| CommandErrorOfPrototype::prototype_id_is_invalid())
+        .map_err(|_| CommandErrorOfPrototype::invalid_id_of_prototype())
 }
 
 #[cfg(test)]
@@ -127,7 +127,7 @@ mod tests {
             "idOfPrototype": "00000000-0000-4000-8000-000000000002",
             "name": "Updated",
             "notes": "New notes",
-            "sourceFileName": "Updated.lud",
+            "nameOfSourceFile": "Updated.lud",
             "content": "attempted source replacement"
         }));
         assert!(update.is_err());

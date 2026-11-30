@@ -16,13 +16,13 @@
 
 The repository now includes the Kotlin inspection/compilation implementation and the first Rust Variant catalogue/persistence workflow. In addition to the original Project and Prototype features, Rust now:
 
-- Owns the sibling `features/variants/` domain feature, including Variant identity, effective-option fingerprints, provenance, initial naming, activation policy, and candidate catalogue generation.
+- Owns the sibling `features/variants/` domain feature, including Variant identity, option-in-effect fingerprints, provenance, initial naming, activation policy, and candidate catalogue generation.
 - Calls the Kotlin `game.inspect` and `game.compile` JSON-RPC methods from Prototype creation. Each compile request contains one candidate configuration.
-- Persists the inspection, unique Variants, ordered origins, activation defaults, and candidate diagnostics through additive SQLite migration `0002_variant_catalogue.sql`.
+- Persists the inspection, unique Variants, ordered origins, activation defaults, and candidate diagnostics through the single canonical `0001_initial_schema.sql` migration.
 - Generates and compiles the catalogue before opening the SQLite write transaction, then atomically inserts the Prototype and all catalogue records.
 - Leaves compiled configuration and provenance immutable while keeping Variant name, notes, and activation editable.
 
-The Kotlin service implements source-content materialization into isolated temporary `.lud` files, default effective-option extraction, option category/choice mapping, ruleset metadata mapping, complete ruleset variation configuration expansion, and single-candidate compilation with requested/effective option reporting and structured diagnostics. It retains the `MainKt` entry point and Content-Length transport.
+The Kotlin service implements source-content materialization into isolated temporary `.lud` files, default option-in-effect extraction, option category/choice mapping, ruleset metadata mapping, complete ruleset variation configuration expansion, and single-candidate compilation with optionsOfRequest/optionsInEffect reporting and structured diagnostics. It retains the `MainKt` entry point and Content-Length transport.
 
 The simulation sections remain proposed work. The source-only handoff does not include `Ludii-1.3.14.jar`; restore that required local dependency before building or running the Ludii integration tests.
 
@@ -105,23 +105,23 @@ The Kotlin service MUST NOT define its own persistent or authoritative versions 
 - `Project`
 - `Prototype`
 - `Variant`
-- `VariantCatalog`
-- `VariantOrigin`
-- `ConfigurationFingerprint`
+- `CatalogueOfGeneratedVariants`
+- `OriginOfVariant`
+- `FingerprintOfConfiguration`
 - Volvelle import state or persistence repositories
 
-Those are Rust/Volvelle concepts. Kotlin may use transport DTOs such as `GameInspection`, `GameCompilation`, or `SimulationResult`, but those DTOs are not substitutes for Rust domain entities.
+Those are Rust/Volvelle concepts. Kotlin may use transport DTOs such as `DtoOfInspectionOfGame` and `DtoOfCompilationOfGame`, but those DTOs are not substitutes for Rust domain entities.
 
 ### 2.4 Why this boundary matters
 
 A Ludii game configuration and a Volvelle Variant are related but not identical concepts:
 
 - Ludii can load and compile a game using a set of option settings.
-- Volvelle decides whether the resulting effective configuration is a unique Variant.
-- Multiple sources (default game, Cartesian combination, one or more ruleset declarations) can resolve to the same effective configuration.
+- Volvelle decides whether the resulting configuration in effect is a unique Variant.
+- Multiple sources (default game, Cartesian combination, one or more ruleset declarations) can resolve to the same configuration in effect.
 - Rust deduplicates that configuration and preserves all its origins.
 
-Kotlin MUST report the requested and effective option settings. It MUST NOT deduplicate results or select a primary provenance record.
+Kotlin MUST report the requested selections and the options in effect. It MUST NOT deduplicate results or select a primary provenance record.
 
 ## 3. High-level integration flow
 
@@ -252,9 +252,9 @@ Other overloads exist, including `String`-based overloads, but the file and `Lis
 
 - Load an imported `.lud` without an explicit options list to obtain its actual default game configuration.
 - Load the same `.lud` with a requested `List<String>` of option selections to compile a candidate configuration.
-- Inspect the resulting `Game` and read its effective option selections.
+- Inspect the resulting `Game` and read its option in effect selections.
 
-The service SHOULD centralize all loader calls in `LudiiGameLoader`. Feature handlers and RPC code MUST NOT call `GameLoader` in scattered locations.
+The service SHOULD centralize all loader calls in `LoaderOfLudiiGame`. Feature handlers and RPC code MUST NOT call `GameLoader` in scattered locations.
 
 ### 6.3 Built-in games versus external descriptions
 
@@ -286,7 +286,7 @@ The option metadata is accessed through:
 
 ```kotlin
 val description = game.description()
-val gameOptions = description.gameOptions()
+val optionsOfGame = description.optionsOfGame()
 ```
 
 ### 8.1 `GameOptions`
@@ -310,7 +310,7 @@ What they are used for:
 | `categories()` | Enumerate option categories declared for the game. |
 | `numCategories()` | Number of declared categories. |
 | `activeOptionObjects(settings)` | Get option objects active for a given selection set. |
-| `allOptionStrings(settings)` | Return the effective option strings, including default selections. |
+| `allOptionStrings(settings)` | Return the options in effect strings, including default selections. |
 | `computeOptionSelections(settings)` | Convert a selection list into Ludii's category-selection representation. |
 | `optionsLoaded()` | Report whether option data has been loaded. |
 | `optionExists(setting)` | Check whether a selection string exists. |
@@ -364,7 +364,7 @@ String name()
 
 These can be retained as technical metadata if useful, but the first inspection DTO need not expose every low-level argument unless a Rust feature requires it. The agent should avoid bloating the API with fields that are not needed to identify, display, select, or explain an option.
 
-## 9. Explicit selections versus effective selections
+## 9. Explicit selections versus options in effect
 
 This is one of the most important Ludii discoveries.
 
@@ -376,14 +376,14 @@ List<String> getOptions()
 
 In Kotlin, this is commonly accessed as `game.options()` or through the corresponding Java getter/property syntax, depending on the compiler view.
 
-**`game.getOptions()` represents explicit selections.** It can be empty even when the loaded game has effective default options.
+**`game.getOptions()` represents explicit selections.** It can be empty even when the loaded game has default options in effect.
 
-To obtain the actual effective selections, use:
+To obtain the actual options in effect, use:
 
 ```kotlin
-val effectiveOptions =
+val optionsInEffect =
     game.description()
-        .gameOptions()
+        .optionsOfGame()
         .allOptionStrings(game.options())
 ```
 
@@ -394,7 +394,7 @@ The default Hex game returned:
 ```text
 Game.getOptions(): []
 
-Effective options:
+Options in effect:
 - Board Size/11x11
 - Swap Rules/On
 - End Rules/Standard
@@ -407,9 +407,9 @@ Therefore, an empty explicit option list does **not** mean the game has no selec
 The service MUST distinguish:
 
 - The options explicitly passed or stored by Ludii.
-- The complete effective selections after Ludii applies defaults.
+- The complete options in effect after Ludii applies defaults.
 
-Every inspection and compilation response SHOULD include effective selections. Compilation responses SHOULD also include requested selections so Rust can compare them.
+Every inspection and compilation response SHOULD include options in effect. Compilation responses SHOULD also include optionsOfRequest so Rust can compare them.
 
 The service MUST NOT attempt to reproduce Ludii's default-selection logic itself. Read it from the loaded game through `allOptionStrings(...)`.
 
@@ -417,9 +417,9 @@ The service MUST NOT attempt to reproduce Ludii's default-selection logic itself
 
 Ludii option descriptions can declare default choices; the game logic guide also documents priority-based behavior for option items when no explicit choice is supplied.
 
-However, Volvelle MUST NOT infer the default Variant from `Option.priority()` or from the first option in a category. The authoritative default is the effective selection returned by loading the game without explicit option selections.
+However, Volvelle MUST NOT infer the default Variant from `Option.priority()` or from the first option in a category. The authoritative default is the options in effect returned by loading the game without explicit option selections.
 
-Preserve option priority as metadata, but let Ludii determine the effective default.
+Preserve option priority as metadata, but let Ludii determine the default options in effect.
 
 ## 11. Rulesets
 
@@ -457,7 +457,7 @@ Map<String, List<String>> variations()
 
 For a ruleset with no variations, `allOptionSettings()` can return a single configuration containing its primary settings. For an empty ruleset, this can be `[[]]`, representing one empty settings configuration rather than no configurations.
 
-Different ruleset declarations can resolve to the exact same effective option configuration. They must remain separate ruleset declarations in the inspection metadata, but Rust must be able to associate both declarations with one unique Variant after compilation and deduplication.
+Different ruleset declarations can resolve to the exact same configuration of options in effect. They must remain separate ruleset declarations in the inspection metadata, but Rust must be able to associate both declarations with one unique Variant after compilation and deduplication.
 
 Kotlin MUST return declaration order/index and all declared ruleset information faithfully. It MUST NOT collapse identical rulesets.
 
@@ -489,13 +489,13 @@ private fun completeRulesetSettings(
     varyingCategories: Set<String>,
 ): List<String> {
     val fixedSettings = primarySettings.filter { setting ->
-        optionCategory(setting) !in varyingCategories
+        categoryOfOption(setting) !in varyingCategories
     }
 
     val settingsByCategory = linkedMapOf<String, String>()
 
     (fixedSettings + variationSettings).forEach { setting ->
-        settingsByCategory[optionCategory(setting)] = setting
+        settingsByCategory[categoryOfOption(setting)] = setting
     }
 
     return settingsByCategory.values.toList()
@@ -506,8 +506,8 @@ This was validated against Bajr, Chisolo, and Gavalata.
 
 The production implementation SHOULD:
 
-- Encapsulate this logic in `LudiiRulesetMapper` or a focused ruleset-configuration mapper.
-- Retain the original `optionSettings`, `allOptionSettings`, and `variations` values in the DTO for transparency/debugging.
+- Encapsulate this logic in `MapperOfLudiiRulesets` or a focused ruleset-configuration mapper.
+- Retain the original Ludii values in the DTO fields `settingsOfOptions`, `allSettingsOfOptions`, and `variations` for transparency/debugging.
 - Return a separate list of complete configurations.
 - Preserve the ruleset declaration index and configuration index.
 - Avoid mutating the raw Ludii structures.
@@ -552,11 +552,11 @@ When two rulesets have identical option settings, `Game.getRuleset()` identified
 
 ### 13.4 Ruleset priority is not the game's default selector
 
-In Fox and Geese, the declared 17 Geese ruleset could have a higher priority while the default effective configuration remained 13 Geese.
+In Fox and Geese, the declared 17 Geese ruleset could have a higher priority while the default configuration in effect remained 13 Geese.
 
 ### 13.5 Mandatory rule
 
-**The default game configuration MUST be identified using the effective options of the game loaded with no explicit option selections.**
+**The default game configuration MUST be identified using the options in effect of the game loaded with no explicit option selections.**
 
 Do not use:
 
@@ -579,7 +579,7 @@ The following behaviors were tested with Ludii 1.3.14.
 
 - No option categories.
 - No declared rulesets.
-- Effective options are an empty list.
+- Options in effect are an empty list.
 - `activeOptionObjects(emptyList())` returns an empty list.
 - `allOptionStrings(emptyList())` returns an empty list.
 - `computeOptionSelections(emptyList())` returns an empty array.
@@ -608,11 +608,11 @@ Observed test result:
 
 - 68 combinations generated.
 - 68/68 compiled successfully.
-- Every requested selection list matched its effective selection list.
-- 68 unique effective configurations.
+- Every requested selection list matched the options-in-effect list.
+- 68 unique configuration in effects.
 - No duplicate groups.
 - The default configuration appeared exactly once.
-- Default effective settings were Board Size/11x11, Swap Rules/On, End Rules/Standard.
+- Default settings in effect were Board Size/11x11, Swap Rules/On, End Rules/Standard.
 - Board site counts agreed with the selected board size in the tested examples (3x3 => 9; 19x19 => 361).
 
 **Consequence:** A game without named rulesets can still have a nontrivial Variant catalogue. Named rulesets are not a prerequisite for configuration generation.
@@ -624,17 +624,17 @@ The external `.lud` fixture contained:
 - One category: Start Rules.
 - Three options: 13 Geese, 15 Geese, 17 Geese.
 - Two declared rulesets in the ordinary fixture.
-- Default effective settings: Start Rules/13 Geese.
+- Default settings in effect: Start Rules/13 Geese.
 
 All three Cartesian candidates compiled successfully:
 
-| Candidate | Requested settings | Effective settings | Result |
+| Candidate | Requested settings | Settings in effect | Result |
 |---|---|---|---|
 | 0 | Start Rules/13 Geese | Start Rules/13 Geese | Success |
 | 1 | Start Rules/15 Geese | Start Rules/15 Geese | Success |
 | 2 | Start Rules/17 Geese | Start Rules/17 Geese | Success |
 
-The ruleset configurations also compiled. Deduplication produced three unique effective configurations:
+The ruleset configurations also compiled. Deduplication produced three unique configuration in effects:
 
 - 13 Geese: default origin, Cartesian origin, and matching declared-ruleset origin(s).
 - 15 Geese: Cartesian origin.
@@ -658,7 +658,7 @@ Observed final catalogue:
 - 17 Geese had one Cartesian origin.
 - 0 compilation failures.
 
-**Consequence:** Keep both ruleset declarations as provenance, but create only one Variant for their shared effective configuration.
+**Consequence:** Keep both ruleset declarations as provenance, but create only one Variant for their shared configuration in effect.
 
 ### 14.5 Ruleset-variation scan
 
@@ -688,17 +688,17 @@ This supports implementing the merge once in the Ludii adapter and reusing it fo
 Although these are primarily Rust responsibilities, the Kotlin implementation must return enough correct data for Rust to enforce them.
 
 1. A successful Ludii compilation is a candidate configuration, not automatically a new unique Variant.
-2. The effective option list is the basis for identifying what was actually compiled.
-3. One effective configuration can have many origins.
+2. The options-in-effect list is the basis for identifying what was actually compiled.
+3. One configuration in effect can have many origins.
 4. A declared ruleset is a source of a configuration; it is not a Variant identity.
 5. A Cartesian combination can be valid even if no declared ruleset refers to it.
-6. A default game configuration must match one candidate by effective options.
+6. A default game configuration must match one candidate by options in effect.
 7. The full Cartesian product includes every choice from every option category. The default configuration is expected to be one of those candidates because each category contributes its effective default choice.
 8. Rust should attach the `DEFAULT_GAME` origin to the matching Cartesian candidate. It must not create a synthetic extra Variant for the default game.
-9. If the default effective configuration does not match any successfully compiled Cartesian candidate, treat this as an import consistency anomaly/diagnostic. Do not silently create a separate default Variant.
+9. If the default configuration in effect does not match any successfully compiled Cartesian candidate, treat this as an import consistency anomaly/diagnostic. Do not silently create a separate default Variant.
 10. A game with no option categories still has one empty configuration candidate.
 11. Failed compilations should become import diagnostics in Rust, not Variant records.
-12. The sidecar should return enough detail for Rust to diagnose requested-versus-effective selection mismatches.
+12. The sidecar should return enough detail for Rust to diagnose optionsOfRequest-versus-optionsInEffect mismatches.
 13. When multiple origins resolve to one Variant, preserve every origin. Rust selects the primary origin deterministically: default-game origin first; otherwise declared ruleset origin ordered by ruleset declaration index and configuration index; Cartesian origin last.
 
 ---
@@ -714,8 +714,7 @@ client/src-tauri/
 ├── Cargo.toml
 ├── tauri.conf.json
 ├── migrations/
-│   ├── 0001_initial_schema.sql
-│   └── 0002_variant_catalogue.sql
+│   └── 0001_initial_schema.sql
 └── src/
     ├── app/                 # startup, managed state, commands, Specta export
     ├── features/
@@ -854,11 +853,11 @@ ludii-service/
     │   ├── build.gradle.kts
     │   └── src/
     │       ├── main/kotlin/com/gabdumal/volvelle/transport/
-    │       │   ├── HostService.kt
-    │       │   ├── PingService.kt
-    │       │   ├── PingServiceImpl.kt
-    │       │   └── RpcServer.kt
-    │       └── test/kotlin/com/gabdumal/volvelle/transport/PingServiceTest.kt
+    │       │   ├── ServiceOfHost.kt
+    │       │   ├── ServiceOfPing.kt
+    │       │   ├── ImplementationOfServiceOfPing.kt
+    │       │   └── ServerOfRpc.kt
+    │       └── test/kotlin/com/gabdumal/volvelle/transport/TestOfServiceOfPing.kt
     └── service/
         └── build.gradle.kts
 ```
@@ -892,11 +891,11 @@ Current `Main.kt`:
 ```kotlin
 package com.gabdumal.volvelle.app
 
-import com.gabdumal.volvelle.transport.RpcServer
+import com.gabdumal.volvelle.transport.ServerOfRpc
 
 fun main() {
     System.err.println("Started Ludii service")
-    RpcServer.start()
+    ServerOfRpc.start()
 }
 ```
 
@@ -908,14 +907,14 @@ The transport module currently depends on `org.eclipse.lsp4j:org.eclipse.lsp4j.j
 
 | Class | Current behavior |
 |---|---|
-| `HostService` | Declares a JSON-RPC notification `log(message: String)` for Kotlin-to-host communication. |
-| `PingService` | Declares a JSON-RPC request `ping()` returning `CompletableFuture<String>`. |
-| `PingServiceImpl` | Returns `"pong"`. |
-| `RpcServer` | Creates and starts an LSP4J launcher over `System.in` and `System.out`. |
+| `ServiceOfHost` | Declares a JSON-RPC notification `log(message: String)` for Kotlin-to-host communication. |
+| `ServiceOfPing` | Declares a JSON-RPC request `ping()` returning `CompletableFuture<String>`. |
+| `ImplementationOfServiceOfPing` | Returns `"pong"`. |
+| `ServerOfRpc` | Creates and starts an LSP4J launcher over `System.in` and `System.out`. |
 
-`RpcServer` currently registers `PingServiceImpl` and declares `HostService` as its remote interface. Rust does not yet route host callbacks, so the callback is not end-to-end available.
+`ServerOfRpc` currently registers `ImplementationOfServiceOfPing` and declares `ServiceOfHost` as its remote interface. Rust does not yet route host callbacks, so the callback is not end-to-end available.
 
-The transport test verifies that `PingServiceImpl().ping().get()` returns `"pong"`.
+The transport test verifies that `ImplementationOfServiceOfPing().ping().get()` returns `"pong"`.
 
 ### 18.4 `:service` module
 
@@ -995,38 +994,38 @@ ludii-service/
     │   ├── build.gradle.kts
     │   └── src/main/kotlin/com/gabdumal/volvelle/app/
     │       ├── Main.kt
-    │       └── ServiceApplication.kt
+    │       └── ApplicationOfService.kt
     │
     ├── transport/
     │   ├── build.gradle.kts
     │   └── src/
     │       ├── main/kotlin/com/gabdumal/volvelle/transport/
-    │       │   ├── RpcServer.kt
-    │       │   ├── HostService.kt
-    │       │   ├── PingService.kt
+    │       │   ├── ServerOfRpc.kt
+    │       │   ├── ServiceOfHost.kt
+    │       │   ├── ServiceOfPing.kt
     │       │   ├── games/
-    │       │   │   ├── GameService.kt
+    │       │   │   ├── ServiceOfGame.kt
     │       │   │   └── dto/
-    │       │   │       ├── InspectGameRequest.kt
-    │       │   │       ├── GameInspectionDto.kt
-    │       │   │       ├── GameMetadataDto.kt
-    │       │   │       ├── OptionCategoryDto.kt
-    │       │   │       ├── OptionChoiceDto.kt
-    │       │   │       ├── RulesetDto.kt
-    │       │   │       ├── RulesetConfigurationDto.kt
-    │       │   │       ├── CompileGameRequest.kt
-    │       │   │       └── GameCompilationDto.kt
+    │       │   │       ├── RequestToInspectGame.kt
+    │       │   │       ├── DtoOfInspectionOfGame.kt
+    │       │   │       ├── DtoOfMetadataOfGame.kt
+    │       │   │       ├── DtoOfCategoryOfOptions.kt
+    │       │   │       ├── DtoOfChoiceOfOption.kt
+    │       │   │       ├── DtoOfRuleset.kt
+    │       │   │       ├── DtoOfConfigurationOfRuleset.kt
+    │       │   │       ├── RequestToCompileGame.kt
+    │       │   │       └── DtoOfCompilationOfGame.kt
     │       │   └── simulations/
-    │       │       ├── SimulationService.kt
+    │       │       ├── ServiceOfSimulation.kt
     │       │       └── dto/
-    │       │           ├── StartSimulationRequest.kt
-    │       │           ├── StartSimulationResponse.kt
-    │       │           ├── SimulationStatusDto.kt
-    │       │           ├── SimulationProgressDto.kt
-    │       │           └── SimulationResultDto.kt
+    │       │           ├── RequestToStartSimulation.kt
+    │       │           ├── ResponseToStartSimulation.kt
+    │       │           ├── DtoOfStatusOfSimulation.kt
+    │       │           ├── DtoOfProgressOfSimulation.kt
+    │       │           └── DtoOfResultOfSimulation.kt
     │       └── test/kotlin/com/gabdumal/volvelle/transport/
-    │           ├── PingServiceTest.kt
-    │           └── RpcContractTest.kt
+    │           ├── TestOfServiceOfPing.kt
+    │           └── TestOfContractOfRpc.kt
     │
     └── service/
         ├── build.gradle.kts
@@ -1035,26 +1034,26 @@ ludii-service/
         └── src/
             ├── main/kotlin/com/gabdumal/volvelle/service/
             │   ├── games/
-            │   │   ├── GameServiceImpl.kt
-            │   │   ├── GameInspectionHandler.kt
-            │   │   └── GameCompilationHandler.kt
+            │   │   ├── ImplementationOfServiceOfGame.kt
+            │   │   ├── HandlerOfInspectionOfGame.kt
+            │   │   └── HandlerOfCompilationOfGame.kt
             │   ├── ludii/
             │   │   ├── loading/
-            │   │   │   └── LudiiGameLoader.kt
+            │   │   │   └── LoaderOfLudiiGame.kt
             │   │   ├── inspection/
-            │   │   │   ├── LudiiGameInspector.kt
-            │   │   │   ├── LudiiGameMetadataExtractor.kt
-            │   │   │   ├── LudiiOptionMapper.kt
-            │   │   │   └── LudiiRulesetMapper.kt
+            │   │   │   ├── InspectorOfLudiiGame.kt
+            │   │   │   ├── ExtractorOfMetadataOfGame.kt
+            │   │   │   ├── MapperOfLudiiOptions.kt
+            │   │   │   └── MapperOfLudiiRulesets.kt
             │   │   ├── compilation/
-            │   │   │   └── LudiiGameCompiler.kt
+            │   │   │   └── CompilerOfLudiiGame.kt
             │   │   └── simulation/
-            │   │       ├── LudiiSimulationRunner.kt
-            │   │       └── LudiiSimulationResultMapper.kt
+            │   │       ├── RunnerOfLudiiSimulation.kt
+            │   │       └── MapperOfResultOfLudiiSimulation.kt
             │   └── simulations/
-            │       ├── SimulationServiceImpl.kt
-            │       ├── SimulationCoordinator.kt
-            │       └── SimulationExecution.kt
+            │       ├── ImplementationOfServiceOfSimulation.kt
+            │       ├── CoordinatorOfSimulation.kt
+            │       └── ExecutionOfSimulation.kt
             └── test/
                 ├── kotlin/com/gabdumal/volvelle/service/
                 │   ├── games/
@@ -1073,9 +1072,9 @@ ludii-service/
 - Retain package `com.gabdumal.volvelle.app`.
 - Retain top-level `main()` so the executable remains `com.gabdumal.volvelle.app.MainKt`.
 - Keep stdout clean.
-- Delegate service construction and startup to `ServiceApplication`.
+- Delegate service construction and startup to `ApplicationOfService`.
 
-### `ServiceApplication.kt`
+### `ApplicationOfService.kt`
 
 Responsibilities:
 
@@ -1108,12 +1107,12 @@ Transport DTOs MUST contain only serializable data. Do not put `game.Game`, `Fil
 Proposed interface concept:
 
 ```kotlin
-interface GameService {
+interface ServiceOfGame {
     @JsonRequest
-    fun inspectGame(request: InspectGameRequest): CompletableFuture<GameInspectionDto>
+    fun inspectGame(request: RequestToInspectGame): CompletableFuture<DtoOfInspectionOfGame>
 
     @JsonRequest
-    fun compileGame(request: CompileGameRequest): CompletableFuture<GameCompilationDto>
+    fun compileGame(request: RequestToCompileGame): CompletableFuture<DtoOfCompilationOfGame>
 }
 ```
 
@@ -1131,15 +1130,15 @@ These are logical operation names; the exact wire representation must be pinned 
 Proposed interface concept:
 
 ```kotlin
-interface SimulationService {
+interface ServiceOfSimulation {
     @JsonRequest
-    fun startSimulation(request: StartSimulationRequest): CompletableFuture<StartSimulationResponse>
+    fun startSimulation(request: RequestToStartSimulation): CompletableFuture<ResponseToStartSimulation>
 
     @JsonRequest
-    fun getSimulationStatus(executionId: String): CompletableFuture<SimulationStatusDto>
+    fun getSimulationStatus(executionId: String): CompletableFuture<DtoOfStatusOfSimulation>
 
     @JsonRequest
-    fun getSimulationResult(executionId: String): CompletableFuture<SimulationResultDto>
+    fun getSimulationResult(executionId: String): CompletableFuture<DtoOfResultOfSimulation>
 
     @JsonRequest
     fun cancelSimulation(executionId: String): CompletableFuture<Boolean>
@@ -1157,10 +1156,10 @@ The simulation method signatures and exact field names can be refined after inve
 
 ### 22.3 Host callback
 
-The current `HostService` defines:
+The current `ServiceOfHost` defines:
 
 ```kotlin
-interface HostService {
+interface ServiceOfHost {
     @JsonNotification
     fun log(message: String)
 }
@@ -1172,7 +1171,7 @@ Keep stderr logging functional regardless of host callback availability.
 
 ### 22.4 Ping
 
-Retain a simple ping/health request for smoke testing and diagnostics. The current `PingService`/`PingServiceImpl` is an existing working example of LSP4J service exposure. Its implementation can be relocated out of `:transport` if needed to keep transport limited to contracts, but the wire behavior should remain stable.
+Retain a simple ping/health request for smoke testing and diagnostics. The current `ServiceOfPing`/`ImplementationOfServiceOfPing` is an existing working example of LSP4J service exposure. Its implementation can be relocated out of `:transport` if needed to keep transport limited to contracts, but the wire behavior should remain stable.
 
 ## 23. `:service` — handlers and Ludii adapter
 
@@ -1182,12 +1181,12 @@ This module implements the transport interfaces and owns direct Ludii dependenci
 
 | Class | Responsibility |
 |---|---|
-| `GameServiceImpl` | Implements `GameService` and delegates to inspection/compilation handlers. |
-| `GameInspectionHandler` | Coordinates loading a default game and constructing its inspection DTO. |
-| `GameCompilationHandler` | Coordinates loading one requested option configuration and constructing its compilation DTO. |
-| `SimulationServiceImpl` | Implements simulation RPC operations. |
-| `SimulationCoordinator` | Tracks and controls active simulation executions. |
-| `SimulationExecution` | Holds one running/completed/failed/cancelled execution state. |
+| `ImplementationOfServiceOfGame` | Implements `ServiceOfGame` and delegates to inspection/compilation handlers. |
+| `HandlerOfInspectionOfGame` | Coordinates loading a default game and constructing its inspection DTO. |
+| `HandlerOfCompilationOfGame` | Coordinates loading one requested option configuration and constructing its compilation DTO. |
+| `ImplementationOfServiceOfSimulation` | Implements simulation RPC operations. |
+| `CoordinatorOfSimulation` | Tracks and controls active simulation executions. |
+| `ExecutionOfSimulation` | Holds one running/completed/failed/cancelled execution state. |
 
 These handlers must coordinate work, not contain large blocks of raw Ludii API mapping logic.
 
@@ -1195,14 +1194,14 @@ These handlers must coordinate work, not contain large blocks of raw Ludii API m
 
 | Class | Responsibility |
 |---|---|
-| `LudiiGameLoader` | The single gateway to `GameLoader.loadGameFromFile(...)` and other loading methods. |
-| `LudiiGameInspector` | Coordinates extraction from a loaded `Game` and its `Description`. |
-| `LudiiGameMetadataExtractor` | Extracts name, player count, board/site metadata, and other confirmed fields. |
-| `LudiiOptionMapper` | Maps `GameOptions`, `OptionCategory`, `Option`, and `OptionArgument` to DTOs. |
-| `LudiiRulesetMapper` | Maps ruleset metadata and creates complete variation settings. |
-| `LudiiGameCompiler` | Compiles one requested option-settings list and reads the resulting effective settings. |
-| `LudiiSimulationRunner` | Runs the requested simulation using Ludii's actual simulation APIs. |
-| `LudiiSimulationResultMapper` | Converts Ludii simulation outputs into transport DTOs. |
+| `LoaderOfLudiiGame` | The single gateway to `GameLoader.loadGameFromFile(...)` and other loading methods. |
+| `InspectorOfLudiiGame` | Coordinates extraction from a loaded `Game` and its `Description`. |
+| `ExtractorOfMetadataOfGame` | Extracts name, player count, board/site metadata, and other confirmed fields. |
+| `MapperOfLudiiOptions` | Maps `GameOptions`, `OptionCategory`, `Option`, and `OptionArgument` to DTOs. |
+| `MapperOfLudiiRulesets` | Maps ruleset metadata and creates complete variation settings. |
+| `CompilerOfLudiiGame` | Compiles one requested option-settings list and reads the resulting settings in effect. |
+| `RunnerOfLudiiSimulation` | Runs the requested simulation using Ludii's actual simulation APIs. |
+| `MapperOfResultOfLudiiSimulation` | Converts Ludii simulation outputs into transport DTOs. |
 
 All direct references to Ludii classes should be concentrated under `service/ludii/`.
 
@@ -1220,7 +1219,7 @@ Load an imported `.lud` game without explicit option overrides and return enough
 
 The exact source-transfer mechanism is **[OPEN]**. The candidate contract could accept either:
 
-- `sourceContent`: the exact `.lud` text, which Kotlin materializes into a temporary file for `GameLoader`; or
+- `contentOfSource`: the exact `.lud` text, which Kotlin materializes into a temporary file for `GameLoader`; or
 - `sourcePath`: a path to a managed/staged `.lud` file created by Rust.
 
 The implementation agent MUST inspect the existing Rust storage model and choose one contract with the project owner if necessary. Do not accept arbitrary untrusted filesystem paths without a deliberate security and lifecycle design.
@@ -1229,43 +1228,44 @@ A source-content request is a reasonable default because Rust stores exact Proto
 
 ### 24.3 Response content
 
-`GameInspectionDto` SHOULD include:
+`DtoOfInspectionOfGame` SHOULD include:
 
 ```text
-GameInspectionDto
-├── gameMetadata
+DtoOfInspectionOfGame
+├── metadataOfGame
 │   ├── name
-│   ├── playerCount
-│   └── confirmed board/site metadata (nullable where unavailable)
-├── defaultEffectiveOptions[]
-├── optionCategories[]
-│   ├── declarationIndex
+│   ├── countOfPlayers
+│   └── countOfBoardSites (nullable where unavailable)
+├── defaultOptionsInEffect[]
+├── categoriesOfOptions[]
+│   ├── indexOfDeclaration
 │   ├── heading
 │   ├── tag
-│   ├── argTags[]
+│   ├── tagsOfArguments[]
 │   └── choices[]
 │       ├── tag
-│       ├── menuHeadings[]
+│       ├── headingsOfMenu[]
 │       ├── selection
 │       ├── description
 │       ├── priority
 │       └── arguments[] (optional)
 └── rulesets[]
-    ├── declarationIndex
+    ├── indexOfDeclaration
     ├── heading
     ├── priority
-    ├── optionSettings[]
-    ├── allOptionSettings[][]
+    ├── settingsOfOptions[]
+    ├── allSettingsOfOptions[][]
     ├── variations
     └── configurations[]
-        ├── configurationIndex
-        └── completeOptionSettings[]
+        ├── indexOfConfiguration
+        ├── rawSettingsOfOptions[]
+        └── completeSettingsOfOptions[]
 ```
 
 Requirements:
 
 1. Preserve declaration order for option categories and rulesets.
-2. Include default effective options from `allOptionStrings(game.options())`.
+2. Include default options in effect from `allOptionStrings(game.options())`.
 3. Preserve raw primary ruleset settings and raw `allOptionSettings()` values.
 4. Include complete ruleset variation configurations produced by the fixed/variable merge.
 5. Keep the distinction between metadata and compiled game configurations.
@@ -1284,12 +1284,12 @@ Rust generates the candidates. Kotlin compiles them.
 Conceptual fields:
 
 ```text
-CompileGameRequest
-├── sourceContent or sourcePath
-└── optionSettings[]
+RequestToCompileGame
+├── contentOfSource
+└── settingsOfOptions[]
 ```
 
-The `optionSettings` list contains Ludii selection strings, for example:
+The `settingsOfOptions` list contains Ludii selection strings, for example:
 
 ```json
 ["Start Rules/13 Geese"]
@@ -1302,11 +1302,11 @@ For a game with no option categories, the request contains an empty list.
 Conceptual fields:
 
 ```text
-GameCompilationDto
-├── successful
-├── requestedOptions[]
-├── effectiveOptions[]
-├── gameMetadata (where useful)
+DtoOfCompilationOfGame
+├── successOfCompilation
+├── optionsOfRequest[]
+├── optionsInEffect[]
+├── metadataOfGame (where useful)
 └── diagnostics[]
     ├── code
     ├── message
@@ -1322,7 +1322,7 @@ The response must distinguish:
 - Ludii candidate compilation failure.
 - Successful compilation.
 
-For a successful compilation, always return the effective options as read from the compiled game. Tests so far observed that requested and effective lists matched for all tested candidate configurations. Still return both values so Rust can validate mismatches rather than assuming equality.
+For a successful compilation, always return the options in effect as read from the compiled game. Tests so far observed that `optionsOfRequest` and `optionsInEffect` matched for all tested candidate configurations. Still return both values so Rust can validate mismatches rather than assuming equality.
 
 ### 25.4 No catalogue generation in Kotlin
 
@@ -1348,10 +1348,10 @@ Recommended lifecycle:
 
 ### 26.1 Responsibilities
 
-- `LudiiSimulationRunner` performs the actual Ludii simulation.
-- `SimulationCoordinator` manages execution lifecycle and active jobs.
-- `SimulationExecution` tracks status, timestamps, progress, errors, and final result data.
-- `SimulationServiceImpl` exposes the RPC operations.
+- `RunnerOfLudiiSimulation` performs the actual Ludii simulation.
+- `CoordinatorOfSimulation` manages execution lifecycle and active jobs.
+- `ExecutionOfSimulation` tracks status, timestamps, progress, errors, and final result data.
+- `ImplementationOfServiceOfSimulation` exposes the RPC operations.
 
 ### 26.2 Concurrency
 
@@ -1426,7 +1426,7 @@ Rules:
 - `Main.kt` and every class must avoid accidental stdout output.
 - Do not run a shell command or child process from inside the sidecar for ordinary Ludii loading/compilation.
 - Keep one persistent JVM process for the lifetime managed by Tauri.
-- Ensure `RpcServer` closes and execution workers stop cleanly when the input stream closes or the process is terminated.
+- Ensure `ServerOfRpc` closes and execution workers stop cleanly when the input stream closes or the process is terminated.
 
 ## 30. RPC timeout considerations
 
@@ -1552,9 +1552,9 @@ Do not consider a direct Kotlin unit test sufficient to prove the process/transp
 | Fixture | Required assertion |
 |---|---|
 | Tic-Tac-Toe (built-in or test fixture) | No option categories; empty options compile as one valid configuration. |
-| Hex | 3 categories; 68 Cartesian candidates generated by Rust; every candidate compiles; effective settings match requested settings; default values are correct. |
+| Hex | 3 categories; 68 Cartesian candidates generated by Rust; every candidate compiles; options in effect match requested settings; default values are correct. |
 | Fox and Geese | Three choices; 13/15/17 Geese compile; two rulesets are mapped; default is 13 Geese. |
-| Fox and Geese with two equal rulesets | Both ruleset declarations remain separately visible in inspection metadata; both compile to the same effective configuration; Rust can preserve both origins on one Variant. |
+| Fox and Geese with two equal rulesets | Both ruleset declarations remain separately visible in inspection metadata; both compile to the same configuration in effect; Rust can preserve both origins on one Variant. |
 | Bajr | Fixed settings are retained across variation expansion. |
 | Chisolo | Fixed settings are retained across multiple board-size variation configurations. |
 | Gavalata | All eight ruleset variation configurations compile. |
@@ -1575,25 +1575,25 @@ Do not attempt to implement all features at once. Use the following order and ke
 - Keep Content-Length JSON-RPC framing.
 - Keep stdout free of logs.
 - Keep the current ping request working.
-- Add `ServiceApplication` as the composition root.
-- Refactor `RpcServer` so application code can register a composed local service object and obtain/use the host remote proxy if required.
+- Add `ApplicationOfService` as the composition root.
+- Refactor `ServerOfRpc` so application code can register a composed local service object and obtain/use the host remote proxy if required.
 
 **Exit criterion:** Rust can start the bundled Kotlin process and successfully issue ping over the existing process transport.
 
 ### Milestone 2 — Add the game-inspection transport contract
 
-- Add `GameService` and request/response DTOs to `:transport`.
+- Add `ServiceOfGame` and request/response DTOs to `:transport`.
 - Add an explicit RPC wire-name contract test.
-- Add `GameServiceImpl` to `:service`.
-- Add `LudiiGameLoader` and `LudiiGameInspector`.
+- Add `ImplementationOfServiceOfGame` to `:service`.
+- Add `LoaderOfLudiiGame` and `InspectorOfLudiiGame`.
 
 **Exit criterion:** A Rust request can inspect Fox and Geese or Hex and receive metadata as JSON-RPC data.
 
 ### Milestone 3 — Implement options and rulesets correctly
 
-- Implement `LudiiOptionMapper`.
-- Implement `LudiiRulesetMapper`.
-- Include explicit and effective options distinctly.
+- Implement `MapperOfLudiiOptions`.
+- Implement `MapperOfLudiiRulesets`.
+- Include explicit and options in effect distinctly.
 - Implement complete ruleset variation configuration merging.
 - Preserve ruleset declaration and variation indices.
 
@@ -1601,10 +1601,10 @@ Do not attempt to implement all features at once. Use the following order and ke
 
 ### Milestone 4 — Implement single-candidate compilation
 
-- Add `CompileGameRequest` and `GameCompilationDto`.
-- Implement `LudiiGameCompiler`.
+- Add `RequestToCompileGame` and `DtoOfCompilationOfGame`.
+- Implement `CompilerOfLudiiGame`.
 - Compile exactly the settings provided by Rust.
-- Return requested and effective settings.
+- Return `optionsOfRequest` and `optionsInEffect`.
 - Return structured compilation diagnostics without killing the process.
 
 **Exit criterion:** All 68 Hex candidate configurations and all three Fox and Geese Cartesian candidates can be compiled through the service API.
@@ -1641,12 +1641,12 @@ Do not attempt to implement all features at once. Use the following order and ke
 5. **Do not change the transport framing to JSON Lines.** The existing Rust transport uses Content-Length framing.
 6. **Do not write logs to stdout.** stdout is reserved for RPC frames.
 7. **Do not parse `.lud` descriptions with a custom parser.** Load them with Ludii.
-8. **Do not infer the default game from ruleset methods or priorities.** Read the default effective selections using `allOptionStrings(game.options())`.
-9. **Do not treat explicit `game.options()` as complete effective selections.** It may be empty while defaults are active.
+8. **Do not infer the default game from ruleset methods or priorities.** Read the default options in effect using `allOptionStrings(game.options())`.
+9. **Do not treat explicit `game.options()` as complete options in effect.** It may be empty while defaults are active.
 10. **Do not assume `allOptionSettings()` contains complete rule settings.** Merge variable settings with fixed primary settings.
-11. **Do not treat ruleset declarations as unique Variants.** Preserve each declaration's metadata; Rust deduplicates compiled effective configurations.
+11. **Do not treat ruleset declarations as unique Variants.** Preserve each declaration's metadata; Rust deduplicates compiled configuration in effects.
 12. **Do not generate the Cartesian product in Kotlin.** Rust owns that workflow.
-13. **Do not decide the default Variant in Kotlin.** Rust matches the default game's effective selection list to a candidate.
+13. **Do not decide the default Variant in Kotlin.** Rust matches the default game's option in effect list to a candidate.
 14. **Do not allow one failed candidate compilation to terminate the service.** Return a structured failure.
 15. **Do not assume simulation APIs, result metrics, or thread safety.** Inspect and test the exact Ludii 1.3.14 API first.
 16. **Do not rely solely on direct method tests.** Add wire-level and Rust-to-sidecar integration tests.
@@ -1699,21 +1699,21 @@ val defaultGame = GameLoader.loadGameFromFile(file)
 val configuredGame = GameLoader.loadGameFromFile(file, optionSettings)
 ```
 
-## A.2 Default effective options
+## A.2 Default options in effect
 
 ```kotlin
-val effectiveOptions =
+val optionsInEffect =
     game.description()
-        .gameOptions()
+        .optionsOfGame()
         .allOptionStrings(game.options())
 ```
 
 ## A.3 Option categories
 
 ```kotlin
-val gameOptions = game.description().gameOptions()
+val optionsOfGame = game.description().optionsOfGame()
 
-for (category in gameOptions.categories()) {
+for (category in optionsOfGame.categories()) {
     val heading = category.heading()
     val tag = category.tag()
 
@@ -1731,7 +1731,7 @@ for (category in gameOptions.categories()) {
 ```kotlin
 val rulesets = game.description().rulesets()
 
-for ((rulesetIndex, ruleset) in rulesets.withIndex()) {
+for ((indexOfDeclaration, ruleset) in rulesets.withIndex()) {
     val heading = ruleset.heading()
     val priority = ruleset.priority()
     val primarySettings = ruleset.optionSettings()
@@ -1742,11 +1742,11 @@ for ((rulesetIndex, ruleset) in rulesets.withIndex()) {
 
 ## A.5 Default-selection warning
 
-Do not use `Game.getRuleset()` or `Description.autoSelectRuleset(...)` as the authority for the default Variant. Both were observed to be insufficient in valid cases. Use the effective selections of the game loaded with no explicit option settings:
+Do not use `Game.getRuleset()` or `Description.autoSelectRuleset(...)` as the authority for the default Variant. Both were observed to be insufficient in valid cases. Use the options in effect of the game loaded with no explicit option settings:
 
 ```kotlin
-val defaultEffectiveOptions =
-    game.description().gameOptions().allOptionStrings(game.options())
+val defaultOptionsInEffect =
+    game.description().optionsOfGame().allOptionStrings(game.options())
 ```
 
 ---
@@ -1760,7 +1760,7 @@ Once `game.inspect` is implemented, the first useful end-to-end check should be:
 3. Send `game.inspect` for the Fox and Geese fixture.
 4. Assert that the response reports one option category named `Start Rules`.
 5. Assert the three choice selection strings are `Start Rules/13 Geese`, `Start Rules/15 Geese`, and `Start Rules/17 Geese`.
-6. Assert the default effective options contain `Start Rules/13 Geese`.
+6. Assert the default options in effect contain `Start Rules/13 Geese`.
 7. Assert both declared rulesets and their declaration indices are present.
 8. Verify that stdout contains only framed RPC messages and logs appear on stderr.
 

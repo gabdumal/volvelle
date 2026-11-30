@@ -4,7 +4,7 @@ use crate::shared::domain::ids::{IdOfProject, IdOfPrototype};
 
 use super::super::{
     errors::ErrorOfPrototype,
-    model::{PrototypeChanges, SummaryOfPrototype},
+    model::{ChangesOfPrototype, SummaryOfPrototype},
     persistence,
 };
 
@@ -14,14 +14,14 @@ pub async fn update_prototype(
     id_of_prototype: IdOfPrototype,
     name: impl AsRef<str>,
     notes: impl AsRef<str>,
-    source_file_name: impl Into<String>,
+    name_of_source_file: impl Into<String>,
 ) -> Result<SummaryOfPrototype, ErrorOfPrototype> {
     let mut prototype =
         persistence::get_prototype(database, id_of_project, id_of_prototype).await?;
-    prototype.update(PrototypeChanges {
+    prototype.update(ChangesOfPrototype {
         name: name.as_ref().to_owned(),
         notes: notes.as_ref().to_owned(),
-        source_file_name: source_file_name.into(),
+        name_of_source_file: name_of_source_file.into(),
     })?;
     persistence::update_prototype_metadata(database, &prototype).await?;
 

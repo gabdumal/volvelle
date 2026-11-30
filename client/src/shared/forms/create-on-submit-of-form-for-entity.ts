@@ -3,15 +3,15 @@ import type { DeepKeys } from "@tanstack/react-form";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import {
+  type ErrorFromServerFieldOfFormOfEntity,
+  applyErrorFromServerField,
+} from "@/shared/forms/errors-from-server-fields";
+import {
   type ModeOfFormForEntity,
   addErrorToastOfFormForEntity,
   addNavigationErrorToastOfFormForEntity,
   addSuccessToastOfFormForEntity,
 } from "@/shared/forms/messages-of-form-for-entity";
-import {
-  type ServerFieldErrorOfFormOfEntity,
-  applyServerFieldError,
-} from "@/shared/forms/server-field-errors";
 import { getMessageOfError } from "@/shared/lib/errors";
 
 interface PropsOfCreateOnSubmitOfFormForEntity<
@@ -20,7 +20,7 @@ interface PropsOfCreateOnSubmitOfFormForEntity<
   TField extends DeepKeys<TValues> & string,
 > {
   allowedFields: readonly TField[];
-  getServerFieldError: (error: unknown) => null | ServerFieldErrorOfFormOfEntity;
+  getServerFieldError: (error: unknown) => null | ErrorFromServerFieldOfFormOfEntity;
   mode: ModeOfFormForEntity;
   namesOfEntity: NamesOfEntity;
   onSuccess: (entity: TEntity) => Promise<unknown>;
@@ -52,7 +52,7 @@ const submitEntityOfFormForEntity = async <
     const serverFieldError = props.getServerFieldError(error);
 
     if (serverFieldError !== null) {
-      const hasFieldError = applyServerFieldError({
+      const hasFieldError = applyErrorFromServerField({
         allowedFields: props.allowedFields,
         field: serverFieldError.field,
         message: serverFieldError.message,

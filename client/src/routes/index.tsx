@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { PageForOverview } from "@/features/overview/page-for-overview";
-import { loaderForDevelopmentRouteState } from "@/shared/router/development-route-state";
+import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 const Route = createFileRoute("/")({
   component: PageForOverview,
-  loader: loaderForDevelopmentRouteState("/"),
+  loader: loaderForStateOfDevelopmentRoute("/"),
 });
 
 export { Route };

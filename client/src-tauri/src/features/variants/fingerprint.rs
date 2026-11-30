@@ -3,19 +3,19 @@ use sha2::{Digest, Sha256};
 use specta::Type;
 
 /// Current canonical fingerprint algorithm version stored alongside each Variant.
-pub const CONFIGURATION_FINGERPRINT_VERSION: i64 = 1;
+pub const VERSION_OF_CONFIGURATION_FINGERPRINT: i64 = 1;
 
-/// Versioned identity of a Variant's effective Ludii option configuration.
+/// Versioned identity of a Variant's Ludii configuration represented by the options in effect.
 ///
 /// The fingerprint intentionally excludes the source text, display name, notes,
-/// metadata, and provenance. It identifies only the effective configuration.
+/// metadata, and provenance. It identifies only the configuration in effect.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(transparent)]
-pub struct ConfigurationFingerprint(String);
+pub struct FingerprintOfConfiguration(String);
 
-impl ConfigurationFingerprint {
-    pub fn from_effective_options(effective_options: &[String]) -> Self {
-        let mut canonical_options = effective_options.to_vec();
+impl FingerprintOfConfiguration {
+    pub fn from_options_in_effect(options_in_effect: &[String]) -> Self {
+        let mut canonical_options = options_in_effect.to_vec();
         canonical_options.sort();
 
         let mut hasher = Sha256::new();
@@ -38,13 +38,13 @@ impl ConfigurationFingerprint {
     }
 }
 
-impl AsRef<str> for ConfigurationFingerprint {
+impl AsRef<str> for FingerprintOfConfiguration {
     fn as_ref(&self) -> &str {
         &self.0
     }
 }
 
-impl std::fmt::Display for ConfigurationFingerprint {
+impl std::fmt::Display for FingerprintOfConfiguration {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(&self.0)
     }
@@ -52,27 +52,27 @@ impl std::fmt::Display for ConfigurationFingerprint {
 
 #[cfg(test)]
 mod tests {
-    use super::ConfigurationFingerprint;
+    use super::FingerprintOfConfiguration;
 
     #[test]
-    fn fingerprint_does_not_depend_on_effective_option_order() {
+    fn fingerprint_does_not_depend_on_order_of_options_in_effect() {
         let first = vec!["Board Size/11x11".to_owned(), "Swap Rules/On".to_owned()];
         let second = vec!["Swap Rules/On".to_owned(), "Board Size/11x11".to_owned()];
 
         assert_eq!(
-            ConfigurationFingerprint::from_effective_options(&first),
-            ConfigurationFingerprint::from_effective_options(&second)
+            FingerprintOfConfiguration::from_options_in_effect(&first),
+            FingerprintOfConfiguration::from_options_in_effect(&second)
         );
     }
 
     #[test]
-    fn fingerprint_changes_when_an_effective_option_changes() {
+    fn fingerprint_changes_when_an_option_in_effect_changes() {
         let first = vec!["Board Size/11x11".to_owned()];
         let second = vec!["Board Size/13x13".to_owned()];
 
         assert_ne!(
-            ConfigurationFingerprint::from_effective_options(&first),
-            ConfigurationFingerprint::from_effective_options(&second)
+            FingerprintOfConfiguration::from_options_in_effect(&first),
+            FingerprintOfConfiguration::from_options_in_effect(&second)
         );
     }
 
@@ -80,7 +80,7 @@ mod tests {
     fn empty_configuration_has_a_stable_fingerprint() {
         let empty: Vec<String> = Vec::new();
         assert_eq!(
-            ConfigurationFingerprint::from_effective_options(&empty).as_ref(),
+            FingerprintOfConfiguration::from_options_in_effect(&empty).as_ref(),
             "sha256:v1:f1d38379be24fe7b179a648cd19ee0e0458a18375d476d3844984bedb061e7bf"
         );
     }

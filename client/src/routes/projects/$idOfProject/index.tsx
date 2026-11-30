@@ -7,50 +7,50 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 
-import { queriesOfProject } from "@/features/projects/api/project.queries";
-import { PageToDetailProject } from "@/features/projects/page-to-detail-project";
-import { queriesOfPrototype } from "@/features/prototypes/api/prototype.queries";
-import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/prototype.definition";
-import { Route as ProjectRoute } from "@/routes/projects/$idOfProject/route";
+import { queriesOfProject } from "@/features/projects/api/queries-of-project";
+import { PageForProjectDetails } from "@/features/projects/page-for-project-details";
+import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
+import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
+import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
   SCHEMA_OF_SEARCH_OF_COLLECTION,
-  createHandlerToChangeCollectionSearch,
-} from "@/shared/router/collection-search";
+  createHandlerForChangingCollectionSearch,
+} from "@/shared/router/search-for-collection";
 
 const ComponentForRouteToDetailProject = () => {
-  const { idOfProject } = ProjectRoute.useParams();
-  const { searchTerm } = useSearch({ from: "/projects/$idOfProject/" });
+  const { idOfProject } = RouteOfProject.useParams();
+  const { searchTerm: termOfSearch } = useSearch({ from: "/projects/$idOfProject/" });
   const navigate = useNavigate({ from: "/projects/$idOfProject/" });
   const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
 
-  const handleSearchChange = createHandlerToChangeCollectionSearch(async (searchTerm) => {
+  const handleSearchChange = createHandlerForChangingCollectionSearch(async (termOfSearch) => {
     await navigate({
       replace: true,
-      search: (previous) => ({ ...previous, searchTerm }),
+      search: (previous) => ({ ...previous, searchTerm: termOfSearch }),
     });
   });
 
   return (
-    <PageToDetailProject
+    <PageForProjectDetails
       onSearchChange={handleSearchChange}
       project={project}
-      searchQuery={searchTerm}
+      queryOfSearch={termOfSearch}
     />
   );
 };
 
 const ComponentForErrorOnRouteToDetailProject = ({ error }: ErrorComponentProps) => {
-  const { idOfProject } = ProjectRoute.useParams();
+  const { idOfProject } = RouteOfProject.useParams();
 
   return (
     <PageForErrorOnRouteOfEntity
       definitionOfEntity={DEFINITION_OF_PROTOTYPE}
       error={error}
+      idOfRoute="/projects/$idOfProject/"
       nameOfEntity={DEFINITION_OF_PROTOTYPE.names.plural}
-      queryOptions={queriesOfPrototype.list(idOfProject)}
-      routeId="/projects/$idOfProject/"
+      optionsOfQuery={queriesOfPrototype.list(idOfProject)}
     />
   );
 };

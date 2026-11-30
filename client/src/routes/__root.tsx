@@ -1,11 +1,11 @@
 import { createRootRouteWithContext } from "@tanstack/react-router";
 
-import type { RouteContextOfApplication } from "@/app/router/route-context";
+import type { RouteContextOfApplication } from "@/app/router/context-of-route";
 
-import { AppLayout } from "@/shared/components/navigation/app-layout";
+import { LayoutOfApp } from "@/shared/components/navigation/layout-of-app";
 
 const Route = createRootRouteWithContext<RouteContextOfApplication>()({
-  component: AppLayout,
+  component: LayoutOfApp,
 });
 
 export { Route };

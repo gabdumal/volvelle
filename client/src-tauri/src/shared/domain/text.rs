@@ -16,37 +16,37 @@ pub struct RuleOfGraphemeLength {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ErrorOfName {
     #[error("Name is required.")]
-    NameIsRequired,
+    RequiredName,
     #[error("Name cannot exceed {maximum_graphemes} graphemes.")]
-    NameIsTooLong { maximum_graphemes: usize },
+    NameTooLong { maximum_graphemes: usize },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ErrorOfNotes {
     #[error("Notes cannot exceed {maximum_graphemes} graphemes.")]
-    NotesAreTooLong { maximum_graphemes: usize },
+    NotesTooLong { maximum_graphemes: usize },
 }
 
-pub fn grapheme_count(text: &str) -> usize {
+pub fn count_graphemes(text: &str) -> usize {
     text.graphemes(true).count()
 }
 
 pub fn validate_name(text: &str, maximum_graphemes: usize) -> Result<(), ErrorOfName> {
     if text.trim().is_empty() {
-        return Err(ErrorOfName::NameIsRequired);
+        return Err(ErrorOfName::RequiredName);
     }
 
-    let count = grapheme_count(text);
+    let count = count_graphemes(text);
     if count > maximum_graphemes {
-        return Err(ErrorOfName::NameIsTooLong { maximum_graphemes });
+        return Err(ErrorOfName::NameTooLong { maximum_graphemes });
     }
 
     Ok(())
 }
 
 pub fn validate_notes(text: &str, maximum_graphemes: usize) -> Result<(), ErrorOfNotes> {
-    if grapheme_count(text) > maximum_graphemes {
-        return Err(ErrorOfNotes::NotesAreTooLong { maximum_graphemes });
+    if count_graphemes(text) > maximum_graphemes {
+        return Err(ErrorOfNotes::NotesTooLong { maximum_graphemes });
     }
 
     Ok(())
@@ -60,12 +60,12 @@ mod tests {
     fn validates_the_name_limit_in_graphemes() {
         assert_eq!(
             validate_name("  ", MAX_GRAPHEMES_OF_NAME),
-            Err(ErrorOfName::NameIsRequired)
+            Err(ErrorOfName::RequiredName)
         );
         assert!(validate_name("👨‍👩‍👧‍👦".repeat(40).as_str(), MAX_GRAPHEMES_OF_NAME).is_ok());
         assert_eq!(
             validate_name("👨‍👩‍👧‍👦".repeat(41).as_str(), MAX_GRAPHEMES_OF_NAME),
-            Err(ErrorOfName::NameIsTooLong {
+            Err(ErrorOfName::NameTooLong {
                 maximum_graphemes: MAX_GRAPHEMES_OF_NAME,
             })
         );
@@ -77,7 +77,7 @@ mod tests {
         assert!(validate_notes("  first line\n second line  ", 4_000).is_ok());
         assert_eq!(
             validate_notes("x".repeat(4_001).as_str(), 4_000),
-            Err(ErrorOfNotes::NotesAreTooLong {
+            Err(ErrorOfNotes::NotesTooLong {
                 maximum_graphemes: 4_000
             })
         );

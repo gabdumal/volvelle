@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 
-const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
+const MEDIA_QUERY_FOR_MOBILE = "(max-width: 767px)";
 
 const subscribeToMobileMediaQuery = (onStoreChange: () => void) => {
-  const mediaQuery = window.matchMedia(MOBILE_MEDIA_QUERY);
+  const mediaQuery = window.matchMedia(MEDIA_QUERY_FOR_MOBILE);
   mediaQuery.addEventListener("change", onStoreChange);
 
   return () => {
@@ -16,7 +16,7 @@ const getIsMobileSnapshot = () => {
     return false;
   }
 
-  return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+  return window.matchMedia(MEDIA_QUERY_FOR_MOBILE).matches;
 };
 
 const getServerIsMobileSnapshot = () => false;

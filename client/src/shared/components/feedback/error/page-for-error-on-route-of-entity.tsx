@@ -1,9 +1,12 @@
 import type { QueryKey } from "@tanstack/react-query";
 
-import type { OptionsOfRouteQuery, RouteIdOfApplication } from "@/shared/router/resource-loading";
+import type {
+  IdOfRouteOfApplication,
+  OptionsOfRouteQuery,
+} from "@/shared/router/loading-of-resource";
 
-import { EmptyForEntityIsNotLoaded } from "@/shared/components/feedback/loading/empty-for-entity-is-not-loaded";
-import { CenteredPage } from "@/shared/components/layout/centered-page";
+import { EmptyStateForEntityLoadingError } from "@/shared/components/feedback/loading/empty-state-for-entity-loading-error";
+import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { useRetryOfRouteOfEntity } from "@/shared/hooks/use-retry-of-route-of-entity";
 import { type DefinitionOfEntity, classifyErrorOfEntityLoad } from "@/shared/lib/entity";
 
@@ -12,49 +15,49 @@ import { PageForUnknownError } from "./page-for-unknown-error";
 interface PropsOfPageForErrorOnRouteOfEntity<TData, TQueryKey extends QueryKey> {
   definitionOfEntity: DefinitionOfEntity;
   error: unknown;
+  idOfRoute: IdOfRouteOfApplication;
   nameOfEntity: string;
-  queryOptions: OptionsOfRouteQuery<TData, TQueryKey>;
-  routeId: RouteIdOfApplication;
+  optionsOfQuery: OptionsOfRouteQuery<TData, TQueryKey>;
 }
 
-const PageForEntityIsNotLoaded = <TData, TQueryKey extends QueryKey>({
+const PageForEntityLoadingError = <TData, TQueryKey extends QueryKey>({
   definitionOfEntity,
+  idOfRoute,
   nameOfEntity,
-  queryOptions,
-  routeId,
+  optionsOfQuery,
 }: Omit<PropsOfPageForErrorOnRouteOfEntity<TData, TQueryKey>, "error">) => {
   const onRetry = useRetryOfRouteOfEntity({
     definitionOfEntity,
+    idOfRoute,
     nameOfEntity,
-    queryOptions,
-    routeId,
+    optionsOfQuery,
   });
 
   return (
-    <CenteredPage>
+    <PageWithCenteredContent>
       <div>
-        <EmptyForEntityIsNotLoaded nameOfEntity={nameOfEntity} onRetry={onRetry} />
+        <EmptyStateForEntityLoadingError nameOfEntity={nameOfEntity} onRetry={onRetry} />
       </div>
-    </CenteredPage>
+    </PageWithCenteredContent>
   );
 };
 
 const PageForErrorOnRouteOfEntity = <TData, TQueryKey extends QueryKey>({
   definitionOfEntity,
   error,
+  idOfRoute,
   nameOfEntity,
-  queryOptions,
-  routeId,
+  optionsOfQuery,
 }: PropsOfPageForErrorOnRouteOfEntity<TData, TQueryKey>) => {
-  const errorClassification = classifyErrorOfEntityLoad(definitionOfEntity, error);
+  const classificationOfError = classifyErrorOfEntityLoad(definitionOfEntity, error);
 
-  if (errorClassification === "load-error") {
+  if (classificationOfError === "load-error") {
     return (
-      <PageForEntityIsNotLoaded
+      <PageForEntityLoadingError
         definitionOfEntity={definitionOfEntity}
+        idOfRoute={idOfRoute}
         nameOfEntity={nameOfEntity}
-        queryOptions={queryOptions}
-        routeId={routeId}
+        optionsOfQuery={optionsOfQuery}
       />
     );
   }

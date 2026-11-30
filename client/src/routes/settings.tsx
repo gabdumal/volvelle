@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { PageForSettings } from "@/features/settings/page-for-settings";
-import { loaderForDevelopmentRouteState } from "@/shared/router/development-route-state";
+import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 const Route = createFileRoute("/settings")({
   component: PageForSettings,
-  loader: loaderForDevelopmentRouteState("/settings"),
+  loader: loaderForStateOfDevelopmentRoute("/settings"),
 });
 
 export { Route };

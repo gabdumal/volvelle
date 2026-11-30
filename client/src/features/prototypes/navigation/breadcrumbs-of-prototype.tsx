@@ -4,9 +4,9 @@ import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
 
 import {
-  type ResourceAncestor,
-  ResourceBreadcrumbs,
-} from "@/shared/components/resources/resource-breadcrumbs";
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
 
 interface PropsOfBreadcrumbsOfPrototype {
   current: string;
@@ -15,7 +15,7 @@ interface PropsOfBreadcrumbsOfPrototype {
 }
 
 const BreadcrumbsOfPrototype = ({ current, project, prototype }: PropsOfBreadcrumbsOfPrototype) => {
-  const ancestors: ResourceAncestor[] = [
+  const ancestors: AncestorOfResource[] = [
     { id: "projects", label: "Projects", render: <Link to="/projects" /> },
     {
       id: `project-${project.id}`,
@@ -38,7 +38,7 @@ const BreadcrumbsOfPrototype = ({ current, project, prototype }: PropsOfBreadcru
     });
   }
 
-  return <ResourceBreadcrumbs ancestors={ancestors} current={current} />;
+  return <BreadcrumbsOfResource ancestors={ancestors} current={current} />;
 };
 
 export { BreadcrumbsOfPrototype };

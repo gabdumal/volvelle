@@ -1,17 +1,17 @@
-import { CenteredPage } from "@/shared/components/layout/centered-page";
+import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 
-import { EmptyForUnknownError } from "./empty-for-unknown-error";
+import { EmptyStateForUnknownError } from "./empty-state-for-unknown-error";
 
 interface PropsOfPageForUnknownError {
   error: unknown;
 }
 
 const PageForUnknownError = ({ error }: PropsOfPageForUnknownError) => (
-  <CenteredPage>
+  <PageWithCenteredContent>
     <div>
-      <EmptyForUnknownError error={error} />
+      <EmptyStateForUnknownError error={error} />
     </div>
-  </CenteredPage>
+  </PageWithCenteredContent>
 );
 
 export { PageForUnknownError };

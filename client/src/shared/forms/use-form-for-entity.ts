@@ -1,11 +1,11 @@
 import type { DeepKeys, StandardSchemaV1 } from "@tanstack/react-form";
 
+import type { ErrorFromServerFieldOfFormOfEntity } from "@/shared/forms/errors-from-server-fields";
 import type { ModeOfFormForEntity } from "@/shared/forms/messages-of-form-for-entity";
-import type { ServerFieldErrorOfFormOfEntity } from "@/shared/forms/server-field-errors";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
-import { useAppForm } from "@/shared/forms/create-app-form";
 import { createOnSubmitOfFormForEntity } from "@/shared/forms/create-on-submit-of-form-for-entity";
+import { useAppForm } from "@/shared/forms/hooks-of-app-form";
 
 interface PropsOfUseFormForEntity<
   TValues extends object,
@@ -14,7 +14,7 @@ interface PropsOfUseFormForEntity<
 > {
   allowedFields: readonly TField[];
   defaultValues: TValues;
-  getServerFieldError: (error: unknown) => null | ServerFieldErrorOfFormOfEntity;
+  getServerFieldError: (error: unknown) => null | ErrorFromServerFieldOfFormOfEntity;
   mode: ModeOfFormForEntity;
   namesOfEntity: NamesOfEntity;
   onSuccess: (entity: TEntity) => Promise<unknown>;

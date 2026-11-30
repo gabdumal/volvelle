@@ -1,24 +1,24 @@
 import { createColumnHelper } from "@tanstack/react-table";
 
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
-import type { DataTableFeatures } from "@/shared/components/collections/data-table/core/data-table-features";
+import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 
 import {
-  VariantOptionBadges,
-  VariantOriginBadges,
-} from "@/features/variants/components/variant-display";
-import { VariantNameLink } from "@/features/variants/components/variant-name-link";
+  BadgesOfOptionsOfVariant,
+  BadgesOfOriginsOfVariant,
+} from "@/features/variants/components/display-of-variants";
+import { LinkToVariant } from "@/features/variants/components/link-to-variant";
 import {
-  type VariantOriginFilter,
-  type VariantStatusFilter,
-  hasEffectiveOption,
+  type FilterForOriginOfVariant,
+  type FilterForStatusOfVariant,
+  hasOptionInEffect,
   hasOriginOfType,
-  hasVariantStatus,
+  hasStatusOfVariant,
+  labelOfOriginOfVariant,
   labelOfVariant,
-  labelOfVariantOrigin,
   searchableTextOfVariant,
-} from "@/features/variants/variant.utils";
-import { SortableColumnHeader } from "@/shared/components/collections/data-table/columns/sortable-column-header";
+} from "@/features/variants/utilities-of-variant";
+import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
 import { Field, FieldLabel } from "@/shared/components/ui/field";
 
 interface IncludeColumnOfVariant {
@@ -30,28 +30,28 @@ interface OptionsOfVariantColumns {
   include?: IncludeColumnOfVariant;
 }
 
-const EMPTY_COLLECTION_LENGTH = 0;
+const LENGTH_OF_EMPTY_COLLECTION = 0;
 
-const isVariantOriginFilter = (value: unknown): value is VariantOriginFilter =>
+const isFilterForOriginOfVariant = (value: unknown): value is FilterForOriginOfVariant =>
   value === "all" || value === "default" || value === "ruleset" || value === "cartesian";
 
-const isVariantStatusFilter = (value: unknown): value is VariantStatusFilter =>
+const isFilterForStatusOfVariant = (value: unknown): value is FilterForStatusOfVariant =>
   value === "all" || value === "included" || value === "hidden";
 
 const createColumnsOfVariant = ({ include }: OptionsOfVariantColumns) => {
-  const columnHelper = createColumnHelper<DataTableFeatures, DtoOfVariant>();
+  const helperOfColumns = createColumnHelper<FeaturesOfDataTable, DtoOfVariant>();
 
-  const nameColumn = columnHelper.accessor((variant) => labelOfVariant(variant), {
+  const columnForName = helperOfColumns.accessor((variant) => labelOfVariant(variant), {
     cell: ({ row }) => (
       <div className="min-w-0">
-        <VariantNameLink idOfVariant={row.original.id} name={labelOfVariant(row.original)} />
-        {row.original.notes.length > EMPTY_COLLECTION_LENGTH ? (
+        <LinkToVariant idOfVariant={row.original.id} name={labelOfVariant(row.original)} />
+        {row.original.notes.length > LENGTH_OF_EMPTY_COLLECTION ? (
           <p className="max-w-xs truncate text-xs text-muted-foreground">{row.original.notes}</p>
         ) : null}
       </div>
     ),
     header: ({ column }) => (
-      <SortableColumnHeader
+      <HeaderForSortableColumn
         ariaLabel="Sort variants by name"
         direction={column.getIsSorted()}
         label="Name"
@@ -63,55 +63,67 @@ const createColumnsOfVariant = ({ include }: OptionsOfVariantColumns) => {
     id: "name",
     sortFn: "text",
   });
-  const originsColumn = columnHelper.accessor(
-    (variant) => variant.origins.map((origin) => labelOfVariantOrigin(origin)).join(" "),
+  const columnForOrigins = helperOfColumns.accessor(
+    (variant) => variant.origins.map((origin) => labelOfOriginOfVariant(origin)).join(" "),
     {
-      cell: ({ row }) => <VariantOriginBadges origins={row.original.origins} />,
+      cell: ({ row }) => <BadgesOfOriginsOfVariant origins={row.original.origins} />,
       enableSorting: false,
       header: "Origins",
       id: "origins",
     },
   );
-  const optionsColumn = columnHelper.accessor((variant) => variant.effectiveOptions.join(" "), {
-    cell: ({ row }) =>
-      row.original.effectiveOptions.length > EMPTY_COLLECTION_LENGTH ? (
-        <VariantOptionBadges options={row.original.effectiveOptions} />
-      ) : (
-        <span className="text-xs text-muted-foreground">Default options</span>
+  const columnForOptions = helperOfColumns.accessor(
+    (variant) => variant.optionsInEffect.join(" "),
+    {
+      cell: ({ row }) =>
+        row.original.optionsInEffect.length > LENGTH_OF_EMPTY_COLLECTION ? (
+          <BadgesOfOptionsOfVariant options={row.original.optionsInEffect} />
+        ) : (
+          <span className="text-xs text-muted-foreground">Default options</span>
+        ),
+      enableSorting: false,
+      header: "Options",
+      id: "options",
+    },
+  );
+  const columnForFilterOfOriginOfVariant = helperOfColumns.accessor((variant) => variant.origins, {
+    enableSorting: false,
+    filterFn: (row, _idOfColumn, valueOfFilter) =>
+      hasOriginOfType(
+        row.original,
+        isFilterForOriginOfVariant(valueOfFilter) ? valueOfFilter : "all",
       ),
-    enableSorting: false,
-    header: "Options",
-    id: "options",
-  });
-  const originFilterColumn = columnHelper.accessor((variant) => variant.origins, {
-    enableSorting: false,
-    filterFn: (row, _columnId, filterValue) =>
-      hasOriginOfType(row.original, isVariantOriginFilter(filterValue) ? filterValue : "all"),
     header: () => null,
-    id: "originFilter",
+    id: "filterForOriginOfVariant",
   });
-  const optionFilterColumn = columnHelper.accessor((variant) => variant.effectiveOptions, {
+  const columnForFilterOfOptionsInEffectOfVariant = helperOfColumns.accessor(
+    (variant) => variant.optionsInEffect,
+    {
+      enableSorting: false,
+      filterFn: (row, _idOfColumn, valueOfFilter) =>
+        hasOptionInEffect(row.original, typeof valueOfFilter === "string" ? valueOfFilter : "all"),
+      header: () => null,
+      id: "filterForOptionsInEffectOfVariant",
+    },
+  );
+  const columnForFilterOfStatusOfVariant = helperOfColumns.accessor((variant) => variant.isActive, {
     enableSorting: false,
-    filterFn: (row, _columnId, filterValue) =>
-      hasEffectiveOption(row.original, typeof filterValue === "string" ? filterValue : "all"),
+    filterFn: (row, _idOfColumn, valueOfFilter) =>
+      hasStatusOfVariant(
+        row.original,
+        isFilterForStatusOfVariant(valueOfFilter) ? valueOfFilter : "all",
+      ),
     header: () => null,
-    id: "optionFilter",
+    id: "filterForStatusOfVariant",
   });
-  const statusFilterColumn = columnHelper.accessor((variant) => variant.isActive, {
-    enableSorting: false,
-    filterFn: (row, _columnId, filterValue) =>
-      hasVariantStatus(row.original, isVariantStatusFilter(filterValue) ? filterValue : "all"),
-    header: () => null,
-    id: "statusFilter",
-  });
-  const searchColumn = columnHelper.accessor((variant) => searchableTextOfVariant(variant), {
+  const columnOfSearch = helperOfColumns.accessor((variant) => searchableTextOfVariant(variant), {
     enableSorting: false,
     filterFn: "includesString",
     header: () => null,
     id: "search",
   });
-  const includeColumn = include
-    ? columnHelper.accessor((variant) => variant.isActive, {
+  const columnForInclusion = include
+    ? helperOfColumns.accessor((variant) => variant.isActive, {
         cell: ({ row }) => {
           const id = `include-${row.original.id}`;
           return (
@@ -139,18 +151,18 @@ const createColumnsOfVariant = ({ include }: OptionsOfVariantColumns) => {
     : null;
 
   const columns = [
-    nameColumn,
-    originsColumn,
-    optionsColumn,
-    originFilterColumn,
-    optionFilterColumn,
-    statusFilterColumn,
-    searchColumn,
+    columnForName,
+    columnForOrigins,
+    columnForOptions,
+    columnForFilterOfOriginOfVariant,
+    columnForFilterOfOptionsInEffectOfVariant,
+    columnForFilterOfStatusOfVariant,
+    columnOfSearch,
   ] as const;
 
-  return includeColumn
-    ? columnHelper.columns([...columns, includeColumn])
-    : columnHelper.columns([...columns]);
+  return columnForInclusion
+    ? helperOfColumns.columns([...columns, columnForInclusion])
+    : helperOfColumns.columns([...columns]);
 };
 
 export { createColumnsOfVariant };

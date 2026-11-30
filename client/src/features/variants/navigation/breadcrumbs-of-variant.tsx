@@ -4,11 +4,11 @@ import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
-import { labelOfVariant } from "@/features/variants/variant.utils";
+import { labelOfVariant } from "@/features/variants/utilities-of-variant";
 import {
-  type ResourceAncestor,
-  ResourceBreadcrumbs,
-} from "@/shared/components/resources/resource-breadcrumbs";
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
 
 interface PropsOfBreadcrumbsOfVariant {
   current: string;
@@ -23,7 +23,7 @@ const BreadcrumbsOfVariant = ({
   prototype,
   variant,
 }: PropsOfBreadcrumbsOfVariant) => {
-  const ancestors: ResourceAncestor[] = [
+  const ancestors: AncestorOfResource[] = [
     { id: "projects", label: "Projects", render: <Link to="/projects" /> },
     {
       id: `project-${project.id}`,
@@ -61,7 +61,7 @@ const BreadcrumbsOfVariant = ({
     });
   }
 
-  return <ResourceBreadcrumbs ancestors={ancestors} current={current} />;
+  return <BreadcrumbsOfResource ancestors={ancestors} current={current} />;
 };
 
 export { BreadcrumbsOfVariant };

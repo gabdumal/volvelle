@@ -7,14 +7,14 @@ use super::{
 
 /// Complete data used to build or reconstitute a Project.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProjectAttributes {
+pub struct AttributesOfProject {
     pub name: String,
     pub notes: String,
 }
 
 /// Editable Project fields. Identity is deliberately excluded.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProjectChanges {
+pub struct ChangesOfProject {
     pub name: String,
     pub notes: String,
 }
@@ -28,14 +28,14 @@ pub struct Project {
 
 impl Project {
     /// Builds a new Project and assigns a fresh identifier.
-    pub fn build(attributes: ProjectAttributes) -> Result<Self, ErrorOfProject> {
+    pub fn build(attributes: AttributesOfProject) -> Result<Self, ErrorOfProject> {
         Self::reconstitute(IdOfProject::new_v4(), attributes)
     }
 
     /// Reconstitutes a Project while preserving its persisted identifier.
     pub fn reconstitute(
         id: IdOfProject,
-        attributes: ProjectAttributes,
+        attributes: AttributesOfProject,
     ) -> Result<Self, ErrorOfProject> {
         Ok(Self {
             id,
@@ -45,7 +45,7 @@ impl Project {
     }
 
     /// Applies all editable Project fields atomically.
-    pub fn update(&mut self, changes: ProjectChanges) -> Result<(), ErrorOfProject> {
+    pub fn update(&mut self, changes: ChangesOfProject) -> Result<(), ErrorOfProject> {
         let name = NameOfProject::try_new(changes.name)?;
         let notes = NotesOfProject::try_new(changes.notes)?;
 
@@ -69,10 +69,10 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
-    use super::{Project, ProjectAttributes, ProjectChanges};
+    use super::{AttributesOfProject, ChangesOfProject, Project};
 
-    fn attributes(name: &str, notes: &str) -> ProjectAttributes {
-        ProjectAttributes {
+    fn attributes(name: &str, notes: &str) -> AttributesOfProject {
+        AttributesOfProject {
             name: name.to_owned(),
             notes: notes.to_owned(),
         }
@@ -84,7 +84,7 @@ mod tests {
         let original = project.clone();
         assert!(
             project
-                .update(ProjectChanges {
+                .update(ChangesOfProject {
                     name: "  ".to_owned(),
                     notes: "changed".to_owned(),
                 })

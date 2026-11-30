@@ -2,4 +2,4 @@
 
 
 /* Constants */
-export const RULES_OF_PROTOTYPE = {"name":{"maxGraphemes":40,"minGraphemes":1},"notes":{"maxGraphemes":4000,"minGraphemes":0},"sourceFileName":{"maxGraphemes":200,"minGraphemes":1}} as const;
+export const RULES_OF_PROTOTYPE = {"name":{"maxGraphemes":40,"minGraphemes":1},"nameOfSourceFile":{"maxGraphemes":200,"minGraphemes":1},"notes":{"maxGraphemes":4000,"minGraphemes":0}} as const;

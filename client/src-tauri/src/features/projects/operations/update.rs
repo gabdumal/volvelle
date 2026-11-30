@@ -4,7 +4,7 @@ use crate::shared::domain::ids::IdOfProject;
 
 use super::super::{
     errors::ErrorOfProject,
-    model::{Project, ProjectChanges},
+    model::{ChangesOfProject, Project},
     persistence,
 };
 
@@ -15,7 +15,7 @@ pub async fn update_project(
     notes: impl AsRef<str>,
 ) -> Result<Project, ErrorOfProject> {
     let mut project = persistence::get_project(database, id_of_project).await?;
-    project.update(ProjectChanges {
+    project.update(ChangesOfProject {
         name: name.as_ref().to_owned(),
         notes: notes.as_ref().to_owned(),
     })?;

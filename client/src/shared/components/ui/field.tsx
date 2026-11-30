@@ -6,7 +6,7 @@ import { Label } from "@/shared/components/ui/label";
 import { Separator } from "@/shared/components/ui/separator";
 import { EMPTY } from "@/shared/lib/utils";
 
-const ONE_ERROR = 1;
+const COUNT_OF_ONE_ERROR = 1;
 
 const hasRenderableContent = (content: ReactNode): boolean => {
   if (content === null) {
@@ -197,7 +197,7 @@ const FieldError = ({
     });
     const uniqueMessages = [...new Set(messages)];
 
-    if (uniqueMessages.length === ONE_ERROR) {
+    if (uniqueMessages.length === COUNT_OF_ONE_ERROR) {
       const [singleMessage] = uniqueMessages;
       return singleMessage;
     }

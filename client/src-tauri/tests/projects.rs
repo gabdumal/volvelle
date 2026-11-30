@@ -30,7 +30,7 @@ async fn creates_lists_updates_and_deletes_projects() {
     delete_project(&database, *created.id()).await.unwrap();
     assert!(matches!(
         get_project(&database, *created.id()).await,
-        Err(ErrorOfProject::ProjectWasNotFound)
+        Err(ErrorOfProject::ProjectNotFound)
     ));
 }
 
@@ -40,7 +40,7 @@ async fn enforces_unicode_aware_project_name_uniqueness() {
     create_project(&database, "Straße", "").await.unwrap();
 
     let result = create_project(&database, "STRASSE", "").await;
-    assert!(matches!(result, Err(ErrorOfProject::NameIsDuplicate)));
+    assert!(matches!(result, Err(ErrorOfProject::DuplicateName)));
 }
 
 #[tokio::test]
@@ -50,7 +50,7 @@ async fn rejects_duplicate_project_names_on_update() {
     let second = create_project(&database, "Go", "").await.unwrap();
 
     let result = update_project(&database, *second.id(), "chess", "").await;
-    assert!(matches!(result, Err(ErrorOfProject::NameIsDuplicate)));
+    assert!(matches!(result, Err(ErrorOfProject::DuplicateName)));
     assert_eq!(
         get_project(&database, *second.id())
             .await

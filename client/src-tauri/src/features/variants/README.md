@@ -7,19 +7,23 @@ are owned by `features/variants`.
 ## Domain model
 
 `model::Variant` contains the generated identity, owning Prototype ID, designer
-annotations (`name` and `notes`), effective-option fingerprint, effective
-options, primary/all provenance origins, Ludii game metadata, and activation
+annotations (`name` and `notes`), fingerprint of the options in effect, primary/all provenance origins, Ludii game metadata, and activation
 state. The compiled configuration and provenance have no mutation methods.
 Only annotations and activation can be changed by later application operations.
 
-Construction uses a `VariantAttributes` parameter object. `Variant::build`
-creates a new Variant with a fresh identifier, while `Variant::reconstitute`
-accepts the persisted identifier plus the same attributes object. This keeps
-constructor signatures short and makes the complete set of construction data
-explicit at call sites.
+`MetadataOfGame` uses the application naming convention (`count_of_players` and
+`count_of_board_sites`). Its Serde aliases continue to read previously persisted JSON
+keys (`playerCount` and `boardSiteCount`); new serialization uses the canonical
+`countOfPlayers` and `countOfBoardSites` keys. The Kotlin sidecar DTOs use the same
+noun-first word order in their class names and JSON fields. For example,
+`DtoOfMetadataOfGame` serializes `countOfPlayers` and `countOfBoardSites`, and
+`DtoOfInspectionOfGame` serializes `metadataOfGame`, `defaultOptionsInEffect`, and
+`categoriesOfOptions`. The Rust adapter DTOs mirror those exact sidecar contract names.
 
-`ConfigurationFingerprint` is a versioned SHA-256 digest over the sorted,
-length-prefixed effective option strings. The source text, requested options,
+Variant construction and reconstitution use the shared named-attribute conventions documented in [Entity construction and change conventions](../conventions-of-entity-api.md).
+
+`FingerprintOfConfiguration` is a versioned SHA-256 digest over the sorted,
+length-prefixed strings for options in effect. The source text, requested options,
 name, notes, metadata, and provenance are deliberately excluded.
 
 ## Initial naming policy
@@ -32,7 +36,7 @@ A Variant receives an initial name only when at least one of its provenance
 origins is a named Ludii ruleset:
 
 1. Select the earliest named ruleset origin by ruleset declaration index, then
-   configuration index. This applies even when the same effective configuration
+   configuration index. This applies even when the same configuration in effect
    also has the default-game origin.
 2. Use that origin's original Ludii heading without adding option summaries,
    variation labels, or disambiguating suffixes.
@@ -77,7 +81,7 @@ activation changes are designer decisions and do not trigger compilation.
 
 ## Catalogue generation
 
-`catalogue::generate_variant_catalogue()` performs the in-memory import flow:
+`catalogue::generate_catalogue_of_variants()` performs the in-memory import flow:
 
 1. Call `game.inspect` once.
 2. Generate the Cartesian product of all option categories. Zero categories
@@ -86,22 +90,22 @@ activation changes are designer decisions and do not trigger compilation.
    configuration indexes.
 4. Deduplicate identical requested configurations and aggregate their origins.
 5. Call `game.compile` once for each unique requested configuration.
-6. Treat the successful compilation's effective options as the Variant identity.
+6. Treat the successful compilation's options in effect as the Variant identity.
 7. Deduplicate by fingerprint and aggregate all origins.
-8. Match the default effective options from inspection to a successfully
+8. Match the default options in effect from inspection to a successfully
    compiled Cartesian candidate and attach `DefaultGame` to that Variant. No
    synthetic default Variant is created.
 9. Choose primary provenance using Default, Ruleset declaration/configuration
    order, then Cartesian order. Apply the optional ruleset-heading naming policy
    and initial activation policy.
 
-A normal `game.compile` response with `successful: false` becomes a candidate
+A normal `game.compile` response with `successOfCompilation: false` becomes a candidate
 diagnostic, and later candidates continue to be processed. A source-materialization
 failure or JSON-RPC/transport request failure aborts generation because those
 failures affect the service/source boundary rather than one option candidate;
 this avoids repeating a likely failure or long timeout for every remaining
 configuration. An inspection failure or structurally invalid inspection also
-prevents catalogue generation. `GeneratedVariantCatalogue`
+prevents catalogue generation. `CatalogueOfGeneratedVariants`
 retains the full inspection DTO (option/ruleset metadata) for downstream Volvelle
 persistence, and exposes candidate/success/failure counts and diagnostics;
 `is_complete()` is false when any candidate failed or an error diagnostic was
@@ -114,17 +118,20 @@ Ludii inspection adapter retains `usize` for local collection indexing and
 checks conversions at the boundary. Candidate catalogues larger than the
 supported `u32` range are rejected explicitly. Those failures return structured
 errors rather than panicking. A
-fingerprint collision between different effective configurations aborts
+fingerprint collision between different configuration in effects aborts
 catalogue generation instead of silently dropping a configuration. `into_parts()`
 exposes owned catalogue data for the later persistence/application layer.
 
 ## Kotlin sidecar adapter
 
-`integrations::ludii::LudiiRuntime` implements `LudiiGameService` by issuing
-typed JSON-RPC calls to `game.inspect` and `game.compile`. Request DTO field
-names use Serde's camelCase mapping to match the Kotlin transport DTOs. The
-compile request always sends a non-null list, including an empty list for games
-without option categories.
+`integrations::ludii::RuntimeOfLudii` implements `ServiceForLudiiGame` by issuing
+typed JSON-RPC calls to `game.inspect` and `game.compile`. Request DTO class names
+and fields follow the noun-first convention on both sides of the JSON-RPC boundary.
+Rust's Serde camelCase mapping emits `contentOfSource` and `settingsOfOptions`;
+Kotlin uses `RequestToInspectGame` and `RequestToCompileGame` with the same field
+names. Responses likewise share `DtoOfInspectionOfGame`, `DtoOfCompilationOfGame`,
+`metadataOfGame`, and `optionsInEffect`. The compile request always sends a
+non-null list, including an empty list for games without option categories.
 
 Catalogue generation is synchronous because the existing `rpc-io` call waits
 for the sidecar response. Application code invoking it from Tauri's async
@@ -132,24 +139,24 @@ executor should run it in `tauri::async_runtime::spawn_blocking`.
 
 ## Persistence and Prototype creation
 
-`persistence.rs` stores the generated catalogue in SQLite. The
-`0002_variant_catalogue.sql` migration creates:
+`persistence.rs` stores the generated catalogue in SQLite. The single `0001_initial_schema.sql` migration creates the complete catalogue
+schema using the canonical noun-first identifiers. The resulting tables are:
 
-- `prototype_variant_catalogues`: the complete Ludii inspection DTO and candidate
+- `catalogues_of_variants_of_prototype`: the complete Ludii inspection DTO and candidate
   success/failure counts for each Prototype.
-- `prototype_variants`: one row per unique effective configuration, including
-  name, notes, versioned fingerprint, effective options, primary origin, and
+- `variants_of_prototype`: one row per unique configuration in effect, including
+  name, notes, versioned fingerprint, options in effect, primary origin, and
   compiled game metadata.
-- `variant_origins`: every immutable provenance origin, with stable ordering.
-- `variant_activation`: the mutable active/inactive state, separate from compiled
+- `origins_of_variant`: every immutable provenance origin, with stable ordering.
+- `activation_of_variant`: the mutable active/inactive state, separate from compiled
   Variant data.
-- `variant_diagnostics`: candidate compilation warnings and failures.
+- `diagnostics_of_variant`: candidate compilation warnings and failures.
 
 Compiled configuration, provenance, and record identities are protected by
 SQLite triggers. Direct deletion of individual catalogue records is rejected;
 records can only be removed through deletion of their owning Prototype. Optional
 Variant names and notes remain editable. A partial unique index enforces unique
-non-null names within each Prototype using the canonical `name_key`; names may
+non-null names within each Prototype using the canonical `key_of_name`; names may
 be reused in different Prototypes, and multiple unnamed Variants are allowed.
 Activation is independently mutable. All catalogue records cascade when their
 owning Prototype is deleted.
@@ -158,8 +165,8 @@ owning Prototype is deleted.
 It recomputes each fingerprint, checks normalized name keys, verifies origin
 ordering and primary-origin consistency, and rejects missing activation or
 provenance rows instead of silently repairing corrupt data. The persistence
-boundary also exposes `update_variant_annotations()` and
-`update_variant_activation()` for later application operations; those functions
+boundary also exposes `update_annotations_of_variant()` and
+`update_activation_of_variant()` for later application operations; those functions
 change only the editable fields and keep compiled data untouched.
 
 Prototype creation now performs this workflow:
@@ -178,24 +185,18 @@ Prototype creation now performs this workflow:
 Ludii inspection and compilation never run while a SQLite write transaction is
 open. Editing Prototype metadata does not trigger catalogue regeneration.
 
-## Current milestone boundary
+## Database migrations
 
-The Rust domain, naming, activation, persistence, and Prototype-creation
-integration are implemented. Tauri Variant read/update commands, frontend
-management UI, progress reporting, and companion asset materialization remain
-separate follow-up work.
+The complete database schema is defined by the single `0001_initial_schema.sql` migration. This initial-schema reset is not an in-place upgrade from databases created by any previous migration history. Before using it with an existing database, remove `volvelle.sqlite3` and its `-wal` / `-shm` sidecars from Tauri's application data directory. Future schema changes should be delivered as additive migrations.
 
 ## Tauri and frontend API
 
 The feature exposes the persisted catalogue through the typed Tauri commands:
 
-- `variants_get_catalogue`: loads every generated Variant, origin, diagnostic, and count for a Prototype.
-- `variants_update_activation`: applies a batch of staged active/inactive changes in one SQLite transaction, then returns the updated catalogue.
-- `variants_update_annotations`: updates only the optional name and notes for one Variant and returns its refreshed DTO.
+- `get_catalogue_of_prototype`: loads every generated Variant, origin, diagnostic, and count for a Prototype.
+- `update_activation_of_variants`: applies a batch of staged active/inactive changes in one SQLite transaction, then returns the updated catalogue.
+- `update_annotations_of_variant`: updates only the optional name and notes for one Variant and returns its refreshed DTO.
 
 Specta exports command, rule, name, and error bindings under
-`src/shared/api/generated/variants/`. The frontend feature lives at
-`src/features/variants/`, while the Prototype detail page embeds its active-only
-Variants table. The manager operates on a local activation draft; Cancel discards
-the draft and Apply submits only changed IDs in a single command. Variant detail
-editing intentionally excludes compiled options, fingerprint, and provenance.
+`src/shared/api/generated/variants/`. Frontend route and workspace behavior is
+documented in the [frontend Variant guide](../../../../src/features/variants/README.md).

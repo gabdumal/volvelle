@@ -1,12 +1,12 @@
-import { CenteredPage } from "@/shared/components/layout/centered-page";
+import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { Spinner } from "@/shared/components/ui/spinner";
 
 const PageForPending = () => (
-  <CenteredPage>
+  <PageWithCenteredContent>
     <div>
       <Spinner className="size-8" />
     </div>
-  </CenteredPage>
+  </PageWithCenteredContent>
 );
 
 export { PageForPending };

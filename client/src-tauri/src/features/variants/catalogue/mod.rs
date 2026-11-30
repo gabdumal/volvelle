@@ -4,16 +4,17 @@ mod errors;
 mod generator;
 mod naming;
 
-pub use candidates::{CompilationCandidate, generate_compilation_candidates};
+pub use candidates::{CandidateForCompilation, generate_compilation_candidates};
 pub use dto::{
-    CompileGameRequest, GameCompilationDto, GameDiagnosticDto, GameInspectionDto, GameMetadataDto,
-    InspectGameRequest, OptionArgumentDto, OptionCategoryDto, OptionChoiceDto,
-    RulesetConfigurationDto, RulesetDto,
+    DtoOfArgumentOfOption, DtoOfCategoryOfOptions, DtoOfChoiceOfOption, DtoOfCompilationOfGame,
+    DtoOfConfigurationOfRuleset, DtoOfDiagnosticOfGame, DtoOfInspectionOfGame, DtoOfMetadataOfGame,
+    DtoOfRuleset, RequestToCompileGame, RequestToInspectGame,
 };
 pub use errors::{
-    ErrorOfVariantCatalogue, VariantCatalogueDiagnostic, VariantCatalogueDiagnosticSeverity,
+    DiagnosticOfVariantCatalogue, ErrorOfCatalogueOfVariants,
+    SeverityOfDiagnosticOfVariantCatalogue,
 };
 pub use generator::{
-    GeneratedVariantCatalogue, GeneratedVariantCatalogueParts, LudiiGameService,
-    generate_variant_catalogue,
+    CatalogueOfGeneratedVariants, PartsOfCatalogueOfGeneratedVariants, ServiceForLudiiGame,
+    generate_catalogue_of_variants,
 };
