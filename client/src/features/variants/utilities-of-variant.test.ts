@@ -73,15 +73,11 @@ describe("Variant management helpers", () => {
     });
   });
 
-  it("uses options in effect as the primary label for unnamed variants", () => {
-    expect(labelOfVariant(variant())).toBe("Board Size/9x9 · Players/2");
-    expect(labelOfVariant(variant({ optionsInEffect: ["End Rules: Capture all the dogs"] }))).toBe(
-      "End Rules: Capture all the dogs",
-    );
+  it("uses a neutral placeholder for unnamed variants instead of compiled options", () => {
+    expect(labelOfVariant(variant())).toBe("Unnamed variant");
     expect(
       labelOfVariant(variant({ optionsInEffect: ["End Rules: Capture at least five dogs"] })),
-    ).toBe("End Rules: Capture at least five dogs");
-    expect(labelOfVariant(variant({ optionsInEffect: [] }))).toBe("Default configuration");
+    ).toBe("Unnamed variant");
     expect(labelOfVariant(variant({ name: "Classic" }))).toBe("Classic");
   });
 

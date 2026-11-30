@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::{
     features::variants::{
@@ -15,7 +15,6 @@ use super::{
         DiagnosticOfVariantCatalogue, ErrorOfCatalogueOfVariants,
         SeverityOfDiagnosticOfVariantCatalogue,
     },
-    naming::{claim_name_of_initial_variant, order_key_for_name_of_initial_variant},
 };
 
 /// Boundary implemented by the persistent Kotlin Ludii sidecar and by test doubles.
@@ -278,36 +277,17 @@ pub fn generate_catalogue_of_variants(
         });
     }
 
-    // Assign imported names in deterministic ruleset declaration order. This
-    // is intentionally independent of primary-origin precedence: a default
-    // Variant must not steal a heading from an earlier-declared ruleset on a
-    // different configuration. Fingerprints break otherwise-equal ties.
-    collected_variants.sort_by_key(|collected| {
-        let ruleset_name_order = order_key_for_name_of_initial_variant(&collected.origins);
-        let has_no_ruleset_name = ruleset_name_order.is_none();
-        let (index_of_declaration, index_of_configuration) = ruleset_name_order.unwrap_or_default();
-        let fingerprint =
-            super::super::fingerprint::FingerprintOfConfiguration::from_options_in_effect(
-                &collected.options_in_effect,
-            );
-        (
-            has_no_ruleset_name,
-            index_of_declaration,
-            index_of_configuration,
-            fingerprint.to_string(),
-        )
-    });
-
-    let mut claimed_keys_of_name = HashSet::<String>::new();
+    // Generated Variants always start unnamed. Ruleset headings and compiled
+    // configuration details remain provenance/configuration data; only a later
+    // designer annotation update may assign a Variant name.
     let mut variants = collected_variants
         .into_iter()
         .map(|collected| {
-            let name = claim_name_of_initial_variant(&collected.origins, &mut claimed_keys_of_name);
             let is_active = is_active_by_default(&collected.origins);
 
             Variant::build(AttributesOfVariant {
                 id_of_prototype,
-                name,
+                name: None,
                 notes: String::new(),
                 options_in_effect: collected.options_in_effect,
                 origins: collected.origins,
@@ -601,6 +581,12 @@ mod tests {
         assert_eq!(catalogue.count_of_successful_candidates(), 3);
         assert_eq!(catalogue.count_of_failed_candidates(), 0);
         assert_eq!(catalogue.variants().len(), 3);
+        assert!(
+            catalogue
+                .variants()
+                .iter()
+                .all(|variant| variant.name().is_none())
+        );
         assert_eq!(catalogue.inspection().categories_of_options.len(), 1);
         assert_eq!(catalogue.inspection().rulesets.len(), 2);
 
@@ -617,10 +603,7 @@ mod tests {
             default_variant.primary_origin(),
             &OriginOfVariant::DefaultGame
         );
-        assert_eq!(
-            default_variant.name().map(|name| name.as_ref()),
-            Some("Thirteen Geese")
-        );
+        assert_eq!(default_variant.name(), None);
         assert_eq!(default_variant.notes().as_ref(), "");
         assert!(default_variant.is_active());
 
@@ -676,10 +659,7 @@ mod tests {
                     .is_some_and(|option| option.as_str() == "Start Rules/15 Geese")
             })
             .unwrap();
-        assert_eq!(
-            ruleset_variant.name().map(|name| name.as_ref()),
-            Some("Tournament Rules")
-        );
+        assert_eq!(ruleset_variant.name(), None);
         assert!(ruleset_variant.is_active());
         assert!(ruleset_variant.origins().iter().any(|origin| matches!(
             origin,
@@ -704,7 +684,7 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_ruleset_headings_only_name_the_earliest_sibling_variant() {
+    fn ruleset_headings_never_assign_variant_names() {
         let mut service = mock_for_fox_and_geese();
         service.inspection.rulesets = vec![
             ruleset(0, "Standard Rules", "Start Rules/15 Geese"),
@@ -718,13 +698,12 @@ mod tests {
         )
         .unwrap();
 
-        let mut named_variants = catalogue
-            .variants()
-            .iter()
-            .filter_map(|variant| variant.name().map(|name| name.as_ref()))
-            .collect::<Vec<_>>();
-        named_variants.sort_unstable();
-        assert_eq!(named_variants, vec!["Standard Rules"]);
+        assert!(
+            catalogue
+                .variants()
+                .iter()
+                .all(|variant| variant.name().is_none())
+        );
 
         let first_ruleset_variant = catalogue
             .variants()
@@ -736,9 +715,18 @@ mod tests {
                     .is_some_and(|option| option.as_str() == "Start Rules/15 Geese")
             })
             .unwrap();
-        assert_eq!(
-            first_ruleset_variant.name().map(|name| name.as_ref()),
-            Some("Standard Rules")
+        assert!(
+            first_ruleset_variant
+                .origins()
+                .iter()
+                .any(|origin| matches!(
+                    origin,
+                    OriginOfVariant::Ruleset {
+                        index_of_declaration: 0,
+                        heading,
+                        ..
+                    } if heading == "Standard Rules"
+                ))
         );
 
         let later_ruleset_variant = catalogue
@@ -751,14 +739,26 @@ mod tests {
                     .is_some_and(|option| option.as_str() == "Start Rules/17 Geese")
             })
             .unwrap();
-        assert_eq!(later_ruleset_variant.name(), None);
+        assert!(
+            later_ruleset_variant
+                .origins()
+                .iter()
+                .any(|origin| matches!(
+                    origin,
+                    OriginOfVariant::Ruleset {
+                        index_of_declaration: 1,
+                        heading,
+                        ..
+                    } if heading == "Standard Rules"
+                ))
+        );
 
         let default_variant = catalogue
             .variants()
             .iter()
             .find(|variant| variant.origins().contains(&OriginOfVariant::DefaultGame))
             .unwrap();
-        assert_eq!(default_variant.name(), None);
+        assert!(default_variant.name().is_none());
         assert!(default_variant.is_active());
 
         assert!(

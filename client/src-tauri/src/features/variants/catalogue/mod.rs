@@ -2,7 +2,6 @@ mod candidates;
 mod dto;
 mod errors;
 mod generator;
-mod naming;
 
 pub use candidates::{CandidateForCompilation, generate_compilation_candidates};
 pub use dto::{

@@ -701,7 +701,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn duplicate_ruleset_headings_name_only_the_earliest_variant_and_user_names_are_unique() {
+    async fn generated_variants_remain_unnamed_until_user_assigns_unique_names() {
         let (_directory, database, id_of_project) = database_with_project().await;
         let mut inspection = inspection_with_two_board_sizes();
         inspection.rulesets = vec![
@@ -753,57 +753,56 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(catalogue.variants.len(), 2);
-        let named_variants = catalogue
-            .variants
-            .iter()
-            .filter(|variant| variant.name().is_some())
-            .collect::<Vec<_>>();
-        let unnamed_variants = catalogue
-            .variants
-            .iter()
-            .filter(|variant| variant.name().is_none())
-            .collect::<Vec<_>>();
-        assert_eq!(named_variants.len(), 1);
-        assert_eq!(unnamed_variants.len(), 1);
-        assert_eq!(
-            named_variants[0].name().map(|name| name.as_ref()),
-            Some("Shared Rules")
-        );
         assert!(
-            named_variants[0]
-                .origins()
-                .contains(&OriginOfVariant::Ruleset {
-                    index_of_declaration: 0,
-                    index_of_configuration: 0,
-                    heading: "Shared Rules".to_owned(),
-                })
-        );
-        // The small-board configuration is the default Variant, but its later
-        // ruleset declaration must not claim the name first.
-        assert!(
-            unnamed_variants[0]
-                .origins()
-                .contains(&OriginOfVariant::DefaultGame)
-        );
-        assert!(
-            unnamed_variants[0]
-                .origins()
-                .contains(&OriginOfVariant::Ruleset {
-                    index_of_declaration: 1,
-                    index_of_configuration: 0,
-                    heading: "Shared Rules".to_owned(),
-                })
+            catalogue
+                .variants
+                .iter()
+                .all(|variant| variant.name().is_none())
         );
 
-        // A designer can assign the previously unnamed Variant a unique name,
-        // but a sibling cannot claim the same canonical name.
+        let first_variant = catalogue
+            .variants
+            .iter()
+            .find(|variant| {
+                variant.origins().iter().any(|origin| {
+                    matches!(
+                        origin,
+                        OriginOfVariant::Ruleset {
+                            index_of_declaration: 0,
+                            heading,
+                            ..
+                        } if heading == "Shared Rules"
+                    )
+                })
+            })
+            .unwrap();
+        let second_variant = catalogue
+            .variants
+            .iter()
+            .find(|variant| {
+                variant.origins().iter().any(|origin| {
+                    matches!(
+                        origin,
+                        OriginOfVariant::Ruleset {
+                            index_of_declaration: 1,
+                            heading,
+                            ..
+                        } if heading == "Shared Rules"
+                    )
+                })
+            })
+            .unwrap();
+        assert_ne!(first_variant.id(), second_variant.id());
+
+        // Ruleset headings stay in provenance; only an explicit designer update
+        // can assign a Variant name.
         update_annotations_of_variant(
             &database,
             *prototype.id(),
-            *named_variants[0].id(),
+            *first_variant.id(),
             AnnotationsOfVariant {
                 name: Some("Board Variant".to_owned()),
-                notes: named_variants[0].notes().as_ref().to_owned(),
+                notes: first_variant.notes().as_ref().to_owned(),
             },
         )
         .await
@@ -812,10 +811,10 @@ mod tests {
         let duplicate_result = update_annotations_of_variant(
             &database,
             *prototype.id(),
-            *unnamed_variants[0].id(),
+            *second_variant.id(),
             AnnotationsOfVariant {
                 name: Some("board variant".to_owned()),
-                notes: unnamed_variants[0].notes().as_ref().to_owned(),
+                notes: second_variant.notes().as_ref().to_owned(),
             },
         )
         .await;
@@ -832,7 +831,7 @@ mod tests {
             sqlx::query("UPDATE variants_of_prototype SET name = ?, key_of_name = ? WHERE id = ?")
                 .bind("board variant")
                 .bind(key_of_canonical_name("board variant"))
-                .bind(unnamed_variants[0].id().to_string())
+                .bind(second_variant.id().to_string())
                 .execute(&database)
                 .await;
         assert!(direct_duplicate.is_err());

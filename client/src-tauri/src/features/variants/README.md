@@ -26,45 +26,24 @@ Variant construction and reconstitution use the shared named-attribute conventio
 length-prefixed strings for options in effect. The source text, requested options,
 name, notes, metadata, and provenance are deliberately excluded.
 
-## Initial naming policy
+## Manual naming policy
 
-Variant names are optional designer annotations. A generated Variant has no
-name by default (`name = None`). In particular, Volvelle does not invent names
-such as `Default`, `Variant`, or option-summary labels for unnamed configurations.
+Variant names are optional designer annotations. Every generated Variant starts
+unnamed (`name = None`), regardless of its ruleset origins, option selections,
+compiled metadata, or other configuration details. Ludii ruleset headings remain
+available as provenance only; they are never copied into the Variant name.
 
-A Variant receives an initial name only when at least one of its provenance
-origins is a named Ludii ruleset:
-
-1. Select the earliest named ruleset origin by ruleset declaration index, then
-   configuration index. This applies even when the same configuration in effect
-   also has the default-game origin.
-2. Use that origin's original Ludii heading without adding option summaries,
-   variation labels, or disambiguating suffixes.
-3. Normalize the heading through the shared imported-name normalizer: trim
-   surrounding whitespace and truncate to the 40-grapheme limit without
-   splitting Unicode grapheme clusters. The resulting value is then validated
-   by `NameOfVariant`, just like a designer-entered name.
-4. If no non-blank named ruleset heading exists, leave the Variant unnamed.
-5. Before naming generated Variants, order name candidates by ruleset declaration
-   index and configuration index. This ordering is independent of primary-origin
-   precedence, so a default-game origin cannot take a heading from an earlier
-   declared ruleset on another configuration.
-6. Claim the normalized name only if no earlier sibling Variant has the same
-   canonical name key. If the name is already claimed, leave this Variant unnamed.
-7. The database enforces the same per-Prototype uniqueness rule, and designer
-   edits are rejected when they would duplicate a sibling's name.
+A designer may assign, edit, or clear a name later through the Variant annotation
+editor. Clearing a name stores `None` and does not affect the compiled
+configuration or provenance. Notes are also empty initially and remain
+independently editable. The interface uses the neutral label `Unnamed variant`
+when a Variant has no designer-assigned name; compiled options remain visible
+separately in the Options column and Compiled configuration section.
 
 Names must be unique among sibling Variants within the same Prototype. The
 uniqueness comparison uses the shared canonical name key (Unicode canonical
 equivalence and full case folding), while names in different Prototypes may be
-the same. When multiple generated Variants normalize to the same ruleset heading,
-the earliest declared ruleset configuration receives the name and later
-siblings remain unnamed. No suffixes or invented option summaries are added.
-Fingerprints—not names—identify Variants.
-
-Designers can assign, edit, or clear a name at any time. Clearing a name stores
-`None` and does not affect the compiled configuration or provenance. Notes are
-also empty initially and remain independently editable.
+the same. Fingerprints—not names—identify Variants.
 
 ## Initial activation policy
 
@@ -96,8 +75,8 @@ activation changes are designer decisions and do not trigger compilation.
    compiled Cartesian candidate and attach `DefaultGame` to that Variant. No
    synthetic default Variant is created.
 9. Choose primary provenance using Default, Ruleset declaration/configuration
-   order, then Cartesian order. Apply the optional ruleset-heading naming policy
-   and initial activation policy.
+   order, then Cartesian order. Leave every generated Variant unnamed and apply
+   the initial activation policy.
 
 A normal `game.compile` response with `successOfCompilation: false` becomes a candidate
 diagnostic, and later candidates continue to be processed. A source-materialization
