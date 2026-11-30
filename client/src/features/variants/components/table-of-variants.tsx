@@ -22,6 +22,8 @@ import { Section } from "@/shared/components/layout/section";
 interface PropsOfTableOfVariants {
   actionsOfSection?: ReactNode;
   description: string;
+  idOfProject: string;
+  idOfPrototype: string;
   include?: IncludeColumnOfVariant;
   labelOfOptionFilter?: string;
   messageOfEmptyState: string;
@@ -45,6 +47,8 @@ const CLASS_OF_TABLE_COLUMN: Readonly<Record<string, string>> = {
 const TableOfVariants = ({
   actionsOfSection,
   description,
+  idOfProject,
+  idOfPrototype,
   include,
   labelOfOptionFilter = "Filter by option in effect",
   messageOfEmptyState,
@@ -72,7 +76,10 @@ const TableOfVariants = ({
     [optionsOfVariants],
   );
   const dataOfTable = useMemo(() => [...variants], [variants]);
-  const columns = useMemo(() => createColumnsOfVariant({ include }), [include]);
+  const columns = useMemo(
+    () => createColumnsOfVariant({ idOfProject, idOfPrototype, include }),
+    [idOfProject, idOfPrototype, include],
+  );
 
   return (
     <Section actions={actionsOfSection} subtitle={description} title={title} variant="data-table">
@@ -133,6 +140,7 @@ const TableOfVariants = ({
                 />
               )}
               <ViewOfDataTable
+                ariaLabelOfTable={`${title} variants`}
                 classNameOfColumn={(idOfColumn) => CLASS_OF_TABLE_COLUMN[idOfColumn] ?? ""}
                 emptyState={
                   <p className="py-8 text-center text-sm text-muted-foreground">

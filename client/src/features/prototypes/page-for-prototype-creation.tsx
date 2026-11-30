@@ -8,10 +8,12 @@ import { queriesOfProject } from "@/features/projects/api/queries-of-project";
 import { useCreateMutationOfPrototype } from "@/features/prototypes/api/mutations-of-prototype";
 import { FormOfPrototype } from "@/features/prototypes/forms/form-of-prototype";
 import { BreadcrumbsOfPrototype } from "@/features/prototypes/navigation/breadcrumbs-of-prototype";
-import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
 
-const PageForPrototypeCreation = () => {
-  const { idOfProject } = RouteOfProject.useParams();
+interface PropsOfPageForPrototypeCreation {
+  idOfProject: string;
+}
+
+const PageForPrototypeCreation = ({ idOfProject }: PropsOfPageForPrototypeCreation) => {
   const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const mutation = useCreateMutationOfPrototype();
   const navigate = useNavigate();
@@ -29,6 +31,12 @@ const PageForPrototypeCreation = () => {
   return (
     <FormOfPrototype
       breadcrumbs={<BreadcrumbsOfPrototype current="Create prototype" project={project} />}
+      onCancel={async () => {
+        await navigate({
+          params: { idOfProject },
+          to: "/projects/$idOfProject",
+        });
+      }}
       onSuccess={handleSuccess}
       submit={submit}
     />
@@ -36,3 +44,4 @@ const PageForPrototypeCreation = () => {
 };
 
 export { PageForPrototypeCreation };
+export type { PropsOfPageForPrototypeCreation };

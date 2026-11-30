@@ -14,6 +14,11 @@ import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-devel
 const ID_OF_ROUTE_FOR_VARIANT_EDIT =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit" as const;
 
+const ComponentForNotFoundVariant = () => {
+  const { idOfProject, idOfPrototype } = RouteOfVariant.useParams();
+  return <PageForNotFoundVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />;
+};
+
 const ComponentForRouteToEditVariant = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
@@ -24,7 +29,7 @@ const ComponentForRouteToEditVariant = () => {
   const variant = catalogue.variants.find((candidate) => candidate.id === idOfVariant);
 
   if (typeof variant === "undefined") {
-    return <PageForNotFoundVariant />;
+    return <PageForNotFoundVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />;
   }
 
   return <PageForVariantEditing project={project} prototype={prototype} variant={variant} />;
@@ -50,7 +55,7 @@ const Route = createFileRoute(
   component: ComponentForRouteToEditVariant,
   errorComponent: ComponentForErrorOnRouteToEditVariant,
   loader: loaderForStateOfDevelopmentRoute(ID_OF_ROUTE_FOR_VARIANT_EDIT),
-  notFoundComponent: PageForNotFoundVariant,
+  notFoundComponent: ComponentForNotFoundVariant,
 });
 
 export { Route };

@@ -41,6 +41,17 @@ const PageForVariantEditing = ({ project, prototype, variant }: PropsOfPageForVa
         />
       }
       key={variant.id}
+      onCancel={async () => {
+        await navigate({
+          params: {
+            idOfProject: project.id,
+            idOfPrototype: prototype.id,
+            idOfVariant: variant.id,
+          },
+          search: (previous) => ({ ...previous, tab: "variants" }),
+          to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
+        });
+      }}
       onSuccess={handleSuccess}
       variant={variant}
     />

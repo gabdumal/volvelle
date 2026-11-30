@@ -24,12 +24,14 @@ interface ResultOfFormOfVariantAnnotations {
 
 interface PropsOfFormOfVariantAnnotations {
   breadcrumbs?: ReactNode;
+  onCancel: () => Promise<unknown>;
   onSuccess: (variant: DtoOfVariant) => Promise<unknown>;
   variant: DtoOfVariant;
 }
 
 const FormOfVariantAnnotations = ({
   breadcrumbs,
+  onCancel,
   onSuccess,
   variant,
 }: PropsOfFormOfVariantAnnotations) => {
@@ -70,6 +72,7 @@ const FormOfVariantAnnotations = ({
         breadcrumbs={breadcrumbs}
         mode="edit"
         namesOfEntity={DEFINITION_OF_VARIANT.names}
+        onCancel={onCancel}
         subtitle="Update the variant's name and notes. Its compiled configuration and Ludii provenance are read-only."
       >
         <form.AppField name="name">

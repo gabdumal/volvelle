@@ -19,6 +19,7 @@ interface PropsOfFormOfProject {
   breadcrumbs?: ReactNode;
   defaultValues: ValuesOfFormOfProject;
   mode: "create" | "edit";
+  onCancel: () => Promise<unknown>;
   onSuccess: (project: DtoOfProject) => Promise<unknown>;
   submit: (values: ValuesOfFormOfProject) => Promise<DtoOfProject>;
   subtitle: string;
@@ -28,6 +29,7 @@ const FormOfProject = ({
   breadcrumbs,
   defaultValues,
   mode,
+  onCancel,
   onSuccess,
   submit,
   subtitle,
@@ -52,6 +54,7 @@ const FormOfProject = ({
         breadcrumbs={breadcrumbs}
         mode={mode}
         namesOfEntity={DEFINITION_OF_PROJECT.names}
+        onCancel={onCancel}
         subtitle={subtitle}
       >
         <FieldsOfFormOfProject form={form} />

@@ -57,49 +57,54 @@ const SkeletonOfDataTable = ({
   countOfFilters = 0,
   responsiveMode = "mobile-cards",
 }: PropsOfSkeletonOfDataTable) => (
-  <div aria-label="Loading collection" className="flex w-full min-w-0 flex-col gap-3">
-    <ToolbarOfSkeletonOfDataTable
-      countOfFilters={countOfFilters}
-      isMobileSortVisible={responsiveMode === "mobile-cards"}
-    />
+  <>
+    <span aria-live="polite" className="sr-only" role="status">
+      Loading collection…
+    </span>
+    <div aria-busy="true" className="flex w-full min-w-0 flex-col gap-3">
+      <ToolbarOfSkeletonOfDataTable
+        countOfFilters={countOfFilters}
+        isMobileSortVisible={responsiveMode === "mobile-cards"}
+      />
 
-    <div className={responsiveMode === "mobile-cards" ? "hidden @2xl/page:block" : "block"}>
-      <FrameOfDataTable className="w-full max-w-full min-w-0">
-        <Table className={responsiveMode === "horizontal-scroll" ? "min-w-232" : "w-full"}>
-          <TableHeader>
-            <TableRow>
-              {Array.from({ length: countOfColumns }, (_, index) => (
-                <TableHead key={index}>
-                  <Skeleton className="h-3 w-24" />
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {ROWS_OF_SKELETON.map((key) => (
-              <TableRow key={key}>
+      <div className={responsiveMode === "mobile-cards" ? "hidden @2xl/page:block" : "block"}>
+        <FrameOfDataTable className="w-full max-w-full min-w-0">
+          <Table className={responsiveMode === "horizontal-scroll" ? "min-w-232" : "w-full"}>
+            <TableHeader>
+              <TableRow>
                 {Array.from({ length: countOfColumns }, (_, index) => (
-                  <TableCell key={index}>
-                    <Skeleton className="h-4 w-4/5" />
-                  </TableCell>
+                  <TableHead key={index}>
+                    <Skeleton className="h-3 w-24" />
+                  </TableHead>
                 ))}
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </FrameOfDataTable>
-    </div>
-
-    {responsiveMode === "mobile-cards" ? (
-      <div className="grid gap-2 @2xl/page:hidden">
-        {ROWS_OF_SKELETON.map((key) => (
-          <SkeletonOfMobileRowOfResource key={key} />
-        ))}
+            </TableHeader>
+            <TableBody>
+              {ROWS_OF_SKELETON.map((key) => (
+                <TableRow key={key}>
+                  {Array.from({ length: countOfColumns }, (_, index) => (
+                    <TableCell key={index}>
+                      <Skeleton className="h-4 w-4/5" />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </FrameOfDataTable>
       </div>
-    ) : null}
 
-    <PaginationOfDataTableSkeleton />
-  </div>
+      {responsiveMode === "mobile-cards" ? (
+        <div className="grid gap-2 @2xl/page:hidden">
+          {ROWS_OF_SKELETON.map((key) => (
+            <SkeletonOfMobileRowOfResource key={key} />
+          ))}
+        </div>
+      ) : null}
+
+      <PaginationOfDataTableSkeleton />
+    </div>
+  </>
 );
 
 export { SkeletonOfDataTable };

@@ -10,7 +10,6 @@ import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-pro
 import { BreadcrumbsOfPrototype } from "@/features/prototypes/navigation/breadcrumbs-of-prototype";
 import { queriesOfVariant } from "@/features/variants/api/queries-of-variant";
 import { WorkspaceOfVariants } from "@/features/variants/components/workspace-of-variants";
-import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { Page } from "@/shared/components/layout/page";
@@ -50,9 +49,17 @@ const downloadSourceFile = (content: string, nameOfFile: string): void => {
   }, TIMEOUT_TO_DOWNLOAD);
 };
 
-const PageForPrototypeDetails = () => {
-  const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
-  const { tab } = RouteOfPrototype.useSearch();
+interface PropsOfPageForPrototypeDetails {
+  idOfProject: string;
+  idOfPrototype: string;
+  tab?: TabOfPrototype;
+}
+
+const PageForPrototypeDetails = ({
+  idOfProject,
+  idOfPrototype,
+  tab,
+}: PropsOfPageForPrototypeDetails) => {
   const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype" });
   const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const { data: prototype } = useSuspenseQuery(
@@ -139,6 +146,7 @@ const PageForPrototypeDetails = () => {
     contentOfVariantsTab = (
       <WorkspaceOfVariants
         catalogue={queryOfCatalogue.data}
+        idOfProject={idOfProject}
         idOfPrototype={idOfPrototype}
         key={queryOfCatalogue.data.idOfPrototype}
         onRetry={handleRetryCatalogue}
@@ -216,3 +224,4 @@ const PageForPrototypeDetails = () => {
 };
 
 export { PageForPrototypeDetails };
+export type { PropsOfPageForPrototypeDetails };

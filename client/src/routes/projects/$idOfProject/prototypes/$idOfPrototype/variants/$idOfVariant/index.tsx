@@ -18,7 +18,7 @@ const ComponentForRouteToDetailVariant = () => {
   const variant = catalogue.variants.find((candidate) => candidate.id === idOfVariant);
 
   if (typeof variant === "undefined") {
-    return <PageForNotFoundVariant />;
+    return <PageForNotFoundVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />;
   }
 
   return <PageForVariantDetails project={project} prototype={prototype} variant={variant} />;

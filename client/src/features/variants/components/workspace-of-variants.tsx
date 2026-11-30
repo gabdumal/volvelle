@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui
 
 interface PropsOfWorkspaceOfVariants {
   catalogue: DtoOfCatalogueOfVariants;
+  idOfProject: string;
   idOfPrototype: string;
   onRetry: () => void;
   refreshError: Error | null;
@@ -29,6 +30,7 @@ const createActivationStateOfVariants = (
 
 const WorkspaceOfVariants = ({
   catalogue,
+  idOfProject,
   idOfPrototype,
   onRetry,
   refreshError,
@@ -99,6 +101,8 @@ const WorkspaceOfVariants = ({
         </TabsList>
         <TabsContent className="w-full min-w-0 pt-3" value="included">
           <TableOfActiveVariants
+            idOfProject={idOfProject}
+            idOfPrototype={idOfPrototype}
             totalCount={catalogue.variants.length}
             variants={catalogue.variants.filter((variant) => variant.isActive)}
           />
@@ -106,6 +110,7 @@ const WorkspaceOfVariants = ({
         <TabsContent className="w-full min-w-0 pt-3" value="manage">
           <PanelForVariantManagement
             activationByIdOfVariant={activationByIdOfVariant}
+            idOfProject={idOfProject}
             idOfPrototype={idOfPrototype}
             onActivationByIdChange={handleActivationByIdChange}
             onCancel={handleCancelManagement}

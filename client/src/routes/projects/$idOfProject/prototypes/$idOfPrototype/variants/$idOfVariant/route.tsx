@@ -16,6 +16,11 @@ import { applyStateOfDevelopmentRouteForNavigation } from "@/shared/router/state
 const ID_OF_ROUTE_FOR_VARIANT =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant" as const;
 
+const ComponentForNotFoundVariant = () => {
+  const { idOfProject, idOfPrototype } = useParams({ from: ID_OF_ROUTE_FOR_VARIANT });
+  return <PageForNotFoundVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />;
+};
+
 const PageForErrorOnRouteOfVariant = ({ error }: ErrorComponentProps) => {
   const { idOfPrototype } = useParams({ from: ID_OF_ROUTE_FOR_VARIANT });
 
@@ -62,7 +67,7 @@ const Route = createFileRoute(
 
     return null;
   },
-  notFoundComponent: PageForNotFoundVariant,
+  notFoundComponent: ComponentForNotFoundVariant,
 });
 
 export { Route };

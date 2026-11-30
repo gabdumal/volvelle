@@ -1,9 +1,15 @@
 import type { PropsWithChildren } from "react";
 
-type PropsOfContainerOfButtons = PropsWithChildren;
+import { cn } from "cn";
 
-const ContainerOfButtons = ({ children }: PropsOfContainerOfButtons) => (
-  <div className="flex grow flex-wrap gap-1 *:grow *:basis-39 @md/page:grow-0">{children}</div>
+interface PropsOfContainerOfButtons extends PropsWithChildren {
+  className?: string;
+}
+
+const ContainerOfButtons = ({ children, className }: PropsOfContainerOfButtons) => (
+  <div className={cn("flex grow flex-wrap gap-1 *:grow *:basis-39 @md/page:grow-0", className)}>
+    {children}
+  </div>
 );
 
 export { ContainerOfButtons };

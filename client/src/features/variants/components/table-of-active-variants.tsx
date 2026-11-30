@@ -1,23 +1,23 @@
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
-import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
 
 import { TableOfVariants } from "@/features/variants/components/table-of-variants";
+import { OPTIONS_OF_ORIGIN_FILTER } from "@/features/variants/options-of-variant-filter";
 import { ResultsOfDataTable } from "@/shared/components/collections/data-table";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfTableOfActiveVariants {
+  idOfProject: string;
+  idOfPrototype: string;
   totalCount: number;
   variants: readonly DtoOfVariant[];
 }
 
-const OPTIONS_OF_ORIGIN_FILTER: readonly OptionOfSelectWithLabel[] = [
-  { label: "All origins", value: "all" },
-  { label: "Default game", value: "default" },
-  { label: "Rulesets", value: "ruleset" },
-  { label: "Option combinations", value: "cartesian" },
-];
-
-const TableOfActiveVariants = ({ totalCount, variants }: PropsOfTableOfActiveVariants) => {
+const TableOfActiveVariants = ({
+  idOfProject,
+  idOfPrototype,
+  totalCount,
+  variants,
+}: PropsOfTableOfActiveVariants) => {
   const hiddenCount = totalCount - variants.length;
   const messageOfEmptyState =
     variants.length === EMPTY
@@ -27,6 +27,8 @@ const TableOfActiveVariants = ({ totalCount, variants }: PropsOfTableOfActiveVar
   return (
     <TableOfVariants
       description="Review the compiled configurations currently available in this prototype. Use the search and filters to find a specific variant."
+      idOfProject={idOfProject}
+      idOfPrototype={idOfPrototype}
       messageOfEmptyState={messageOfEmptyState}
       optionsOfOriginFilter={OPTIONS_OF_ORIGIN_FILTER}
       renderResults={(countOfFilteredVariants) => (

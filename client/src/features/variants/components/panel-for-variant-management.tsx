@@ -5,10 +5,13 @@ import type {
   DtoOfCatalogueOfVariants,
   DtoOfVariant,
 } from "@/shared/api/generated/variants/commands";
-import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
 
 import { useUpdateActivationMutationOfVariant } from "@/features/variants/api/mutations-of-variant";
 import { TableOfVariants } from "@/features/variants/components/table-of-variants";
+import {
+  OPTIONS_OF_ORIGIN_FILTER,
+  OPTIONS_OF_STATUS_FILTER,
+} from "@/features/variants/options-of-variant-filter";
 import {
   countActivationStates,
   createActivationUpdates,
@@ -23,6 +26,7 @@ import { Button } from "@/shared/components/ui/button";
 
 interface PropsOfPanelForVariantManagement {
   activationByIdOfVariant: Readonly<ActivationByIdOfVariant>;
+  idOfProject: string;
   idOfPrototype: string;
   onActivationByIdChange: Dispatch<SetStateAction<ActivationByIdOfVariant>>;
   onCancel: () => void;
@@ -33,21 +37,9 @@ interface PropsOfPanelForVariantManagement {
 const LENGTH_OF_EMPTY_COLLECTION = 0;
 const COUNT_FOR_SINGULAR_CHANGE_LABEL = 1;
 
-const OPTIONS_OF_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
-  { label: "All variants", value: "all" },
-  { label: "Included", value: "included" },
-  { label: "Hidden", value: "hidden" },
-];
-
-const OPTIONS_OF_ORIGIN_FILTER: readonly OptionOfSelectWithLabel[] = [
-  { label: "All origins", value: "all" },
-  { label: "Default game", value: "default" },
-  { label: "Rulesets", value: "ruleset" },
-  { label: "Option combinations", value: "cartesian" },
-];
-
 const PanelForVariantManagement = ({
   activationByIdOfVariant,
+  idOfProject,
   idOfPrototype,
   onActivationByIdChange,
   onCancel,
@@ -114,6 +106,8 @@ const PanelForVariantManagement = ({
         </div>
       }
       description="Choose which compiled configurations appear in the variants table. Hidden variants remain available here."
+      idOfProject={idOfProject}
+      idOfPrototype={idOfPrototype}
       include={{ disabled: mutation.isPending, onChange: handleActivationChange }}
       messageOfEmptyState="No variants match these filters."
       optionsOfOriginFilter={OPTIONS_OF_ORIGIN_FILTER}
@@ -154,7 +148,12 @@ const PanelForVariantManagement = ({
             </Alert>
           )}
           <StickyFooterOfDataTable>
-            <p className="text-xs text-muted-foreground tabular-nums">
+            <p
+              aria-atomic="true"
+              aria-live="polite"
+              className="text-xs text-muted-foreground tabular-nums"
+              role="status"
+            >
               {updatesOfActivation.length} unsaved{" "}
               {updatesOfActivation.length === COUNT_FOR_SINGULAR_CHANGE_LABEL
                 ? "change"

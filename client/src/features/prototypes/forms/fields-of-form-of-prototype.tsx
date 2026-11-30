@@ -1,5 +1,5 @@
 import { IconFileText, IconX } from "@tabler/icons-react";
-import { type ChangeEvent, useId, useState } from "react";
+import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
 
 import { DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE } from "@/features/prototypes/forms/schema-of-form-of-prototype";
 import { RULES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/rules";
@@ -16,6 +16,8 @@ import { Item, ItemContent, ItemMedia, ItemTitle } from "@/shared/components/ui/
 import { withForm } from "@/shared/forms/hooks-of-app-form";
 import { getMessagesOfFieldErrors } from "@/shared/forms/messages-of-field-errors";
 import { EMPTY } from "@/shared/lib/utils";
+
+const INITIAL_ID_OF_READ_REQUEST = 0;
 
 interface PropsOfFieldForLudiiDescriptionFile {
   contentErrors: string[];
@@ -35,11 +37,28 @@ const FieldForLudiiDescriptionFile = ({
   onContentChange,
 }: PropsOfFieldForLudiiDescriptionFile) => {
   const id = useId();
+  const idOfDescription = `${id}-description`;
   const idOfError = `${id}-error`;
+  const idOfStatus = `${id}-status`;
+  const idOfReadRequest = useRef(INITIAL_ID_OF_READ_REQUEST);
   const [nameOfFile, setNameOfFile] = useState<string | null>(null);
   const [fileReadError, setFileReadError] = useState<string | null>(null);
+  const [isReading, setIsReading] = useState(false);
+
+  useEffect(
+    () => () => {
+      idOfReadRequest.current += 1;
+    },
+    [],
+  );
+
   const errors = [...contentErrors, ...errorsOfNameOfSourceFile];
   const invalid = errors.length > EMPTY || fileReadError !== null;
+  const describedBy = [
+    idOfDescription,
+    ...(isReading ? [idOfStatus] : []),
+    ...(invalid ? [idOfError] : []),
+  ].join(" ");
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
     const file = event.currentTarget.files?.[0];
@@ -49,27 +68,46 @@ const FieldForLudiiDescriptionFile = ({
       return;
     }
 
-    file
-      .text()
-      .then((content) => {
-        onContentChange(content);
-        onChangeOfNameOfSourceFile(file.name);
-        setNameOfFile(file.name);
-        setFileReadError(null);
-      })
-      .catch(() => {
-        onContentChange("");
-        onChangeOfNameOfSourceFile("");
-        setNameOfFile(null);
-        setFileReadError("The selected file could not be read. Please choose it again.");
-      });
-  };
-
-  const handleClearFile = (): void => {
+    idOfReadRequest.current += 1;
+    const idOfCurrentRead = idOfReadRequest.current;
     onContentChange("");
     onChangeOfNameOfSourceFile("");
     setNameOfFile(null);
     setFileReadError(null);
+    setIsReading(true);
+
+    file
+      .text()
+      .then((content) => {
+        if (idOfCurrentRead !== idOfReadRequest.current) {
+          return;
+        }
+
+        onContentChange(content);
+        onChangeOfNameOfSourceFile(file.name);
+        setNameOfFile(file.name);
+      })
+      .catch(() => {
+        if (idOfCurrentRead !== idOfReadRequest.current) {
+          return;
+        }
+
+        setFileReadError("The selected file could not be read. Please choose it again.");
+      })
+      .finally(() => {
+        if (idOfCurrentRead === idOfReadRequest.current) {
+          setIsReading(false);
+        }
+      });
+  };
+
+  const handleClearFile = (): void => {
+    idOfReadRequest.current += 1;
+    onContentChange("");
+    onChangeOfNameOfSourceFile("");
+    setNameOfFile(null);
+    setFileReadError(null);
+    setIsReading(false);
   };
 
   return (
@@ -81,13 +119,17 @@ const FieldForLudiiDescriptionFile = ({
             *
           </span>
         </FieldLabel>
-        <FieldDescription>Select a .lud file containing the game&apos;s rules.</FieldDescription>
+        <FieldDescription id={idOfDescription}>
+          Select a .lud file containing the game&apos;s rules.
+        </FieldDescription>
       </FieldContent>
       {nameOfFile === null ? (
         <Input
           accept=".lud"
-          {...(invalid ? { "aria-describedby": idOfError } : {})}
+          aria-busy={isReading}
+          aria-describedby={describedBy}
           aria-invalid={invalid}
+          disabled={isReading}
           id={id}
           name="content"
           onBlur={() => {
@@ -117,6 +159,11 @@ const FieldForLudiiDescriptionFile = ({
           </Button>
         </Item>
       )}
+      {isReading ? (
+        <FieldDescription aria-live="polite" id={idOfStatus} role="status">
+          Reading {nameOfFile ?? "selected file"}…
+        </FieldDescription>
+      ) : null}
       <FieldError
         errors={[
           ...errors.map((message) => ({ message })),

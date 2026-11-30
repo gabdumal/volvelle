@@ -19,6 +19,7 @@ import {
 } from "@/shared/components/ui/table";
 
 interface PropsOfViewOfDataTable<TData extends RowData> {
+  ariaLabelOfTable?: string;
   classNameOfColumn?: (idOfColumn: string) => string;
   emptyState?: ReactNode;
   minimumWidthOfTable?: string;
@@ -29,7 +30,20 @@ interface PropsOfViewOfDataTable<TData extends RowData> {
 
 const COUNT_OF_EMPTY_ROWS = 0;
 
+const getAriaSort = (sort: false | "asc" | "desc") => {
+  if (sort === "asc") {
+    return { "aria-sort": "ascending" as const };
+  }
+
+  if (sort === "desc") {
+    return { "aria-sort": "descending" as const };
+  }
+
+  return {};
+};
+
 const ViewOfDataTable = <TData extends RowData>({
+  ariaLabelOfTable = "Data table",
   classNameOfColumn,
   emptyState,
   minimumWidthOfTable,
@@ -60,12 +74,16 @@ const ViewOfDataTable = <TData extends RowData>({
         )}
       >
         <FrameOfDataTable className="w-full max-w-full min-w-0">
-          <ShadcnTable className={classNameOfTable}>
+          <ShadcnTable aria-label={ariaLabelOfTable} className={classNameOfTable}>
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id}>
                   {headerGroup.headers.map((header) => (
-                    <TableHead className={getClassNameOfColumn(header.column.id)} key={header.id}>
+                    <TableHead
+                      {...getAriaSort(header.column.getIsSorted())}
+                      className={getClassNameOfColumn(header.column.id)}
+                      key={header.id}
+                    >
                       {header.isPlaceholder ? null : <table.FlexRender header={header} />}
                     </TableHead>
                   ))}

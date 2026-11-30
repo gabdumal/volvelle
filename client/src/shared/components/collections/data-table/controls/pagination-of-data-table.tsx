@@ -25,7 +25,12 @@ const PaginationOfDataTable = <TData extends RowData>({
 
   return (
     <div className="flex items-center justify-between gap-3">
-      <p className="text-xs text-muted-foreground tabular-nums">
+      <p
+        aria-atomic="true"
+        aria-live="polite"
+        className="text-xs text-muted-foreground tabular-nums"
+        role="status"
+      >
         Page {pagination.pageIndex + AT_LEAST_ONE} of {pageCount}
       </p>
       <div className="flex items-center gap-1">

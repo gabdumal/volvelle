@@ -14,6 +14,7 @@ interface PropsOfPageForEntityForm extends PropsWithChildren {
   breadcrumbs?: ReactNode;
   mode: "create" | "edit";
   namesOfEntity: NamesOfEntity;
+  onCancel: () => Promise<unknown>;
   subtitle: string;
   width?: PropsOfPage["width"];
 }
@@ -23,6 +24,7 @@ const PageForEntityForm = ({
   children,
   mode,
   namesOfEntity,
+  onCancel,
   subtitle,
   width,
 }: PropsOfPageForEntityForm) => {
@@ -32,16 +34,25 @@ const PageForEntityForm = ({
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    form.handleSubmit().catch((error: unknown) => {
-      toast.add({
-        description: getMessageOfError(
-          error,
-          "An unexpected error occurred while submitting the form. Please try again.",
-        ),
-        title: "Form submission failed",
-        type: "error",
+    const formElement = event.currentTarget;
+
+    form
+      .handleSubmit()
+      .then(() => {
+        window.requestAnimationFrame(() => {
+          formElement.querySelector<HTMLElement>('[aria-invalid="true"]:not([disabled])')?.focus();
+        });
+      })
+      .catch((error: unknown) => {
+        toast.add({
+          description: getMessageOfError(
+            error,
+            "An unexpected error occurred while submitting the form. Please try again.",
+          ),
+          title: "Form submission failed",
+          type: "error",
+        });
       });
-    });
   };
 
   return (
@@ -59,18 +70,44 @@ const PageForEntityForm = ({
           const isDisabled = state.isSubmitting || (mode === "edit" && !state.isDirty);
 
           return (
-            <form aria-busy={state.isSubmitting} className="w-full" onSubmit={handleSubmit}>
-              <FieldGroup>
-                {children}
-                <Field className="grid grid-flow-col" orientation="horizontal">
-                  <ContainerOfButtons>
-                    <Button disabled={isDisabled} type="submit">
-                      {label}
-                    </Button>
-                  </ContainerOfButtons>
-                </Field>
-              </FieldGroup>
-            </form>
+            <>
+              <form aria-busy={state.isSubmitting} className="w-full" onSubmit={handleSubmit}>
+                <FieldGroup>
+                  {children}
+                  <Field className="grid grid-flow-col" orientation="horizontal">
+                    <ContainerOfButtons className="justify-end">
+                      <Button
+                        disabled={state.isSubmitting}
+                        onClick={() => {
+                          onCancel().catch((error: unknown) => {
+                            toast.add({
+                              description: getMessageOfError(
+                                error,
+                                "The page could not be closed. Please try again.",
+                              ),
+                              title: "Navigation failed",
+                              type: "error",
+                            });
+                          });
+                        }}
+                        type="button"
+                        variant="outline"
+                      >
+                        Cancel
+                      </Button>
+                      <Button disabled={isDisabled} type="submit">
+                        {label}
+                      </Button>
+                    </ContainerOfButtons>
+                  </Field>
+                </FieldGroup>
+              </form>
+              <span aria-live="polite" className="sr-only" role="status">
+                {state.isSubmitting
+                  ? `${mode === "create" ? "Creating" : "Saving"} ${namesOfEntity.singular}…`
+                  : ""}
+              </span>
+            </>
           );
         }}
       </form.Subscribe>

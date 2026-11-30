@@ -46,6 +46,7 @@ const DataTableOfEntities = <TData extends RowData & { name: string; notes: stri
           table={table}
         />
         <ViewOfDataTable
+          ariaLabelOfTable={namesOfEntity.plural}
           emptyState={
             <EmptyStateForSearchResults
               nameOfEntity={namesOfEntity.plural}

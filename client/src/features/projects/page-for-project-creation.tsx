@@ -23,6 +23,9 @@ const PageForProjectCreation = () => {
       breadcrumbs={<BreadcrumbsOfProject current="Create project" />}
       defaultValues={DEFAULT_VALUES_OF_FORM_OF_PROJECT}
       mode="create"
+      onCancel={async () => {
+        await navigate({ to: "/projects" });
+      }}
       onSuccess={handleSuccess}
       submit={submit}
       subtitle="Start a new workspace for your game design and development ideas."

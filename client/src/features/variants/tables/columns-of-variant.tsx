@@ -19,6 +19,7 @@ import {
   searchableTextOfVariant,
 } from "@/features/variants/utilities-of-variant";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
+import { Checkbox } from "@/shared/components/ui/checkbox";
 import { Field, FieldLabel } from "@/shared/components/ui/field";
 
 interface IncludeColumnOfVariant {
@@ -27,6 +28,8 @@ interface IncludeColumnOfVariant {
 }
 
 interface OptionsOfVariantColumns {
+  idOfProject: string;
+  idOfPrototype: string;
   include?: IncludeColumnOfVariant;
 }
 
@@ -38,13 +41,22 @@ const isFilterForOriginOfVariant = (value: unknown): value is FilterForOriginOfV
 const isFilterForStatusOfVariant = (value: unknown): value is FilterForStatusOfVariant =>
   value === "all" || value === "included" || value === "hidden";
 
-const createColumnsOfVariant = ({ include }: OptionsOfVariantColumns) => {
+const createColumnsOfVariant = ({
+  idOfProject,
+  idOfPrototype,
+  include,
+}: OptionsOfVariantColumns) => {
   const helperOfColumns = createColumnHelper<FeaturesOfDataTable, DtoOfVariant>();
 
   const columnForName = helperOfColumns.accessor((variant) => labelOfVariant(variant), {
     cell: ({ row }) => (
       <div className="min-w-0">
-        <LinkToVariant idOfVariant={row.original.id} name={labelOfVariant(row.original)} />
+        <LinkToVariant
+          idOfProject={idOfProject}
+          idOfPrototype={idOfPrototype}
+          idOfVariant={row.original.id}
+          name={labelOfVariant(row.original)}
+        />
         {row.original.notes.length > LENGTH_OF_EMPTY_COLLECTION ? (
           <p className="max-w-xs truncate text-xs text-muted-foreground">{row.original.notes}</p>
         ) : null}
@@ -131,15 +143,13 @@ const createColumnsOfVariant = ({ include }: OptionsOfVariantColumns) => {
               <FieldLabel className="sr-only" htmlFor={id}>
                 Include {labelOfVariant(row.original)}
               </FieldLabel>
-              <input
+              <Checkbox
                 checked={row.original.isActive}
-                className="size-4 accent-primary"
                 disabled={include.disabled}
                 id={id}
-                onChange={(event) => {
-                  include.onChange(row.original.id, event.currentTarget.checked);
+                onCheckedChange={(checked) => {
+                  include.onChange(row.original.id, checked);
                 }}
-                type="checkbox"
               />
             </Field>
           );

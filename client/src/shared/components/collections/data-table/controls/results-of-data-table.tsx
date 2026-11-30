@@ -5,7 +5,12 @@ interface PropsOfResultsOfDataTable {
 }
 
 const ResultsOfDataTable = ({ count, label, totalCount }: PropsOfResultsOfDataTable) => (
-  <p className="text-xs text-muted-foreground tabular-nums">
+  <p
+    aria-atomic="true"
+    aria-live="polite"
+    className="text-xs text-muted-foreground tabular-nums"
+    role="status"
+  >
     {typeof totalCount === "number" ? `${count} of ${totalCount} ${label}` : `${count} ${label}`}
   </p>
 );

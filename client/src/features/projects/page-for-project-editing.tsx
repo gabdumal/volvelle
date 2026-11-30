@@ -28,6 +28,12 @@ const PageForProjectEditing = ({ project }: PropsOfPageForProjectEditing) => {
       defaultValues={getValuesOfFormOfProject(project)}
       key={project.id}
       mode="edit"
+      onCancel={async () => {
+        await navigate({
+          params: { idOfProject: project.id },
+          to: "/projects/$idOfProject",
+        });
+      }}
       onSuccess={handleSuccess}
       submit={submit}
       subtitle="Update this project's details."

@@ -48,6 +48,13 @@ const PageForPrototypeEditing = ({ project, prototype }: PropsOfPageForPrototype
       defaultValues={getValuesOfFormOfPrototype(prototype)}
       key={prototype.id}
       mode="edit"
+      onCancel={async () => {
+        await navigate({
+          params: { idOfProject: project.id, idOfPrototype: prototype.id },
+          search: (previous) => previous,
+          to: "/projects/$idOfProject/prototypes/$idOfPrototype",
+        });
+      }}
       onSuccess={handleSuccess}
       submit={submit}
     />

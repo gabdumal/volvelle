@@ -9,7 +9,10 @@ const onChangeOfActivation = (idOfVariant: string, isIncluded: boolean): void =>
 
 describe("Variant table columns", () => {
   it("uses the same three display columns in both tabs", () => {
-    const columns = createColumnsOfVariant({});
+    const columns = createColumnsOfVariant({
+      idOfProject: "project",
+      idOfPrototype: "prototype",
+    });
     const visibleColumnIds = columns
       .map((column) => column.id)
       .filter((id) => id === "name" || id === "origins" || id === "options");
@@ -18,8 +21,13 @@ describe("Variant table columns", () => {
   });
 
   it("adds the Include column only when the management controls are supplied", () => {
-    const includedColumns = createColumnsOfVariant({});
+    const includedColumns = createColumnsOfVariant({
+      idOfProject: "project",
+      idOfPrototype: "prototype",
+    });
     const managementColumns = createColumnsOfVariant({
+      idOfProject: "project",
+      idOfPrototype: "prototype",
       include: { disabled: false, onChange: onChangeOfActivation },
     });
 

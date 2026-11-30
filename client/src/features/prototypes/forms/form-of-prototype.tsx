@@ -21,6 +21,7 @@ interface PropsOfFormOfPrototype {
   breadcrumbs?: ReactNode;
   defaultValues?: ValuesOfFormOfPrototype;
   mode?: "create" | "edit";
+  onCancel: () => Promise<unknown>;
   onSuccess: (prototype: DtoOfSummaryOfPrototype) => Promise<unknown>;
   submit: (values: ValuesOfFormOfPrototype) => Promise<DtoOfSummaryOfPrototype>;
 }
@@ -29,6 +30,7 @@ const FormOfPrototype = ({
   breadcrumbs,
   defaultValues = DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE,
   mode = "create",
+  onCancel,
   onSuccess,
   submit,
 }: PropsOfFormOfPrototype) => {
@@ -57,6 +59,7 @@ const FormOfPrototype = ({
         breadcrumbs={breadcrumbs}
         mode={mode}
         namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
+        onCancel={onCancel}
         subtitle={
           mode === "create"
             ? "Add a Ludii description to create a new game prototype."
