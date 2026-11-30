@@ -153,6 +153,10 @@ Rust owns all business decisions and durable application state. Keep domain oper
 | `ping` | Health check; returns `pong`. |
 | `game.inspect` | Accepts source content; returns game metadata, default options in effect, option categories/choices, rulesets and expanded ruleset configurations. |
 | `game.compile` | Accepts source content and one list of requested option settings; returns compilation success, echoed request settings, options in effect, metadata and diagnostics. Empty settings are valid. |
+| `ludii.capabilities` | Temporary Phase 0 runtime reflection, AI class inventory, and random-source report. |
+| `ludii.probeSimulation` | Temporary Phase 0 diagnostic playouts covering seed replay, randomized setup, stochastic/simultaneous play, player swaps, Trial results, move serialization, and timing. |
+| `ludii.agentsForGame` | Temporary Phase 0 game-filtered built-in agent catalogue from `utils.AIRegistry`, including conservative seedability classification. |
+| `ludii.probeAgentControls` | Temporary Phase 0 checks for `Model.startNewStep` resource-limit forwarding, `Game.playout` limit behavior, and cooperative interruption. |
 
 `game.compile` checks whether requested selections appear in the compiled options in effect. Candidate compilation failure is represented as a normal response with `successOfCompilation: false`; malformed request shapes use JSON-RPC `InvalidParams`. Inspection failures use JSON-RPC errors with stable data codes (for example, `GAME_LOAD_FAILED`).
 
@@ -234,6 +238,7 @@ When changing a contract or workflow, run the narrowest relevant tests first, th
 - Prototype CRUD within a Project.
 - `.lud` text-file import, exact source retention, source immutability, and source download.
 - Kotlin sidecar lifecycle and `ping`, `game.inspect`, `game.compile`.
+- Temporary Phase 0 Ludii discovery endpoints (`ludii.capabilities`, `ludii.probeSimulation`, `ludii.agentsForGame`, `ludii.probeAgentControls`); findings and limitations are documented in `ludii-service/docs/phase-0-capability-probe.md`.
 - Ludii metadata, options and ruleset inspection.
 - Rust candidate generation from default, ruleset and Cartesian sources.
 - Requested-candidate deduplication; effective-options fingerprinting; Variant deduplication and provenance aggregation.
@@ -244,8 +249,8 @@ When changing a contract or workflow, run the narrowest relevant tests first, th
 
 ### Not implemented
 
-- Simulation execution, simulation jobs, trials, results, metrics or history persistence.
-- Agent selection and simulation settings contracts.
+- Production Simulation execution, batch jobs, lifecycle, durable Trials/results, metrics or history persistence. Current `ludii.*` endpoints are temporary diagnostics, not the production runner.
+- Application-owned Simulation agent-selection and configuration contracts. Kotlin can currently discover Ludii's game-filtered built-in registry, but Rust/UI have not integrated it into a Simulation workflow.
 - Companion-file/directory import for relative assets referenced by `.lud`.
 - Candidate-count preflight UX, practical candidate ceiling, generation progress or cancellation.
 - Functional Overview dashboard (current content is placeholder).
@@ -346,3 +351,5 @@ Use this brief for project-wide agent context, then consult the focused guide fo
 - [Implementation status and roadmap](../docs/roadmap.md)
 - [Desktop client](../client/README.md)
 - [Ludii sidecar](../ludii-service/README.md)
+- [Ludii 1.3.14 Phase 0 capability report](../ludii-service/docs/phase-0-capability-probe.md)
+- [Simulation feature brief](SIMULATION_FEATURE_BRIEF.md)

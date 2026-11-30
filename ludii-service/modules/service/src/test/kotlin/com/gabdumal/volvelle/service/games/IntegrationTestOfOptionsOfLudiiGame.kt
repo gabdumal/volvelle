@@ -83,12 +83,15 @@ class IntegrationTestOfOptionsOfLudiiGame :
                                 ),
                             )
 
-                        if (
-                            !compilation.successOfCompilation ||
-                            compilation.optionsOfRequest.toSet() != optionsOfRequest.toSet() ||
-                            compilation.optionsInEffect.toSet() != optionsOfRequest.toSet() ||
-                            compilation.diagnostics.isNotEmpty()
-                        ) {
+                        val hasUnexpectedCompilationResult =
+                            listOf(
+                                !compilation.successOfCompilation,
+                                compilation.optionsOfRequest.toSet() != optionsOfRequest.toSet(),
+                                compilation.optionsInEffect.toSet() != optionsOfRequest.toSet(),
+                                compilation.diagnostics.isNotEmpty(),
+                            ).any { it }
+
+                        if (hasUnexpectedCompilationResult) {
                             failures +=
                                 "fixture=$nameOfFixture choice=${choice.selection}; " +
                                 "optionsOfRequest=${compilation.optionsOfRequest}; " +

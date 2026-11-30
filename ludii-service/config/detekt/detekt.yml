@@ -1,0 +1,9 @@
+complexity:
+    LongMethod:
+        active: false
+
+style:
+    MaxLineLength:
+        active: false
+    ReturnCount:
+        active: false

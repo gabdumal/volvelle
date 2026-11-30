@@ -2,7 +2,7 @@
 
 Volvelle is a local-first desktop workspace for tabletop-game design. It organizes work into **Projects**, **Prototypes**, and the compiled **Variants** generated from each Prototype's Ludii game description.
 
-The desktop application is built with React, TypeScript, Tauri, Rust, and SQLite. A Kotlin/JVM sidecar integrates with Ludii 1.3.14 to inspect `.lud` source and compile one requested game configuration at a time. Rust owns Volvelle's domain model, Variant identity, catalogue generation, and persistence.
+The desktop application is built with React, TypeScript, Tauri, Rust, and SQLite. A Kotlin/JVM sidecar integrates with Ludii 1.3.14 to inspect `.lud` source and compile one requested game configuration at a time. Its temporary Phase 0 diagnostics also document Ludii's agent registry, seed surfaces, execution limits, Trial results, player swaps, and cooperative interruption. Rust owns Volvelle's domain model, Variant identity, catalogue generation, and persistence.
 
 ## Current implementation
 
@@ -23,6 +23,8 @@ The Overview page is still a placeholder. Simulation execution, simulation histo
 - [Development guide](docs/development.md) — prerequisites, setup, build, tests, and local configuration.
 - [Engineering conventions](docs/conventions.md) — naming, Rust entity APIs, frontend composition, and generated contracts.
 - [Recommended next steps and review notes](docs/roadmap.md) — implementation gaps and engineering priorities.
+- [Simulation feature brief](.agents/SIMULATION_FEATURE_BRIEF.md) — Simulation domain, workflow, and phased implementation requirements.
+- [Ludii 1.3.14 Phase 0 capability report](ludii-service/docs/phase-0-capability-probe.md) — tested runtime APIs, agent discovery, RNG, execution limits, mapping, results, serialization, and cancellation findings.
 - [Client README](client/README.md) — frontend/Tauri project entry point.
 - [Ludii service README](ludii-service/README.md) — sidecar contract and build requirements.
 

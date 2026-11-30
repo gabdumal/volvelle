@@ -1,6 +1,6 @@
 # Implementation status and recommended next steps
 
-This is a repository-based status and engineering recommendation, not a committed release schedule. “Implemented” means present in the inspected source tree. “Not implemented” means no corresponding application feature or RPC contract was found in the current code.
+This is a repository-based status and engineering recommendation, not a committed release schedule. “Implemented” means present in the inspected source tree. “Not implemented” means no production application feature or application-domain RPC contract was found in the current code. Temporary Ludii Phase 0 diagnostic RPCs are listed separately and do not count as a production Simulation feature.
 
 ## Implemented
 
@@ -8,6 +8,7 @@ This is a repository-based status and engineering recommendation, not a committe
 - Prototype CRUD within a Project.
 - `.lud` file selection and text import; exact source content is retained and immutable after creation.
 - Kotlin/Ludii `ping`, `game.inspect`, and one-candidate `game.compile` RPC operations.
+- Phase 0 Ludii 1.3.14 diagnostic RPCs for runtime capabilities, game-filtered built-in AI discovery, seeded execution probes, resource-limit forwarding, cooperative interruption, player swaps/mapping, move-history serialization, and timing.
 - Option category/choice inspection, ruleset inspection, and ruleset variation expansion.
 - Rust Cartesian/ruleset candidate generation, requested-configuration deduplication, effective-configuration fingerprinting, Variant deduplication, and provenance aggregation.
 - Atomic persistence of a Prototype and its successfully compiled Variant catalogue, including diagnostics.
@@ -18,7 +19,7 @@ This is a repository-based status and engineering recommendation, not a committe
 ## Not implemented
 
 - Simulation execution, simulation job lifecycle, simulation results, or simulation history/persistence.
-- Agent selection and simulation settings contracts.
+- Rust/UI agent-selection and Simulation settings integration (Kotlin discovery exists only as a diagnostic endpoint).
 - Transfer of companion files such as images or other resources referenced by relative paths in `.lud` descriptions.
 - Catalogue-generation progress reporting or cancellation.
 - A practical upper bound on the number of candidate configurations.
@@ -36,7 +37,7 @@ Restore the Ludii 1.3.14 JAR, use the declared Node/pnpm/Rust/Java toolchains, a
 4. Prototype creation generates and atomically persists a catalogue.
 5. Reading the catalogue returns the same Variants, origins, and diagnostics.
 
-The current source includes Rust-side DTO tests, Kotlin transport tests, Ludii fixture integration tests, and Rust catalogue/persistence tests. A full build/test run has not been verified as part of this documentation update because this environment has Node 22.16 (below the declared minimum), no pnpm, no Cargo/Rust toolchain, Java 21 (below the required JDK 25), and no local Ludii JAR.
+The current source includes Rust-side DTO tests, Kotlin transport tests, Ludii fixture integration tests, and Rust catalogue/persistence tests. For Phase 0, the changed Kotlin sources were compiled directly against Ludii 1.3.14; executable runtime assertions passed for all five fixtures and for alternating/simultaneous limit-forwarding and cooperative-interruption probes. The new Kotest sources were syntax/type-checked separately. The actual Gradle/Kotest suite and ktlint/Detekt tasks were not run here because the available runtime is Java 21 (the project requires Java 25) and the Gradle distribution/dependencies could not be fetched. Run the full checks locally before merging.
 
 ### 2. Define and implement a managed companion-asset import contract
 
@@ -55,16 +56,18 @@ Recommended work:
 - Consider a session or batch protocol that avoids resending and rematerializing identical source text for every candidate, while keeping Rust authoritative for candidate enumeration and Variant identity.
 - Add tests for large candidate spaces and cancellation/failure behavior.
 
-### 4. Design simulations as a separate feature
+### 4. Implement Simulation domain and production execution
 
-The older sidecar implementation brief marked simulation as proposed work; no simulation code or RPC methods are present in the current source. Before implementing it:
+The Ludii 1.3.14 Phase 0 investigation is complete. The temporary diagnostic endpoints and verified API/RNG findings are described in the [Phase 0 capability report](../ludii-service/docs/phase-0-capability-probe.md). The next work is implementation, not more speculative API discovery:
 
-- Inspect and test the Ludii 1.3.14 simulation/trial APIs and the available agent APIs.
-- Define the semantics of simulation configuration and returned measurements from actual Ludii outputs; do not invent metrics.
-- Keep game loading/compilation separate from trial execution.
-- Keep simulation records, history, and application workflow in Rust/SQLite; let Kotlin execute Ludii work and return structured results.
-- Use an asynchronous job protocol for long-running work, with explicit status, cancellation, and failure behavior.
-- Preserve the current single-worker execution policy until Ludii concurrency safety is demonstrated by tests.
+- Implement Simulation domain/configuration, validation, lifecycle, persistence, Trial records, and aggregation in Rust/SQLite.
+- Replace diagnostic playout probes with a production sequential Kotlin runner and asynchronous job contract.
+- Use the game-filtered `AIRegistry`, persist its registry-name identifier, and surface conservative seedability classifications.
+- Seed Context RNG, `Game.playout` fallback RNG, and deterministic per-Trial/per-agent streams independently. Built-in `RandomAI`, MCTS/Flat MC/search paths and other agents use or may use `ThreadLocalRandom`; strict reproducibility is not currently guaranteed for built-ins.
+- Preserve per-Trial player-to-agent mappings; player swaps were verified to remap agents during a Trial.
+- Use `Model.startNewStep` when per-agent time limits and iteration/depth limits are required. `Game.playout` forwards one time limit and passes `-1/-1` for iteration/depth.
+- Implement cooperative Stop and Pause between Trials. `interruptAIs()` waits for agent cooperation and cannot forcibly stop an agent that ignores `wantsInterrupt`.
+- Keep sequential execution until concurrency safety and deterministic per-Trial seeding are demonstrated.
 
 ### 5. Complete the designer-facing overview and import feedback
 

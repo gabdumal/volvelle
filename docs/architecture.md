@@ -21,7 +21,7 @@ Ownership is deliberately split:
 | React client | Routes, pages, forms, local UI state, rendering, query-cache coordination | `client/src/` |
 | Rust/Tauri | Commands, authoritative validation, domain entities, catalogue generation, persistence, sidecar lifecycle | `client/src-tauri/src/` |
 | SQLite | Durable Projects, Prototypes, and Variant catalogue data | Tauri application-data directory; schema in `client/src-tauri/migrations/` |
-| Kotlin sidecar | Ludii source loading, inspection, and single-configuration compilation | `ludii-service/modules/` |
+| Kotlin sidecar | Ludii source loading, inspection, single-configuration compilation, and temporary Phase 0 diagnostics | `ludii-service/modules/` |
 | Ludii | Interpretation and compilation of `.lud` game descriptions | Local `Ludii-1.3.14.jar` dependency |
 
 Rust is the sole owner of Volvelle's domain model and application workflow. Kotlin is an execution adapter for Ludii; it is not a second Volvelle backend. In particular, Kotlin does not create Volvelle Variants, decide their identity, deduplicate configurations, assign provenance, or persist application data.
@@ -86,6 +86,12 @@ The current public RPC methods are:
 | `ping` | Empty | Health response (`pong`) |
 | `game.inspect` | `contentOfSource` | Game metadata, default options in effect, option categories/choices, rulesets, and expanded ruleset configurations |
 | `game.compile` | `contentOfSource`, `settingsOfOptions` | One candidate's success, echoed request options, options in effect, game metadata, and diagnostics |
+| `ludii.capabilities` | Empty | Temporary Phase 0 runtime/API and RNG inventory |
+| `ludii.probeSimulation` | `contentOfSource`, `seed`, optional `maxActions` | Temporary seeded playout, Trial result, move-trace, player-agent mapping, serialization, and timing probe |
+| `ludii.agentsForGame` | `contentOfSource` | Temporary game-filtered built-in AI catalogue and seedability classification |
+| `ludii.probeAgentControls` | `contentOfSource`, `seed` | Temporary agent-limit forwarding and cooperative-interruption probe |
+
+The four `ludii.*` operations are temporary Phase 0 diagnostics, not a production Simulation API. Their tested behavior and request/response details are consolidated in the [Phase 0 capability report](../ludii-service/docs/phase-0-capability-probe.md). There are still no production Simulation job, lifecycle, or result RPCs.
 
 The wire protocol uses LSP4J JSON-RPC with Content-Length framing over the process's stdin/stdout. Kotlin captures the protocol output stream and redirects ordinary `System.out` output to stderr. stdout must remain protocol-only. Rust reads stderr for logs and diagnostics.
 
@@ -117,6 +123,6 @@ The repository currently has one initial migration. Treat it as the pre-release 
 
 ## Boundaries that are not implemented
 
-- There are no simulation RPC methods, simulation domain entities, persisted simulation records, or simulation UI.
+- There are four temporary `ludii.*` Phase 0 diagnostic RPC methods, but no production Simulation execution/job RPCs, Simulation domain entities, persisted Simulation records, or Simulation UI.
 - External companion assets for `.lud` source are not included in source transfer.
 - Catalogue generation has no application-level candidate limit, progress stream, or cancellation command. It checks integer overflow and allocation reservation failures, but those checks do not establish a practical upper bound for large Cartesian spaces.

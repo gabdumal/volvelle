@@ -5,6 +5,11 @@ import com.gabdumal.volvelle.service.games.HandlerOfInspectionOfGame
 import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfGame
 import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfPing
 import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfVolvelle
+import com.gabdumal.volvelle.service.ludii.capabilities.ImplementationOfServiceOfLudiiCapabilities
+import com.gabdumal.volvelle.service.ludii.capabilities.InspectorOfLudiiCapabilities
+import com.gabdumal.volvelle.service.ludii.capabilities.ListerOfLudiiAgents
+import com.gabdumal.volvelle.service.ludii.capabilities.ProbeOfLudiiAgentControls
+import com.gabdumal.volvelle.service.ludii.capabilities.ProbeOfLudiiSimulation
 import com.gabdumal.volvelle.service.ludii.compilation.CompilerOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.inspection.InspectorOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
@@ -18,7 +23,7 @@ class ServiceApplication {
         System.err.println("Starting Volvelle Ludii service")
 
         // Ludii's concurrent access guarantees have not been established. A single worker
-        // serializes inspection and compilation requests until that behavior is verified.
+        // serializes inspection, compilation, and Phase 0 probe requests until verified.
         val executorForRequests =
             Executors.newSingleThreadExecutor(
                 ThreadFactory { task ->
@@ -38,7 +43,22 @@ class ServiceApplication {
                     executor = executorForRequests,
                 )
 
-            val serviceOfVolvelle = ImplementationOfServiceOfVolvelle(ImplementationOfServiceOfPing(), serviceOfGame)
+            val inspectorOfCapabilities = InspectorOfLudiiCapabilities()
+            val serviceOfCapabilities =
+                ImplementationOfServiceOfLudiiCapabilities(
+                    inspectorOfCapabilities,
+                    ProbeOfLudiiSimulation(loaderOfGame, inspectorOfCapabilities),
+                    ListerOfLudiiAgents(loaderOfGame),
+                    ProbeOfLudiiAgentControls(loaderOfGame),
+                    executorForRequests,
+                )
+
+            val serviceOfVolvelle =
+                ImplementationOfServiceOfVolvelle(
+                    ImplementationOfServiceOfPing(),
+                    serviceOfGame,
+                    serviceOfCapabilities,
+                )
             ServerOfRpc.start(serviceOfVolvelle)
         } finally {
             executorForRequests.shutdownNow()

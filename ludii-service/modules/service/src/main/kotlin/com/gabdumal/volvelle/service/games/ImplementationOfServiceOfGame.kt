@@ -15,8 +15,12 @@ class ImplementationOfServiceOfGame(
     private val executor: Executor,
 ) : ServiceOfGame {
     override fun inspectGame(request: RequestToInspectGame): CompletableFuture<DtoOfInspectionOfGame> =
-        CompletableFuture.supplyAsync({ handlerOfInspection.inspect(request) }, executor)
+        CompletableFuture.supplyAsync({
+            handlerOfInspection.inspect(request)
+        }, executor)
 
     override fun compileGame(request: RequestToCompileGame): CompletableFuture<DtoOfCompilationOfGame> =
-        CompletableFuture.supplyAsync({ handlerOfCompilation.compile(request) }, executor)
+        CompletableFuture.supplyAsync({
+            handlerOfCompilation.compile(request)
+        }, executor)
 }

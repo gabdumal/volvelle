@@ -8,6 +8,14 @@ class TestOfRegistrationOfServiceOfVolvelle :
     FunSpec({
         test("the concrete local service registers every expected RPC method") {
             ServiceEndpoints.getSupportedMethods(ImplementationOfServiceOfVolvelle::class.java).keys shouldContainAll
-                listOf("ping", "game.inspect", "game.compile")
+                listOf(
+                    "ping",
+                    "game.inspect",
+                    "game.compile",
+                    "ludii.capabilities",
+                    "ludii.probeSimulation",
+                    "ludii.agentsForGame",
+                    "ludii.probeAgentControls",
+                )
         }
     })
