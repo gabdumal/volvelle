@@ -1,19 +1,19 @@
-# Volvelle
+# Volvelle desktop client
 
-Volvelle is a local-first desktop workspace for tabletop game designers. It organizes Projects, immutable-source Prototypes, and the generated Variants that belong to each Prototype.
+This directory is the pnpm workspace and Tauri application. The React/TypeScript frontend is in `src/`; the Rust/Tauri backend is in `src-tauri/`.
 
-## Development
+For the complete system architecture, domain rules, and implementation status, start with the [repository README](../README.md) and [canonical documentation](../docs/).
 
-The pnpm project is this directory. Use the Node.js and pnpm versions supported by `package.json`, Rust/Cargo, and the Tauri platform prerequisites.
+## Run
+
+Use a supported Node.js release, pnpm 12.23.0, Rust stable, Java 25+, and the local Ludii 1.3.14 JAR described in the [development guide](../docs/development.md).
 
 ```sh
 pnpm install
 pnpm tauri dev
 ```
 
-`pnpm dev` starts only the frontend. It does not prepare the Kotlin Ludii sidecar or regenerate Rust/Specta bindings. Tauri development and build commands run the preparation and binding-export steps configured in `src-tauri/tauri.conf.json`.
-
-The sidecar requires Java 25+ and the local Ludii 1.3.14 JAR. See the [sidecar README](../ludii-service/README.md) before building the desktop application.
+`pnpm tauri dev` prepares the Kotlin sidecar distribution and regenerates Rust/Specta TypeScript bindings before starting Vite. `pnpm dev` alone starts only the frontend server.
 
 ## Checks
 
@@ -23,22 +23,4 @@ pnpm test
 pnpm build
 ```
 
-Rust checks run from `src-tauri/`:
-
-```sh
-cargo fmt --check
-cargo test
-cargo check
-```
-
-Kotlin build and test commands are documented in the sidecar README. Do not edit `src/shared/api/generated/` manually; update the Rust contracts and regenerate the Specta bindings instead.
-
-## Documentation
-
-- [Architecture and ownership](docs/architecture.md)
-- [Code naming conventions](docs/naming-conventions.md)
-- [Shared DataTable system](src/shared/components/collections/data-table/README.md)
-- [Variant frontend behavior](src/features/variants/README.md)
-- [Rust entity construction conventions](src-tauri/src/features/conventions-of-entity-api.md)
-- [Rust Variant domain and catalogue generation](src-tauri/src/features/variants/README.md)
-- [Cartero requests and environment setup](requests/README.md)
+Run Rust checks from `src-tauri/` with `cargo fmt --check`, `cargo test`, and `cargo check`. Run Kotlin sidecar tests and packaging from `../ludii-service/` with `./gradlew test` and `./gradlew :app:installDist`.
