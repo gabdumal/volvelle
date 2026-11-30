@@ -8,7 +8,12 @@ interface PropsOfDataTableFilters {
 }
 
 const DataTableFilters = ({ children, className }: PropsOfDataTableFilters) => (
-  <div className={cn("grid min-w-0 gap-2 sm:flex sm:flex-wrap sm:items-center", className)}>
+  <div
+    className={cn(
+      "grid min-w-0 gap-2 @md/page:flex @md/page:flex-wrap @md/page:items-center",
+      className,
+    )}
+  >
     {children}
   </div>
 );

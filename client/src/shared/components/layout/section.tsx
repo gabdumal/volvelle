@@ -2,7 +2,7 @@ import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
 import { type PropsWithChildren, type ReactNode, useId } from "react";
 
-import { HeadingSection } from "@/shared/components/layout/heading-section";
+import { HeadingBlock, type HeadingLevel } from "@/shared/components/layout/heading-block";
 
 const sectionVariants = cva("flex min-w-0 flex-col", {
   defaultVariants: {
@@ -40,26 +40,37 @@ const sectionContentVariants = cva("flex min-w-0 flex-col", {
   },
 });
 
+type SectionHeadingLevel = Exclude<HeadingLevel, "h1">;
+
 interface PropsOfSection extends PropsWithChildren, VariantProps<typeof sectionVariants> {
   actions?: ReactNode;
   className?: string;
+  headingLevel?: SectionHeadingLevel;
   subtitle?: string;
   title: string;
 }
 
-const Section = ({ actions, children, className, subtitle, title, variant }: PropsOfSection) => {
+const Section = ({
+  actions,
+  children,
+  className,
+  headingLevel = "h2",
+  subtitle,
+  title,
+  variant,
+}: PropsOfSection) => {
   const headingId = useId();
 
   return (
     <section aria-labelledby={headingId} className={cn(sectionVariants({ variant }), className)}>
-      <div className={sectionHeaderVariants({ variant })}>
-        <HeadingSection id={headingId} level="h2" subtitle={subtitle} title={title} />
+      <header className={sectionHeaderVariants({ variant })}>
+        <HeadingBlock id={headingId} level={headingLevel} subtitle={subtitle} title={title} />
         {actions}
-      </div>
+      </header>
       <div className={sectionContentVariants({ variant })}>{children}</div>
     </section>
   );
 };
 
 export { Section };
-export type { PropsOfSection };
+export type { PropsOfSection, SectionHeadingLevel };

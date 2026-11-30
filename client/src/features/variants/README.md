@@ -20,3 +20,16 @@ The Variant tab headings use the shared `Section` component with its `data-table
 Vite's `development` mode uses `mocks/variant.mock.ts` by default. The mock catalogue mirrors the supplied `Adugo.lud` source: one option category (`End Rules`), two choices, the first choice as the default, and no named rulesets. It therefore returns two candidates: one active default configuration and one inactive Cartesian-only configuration.
 
 To exercise the live Tauri commands while running the development server, set `VITE_VARIANTS_DATA_SOURCE=tauri` in `.env.development.local`. The mock store is not used in test or production modes.
+
+## Detail-page semantics
+
+Resource Detail pages use a shared `ResourceDetailsSection` for annotations. Notes are always represented in the Details description list; an empty notes value is presented explicitly instead of removing the section. `DescriptionList` and `DescriptionListItem` provide the shared semantic `<dl>`, `<dt>`, and `<dd>` structure for read-only metadata. Variant-specific compiled metadata is rendered by `VariantConfigurationSection`.
+
+`HeadingBlock` is a presentational heading-and-subtitle component and does not render a semantic section. `Section` renders the actual `<section>` landmark and a child `<header>`, with an H2 default heading level and support for H3–H6 when a nested heading hierarchy is needed.
+
+## Responsive layout conventions
+
+Page-contained layouts use the named Page container queries (`@md/page` and `@2xl/page`) instead of viewport breakpoints. This keeps responsive changes aligned with the actual content width, including standard-width and full-width Pages.
+
+Variant origin and option badges wrap both between badges and within an individual badge. Long labels therefore remain readable on narrow screens without forcing horizontal overflow in the Detail page.
+\n

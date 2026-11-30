@@ -15,8 +15,8 @@ import { DataTableSkeleton } from "@/shared/components/collections/data-table/vi
 import { EmptyDashed } from "@/shared/components/feedback/empty-dashed";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
-import { NotesSection } from "@/shared/components/resources/notes-section";
 import { ResourceDetailActions } from "@/shared/components/resources/resource-detail-actions";
+import { ResourceDetailsSection } from "@/shared/components/resources/resource-details-section";
 import { Button } from "@/shared/components/ui/button";
 import {
   CodeBlock,
@@ -174,7 +174,7 @@ const PageToDetailPrototype = () => {
         </TabsList>
         <TabsContent className="pt-3" value="overview">
           <div className="flex min-w-0 flex-col gap-4">
-            <NotesSection notes={prototype.notes} />
+            <ResourceDetailsSection notes={prototype.notes} />
             <Section
               subtitle="Description of the rules on this prototype."
               title="Ludii description"

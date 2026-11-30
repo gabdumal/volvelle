@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { VariantOrigin } from "@/shared/api/generated/variants/commands";
 
 import { labelOfVariantOrigin } from "@/features/variants/variant.utils";
@@ -11,28 +13,35 @@ interface PropsOfVariantOptionBadges {
   options: readonly string[];
 }
 
-const VariantOriginBadges = ({ origins }: PropsOfVariantOriginBadges) => (
-  <div className="flex flex-wrap gap-1.5">
-    {origins.map((origin) => (
-      <Badge key={JSON.stringify(origin)} variant="secondary">
-        {labelOfVariantOrigin(origin)}
+interface PropsOfVariantBadgeGroup {
+  items: readonly { key: string; label: ReactNode }[];
+}
+
+const VariantBadgeGroup = ({ items }: PropsOfVariantBadgeGroup) => (
+  <div className="flex min-w-0 flex-wrap gap-1.5">
+    {items.map(({ key, label }) => (
+      <Badge
+        className="h-auto max-w-full min-w-0 wrap-anywhere whitespace-normal"
+        key={key}
+        variant="secondary"
+      >
+        {label}
       </Badge>
     ))}
   </div>
 );
 
+const VariantOriginBadges = ({ origins }: PropsOfVariantOriginBadges) => (
+  <VariantBadgeGroup
+    items={origins.map((origin) => ({
+      key: JSON.stringify(origin),
+      label: labelOfVariantOrigin(origin),
+    }))}
+  />
+);
+
 const VariantOptionBadges = ({ options }: PropsOfVariantOptionBadges) => (
-  <div className="flex flex-wrap gap-1.5">
-    {options.map((option) => (
-      <Badge
-        className="h-auto max-w-full break-all whitespace-normal"
-        key={option}
-        variant="secondary"
-      >
-        {option}
-      </Badge>
-    ))}
-  </div>
+  <VariantBadgeGroup items={options.map((option) => ({ key: option, label: option }))} />
 );
 
 export { VariantOptionBadges, VariantOriginBadges };

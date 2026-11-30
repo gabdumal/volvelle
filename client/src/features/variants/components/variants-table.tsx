@@ -89,11 +89,7 @@ const VariantsTable = ({
 
           return (
             <>
-              <DataTableToolbar
-                searchLabel="Search variants"
-                searchPlaceholder="Search names and option settings…"
-                table={table}
-              >
+              <DataTableToolbar searchLabel="Search variants" table={table}>
                 <DataTableFilters>
                   {showStatusFilter && statusFilterOptions ? (
                     <DataTableFilterSelect
@@ -134,7 +130,7 @@ const VariantsTable = ({
                 emptyState={
                   <p className="py-8 text-center text-sm text-muted-foreground">{emptyMessage}</p>
                 }
-                minTableWidth="min-w-[58rem]"
+                minTableWidth="min-w-232"
                 responsiveMode="horizontal-scroll"
                 table={table}
               />

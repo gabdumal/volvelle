@@ -19,7 +19,7 @@ interface PropsOfDataTableFilterSelect<TData extends RowData> {
 
 const DataTableFilterSelect = <TData extends RowData>({
   ariaLabel,
-  className = "w-full sm:w-auto",
+  className = "w-full @md/page:w-auto",
   columnId,
   options,
   size,

@@ -16,7 +16,6 @@ interface PropsOfDataTableToolbar<TData extends RowData> {
   children?: ReactNode;
   mobileSort?: MobileSortOption;
   searchLabel: string;
-  searchPlaceholder: string;
   table: DataTableInstance<TData>;
 }
 
@@ -36,7 +35,6 @@ const DataTableToolbar = <TData extends RowData>({
   children,
   mobileSort,
   searchLabel,
-  searchPlaceholder,
   table,
 }: PropsOfDataTableToolbar<TData>) => {
   const searchColumn = table.getColumn("search");
@@ -67,7 +65,7 @@ const DataTableToolbar = <TData extends RowData>({
             searchColumn?.setFilterValue(event.currentTarget.value);
             table.setPageIndex(FIRST_INDEX);
           }}
-          placeholder={searchPlaceholder}
+          placeholder="Search…"
           value={searchValue}
         />
       </div>

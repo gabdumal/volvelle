@@ -43,7 +43,6 @@ const EntityDataTable = <TData extends RowData & { name: string; notes: string }
         <DataTableToolbar
           mobileSort={{ columnId: "name", label: "Name" }}
           searchLabel={`Search ${namesOfEntity.plural}`}
-          searchPlaceholder={`Search ${namesOfEntity.plural}...`}
           table={table}
         />
         <DataTableView

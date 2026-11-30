@@ -55,7 +55,7 @@ const TabsTrigger = ({ className, ...props }: TabsPrimitive.Tab.Props) => (
 
 const TabsContent = ({ className, ...props }: TabsPrimitive.Panel.Props) => (
   <TabsPrimitive.Panel
-    className={cn("flex-1 text-sm outline-none", className)}
+    className={cn("flex-1 outline-none", className)}
     data-slot="tabs-content"
     {...props}
   />

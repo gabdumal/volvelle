@@ -3,7 +3,7 @@ import type { PropsWithChildren, ReactNode } from "react";
 import { type VariantProps, cva } from "class-variance-authority";
 
 import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
-import { HeadingSection } from "@/shared/components/layout/heading-section";
+import { HeadingBlock } from "@/shared/components/layout/heading-block";
 
 const pageVariants = cva("@container/page flex w-full grow flex-col gap-3", {
   defaultVariants: {
@@ -38,12 +38,12 @@ const Page = ({ actions, breadcrumbs, children, subtitle, title, width }: PropsO
           <header className="flex min-w-0 flex-col gap-2">
             {breadcrumbs}
             {typeof title === "undefined" ? null : (
-              <HeadingSection subtitle={subtitle} title={title} />
+              <HeadingBlock subtitle={subtitle} title={title} />
             )}
             {typeof actions === "undefined" ? null : <ButtonsContainer>{actions}</ButtonsContainer>}
           </header>
         ) : null}
-        <div className="flex w-full min-w-0 grow flex-col gap-6 pt-3">{children}</div>
+        <div className="flex w-full min-w-0 grow flex-col gap-3 pt-3">{children}</div>
       </div>
     </div>
   );

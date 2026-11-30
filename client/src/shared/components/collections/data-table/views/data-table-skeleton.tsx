@@ -34,7 +34,7 @@ const DataTableToolbarSkeleton = ({
       <SearchInputSkeleton />
     </div>
     {Array.from({ length: filterCount }, (_, index) => (
-      <Skeleton className="h-8 w-full rounded-3xl sm:w-36" key={index} />
+      <Skeleton className="h-8 w-full rounded-3xl @md/page:w-36" key={index} />
     ))}
     {showMobileSort ? (
       <Skeleton className="h-8 w-full rounded-3xl @md/page:w-36 @2xl/page:hidden" />

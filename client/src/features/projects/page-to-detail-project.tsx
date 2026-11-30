@@ -16,8 +16,8 @@ import { EmptyCollection } from "@/shared/components/collections/empty-collectio
 import { ButtonsContainer } from "@/shared/components/layout/buttons-container";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
-import { NotesSection } from "@/shared/components/resources/notes-section";
 import { ResourceDetailActions } from "@/shared/components/resources/resource-detail-actions";
+import { ResourceDetailsSection } from "@/shared/components/resources/resource-details-section";
 import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
 
@@ -84,7 +84,7 @@ const PageToDetailProject = ({
       title={project.name}
       width="full"
     >
-      <NotesSection notes={project.notes} />
+      <ResourceDetailsSection notes={project.notes} />
       <Section
         actions={
           <ButtonsContainer>

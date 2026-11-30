@@ -68,10 +68,15 @@ const VariantWorkspace = ({
   return (
     <div className="grid min-w-0 gap-4">
       {refreshError === null ? null : (
-        <Alert className="grid-cols-[1fr_auto] items-center" variant="destructive">
-          <AlertTitle>Could not refresh the variant catalogue</AlertTitle>
-          <AlertDescription>Showing the last available catalogue.</AlertDescription>
-          <AlertAction className="static row-span-2 self-center">
+        <Alert
+          className="flex flex-wrap items-center justify-between gap-3 pr-4"
+          variant="destructive"
+        >
+          <div className="min-w-0">
+            <AlertTitle>Could not refresh the variant catalogue</AlertTitle>
+            <AlertDescription>Showing the last available catalogue.</AlertDescription>
+          </div>
+          <AlertAction className="static shrink-0">
             <Button onClick={onRetry} size="sm" variant="outline">
               Try again
             </Button>

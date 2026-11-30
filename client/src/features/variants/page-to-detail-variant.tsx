@@ -5,11 +5,11 @@ import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
-import { VariantConfigurationDetails } from "@/features/variants/components/variant-configuration-details";
+import { VariantConfigurationSection } from "@/features/variants/components/variant-configuration-section";
 import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
 import { labelOfVariant } from "@/features/variants/variant.utils";
 import { Page } from "@/shared/components/layout/page";
-import { NotesSection } from "@/shared/components/resources/notes-section";
+import { ResourceDetailsSection } from "@/shared/components/resources/resource-details-section";
 import { Button } from "@/shared/components/ui/button";
 
 interface PropsOfPageToDetailVariant {
@@ -52,8 +52,8 @@ const PageToDetailVariant = ({ project, prototype, variant }: PropsOfPageToDetai
       width="full"
     >
       <div className="flex min-w-0 flex-col gap-4">
-        <NotesSection notes={variant.notes} />
-        <VariantConfigurationDetails variant={variant} />
+        <ResourceDetailsSection notes={variant.notes} />
+        <VariantConfigurationSection variant={variant} />
       </div>
     </Page>
   );
