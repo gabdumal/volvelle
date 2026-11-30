@@ -21,7 +21,7 @@ const TableOfActiveVariants = ({ totalCount, variants }: PropsOfTableOfActiveVar
   const hiddenCount = totalCount - variants.length;
   const messageOfEmptyState =
     variants.length === EMPTY
-      ? "No variants are currently included. Use Manage variants to include a configuration."
+      ? "No variants are currently included. Use the “manage variants” tab to include a configuration."
       : "No included variants match these filters.";
 
   return (

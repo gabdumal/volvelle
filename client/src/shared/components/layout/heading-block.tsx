@@ -27,10 +27,7 @@ const HeadingBlock = ({ id, level = "h1", subtitle, title }: PropsOfHeadingBlock
 
   return (
     <div className="flex min-w-0 flex-col">
-      <Heading
-        className={cn(HEADING_CLASSES[level], "max-w-xl text-balance wrap-anywhere hyphens-none")}
-        id={id}
-      >
+      <Heading className={cn(HEADING_CLASSES[level], "wrap-anywhere")} id={id}>
         {title}
       </Heading>
       {subHeading}
