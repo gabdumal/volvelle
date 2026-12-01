@@ -49,10 +49,10 @@ Kotlin, from `ludii-service/`:
 
 ```sh
 ./gradlew ktlintCheck detekt test
-./gradlew :app:installDist
+./gradlew :sidecar:installDist :simulation-worker:installDist
 ```
 
-The Kotlin tests include fixture-based Ludii executor tests and an app-module test that starts the packaged `SimulationWorkerMainKt` in a separate JVM and sends real Content-Length JSON-RPC requests. Rust tests cover domain rules, persistence, coordinator lifecycle, process/transport failure handling, and wire serialization. Unit and integration tests do not replace the full desktop acceptance flow.
+The Kotlin build has five Gradle modules: `:transport` (production RPC contracts), `:service` (production Ludii integration), `:diagnostics` (Phase 0 probes and diagnostic tests only), `:sidecar` (the long-lived sidecar), and `:simulation-worker` (the dedicated trial worker). The Kotlin tests include fixture-based Ludii executor tests and a simulation-worker test that starts the packaged `com.gabdumal.volvelle.simulation.worker.MainKt` in a separate JVM and sends real Content-Length JSON-RPC requests. Rust tests cover domain rules, persistence, coordinator lifecycle, process/transport failure handling, and wire serialization. Unit and integration tests do not replace the full desktop acceptance flow.
 
 The completed Phase 2 acceptance flow verified a real trial through Tauri and the worker, retrieval after normal restart, recovery after worker termination, RPC timeout propagation, and recovery after abrupt Tauri application termination. On abrupt application termination, the database correctly marks the active trial failed and pending trials skipped. The dedicated worker was gone by the post-restart process check; it briefly survived as a reparented process immediately after the Tauri process was killed.
 
@@ -70,7 +70,11 @@ Stage the Kotlin distribution with:
 ./prepare-ludii-service.sh
 ```
 
-The distribution is built from Gradle's `:app:installDist` output under `ludii-service/modules/app/build/install/ludii-service/`, then copied into `client/src-tauri/resources/ludii-service/lib/`. Both `MainKt` and `SimulationWorkerMainKt` must be present. Do not commit generated runtime JARs or the local Ludii dependency to source-only archives.
+The sidecar and worker are built as independent Gradle application distributions:
+- `:sidecar:installDist` produces `ludii-service/modules/sidecar/build/install/ludii-sidecar/`.
+- `:simulation-worker:installDist` produces `ludii-service/modules/simulation-worker/build/install/ludii-simulation-worker/`.
+
+`prepare-ludii-service.sh` stages them separately under `client/src-tauri/resources/ludii-service/sidecar/lib/` and `client/src-tauri/resources/ludii-service/simulation-worker/lib/`. Rust launches each process from its matching classpath. Do not merge the distributions or assume both entry points share one application JAR. Do not commit generated runtime JARs or the local Ludii dependency to source-only archives.
 
 ## Local SQLite data
 
@@ -111,6 +115,6 @@ During active development, these files define the current schema rather than a s
 
 ### Tests and documentation
 
-- Test behavior at the owning boundary: domain validation in Rust, JSON shape in contract tests, real worker framing in the app-module process test, and user-visible behavior in frontend tests.
+- Test behavior at the owning boundary: domain validation in Rust, JSON shape in contract tests, real worker framing in the simulation-worker process test, and user-visible behavior in frontend tests.
 - Prefer fixtures and injectable boundaries over long sleeps, global state, or duplicated test implementations.
 - Keep project documentation in the root README and the two canonical guides linked there. Keep implementation status current and distinguish implemented code from behavior verified by tests and acceptance runs.

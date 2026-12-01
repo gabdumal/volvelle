@@ -19,8 +19,8 @@ flowchart LR
 | React/TypeScript | Routes, forms, rendering, UI state, query cache | `client/src/` |
 | Rust/Tauri | Validation, domain rules, commands, persistence, scheduling, lifecycle, process supervision | `client/src-tauri/src/` |
 | SQLite | Durable projects, prototypes, catalogues, variants, simulations, and trials | `client/src-tauri/migrations/` |
-| Shared Kotlin process | Source inspection, compilation, agent discovery, diagnostic probes | `ludii-service/modules/` (`MainKt`) |
-| Simulation JVM worker | Executes one trial per request | `ludii-service/modules/` (`SimulationWorkerMainKt`) |
+| Kotlin sidecar | Source inspection, compilation, production agent discovery | `ludii-service/modules/sidecar/` (`com.gabdumal.volvelle.sidecar.MainKt`) |
+| Simulation JVM worker | Executes one trial per request | `ludii-service/modules/simulation-worker/` (`com.gabdumal.volvelle.simulation.worker.MainKt`) |
 
 Rust is authoritative for Volvelle state and workflow. Kotlin adapts Ludii; it does not create domain entities, schedule work, persist application data, or aggregate results.
 
@@ -59,7 +59,7 @@ The active-development schema is grouped into three feature migrations: `001_pro
 
 Both Kotlin processes use LSP4J JSON-RPC with Content-Length framing.
 
-The shared sidecar exposes `ping`, `game.inspect`, and `game.compile`, plus four temporary `ludii.*` diagnostic methods retained from the capability probe. The dedicated worker exposes only `ping` and `simulation.executeTrial`.
+The production sidecar exposes `ping`, `game.inspect`, `game.compile`, and `ludii.agentsForGame`. The dedicated worker exposes only `ping` and `simulation.executeTrial`. Phase 0 capability probes are isolated in the `:diagnostics` Gradle module; they are not wired into either production process and have no production RPC endpoints.
 
 Rust sends exact `.lud` source text, effective options, expected runtime versions, one trial number, seeds, turn cap, and agent assignments. Kotlin loads the game, resolves registered game-compatible agents, uses `Model.startNewStep`, and returns one structured result. It owns no queue or cancellation protocol. Cancel terminates only the dedicated worker; Stop waits for the current trial response and schedules no further trial.
 
@@ -122,16 +122,7 @@ Ludii rankings are indexed by player ID (index zero is unused); rank `1.0` is be
 
 `Model.interruptAIs()` signals active agents through `wantsInterrupt` and waits for their threads to finish. Cooperative test agents exited without changing the trial move count. It cannot forcibly stop an agent that ignores the signal, so interruption may block. Ludii exposes `unpauseAgents()` but no matching public `pauseAgents()` API. Volvelle therefore pauses between trials and uses the dedicated JVM worker process as its forceful cancellation boundary; cancellation latency for a non-cooperative agent is otherwise not guaranteed.
 
-The shared sidecar retains four diagnostic RPC methods from the capability probe:
-
-| Method | Purpose |
-|---|---|
-| `ludii.capabilities` | Runtime/JVM version, reflected APIs, AI class inventory, and known RNG sources. |
-| `ludii.probeSimulation` | Seed replay, setup/playout counts, rankings, mappings, timing, and move serialization. |
-| `ludii.agentsForGame` | Game-filtered registered agents and conservative seedability labels. |
-| `ludii.probeAgentControls` | Resource-limit forwarding and cooperative interruption. |
-
-These methods and their fixtures are diagnostic tools, not production APIs.
+Phase 0 inspection and probe implementations now live in `:diagnostics`, with their own diagnostic DTOs and tests. They are not included in either production application and are not exposed as RPC methods. The only production agent-discovery endpoint is `ludii.agentsForGame`, implemented by `ListerOfLudiiAgents` in `:service` and called by Rust during simulation creation. The diagnostic module is retained as an isolated developer/test tool for future Ludii upgrades; it is not part of normal packaging.
 
 ## Frontend structure and current limits
 
@@ -178,7 +169,9 @@ client/src-tauri/src/features/                Rust domain modules
 client/src-tauri/src/integrations/             Kotlin process and JSON-RPC adapters
 client/src-tauri/src/infrastructure/           SQLite initialization and logging
 client/src-tauri/migrations/                   001 projects/prototypes, 002 variants, 003 simulations
-ludii-service/modules/transport/               Kotlin JSON-RPC contracts
-ludii-service/modules/service/                 Ludii adapters and trial executor
-ludii-service/modules/app/                     Shared and worker entry points
+ludii-service/modules/transport/               Production JSON-RPC contracts and DTOs
+ludii-service/modules/service/                 Production Ludii adapters and trial executor
+ludii-service/modules/diagnostics/             Phase 0 probes and diagnostic-only DTOs/tests
+ludii-service/modules/sidecar/             Long-lived production sidecar executable
+ludii-service/modules/simulation-worker/   Dedicated one-trial worker executable
 ```

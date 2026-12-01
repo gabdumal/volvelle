@@ -25,9 +25,11 @@ use tauri_plugin_shell::{
     process::{CommandChild, CommandEvent},
 };
 
-const LIBRARY_OF_SERVICE_RESOURCES: &str = "resources/ludii-service/lib";
-const MAIN_CLASS_OF_SERVICE: &str = "com.gabdumal.volvelle.app.MainKt";
-const MAIN_CLASS_OF_SIMULATION_WORKER: &str = "com.gabdumal.volvelle.app.SimulationWorkerMainKt";
+const LIBRARY_OF_SIDECAR_RESOURCES: &str = "resources/ludii-service/sidecar/lib";
+const LIBRARY_OF_SIMULATION_WORKER_RESOURCES: &str =
+    "resources/ludii-service/simulation-worker/lib";
+const MAIN_CLASS_OF_SERVICE: &str = "com.gabdumal.volvelle.sidecar.MainKt";
+const MAIN_CLASS_OF_SIMULATION_WORKER: &str = "com.gabdumal.volvelle.simulation.worker.MainKt";
 const NAME_OF_LUDII_JAR: &str = "Ludii-1.3.14.jar";
 const MINIMUM_VERSION_OF_JAVA_MAJOR: u32 = 25;
 const TIMEOUT_OF_RPC_REQUEST: Duration = Duration::from_secs(30);
@@ -92,6 +94,7 @@ impl RuntimeOfLudii {
             application_handle,
             TIMEOUT_OF_SIMULATION_WORKER_REQUEST,
             MAIN_CLASS_OF_SIMULATION_WORKER,
+            LIBRARY_OF_SIMULATION_WORKER_RESOURCES,
         )
         .map(Self::Running)
     }
@@ -185,16 +188,22 @@ type SharedProcessOfLudiiService = Arc<Mutex<Option<CommandChild>>>;
 
 impl StateOfLudiiService {
     fn start(application_handle: &AppHandle, request_timeout: Duration) -> Result<Self, String> {
-        Self::start_with_main_class(application_handle, request_timeout, MAIN_CLASS_OF_SERVICE)
+        Self::start_with_main_class(
+            application_handle,
+            request_timeout,
+            MAIN_CLASS_OF_SERVICE,
+            LIBRARY_OF_SIDECAR_RESOURCES,
+        )
     }
 
     fn start_with_main_class(
         application_handle: &AppHandle,
         request_timeout: Duration,
         main_class: &str,
+        library_resource_path: &str,
     ) -> Result<Self, String> {
         let directory_of_ludii_service_library =
-            resolve_ludii_service_library_directory(application_handle)?;
+            resolve_ludii_service_library_directory(application_handle, library_resource_path)?;
         let executable_of_java = resolve_java_executable()?;
 
         let working_directory_of_ludii_service =
@@ -314,10 +323,11 @@ impl WorkerOfLudiiTrialExecution for RuntimeOfLudii {
 
 fn resolve_ludii_service_library_directory(
     application_handle: &AppHandle,
+    library_resource_path: &str,
 ) -> Result<PathBuf, String> {
     let bundled_library_directory = application_handle
         .path()
-        .resolve(LIBRARY_OF_SERVICE_RESOURCES, BaseDirectory::Resource)
+        .resolve(library_resource_path, BaseDirectory::Resource)
         .map_err(|error| format!("Could not resolve bundled LudiiService resources: {error}"))?;
 
     if contains_ludii_runtime_jar(&bundled_library_directory) {
@@ -327,7 +337,7 @@ fn resolve_ludii_service_library_directory(
     #[cfg(debug_assertions)]
     {
         let development_library_directory =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIBRARY_OF_SERVICE_RESOURCES);
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(library_resource_path);
 
         if contains_ludii_runtime_jar(&development_library_directory) {
             return Ok(development_library_directory);
@@ -336,7 +346,7 @@ fn resolve_ludii_service_library_directory(
 
     Err(format!(
         concat!(
-            "The bundled LudiiService distribution is missing or incomplete. ",
+            "The bundled LudiiService application distribution is missing or incomplete. ",
             "Expected '{}' inside '{}'. Run client/prepare-ludii-service.sh before building."
         ),
         NAME_OF_LUDII_JAR,

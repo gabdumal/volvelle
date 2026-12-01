@@ -17,7 +17,7 @@ The Phase 2 runtime acceptance sequence has been completed: real trial execution
 
 ```text
 client/          React, TypeScript, Tauri, Rust, and SQLite migrations
-ludii-service/   Kotlin/JVM sidecar, simulation worker, and Gradle build
+ludii-service/   Kotlin/JVM production services, separate sidecar/worker apps, diagnostics module, and Gradle build
 docs/            Canonical project documentation
 ```
 

@@ -10,7 +10,9 @@
                     <set>
                         <option value="$PROJECT_DIR$" />
                         <option value="$PROJECT_DIR$/modules/service" />
-                        <option value="$PROJECT_DIR$/modules/app" />
+                        <option value="$PROJECT_DIR$/modules/sidecar" />
+                        <option value="$PROJECT_DIR$/modules/simulation-worker" />
+                        <option value="$PROJECT_DIR$/modules/diagnostics" />
                         <option value="$PROJECT_DIR$/modules/transport" />
                     </set>
                 </option>
