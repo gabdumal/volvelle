@@ -70,18 +70,20 @@ cargo test
 cargo check
 ```
 
-The Rust tests include domain, catalogue generation, persistence, database-schema, and Tauri command-related coverage. The catalogue-generator tests use a test double for the Ludii service; end-to-end sidecar verification is covered separately by the Kotlin service and process integration work.
+The Rust tests include domain, catalogue generation, persistence, database-schema, Tauri command-related coverage, and Simulation coordinator tests. The coordinator tests use an injectable worker to verify sequential Trial persistence, Pause/Resume, Stop, Cancel, worker startup/execution/transport failures, and restart recovery (including recovery of an in-progress cancellation). The JSON-RPC integration module also tests the camelCase request/response wire contract and the blocking-pool bridge. These tests do not replace a full Tauri command → real JVM process → SQLite restart acceptance run.
 
-### Kotlin sidecar
+### Kotlin sidecar and Simulation worker
 
 Run from `ludii-service/`:
 
 ```sh
-./gradlew test
+./gradlew ktlintCheck detekt test
 ./gradlew :app:installDist
 ```
 
-`test` runs the Kotlin transport and service tests, including Ludii integration tests that load the fixture games under `modules/service/src/test/resources/games/`. The local Ludii JAR and Java 25 toolchain are required. The `installDist` task builds the runtime JAR distribution consumed by the Tauri staging script.
+`test` runs the Kotlin transport and service tests, including Ludii integration tests that load the fixture games under `modules/service/src/test/resources/games/`. The app-module test also starts the packaged `SimulationWorkerMainKt` in a separate JVM process, sends Content-Length JSON-RPC `ping` and `simulation.executeTrial` requests, and asserts that one real Tic-Tac-Toe Trial returns its structured result. This is the process-boundary acceptance test; it is distinct from the executor's direct unit/integration tests.
+
+The local Ludii JAR and Java 25 toolchain are required. The `installDist` task builds the runtime JAR distribution consumed by the Tauri staging script. `client/prepare-ludii-service.sh` verifies that the staged distribution contains both `MainKt` and `SimulationWorkerMainKt` before copying its libraries into Tauri resources.
 
 The build also applies ktlint and detekt to the Kotlin modules; use the corresponding Gradle verification tasks when making Kotlin changes.
 

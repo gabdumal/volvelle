@@ -44,7 +44,7 @@ Implemented:
 - Runtime-version checks, source materialization, game-filtered Agent resolution, Context RNG seeding, supported per-Agent limits, `Model.startNewStep`, simultaneous-game handling, turn caps, rankings, timing, mappings, and serialized move history.
 - Rust integration for launching the worker, issuing one Trial request at a time, persisting results, and applying Stop/Cancel semantics.
 
-**Phase 2 acceptance work remains:** the repository still needs a full automated Tauri → dedicated JVM → real JSON-RPC → Ludii → SQLite test, plus process crash/timeout and lifecycle race coverage. The user reports the current test suite passes; this integration gate is distinct from unit and direct executor tests.
+**Phase 2 acceptance coverage has been added but still needs execution on the supported toolchains:** the app-module test launches the packaged `SimulationWorkerMainKt` in a separate JVM, sends real Content-Length JSON-RPC `ping` and `simulation.executeTrial` requests, and asserts a real Ludii Trial result. Rust tests cover the matching camelCase wire contract, blocking-pool bridge, sequential Trial persistence, Pause/Resume, Stop, Cancel, worker startup/execution/transport failures, and restart recovery. A full Tauri command → real worker → SQLite persistence/restart run and an externally killed JVM/real timeout test remain.
 
 See [Simulation implementation status](simulations-implementation-status.md) for exact semantics and known constraints.
 
@@ -68,6 +68,7 @@ Recommended sequence:
 
 - Run Rust and Kotlin quality/test tasks on the supported local toolchains.
 - Build/stage the Java 25 Ludii distribution with the local `Ludii-1.3.14.jar`.
+- Run the packaged-worker process test and execute a real Trial over JSON-RPC.
 - Execute a real Trial through Tauri and the dedicated worker; verify result persistence and retrieval after restart.
 - Test worker startup failure, unexpected exit, RPC timeout, Cancel, Pause/Resume, Stop, and application shutdown/recovery.
 - Verify generated Simulation TypeScript bindings, especially that seed is `string`, not JavaScript `number`/`bigint`.

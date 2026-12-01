@@ -16,7 +16,7 @@ use std::{
 
 use crate::integrations::ludii_simulation::{
     METHOD_OF_EXECUTE_LUDII_TRIAL, RequestToExecuteLudiiTrial, ResponseOfLudiiTrialExecution,
-    ServiceForLudiiTrialExecution,
+    ServiceForLudiiTrialExecution, WorkerOfLudiiTrialExecution,
 };
 use rpc_io::{Config, Endpoint, Framed, Framing, Next, Peer, Router};
 use tauri::{AppHandle, Manager, path::BaseDirectory};
@@ -303,6 +303,12 @@ impl ServiceForLudiiTrialExecution for RuntimeOfLudii {
         request: &RequestToExecuteLudiiTrial,
     ) -> Result<ResponseOfLudiiTrialExecution, String> {
         self.request_typed(METHOD_OF_EXECUTE_LUDII_TRIAL, request)
+    }
+}
+
+impl WorkerOfLudiiTrialExecution for RuntimeOfLudii {
+    fn shutdown(&self) {
+        RuntimeOfLudii::shutdown(self);
     }
 }
 

@@ -164,6 +164,21 @@ pub enum EventOfSimulationLifecycle {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub(crate) struct AttributesOfReconstitutedSimulation {
+    pub(crate) name: String,
+    pub(crate) notes: String,
+    pub(crate) configuration: ConfigurationOfSimulation,
+    pub(crate) reproducibility: ReproducibilityOfSimulation,
+    pub(crate) stored_fingerprint_of_configuration: FingerprintOfSimulationConfiguration,
+    pub(crate) status: StatusOfSimulation,
+    pub(crate) message_of_failure: Option<String>,
+    pub(crate) created_at: String,
+    pub(crate) updated_at: String,
+    pub(crate) started_at: Option<String>,
+    pub(crate) finished_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Simulation {
     id: IdOfSimulation,
     name: NameOfSimulation,
@@ -234,18 +249,22 @@ impl Simulation {
 
     pub(crate) fn reconstitute(
         id: IdOfSimulation,
-        name: String,
-        notes: String,
-        configuration: ConfigurationOfSimulation,
-        reproducibility: ReproducibilityOfSimulation,
-        stored_fingerprint_of_configuration: FingerprintOfSimulationConfiguration,
-        status: StatusOfSimulation,
-        message_of_failure: Option<String>,
-        created_at: String,
-        updated_at: String,
-        started_at: Option<String>,
-        finished_at: Option<String>,
+        attributes: AttributesOfReconstitutedSimulation,
     ) -> Result<Self, ErrorOfSimulation> {
+        let AttributesOfReconstitutedSimulation {
+            name,
+            notes,
+            configuration,
+            reproducibility,
+            stored_fingerprint_of_configuration,
+            status,
+            message_of_failure,
+            created_at,
+            updated_at,
+            started_at,
+            finished_at,
+        } = attributes;
+
         validate_configuration(&configuration)?;
         let expected_fingerprint = fingerprint_of_configuration(&configuration)?;
         if expected_fingerprint != stored_fingerprint_of_configuration {
@@ -508,6 +527,19 @@ pub struct ResultOfTrial {
     pub serialized_moves: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct AttributesOfReconstitutedTrial {
+    pub(crate) id_of_simulation: IdOfSimulation,
+    pub(crate) number: u32,
+    pub(crate) status: StatusOfTrial,
+    pub(crate) termination_reason: Option<TerminationReasonOfTrial>,
+    pub(crate) result: Option<ResultOfTrial>,
+    pub(crate) message_of_failure: Option<String>,
+    pub(crate) created_at: String,
+    pub(crate) started_at: Option<String>,
+    pub(crate) finished_at: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Trial {
@@ -544,16 +576,19 @@ impl Trial {
 
     pub(crate) fn reconstitute(
         id: IdOfTrial,
-        id_of_simulation: IdOfSimulation,
-        number: u32,
-        status: StatusOfTrial,
-        termination_reason: Option<TerminationReasonOfTrial>,
-        result: Option<ResultOfTrial>,
-        message_of_failure: Option<String>,
-        created_at: String,
-        started_at: Option<String>,
-        finished_at: Option<String>,
+        attributes: AttributesOfReconstitutedTrial,
     ) -> Result<Self, ErrorOfSimulation> {
+        let AttributesOfReconstitutedTrial {
+            id_of_simulation,
+            number,
+            status,
+            termination_reason,
+            result,
+            message_of_failure,
+            created_at,
+            started_at,
+            finished_at,
+        } = attributes;
         let mut trial = Self {
             id,
             id_of_simulation,

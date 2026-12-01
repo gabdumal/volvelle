@@ -54,7 +54,12 @@ pub struct RequestToExecuteLudiiTrial {
 /// Cancellation is represented by the Rust worker process being terminated; Kotlin
 /// is therefore not asked to own a second cancellation/lifecycle protocol.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "status", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(
+    tag = "status",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
 pub enum OutcomeOfLudiiTrialExecution {
     Completed { result: ResultOfTrial },
     Truncated { result: ResultOfTrial },
@@ -76,6 +81,13 @@ pub trait ServiceForLudiiTrialExecution: Send + Sync {
     ) -> Result<ResponseOfLudiiTrialExecution, String>;
 }
 
+/// A dedicated worker adds process termination to the one-Trial service contract.
+/// The coordinator owns this lifecycle method; the Kotlin worker knows nothing about
+/// Volvelle's Pause/Stop/Cancel state machine.
+pub trait WorkerOfLudiiTrialExecution: ServiceForLudiiTrialExecution {
+    fn shutdown(&self);
+}
+
 #[derive(Debug, Error)]
 pub enum ErrorOfLudiiTrialExecution {
     #[error("The blocking Ludii Trial task failed: {0}")]
@@ -90,12 +102,150 @@ pub enum ErrorOfLudiiTrialExecution {
 /// thread. The executor is bound to a dedicated Simulation worker process; forceful
 /// Cancel terminates that process, which releases the blocking RPC wait. This helper
 /// does not create, schedule, or supervise workers.
-pub async fn execute_ludii_trial_on_blocking_pool(
-    service: Arc<dyn ServiceForLudiiTrialExecution>,
+pub async fn execute_ludii_trial_on_blocking_pool<T>(
+    service: Arc<T>,
     request: RequestToExecuteLudiiTrial,
-) -> Result<ResponseOfLudiiTrialExecution, ErrorOfLudiiTrialExecution> {
+) -> Result<ResponseOfLudiiTrialExecution, ErrorOfLudiiTrialExecution>
+where
+    T: ServiceForLudiiTrialExecution + ?Sized + 'static,
+{
     tokio::task::spawn_blocking(move || service.execute_trial(&request))
         .await
         .map_err(|error| ErrorOfLudiiTrialExecution::BlockingTaskFailed(error.to_string()))?
         .map_err(ErrorOfLudiiTrialExecution::WorkerFailed)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use crate::{
+        features::simulations::model::ConfigurationOfAgent,
+        shared::domain::ids::{IdOfSimulation, IdOfTrial},
+    };
+
+    use super::{
+        AgentForTrial, OutcomeOfLudiiTrialExecution, RequestToExecuteLudiiTrial,
+        ResponseOfLudiiTrialExecution, ServiceForLudiiTrialExecution,
+        execute_ludii_trial_on_blocking_pool,
+    };
+
+    fn request() -> RequestToExecuteLudiiTrial {
+        RequestToExecuteLudiiTrial {
+            id_of_simulation: IdOfSimulation::new_v4(),
+            id_of_trial: IdOfTrial::new_v4(),
+            number_of_trial: 1,
+            expected_ludii_version: "1.3.14".to_owned(),
+            expected_java_version: "25".to_owned(),
+            content_of_source: "(game \"Example\")".to_owned(),
+            settings_of_options: vec![],
+            rotate_starting_player: false,
+            seed_of_game: i64::MIN,
+            seed_of_playout: i64::MAX,
+            max_turns_per_player: Some(100),
+            initial_player_to_agent: vec![],
+            assignments: vec![AgentForTrial {
+                player_number: 1,
+                agent_slot: 1,
+                registered_agent_name: "Random".to_owned(),
+                configuration: ConfigurationOfAgent::default(),
+                seed: -42,
+            }],
+        }
+    }
+
+    #[test]
+    fn request_uses_the_kotlin_camel_case_wire_contract_and_round_trips() {
+        let request = request();
+        let serialized = serde_json::to_value(&request).unwrap();
+
+        assert!(serialized.get("idOfSimulation").is_some());
+        assert!(serialized.get("idOfTrial").is_some());
+        assert!(serialized.get("seedOfGame").is_some());
+        assert!(serialized.get("seedOfPlayout").is_some());
+        assert!(serialized.get("id_of_simulation").is_none());
+        assert_eq!(serialized["seedOfGame"], i64::MIN);
+        assert_eq!(serialized["seedOfPlayout"], i64::MAX);
+        assert_eq!(
+            serialized["assignments"][0]["registeredAgentName"],
+            "Random"
+        );
+
+        let decoded: RequestToExecuteLudiiTrial = serde_json::from_value(serialized).unwrap();
+        assert_eq!(decoded, request);
+    }
+
+    #[test]
+    fn outcome_uses_the_kotlin_status_discriminator() {
+        let response = ResponseOfLudiiTrialExecution {
+            outcome: OutcomeOfLudiiTrialExecution::Failed {
+                message_of_failure: "worker stopped".to_owned(),
+            },
+        };
+        let serialized = serde_json::to_value(&response).unwrap();
+
+        assert_eq!(serialized["outcome"]["status"], "failed");
+        assert_eq!(serialized["outcome"]["messageOfFailure"], "worker stopped");
+        assert!(serialized["outcome"].get("message_of_failure").is_none());
+
+        // The same camelCase shape is used by Kotlin when Rust deserializes the RPC
+        // response. Keep the assertion bidirectional so the wire contract cannot
+        // silently drift in either direction.
+        let decoded: ResponseOfLudiiTrialExecution = serde_json::from_value(serde_json::json!({
+            "outcome": {
+                "status": "failed",
+                "messageOfFailure": "worker stopped"
+            }
+        }))
+        .unwrap();
+        assert_eq!(decoded, response);
+    }
+
+    struct RecordingWorker {
+        count_of_calls: AtomicUsize,
+        id_of_last_trial: Mutex<Option<IdOfTrial>>,
+    }
+
+    impl ServiceForLudiiTrialExecution for RecordingWorker {
+        fn execute_trial(
+            &self,
+            request: &RequestToExecuteLudiiTrial,
+        ) -> Result<ResponseOfLudiiTrialExecution, String> {
+            self.count_of_calls.fetch_add(1, Ordering::SeqCst);
+            *self.id_of_last_trial.lock().unwrap() = Some(request.id_of_trial);
+            Ok(ResponseOfLudiiTrialExecution {
+                outcome: OutcomeOfLudiiTrialExecution::Failed {
+                    message_of_failure: "intentional test response".to_owned(),
+                },
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn blocking_pool_bridge_calls_the_worker_once_and_returns_its_response() {
+        let request = request();
+        let expected_trial_id = request.id_of_trial;
+        let worker = Arc::new(RecordingWorker {
+            count_of_calls: AtomicUsize::new(0),
+            id_of_last_trial: Mutex::new(None),
+        });
+        let service: Arc<dyn ServiceForLudiiTrialExecution> = worker.clone();
+
+        let response = execute_ludii_trial_on_blocking_pool(service, request)
+            .await
+            .unwrap();
+
+        assert!(matches!(
+            response.outcome,
+            OutcomeOfLudiiTrialExecution::Failed { .. }
+        ));
+        assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            *worker.id_of_last_trial.lock().unwrap(),
+            Some(expected_trial_id)
+        );
+    }
 }

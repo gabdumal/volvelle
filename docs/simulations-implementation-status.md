@@ -1,4 +1,4 @@
-# Simulation implementation status — Phase 1 complete, Phase 2 implemented, Phase 3 not started
+# Simulation implementation status — Phase 1 complete, Phase 2 acceptance work added, Phase 3 not started
 
 This is the current engineering handoff for the Simulation feature. Product decisions are defined in the [Simulation feature brief](../.agents/SIMULATION_FEATURE_BRIEF.md); measured Ludii behavior is defined in the [Phase 0 capability report](../ludii-service/docs/phase-0-capability-probe.md). The recommended transition from backend execution to the Frontend is in the [Phase 2 → Phase 3 handoff](phase-2-to-phase-3-handoff.md).
 
@@ -8,11 +8,11 @@ This is the current engineering handoff for the Simulation feature. Product deci
 |---|---|---|
 | Phase 0 — Ludii capability discovery | Complete | Five representative game behaviors and relevant Ludii 1.3.14 APIs were probed. |
 | Phase 1 — Rust domain and application foundation | Complete | Domain, validation, migration, persistence, Tauri commands, coordinator, seed policy, and worker supervision are implemented. |
-| Phase 2 — One-Trial execution and worker integration | Implemented; final process-level acceptance remains | Kotlin executor, dedicated worker entry point, Rust JSON-RPC bridge, and coordinator are present. A full Tauri → JVM → Ludii → SQLite acceptance test is still needed. |
+| Phase 2 — One-Trial execution and worker integration | Implementation and focused acceptance tests added; full Tauri/SQLite acceptance remains | Kotlin executor, dedicated worker entry point, Rust JSON-RPC bridge, and coordinator are present. A packaged-worker process test exercises real Content-Length JSON-RPC and one real Ludii Trial. Rust coordinator tests cover sequential persistence, Pause/Resume, Stop, Cancel, startup/execution/transport failure, and restart recovery. A full Tauri command → real JVM → SQLite persistence/restart acceptance test remains. |
 | Phase 3 — Simulation Frontend | Not started | No Simulation React API, forms, pages, routes, or components exist in `client/src/`. |
 | Phase 4 — Advanced capabilities | Not started | Replay, richer analytics, asset bundles, parallel execution, and advanced Agent configuration are deferred. |
 
-The user has confirmed that the latest test run passed. This is the current test baseline. It does not remove the remaining process-level acceptance work described below.
+The original source-tree handoff records a previously passing test run. That historical baseline predates the additional process-boundary and coordinator tests in this update; the new tests still need to run on the supported toolchains.
 
 ## 2. Ownership and architecture
 
@@ -93,11 +93,12 @@ Phase 0 fixtures and diagnostics remain useful for broader Ludii discovery; they
 
 ## 5. Current test and generated-binding status
 
-- **Test baseline:** the user reports that the latest test run passed. The earlier Specta `i64` export failure was fixed by exposing seed fields as decimal strings while retaining `i64` internally. The shared test helper warning was fixed by moving the helper into the integration test that uses it.
+- **Historical test baseline:** the original handoff reports a passing test run before this update. The earlier Specta `i64` export failure was fixed by exposing seed fields as decimal strings while retaining `i64` internally. The shared test helper warning was fixed by moving the helper into the integration test that uses it. The additional tests in this update have not yet been executed.
 - The Rust binding-export test writes feature output into a temporary directory and asserts that all Simulation command, rule, name, and error files are generated, including all ten command names.
 - The uploaded source tree currently contains generated `projects/`, `prototypes/`, and `variants/` bindings, but not `client/src/shared/api/generated/simulations/`. Generate them before writing Frontend imports. The normal Tauri dev/build workflow exports bindings automatically; a manual export is documented in `docs/development.md`.
-- The Kotlin executor suite currently contains eight focused integration cases. The repository does not yet contain a full automated test that launches the Tauri-managed dedicated JVM process, sends `simulation.executeTrial` over the real LSP4J/JSON-RPC boundary, and verifies the persisted Rust Trial result.
-- The coordinator and process supervisor do not yet have a dedicated end-to-end orchestration test suite covering Pause/Stop/Cancel races and process failures.
+- The Kotlin executor suite contains eight focused Ludii integration cases. An app-module process test builds the installable distribution, launches `SimulationWorkerMainKt` in a separate JVM, verifies `ping`, sends `simulation.executeTrial` over the real Content-Length JSON-RPC boundary, and checks the returned Trial result. Rust contract tests additionally verify camelCase request/response serialization and the blocking-pool bridge.
+- Rust coordinator tests use an injectable worker to verify sequential persistence, Pause/Resume between Trials, Stop, forceful Cancel, worker startup failure, executor failure, transport failure, and startup recovery of both interrupted execution and an in-progress cancellation. They exercise the coordinator and SQLite, but not the Tauri command dispatcher or a real JVM process.
+- The packaged-worker test plus coordinator tests cover the Kotlin process boundary and Rust orchestration independently. A single full Tauri command → real JVM worker → SQLite persistence/restart test, plus externally killing the JVM and validating a real RPC timeout, remain runtime acceptance tasks.
 
 ## 6. Known limitations to preserve in Phase 3
 

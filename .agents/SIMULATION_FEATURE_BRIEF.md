@@ -232,12 +232,13 @@ Current limits are intentional and must remain visible in future UI/API work:
 
 ### Phase 2 acceptance gate
 
-The Phase 2 implementation is present, but the complete process-level acceptance path remains to be verified:
+The Phase 2 implementation and focused acceptance tests are present, but they still need execution on the supported toolchains and the final application-level path remains to be verified:
 
-- Run the full Gradle format/lint/Detekt/test suite and build the installable distribution on Java 25 with the project's local Ludii JAR.
-- Test the actual Tauri → dedicated JVM → JSON-RPC → Ludii → SQLite path, including long requests and forceful process termination.
-- Add race/recovery coverage for Pause, Stop, Cancel, app shutdown, worker startup failure, worker crash, and result finalization.
-- Verify generated Simulation bindings in the client source tree.
+- The Kotlin app-module test launches the packaged `SimulationWorkerMainKt` as a separate JVM, sends real Content-Length JSON-RPC `ping` and `simulation.executeTrial` requests, and checks a real Ludii Trial result.
+- Rust coordinator tests cover sequential persistence, Pause/Resume, Stop, Cancel, application shutdown, worker startup/execution/transport failures, and restart recovery. Rust wire-contract tests verify camelCase fields, signed 64-bit seed round-tripping, status discriminators, and the blocking-pool bridge.
+- Run the full Gradle format/lint/Detekt/test suite and build the installable distribution on Java 25 with the project's local Ludii JAR; run Rust formatting/tests/checks on the pinned Rust toolchain.
+- Still run a complete Tauri command → dedicated JVM → JSON-RPC → Ludii → SQLite acceptance flow, including an externally killed worker and a real RPC timeout.
+- Regenerate and verify the Simulation TypeScript bindings in the client source tree; do not hand-edit generated bindings.
 
 ### Phase 3 — Frontend
 

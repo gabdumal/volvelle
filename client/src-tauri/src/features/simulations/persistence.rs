@@ -7,8 +7,9 @@ use crate::{
 };
 
 use super::model::{
-    ConfigurationOfSimulation, FingerprintOfSimulationConfiguration, ReproducibilityOfSimulation,
-    ResultOfTrial, Simulation, StatusOfSimulation, StatusOfTrial, TerminationReasonOfTrial, Trial,
+    AttributesOfReconstitutedSimulation, AttributesOfReconstitutedTrial, ConfigurationOfSimulation,
+    FingerprintOfSimulationConfiguration, ReproducibilityOfSimulation, ResultOfTrial, Simulation,
+    StatusOfSimulation, StatusOfTrial, TerminationReasonOfTrial, Trial,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -527,17 +528,19 @@ fn build_simulation_from_row(
     let status = parse_simulation_status(&row.status)?;
     Ok(Simulation::reconstitute(
         id,
-        row.name,
-        row.notes,
-        configuration,
-        reproducibility,
-        fingerprint,
-        status,
-        row.message_of_failure,
-        row.created_at,
-        row.updated_at,
-        row.started_at,
-        row.finished_at,
+        AttributesOfReconstitutedSimulation {
+            name: row.name,
+            notes: row.notes,
+            configuration,
+            reproducibility,
+            stored_fingerprint_of_configuration: fingerprint,
+            status,
+            message_of_failure: row.message_of_failure,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+            started_at: row.started_at,
+            finished_at: row.finished_at,
+        },
     )?)
 }
 
@@ -566,18 +569,21 @@ fn build_trial_from_row(row: RowOfTrial) -> Result<Trial, ErrorOfSimulationPersi
         .transpose()?;
     Ok(Trial::reconstitute(
         id,
-        id_of_simulation,
-        number,
-        parse_trial_status(&row.status)?,
-        row.termination_reason
-            .as_deref()
-            .map(parse_termination_reason)
-            .transpose()?,
-        result,
-        row.message_of_failure,
-        row.created_at,
-        row.started_at,
-        row.finished_at,
+        AttributesOfReconstitutedTrial {
+            id_of_simulation,
+            number,
+            status: parse_trial_status(&row.status)?,
+            termination_reason: row
+                .termination_reason
+                .as_deref()
+                .map(parse_termination_reason)
+                .transpose()?,
+            result,
+            message_of_failure: row.message_of_failure,
+            created_at: row.created_at,
+            started_at: row.started_at,
+            finished_at: row.finished_at,
+        },
     )?)
 }
 
