@@ -25,7 +25,7 @@ pub struct RequestToCreateSimulation {
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AssignmentOfAgentForSimulation {
-    pub player_number: u32,
+    pub number_of_player: u32,
     pub registered_agent_name: String,
     pub max_seconds_per_move: Option<f64>,
     pub max_iterations_per_move: Option<u32>,
@@ -49,7 +49,7 @@ impl TryFrom<RequestToCreateSimulation> for RequestToCreateSimulationDomain {
                     None => serde_json::json!({}),
                 };
                 Ok(AssignmentRequestedByUser {
-                    player_number: assignment.player_number,
+                    number_of_player: assignment.number_of_player,
                     registered_agent_name: assignment.registered_agent_name,
                     configuration: super::model::ConfigurationOfAgent {
                         max_seconds_per_move: assignment.max_seconds_per_move,
@@ -179,7 +179,7 @@ impl TryFrom<Trial> for DtoOfTrial {
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DtoOfStatisticsOfPlayerInSimulation {
-    pub player_number: u32,
+    pub number_of_player: u32,
     pub count_of_completed_trials: u32,
     pub count_of_wins: u32,
     pub count_of_first_places: u32,
@@ -221,7 +221,7 @@ impl From<super::operations::SummaryOfSimulation> for DtoOfSummaryOfSimulation {
                 .players
                 .into_iter()
                 .map(|player| DtoOfStatisticsOfPlayerInSimulation {
-                    player_number: player.player_number,
+                    number_of_player: player.number_of_player,
                     count_of_completed_trials: player.count_of_completed_trials,
                     count_of_wins: player.count_of_wins,
                     count_of_first_places: player.count_of_first_places,
@@ -271,7 +271,7 @@ mod tests {
             max_turns_per_player: None,
             rotate_starting_player: false,
             assignments: vec![AssignmentOfAgentForSimulation {
-                player_number: 1,
+                number_of_player: 1,
                 registered_agent_name: "Random".to_owned(),
                 max_seconds_per_move: None,
                 max_iterations_per_move: None,

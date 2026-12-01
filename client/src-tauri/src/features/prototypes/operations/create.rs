@@ -554,7 +554,7 @@ mod tests {
 
         assert_eq!(catalogue.variants.len(), 2);
 
-        // Fail after the prototype, catalogue header, Variant rows, and origins have
+        // Fail after the prototype, catalogue header, variant rows, and origins have
         // started inserting. The inactive Cartesian-only variant reaches this trigger
         // after the earlier default/ruleset variant has already been written.
         sqlx::query(

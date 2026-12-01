@@ -33,7 +33,7 @@ export type DiagnosticOfVariantCatalogue_Deserialize = {
 	message: string,
 	details?: string | null,
 	optionsOfRequest: string[],
-	origins: OriginOfVariant_Deserialize[],
+	origins: OriginOfVariant[],
 };
 
 export type DiagnosticOfVariantCatalogue_Serialize = {
@@ -42,7 +42,7 @@ export type DiagnosticOfVariantCatalogue_Serialize = {
 	message: string,
 	details: string | null,
 	optionsOfRequest: string[],
-	origins: OriginOfVariant_Serialize[],
+	origins: OriginOfVariant[],
 };
 
 export type DtoOfCatalogueOfVariants = DtoOfCatalogueOfVariants_Serialize | DtoOfCatalogueOfVariants_Deserialize;
@@ -74,8 +74,8 @@ export type DtoOfVariant_Deserialize = {
 	notes: string,
 	fingerprint: string,
 	optionsInEffect: string[],
-	primaryOrigin: OriginOfVariant_Deserialize,
-	origins: OriginOfVariant_Deserialize[],
+	primaryOrigin: OriginOfVariant,
+	origins: OriginOfVariant[],
 	metadataOfGame: MetadataOfGame_Deserialize,
 	isActive: boolean,
 };
@@ -87,31 +87,25 @@ export type DtoOfVariant_Serialize = {
 	notes: string,
 	fingerprint: string,
 	optionsInEffect: string[],
-	primaryOrigin: OriginOfVariant_Serialize,
-	origins: OriginOfVariant_Serialize[],
+	primaryOrigin: OriginOfVariant,
+	origins: OriginOfVariant[],
 	metadataOfGame: MetadataOfGame_Serialize,
 	isActive: boolean,
 };
 
 export type FieldOfVariant = "name" | "notes";
 
-/**  Metadata read from the successfully compiled Ludii Game. */
+/**  Metadata read from the successfully compiled Ludii game. */
 export type MetadataOfGame = MetadataOfGame_Serialize | MetadataOfGame_Deserialize;
 
-/**  Metadata read from the successfully compiled Ludii Game. */
+/**  Metadata read from the successfully compiled Ludii game. */
 export type MetadataOfGame_Deserialize = {
 	name?: string | null,
-} & ({
 	countOfPlayers?: number | null,
-} & {
-	playerCount?: number | null,
-}) & ({
 	countOfBoardSites?: number | null,
-} & {
-	boardSiteCount?: number | null,
-});
+};
 
-/**  Metadata read from the successfully compiled Ludii Game. */
+/**  Metadata read from the successfully compiled Ludii game. */
 export type MetadataOfGame_Serialize = {
 	name: string | null,
 	countOfPlayers: number | null,
@@ -119,51 +113,13 @@ export type MetadataOfGame_Serialize = {
 };
 
 /**
- *  Immutable provenance for a compiled Variant.
+ *  Immutable provenance for a compiled variant.
  * 
  *  Provenance indexes use `u32` so Specta can export them as precise JavaScript
  *  `number` values. Conversion from Ludii's `usize` indexes is checked when
  *  candidate origins are created.
  */
-export type OriginOfVariant = OriginOfVariant_Serialize | OriginOfVariant_Deserialize;
-
-/**
- *  Immutable provenance for a compiled Variant.
- * 
- *  Provenance indexes use `u32` so Specta can export them as precise JavaScript
- *  `number` values. Conversion from Ludii's `usize` indexes is checked when
- *  candidate origins are created.
- */
-export type OriginOfVariant_Deserialize = { kind: "defaultGame" } | {
-	kind: "ruleset",
-} & {
-	heading: string,
-} & ((({
-	indexOfDeclaration: number,
-} & {
-	rulesetDeclarationIndex: number,
-}) extends infer T extends object ? { [K in keyof T]: { [P in keyof T as P extends K ? P : never]: T[P] } & { [P in keyof T as P extends K ? never : P]?: never } }[keyof T] & object : never)) & ((({
-	indexOfConfiguration: number,
-} & {
-	configurationIndex: number,
-}) extends infer T extends object ? { [K in keyof T]: { [P in keyof T as P extends K ? P : never]: T[P] } & { [P in keyof T as P extends K ? never : P]?: never } }[keyof T] & object : never)) | {
-	kind: "cartesianCombination",
-} & ({
-	indexOfCombination: number,
-	combinationIndex?: never,
-} | {
-	combinationIndex: number,
-	indexOfCombination?: never,
-});
-
-/**
- *  Immutable provenance for a compiled Variant.
- * 
- *  Provenance indexes use `u32` so Specta can export them as precise JavaScript
- *  `number` values. Conversion from Ludii's `usize` indexes is checked when
- *  candidate origins are created.
- */
-export type OriginOfVariant_Serialize = { kind: "defaultGame" } | { kind: "ruleset"; indexOfDeclaration: number; indexOfConfiguration: number; heading: string } | { kind: "cartesianCombination"; indexOfCombination: number };
+export type OriginOfVariant = { kind: "defaultGame" } | { kind: "ruleset"; indexOfDeclaration: number; indexOfConfiguration: number; heading: string } | { kind: "cartesianCombination"; indexOfCombination: number };
 
 export type RequestToUpdateActivationOfVariants = {
 	idOfPrototype: string,

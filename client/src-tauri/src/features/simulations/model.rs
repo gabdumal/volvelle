@@ -9,10 +9,10 @@ use super::validation::{NameOfSimulation, NotesOfSimulation};
 use crate::features::variants::model::MetadataOfGame;
 use crate::shared::domain::ids::{IdOfSimulation, IdOfTrial, IdOfVariant};
 
-pub const VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT: i64 = 1;
+pub const VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT: i64 = 3;
 pub const DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT: &[u8] = b"volvelle-ludii-source-v1\0";
 pub const DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT: &[u8] =
-    b"volvelle-simulation-configuration-v1\0";
+    b"volvelle-simulation-configuration-v3\0";
 pub const VERSION_OF_TRIAL_SEED_DERIVATION: u32 = 1;
 pub const DOMAIN_SEPARATOR_OF_TRIAL_SEED: &[u8] = b"volvelle-trial-seed-v1\0";
 pub const VERSION_OF_LUDII_TRIAL_SERIALIZATION: u32 = 1;
@@ -26,7 +26,7 @@ pub enum SeedabilityOfRandomSource {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AssessmentOfRandomSource {
     pub seedability: SeedabilityOfRandomSource,
     #[serde(default)]
@@ -68,19 +68,19 @@ fn empty_object() -> Value {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AssignmentOfAgentToPlayer {
     /// Player position this agent controls at trial initialization.
-    pub player_number: u32,
+    pub number_of_player: u32,
     /// Stable agent identity within the trial; it does not change when players swap.
-    pub agent_slot: u32,
+    pub slot_of_agent: u32,
     pub registered_agent_name: String,
     pub configuration: ConfigurationOfAgent,
     pub assessment_of_randomness: AssessmentOfRandomSource,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SnapshotOfVariant {
     pub id: IdOfVariant,
     /// Immutable source text captured at simulation creation; later prototype changes cannot affect execution.
@@ -92,7 +92,7 @@ pub struct SnapshotOfVariant {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConfigurationOfSimulation {
     pub variant: SnapshotOfVariant,
     pub count_of_trials_requested: u32,
@@ -199,7 +199,7 @@ impl Simulation {
         validate_attributes(&attributes)?;
 
         let mut assignments = attributes.assignments;
-        assignments.sort_by_key(|assignment| assignment.player_number);
+        assignments.sort_by_key(|assignment| assignment.number_of_player);
 
         let reproducibility = if attributes.assessment_of_game_randomness.seedability
             == SeedabilityOfRandomSource::Guaranteed
@@ -478,50 +478,50 @@ pub fn derive_seed_of_trial(
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RankOfPlayer {
-    pub player_number: u32,
+    pub number_of_player: u32,
     pub rank: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PlayerToAgentMapping {
-    pub player_number: u32,
-    pub agent_slot: u32,
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MappingOfPlayerToAgent {
+    pub number_of_player: u32,
+    pub slot_of_agent: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TimingOfAgent {
-    pub agent_slot: u32,
+    pub slot_of_agent: u32,
     pub count_of_decisions: u32,
-    pub total_thinking_time_milliseconds: u64,
+    pub total_thinking_time_in_milliseconds: u64,
 }
 
 /// Counts one decision opportunity for a player, not individual sub-actions
 /// that may be composed into a Ludii Move. Simultaneous steps count once per
 /// active player who is asked to decide.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TurnsOfPlayer {
-    pub player_number: u32,
+    pub number_of_player: u32,
     pub count_of_turns: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResultOfTrial {
     pub termination_reason: TerminationReasonOfTrial,
-    pub winner_player_number: Option<u32>,
+    pub number_of_winning_player: Option<u32>,
     pub ranking: Vec<RankOfPlayer>,
     pub end_type: Option<String>,
     pub count_of_setup_moves: u32,
     pub count_of_playout_moves: u32,
-    pub initial_player_to_agent: Vec<PlayerToAgentMapping>,
-    pub final_player_to_agent: Vec<PlayerToAgentMapping>,
+    pub mappings_of_players_to_agents_at_initialization: Vec<MappingOfPlayerToAgent>,
+    pub mappings_of_players_to_agents_at_completion: Vec<MappingOfPlayerToAgent>,
     pub timings_of_agents: Vec<TimingOfAgent>,
-    pub turns_by_player: Vec<TurnsOfPlayer>,
+    pub turns_of_players: Vec<TurnsOfPlayer>,
     pub duration_in_milliseconds: u64,
     pub version_of_move_serialization: u32,
     pub serialized_moves: Vec<String>,
@@ -541,7 +541,7 @@ pub(crate) struct AttributesOfReconstitutedTrial {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Trial {
     id: IdOfTrial,
     id_of_simulation: IdOfSimulation,
@@ -751,44 +751,43 @@ fn validate_result_for_status(
     }
     if status == StatusOfTrial::Completed {
         if result.ranking.is_empty()
-            || result
-                .ranking
-                .iter()
-                .any(|rank| rank.player_number == 0 || !rank.rank.is_finite() || rank.rank <= 0.0)
+            || result.ranking.iter().any(|rank| {
+                rank.number_of_player == 0 || !rank.rank.is_finite() || rank.rank <= 0.0
+            })
         {
             return Err(ErrorOfSimulation::InvalidTrialRanking);
         }
         if result
             .ranking
             .iter()
-            .map(|rank| rank.player_number)
+            .map(|rank| rank.number_of_player)
             .collect::<std::collections::BTreeSet<_>>()
             .len()
             != result.ranking.len()
         {
             return Err(ErrorOfSimulation::InvalidTrialRanking);
         }
-        if result.winner_player_number.is_some_and(|winner| {
+        if result.number_of_winning_player.is_some_and(|winner| {
             !result
                 .ranking
                 .iter()
-                .any(|rank| rank.player_number == winner)
+                .any(|rank| rank.number_of_player == winner)
         }) {
             return Err(ErrorOfSimulation::InvalidTrialRanking);
         }
-    } else if result.winner_player_number.is_some() || !result.ranking.is_empty() {
+    } else if result.number_of_winning_player.is_some() || !result.ranking.is_empty() {
         return Err(ErrorOfSimulation::IncompleteTrialCannotHaveOutcome);
     }
     let unique_players = result
-        .turns_by_player
+        .turns_of_players
         .iter()
-        .map(|turns| turns.player_number)
+        .map(|turns| turns.number_of_player)
         .collect::<std::collections::BTreeSet<_>>();
-    if unique_players.len() != result.turns_by_player.len()
+    if unique_players.len() != result.turns_of_players.len()
         || result
-            .turns_by_player
+            .turns_of_players
             .iter()
-            .any(|turns| turns.player_number == 0)
+            .any(|turns| turns.number_of_player == 0)
     {
         return Err(ErrorOfSimulation::InvalidTrialTurnCounts);
     }
@@ -822,19 +821,27 @@ pub(crate) fn validate_result_for_configuration(
     let expected_initial_mapping = configuration
         .assignments
         .iter()
-        .map(|assignment| PlayerToAgentMapping {
-            player_number: assignment.player_number,
-            agent_slot: assignment.agent_slot,
+        .map(|assignment| MappingOfPlayerToAgent {
+            number_of_player: assignment.number_of_player,
+            slot_of_agent: assignment.slot_of_agent,
         })
         .collect::<Vec<_>>();
 
-    validate_complete_player_agent_mapping(&result.initial_player_to_agent, count_of_players)?;
-    validate_complete_player_agent_mapping(&result.final_player_to_agent, count_of_players)?;
+    validate_complete_player_agent_mapping(
+        &result.mappings_of_players_to_agents_at_initialization,
+        count_of_players,
+    )?;
+    validate_complete_player_agent_mapping(
+        &result.mappings_of_players_to_agents_at_completion,
+        count_of_players,
+    )?;
 
-    let mut actual_initial_mapping = result.initial_player_to_agent.clone();
-    actual_initial_mapping.sort_by_key(|mapping| mapping.player_number);
+    let mut actual_initial_mapping = result
+        .mappings_of_players_to_agents_at_initialization
+        .clone();
+    actual_initial_mapping.sort_by_key(|mapping| mapping.number_of_player);
     let mut expected_initial_mapping = expected_initial_mapping;
-    expected_initial_mapping.sort_by_key(|mapping| mapping.player_number);
+    expected_initial_mapping.sort_by_key(|mapping| mapping.number_of_player);
     if actual_initial_mapping != expected_initial_mapping {
         return Err(ErrorOfSimulation::InvalidInitialPlayerAgentMapping);
     }
@@ -843,7 +850,7 @@ pub(crate) fn validate_result_for_configuration(
         let players_in_ranking = result
             .ranking
             .iter()
-            .map(|rank| rank.player_number)
+            .map(|rank| rank.number_of_player)
             .collect::<std::collections::BTreeSet<_>>();
         let expected_players =
             (1..=count_of_players as u32).collect::<std::collections::BTreeSet<_>>();
@@ -852,31 +859,30 @@ pub(crate) fn validate_result_for_configuration(
         }
     }
 
-    let valid_player_numbers = 1..=count_of_players as u32;
+    let valid_number_of_players = 1..=count_of_players as u32;
     if result
-        .turns_by_player
+        .turns_of_players
         .iter()
-        .any(|turns| !valid_player_numbers.contains(&turns.player_number))
-        || result
-            .timings_of_agents
-            .iter()
-            .any(|timing| timing.agent_slot == 0 || timing.agent_slot as usize > count_of_players)
+        .any(|turns| !valid_number_of_players.contains(&turns.number_of_player))
+        || result.timings_of_agents.iter().any(|timing| {
+            timing.slot_of_agent == 0 || timing.slot_of_agent as usize > count_of_players
+        })
     {
         return Err(ErrorOfSimulation::InvalidTrialResultMapping);
     }
 
-    let unique_agent_slots = result
+    let unique_slot_of_agents = result
         .timings_of_agents
         .iter()
-        .map(|timing| timing.agent_slot)
+        .map(|timing| timing.slot_of_agent)
         .collect::<std::collections::BTreeSet<_>>();
-    if unique_agent_slots.len() != result.timings_of_agents.len() {
+    if unique_slot_of_agents.len() != result.timings_of_agents.len() {
         return Err(ErrorOfSimulation::InvalidTrialResultMapping);
     }
 
     if let Some(max_turns_per_player) = configuration.max_turns_per_player {
         if result
-            .turns_by_player
+            .turns_of_players
             .iter()
             .any(|turns| turns.count_of_turns > max_turns_per_player)
         {
@@ -884,7 +890,7 @@ pub(crate) fn validate_result_for_configuration(
         }
         if status == StatusOfTrial::Truncated
             && !result
-                .turns_by_player
+                .turns_of_players
                 .iter()
                 .any(|turns| turns.count_of_turns == max_turns_per_player)
         {
@@ -898,19 +904,22 @@ pub(crate) fn validate_result_for_configuration(
 }
 
 fn validate_complete_player_agent_mapping(
-    mapping: &[PlayerToAgentMapping],
+    mapping: &[MappingOfPlayerToAgent],
     count_of_players: usize,
 ) -> Result<(), ErrorOfSimulation> {
-    let player_numbers = mapping
+    let number_of_players = mapping
         .iter()
-        .map(|entry| entry.player_number)
+        .map(|entry| entry.number_of_player)
         .collect::<std::collections::BTreeSet<_>>();
-    let agent_slots = mapping
+    let slot_of_agents = mapping
         .iter()
-        .map(|entry| entry.agent_slot)
+        .map(|entry| entry.slot_of_agent)
         .collect::<std::collections::BTreeSet<_>>();
     let expected = (1..=count_of_players as u32).collect::<std::collections::BTreeSet<_>>();
-    if mapping.len() != count_of_players || player_numbers != expected || agent_slots != expected {
+    if mapping.len() != count_of_players
+        || number_of_players != expected
+        || slot_of_agents != expected
+    {
         return Err(ErrorOfSimulation::InvalidTrialResultMapping);
     }
     Ok(())
@@ -998,14 +1007,14 @@ fn validate_assignments(
     }
     let mut players = assignments
         .iter()
-        .map(|assignment| assignment.player_number)
+        .map(|assignment| assignment.number_of_player)
         .collect::<Vec<_>>();
     players.sort_unstable();
     if players != (1..=count_of_players as u32).collect::<Vec<_>>() {
         return Err(ErrorOfSimulation::InvalidAgentAssignments);
     }
     for assignment in assignments {
-        if assignment.agent_slot != assignment.player_number {
+        if assignment.slot_of_agent != assignment.number_of_player {
             return Err(ErrorOfSimulation::InvalidAgentAssignments);
         }
         if assignment.registered_agent_name.trim().is_empty() {
@@ -1066,7 +1075,7 @@ fn derive_reproducibility(
     }
 }
 
-fn fingerprint_of_configuration(
+pub(crate) fn fingerprint_of_configuration(
     configuration: &ConfigurationOfSimulation,
 ) -> Result<FingerprintOfSimulationConfiguration, ErrorOfSimulation> {
     let mut payload = serde_json::to_value(configuration)?;
@@ -1214,10 +1223,10 @@ mod tests {
             max_turns_per_player: Some(100),
             rotate_starting_player: true,
             assignments: (1..=2)
-                .map(|player_number| AssignmentOfAgentToPlayer {
-                    player_number,
-                    agent_slot: player_number,
-                    registered_agent_name: format!("Agent {player_number}"),
+                .map(|number_of_player| AssignmentOfAgentToPlayer {
+                    number_of_player,
+                    slot_of_agent: number_of_player,
+                    registered_agent_name: format!("Agent {number_of_player}"),
                     configuration: ConfigurationOfAgent::default(),
                     assessment_of_randomness: AssessmentOfRandomSource {
                         seedability: agent_seedability,
@@ -1423,15 +1432,15 @@ mod tests {
         trial.start().unwrap();
         let result = ResultOfTrial {
             termination_reason: TerminationReasonOfTrial::MaxTurnLimitReached,
-            winner_player_number: None,
+            number_of_winning_player: None,
             ranking: vec![],
             end_type: None,
             count_of_setup_moves: 0,
             count_of_playout_moves: 99,
-            initial_player_to_agent: vec![],
-            final_player_to_agent: vec![],
+            mappings_of_players_to_agents_at_initialization: vec![],
+            mappings_of_players_to_agents_at_completion: vec![],
             timings_of_agents: vec![],
-            turns_by_player: vec![],
+            turns_of_players: vec![],
             duration_in_milliseconds: 1200,
             version_of_move_serialization: VERSION_OF_LUDII_TRIAL_SERIALIZATION,
             serialized_moves: vec![],

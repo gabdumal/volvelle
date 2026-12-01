@@ -1,5 +1,5 @@
--- Simulation configuration and Trial execution records.
--- Configuration snapshots are immutable; lifecycle and Trial execution fields evolve.
+-- Simulation configuration and trial execution records.
+-- Configuration snapshots are immutable; lifecycle and trial execution fields evolve.
 
 CREATE TABLE simulations (
     id                               TEXT NOT NULL PRIMARY KEY,
@@ -134,7 +134,7 @@ BEFORE UPDATE OF status ON trials_of_simulation
 WHEN NEW.status = 'running'
     AND (SELECT status FROM simulations WHERE id = NEW.id_of_simulation) <> 'running'
 BEGIN
-    SELECT RAISE(ABORT, 'A Trial can run only while its Simulation is running');
+    SELECT RAISE(ABORT, 'A trial can run only while its simulation is running');
 END;
 
 CREATE TRIGGER prevent_pause_or_finalization_with_running_trial
@@ -145,7 +145,7 @@ WHEN NEW.status IN ('paused', 'completed', 'stopped', 'cancelled', 'failed')
         WHERE id_of_simulation = NEW.id AND status = 'running'
     )
 BEGIN
-    SELECT RAISE(ABORT, 'A Simulation cannot pause or finalize while a Trial is running');
+    SELECT RAISE(ABORT, 'A simulation cannot pause or finalize while a trial is running');
 END;
 
 CREATE TRIGGER prevent_simulation_completion_with_unresolved_trials
@@ -156,5 +156,5 @@ WHEN NEW.status = 'completed'
         WHERE id_of_simulation = NEW.id AND status NOT IN ('completed', 'truncated')
     )
 BEGIN
-    SELECT RAISE(ABORT, 'A Simulation can complete only after every Trial is resolved');
+    SELECT RAISE(ABORT, 'A simulation can complete only after every trial is resolved');
 END;

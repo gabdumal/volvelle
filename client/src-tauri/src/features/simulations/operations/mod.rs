@@ -16,7 +16,7 @@ use super::{
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AssignmentRequestedByUser {
-    pub player_number: u32,
+    pub number_of_player: u32,
     pub registered_agent_name: String,
     pub configuration: ConfigurationOfAgent,
 }
@@ -35,7 +35,7 @@ pub struct RequestToCreateSimulation {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StatisticsOfPlayerInSimulation {
-    pub player_number: u32,
+    pub number_of_player: u32,
     pub count_of_completed_trials: u32,
     pub count_of_wins: u32,
     pub count_of_first_places: u32,
@@ -101,8 +101,8 @@ pub async fn create_simulation(
                     )
                 })?;
             Ok(AssignmentOfAgentToPlayer {
-                player_number: assignment.player_number,
-                agent_slot: assignment.player_number,
+                number_of_player: assignment.number_of_player,
+                slot_of_agent: assignment.number_of_player,
                 registered_agent_name: assignment.registered_agent_name,
                 configuration: assignment.configuration,
                 assessment_of_randomness,
@@ -200,7 +200,7 @@ fn summarize_simulation(simulation: &Simulation, trials: &[Trial]) -> SummaryOfS
         .unwrap_or_default()
         .max(0) as usize;
     let mut player_totals = (1..=count_of_players)
-        .map(|player_number| (player_number as u32, (0_u32, 0_u32, 0_u32, 0.0_f64)))
+        .map(|number_of_player| (number_of_player as u32, (0_u32, 0_u32, 0_u32, 0.0_f64)))
         .collect::<BTreeMap<_, _>>();
 
     for trial in trials {
@@ -228,15 +228,15 @@ fn summarize_simulation(simulation: &Simulation, trials: &[Trial]) -> SummaryOfS
         if trial.status() != StatusOfTrial::Completed {
             continue;
         }
-        if result.winner_player_number.is_none() {
+        if result.number_of_winning_player.is_none() {
             count_of_trials_without_unique_winner += 1;
         }
         for rank in &result.ranking {
             if let Some((count, wins, first_places, rank_total)) =
-                player_totals.get_mut(&rank.player_number)
+                player_totals.get_mut(&rank.number_of_player)
             {
                 *count += 1;
-                if result.winner_player_number == Some(rank.player_number) {
+                if result.number_of_winning_player == Some(rank.number_of_player) {
                     *wins += 1;
                 }
                 if (rank.rank - 1.0).abs() < f64::EPSILON {
@@ -249,15 +249,17 @@ fn summarize_simulation(simulation: &Simulation, trials: &[Trial]) -> SummaryOfS
 
     let players = player_totals
         .into_iter()
-        .map(|(player_number, (count, wins, first_places, rank_total))| {
-            StatisticsOfPlayerInSimulation {
-                player_number,
-                count_of_completed_trials: count,
-                count_of_wins: wins,
-                count_of_first_places: first_places,
-                average_rank: (count > 0).then_some(rank_total / f64::from(count)),
-            }
-        })
+        .map(
+            |(number_of_player, (count, wins, first_places, rank_total))| {
+                StatisticsOfPlayerInSimulation {
+                    number_of_player,
+                    count_of_completed_trials: count,
+                    count_of_wins: wins,
+                    count_of_first_places: first_places,
+                    average_rank: (count > 0).then_some(rank_total / f64::from(count)),
+                }
+            },
+        )
         .collect();
 
     SummaryOfSimulation {
@@ -379,8 +381,8 @@ mod persistence_tests {
             max_turns_per_player: Some(100),
             rotate_starting_player: true,
             assignments: (1..=2)
-                .map(|player_number| AssignmentRequestedByUser {
-                    player_number,
+                .map(|number_of_player| AssignmentRequestedByUser {
+                    number_of_player,
                     registered_agent_name: agent_name.to_owned(),
                     configuration: ConfigurationOfAgent::default(),
                 })
@@ -413,48 +415,48 @@ mod persistence_tests {
     fn completed_result() -> ResultOfTrial {
         ResultOfTrial {
             termination_reason: TerminationReasonOfTrial::GameEnded,
-            winner_player_number: Some(1),
+            number_of_winning_player: Some(1),
             ranking: vec![
                 RankOfPlayer {
-                    player_number: 1,
+                    number_of_player: 1,
                     rank: 1.0,
                 },
                 RankOfPlayer {
-                    player_number: 2,
+                    number_of_player: 2,
                     rank: 2.0,
                 },
             ],
             end_type: Some("Decision".to_owned()),
             count_of_setup_moves: 0,
             count_of_playout_moves: 7,
-            initial_player_to_agent: vec![
-                crate::features::simulations::model::PlayerToAgentMapping {
-                    player_number: 1,
-                    agent_slot: 1,
+            mappings_of_players_to_agents_at_initialization: vec![
+                crate::features::simulations::model::MappingOfPlayerToAgent {
+                    number_of_player: 1,
+                    slot_of_agent: 1,
                 },
-                crate::features::simulations::model::PlayerToAgentMapping {
-                    player_number: 2,
-                    agent_slot: 2,
+                crate::features::simulations::model::MappingOfPlayerToAgent {
+                    number_of_player: 2,
+                    slot_of_agent: 2,
                 },
             ],
-            final_player_to_agent: vec![
-                crate::features::simulations::model::PlayerToAgentMapping {
-                    player_number: 1,
-                    agent_slot: 1,
+            mappings_of_players_to_agents_at_completion: vec![
+                crate::features::simulations::model::MappingOfPlayerToAgent {
+                    number_of_player: 1,
+                    slot_of_agent: 1,
                 },
-                crate::features::simulations::model::PlayerToAgentMapping {
-                    player_number: 2,
-                    agent_slot: 2,
+                crate::features::simulations::model::MappingOfPlayerToAgent {
+                    number_of_player: 2,
+                    slot_of_agent: 2,
                 },
             ],
             timings_of_agents: Vec::new(),
-            turns_by_player: vec![
+            turns_of_players: vec![
                 crate::features::simulations::model::TurnsOfPlayer {
-                    player_number: 1,
+                    number_of_player: 1,
                     count_of_turns: 3,
                 },
                 crate::features::simulations::model::TurnsOfPlayer {
-                    player_number: 2,
+                    number_of_player: 2,
                     count_of_turns: 4,
                 },
             ],
@@ -669,48 +671,48 @@ mod persistence_tests {
             StatusOfTrial::Completed,
             Some(ResultOfTrial {
                 termination_reason: TerminationReasonOfTrial::GameEnded,
-                winner_player_number: Some(1),
+                number_of_winning_player: Some(1),
                 ranking: vec![
                     RankOfPlayer {
-                        player_number: 1,
+                        number_of_player: 1,
                         rank: 1.0,
                     },
                     RankOfPlayer {
-                        player_number: 2,
+                        number_of_player: 2,
                         rank: 2.0,
                     },
                 ],
                 end_type: Some("Decision".to_owned()),
                 count_of_setup_moves: 0,
                 count_of_playout_moves: 7,
-                initial_player_to_agent: vec![
-                    crate::features::simulations::model::PlayerToAgentMapping {
-                        player_number: 1,
-                        agent_slot: 1,
+                mappings_of_players_to_agents_at_initialization: vec![
+                    crate::features::simulations::model::MappingOfPlayerToAgent {
+                        number_of_player: 1,
+                        slot_of_agent: 1,
                     },
-                    crate::features::simulations::model::PlayerToAgentMapping {
-                        player_number: 2,
-                        agent_slot: 2,
+                    crate::features::simulations::model::MappingOfPlayerToAgent {
+                        number_of_player: 2,
+                        slot_of_agent: 2,
                     },
                 ],
-                final_player_to_agent: vec![
-                    crate::features::simulations::model::PlayerToAgentMapping {
-                        player_number: 1,
-                        agent_slot: 2,
+                mappings_of_players_to_agents_at_completion: vec![
+                    crate::features::simulations::model::MappingOfPlayerToAgent {
+                        number_of_player: 1,
+                        slot_of_agent: 2,
                     },
-                    crate::features::simulations::model::PlayerToAgentMapping {
-                        player_number: 2,
-                        agent_slot: 1,
+                    crate::features::simulations::model::MappingOfPlayerToAgent {
+                        number_of_player: 2,
+                        slot_of_agent: 1,
                     },
                 ],
                 timings_of_agents: Vec::new(),
-                turns_by_player: vec![
+                turns_of_players: vec![
                     crate::features::simulations::model::TurnsOfPlayer {
-                        player_number: 1,
+                        number_of_player: 1,
                         count_of_turns: 3,
                     },
                     crate::features::simulations::model::TurnsOfPlayer {
-                        player_number: 2,
+                        number_of_player: 2,
                         count_of_turns: 4,
                     },
                 ],
@@ -731,39 +733,39 @@ mod persistence_tests {
             StatusOfTrial::Truncated,
             Some(ResultOfTrial {
                 termination_reason: TerminationReasonOfTrial::MaxTurnLimitReached,
-                winner_player_number: None,
+                number_of_winning_player: None,
                 ranking: Vec::new(),
                 end_type: None,
                 count_of_setup_moves: 0,
                 count_of_playout_moves: 100,
-                initial_player_to_agent: vec![
-                    crate::features::simulations::model::PlayerToAgentMapping {
-                        player_number: 1,
-                        agent_slot: 1,
+                mappings_of_players_to_agents_at_initialization: vec![
+                    crate::features::simulations::model::MappingOfPlayerToAgent {
+                        number_of_player: 1,
+                        slot_of_agent: 1,
                     },
-                    crate::features::simulations::model::PlayerToAgentMapping {
-                        player_number: 2,
-                        agent_slot: 2,
+                    crate::features::simulations::model::MappingOfPlayerToAgent {
+                        number_of_player: 2,
+                        slot_of_agent: 2,
                     },
                 ],
-                final_player_to_agent: vec![
-                    crate::features::simulations::model::PlayerToAgentMapping {
-                        player_number: 1,
-                        agent_slot: 1,
+                mappings_of_players_to_agents_at_completion: vec![
+                    crate::features::simulations::model::MappingOfPlayerToAgent {
+                        number_of_player: 1,
+                        slot_of_agent: 1,
                     },
-                    crate::features::simulations::model::PlayerToAgentMapping {
-                        player_number: 2,
-                        agent_slot: 2,
+                    crate::features::simulations::model::MappingOfPlayerToAgent {
+                        number_of_player: 2,
+                        slot_of_agent: 2,
                     },
                 ],
                 timings_of_agents: Vec::new(),
-                turns_by_player: vec![
+                turns_of_players: vec![
                     crate::features::simulations::model::TurnsOfPlayer {
-                        player_number: 1,
+                        number_of_player: 1,
                         count_of_turns: 100,
                     },
                     crate::features::simulations::model::TurnsOfPlayer {
-                        player_number: 2,
+                        number_of_player: 2,
                         count_of_turns: 99,
                     },
                 ],
@@ -963,17 +965,17 @@ mod persistence_tests {
 
         let mut truncated_result = completed_result();
         truncated_result.termination_reason = TerminationReasonOfTrial::MaxTurnLimitReached;
-        truncated_result.winner_player_number = None;
+        truncated_result.number_of_winning_player = None;
         truncated_result.ranking.clear();
         truncated_result.count_of_playout_moves = 2;
         truncated_result.duration_in_milliseconds = 50;
-        truncated_result.turns_by_player = vec![
+        truncated_result.turns_of_players = vec![
             crate::features::simulations::model::TurnsOfPlayer {
-                player_number: 1,
+                number_of_player: 1,
                 count_of_turns: 100,
             },
             crate::features::simulations::model::TurnsOfPlayer {
-                player_number: 2,
+                number_of_player: 2,
                 count_of_turns: 100,
             },
         ];

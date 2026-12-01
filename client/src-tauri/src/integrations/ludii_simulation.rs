@@ -1,4 +1,4 @@
-//! Typed Rust-side contract for the production one-Trial Ludii RPC boundary.
+//! Typed Rust-side contract for the production one-trial Ludii RPC boundary.
 //!
 //! Rust owns simulation scheduling, lifecycle, persistence, retries and aggregation.
 //! Kotlin receives one fully prepared trial, executes it with Ludii, and returns
@@ -6,7 +6,7 @@
 //! long-running JSON-RPC request.
 //!
 //! Cancellation is deliberately not an RPC operation: Rust owns a dedicated
-//! Simulation worker process and can terminate that process without affecting the
+//! simulation worker process and can terminate that process without affecting the
 //! shared inspection/compilation sidecar. Stop is coordinated between trials.
 
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
-    features::simulations::model::{ConfigurationOfAgent, PlayerToAgentMapping, ResultOfTrial},
+    features::simulations::model::{ConfigurationOfAgent, MappingOfPlayerToAgent, ResultOfTrial},
     shared::domain::ids::{IdOfSimulation, IdOfTrial},
 };
 
@@ -24,8 +24,8 @@ pub const METHOD_OF_EXECUTE_LUDII_TRIAL: &str = "simulation.executeTrial";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentForTrial {
-    pub player_number: u32,
-    pub agent_slot: u32,
+    pub number_of_player: u32,
+    pub slot_of_agent: u32,
     pub registered_agent_name: String,
     pub configuration: ConfigurationOfAgent,
     /// A deterministic child seed. Agents that do not expose seed control may ignore it.
@@ -46,7 +46,7 @@ pub struct RequestToExecuteLudiiTrial {
     pub seed_of_game: i64,
     pub seed_of_playout: i64,
     pub max_turns_per_player: Option<u32>,
-    pub initial_player_to_agent: Vec<PlayerToAgentMapping>,
+    pub mappings_of_players_to_agents_at_initialization: Vec<MappingOfPlayerToAgent>,
     pub assignments: Vec<AgentForTrial>,
 }
 
@@ -81,7 +81,7 @@ pub trait ServiceForLudiiTrialExecution: Send + Sync {
     ) -> Result<ResponseOfLudiiTrialExecution, String>;
 }
 
-/// A dedicated worker adds process termination to the one-Trial service contract.
+/// A dedicated worker adds process termination to the one-trial service contract.
 /// The coordinator owns this lifecycle method; the Kotlin worker knows nothing about
 /// Volvelle's Pause/Stop/Cancel state machine.
 pub trait WorkerOfLudiiTrialExecution: ServiceForLudiiTrialExecution {
@@ -123,7 +123,10 @@ mod tests {
     };
 
     use crate::{
-        features::simulations::model::ConfigurationOfAgent,
+        features::simulations::model::{
+            ConfigurationOfAgent, MappingOfPlayerToAgent, RankOfPlayer, ResultOfTrial,
+            TerminationReasonOfTrial, TimingOfAgent, TurnsOfPlayer,
+        },
         shared::domain::ids::{IdOfSimulation, IdOfTrial},
     };
 
@@ -146,10 +149,13 @@ mod tests {
             seed_of_game: i64::MIN,
             seed_of_playout: i64::MAX,
             max_turns_per_player: Some(100),
-            initial_player_to_agent: vec![],
+            mappings_of_players_to_agents_at_initialization: vec![MappingOfPlayerToAgent {
+                number_of_player: 1,
+                slot_of_agent: 1,
+            }],
             assignments: vec![AgentForTrial {
-                player_number: 1,
-                agent_slot: 1,
+                number_of_player: 1,
+                slot_of_agent: 1,
                 registered_agent_name: "Random".to_owned(),
                 configuration: ConfigurationOfAgent::default(),
                 seed: -42,
@@ -173,9 +179,106 @@ mod tests {
             serialized["assignments"][0]["registeredAgentName"],
             "Random"
         );
+        assert_eq!(serialized["assignments"][0]["numberOfPlayer"], 1);
+        assert_eq!(serialized["assignments"][0]["slotOfAgent"], 1);
+        assert!(serialized["assignments"][0].get("playerNumber").is_none());
+        assert!(serialized["assignments"][0].get("agentSlot").is_none());
+        assert_eq!(
+            serialized["mappingsOfPlayersToAgentsAtInitialization"][0]["numberOfPlayer"],
+            1
+        );
+        assert_eq!(
+            serialized["mappingsOfPlayersToAgentsAtInitialization"][0]["slotOfAgent"],
+            1
+        );
 
-        let decoded: RequestToExecuteLudiiTrial = serde_json::from_value(serialized).unwrap();
+        let decoded: RequestToExecuteLudiiTrial =
+            serde_json::from_value(serialized.clone()).unwrap();
         assert_eq!(decoded, request);
+
+        let mut previous_contract = serialized;
+        let assignment = previous_contract["assignments"][0].as_object_mut().unwrap();
+        let number_of_player = assignment.remove("numberOfPlayer").unwrap();
+        assignment.insert("playerNumber".to_owned(), number_of_player);
+        let slot_of_agent = assignment.remove("slotOfAgent").unwrap();
+        assignment.insert("agentSlot".to_owned(), slot_of_agent);
+        assert!(serde_json::from_value::<RequestToExecuteLudiiTrial>(previous_contract).is_err());
+    }
+
+    #[test]
+    fn trial_result_uses_the_noun_first_wire_contract() {
+        let result = ResultOfTrial {
+            termination_reason: TerminationReasonOfTrial::GameEnded,
+            number_of_winning_player: Some(1),
+            ranking: vec![RankOfPlayer {
+                number_of_player: 1,
+                rank: 1.0,
+            }],
+            end_type: Some("normal".to_owned()),
+            count_of_setup_moves: 0,
+            count_of_playout_moves: 1,
+            mappings_of_players_to_agents_at_initialization: vec![MappingOfPlayerToAgent {
+                number_of_player: 1,
+                slot_of_agent: 1,
+            }],
+            mappings_of_players_to_agents_at_completion: vec![MappingOfPlayerToAgent {
+                number_of_player: 1,
+                slot_of_agent: 1,
+            }],
+            timings_of_agents: vec![TimingOfAgent {
+                slot_of_agent: 1,
+                count_of_decisions: 1,
+                total_thinking_time_in_milliseconds: 2,
+            }],
+            turns_of_players: vec![TurnsOfPlayer {
+                number_of_player: 1,
+                count_of_turns: 1,
+            }],
+            duration_in_milliseconds: 2,
+            version_of_move_serialization: 1,
+            serialized_moves: vec!["move".to_owned()],
+        };
+
+        let serialized = serde_json::to_value(&result).unwrap();
+
+        assert_eq!(serialized["numberOfWinningPlayer"], 1);
+        assert_eq!(serialized["ranking"][0]["numberOfPlayer"], 1);
+        assert_eq!(
+            serialized["mappingsOfPlayersToAgentsAtInitialization"][0]["slotOfAgent"],
+            1
+        );
+        assert_eq!(serialized["timingsOfAgents"][0]["slotOfAgent"], 1);
+        assert_eq!(
+            serialized["timingsOfAgents"][0]["totalThinkingTimeInMilliseconds"],
+            2
+        );
+        assert_eq!(serialized["turnsOfPlayers"][0]["numberOfPlayer"], 1);
+        assert!(serialized.get("winnerPlayerNumber").is_none());
+        assert!(serialized.get("initialPlayerToAgent").is_none());
+        assert!(serialized.get("finalPlayerToAgent").is_none());
+        assert!(serialized.get("turnsByPlayer").is_none());
+        assert!(serialized["ranking"][0].get("playerNumber").is_none());
+        assert!(
+            serialized["mappingsOfPlayersToAgentsAtInitialization"][0]
+                .get("agentSlot")
+                .is_none()
+        );
+        assert!(
+            serialized["timingsOfAgents"][0]
+                .get("totalThinkingTimeMilliseconds")
+                .is_none()
+        );
+
+        let mut previous_contract = serialized;
+        let result = previous_contract.as_object_mut().unwrap();
+        let number_of_winning_player = result.remove("numberOfWinningPlayer").unwrap();
+        result.insert("winnerPlayerNumber".to_owned(), number_of_winning_player);
+        let ranking = result.get_mut("ranking").unwrap()[0]
+            .as_object_mut()
+            .unwrap();
+        let number_of_player = ranking.remove("numberOfPlayer").unwrap();
+        ranking.insert("playerNumber".to_owned(), number_of_player);
+        assert!(serde_json::from_value::<ResultOfTrial>(previous_contract).is_err());
     }
 
     #[test]

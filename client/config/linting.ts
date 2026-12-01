@@ -9,6 +9,7 @@ import { ignorePatterns } from "./ignore-patterns";
 const nativeRules = {
   "capitalized-comments": "off",
   "class-methods-use-this": "error",
+  complexity: "off",
   "default-param-last": "error",
   "func-style": "warn",
   "id-length": ["error", { exceptions: ["_"] }],

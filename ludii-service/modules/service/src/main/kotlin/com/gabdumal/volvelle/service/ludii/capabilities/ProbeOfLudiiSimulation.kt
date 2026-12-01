@@ -1,8 +1,8 @@
 package com.gabdumal.volvelle.service.ludii.capabilities
 
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
-import com.gabdumal.volvelle.transport.ludii.dto.DtoOfLudiiAgentTiming
 import com.gabdumal.volvelle.transport.ludii.dto.DtoOfLudiiSimulationProbe
+import com.gabdumal.volvelle.transport.ludii.dto.DtoOfLudiiTimingOfAgent
 import com.gabdumal.volvelle.transport.ludii.dto.RequestToProbeLudiiSimulation
 import org.apache.commons.rng.core.source64.SplitMix64
 import other.AI
@@ -51,14 +51,14 @@ class ProbeOfLudiiSimulation(
             countOfSetupMoves = first.countOfSetupMoves,
             countOfPlayoutMoves = first.countOfPlayoutMoves,
             countOfTrialMoves = first.countOfTrialMoves,
-            initialPlayerToAgent = first.initialPlayerToAgent,
-            finalPlayerToAgent = first.finalPlayerToAgent,
+            mappingsOfPlayersToAgentsAtInitialization = first.mappingsOfPlayersToAgentsAtInitialization,
+            mappingsOfPlayersToAgentsAtCompletion = first.mappingsOfPlayersToAgentsAtCompletion,
             durationOfPlayoutInMilliseconds = first.durationOfPlayoutInMilliseconds,
-            agentTimings = first.agentTimings,
+            timingsOfAgents = first.timingsOfAgents,
             moveTraceSerializationRoundTripMatches = first.moveTraceSerializationRoundTripMatches,
             serializedMoveTrace = first.serializedMoveTrace,
             trialOver = first.trialOver,
-            winner = first.winner,
+            numberOfWinningPlayer = first.numberOfWinningPlayer,
             endType = first.endType,
             ranking = first.ranking,
             moveTrace = first.moveTrace,
@@ -79,7 +79,7 @@ class ProbeOfLudiiSimulation(
                     "The setup-move count is recorded after game.start; the playout-move count includes only actions added by game.playout.",
                     "For simultaneous games, Game.playout asks each active player agent for a move and applies the collected decisions as one combined move.",
                     "The seeded probe AI prioritizes a legal swap move when one is offered, allowing player-to-agent remapping to be exercised by swap-rule fixtures.",
-                    "initialPlayerToAgent and finalPlayerToAgent map one-based player IDs to the agent slots controlling them; these can change after a swap move.",
+                    "mappingsOfPlayersToAgentsAtInitialization and mappingsOfPlayersToAgentsAtCompletion map one-based player IDs to the agent slots controlling them; these can change after a swap move.",
                     "serializedMoveTrace uses Ludii Move.toTrialFormat(null); each entry is reconstructed with Move(String) and round-trip checked.",
                     "Playout duration measures the complete game.playout call. Agent timings measure the temporary probe agents, not production AI search cost.",
                     "The standard game.playout model path passes thinkingTime to selectAction and passes -1 for maxIterations and maxDepth; use Model.startNewStep when those limits must be explicit.",
@@ -112,12 +112,14 @@ class ProbeOfLudiiSimulation(
             game.start(context)
             val countOfSetupMoves = context.trial().numMoves()
             val initialStateHash = context.state().stateHash()
-            val initialPlayerToAgent = playerToAgentMapping(context)
+            val mappingsOfPlayersToAgentsAtInitialization = mappingsOfPlayersToAgents(context)
 
             val agents =
                 if (useSeededAgents) {
                     (0..game.players().count()).map { ProbeAgentOfSeededRandomness(seed) }.also { created ->
-                        for (idOfPlayer in 1..game.players().count()) created[idOfPlayer].initAI(game, idOfPlayer)
+                        for (numberOfPlayer in 1..game.players().count()) {
+                            created[numberOfPlayer].initAI(game, numberOfPlayer)
+                        }
                     }
                 } else {
                     null
@@ -126,7 +128,7 @@ class ProbeOfLudiiSimulation(
             game.playout(context, agents, 0.0, null, 0, maxActions, Random(seed))
             val durationOfPlayoutInMilliseconds = (System.nanoTime() - playoutStartedAt) / NANOS_PER_MILLISECOND
 
-            val agentTimings =
+            val timingsOfAgents =
                 agents
                     ?.filterIsInstance<ProbeAgentOfSeededRandomness>()
                     ?.filter { it.slotOfAgent > 0 }
@@ -154,21 +156,21 @@ class ProbeOfLudiiSimulation(
                 countOfSetupMoves = countOfSetupMoves,
                 countOfPlayoutMoves = countOfTrialMoves - countOfSetupMoves,
                 countOfTrialMoves = countOfTrialMoves,
-                initialPlayerToAgent = initialPlayerToAgent,
-                finalPlayerToAgent = playerToAgentMapping(context),
+                mappingsOfPlayersToAgentsAtInitialization = mappingsOfPlayersToAgentsAtInitialization,
+                mappingsOfPlayersToAgentsAtCompletion = mappingsOfPlayersToAgents(context),
                 durationOfPlayoutInMilliseconds = durationOfPlayoutInMilliseconds,
-                agentTimings = agentTimings,
+                timingsOfAgents = timingsOfAgents,
                 moveTraceSerializationRoundTripMatches = moveTraceSerializationRoundTripMatches,
                 serializedMoveTrace = serializedMoveTrace,
                 trialOver = trial.over(),
-                winner = status?.winner(),
+                numberOfWinningPlayer = status?.winner(),
                 endType = status?.endType()?.toString(),
                 ranking = trial.ranking()?.toList() ?: emptyList(),
                 moveTrace = moveTrace,
             )
         }
 
-    private fun playerToAgentMapping(context: Context): List<Int> =
+    private fun mappingsOfPlayersToAgents(context: Context): List<Int> =
         (1..context.game().players().count()).map(context.state()::playerToAgent)
 
     /** A seeded AI adapter used only to test Ludii's public AI contract. */
@@ -181,8 +183,8 @@ class ProbeOfLudiiSimulation(
         private var countOfDecisions = 0
         private var totalThinkingTimeNanos = 0L
 
-        fun toDto(): DtoOfLudiiAgentTiming =
-            DtoOfLudiiAgentTiming(
+        fun toDto(): DtoOfLudiiTimingOfAgent =
+            DtoOfLudiiTimingOfAgent(
                 slotOfAgent = slotOfAgent,
                 countOfDecisions = countOfDecisions,
                 totalThinkingTimeInMilliseconds = totalThinkingTimeNanos / NANOS_PER_MILLISECOND,
@@ -239,14 +241,14 @@ class ProbeOfLudiiSimulation(
         val countOfSetupMoves: Int,
         val countOfPlayoutMoves: Int,
         val countOfTrialMoves: Int,
-        val initialPlayerToAgent: List<Int>,
-        val finalPlayerToAgent: List<Int>,
+        val mappingsOfPlayersToAgentsAtInitialization: List<Int>,
+        val mappingsOfPlayersToAgentsAtCompletion: List<Int>,
         val durationOfPlayoutInMilliseconds: Long,
-        val agentTimings: List<DtoOfLudiiAgentTiming>,
+        val timingsOfAgents: List<DtoOfLudiiTimingOfAgent>,
         val moveTraceSerializationRoundTripMatches: Boolean,
         val serializedMoveTrace: List<String>,
         val trialOver: Boolean,
-        val winner: Int?,
+        val numberOfWinningPlayer: Int?,
         val endType: String?,
         val ranking: List<Double>,
         val moveTrace: List<String>,
@@ -256,13 +258,13 @@ class ProbeOfLudiiSimulation(
                 countOfSetupMoves == other.countOfSetupMoves &&
                 countOfPlayoutMoves == other.countOfPlayoutMoves &&
                 countOfTrialMoves == other.countOfTrialMoves &&
-                initialPlayerToAgent == other.initialPlayerToAgent &&
-                finalPlayerToAgent == other.finalPlayerToAgent &&
+                mappingsOfPlayersToAgentsAtInitialization == other.mappingsOfPlayersToAgentsAtInitialization &&
+                mappingsOfPlayersToAgentsAtCompletion == other.mappingsOfPlayersToAgentsAtCompletion &&
                 serializedMoveTrace == other.serializedMoveTrace &&
                 moveTraceSerializationRoundTripMatches == other.moveTraceSerializationRoundTripMatches &&
                 moveTrace == other.moveTrace &&
                 trialOver == other.trialOver &&
-                winner == other.winner &&
+                numberOfWinningPlayer == other.numberOfWinningPlayer &&
                 endType == other.endType &&
                 ranking == other.ranking
     }

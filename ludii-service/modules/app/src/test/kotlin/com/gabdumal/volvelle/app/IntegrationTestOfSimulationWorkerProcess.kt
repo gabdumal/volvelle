@@ -2,6 +2,7 @@ package com.gabdumal.volvelle.app
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.nio.charset.StandardCharsets.UTF_8
@@ -84,14 +85,14 @@ class IntegrationTestOfSimulationWorkerProcess :
                               "seedOfPlayout": 5678,
                               "maxTurnsPerPlayer": null,
                               "rotateStartingPlayer": false,
-                              "initialPlayerToAgent": [
-                                { "playerNumber": 1, "agentSlot": 1 },
-                                { "playerNumber": 2, "agentSlot": 2 }
+                              "mappingsOfPlayersToAgentsAtInitialization": [
+                                { "numberOfPlayer": 1, "slotOfAgent": 1 },
+                                { "numberOfPlayer": 2, "slotOfAgent": 2 }
                               ],
                               "assignments": [
                                 {
-                                  "playerNumber": 1,
-                                  "agentSlot": 1,
+                                  "numberOfPlayer": 1,
+                                  "slotOfAgent": 1,
                                   "registeredAgentName": "Random",
                                   "configuration": {
                                     "maxSecondsPerMove": null,
@@ -103,8 +104,8 @@ class IntegrationTestOfSimulationWorkerProcess :
                                   "seed": 1001
                                 },
                                 {
-                                  "playerNumber": 2,
-                                  "agentSlot": 2,
+                                  "numberOfPlayer": 2,
+                                  "slotOfAgent": 2,
                                   "registeredAgentName": "Random",
                                   "configuration": {
                                     "maxSecondsPerMove": null,
@@ -121,11 +122,21 @@ class IntegrationTestOfSimulationWorkerProcess :
                     )
 
                 trialResponse shouldContain "\"status\":\"completed\""
-                trialResponse shouldContain "\"initialPlayerToAgent\""
-                trialResponse shouldContain "\"finalPlayerToAgent\""
+                trialResponse shouldContain "\"mappingsOfPlayersToAgentsAtInitialization\""
+                trialResponse shouldContain "\"mappingsOfPlayersToAgentsAtCompletion\""
                 trialResponse shouldContain "\"timingsOfAgents\""
-                trialResponse shouldContain "\"turnsByPlayer\""
+                trialResponse shouldContain "\"turnsOfPlayers\""
                 trialResponse shouldContain "\"serializedMoves\""
+                trialResponse shouldContain "\"numberOfPlayer\""
+                trialResponse shouldContain "\"slotOfAgent\""
+                trialResponse shouldContain "\"totalThinkingTimeInMilliseconds\""
+                trialResponse shouldNotContain "\"winnerPlayerNumber\""
+                trialResponse shouldNotContain "\"playerNumber\""
+                trialResponse shouldNotContain "\"agentSlot\""
+                trialResponse shouldNotContain "\"totalThinkingTimeMilliseconds\""
+                trialResponse shouldNotContain "\"initialPlayerToAgent\""
+                trialResponse shouldNotContain "\"finalPlayerToAgent\""
+                trialResponse shouldNotContain "\"turnsByPlayer\""
             } finally {
                 worker.outputStream.close()
                 if (!worker.waitFor(5, TimeUnit.SECONDS)) {

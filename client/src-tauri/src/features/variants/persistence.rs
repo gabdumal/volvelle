@@ -24,7 +24,12 @@ use crate::{
 
 use super::catalogue::DtoOfInspectionOfGame;
 
-/// A fully reconstructed catalogue read from SQLite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChangeOfActivationOfVariant {
+    pub id_of_variant: IdOfVariant,
+    pub is_active: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogueFromStorage {
     pub id_of_prototype: IdOfPrototype,
@@ -36,46 +41,36 @@ pub struct CatalogueFromStorage {
     pub count_of_failed_candidates: u32,
 }
 
-/// One staged active/inactive change submitted by the variant manager.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ChangeOfActivationOfVariant {
-    pub id_of_variant: IdOfVariant,
-    pub is_active: bool,
-}
-
 #[derive(Debug, Error)]
 pub enum ErrorOfVariantPersistence {
-    #[error("Variant catalogue JSON serialization failed: {0}")]
-    Serialization(#[from] serde_json::Error),
-    #[error("Variant catalogue database operation failed: {0}")]
+    #[error("Variant persistence operation failed: {0}")]
     Storage(#[from] sqlx::Error),
-    #[error("Stored variant catalogue data is invalid: {0}")]
+    #[error("Variant JSON serialization failed: {0}")]
+    Serialization(#[from] serde_json::Error),
+    #[error("Stored variant data is invalid: {0}")]
     InvalidStoredData(String),
-    #[error("No variant catalogue exists for the requested prototype.")]
+    #[error("The variant catalogue for this prototype was not found.")]
     CatalogueOfVariantsNotFound,
-    #[error("A generated variant belongs to a different prototype.")]
-    InvalidRelationshipOfPrototype,
-    #[error("Variant was not found in the requested prototype.")]
+    #[error("The requested variant was not found.")]
     VariantNotFound,
-    #[error("Another variant in this prototype already has that name.")]
+    #[error("The variant belongs to a different prototype.")]
+    InvalidRelationshipOfPrototype,
+    #[error("A variant with this name already exists in the prototype.")]
     DuplicateNameOfVariant,
-    #[error("The same variant was included more than once in an activation update.")]
+    #[error("The same variant appears more than once in an activation update.")]
     DuplicateUpdateOfActivation,
-    #[error("Variant annotations are invalid: {0}")]
-    InvalidAnnotations(#[source] ErrorOfVariant),
-    #[error("Stored variant catalogue uses unsupported fingerprint algorithm version {0}.")]
+    #[error("Stored variant data uses unsupported fingerprint version {0}.")]
     UnsupportedVersionOfFingerprint(i64),
+    #[error("Variant annotations are invalid: {0}")]
+    InvalidAnnotations(#[from] ErrorOfVariant),
 }
 
 #[derive(Debug, FromRow)]
 struct RowOfCatalogue {
     id_of_prototype: String,
     json_of_inspection: String,
-    #[sqlx(rename = "count_of_candidates")]
     count_of_candidates: i64,
-    #[sqlx(rename = "count_of_successful_candidates")]
     count_of_successful_candidates: i64,
-    #[sqlx(rename = "count_of_failed_candidates")]
     count_of_failed_candidates: i64,
     version_of_fingerprint_algorithm: i64,
 }

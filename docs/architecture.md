@@ -1,141 +1,96 @@
 # Architecture
 
-This document describes the implementation in the repository, not an aspirational target architecture. Paths are relative to the repository root.
+This document describes the current implementation. Paths are relative to the repository root.
 
-## System overview
-
-Volvelle is a local desktop application with separate inspection and simulation execution processes:
+## Runtime and ownership
 
 ```mermaid
 flowchart LR
-    UI[React and TypeScript UI] -->|Tauri commands| RUST[Rust application backend]
-    RUST <--> DB[(SQLite database)]
-    RUST <-->|Content-Length JSON-RPC| SIDECAR[Shared Kotlin sidecar]
-    RUST <-->|One-Trial JSON-RPC| WORKER[Dedicated simulation JVM worker]
-    SIDECAR --> LUDII[Ludii 1.3.14]
+    UI[React and TypeScript] -->|Tauri commands| APP[Rust application]
+    APP <--> DB[(SQLite)]
+    APP <-->|Content-Length JSON-RPC| SIDE[Shared Kotlin sidecar]
+    APP <-->|One-trial JSON-RPC| WORKER[Dedicated JVM worker]
+    SIDE --> LUDII[Ludii 1.3.14]
     WORKER --> LUDII
 ```
 
-Ownership is deliberately split:
-
-| Part | Responsibility | Primary location |
+| Layer | Owns | Code |
 |---|---|---|
-| React client | Routes, pages, forms, local UI state, rendering, query-cache coordination | `client/src/` |
-| Rust/Tauri | Commands, authoritative validation, domain entities, persistence, simulation scheduling/lifecycle, process supervision | `client/src-tauri/src/` |
-| SQLite | Durable projects, prototypes, variant catalogues, simulations, and trials | Tauri application-data directory; schema in `client/src-tauri/migrations/` |
-| Shared Kotlin sidecar | Ludii source loading, inspection, single-configuration compilation, Phase 0 diagnostics, game-filtered agent discovery | `ludii-service/modules/` (`MainKt`) |
-| Simulation JVM worker | Execute exactly one trial per JSON-RPC request; no application queue or persistence | `ludii-service/modules/` (`SimulationWorkerMainKt`) |
-| Ludii | Interpretation and execution of `.lud` game descriptions | Local `Ludii-1.3.14.jar` dependency |
+| React/TypeScript | Routes, forms, rendering, UI state, query cache | `client/src/` |
+| Rust/Tauri | Validation, domain rules, commands, persistence, scheduling, lifecycle, process supervision | `client/src-tauri/src/` |
+| SQLite | Durable projects, prototypes, catalogues, variants, simulations, and trials | `client/src-tauri/migrations/` |
+| Shared Kotlin process | Source inspection, compilation, agent discovery, diagnostic probes | `ludii-service/modules/` (`MainKt`) |
+| Simulation JVM worker | Executes one trial per request | `ludii-service/modules/` (`SimulationWorkerMainKt`) |
 
-Rust is the sole owner of Volvelle's domain model and application workflow. Kotlin is a narrow Ludii adapter. It does not create variants, decide identity, deduplicate configurations, persist application data, schedule simulations, or aggregate trial outcomes.
+Rust is authoritative for Volvelle state and workflow. Kotlin adapts Ludii; it does not create domain entities, schedule work, persist application data, or aggregate results.
 
-## Frontend
-
-The frontend uses React 19 and TypeScript. Vite Plus provides the development/build/test toolchain; Tailwind CSS 4 provides styling. TanStack Router owns navigation and route search state, TanStack Query owns server-state caching, TanStack Form owns form state, and TanStack Table powers collections. Zod validates command responses at the frontend boundary.
-
-Code is organized by feature:
-
-- `client/src/features/projects/` owns project pages, forms, tables, and API hooks.
-- `client/src/features/prototypes/` owns prototype pages, forms, source-file import, and API hooks.
-- `client/src/features/variants/` owns variant tables, detail/edit pages, annotation forms, workspace state, and API hooks.
-- `client/src/shared/` owns reusable UI, forms, data-table infrastructure, API execution, query helpers, route helpers, and utilities.
-- `client/src/routes/` contains the file-based route tree.
-
-The Overview page currently renders placeholder text. No simulation creation or monitoring UI has been implemented. The Tauri command boundary is registered, but the frontend still needs a read command for game-filtered agent discovery before it can build the creation form. See the [Phase 2 → Phase 3 handoff](phase-2-to-phase-3-handoff.md).
-
-## Rust/Tauri backend
-
-The Rust backend is a feature-oriented modular monolith:
+## Domain
 
 ```text
-client/src-tauri/src/
-├── app/                  # Tauri setup, managed state, command registration, Specta export
-├── features/
-│   ├── projects/         # Project domain, commands, operations, persistence
-│   ├── prototypes/       # Prototype domain, commands, operations, persistence
-│   ├── variants/         # Variant domain, catalogue generation, commands
-│   └── simulations/      # Simulation/Trial domain, DTOs, commands, coordinator, persistence
-├── infrastructure/      # SQLite connection/migrations and logging
-├── integrations/
-│   ├── ludii.rs          # Shared and dedicated JVM process management, JSON-RPC transport
-│   └── ludii_simulation.rs # Typed one-Trial request/response and async blocking-pool bridge
-└── shared/               # IDs, text rules, canonical names, shared messages
+Project
+└── Prototype
+    └── Variant catalogue
+        ├── Variants
+        │   └── Simulations
+        │       └── Trials
+        └── Candidate diagnostics
 ```
 
-The simulation command boundary is registered and exported through Specta. It currently exposes ten commands: creation, retrieval, listing by variant, trial listing, summary retrieval, and Start/Pause/Resume/Stop/Cancel. The Rust binding-export test verifies the simulation output in a temporary directory. The current source archive does not contain `client/src/shared/api/generated/simulations/`; generate it using the normal Tauri dev/build workflow or the `export_bindings` binary before adding frontend imports. Generated files must never be hand-edited. There is not yet a Tauri command to retrieve the agent catalogue before creation; current creation internally performs trusted agent discovery.
+- A **project** owns prototypes. Project names are unique across the database.
+- A **prototype** belongs to one project and stores a designer-facing name, notes, normalized `.lud` filename, and exact immutable source text. Prototype names are unique within a project.
+- A **variant** is a unique compiled configuration in effect for one prototype. It stores effective options, a versioned fingerprint, provenance, Ludii metadata, editable name/notes, and activation state. Variant names are optional and unique within a prototype.
+- A **simulation** snapshots the variant source, effective options, metadata, seed, trial count, and agent assignments. Trials execute sequentially under Rust coordination.
 
-The Rust `CoordinatorOfSimulations` owns the async execution loop. It persists a trial as running before dispatch, awaits one blocking RPC call through Tokio's `spawn_blocking`, validates/persists the returned result, and schedules the next trial. The current global semaphore permits one active simulation worker until Ludii concurrency and memory behavior are verified. A paused simulation retains its worker process and global slot. Trial progress is durable and can be polled through `get_simulation_summary`; Kotlin does not stream business-level lifecycle notifications. The current code has unit/domain coverage, but the full Tauri → dedicated worker → SQLite process path remains an integration acceptance task.
+Rust validates names and notes by extended grapheme clusters. Project/prototype names are required and limited to 40 graphemes; variant names are optional with the same limit; notes allow 4,000 graphemes. Prototype source filenames are limited to 200 graphemes before normalization and 200 UTF-8 bytes afterward. Source text must be nonblank and is otherwise preserved exactly.
 
-The shared sidecar's `rpc-io` calls are blocking. Prototype catalogue generation executes in Tauri's blocking thread pool. Simulation requests use a longer worker-specific timeout and are likewise awaited away from Tokio runtime threads.
+### Variant catalogue
 
-## Kotlin processes
+The catalogue generator inspects a game once, creates Cartesian candidates and complete ruleset configurations, deduplicates requested settings, compiles each unique request, then deduplicates successful results by effective options. A variant can have multiple origins. Primary-origin order is default game, ruleset declaration/configuration order, then Cartesian-combination order. Default-game and ruleset origins contribute to initial activation; Cartesian origin alone does not.
 
-The Gradle build has three modules:
+A variant configuration fingerprint is a versioned SHA-256 digest of sorted, length-prefixed effective option strings. It excludes source text, requested options, annotations, metadata, and provenance. The fingerprint therefore identifies effective configuration, not the source file.
 
-| Module | Responsibility |
-|---|---|
-| `:app` | JVM executable and dependency composition; shared `MainKt` and isolated `SimulationWorkerMainKt` entry points |
-| `:transport` | Public JSON-RPC interfaces and request/response DTOs |
-| `:service` | Request handlers, source loader, probes, and Ludii execution adapter |
+### Validation and persistence
 
-### Shared sidecar (`MainKt`)
+Rust owns validation and uniqueness. Names are normalized to Unicode NFD, full case-folded, and normalized again for canonical uniqueness keys. SQLite foreign keys and indexes enforce ownership and uniqueness. Triggers protect immutable source, compiled variant data, provenance, and simulation configuration. Designer annotations and activation are stored separately from compiled variant identity. The schema is grouped by domain: `001_projects_and_prototypes.sql`, `002_variants.sql`, then `003_simulations.sql`. This is the active-development schema, not an upgrade path for existing local databases.
 
-The shared process serves:
+## Kotlin process boundary
 
-- `ping`
-- `game.inspect`
-- `game.compile`
-- `ludii.capabilities`
-- `ludii.probeSimulation`
-- `ludii.agentsForGame`
-- `ludii.probeAgentControls`
+Both processes use LSP4J JSON-RPC with Content-Length framing.
 
-The four `ludii.*` methods are temporary Phase 0 diagnostics, not the production simulation API. Their findings are consolidated in the [Phase 0 capability report](../ludii-service/docs/phase-0-capability-probe.md). The shared process remains responsible for inspection, compilation, and trusted game-filtered agent discovery. It is not killed when a simulation is cancelled.
+The shared sidecar exposes `ping`, `game.inspect`, and `game.compile`, plus four temporary `ludii.*` diagnostic methods retained from Phase 0. The dedicated worker exposes only `ping` and `simulation.executeTrial`.
 
-### Dedicated simulation worker (`SimulationWorkerMainKt`)
+Rust sends exact `.lud` source text, effective options, expected runtime versions, one trial number, seeds, turn cap, and agent assignments. Kotlin loads the game, resolves registered game-compatible agents, uses `Model.startNewStep`, and returns one structured result. It owns no queue or cancellation protocol. Cancel terminates only the dedicated worker; Stop waits for the current trial response and schedules no further trial.
 
-A separate JVM process is started for an active simulation. It exposes only:
+The simulation JSON contract is strict and shared by Rust and Kotlin. It uses `numberOfPlayer`, `slotOfAgent`, `numberOfWinningPlayer`, `totalThinkingTimeInMilliseconds`, `mappingsOfPlayersToAgentsAtInitialization`, `mappingsOfPlayersToAgentsAtCompletion`, and `turnsOfPlayers`. Variant provenance uses `indexOfDeclaration`, `indexOfConfiguration`, and `indexOfCombination`; game metadata uses `countOfPlayers` and `countOfBoardSites`. Rust Serde DTOs reject unknown fields; Kotlin transport DTOs define only the current names and contract tests verify their serialized shape. Neither side declares legacy aliases. During active development, an incompatible local database is discarded and recreated from the current schema.
 
-- `ping`
-- `simulation.executeTrial`
+## Simulation lifecycle
 
-The single request contains the immutable `.lud` source, effective option settings, expected runtime versions, trial number, deterministic seed fields, turn cap, and per-player agent assignments/settings. Kotlin loads the game, resolves registered agents through Ludii's `AIRegistry`, executes one trial with `Model.startNewStep`, and returns a structured result. It does not own a simulation queue, trial persistence, Pause/Stop/Cancel policy, retry decisions, or aggregates.
+Rust persists a simulation and preallocates its trials in one transaction. The coordinator starts a dedicated JVM worker, marks one trial running, derives child seeds, awaits one blocking RPC call through Tokio's blocking pool, validates and persists the result, then schedules the next trial.
 
-The executor records natural completion versus max-turn truncation, native rankings, setup/playout move counts, initial/final player-to-agent mappings, per-agent decision timing, per-player decision turns, and versioned move serialization. The execution adapter applies supported time/iteration/depth limits and leniency. Arbitrary non-empty agent parameter maps are currently rejected.
+Simulation states: `queued`, `running`, `pausing`, `paused`, `stopping`, `cancelling`, `completed`, `stopped`, `cancelled`, `failed`.
 
-The RPC call can last much longer than an inspection/compile request; worker requests use a separate 24-hour upper timeout. A forceful Cancel terminates only that simulation's JVM process. Stop does not terminate the worker: Rust waits for the active trial response and then stops before scheduling another trial.
+Trial states: `pending`, `running`, `completed`, `truncated`, `cancelled`, `failed`, `skipped`.
 
-## Process lifecycle and packaging
+Pause takes effect between trials. Stop lets the current trial finish and skips pending trials. Cancel terminates the worker; a force-killed trial may have no partial result, but completed trials remain durable. A truncated trial has no winner or ranking and is excluded from outcome statistics.
 
-Tauri starts the shared Kotlin process during application setup. It resolves Java from `JAVA_HOME` and then `PATH`, executes `java -version`, and requires Java 25 or newer. It resolves the staged `lib/` directory and launches `com.gabdumal.volvelle.app.MainKt`.
+The normal reproducibility policy is `bestEffort`: game-level child seeds are deterministic, but some built-in Ludii agents use random sources that cannot be seeded through the exposed API. A guaranteed run is deduplicated by configuration fingerprint and root seed, including against prior best-effort runs. Best-effort repetitions are allowed.
 
-When a simulation is started, Rust starts a separate process with the same classpath and main class `com.gabdumal.volvelle.app.SimulationWorkerMainKt`. The child is placed in its own process group and configured to be killed on drop. The shared process remains alive through worker cancellation.
+## Frontend and current limits
 
-`client/prepare-ludii-service.sh` builds the Gradle `:app:installDist` distribution, verifies that `Ludii-1.3.14.jar` is present, recreates `client/src-tauri/resources/ludii-service/lib/`, and copies runtime JARs there. Tauri bundles that resource directory. The local Ludii JAR is intentionally excluded from source-only ZIPs and must be restored at `ludii-service/modules/service/libs/Ludii-1.3.14.jar` before building the Gradle distribution.
+The frontend is feature-oriented: `projects/`, `prototypes/`, and `variants/`; shared controls, API utilities, query helpers, and collection infrastructure live in `client/src/shared/`. Feature folders own row data, columns, and domain filters. The shared DataTable owns TanStack state, search, sorting, pagination, controls, and responsive presentation; `DataTableOfEntities` composes the common Name/Notes columns for projects and prototypes. Variant-specific filtering and staged activation stay in the variants feature. Shared form fields own validation display, counters, and accessibility wiring, while feature forms own their interactions. The Overview remains a placeholder. Simulation domain commands exist, but there is no simulation creation or monitoring UI; game-filtered agent discovery also needs a dedicated read command for the form.
 
-## Source and RPC boundary
+Other current limits: only one simulation worker runs globally; paused simulations retain their process/slot; arbitrary agent parameter maps and companion `.lud` assets are unsupported; only player-to-agent mappings at trial initialization and completion are recorded; force cancellation may lose the active trial trace; compound-move turn-cap semantics still need fixture coverage.
 
-Rust sends prototype and simulation source as `contentOfSource`, not an arbitrary filesystem path. Kotlin writes the exact text as UTF-8 into a uniquely created temporary directory and a controlled `.lud` file, passes it to Ludii's file-based loader, and removes the temporary directory after execution.
+## Main code map
 
-Only `.lud` source text and effective variant option settings are currently transferred. The protocol does not transfer relative images or other companion resources. Such assets are not yet included in execution identity; exact-data duplicate guarantees apply to the source and effective configuration available to Volvelle, not missing external files.
-
-## Persistence and simulation semantics
-
-The database file is `volvelle.sqlite3` in Tauri's application-data directory. The connection enables SQLite foreign keys and WAL journaling, uses a five-second busy timeout, and configures a pool with up to five connections. `trusted_schema` is disabled for each pool connection.
-
-Migrations are in `client/src-tauri/migrations/`. `0001_initial_schema.sql` defines projects, prototypes, and variant catalogues. `0002_simulations.sql` adds simulation and trial tables, immutable-configuration/identity triggers, an atomic duplicate-policy trigger (including previous best-effort runs), a guaranteed-run unique index, and a one-running-trial-per-simulation index.
-
-The policy is best-effort reproducibility. A new guaranteed simulation is rejected if the same execution identity and root seed were used previously by either a guaranteed or best-effort simulation. Best-effort repetitions are allowed. The seed is persisted and deterministic child seeds are derived by trial number and purpose; agents with unseeded internal randomness remain best-effort.
-
-Simulation states are `queued`, `running`, `pausing`, `paused`, `stopping`, `cancelling`, `completed`, `stopped`, `cancelled`, and `failed`. Trial states are `pending`, `running`, `completed`, `truncated`, `cancelled`, `failed`, and `skipped`. Stop finishes the current trial; Cancel kills the dedicated worker; Pause takes effect between trials. A truncated trial has no winner/ranking and is excluded from outcome statistics. Completed trial rankings are preserved as player-indexed Ludii values, including fractional shared ranks.
-
-See [simulation implementation status](simulations-implementation-status.md), the [simulation feature brief](../.agents/SIMULATION_FEATURE_BRIEF.md), and the [domain model](domain-model.md).
-
-## Other known constraints
-
-- No simulation frontend exists yet.
-- Current executor records initial/final player-to-agent mapping, not every mapping change during the trial. Agent-level move attribution after a swap is not available.
-- A paused simulation currently retains its worker process and the single global worker slot until resumed, stopped, or cancelled.
-- A force-killed trial may have no partial result/trace; prior completed trials remain durable.
-- Arbitrary agent parameters and `.lud` companion assets are not yet supported.
-- Variant catalogue generation still lacks a practical candidate ceiling, progress stream, and cancellation command.
+```text
+client/src/features/                         React feature modules
+client/src/shared/                            Shared UI and API infrastructure
+client/src-tauri/src/features/                Rust domain modules
+client/src-tauri/src/integrations/             Kotlin process and JSON-RPC adapters
+client/src-tauri/src/infrastructure/           SQLite initialization and logging
+client/src-tauri/migrations/                   001 projects/prototypes, 002 variants, 003 simulations
+ludii-service/modules/transport/               Kotlin JSON-RPC contracts
+ludii-service/modules/service/                 Ludii adapters and trial executor
+ludii-service/modules/app/                     Shared and worker entry points
+```

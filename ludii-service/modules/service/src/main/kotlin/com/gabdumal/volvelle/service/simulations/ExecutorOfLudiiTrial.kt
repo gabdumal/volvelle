@@ -3,8 +3,8 @@ package com.gabdumal.volvelle.service.simulations
 import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfSourceMaterialization
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
+import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
-import com.gabdumal.volvelle.transport.simulations.dto.PlayerToAgentMapping
 import com.gabdumal.volvelle.transport.simulations.dto.RankOfPlayer
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ResponseOfLudiiTrialExecution
@@ -86,12 +86,15 @@ class ExecutorOfLudiiTrial(
         game.start(context)
         val countOfSetupMoves = context.trial().numMoves()
         rotateStartingPlayerIfRequested(request, context, game, countOfPlayers)
-        val initialMapping = playerToAgentMapping(context)
-        val expectedMapping = request.initialPlayerToAgent.sortedBy(PlayerToAgentMapping::playerNumber)
-        require(initialMapping == expectedMapping) {
+        val mappingsAtInitialization = mappingsOfPlayersToAgents(context)
+        val mappingExpectedAtInitialization =
+            request.mappingsOfPlayersToAgentsAtInitialization.sortedBy(
+                MappingOfPlayerToAgent::numberOfPlayer,
+            )
+        require(mappingsAtInitialization == mappingExpectedAtInitialization) {
             "The configured initial player-to-agent mapping does not match Ludii's initial state."
         }
-        return InitializedTrial(context, countOfSetupMoves, initialMapping)
+        return InitializedTrial(context, countOfSetupMoves, mappingsAtInitialization)
     }
 
     private fun rotateStartingPlayerIfRequested(
@@ -114,7 +117,8 @@ class ExecutorOfLudiiTrial(
         val agents = MutableList<AI?>(countOfPlayers + 1) { null }
         val timeLimits = DoubleArray(countOfPlayers + 1)
         request.assignments.forEach { assignment ->
-            val adapter = createAgentAdapter(assignment, game, metricsByAgent.getValue(assignment.slotOfAgent))
+            val adapter =
+                createAgentAdapter(assignment, game, metricsByAgent.getValue(assignment.slotOfAgent))
             agents[assignment.slotOfAgent] = adapter
             timeLimits[assignment.slotOfAgent] =
                 assignment.configuration.maxSecondsPerMove ?: adapter.defaultMaxSecondsPerMove
@@ -148,39 +152,40 @@ class ExecutorOfLudiiTrial(
         countOfPlayers: Int,
         agents: RuntimeOfAgents,
     ): PlaybackOfTrial {
-        val turnsByPlayer = (1..countOfPlayers).associateWith { 0 }.toMutableMap()
+        val turnsOfPlayers = (1..countOfPlayers).associateWith { 0 }.toMutableMap()
         val startedAt = System.nanoTime()
         var wasTruncated = false
         while (!context.trial().over()) {
-            val activePlayers = activePlayersForNextStep(context, game.isSimultaneousMoveGame(), countOfPlayers)
+            val activePlayers =
+                activePlayersForNextStep(context, game.isSimultaneousMoveGame(), countOfPlayers)
             check(activePlayers.isNotEmpty()) {
                 "Ludii reported an unfinished trial with no active player able to decide."
             }
-            if (reachedTurnLimit(activePlayers, turnsByPlayer, request.maxTurnsPerPlayer)) {
+            if (reachedTurnLimit(activePlayers, turnsOfPlayers, request.maxTurnsPerPlayer)) {
                 wasTruncated = true
                 break
             }
-            incrementTurns(activePlayers, turnsByPlayer)
+            incrementTurns(activePlayers, turnsOfPlayers)
             executeModelStep(context, agents)
         }
         val duration = (System.nanoTime() - startedAt) / NANOS_PER_MILLISECOND
-        return PlaybackOfTrial(wasTruncated, turnsByPlayer, duration)
+        return PlaybackOfTrial(wasTruncated, turnsOfPlayers, duration)
     }
 
     private fun reachedTurnLimit(
         activePlayers: List<Int>,
-        turnsByPlayer: Map<Int, Int>,
+        turnsOfPlayers: Map<Int, Int>,
         maxTurnsPerPlayer: Int?,
     ): Boolean {
         val turnLimit = maxTurnsPerPlayer ?: return false
-        return activePlayers.any { player -> turnsByPlayer.getValue(player) >= turnLimit }
+        return activePlayers.any { player -> turnsOfPlayers.getValue(player) >= turnLimit }
     }
 
     private fun incrementTurns(
         activePlayers: List<Int>,
-        turnsByPlayer: MutableMap<Int, Int>,
+        turnsOfPlayers: MutableMap<Int, Int>,
     ) {
-        activePlayers.forEach { player -> turnsByPlayer[player] = turnsByPlayer.getValue(player) + 1 }
+        activePlayers.forEach { player -> turnsOfPlayers[player] = turnsOfPlayers.getValue(player) + 1 }
     }
 
     private fun executeModelStep(
@@ -245,15 +250,15 @@ class ExecutorOfLudiiTrial(
                 } else {
                     "gameEnded"
                 },
-            winnerPlayerNumber = status?.winner()?.takeIf { it > 0 },
+            numberOfWinningPlayer = status?.winner()?.takeIf { it > 0 },
             ranking = createRanking(trial, countOfPlayers),
             endType = status?.endType()?.toString(),
             countOfSetupMoves = initializedTrial.countOfSetupMoves,
             countOfPlayoutMoves = max(0, trial.numMoves() - initializedTrial.countOfSetupMoves),
-            initialPlayerToAgent = initializedTrial.initialMapping,
-            finalPlayerToAgent = playerToAgentMapping(context),
+            mappingsOfPlayersToAgentsAtInitialization = initializedTrial.mappingsAtInitialization,
+            mappingsOfPlayersToAgentsAtCompletion = mappingsOfPlayersToAgents(context),
             timingsOfAgents = createTimings(agents.metricsByAgent),
-            turnsByPlayer = createTurnCounts(playback.turnsByPlayer),
+            turnsOfPlayers = createTurnCounts(playback.turnsOfPlayers),
             durationInMilliseconds = playback.durationInMilliseconds,
             versionOfMoveSerialization = VERSION_OF_MOVE_SERIALIZATION,
             serializedMoves = (0 until trial.numMoves()).map { trial.getMove(it).toTrialFormat(null) },
@@ -285,8 +290,8 @@ class ExecutorOfLudiiTrial(
             )
         }
 
-    private fun createTurnCounts(turnsByPlayer: Map<Int, Int>): List<TurnsOfPlayer> =
-        turnsByPlayer.toSortedMap().map { (player, turns) -> TurnsOfPlayer(player, turns) }
+    private fun createTurnCounts(turnsOfPlayers: Map<Int, Int>): List<TurnsOfPlayer> =
+        turnsOfPlayers.toSortedMap().map { (player, turns) -> TurnsOfPlayer(player, turns) }
 
     private fun validateRequest(
         request: RequestToExecuteLudiiTrial,
@@ -295,15 +300,17 @@ class ExecutorOfLudiiTrial(
         require(request.numberOfTrial > 0) { "numberOfTrial must be positive." }
         require(request.contentOfSource.isNotBlank()) { "contentOfSource is required." }
         validateTurnLimit(request.maxTurnsPerPlayer)
-        require(request.assignments.size == countOfPlayers) { "Exactly one agent assignment is required per player." }
+        require(request.assignments.size == countOfPlayers) {
+            "Exactly one agent assignment is required per player."
+        }
         val expected = (1..countOfPlayers).toSet()
-        require(request.assignments.map(AgentForTrial::playerNumber).toSet() == expected) {
+        require(request.assignments.map(AgentForTrial::numberOfPlayer).toSet() == expected) {
             "Agent assignments must cover every player exactly once."
         }
         require(request.assignments.map(AgentForTrial::slotOfAgent).toSet() == expected) {
             "Agent slots must cover every original agent exactly once."
         }
-        require(request.initialPlayerToAgent.size == countOfPlayers) {
+        require(request.mappingsOfPlayersToAgentsAtInitialization.size == countOfPlayers) {
             "The initial player-to-agent mapping must cover every player."
         }
         request.assignments.forEach(::validateAgentLimits)
@@ -358,9 +365,9 @@ class ExecutorOfLudiiTrial(
         context.state().setNext(selectedMover)
     }
 
-    private fun playerToAgentMapping(context: Context): List<PlayerToAgentMapping> =
+    private fun mappingsOfPlayersToAgents(context: Context): List<MappingOfPlayerToAgent> =
         (1..context.game().players().count()).map { player ->
-            PlayerToAgentMapping(player, context.state().playerToAgent(player))
+            MappingOfPlayerToAgent(player, context.state().playerToAgent(player))
         }
 
     private fun failedResponse(failure: RuntimeException): ResponseOfLudiiTrialExecution =
@@ -374,7 +381,7 @@ class ExecutorOfLudiiTrial(
     private data class InitializedTrial(
         val context: Context,
         val countOfSetupMoves: Int,
-        val initialMapping: List<PlayerToAgentMapping>,
+        val mappingsAtInitialization: List<MappingOfPlayerToAgent>,
     )
 
     private data class RuntimeOfAgents(
@@ -385,7 +392,7 @@ class ExecutorOfLudiiTrial(
 
     private data class PlaybackOfTrial(
         val wasTruncated: Boolean,
-        val turnsByPlayer: Map<Int, Int>,
+        val turnsOfPlayers: Map<Int, Int>,
         val durationInMilliseconds: Long,
     )
 

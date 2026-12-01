@@ -15,18 +15,20 @@ use super::{
 /// `number` values. Conversion from Ludii's `usize` indexes is checked when
 /// candidate origins are created.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
 pub enum OriginOfVariant {
     DefaultGame,
     Ruleset {
-        #[serde(rename = "indexOfDeclaration", alias = "rulesetDeclarationIndex")]
         index_of_declaration: u32,
-        #[serde(rename = "indexOfConfiguration", alias = "configurationIndex")]
         index_of_configuration: u32,
         heading: String,
     },
     CartesianCombination {
-        #[serde(rename = "indexOfCombination", alias = "combinationIndex")]
         index_of_combination: u32,
     },
 }
@@ -55,12 +57,10 @@ impl OriginOfVariant {
 
 /// Metadata read from the successfully compiled Ludii game.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MetadataOfGame {
     pub name: Option<String>,
-    #[serde(alias = "playerCount")]
     pub count_of_players: Option<i32>,
-    #[serde(alias = "boardSiteCount")]
     pub count_of_board_sites: Option<i32>,
 }
 
@@ -272,42 +272,6 @@ mod tests {
         assert!(value.get("index_of_configuration").is_none());
         assert!(value.get("rulesetDeclarationIndex").is_none());
         assert!(value.get("configurationIndex").is_none());
-    }
-
-    #[test]
-    fn ruleset_origin_reads_legacy_persisted_field_names() {
-        let origin: OriginOfVariant = serde_json::from_value(serde_json::json!({
-            "kind": "ruleset",
-            "rulesetDeclarationIndex": 2,
-            "configurationIndex": 3,
-            "heading": "Tournament Rules"
-        }))
-        .unwrap();
-
-        assert_eq!(
-            origin,
-            OriginOfVariant::Ruleset {
-                index_of_declaration: 2,
-                index_of_configuration: 3,
-                heading: "Tournament Rules".to_owned(),
-            }
-        );
-    }
-
-    #[test]
-    fn cartesian_origin_reads_legacy_persisted_field_name() {
-        let origin: OriginOfVariant = serde_json::from_value(serde_json::json!({
-            "kind": "cartesianCombination",
-            "combinationIndex": 5
-        }))
-        .unwrap();
-
-        assert_eq!(
-            origin,
-            OriginOfVariant::CartesianCombination {
-                index_of_combination: 5,
-            }
-        );
     }
 
     #[test]
@@ -524,19 +488,32 @@ mod tests {
     }
 
     #[test]
-    fn legacy_metadata_json_field_names_remain_readable_after_the_rename() {
-        let metadata = serde_json::from_str::<MetadataOfGame>(
-            r#"{"name":"Adugo","playerCount":2,"boardSiteCount":31}"#,
-        )
-        .unwrap();
+    fn metadata_rejects_previous_field_names() {
+        assert!(
+            serde_json::from_str::<MetadataOfGame>(
+                r#"{"name":"Adugo","playerCount":2,"boardSiteCount":31}"#,
+            )
+            .is_err()
+        );
+    }
 
-        assert_eq!(metadata.count_of_players, Some(2));
-        assert_eq!(metadata.count_of_board_sites, Some(31));
-
-        let serialized = serde_json::to_value(metadata).unwrap();
-        assert_eq!(serialized["countOfPlayers"], 2);
-        assert_eq!(serialized["countOfBoardSites"], 31);
-        assert!(serialized.get("playerCount").is_none());
-        assert!(serialized.get("boardSiteCount").is_none());
+    #[test]
+    fn origins_reject_previous_field_names() {
+        assert!(
+            serde_json::from_value::<OriginOfVariant>(serde_json::json!({
+                "kind": "ruleset",
+                "rulesetDeclarationIndex": 2,
+                "configurationIndex": 3,
+                "heading": "Tournament Rules"
+            }))
+            .is_err()
+        );
+        assert!(
+            serde_json::from_value::<OriginOfVariant>(serde_json::json!({
+                "kind": "cartesianCombination",
+                "combinationIndex": 5
+            }))
+            .is_err()
+        );
     }
 }

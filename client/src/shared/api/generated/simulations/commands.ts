@@ -21,7 +21,7 @@ export const commands = {
 export type AssignmentOfAgentForSimulation = AssignmentOfAgentForSimulation_Serialize | AssignmentOfAgentForSimulation_Deserialize;
 
 export type AssignmentOfAgentForSimulation_Deserialize = {
-	playerNumber: number,
+	numberOfPlayer: number,
 	registeredAgentName: string,
 	maxSecondsPerMove?: number | null,
 	maxIterationsPerMove?: number | null,
@@ -32,7 +32,7 @@ export type AssignmentOfAgentForSimulation_Deserialize = {
 };
 
 export type AssignmentOfAgentForSimulation_Serialize = {
-	playerNumber: number,
+	numberOfPlayer: number,
 	registeredAgentName: string,
 	maxSecondsPerMove: number | null,
 	maxIterationsPerMove: number | null,
@@ -90,7 +90,7 @@ export type DtoOfSimulation_Serialize = {
 export type DtoOfStatisticsOfPlayerInSimulation = DtoOfStatisticsOfPlayerInSimulation_Serialize | DtoOfStatisticsOfPlayerInSimulation_Deserialize;
 
 export type DtoOfStatisticsOfPlayerInSimulation_Deserialize = {
-	playerNumber: number,
+	numberOfPlayer: number,
 	countOfCompletedTrials: number,
 	countOfWins: number,
 	countOfFirstPlaces: number,
@@ -98,7 +98,7 @@ export type DtoOfStatisticsOfPlayerInSimulation_Deserialize = {
 };
 
 export type DtoOfStatisticsOfPlayerInSimulation_Serialize = {
-	playerNumber: number,
+	numberOfPlayer: number,
 	countOfCompletedTrials: number,
 	countOfWins: number,
 	countOfFirstPlaces: number,

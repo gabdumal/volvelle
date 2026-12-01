@@ -103,5 +103,28 @@ mod tests {
 
         assert_eq!(trusted_schema_of_first, 0);
         assert_eq!(trusted_schema_of_second, 0);
+
+        let applied_migrations: Vec<(i64, String)> =
+            sqlx::query_as("SELECT version, description FROM _sqlx_migrations ORDER BY version")
+                .fetch_all(&database)
+                .await
+                .unwrap();
+
+        assert_eq!(
+            applied_migrations,
+            vec![
+                (1, "projects and prototypes".to_owned()),
+                (2, "variants".to_owned()),
+                (3, "simulations".to_owned()),
+            ]
+        );
+
+        let completed_data_migrations_exists: i64 = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'completed_data_migrations')",
+        )
+        .fetch_one(&database)
+        .await
+        .unwrap();
+        assert_eq!(completed_data_migrations_exists, 0);
     }
 }

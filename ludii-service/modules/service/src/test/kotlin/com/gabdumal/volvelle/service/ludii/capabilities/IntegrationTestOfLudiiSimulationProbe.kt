@@ -33,13 +33,13 @@ class IntegrationTestOfLudiiSimulationProbe :
             result.trialOver shouldBe true
             result.countOfPlayoutMoves shouldNotBe 0
             result.countOfTrialMoves shouldBe result.countOfSetupMoves + result.countOfPlayoutMoves
-            result.initialPlayerToAgent shouldBe listOf(1, 2)
+            result.mappingsOfPlayersToAgentsAtInitialization shouldBe listOf(1, 2)
             result.moveTraceSerializationRoundTripMatches shouldBe true
-            result.agentTimings.map { it.slotOfAgent } shouldBe listOf(1, 2)
-            result.agentTimings.all { it.countOfDecisions > 0 } shouldBe true
+            result.timingsOfAgents.map { it.slotOfAgent } shouldBe listOf(1, 2)
+            result.timingsOfAgents.all { it.countOfDecisions > 0 } shouldBe true
             result.sameSeedInitialStateMatches shouldBe true
             result.differentSeedChangesInitialState shouldBe false
-            result.winner shouldNotBe null
+            result.numberOfWinningPlayer shouldNotBe null
             result.ranking.size shouldBe 3
             result.moveTrace.size shouldBe result.countOfTrialMoves
             result.compatibleAgents.map { it.name } shouldContain "utils.RandomAI"
@@ -154,12 +154,12 @@ class IntegrationTestOfLudiiSimulationProbe :
                 )
 
             result.nameOfGame shouldBe "Broken Line"
-            result.initialPlayerToAgent shouldBe listOf(1, 2)
-            result.finalPlayerToAgent shouldBe listOf(2, 1)
+            result.mappingsOfPlayersToAgentsAtInitialization shouldBe listOf(1, 2)
+            result.mappingsOfPlayersToAgentsAtCompletion shouldBe listOf(2, 1)
             result.moveTrace.any { it.contains("Swap:") } shouldBe true
             result.trialOver shouldBe true
             result.ranking.size shouldBe 3
-            result.winner shouldBe 2
+            result.numberOfWinningPlayer shouldBe 2
             result.ranking[1] shouldBe 2.0
             result.ranking[2] shouldBe 1.0
             result.moveTraceSerializationRoundTripMatches shouldBe true

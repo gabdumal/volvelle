@@ -3,7 +3,7 @@ package com.gabdumal.volvelle.service.simulations
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ConfigurationOfAgentForTrial
-import com.gabdumal.volvelle.transport.simulations.dto.PlayerToAgentMapping
+import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -41,7 +41,7 @@ class IntegrationTestOfLudiiTrialExecutor :
             val agentName =
                 AIRegistry.generateValidAgentNames(game).firstOrNull { it == "Random" }
                     ?: error("The Random agent is unavailable for $nameOfFixture.")
-            val mapping = (1..countOfPlayers).map { player -> PlayerToAgentMapping(player, player) }
+            val mapping = (1..countOfPlayers).map { player -> MappingOfPlayerToAgent(player, player) }
             executorOfTest.execute(
                 RequestToExecuteLudiiTrial(
                     idOfSimulation = "00000000-0000-4000-8000-000000000001",
@@ -55,11 +55,11 @@ class IntegrationTestOfLudiiTrialExecutor :
                     seedOfPlayout = 5678L,
                     maxTurnsPerPlayer = maxTurnsPerPlayer,
                     rotateStartingPlayer = false,
-                    initialPlayerToAgent = mapping,
+                    mappingsOfPlayersToAgentsAtInitialization = mapping,
                     assignments =
                         mapping.map { entry ->
                             AgentForTrial(
-                                playerNumber = entry.playerNumber,
+                                numberOfPlayer = entry.numberOfPlayer,
                                 slotOfAgent = entry.slotOfAgent,
                                 registeredAgentName = agentName,
                                 configuration = configurationOfAgent,
@@ -76,10 +76,10 @@ class IntegrationTestOfLudiiTrialExecutor :
             outcome.status shouldBe "completed"
             outcome.result!!.ranking.size shouldBe 2
             outcome.result!!.serializedMoves.isNotEmpty() shouldBe true
-            outcome.result!!.initialPlayerToAgent shouldBe
+            outcome.result!!.mappingsOfPlayersToAgentsAtInitialization shouldBe
                 listOf(
-                    PlayerToAgentMapping(1, 1),
-                    PlayerToAgentMapping(2, 2),
+                    MappingOfPlayerToAgent(1, 1),
+                    MappingOfPlayerToAgent(2, 2),
                 )
         }
 
@@ -97,7 +97,7 @@ class IntegrationTestOfLudiiTrialExecutor :
             outcome.status shouldBe "truncated"
             outcome.result!!.terminationReason shouldBe "maxTurnLimitReached"
             outcome.result!!.ranking.shouldBeEmpty()
-            outcome.result!!.winnerPlayerNumber shouldBe null
+            outcome.result!!.numberOfWinningPlayer shouldBe null
         }
 
         test("normalizes Ludii's uninitialized rank slot for a completed single-player game") {
@@ -136,15 +136,15 @@ class IntegrationTestOfLudiiTrialExecutor :
 
             outcome.status shouldBe "completed"
             outcome.result!!.serializedMoves.any { it.contains("Swap:") } shouldBe true
-            outcome.result!!.initialPlayerToAgent shouldBe
+            outcome.result!!.mappingsOfPlayersToAgentsAtInitialization shouldBe
                 listOf(
-                    PlayerToAgentMapping(1, 1),
-                    PlayerToAgentMapping(2, 2),
+                    MappingOfPlayerToAgent(1, 1),
+                    MappingOfPlayerToAgent(2, 2),
                 )
-            outcome.result!!.finalPlayerToAgent shouldBe
+            outcome.result!!.mappingsOfPlayersToAgentsAtCompletion shouldBe
                 listOf(
-                    PlayerToAgentMapping(1, 2),
-                    PlayerToAgentMapping(2, 1),
+                    MappingOfPlayerToAgent(1, 2),
+                    MappingOfPlayerToAgent(2, 1),
                 )
         }
 
@@ -172,7 +172,7 @@ class IntegrationTestOfLudiiTrialExecutor :
                 loader.withMaterializedSource(loadSource("Tic-Tac-Toe.lud")) { file ->
                     val game = loader.loadDefault(file)
                     val count = game.players().count()
-                    val mapping = (1..count).map { PlayerToAgentMapping(it, it) }
+                    val mapping = (1..count).map { MappingOfPlayerToAgent(it, it) }
                     val agentName = AIRegistry.generateValidAgentNames(game).first { it == "Random" }
                     RequestToExecuteLudiiTrial(
                         idOfSimulation = "00000000-0000-4000-8000-000000000001",
@@ -186,11 +186,11 @@ class IntegrationTestOfLudiiTrialExecutor :
                         seedOfPlayout = 5678L,
                         maxTurnsPerPlayer = null,
                         rotateStartingPlayer = false,
-                        initialPlayerToAgent = mapping,
+                        mappingsOfPlayersToAgentsAtInitialization = mapping,
                         assignments =
                             mapping.map { entry ->
                                 AgentForTrial(
-                                    entry.playerNumber,
+                                    entry.numberOfPlayer,
                                     entry.slotOfAgent,
                                     agentName,
                                     ConfigurationOfAgentForTrial(null, null, null, null),

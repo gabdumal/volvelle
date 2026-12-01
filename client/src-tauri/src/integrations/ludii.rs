@@ -41,7 +41,7 @@ struct RequestToInspectLudiiAgents<'a> {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfLudiiRegisteredAgent {
     pub registered_name: String,
     pub class_name: Option<String>,
@@ -56,13 +56,11 @@ pub struct DtoOfLudiiRegisteredAgent {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfLudiiAgentsForGame {
     pub version: String,
     pub java_version: String,
-    #[serde(alias = "gameName")]
     pub name_of_game: String,
-    #[serde(alias = "playerCount")]
     pub count_of_players: u32,
     pub is_alternating: bool,
     pub is_simultaneous: bool,
@@ -88,7 +86,7 @@ impl RuntimeOfLudii {
     }
 
     /// Starts an isolated process for one simulation. Killing it cannot affect the shared
-    /// Prototype inspection/compilation sidecar.
+    /// prototype inspection/compilation sidecar.
     pub fn start_simulation_worker(application_handle: &AppHandle) -> Result<Self, String> {
         StateOfLudiiService::start_with_main_class(
             application_handle,
@@ -577,28 +575,6 @@ mod tests {
             "javaVersion": "25",
             "nameOfGame": "Tic-Tac-Toe",
             "countOfPlayers": 2,
-            "isAlternating": true,
-            "isSimultaneous": false,
-            "isStochastic": false,
-            "gameRandomnessSeedability": "GUARANTEED",
-            "gameRandomnessSeedabilityDetails": "All game random sources are seeded.",
-            "registeredAgents": [],
-            "notes": []
-        });
-
-        let metadata: DtoOfLudiiAgentsForGame = serde_json::from_value(response).unwrap();
-
-        assert_eq!(metadata.name_of_game, "Tic-Tac-Toe");
-        assert_eq!(metadata.count_of_players, 2);
-    }
-
-    #[test]
-    fn accepts_legacy_ludii_agent_metadata_field_names() {
-        let response = serde_json::json!({
-            "version": "1.3.14",
-            "javaVersion": "25",
-            "gameName": "Tic-Tac-Toe",
-            "playerCount": 2,
             "isAlternating": true,
             "isSimultaneous": false,
             "isStochastic": false,

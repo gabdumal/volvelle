@@ -17,7 +17,7 @@ use crate::{
 
 use super::{
     model::{
-        EventOfSimulationLifecycle, PlayerToAgentMapping, PurposeOfTrialSeed, StatusOfSimulation,
+        EventOfSimulationLifecycle, MappingOfPlayerToAgent, PurposeOfTrialSeed, StatusOfSimulation,
         StatusOfTrial, derive_seed_of_trial,
     },
     operations::{self, ErrorOfSimulationOperation},
@@ -584,15 +584,15 @@ impl CoordinatorOfSimulations {
                 .assignments
                 .iter()
                 .map(|assignment| AgentForTrial {
-                    player_number: assignment.player_number,
-                    agent_slot: assignment.agent_slot,
+                    number_of_player: assignment.number_of_player,
+                    slot_of_agent: assignment.slot_of_agent,
                     registered_agent_name: assignment.registered_agent_name.clone(),
                     configuration: assignment.configuration.clone(),
                     seed: derive_seed_of_trial(
                         configuration.seed,
                         trial.number(),
                         PurposeOfTrialSeed::Agent {
-                            slot_of_agent: assignment.agent_slot,
+                            slot_of_agent: assignment.slot_of_agent,
                         },
                     ),
                 })
@@ -622,10 +622,10 @@ impl CoordinatorOfSimulations {
                     PurposeOfTrialSeed::Playout,
                 ),
                 max_turns_per_player: configuration.max_turns_per_player,
-                initial_player_to_agent: (1..=count_of_players)
-                    .map(|player_number| PlayerToAgentMapping {
-                        player_number,
-                        agent_slot: player_number,
+                mappings_of_players_to_agents_at_initialization: (1..=count_of_players)
+                    .map(|number_of_player| MappingOfPlayerToAgent {
+                        number_of_player,
+                        slot_of_agent: number_of_player,
                     })
                     .collect(),
                 assignments,
@@ -893,7 +893,7 @@ mod tests {
         features::simulations::{
             model::{
                 AssessmentOfRandomSource, ConfigurationOfAgent, EventOfSimulationLifecycle,
-                PlayerToAgentMapping, RankOfPlayer, ResultOfTrial, SeedabilityOfRandomSource,
+                MappingOfPlayerToAgent, RankOfPlayer, ResultOfTrial, SeedabilityOfRandomSource,
                 StatusOfSimulation, StatusOfTrial, TerminationReasonOfTrial, TimingOfAgent,
                 TurnsOfPlayer, VERSION_OF_LUDII_TRIAL_SERIALIZATION,
             },
@@ -1015,59 +1015,59 @@ mod tests {
     fn completed_result() -> ResultOfTrial {
         ResultOfTrial {
             termination_reason: TerminationReasonOfTrial::GameEnded,
-            winner_player_number: Some(1),
+            number_of_winning_player: Some(1),
             ranking: vec![
                 RankOfPlayer {
-                    player_number: 1,
+                    number_of_player: 1,
                     rank: 1.0,
                 },
                 RankOfPlayer {
-                    player_number: 2,
+                    number_of_player: 2,
                     rank: 2.0,
                 },
             ],
             end_type: Some("Decision".to_owned()),
             count_of_setup_moves: 0,
             count_of_playout_moves: 7,
-            initial_player_to_agent: vec![
-                PlayerToAgentMapping {
-                    player_number: 1,
-                    agent_slot: 1,
+            mappings_of_players_to_agents_at_initialization: vec![
+                MappingOfPlayerToAgent {
+                    number_of_player: 1,
+                    slot_of_agent: 1,
                 },
-                PlayerToAgentMapping {
-                    player_number: 2,
-                    agent_slot: 2,
+                MappingOfPlayerToAgent {
+                    number_of_player: 2,
+                    slot_of_agent: 2,
                 },
             ],
-            final_player_to_agent: vec![
-                PlayerToAgentMapping {
-                    player_number: 1,
-                    agent_slot: 1,
+            mappings_of_players_to_agents_at_completion: vec![
+                MappingOfPlayerToAgent {
+                    number_of_player: 1,
+                    slot_of_agent: 1,
                 },
-                PlayerToAgentMapping {
-                    player_number: 2,
-                    agent_slot: 2,
+                MappingOfPlayerToAgent {
+                    number_of_player: 2,
+                    slot_of_agent: 2,
                 },
             ],
             timings_of_agents: vec![
                 TimingOfAgent {
-                    agent_slot: 1,
+                    slot_of_agent: 1,
                     count_of_decisions: 4,
-                    total_thinking_time_milliseconds: 3,
+                    total_thinking_time_in_milliseconds: 3,
                 },
                 TimingOfAgent {
-                    agent_slot: 2,
+                    slot_of_agent: 2,
                     count_of_decisions: 3,
-                    total_thinking_time_milliseconds: 2,
+                    total_thinking_time_in_milliseconds: 2,
                 },
             ],
-            turns_by_player: vec![
+            turns_of_players: vec![
                 TurnsOfPlayer {
-                    player_number: 1,
+                    number_of_player: 1,
                     count_of_turns: 4,
                 },
                 TurnsOfPlayer {
-                    player_number: 2,
+                    number_of_player: 2,
                     count_of_turns: 3,
                 },
             ],
@@ -1147,8 +1147,8 @@ mod tests {
                 max_turns_per_player: Some(100),
                 rotate_starting_player: false,
                 assignments: (1..=2)
-                    .map(|player_number| AssignmentRequestedByUser {
-                        player_number,
+                    .map(|number_of_player| AssignmentRequestedByUser {
+                        number_of_player,
                         registered_agent_name: "Random".to_owned(),
                         configuration: ConfigurationOfAgent::default(),
                     })

@@ -1,6 +1,6 @@
 package com.gabdumal.volvelle.transport.simulations.dto
 
-/** JSON contract mirrored by Rust's integrations::ludii_simulation module. */
+/** One-Trial JSON contract. Field names intentionally mirror Rust's Serde DTOs exactly. */
 data class ConfigurationOfAgentForTrial(
     val maxSecondsPerMove: Double?,
     val maxIterationsPerMove: Int?,
@@ -10,17 +10,17 @@ data class ConfigurationOfAgentForTrial(
 )
 
 data class AgentForTrial(
-    val playerNumber: Int,
-    val agentSlot: Int,
+    val numberOfPlayer: Int,
+    val slotOfAgent: Int,
     val registeredAgentName: String,
     val configuration: ConfigurationOfAgentForTrial,
     /** Reserved child seed for future explicitly seed-aware agent adapters. */
     val seed: Long,
 )
 
-data class PlayerToAgentMapping(
-    val playerNumber: Int,
-    val agentSlot: Int,
+data class MappingOfPlayerToAgent(
+    val numberOfPlayer: Int,
+    val slotOfAgent: Int,
 )
 
 data class RequestToExecuteLudiiTrial(
@@ -35,37 +35,37 @@ data class RequestToExecuteLudiiTrial(
     val seedOfPlayout: Long,
     val maxTurnsPerPlayer: Int?,
     val rotateStartingPlayer: Boolean,
-    val initialPlayerToAgent: List<PlayerToAgentMapping>,
+    val mappingsOfPlayersToAgentsAtInitialization: List<MappingOfPlayerToAgent>,
     val assignments: List<AgentForTrial>,
 )
 
 data class RankOfPlayer(
-    val playerNumber: Int,
+    val numberOfPlayer: Int,
     val rank: Double,
 )
 
 data class TimingOfAgent(
-    val agentSlot: Int,
+    val slotOfAgent: Int,
     val countOfDecisions: Int,
-    val totalThinkingTimeMilliseconds: Long,
+    val totalThinkingTimeInMilliseconds: Long,
 )
 
 data class TurnsOfPlayer(
-    val playerNumber: Int,
+    val numberOfPlayer: Int,
     val countOfTurns: Int,
 )
 
 data class ResultOfLudiiTrial(
     val terminationReason: String,
-    val winnerPlayerNumber: Int?,
+    val numberOfWinningPlayer: Int?,
     val ranking: List<RankOfPlayer>,
     val endType: String?,
     val countOfSetupMoves: Int,
     val countOfPlayoutMoves: Int,
-    val initialPlayerToAgent: List<PlayerToAgentMapping>,
-    val finalPlayerToAgent: List<PlayerToAgentMapping>,
+    val mappingsOfPlayersToAgentsAtInitialization: List<MappingOfPlayerToAgent>,
+    val mappingsOfPlayersToAgentsAtCompletion: List<MappingOfPlayerToAgent>,
     val timingsOfAgents: List<TimingOfAgent>,
-    val turnsByPlayer: List<TurnsOfPlayer>,
+    val turnsOfPlayers: List<TurnsOfPlayer>,
     val durationInMilliseconds: Long,
     val versionOfMoveSerialization: Int,
     val serializedMoves: List<String>,

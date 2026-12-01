@@ -19,7 +19,7 @@ pub struct RequestToCompileGame {
 
 /// Metadata returned by `game.inspect` and `game.compile`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfMetadataOfGame {
     pub name: Option<String>,
     pub count_of_players: Option<i32>,
@@ -27,7 +27,7 @@ pub struct DtoOfMetadataOfGame {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfInspectionOfGame {
     pub metadata_of_game: DtoOfMetadataOfGame,
     pub default_options_in_effect: Vec<String>,
@@ -36,7 +36,7 @@ pub struct DtoOfInspectionOfGame {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfCategoryOfOptions {
     pub index_of_declaration: usize,
     pub heading: String,
@@ -46,7 +46,7 @@ pub struct DtoOfCategoryOfOptions {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfChoiceOfOption {
     pub tag: String,
     pub headings_of_menu: Vec<String>,
@@ -58,14 +58,14 @@ pub struct DtoOfChoiceOfOption {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfArgumentOfOption {
     pub name: String,
     pub expression: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfRuleset {
     pub index_of_declaration: usize,
     pub heading: String,
@@ -81,7 +81,7 @@ pub struct DtoOfRuleset {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfConfigurationOfRuleset {
     pub index_of_configuration: usize,
     pub raw_settings_of_options: Vec<String>,
@@ -89,7 +89,7 @@ pub struct DtoOfConfigurationOfRuleset {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfCompilationOfGame {
     pub success_of_compilation: bool,
     pub options_of_request: Vec<String>,
@@ -100,7 +100,7 @@ pub struct DtoOfCompilationOfGame {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfDiagnosticOfGame {
     pub code: String,
     pub message: String,
@@ -192,6 +192,18 @@ mod tests {
             inspection.rulesets[0].configurations[0].complete_settings_of_options,
             vec!["Start Rules/13 Geese".to_owned()]
         );
+    }
+
+    #[test]
+    fn inspection_response_rejects_previous_contract_field_names() {
+        let response = serde_json::json!({
+            "gameMetadata": {"name": "Chess", "playerCount": 2},
+            "defaultEffectiveOptions": [],
+            "categoriesOfOptions": [],
+            "rulesets": []
+        });
+
+        assert!(serde_json::from_value::<DtoOfInspectionOfGame>(response).is_err());
     }
 
     #[test]

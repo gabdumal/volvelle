@@ -7,7 +7,7 @@ import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTria
 import com.gabdumal.volvelle.transport.simulations.dto.ResponseOfLudiiTrialExecution
 import java.util.concurrent.CompletableFuture
 
-/** Minimal process composition: health check plus one-Trial execution. */
+/** Minimal process composition: health check plus one-trial execution. */
 class ImplementationOfServiceOfSimulationWorker(
     private val serviceOfPing: ServiceOfPing,
     private val serviceOfLudiiSimulation: ServiceOfLudiiSimulation,
