@@ -14,6 +14,14 @@ impl_typed_uuid_kinds! {
             alias = IdOfVariant,
             tag = "variant",
         },
+        Simulation = {
+            alias = IdOfSimulation,
+            tag = "simulation",
+        },
+        Trial = {
+            alias = IdOfTrial,
+            tag = "trial",
+        },
     },
 }
 
@@ -21,7 +29,7 @@ impl_typed_uuid_kinds! {
 mod tests {
     use std::str::FromStr;
 
-    use super::{IdOfProject, IdOfPrototype, IdOfVariant};
+    use super::{IdOfProject, IdOfPrototype, IdOfSimulation, IdOfTrial, IdOfVariant};
 
     #[test]
     fn generates_and_round_trips_a_project_identifier() {
@@ -35,7 +43,35 @@ mod tests {
         let id_of_project = IdOfProject::new_v4();
         let id_of_prototype = IdOfPrototype::new_v4();
         let id_of_variant = IdOfVariant::new_v4();
+        let id_of_simulation = IdOfSimulation::new_v4();
+        let id_of_trial = IdOfTrial::new_v4();
         assert_ne!(id_of_project.to_string(), id_of_prototype.to_string());
         assert_ne!(id_of_prototype.to_string(), id_of_variant.to_string());
+        assert_ne!(id_of_variant.to_string(), id_of_simulation.to_string());
+        assert_ne!(id_of_simulation.to_string(), id_of_trial.to_string());
+    }
+
+    #[test]
+    fn typed_identifiers_round_trip_through_serde() {
+        let id_of_variant = IdOfVariant::new_v4();
+        let id_of_simulation = IdOfSimulation::new_v4();
+        let id_of_trial = IdOfTrial::new_v4();
+
+        let serialized_variant = serde_json::to_string(&id_of_variant).unwrap();
+        let serialized_simulation = serde_json::to_string(&id_of_simulation).unwrap();
+        let serialized_trial = serde_json::to_string(&id_of_trial).unwrap();
+
+        assert_eq!(
+            serde_json::from_str::<IdOfVariant>(&serialized_variant).unwrap(),
+            id_of_variant
+        );
+        assert_eq!(
+            serde_json::from_str::<IdOfSimulation>(&serialized_simulation).unwrap(),
+            id_of_simulation
+        );
+        assert_eq!(
+            serde_json::from_str::<IdOfTrial>(&serialized_trial).unwrap(),
+            id_of_trial
+        );
     }
 }

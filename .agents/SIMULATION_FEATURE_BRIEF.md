@@ -1,611 +1,254 @@
-# Agent Brief: Implement Simulation Feature
+# Simulation feature — implementation brief
+
+> **Audience:** coding agents and engineers implementing Volvelle Simulations.  
+> **Authority:** this brief defines product and architecture decisions. The Phase 0 report remains authoritative for measured Ludii 1.3.14 behavior; Rust source and migrations are authoritative for implemented Phase 1 contracts.
 
 ## 1. Objective
 
-Implement a Simulation feature in Volvelle that allows users to evaluate a game Variant by running multiple games between AI agents using the integrated Ludii engine.
+A Simulation is a persisted experiment over one immutable Variant configuration. It contains an ordered set of Trials; each Trial is one execution of the game with one AI assignment per player position. A user can inspect its original configuration, monitor execution, stop or cancel it, and analyze the resulting Trials.
 
-A Simulation represents an experiment consisting of multiple individual games (Trials). Users can configure an AI agent for each player, specify thinking-time limits, configure experiment options, and execute the Simulation.
+The Simulation feature is owned by Rust and SQLite. Kotlin is a narrow Ludii execution adapter. React presents the workflow but does not own execution state or business policy.
 
-The feature must provide:
-- Simulation management from the Variant detail page.
-- A form for configuring and creating Simulations.
-- Asynchronous execution through the Kotlin/Ludii service.
-- Progress monitoring and execution controls.
-- Persistent results for every completed Trial.
-- Aggregated statistics for the entire Simulation.
-- Reproducibility through a configurable random seed.
+## 2. Decisions already made
 
-Follow existing Volvelle architectural conventions, UI patterns, naming conventions, and code organization.
+- **Reproducibility policy: best effort.** Do not reject agents solely because their complete random path is not seedable. Classify the Simulation as `guaranteed` only when the game's random sources and every configured Agent path are certified seedable. Otherwise classify it as `bestEffort` and explain that replay is not guaranteed.
+- **Duplicate rule:** only a newly submitted `guaranteed` Simulation is subject to duplicate rejection. Reject it when the same execution configuration and root seed have already been used, including a prior `bestEffort` Simulation. `bestEffort` Simulations may repeat an existing configuration and seed, including one belonging to a guaranteed Simulation.
+- **Seed is required.** The creation form generates an editable seed once when initialized; Rust persists the submitted value. Do not silently replace a missing seed with an unseeded run.
+- **Rust owns asynchronous orchestration.** Rust schedules Trials, persists state/results, handles Pause/Stop/Cancel, derives child seeds, and exposes progress. Kotlin executes one prepared Trial and returns structured facts; it does not own a Simulation queue, database, lifecycle, retries, or aggregates.
+- **Initial execution is sequential.** At most one Trial may be running for a Simulation. Do not add parallel Trials until Ludii concurrency and agent isolation have been verified.
+- **Pause is between Trials.** The active Trial is allowed to finish; then the Simulation enters `paused` before another Trial starts.
+- **Stop is cooperative.** Let the active Trial finish naturally or hit the configured turn cap. Do not interrupt its AI search. Preserve that Trial and every earlier result; mark not-yet-started Trials `skipped`.
+- **Cancel is forceful.** Rust cancels the current Simulation worker process. Preserve completed Trials. Mark the active Trial `cancelled` (keep a partial result if the worker returns one; otherwise result is absent) and mark pending Trials `skipped`. A dedicated Simulation worker must be used so cancellation cannot kill the shared game-inspection/compilation sidecar.
+- **Native game termination takes precedence over Volvelle limits.** A Trial that ends naturally is `completed`, even if a count happens to equal the configured cap. A still-live Trial stopped before the next over-limit decision is `truncated`, with no winner/ranking.
 
-> **Implementation status:** Phase 0 discovery is complete. The exact Ludii 1.3.14 API findings, tested game fixtures, RNG limitations, agent catalogue behavior, resource-limit forwarding, cooperative interruption, player swapping, and move serialization are consolidated in [the Phase 0 capability report](../ludii-service/docs/phase-0-capability-probe.md). The diagnostic Kotlin endpoints are not the production Simulation runner. The next implementation milestone is Phase 1 (Rust domain/persistence), followed by the production Kotlin runner.
+## 3. Domain model
 
-## 2. Domain Concepts
+### Simulation configuration
 
-Use the following terminology consistently:
+An immutable execution snapshot contains:
 
-- **Variant:** The game configuration being evaluated.
-- **Simulation:** An experiment associated with a Variant.
-- **Trial:** One individual game played within a Simulation.
-- **Player:** A player position in the game.
-- **Agent:** The AI controlling a player position.
+- Variant identity for navigation and persistence.
+- Exact `.lud` source-content fingerprint and effective Variant configuration fingerprint/options.
+- Game metadata needed for validation.
+- Requested Trial count and root seed.
+- Optional maximum turns per player and starting-player rotation setting.
+- One assignment for each player position: Ludii registered Agent name, effective agent settings, and trusted randomness assessment. Each initial player position receives a stable `agentSlot`; player-to-Agent mappings can change during a Trial without changing Agent identity.
+- Ludii and Java versions, plus the Trial seed-derivation version.
 
-A Simulation contains multiple Trials. Each Trial represents one complete game.
+Simulation name and notes are editable descriptive metadata, not execution configuration. They do not participate in duplicate identity.
 
-## 3. Variant Detail Page
+The registered name returned by Ludii's game-filtered `AIRegistry` is the Agent identifier. Do not persist only the implementation class name; different registry entries can represent differently configured agents of the same class.
 
-Add a Simulations section to the Variant detail page, following the existing patterns used by other resource collections.
+### Reproducibility classification
 
-Display a table containing:
+`guaranteed` requires all of the following to be `Guaranteed`:
 
-- Simulation name.
-- AI agents / matchup.
-- Number of completed games versus requested games.
-- Status.
-- Result summary, when available.
-- Creation date.
+1. All random sources used by the selected game path.
+2. Every configured Agent path, including its configured strategy.
 
-Provide a button to create a new Simulation.
+Any `NotGuaranteed` or `Unverified` source makes the Simulation `bestEffort`. Preserve the evidence/details used to make the assessment. Reproducibility is a claim about the complete configured execution path, not merely the presence of a seed field.
 
-Users must be able to open an existing Simulation to inspect its execution status, configuration and results.
+### Execution identity and duplicate protection
 
-## 4. Create Simulation Form
+The versioned SHA-256 execution fingerprint includes:
 
-The creation form must adapt dynamically to the number of players defined by the Variant.
+- Exact source content hash (domain-separated SHA-256).
+- Effective Variant fingerprint, options, and game metadata.
+- All player assignments, registry names, and effective Agent settings.
+- Requested Trial count, turn cap, starting-player rotation.
+- Ludii/Java versions and seed-derivation version.
 
-### 4.1 General settings
+It excludes:
 
-Include:
+- Root seed (compared as a separate key).
+- Variant database ID (duplicate imports of the same data/configuration remain equivalent).
+- Simulation name and notes.
+- Runtime randomness assessments (classification evidence can evolve without changing game execution configuration).
 
-- Name.
-- Optional description or notes.
-- Number of Trials (games).
-- Random seed.
+The database has a partial unique index on `(fingerprint, seed)` for `guaranteed` rows and a `BEFORE INSERT` trigger that atomically rejects a new guaranteed row if any earlier row (including best-effort) used the same identity and seed. Rust preflight validation reports the domain error early; the database constraints protect concurrent inserts. Best-effort inserts are not rejected.
 
-Offer convenient presets for the number of games, such as 10, 30 and 50, while allowing a custom value.
+The source fingerprint covers the `.lud` text currently imported by Volvelle. Companion resources are not transferred by the existing import pipeline; when asset import is added, their content hashes must be added to execution identity before claiming exact-data deduplication for asset-dependent games.
 
-### 4.2 Random seed
+### Trial seed derivation
 
-The random seed is an important part of the Simulation configuration.
+Use a versioned, deterministic derivation from `(root seed, Trial number, purpose, Agent slot)`. Do not include Simulation or Trial UUIDs: identical guaranteed configurations with identical root seeds must derive the same streams even when the user re-creates them after deleting/reinstalling local application data.
 
-Implement the following behavior:
+Phase 1 defines `derive_seed_of_trial()` using SHA-256 domain separation (`volvelle-trial-seed-v1`). It produces separate streams for game Context, playout fallback, and each Agent slot. The version is part of the immutable configuration fingerprint. Agents that do not expose a seed API may ignore their child seed; this is why such a Simulation remains `bestEffort`.
 
-1. Automatically generate a random seed when the Create Simulation form is initialized.
-2. Immediately populate the seed input with this generated value.
-3. The user can inspect and edit the generated seed before creating the Simulation.
-4. If the user does not modify the seed, the automatically generated value must still be used.
-5. If the user enters a different seed, use the user-provided value.
-6. Allow the user to explicitly clear the seed if an unseeded execution is supported.
-7. Validate the seed according to the supported Ludii/JVM seed representation.
+## 4. Lifecycle and Trial semantics
 
-The seed must be generated only once when the form is initialized, not every time the form re-renders or another field changes.
+### Simulation states
 
-Display the seed as a normal editable input, not as a hidden or automatically changing value.
+| State | Meaning |
+|---|---|
+| `queued` | Persisted and waiting for a Rust worker. |
+| `running` | A Trial may be scheduled or executing. |
+| `pausing` | Pause requested; current Trial is allowed to finish. |
+| `paused` | No Trial is running; no next Trial starts until resumed. |
+| `stopping` | Stop requested; current Trial finishes normally, then pending Trials are skipped. |
+| `cancelling` | Cancel requested; Rust is terminating the dedicated Simulation worker. |
+| `completed` | Every requested Trial resolved as `completed` or `truncated`. |
+| `stopped` | Stop completed; existing Trial results remain and unstarted Trials are skipped. |
+| `cancelled` | Cancel completed; existing completed results remain, active Trial is cancelled if one existed, and remaining Trials are skipped. |
+| `failed` | Execution could not continue; active Trial is failed and unstarted Trials are skipped. |
 
-Optionally provide a button to generate a new seed.
+`pausing`, `stopping`, and `cancelling` are explicit intermediate states, not terminal outcomes. Terminal states are `completed`, `stopped`, `cancelled`, and `failed`.
 
-**Seed propagation requirements:**
+### Trial states
 
-The selected seed must be passed through the entire execution pipeline:
+| State | Meaning | Outcome statistics? |
+|---|---|---|
+| `pending` | Allocated but not started. | No |
+| `running` | Currently executing. | No |
+| `completed` | Ludii reports `Trial.over() == true`; natural game outcome and ranking are available. | Yes |
+| `truncated` | Volvelle reached its per-player decision-turn cap before Ludii ended the game. Preserve partial trace and measurements, but no winner/ranking. | No |
+| `cancelled` | The active worker was forcibly terminated. Preserve partial trace if available; outcome may be absent. | No |
+| `failed` | Trial execution failed. Preserve failure details. | No |
+| `skipped` | Never started because the parent Simulation stopped, was cancelled, or failed. | No |
 
-Frontend → Rust → Kotlin → Ludii.
+A Trial's `terminationReason` explains why it resolved: `gameEnded`, `maxTurnLimitReached`, `forceCancelled`, `executionFailure`, `simulationStopped`, `simulationCancelled`, or `simulationFailed`.
 
-It must control all applicable random operations involved in the Simulation, including:
+A Simulation is `completed` when all requested Trials are `completed` or `truncated`. A failure, stop, or cancellation produces its corresponding terminal Simulation status; remaining pending Trials become `skipped`. Never count `truncated`, `cancelled`, `failed`, or `skipped` Trials as completed outcomes.
 
-- Ludii game randomness and stochastic events.
-- Random AI decisions.
-- Randomized starting-player assignments.
-- Randomized player-order rotations.
-- Other experiment-level randomization.
+### Stop versus Cancel
 
-All random operations must use a consistent, seeded random-number generation strategy wherever technically possible. A seed must initialize every applicable RNG independently; it is not sufficient to set only `Context.rng()`.
+- Stop: `running → stopping`; finish the active Trial normally. After its result is persisted, do not start another Trial, mark pending Trials `skipped` with `simulationStopped`, and transition to `stopped`.
+- Cancel: `running/pausing/stopping → cancelling`; kill only the dedicated worker for that Simulation. Mark the active Trial `cancelled` with `forceCancelled` (partial result optional), skip pending Trials with `simulationCancelled`, and transition to `cancelled`.
+- Stop or Cancel from `queued`/`paused` can transition directly to the corresponding terminal state because no Trial is active.
+- Failure marks an active Trial `failed`, skips pending Trials with `simulationFailed`, and ends the Simulation as `failed`.
 
-Verified Ludii 1.3.14 surfaces are `Context.rng()` (SplitMix64) and the final `java.util.Random` argument to `Game.playout`. Built-in `RandomAI` and several built-in search/playout strategies use `ThreadLocalRandom`, which those seed surfaces do not control. The current game-filtered agent endpoint reports `NOT_GUARANTEED` for known affected implementations and `UNVERIFIED` for agents whose complete configured path has not been certified. No built-in agent is currently certified as deterministic from a Simulation seed.
+Completed Trial rows are immutable historical results. Never delete or reset them as a side effect of Stop, Cancel, or failure.
 
-A strict reproducibility mode must reject agents whose complete path is known not to be seedable and must not silently classify unverified agents as deterministic. When such agents are permitted outside strict mode, the Simulation configuration and result must explicitly state that replay is not guaranteed.
+### Maximum turns per player
 
-Do not create independent unseeded random generators for individual Trials or execution steps. For sequential Trials, derive deterministic per-Trial seeds from the Simulation seed and Trial index, then derive separate agent streams from the Trial seed and stable player/agent identifiers. If parallel execution is introduced later, use the same derivation so Trial results do not depend on scheduling order.
+`maxTurnsPerPlayer` counts **decision opportunities**, not low-level actions or serialized moves:
 
-The seed must be persisted as part of the immutable Simulation configuration and returned when the Simulation is retrieved.
+- Count one when a player is asked to make a decision.
+- A compound Ludii Move containing multiple actions counts as one decision.
+- In simultaneous steps, count one opportunity for each active player asked to decide.
+- Setup moves do not count as player turns.
+- Before a decision step, if any player who must participate would exceed their cap, stop before asking any participant for a decision. For a simultaneous step, check all active participants before collecting any choices; do not persist a half-resolved simultaneous turn.
+- Check `Trial.over()` first. If the game ended naturally, the Trial is `completed`; only a still-live Trial is `truncated`.
 
-A Simulation created with the same configuration and seed should produce reproducible results, subject to Ludii's RNG behavior, agent implementations, engine version and execution characteristics.
+The result records `turnsByPlayer` separately from setup/playout move counts. Phase 2 must implement this rule around the verified Ludii step/agent-selection API and add alternating, simultaneous, multi-player, and compound-move tests.
 
-Important: Validate the actual Ludii 1.3.14 API to determine how its random-number generator is initialized and whether individual agents maintain separate random generators. Do not assume that setting a seed in one Context automatically controls every source of randomness.
+## 5. Trial result model
 
-For reliable initial reproducibility, execute Trials sequentially. If parallel execution is introduced later, define a deterministic per-Trial seed derivation strategy.
+Preserve the native Ludii ranking array. Rank 1 is best; ties can share fractional ranks; draws do not necessarily have a universal numeric score. `winnerPlayerNumber` is optional (for draws or incomplete Trials).
 
-### 4.3 AI configuration per player
+Persist, where available:
 
-For every player position, provide:
+- Trial number, lifecycle state, termination reason, timestamps, duration.
+- Winner and original per-player ranking for naturally completed games.
+- Initial and final player-to-agent mappings; record mapping changes if agent-level move attribution is needed.
+- Setup moves, playout moves, serialized move history, and serialization version.
+- Per-agent decision count and thinking time.
+- Per-player decision-turn counts.
+- Failure details or partial cancellation data.
 
-- AI algorithm selector.
-- Maximum thinking time per move.
-- Advanced AI settings when supported.
+The mapping can change within a game (Phase 0 observed a swap in Broken Line). Player number and Agent slot are therefore distinct identities. Each Trial starts with one stable slot per player position; its initial mapping must match the Simulation assignments, and its final mapping must remain a complete one-to-one mapping. Aggregate by Agent only after applying the recorded mapping.
 
-The available AI agents must be discovered dynamically through the Kotlin/Ludii service.
+## 6. Backend and asynchronous architecture
 
-Do not hardcode the AI catalogue in the frontend or backend.
+### Ownership
 
-The agent discovery mechanism must expose compatibility information for the selected Variant.
+**Rust (`client/src-tauri`) owns:**
+- Simulation/Trial domain, validation, immutable snapshots, identity and duplicate policy.
+- SQLite persistence and atomic lifecycle transitions.
+- Job scheduling, one-at-a-time Trial orchestration, retries policy, progress, Pause/Stop/Cancel, and aggregation.
+- Per-Trial/per-purpose seed derivation.
+- Managing and terminating a dedicated Simulation worker process.
 
-The actual available list must come from the bundled Ludii version through `utils.AIRegistry.generateValidAgentNames(game)`. Persist the Ludii registry name, not only the concrete class name: different menu entries can instantiate the same implementation class with different strategy settings. The list is game-dependent and must never be hardcoded.
+**Kotlin (`ludii-service`) owns only Ludii mechanics:**
+- Load the supplied source and effective options.
+- Resolve/instantiate the requested game-compatible registered AIs.
+- Initialize supported RNG sources with the supplied child seeds.
+- Execute exactly one Trial with supplied per-agent limits and turn instrumentation.
+- Return the structured Trial result, mappings, timings, and diagnostics.
 
-Expose the agent's seedability classification and resource-limit capabilities alongside its name. Treat `NOT_GUARANTEED` and `UNVERIFIED` as different from a verified deterministic agent; no built-in agent currently has a verified deterministic classification.
+Kotlin must not own a persistent Simulation queue, application lifecycle, database schema, Trial aggregation, retry decisions, or frontend progress state.
 
-### 4.4 AI resource limits
+### Process and request model
 
-Standard setting:
-- Maximum thinking time per move.
+1. Rust persists a Simulation in `queued` and preallocates its Trial rows in the same transaction.
+2. Rust's async coordinator launches a **dedicated JVM worker process for that Simulation**. The existing shared Ludii sidecar remains dedicated to `game.inspect`, `game.compile`, and diagnostics.
+3. Rust changes the Simulation to `running`, then marks one pending Trial `running` before dispatch.
+4. Rust derives the game, playout, and per-Agent child seeds and calls the worker's `simulation.executeTrial` request for exactly one Trial.
+5. Kotlin executes the Trial and returns one response. It sends no business-level lifecycle decisions.
+6. Rust validates the response, persists the Trial result, and schedules the next Trial if the Simulation is still `running`.
+7. Pause takes effect between responses. Stop waits for the current response and then skips remaining Trials. Cancel terminates that Simulation's worker process; a process kill must never affect the shared Ludii inspection/compilation sidecar.
+8. Rust persists final state and exposes it to the Frontend. UI navigation/component lifetime does not control the worker.
 
-Advanced settings, where supported:
-- Maximum iterations.
-- Maximum search depth.
-- Leniency.
-- Agent-specific parameters.
+The RPC call may last longer than the current 30-second inspection/compilation timeout; Simulation workers need a separate timeout policy based on configured AI limits plus a safety margin. Rust performs the blocking RPC/process wait away from the async executor (for example, `spawn_blocking`) and owns process supervision. Start with one active Trial per Simulation and a bounded global number of Simulation workers (initially one) until memory and Ludii isolation are tested.
 
-Not every AI supports every parameter. Only expose applicable controls.
+No Kotlin notification/job framework is required for the first implementation: Rust knows the current Trial from persisted state and can report progress at Trial boundaries. Per-move streaming progress can be added only if the UI demonstrates a need.
 
-### 4.5 Experiment options
+## 7. Phase 1 implementation currently in the repository
 
-Include:
+The first Rust domain/persistence slice is under `client/src-tauri/src/features/simulations/`:
 
-- Optional maximum turn limit per player.
-- Optional starting-player rotation.
+- Domain types and validation for immutable configuration, Agent assignments, reproducibility assessment, lifecycle, Trial states/results, mappings, timings, and per-player turns.
+- Source-content hashing, configuration fingerprinting, and deterministic versioned child-seed derivation.
+- Operations to create/read/list Simulations, transition lifecycle, allocate/start/finish/list Trials.
+- SQLite migration `0002_simulations.sql` with Simulation and Trial tables, foreign keys, immutable configuration/identity triggers, an atomic duplicate-policy trigger plus guaranteed-run unique index, and one-running-Trial-per-Simulation constraint.
+- Typed Rust RPC request/response contract in `client/src-tauri/src/integrations/ludii_simulation.rs` for a one-Trial Kotlin adapter, with `execute_ludii_trial_on_blocking_pool()` bridging its blocking call into Rust async orchestration.
 
-Starting-player rotation must be implemented as an experiment-level option, with the actual assignment recorded for every Trial.
+Phase 1 is **started, not complete**. Tauri commands/DTOs, integration of the live Ludii capability assessment, aggregation queries, application worker manager, process supervision, and full Rust test execution remain to be completed. No Simulation frontend is implemented.
 
-Do not confuse the maximum turn limit with the AI thinking-time limit.
+## 8. Remaining implementation phases
 
-### 4.6 Creation behavior
+### Finish Phase 1 — Rust application boundary
 
-When the user submits the form:
+- Add Tauri commands and Specta DTOs for create/get/list/control/list-Trials.
+- Connect trusted runtime/agent discovery to creation validation and seedability assessments.
+- Implement aggregate queries derived from persisted Trial rows.
+- Add a Rust-owned async coordinator with persisted state recovery on application restart.
+- Add dedicated worker-process management and timeouts; preserve the shared Ludii sidecar.
+- Test concurrent duplicate creation, stop/cancel races, crash/restart recovery, and all lifecycle transitions.
 
-1. Validate the configuration.
-2. Persist the Simulation and its immutable configuration.
-3. Generate its initial lifecycle status.
-4. Submit the execution task.
-5. Navigate to the Simulation detail page.
+### Phase 2 — Minimal Kotlin single-Trial runner
 
-The user should not have to wait for all Trials to finish before navigating.
-
-## 5. Simulation Detail Page
-
-Implement a dedicated detail page for each Simulation.
-
-The page must present two different aspects of the Simulation:
-
-- Execution progress while it is running.
-- Results and analysis after it completes.
-
-### 5.1 Execution information
-
-Display:
-
-- Simulation name.
-- Associated Variant.
-- Current lifecycle status.
-- Completed Trials / requested Trials.
-- Progress percentage.
-- Elapsed time.
-- Estimated remaining time, when enough information is available.
-- Current Trial number.
-- Current move count, when available.
-- Current player and agent, when available.
-
-Progress must update without requiring a page refresh.
-
-The Simulation must continue executing when the user navigates away from its detail page.
-
-### 5.2 Execution controls
-
-Provide:
-
-- Pause.
-- Resume.
-- Stop.
-
-Stop must request graceful termination at a safe execution point.
-
-Pause must initially take effect at a safe boundary between Trials. Ludii 1.3.14 exposes `unpauseAgents()` but no symmetric public `pauseAgents()` operation; do not promise in-search pause without a Volvelle-controlled cooperative wrapper.
-
-Stop must use a cooperative execution request. Ludii `Model.interruptAIs()` sets `AI.wantsInterrupt` and waits for active agents to exit; it does not forcibly terminate a non-cooperative AI. Do not promise immediate interruption while an agent is calculating its next move, and surface a non-interruptible agent limitation clearly.
-
-Preserve all completed Trial results when a Simulation is stopped.
-
-### 5.3 Lifecycle statuses
-
-Implement explicit states:
-
-- Queued.
-- Running.
-- Paused.
-- Stopping.
-- Completed.
-- Canceled.
-- Failed.
-
-Validate all state transitions and prevent invalid operations.
-
-## 6. Trial Results
-
-Each completed Trial must preserve its individual result.
-
-Ludii's Trial object records the complete sequence of game states and moves.
-
-Its result includes:
-- Status: winner identification, or zero for a draw.
-- Ranking: an array containing the outcome ranking for every player.
-
-**Important:** Ludii uses player rankings as its general outcome representation. Do not assume every game has a conventional numeric score.
-
-For N-player games:
-- Rank 1 is the best outcome.
-- Rank N is the worst outcome.
-- Players can share ranks.
-- Draws can produce fractional rankings.
-
-Persist the actual ranking array rather than deriving the entire result from the winner status.
-
-Also collect, where available:
-
-- Trial number.
-- Initial player-to-agent mapping.
-- Final player-to-agent mapping (and mapping changes if required for per-agent analysis).
-- Move count, distinguishing setup moves from playout moves where relevant.
-- Start and finish timestamps.
-- Wall-clock duration.
-- Per-agent thinking-time measurements.
-- Final game state.
-- Move history in a versioned Ludii Trial serialization format.
-
-Ludii's `Trial.ranking()` is player-indexed (index zero is unused), rank 1 is best, larger ranks are worse, and tied ranks can be fractional. Do not interpret these values as numeric scores. Apply the final/recorded player-to-agent mapping when aggregating results by Agent.
-
-Player-to-agent mapping is especially important for games involving player swapping.
-
-Do not assume that an agent's original seat always corresponds to the same player position throughout the game.
-
-Only completed Trials should contribute to normal outcome statistics.
-
-## 7. Simulation Statistics
-
-Calculate aggregate statistics from the persisted Trial results.
-
-### 7.1 General statistics
-
-- Requested Trials.
-- Completed Trials.
-- Interrupted Trials.
-- Completion rate.
-- Total execution time.
-- Average game duration.
-- Median game duration.
-- Average move count.
-- Median move count.
-
-### 7.2 Player / agent statistics
-
-- First-place rate.
-- Average rank.
-- Rank distribution.
-- Win rate where applicable.
-- Draw rate.
-- Average thinking time.
-- Maximum thinking time.
-
-For multiplayer games, emphasize ranking distributions and average rank rather than restricting the interface to wins and losses.
-
-Do not invent numeric scores from rankings.
-
-Collect game-specific scores only when Ludii exposes a meaningful score.
-
-### 7.3 Future analysis
-
-Keep the architecture extensible for additional Ludii game-analysis metrics:
-
-- Average branching factor.
-- Game length estimation.
-- Game-tree complexity.
-- Game-tree complexity without state repetition.
-- Playouts per second.
-- AI analysis reports.
-- AI visualization data.
-
-These are future capabilities, not requirements for the initial release.
-
-## 8. Frontend Results Interface
-
-Once execution completes, present the following sections:
-
-### Summary
-
-Show aggregate statistics and comparisons between agents.
-
-### Trials
-
-Display a table of individual games, including:
-
-- Trial number.
-- Winner or draw.
-- Player rankings.
-- Move count.
-- Duration.
-- Completion status.
-
-Allow users to open individual Trial details.
-
-### Configuration
-
-Display the immutable configuration used for the Simulation, including:
-
-- Variant and effective game options.
-- AI assignments.
-- Thinking-time limits.
-- Advanced AI settings.
-- Number of Trials.
-- Random seed.
-- Starting-player rotation using deterministic player-to-agent mapping changes, with assignment recorded per Trial.
-- Maximum turn limit.
-- Ludii engine version.
-
-The seed must always be visible in the Simulation configuration, including when it was automatically generated.
-
-Preserve the configuration after completion, cancellation or failure.
-
-## 9. Backend Architecture
-
-Respect Volvelle's existing architecture:
-
-### React / TypeScript
-
-Responsible for:
-- Simulation collection.
-- Creation form.
-- Agent selectors.
-- Progress display.
-- Process controls.
-- Result visualization.
-
-### Rust / Tauri
-
-Responsible for:
-- Simulation domain.
-- Validation.
-- Persistence.
-- Lifecycle management.
-- Execution orchestration.
-- Cancellation and pause/resume requests.
-- Aggregation of Trial results.
-
-Rust must remain the authoritative owner of the Simulation domain.
-
-### Kotlin / Ludii
-
-Responsible for:
-- AI discovery.
-- Agent compatibility checks.
-- Trial creation.
-- Ludii game execution.
-- Seed initialization and propagation for every supported random source.
-- AI execution instrumentation and resource-limit forwarding.
-- Result extraction, including ranking and player-to-agent mapping.
-- Versioned move-history serialization.
-- Progress reporting and cooperative execution controls.
-
-### SQLite
-
-Responsible for persistent storage of:
-- Simulation configurations.
-- Lifecycle information.
-- Player-agent configurations.
-- Individual Trial results.
-- Optional move histories.
-
-## 10. Database Model
-
-Introduce the following entities, adapting naming and relationships to existing project conventions.
-
-### simulations
-
-- id
-- id_of_variant
-- name
-- notes
-- status
-- configuration
-- requested_trial_count
-- completed_trial_count
-- created_at
-- started_at
-- finished_at
-- error
-
-The configuration must include the seed and an immutable snapshot of the effective Variant configuration.
-
-### agents_of_simulation
-
-- id
-- id_of_simulation
-- player_number
-- agent_id
-- agent_configuration
-
-### trials_of_simulation
-
-- id
-- id_of_simulation
-- trial_number
-- status
-- ranking
-- initial_player_to_agent_mapping
-- final_player_to_agent_mapping
-- move_count
-- duration
-- started_at
-- finished_at
-
-### moves_of_trial
-
-Optional entity for storing a normalized or compressed representation of the move history.
-
-Avoid unnecessary duplication. Follow existing database conventions and migration patterns.
-
-## 11. Asynchronous Execution
-
-Do not implement Simulation execution as one long-running synchronous JSON-RPC request.
-
-Use an asynchronous execution model:
-
-1. Rust creates and persists the Simulation.
-2. Rust submits an execution task to Kotlin.
-3. Kotlin acknowledges the task.
-4. Kotlin executes Trials independently of frontend navigation.
-5. Progress updates are communicated to Rust.
-6. Rust persists Trial results and lifecycle updates.
-7. Frontend observes the latest state.
-8. Final results become available when execution completes.
-
-Extend the existing communication mechanism.
-
-Suggested notifications:
-
-- simulation.progress
-- simulation.trial.completed
-- simulation.paused
-- simulation.completed
-- simulation.failed
-
-Reuse existing transport mechanisms where possible rather than introducing an unnecessary new communication layer.
-
-## 12. Execution Strategy
-
-Start with sequential Trial execution.
-
-Although Ludii supports separate Trial objects and parallel processing, parallel execution introduces additional complexity around memory consumption, agent state, random seeds and reproducibility.
-
-Sequential execution is the preferred initial implementation.
-
-Design the runner so parallel execution can be introduced later.
-
-Use cooperative cancellation. Pause between completed Trials in the initial release; in-search pause is not a verified Ludii 1.3.14 capability.
-
-Ensure the execution loop correctly handles:
-- Alternating-move games.
-- Simultaneous-move games.
-- Stochastic games.
-- Games with multiple players.
-- Games with player swapping.
-
-Do not assume all games follow conventional two-player alternating turns.
-
-## 13. Implementation Phases
-
-### Phase 0 — Ludii execution proof of concept <badge>Complete</badge>
-
-The discovery work has been implemented and exercised against Ludii 1.3.14. See [Phase 0 capability findings](../ludii-service/docs/phase-0-capability-probe.md) for exact APIs, endpoints, fixture results, RNG audit, execution-limit semantics, cancellation limitations, mapping behavior, and serialization verification.
-
-Completed:
-
-- Runtime class/API inventory and game-filtered agent discovery through Ludii's own registry.
-- Compatibility and conservative per-agent seedability reporting.
-- Seeded Context setup, `Game.playout` fallback, controlled agent streams, and repeatability experiments.
-- Deterministic, stochastic, randomized-setup, simultaneous, and player-swap fixtures.
-- Trial status, winner, end type, ranking, move counts, move trace, and round-trip move serialization.
-- Initial/final player-to-agent mapping, including an observed swap from `1→1, 2→2` to `1→2, 2→1`.
-- Per-agent thinking-time instrumentation and total playout duration measurement.
-- `Model.startNewStep` resource-limit forwarding versus `Game.playout`'s time-only (`-1/-1` iteration/depth) behavior.
-- Cooperative interruption behavior and the limitation for non-cooperative AIs.
-
-The result is diagnostic instrumentation, not a production batch runner. Its findings constrain Phase 1 and Phase 2; in particular, no built-in agent is yet certified deterministic from the Simulation seed.
-
-### Phase 1 — Rust domain and persistence
-
-- Add Simulation domain models.
-- Add commands and validation.
-- Implement database migrations.
-- Persist configuration snapshots, including the seed.
-- Persist Trial results.
-- Implement lifecycle management.
-- Implement result aggregation.
-
-Deliverable: A testable Simulation domain.
-
-### Phase 2 — Kotlin runner and communication
-
-- Replace temporary probes with a production execution API.
-- Reuse Ludii's game-filtered agent registry and seedability metadata.
-- Implement compatibility validation and explicit deterministic/nondeterministic execution policy.
-- Implement seeded sequential Trial execution with deterministic per-Trial/per-agent seed derivation.
-- Choose an execution path that actually forwards the required per-agent time limits and iteration/depth settings; `Game.playout` does not forward iteration/depth limits.
-- Record player-to-agent mappings and account for swap moves.
-- Add versioned move-history serialization, progress notifications, and per-agent timing metrics.
-- Add cooperative Stop and Pause/Resume at Trial boundaries.
-- Connect execution results to Rust persistence.
-
-Deliverable: Fully executable Simulations without frontend dependencies.
+- Add the one-Trial `simulation.executeTrial` service method and matching transport DTOs.
+- Use Ludii's game-filtered `AIRegistry` and registry names.
+- Initialize game, fallback, and supported Agent RNG streams from supplied child seeds.
+- Use `Model.startNewStep` (or another verified path) where per-agent time/iteration/depth limits are required; `Game.playout` does not forward iteration/depth.
+- Implement decision-turn counting and maximum-turn truncation semantics.
+- Return complete/incomplete Trial results, player-agent mapping, timing, and versioned move serialization.
 
 ### Phase 3 — Frontend
 
-- Add Simulations section to Variant detail.
-- Implement creation form.
-- Implement dynamic player-agent configuration.
-- Generate and populate the random seed automatically.
-- Allow seed editing.
-- Implement Simulation detail page.
-- Add progress and process controls.
-- Add Trial results table.
-- Add aggregate statistics.
-
-Deliverable: Complete user-facing workflow.
+- Add Simulations to Variant detail.
+- Add a creation form with one Agent assignment per player, a once-generated editable seed, limits, and settings.
+- Show best-effort/guaranteed reproducibility classification and explanation.
+- Show lifecycle/progress and Pause/Stop/Cancel controls.
+- Show individual Trial outcomes, incomplete states, and aggregate statistics.
 
 ### Phase 4 — Advanced features
 
-- Starting-player rotation using deterministic player-to-agent mapping changes, with assignment recorded per Trial.
-- Advanced reproducibility options.
-- Move-history playback.
-- Advanced AI diagnostics.
-- Ludii game-analysis metrics.
-- Parallel execution.
-- Custom third-party AI JARs.
+- Move-history replay and richer Ludii analysis metrics.
+- Optional parallel execution after concurrency verification.
+- Companion asset import and inclusion of all asset digests in execution identity.
+- Third-party AI support and deeper Agent parameter discovery.
 
-## 14. Important Technical Requirements
+## 9. Required engineering rules
 
-- Follow existing Volvelle architectural patterns.
-- Do not hardcode Ludii AI names in the frontend.
-- Discover capabilities from the actual integrated Ludii version.
-- Keep Simulation configuration immutable once execution starts.
-- Always persist the automatically generated seed.
-- Seed Context RNG, playout fallback RNG, each Trial's streams, and each agent stream independently.
-- Never claim built-in-agent reproducibility without verifying its complete configured strategy path; current built-in classifications are `NOT_GUARANTEED` or `UNVERIFIED`.
-- Preserve initial/final player-to-agent mappings because player swaps change which Agent controls each player position.
-- Do not promise in-search Pause or forceful cancellation for non-cooperative agents.
-- Persist each completed Trial independently.
-- Preserve completed results after cancellation or failure.
-- Never count incomplete Trials as completed results.
-- Keep execution independent of frontend component lifetimes.
-- Do not block the main application while Simulations execute.
-- Keep the initial implementation sequential.
-- Do not introduce unnecessary dependencies or unrelated architectural changes.
+- Keep Rust authoritative. Keep Kotlin limited to one Trial's Ludii work.
+- Do not hardcode Ludii Agent names; use the game-filtered registry and persist registry names.
+- Do not upgrade `bestEffort` to `guaranteed` without auditing the complete configured path.
+- Keep root seed, seed-derivation algorithm version, and runtime versions in the immutable snapshot.
+- Use source/effective-configuration content identity, not database IDs, for duplicate protection.
+- Do not reject best-effort duplicates. Reject guaranteed duplicates with the same execution identity and root seed, even if the earlier run was best-effort.
+- Do not treat a max-turn truncation as a natural winner/draw.
+- Do not count incomplete Trial states in normal outcome statistics.
+- Preserve completed Trial records on every terminal path.
+- Stop is cooperative; Cancel can kill only the dedicated Simulation worker.
+- Keep one Trial active per Simulation until concurrency safety is demonstrated.
+- Do not claim production execution exists while only Phase 0 probes and Phase 1 contracts are present.
 
-## 15. Acceptance Criteria
+## 10. Reference documentation
 
-The feature is complete when the following workflow works end to end:
-
-1. A user opens a Variant detail page.
-2. The user creates a Simulation.
-3. The form dynamically displays one AI configuration for each player.
-4. A random seed is automatically generated and populated in the seed input.
-5. The user can keep the generated seed or replace it with a custom seed.
-6. The user configures the number of games and AI thinking times.
-7. The user starts the Simulation.
-8. The application navigates to its detail page.
-9. Trials execute asynchronously through Ludii.
-10. Progress is persisted and displayed.
-11. The user can leave and return without interrupting execution.
-12. The user can stop a Simulation without losing completed results.
-13. All completed Trials have persisted rankings and relevant metadata.
-14. The completed Simulation displays aggregate statistics and individual game results.
-15. The configuration, including the random seed, remains available for inspection.
-16. Running the same supported configuration with the same seed produces reproducible results under the verified execution conditions.
-
-## 16. Current next task
-
-Phase 0 is complete. Do not rebuild its diagnostic endpoints as production execution APIs. Read the [Phase 0 capability report](../ludii-service/docs/phase-0-capability-probe.md), then proceed with Phase 1: define the Rust Simulation domain, immutable configuration snapshot, seed/agent determinism policy, Trial result model, lifecycle, persistence, and aggregation. Design Phase 2's Kotlin runner contract from the verified 1.3.14 findings rather than assuming one `Game.playout` call satisfies all resource-limit or reproducibility requirements.
+- [Phase 0 Ludii 1.3.14 capability report](../ludii-service/docs/phase-0-capability-probe.md)
+- [Architecture](../docs/architecture.md)
+- [Domain model](../docs/domain-model.md)
+- [Roadmap](../docs/roadmap.md)
+- [Development setup](../docs/development.md)

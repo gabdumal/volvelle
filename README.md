@@ -13,7 +13,7 @@ The desktop application is built with React, TypeScript, Tauri, Rust, and SQLite
 - Persist Projects, Prototypes, and Variant catalogues in a local SQLite database.
 - Configure the light, dark, or system appearance.
 
-The Overview page is still a placeholder. Simulation execution, simulation history, and transfer of companion assets referenced by `.lud` files are not implemented.
+The Overview page is still a placeholder. A Phase 1 Rust foundation for Simulation configuration, Trial records, reproducibility classification, lifecycle, persistence, and the Kotlin one-Trial execution contract has been started. Production job execution, Tauri commands, aggregation, and the Simulation UI are not implemented yet. Companion assets referenced by `.lud` files are not transferred.
 
 ## Start here
 
@@ -23,7 +23,7 @@ The Overview page is still a placeholder. Simulation execution, simulation histo
 - [Development guide](docs/development.md) — prerequisites, setup, build, tests, and local configuration.
 - [Engineering conventions](docs/conventions.md) — naming, Rust entity APIs, frontend composition, and generated contracts.
 - [Recommended next steps and review notes](docs/roadmap.md) — implementation gaps and engineering priorities.
-- [Simulation feature brief](.agents/SIMULATION_FEATURE_BRIEF.md) — Simulation domain, workflow, and phased implementation requirements.
+- [Simulation feature brief](.agents/SIMULATION_FEATURE_BRIEF.md) — best-effort reproducibility policy, duplicate rule, lifecycle/Trial semantics, Rust/Kotlin execution boundary, and Phase 1 status.
 - [Ludii 1.3.14 Phase 0 capability report](ludii-service/docs/phase-0-capability-probe.md) — tested runtime APIs, agent discovery, RNG, execution limits, mapping, results, serialization, and cancellation findings.
 - [Client README](client/README.md) — frontend/Tauri project entry point.
 - [Ludii service README](ludii-service/README.md) — sidecar contract and build requirements.

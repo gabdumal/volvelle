@@ -20,4 +20,4 @@ Feature-specific column factories define visible columns and hidden filter colum
 
 The responsive view can render a mobile-card representation or retain a table with horizontal overflow. The table frame constrains width to its parent so a wide table does not expand the page. Page-contained responsive behavior uses the `@md/page` and `@2xl/page` container queries.
 
-For Variant-specific columns, filters, staged activation behavior, and workspace state, see the [Variant frontend guide](../../../../features/variants/README.md).
+Variant-specific columns, filters, staged activation behavior, and workspace state are implemented under `client/src/features/variants/`.

@@ -12,7 +12,7 @@ Volvelle is a local-first desktop workspace for tabletop and card-game design. I
 - **Prototype** — a Ludii game description (`.lud`) imported into a Project. Its source content is retained and immutable after creation; descriptive metadata can be edited.
 - **Variant** — a distinct compiled game configuration generated from a Prototype. Variants carry configuration identity, provenance, activation state, and designer annotations.
 
-The current product supports Project and Prototype management, Ludii inspection and compilation, Variant catalogue generation and management. It does **not** yet execute simulations or store simulation history. Do not imply that simulation, agent selection, companion-asset import, or a completed Overview dashboard exists.
+The current product supports Project and Prototype management, Ludii inspection and compilation, Variant catalogue generation and management. A Phase 1 Rust foundation for Simulation configuration, Trial persistence, lifecycle and a typed Kotlin execution boundary is present, but production execution, Tauri commands, Agent-selection UI, aggregation and Simulation pages do not yet exist. Do not imply those workflows are user-accessible. Companion-asset import and a completed Overview dashboard also do not exist.
 
 The repository is licensed `AGPL-3.0-only`; retain existing license and attribution notices.
 
@@ -239,6 +239,7 @@ When changing a contract or workflow, run the narrowest relevant tests first, th
 - `.lud` text-file import, exact source retention, source immutability, and source download.
 - Kotlin sidecar lifecycle and `ping`, `game.inspect`, `game.compile`.
 - Temporary Phase 0 Ludii discovery endpoints (`ludii.capabilities`, `ludii.probeSimulation`, `ludii.agentsForGame`, `ludii.probeAgentControls`); findings and limitations are documented in `ludii-service/docs/phase-0-capability-probe.md`.
+- Phase 1 internal Rust Simulation/Trial foundation: immutable configuration snapshots, best-effort reproducibility classification, guaranteed-run duplicate protection, deterministic child-seed derivation, lifecycle/result states, SQLite persistence, and the typed one-Trial Kotlin contract. This is not yet exposed as a user workflow.
 - Ludii metadata, options and ruleset inspection.
 - Rust candidate generation from default, ruleset and Cartesian sources.
 - Requested-candidate deduplication; effective-options fingerprinting; Variant deduplication and provenance aggregation.
@@ -249,8 +250,7 @@ When changing a contract or workflow, run the narrowest relevant tests first, th
 
 ### Not implemented
 
-- Production Simulation execution, batch jobs, lifecycle, durable Trials/results, metrics or history persistence. Current `ludii.*` endpoints are temporary diagnostics, not the production runner.
-- Application-owned Simulation agent-selection and configuration contracts. Kotlin can currently discover Ludii's game-filtered built-in registry, but Rust/UI have not integrated it into a Simulation workflow.
+- Production Simulation execution, job scheduling, dedicated worker process supervision, Tauri commands, aggregate metrics, and Simulation UI. Current `ludii.*` endpoints are temporary diagnostics, not the production runner.
 - Companion-file/directory import for relative assets referenced by `.lud`.
 - Candidate-count preflight UX, practical candidate ceiling, generation progress or cancellation.
 - Functional Overview dashboard (current content is placeholder).
@@ -298,19 +298,23 @@ The current import transfers only `.lud` text. Before claiming general compatibi
 
 The frontend reads the selected file into memory and Rust currently has no explicit source-byte ceiling. Define a maximum and validate it in both the frontend and Rust command boundary. Ensure errors are clear and do not leave partial records.
 
-### Priority 5 — Design simulations as a separate feature
+### Priority 5 — Complete the Simulation feature from the Phase 1 foundation
 
-Before adding simulation:
+The Phase 0 Ludii 1.3.14 investigation is complete. The Phase 1 Rust domain/persistence foundation has started. Read the [Simulation feature brief](SIMULATION_FEATURE_BRIEF.md) for the current policy and exact state semantics.
 
-- Inspect and test the exact Ludii 1.3.14 trial, simulation and agent APIs.
-- Define result/measurement semantics from actual engine outputs.
-- Keep game loading/compilation separate from trial execution.
-- Keep job lifecycle, history and durable records in Rust/SQLite.
-- Let Kotlin execute Ludii work and return structured results.
-- Use an asynchronous job protocol with status, cancellation and failure semantics.
-- Preserve single-worker execution until Ludii concurrency safety is demonstrated.
+Remaining work:
 
-Do not invent metrics, agent capabilities or RPC fields before validating the underlying Ludii API.
+- Add Specta DTOs and Tauri commands for Simulation creation, retrieval, listing, controls, Trial listing and aggregates.
+- Connect the live game-filtered `AIRegistry` and randomness assessments to Rust creation validation.
+- Add aggregate queries using only naturally completed Trial outcomes.
+- Implement the Rust async coordinator, durable restart recovery, sequential scheduling, and dedicated per-Simulation worker process management.
+- Implement the Kotlin adapter as one Trial per request. Keep its responsibilities limited to loading, configuring, executing and extracting Ludii data.
+- Keep the shared inspect/compile sidecar alive when a Simulation is cancelled; forceful cancellation must terminate only that Simulation's dedicated worker.
+- Implement Pause between Trials, cooperative Stop, and forceful Cancel, preserving all finished Trial rows.
+- Implement and test per-player decision-turn limits, including simultaneous and compound moves.
+- Add Frontend creation, status, controls and result analysis after the application API is stable.
+
+Duplicate protection applies only when a new Simulation is classified `guaranteed`. It is keyed by execution identity plus root seed, excluding database Variant ID and display annotations. A prior best-effort run with the same source/configuration and seed also blocks a later guaranteed duplicate. Best-effort repeats remain allowed.
 
 ### Priority 6 — Improve designer-facing workflows
 

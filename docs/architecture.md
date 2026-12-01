@@ -20,7 +20,7 @@ Ownership is deliberately split:
 |---|---|---|
 | React client | Routes, pages, forms, local UI state, rendering, query-cache coordination | `client/src/` |
 | Rust/Tauri | Commands, authoritative validation, domain entities, catalogue generation, persistence, sidecar lifecycle | `client/src-tauri/src/` |
-| SQLite | Durable Projects, Prototypes, and Variant catalogue data | Tauri application-data directory; schema in `client/src-tauri/migrations/` |
+| SQLite | Durable Projects, Prototypes, Variant catalogues, and the Phase 1 Simulation/Trial domain | Tauri application-data directory; schema in `client/src-tauri/migrations/` |
 | Kotlin sidecar | Ludii source loading, inspection, single-configuration compilation, and temporary Phase 0 diagnostics | `ludii-service/modules/` |
 | Ludii | Interpretation and compilation of `.lud` game descriptions | Local `Ludii-1.3.14.jar` dependency |
 
@@ -54,10 +54,12 @@ client/src-tauri/src/
 ├── features/
 │   ├── projects/         # Project domain, commands, operations, persistence
 │   ├── prototypes/       # Prototype domain, commands, operations, persistence
-│   └── variants/         # Variant domain, catalogue generation, commands, persistence
+│   ├── variants/         # Variant domain, catalogue generation, commands, persistence
+│   └── simulations/      # Simulation/Trial domain, validation, operations, persistence
 ├── infrastructure/      # SQLite connection/migrations and logging
 ├── integrations/
-│   └── ludii.rs         # JVM process, JSON-RPC transport, typed adapter
+│   ├── ludii.rs          # Shared JVM process, JSON-RPC transport, inspect/compile adapter
+│   └── ludii_simulation.rs # Typed one-Trial request/response contract
 └── shared/              # IDs, text rules, canonical names, shared messages
 ```
 
@@ -91,7 +93,7 @@ The current public RPC methods are:
 | `ludii.agentsForGame` | `contentOfSource` | Temporary game-filtered built-in AI catalogue and seedability classification |
 | `ludii.probeAgentControls` | `contentOfSource`, `seed` | Temporary agent-limit forwarding and cooperative-interruption probe |
 
-The four `ludii.*` operations are temporary Phase 0 diagnostics, not a production Simulation API. Their tested behavior and request/response details are consolidated in the [Phase 0 capability report](../ludii-service/docs/phase-0-capability-probe.md). There are still no production Simulation job, lifecycle, or result RPCs.
+The four `ludii.*` operations are temporary Phase 0 diagnostics, not a production Simulation API. Their tested behavior and request/response details are consolidated in the [Phase 0 capability report](../ludii-service/docs/phase-0-capability-probe.md). A Phase 1 typed Rust contract for one-Trial execution is in `integrations/ludii_simulation.rs`; the Kotlin production handler and dedicated worker process are not implemented yet. The contract has one `simulation.executeTrial` operation. Rust awaits the blocking sidecar call through `execute_ludii_trial_on_blocking_pool()` (`tokio::task::spawn_blocking`), so a Trial never blocks a Tokio runtime thread. Stop is coordinated by Rust between Trial requests; forceful Cancel terminates only the dedicated Simulation worker process and is not sent as a Kotlin lifecycle RPC. The worker supervisor itself remains future Phase 1 work.
 
 The wire protocol uses LSP4J JSON-RPC with Content-Length framing over the process's stdin/stdout. Kotlin captures the protocol output stream and redirects ordinary `System.out` output to stderr. stdout must remain protocol-only. Rust reads stderr for logs and diagnostics.
 
@@ -117,12 +119,14 @@ Expected candidate compilation failures are normal RPC results and do not termin
 
 The database file is `volvelle.sqlite3` in Tauri's application-data directory. The connection enables SQLite foreign keys and WAL journaling, uses a five-second busy timeout, and configures a pool with up to five connections. `trusted_schema` is disabled for each pool connection.
 
-The initial schema is in `client/src-tauri/migrations/0001_initial_schema.sql`. It defines Projects, Prototypes, the Variant catalogue, Variant records, provenance, activation, and diagnostics. Database triggers protect source content and generated Variant data from unsupported mutation. See [Domain model and Variant catalogue](domain-model.md) for the table responsibilities and invariants.
+Migrations are in `client/src-tauri/migrations/`. `0001_initial_schema.sql` defines Projects, Prototypes, and Variant catalogues. `0002_simulations.sql` adds the Phase 1 Simulation and Trial tables, immutable-configuration/identity triggers, a trigger enforcing the guaranteed-run duplicate policy (including previous best-effort runs), a partial unique index for guaranteed rows, and a partial unique index allowing at most one running Trial per Simulation. See [Domain model](domain-model.md) and the [Simulation brief](../.agents/SIMULATION_FEATURE_BRIEF.md).
 
-The repository currently has one initial migration. Treat it as the pre-release baseline; future schema changes should be additive migrations rather than edits to an already released migration.
+Simulation rows retain a JSON configuration snapshot, its versioned execution fingerprint, root seed, reproducibility classification, name/notes, and lifecycle timestamps. Trial rows retain explicit execution state, termination reason, optional result JSON, and failure detail. The Simulation feature currently exposes internal Rust operations; Tauri commands and frontend bindings are still future work.
 
-## Boundaries that are not implemented
+## Simulation boundary: Phase 1 foundation versus production work
 
-- There are four temporary `ludii.*` Phase 0 diagnostic RPC methods, but no production Simulation execution/job RPCs, Simulation domain entities, persisted Simulation records, or Simulation UI.
-- External companion assets for `.lud` source are not included in source transfer.
+- Rust has an initial Simulation/Trial domain, validation, persistence operations, lifecycle transitions, result states, and a typed one-Trial RPC contract. The contract exposes only `simulation.executeTrial`; worker termination remains a Rust process-supervision responsibility.
+- The Kotlin production single-Trial executor, Rust async coordinator, dedicated Simulation worker process, Tauri commands, application-level Agent discovery integration, aggregation, and Simulation UI are not implemented yet.
+- Kotlin Phase 0 diagnostics remain temporary and must not become the production job scheduler.
+- External companion assets for `.lud` source are not included in source transfer; current execution identity hashes the exact `.lud` text plus effective Variant settings.
 - Catalogue generation has no application-level candidate limit, progress stream, or cancellation command. It checks integer overflow and allocation reservation failures, but those checks do not establish a practical upper bound for large Cartesian spaces.
