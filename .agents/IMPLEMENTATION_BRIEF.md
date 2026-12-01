@@ -12,7 +12,7 @@ Volvelle is a local-first desktop workspace for tabletop and card-game design. I
 - **Prototype** — a Ludii game description (`.lud`) imported into a Project. Its source content is retained and immutable after creation; descriptive metadata can be edited.
 - **Variant** — a distinct compiled game configuration generated from a Prototype. Variants carry configuration identity, provenance, activation state, and designer annotations.
 
-The current product supports Project and Prototype management, Ludii inspection and compilation, Variant catalogue generation and management. Phase 1's Rust Simulation domain, persistence, Tauri command boundary, trusted Agent discovery, aggregation, async coordinator, and dedicated process supervision are implemented. Phase 2's Kotlin one-Trial executor and isolated worker entry point are implemented and smoke-tested against Ludii 1.3.14. The React Simulation creation and monitoring workflow has not yet been built. Companion-asset import and a completed Overview dashboard also do not exist.
+The current product supports Project and Prototype management, Ludii inspection and compilation, and Variant catalogue generation and management. Phase 1's Rust Simulation domain, persistence, Tauri command boundary, trusted Agent/randomness assessment during creation, aggregation, async coordinator, and dedicated process supervision are implemented. Phase 2's Kotlin one-Trial executor and isolated worker entry point are implemented. The user reports the current tests pass; the full Tauri-to-worker process path remains an explicit acceptance test. The React Simulation creation and monitoring workflow has not yet been built. Companion-asset import and a completed Overview dashboard also do not exist.
 
 The repository is licensed `AGPL-3.0-only`; retain existing license and attribution notices.
 
@@ -239,34 +239,38 @@ When changing a contract or workflow, run the narrowest relevant tests first, th
 - Prototype CRUD within a Project.
 - `.lud` text-file import, exact source retention, source immutability, and source download.
 - Shared Kotlin sidecar lifecycle and `ping`, `game.inspect`, `game.compile`.
-- Temporary Phase 0 Ludii discovery endpoints; findings are documented in `ludii-service/docs/phase-0-capability-probe.md`.
-- Phase 1 Rust Simulation/Trial domain, validation, immutable source/configuration snapshots, best-effort reproducibility classification, guaranteed-run duplicate protection, deterministic child-seed derivation, lifecycle/result states, SQLite persistence, Tauri/Specta commands, summary aggregation, async coordinator, and process recovery.
-- Phase 2 Kotlin single-Trial executor and isolated `SimulationWorkerMainKt` process. The shared inspection/compilation sidecar is not terminated by Simulation Cancel.
+- Phase 0 Ludii discovery endpoints and the authoritative [capability report](../ludii-service/docs/phase-0-capability-probe.md).
+- Rust Simulation/Trial domain, validation, immutable execution snapshots, best-effort reproducibility classification, guaranteed-run duplicate protection, deterministic child-seed derivation, lifecycle/result states, SQLite persistence, ten Tauri/Specta commands, summary aggregation, async coordinator, dedicated worker management, and restart recovery.
+- Kotlin `simulation.executeTrial` implementation using `Model.startNewStep`, plus the isolated `SimulationWorkerMainKt` entry point.
 - Ludii metadata, options and ruleset inspection.
 - Rust candidate generation from default, ruleset and Cartesian sources.
 - Requested-candidate deduplication; effective-options fingerprinting; Variant deduplication and provenance aggregation.
 - Atomic Prototype/catalogue persistence with compilation diagnostics.
 - Variant catalogue retrieval, designer annotation editing and transactional batch activation.
-- Included and Manage variants views, search/filtering, staged activation changes and Variant detail/edit routes.
+- Included and Manage variants views, search/filtering, staged activation changes, and Variant detail/edit routes.
 - Light, Dark and System theme selection.
 
-### Not implemented or not yet fully verified
+### Not implemented or not yet fully accepted
 
-- React Simulation creation, monitoring, Trial history, and analytics UI.
-- Full real-process LSP4J end-to-end test from Tauri/Rust to the dedicated Simulation worker. The Kotlin executor has been compiled and smoke-tested directly against Ludii 1.3.14.
-- Expanded Agent parameter support, Agent-seed adapters, per-step player-to-Agent mapping history, and partial Trial checkpoints during forceful Cancel.
+- React Simulation feature: no Simulation API module, Zod schemas, query/mutation hooks, pages, forms, routes, or components.
+- A pre-creation Tauri command to list game-filtered Agents and trusted seedability/default-limit metadata. Current Agent discovery occurs inside `create_simulation`.
+- Generated TypeScript Simulation bindings in the checked-in/source archive. The Rust binding test verifies temporary export; run the normal export workflow before Frontend imports.
+- Full process-level acceptance test from Tauri/Rust through the dedicated JVM JSON-RPC worker, Ludii execution, and SQLite result retrieval.
+- Dedicated coordinator/process tests for lifecycle races, worker failures/timeouts, and shutdown/restart.
+- Expanded Agent parameter support, Agent RNG adapters, per-step player-to-Agent mapping history, and partial Trial checkpoints during forceful Cancel.
 - Companion-file/directory import for relative assets referenced by `.lud`.
 - Candidate-count preflight UX, practical candidate ceiling, generation progress or cancellation.
 - Functional Overview dashboard (current content is placeholder).
 
-The authoritative Simulation status, limitations, and next tests are in `docs/simulations-implementation-status.md`.
+The authoritative Simulation status and Phase 3 handoff are in `docs/simulations-implementation-status.md` and `docs/phase-2-to-phase-3-handoff.md`.
 
 ## 10. Known risks and recommended next steps
 
-- Run Rust formatting, compilation, and tests on the project's Rust toolchain after changes to the coordinator; the handoff environment does not include Cargo/Rust.
-- Run the complete Gradle formatting/lint/Detekt/test suite and install distribution on Java 25 with the local Ludii JAR.
-- Exercise actual Tauri-to-worker JSON-RPC, process kill, app exit/restart, and Pause/Stop/Cancel races.
-- Decide whether paused Simulations should release the single global worker slot; currently they retain their worker process and slot.
+- Complete the real Tauri → dedicated JVM → Ludii → SQLite acceptance test and process-failure/lifecycle-race coverage before treating Phase 2 as fully accepted.
+- Add the trusted game-filtered Agent-discovery Tauri command needed by the Simulation creation form.
+- Regenerate and inspect `client/src/shared/api/generated/simulations/` before importing generated command types in React.
+- Implement the Simulation Frontend API, Variant detail collection, creation form, detail/Trial pages, and polling workflow; use the [Phase 2 → Phase 3 handoff](../docs/phase-2-to-phase-3-handoff.md).
+- Keep the one-global-worker limit until concurrency and memory behavior are tested; paused Simulations currently retain their process and worker slot.
 - Add mapping-change history if Agent-level analytics after player swaps are required.
-- Add managed companion-asset transfer and include companion asset digests in execution identity before claiming exact-data deduplication for asset-dependent games.
+- Add managed companion-asset transfer and include companion asset digests in execution identity before claiming exact-data identity for asset-dependent games.
 - Define a practical candidate ceiling and progress/cancellation for combinatorial Variant catalogue generation.

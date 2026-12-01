@@ -2,7 +2,7 @@
 
 The Kotlin/JVM services are narrow adapters around Ludii 1.3.14. Volvelle's Rust/Tauri backend owns the application domain, Simulation lifecycle, persistence, scheduling, and process supervision. The shared sidecar owns game inspection/compilation and temporary Phase 0 diagnostics; an isolated Simulation worker executes exactly one Trial per request.
 
-See the repository [architecture](../docs/architecture.md), [domain model](../docs/domain-model.md), [development guide](../docs/development.md), and the authoritative [Phase 0 capability report](docs/phase-0-capability-probe.md).
+See the repository [architecture](../docs/architecture.md), [domain model](../docs/domain-model.md), [development guide](../docs/development.md), the authoritative [Phase 0 capability report](docs/phase-0-capability-probe.md), and the [Phase 2 → Phase 3 handoff](../docs/phase-2-to-phase-3-handoff.md).
 
 ## Runtime dependency
 

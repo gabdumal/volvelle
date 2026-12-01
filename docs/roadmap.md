@@ -1,95 +1,88 @@
 # Implementation status and roadmap
 
-This document distinguishes implemented source code from planned work. A typed contract or diagnostic probe is not equivalent to a running user-facing feature.
+This roadmap distinguishes implemented source code from tested integration paths and from planned product work. A typed DTO or generated command is not by itself a complete user-facing feature.
 
-## Implemented product functionality
+## Existing product functionality
 
-- Project CRUD, validation, persistence, and frontend pages.
+- Project CRUD, validation, persistence, and Frontend pages.
 - Prototype CRUD, `.lud` source import, immutable source retention, and Variant catalogue creation.
 - Ludii `ping`, `game.inspect`, and `game.compile` through the shared Kotlin sidecar.
 - Variant catalogue generation, diagnostics, provenance, activation, annotations, and management UI.
-- Theme selection.
+- Light, Dark, and System theme selection.
 
 ## Phase 0 — Ludii capability discovery: complete
 
-Phase 0 was exercised against Ludii 1.3.14 across five representative game behaviors: alternating play, stochastic dice, randomized setup, simultaneous decisions, and player swapping. It also covered AI discovery, RNG sources, resource limits, Trial results, player mappings, move serialization, and cooperative interruption.
+The Ludii 1.3.14 runtime was examined across five representative behaviors: alternating play, stochastic dice, randomized setup, simultaneous decisions, and player swapping. Discovery also covered Agent registry behavior, random sources, execution limits, Trial results, player-to-Agent mappings, move serialization, and cooperative interruption.
 
-The authoritative findings are in the [Phase 0 capability report](../ludii-service/docs/phase-0-capability-probe.md). The most important constraints are:
+The [Phase 0 capability report](../ludii-service/docs/phase-0-capability-probe.md) is authoritative. Key findings:
 
-- A seed does not control every built-in Agent path; best-effort reproducibility is the default policy.
-- `Model.startNewStep` is the supported path for per-Agent limits; `Game.playout` does not forward iteration/depth limits.
+- Best-effort reproducibility is the default because a Simulation seed does not control every built-in Agent RNG path.
+- `Model.startNewStep` is the production execution path for per-Agent limits; `Game.playout` does not forward iteration/depth limits.
 - Player-to-Agent mapping can change during a Trial.
-- `Model.interruptAIs()` is cooperative and cannot forcibly terminate a non-cooperating Agent.
+- `Model.interruptAIs()` is cooperative and cannot forcibly stop an Agent that ignores interruption.
 - Ludii rankings are player-indexed and can contain fractional shared ranks.
 
-## Phase 1 — Rust Simulation application foundation: implemented
+## Phase 1 — Rust Simulation application foundation: complete
 
-The Rust side now includes:
+Implemented in `client/src-tauri/`:
 
-- Typed Simulation and Trial domain models, immutable execution snapshots (including exact `.lud` source text), validation, and lifecycle/Trial state machines.
-- Best-effort reproducibility classification. A Simulation is `guaranteed` only when the trusted runtime assessment certifies the game path and every selected Agent path.
-- Versioned source/configuration fingerprints and deterministic child-seed derivation.
-- Atomic duplicate protection: a new guaranteed Simulation is rejected when any prior Simulation (including best-effort) used the same execution identity and root seed. Best-effort repetitions remain allowed.
-- SQLite persistence for Simulation/Trial records, preallocated Trials, lifecycle changes, results, and summary queries.
-- Tauri commands and Specta registration for create/get/list, Trial listing, summary, and lifecycle controls.
-- A Rust-owned async coordinator that schedules one Trial at a time, enforces one global active Simulation worker initially, applies Pause between Trials, finishes the active Trial on Stop, and force-kills only the dedicated worker on Cancel.
-- Restart recovery for interrupted Simulations. Shutdown persists cancellation intent before terminating dedicated workers.
+- Typed Simulation/Trial domain, validation, lifecycle/Trial states, result validation, and immutable snapshots containing exact `.lud` source text and effective options.
+- Versioned configuration identity and deterministic child-seed derivation.
+- Best-effort policy and atomic guaranteed duplicate protection. A guaranteed creation is rejected if the same execution identity and seed were previously used by either a guaranteed or best-effort Simulation; best-effort repetitions are allowed.
+- Decimal-string seed DTOs at the TypeScript boundary, retaining signed `i64` internally.
+- SQLite migration `0002_simulations.sql`, persistence, preallocated Trial rows, lifecycle/result updates, constraints, and summary queries.
+- Ten Tauri/Specta commands for create/read/list/summary and Start/Pause/Resume/Stop/Cancel.
+- Trusted runtime Agent/randomness assessment during creation.
+- Rust-owned async coordinator, one active Simulation worker slot, dedicated JVM process supervision, and restart recovery.
 
-The Simulation feature is now exposed through the Tauri command layer. The React Simulation workflow is not yet implemented.
+## Phase 2 — Kotlin one-Trial executor and worker integration: implementation in place
 
-## Phase 2 — Kotlin one-Trial runner: started
+Implemented:
 
-Implemented in the Kotlin service:
+- `simulation.executeTrial` and `ExecutorOfLudiiTrial`.
+- Minimal `SimulationWorkerMainKt` process; inspection/compilation remains in the shared sidecar.
+- Runtime-version checks, source materialization, game-filtered Agent resolution, Context RNG seeding, supported per-Agent limits, `Model.startNewStep`, simultaneous-game handling, turn caps, rankings, timing, mappings, and serialized move history.
+- Rust integration for launching the worker, issuing one Trial request at a time, persisting results, and applying Stop/Cancel semantics.
 
-- `simulation.executeTrial`, with one prepared Trial per request.
-- A dedicated worker entry point (`SimulationWorkerMainKt`) that loads only ping and Trial execution services; the shared inspect/compile sidecar remains separate.
-- Exact Ludii/Java runtime-version checks and temporary `.lud` source materialization.
-- Game-filtered Agent resolution through Ludii's `AIRegistry`.
-- Seeded Ludii Context initialization and deterministic child-seed fields in the RPC contract.
-- `Model.startNewStep` execution for alternating and simultaneous games, with the per-Agent limits adapted at the Agent boundary.
-- Per-player decision-turn limits, natural completion versus truncation, initial/final player-to-Agent mapping, Agent timing, Trial rankings, and versioned serialized move history.
-- Integration fixtures for Tic-Tac-Toe, Gavalata, Minesweeper, Rock-Paper-Scissors, and Broken Line.
+**Phase 2 acceptance work remains:** the repository still needs a full automated Tauri → dedicated JVM → real JSON-RPC → Ludii → SQLite test, plus process crash/timeout and lifecycle race coverage. The user reports the current test suite passes; this integration gate is distinct from unit and direct executor tests.
 
-The executor is deliberately narrow: Kotlin executes one Trial and returns facts. Rust continues to own scheduling, persistence, aggregation, and lifecycle.
+See [Simulation implementation status](simulations-implementation-status.md) for exact semantics and known constraints.
 
-### Current Phase 2 limitations
+## Phase 3 — Simulation Frontend: next
 
-- The current built-in Agents do not all expose seed controls. Their per-Agent child seeds are carried in the request but may be ignored; runs therefore remain best-effort unless a complete path is certified.
-- `seedOfPlayout` is reserved for an executor path that actually uses Ludii's `Game.playout`; the production runner currently uses `Model.startNewStep`.
-- Arbitrary Agent parameter maps are not yet supported. Non-empty maps are rejected; supported scalar limits and leniency are applied.
-- Initial and final player-to-Agent mappings are persisted, but not a per-step mapping timeline. Detailed post-swap move attribution is therefore not yet supported.
-- Companion resources referenced by relative paths are not transferred with `.lud` source text.
-- The worker is currently serialized globally (one active Simulation at a time). A paused worker retains its process/slot until resumed or terminated.
-- The current result DTO includes a complete move trace only when the worker returns a result. Force-killed Trials may have no partial result.
+No Simulation React feature exists yet. Start with the [Phase 2 → Phase 3 handoff](phase-2-to-phase-3-handoff.md).
 
-## Next work
+Recommended sequence:
 
-### Finish Phase 2
+1. Add a trusted `list_agents_for_variant` Tauri/Specta command. The creation form needs compatible Agents and their defaults/seedability before it can be submitted; current discovery is only called internally by `create_simulation`.
+2. Regenerate and inspect `client/src/shared/api/generated/simulations/` bindings.
+3. Add Simulation API schemas/wrappers, query and mutation hooks, and error mappings.
+4. Add a Simulations section and creation action to Variant detail.
+5. Build the creation form with one Agent assignment per player, supported Agent limits, Trial count, max-turn limit, optional starting-player rotation, and a once-generated editable decimal-string seed.
+6. Display trusted reproducibility classification and explanation.
+7. Build Simulation detail, Trial history, aggregate statistics, and lifecycle controls.
+8. Poll persisted Simulation/summary state while execution is active; progress is currently exposed at Trial boundaries, not through a push event stream.
+9. Add API, form, route, lifecycle, and full workflow tests.
 
-1. Verify the Rust↔Kotlin JSON-RPC contract against the real LSP4J runtime, not only compile-time DTO alignment.
-2. Run the full Gradle test/format/lint/detekt suite on Java 25 and test the dedicated worker process end-to-end from Tauri.
-3. Add race/recovery tests for Pause, Stop, Cancel, app shutdown, worker startup failure, worker crash, and Trial finalization.
-4. Decide whether paused workers should release the global worker slot and whether a force-cancelled Trial should persist a partial trace through an out-of-band checkpoint mechanism.
-5. Add mapping-change history if Agent-level statistics or move attribution after swaps are required.
-6. Improve Agent parameter discovery/configuration and explicitly seed supported custom Agent adapters.
+## Phase 2 → Phase 3 integration gate
 
-### Phase 3 — Frontend
+- Run Rust and Kotlin quality/test tasks on the supported local toolchains.
+- Build/stage the Java 25 Ludii distribution with the local `Ludii-1.3.14.jar`.
+- Execute a real Trial through Tauri and the dedicated worker; verify result persistence and retrieval after restart.
+- Test worker startup failure, unexpected exit, RPC timeout, Cancel, Pause/Resume, Stop, and application shutdown/recovery.
+- Verify generated Simulation TypeScript bindings, especially that seed is `string`, not JavaScript `number`/`bigint`.
 
-- Add a Simulations collection to Variant detail.
-- Add a creation form with one Agent assignment per player and a once-generated, editable seed.
-- Display the trusted best-effort/guaranteed classification and its explanation.
-- Add Simulation progress, polling/query refresh, Pause/Stop/Cancel controls, Trial table, and aggregate results.
-- Surface unsupported Agent parameters and missing companion assets clearly.
+## Phase 4 — advanced capabilities: deferred
 
-### Phase 4 — advanced capabilities
+- Full player-to-Agent mapping timeline and Agent-attributed statistics.
+- Partial Trial checkpoints if move history must survive forceful Cancel.
+- Agent-specific parameter discovery and seed-aware adapters.
+- Companion asset import and asset digests in execution identity.
+- Optional parallel worker execution after concurrency/memory safety testing.
+- Move-history replay and additional Ludii analysis metrics.
 
-- Move-history replay and richer Ludii analysis metrics.
-- Optional parallel execution after concurrency and memory-safety verification.
-- Managed companion-asset import; include all companion asset digests in execution identity.
-- Third-party AI support and more complete Agent configuration.
-
-## Other existing engineering priorities
+## Other engineering priorities
 
 - Define a practical candidate ceiling and progress/cancellation for combinatorial Variant catalogue generation.
 - Define a source-file size policy.
-- Replace the Overview placeholder with useful product metrics after defining their query semantics.
+- Replace the Overview placeholder with product metrics after their semantics are defined.

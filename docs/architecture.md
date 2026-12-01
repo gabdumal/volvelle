@@ -41,7 +41,7 @@ Code is organized by feature:
 - `client/src/shared/` owns reusable UI, forms, data-table infrastructure, API execution, query helpers, route helpers, and utilities.
 - `client/src/routes/` contains the file-based route tree.
 
-The Overview page currently renders placeholder text. No Simulation creation or monitoring UI has been implemented; the backend Tauri command boundary is ready for that client work.
+The Overview page currently renders placeholder text. No Simulation creation or monitoring UI has been implemented. The Tauri command boundary is registered, but the Frontend still needs a read command for game-filtered Agent discovery before it can build the creation form. See the [Phase 2 → Phase 3 handoff](phase-2-to-phase-3-handoff.md).
 
 ## Rust/Tauri backend
 
@@ -62,9 +62,9 @@ client/src-tauri/src/
 └── shared/               # IDs, text rules, canonical names, shared messages
 ```
 
-The Simulation command boundary is registered and exported through Specta. Commands include creation, retrieval, listing by Variant, Trial listing, summary retrieval, and Start/Pause/Resume/Stop/Cancel. Generated files live under `client/src/shared/api/generated/simulations/` after the normal Rust/Tauri binding-export workflow; regenerate them, never hand-edit them.
+The Simulation command boundary is registered and exported through Specta. It currently exposes ten commands: creation, retrieval, listing by Variant, Trial listing, summary retrieval, and Start/Pause/Resume/Stop/Cancel. The Rust binding-export test verifies the Simulation output in a temporary directory. The current source archive does not contain `client/src/shared/api/generated/simulations/`; generate it using the normal Tauri dev/build workflow or the `export_bindings` binary before adding Frontend imports. Generated files must never be hand-edited. There is not yet a Tauri command to retrieve the Agent catalogue before creation; current creation internally performs trusted Agent discovery.
 
-The Rust `CoordinatorOfSimulations` owns the async execution loop. It persists a Trial as running before dispatch, awaits one blocking RPC call through Tokio's `spawn_blocking`, validates/persists the returned result, and schedules the next Trial. The current global semaphore permits one active Simulation worker until Ludii concurrency and memory behavior are verified. Trial progress is durable and can be polled through `get_simulation_summary`; Kotlin does not stream business-level lifecycle notifications.
+The Rust `CoordinatorOfSimulations` owns the async execution loop. It persists a Trial as running before dispatch, awaits one blocking RPC call through Tokio's `spawn_blocking`, validates/persists the returned result, and schedules the next Trial. The current global semaphore permits one active Simulation worker until Ludii concurrency and memory behavior are verified. A paused Simulation retains its worker process and global slot. Trial progress is durable and can be polled through `get_simulation_summary`; Kotlin does not stream business-level lifecycle notifications. The current code has unit/domain coverage, but the full Tauri → dedicated worker → SQLite process path remains an integration acceptance task.
 
 The shared sidecar's `rpc-io` calls are blocking. Prototype catalogue generation executes in Tauri's blocking thread pool. Simulation requests use a longer worker-specific timeout and are likewise awaited away from Tokio runtime threads.
 

@@ -13,7 +13,7 @@ The desktop application is built with React, TypeScript, Tauri, Rust, and SQLite
 - Persist Projects, Prototypes, and Variant catalogues in a local SQLite database.
 - Configure the light, dark, or system appearance.
 
-The Overview page is still a placeholder. Phase 1's Rust Simulation domain, persistence, Tauri commands, aggregation, async coordinator, and process supervision are implemented. Phase 2's Kotlin one-Trial executor and dedicated worker entry point are implemented and directly smoke-tested against Ludii 1.3.14. The React Simulation creation and monitoring workflow remains to be built. Companion assets referenced by `.lud` files are not transferred.
+The Overview page is still a placeholder. Phase 1's Rust Simulation domain, persistence, Tauri commands, aggregation, async coordinator, and process supervision are implemented. Phase 2's Kotlin one-Trial executor and dedicated worker entry point are implemented; the user reports the current tests pass. A full Tauri-to-worker process-level acceptance test remains an explicit backend integration gate. The React Simulation creation and monitoring workflow has not started. Companion assets referenced by `.lud` files are not transferred.
 
 ## Start here
 
@@ -24,7 +24,8 @@ The Overview page is still a placeholder. Phase 1's Rust Simulation domain, pers
 - [Engineering conventions](docs/conventions.md) — naming, Rust entity APIs, frontend composition, and generated contracts.
 - [Recommended next steps and review notes](docs/roadmap.md) — implementation gaps and engineering priorities.
 - [Simulation feature brief](.agents/SIMULATION_FEATURE_BRIEF.md) — product and architecture decisions, reproducibility policy, lifecycle/Trial semantics, and implementation rules.
-- [Simulation implementation status](docs/simulations-implementation-status.md) — delivered Phase 1 foundation, Phase 2 executor, verification, limitations, and next tests.
+- [Simulation implementation status](docs/simulations-implementation-status.md) — delivered Phase 1 foundation, Phase 2 implementation, verification status, and limitations.
+- [Phase 2 → Phase 3 handoff](docs/phase-2-to-phase-3-handoff.md) — concrete Frontend backlog, missing Agent-discovery API, generated-binding workflow, and acceptance criteria.
 - [Ludii 1.3.14 Phase 0 capability report](ludii-service/docs/phase-0-capability-probe.md) — tested runtime APIs, agent discovery, RNG, execution limits, mapping, results, serialization, and cancellation findings.
 - [Client README](client/README.md) — frontend/Tauri project entry point.
 - [Ludii service README](ludii-service/README.md) — sidecar contract and build requirements.

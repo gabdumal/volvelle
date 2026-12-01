@@ -198,7 +198,7 @@ Phase 1 is implemented in `client/src-tauri/src/features/simulations/` and `clie
 
 ## 8. Phase 2 implementation — Kotlin Trial executor
 
-Phase 2 has started. Kotlin provides `simulation.executeTrial`, with one fully prepared Trial per request. The dedicated `SimulationWorkerMainKt` process exposes only `ping` and this operation; the shared `MainKt` sidecar remains dedicated to inspection, compilation, Agent discovery, and Phase 0 diagnostics.
+The Phase 2 implementation is in place. Kotlin provides `simulation.executeTrial`, with one fully prepared Trial per request. The dedicated `SimulationWorkerMainKt` process exposes only `ping` and this operation; the shared `MainKt` sidecar remains dedicated to inspection, compilation, Agent discovery, and Phase 0 diagnostics.
 
 `ExecutorOfLudiiTrial`:
 
@@ -226,31 +226,34 @@ Current limits are intentional and must remain visible in future UI/API work:
 - The coordinator initially allows one active Simulation worker globally. A paused Simulation retains its process/slot until it resumes, stops, or is cancelled.
 - Only `.lud` text and effective option settings are sent. Relative companion assets are not transferred or included in the execution fingerprint.
 - A Trial's move trace is serialized with a version field. Do not assume serialization format compatibility across Ludii versions.
+- The current turn cap counts decision opportunities around `Model.startNewStep`; compound-move-specific turn semantics still need fixture coverage. Starting-player rotation is currently applied only to alternating-move games.
 
 ## 10. Remaining implementation phases
 
-### Finish Phase 2
+### Phase 2 acceptance gate
 
-- Run the complete Gradle format/lint/Detekt/test suite and build the installable distribution on Java 25 with the project's local Ludii JAR.
-- Test the actual LSP4J process boundary from Rust/Tauri to the dedicated JVM worker, including long requests and forceful process termination.
+The Phase 2 implementation is present, but the complete process-level acceptance path remains to be verified:
+
+- Run the full Gradle format/lint/Detekt/test suite and build the installable distribution on Java 25 with the project's local Ludii JAR.
+- Test the actual Tauri → dedicated JVM → JSON-RPC → Ludii → SQLite path, including long requests and forceful process termination.
 - Add race/recovery coverage for Pause, Stop, Cancel, app shutdown, worker startup failure, worker crash, and result finalization.
-- Decide whether a paused worker should release the global worker slot and whether partial cancellation traces need an out-of-band checkpoint protocol.
-- Add mapping-change timeline capture if Agent-level post-swap analytics are required.
-- Expand Agent configuration support and seed-aware adapters where Ludii exposes appropriate APIs.
+- Verify generated Simulation bindings in the client source tree.
 
 ### Phase 3 — Frontend
 
+- Add a trusted `list_agents_for_variant` Tauri command so the creation form can populate game-compatible Agents and defaults before submission.
+- Generate and consume Specta Simulation bindings; add Frontend API schemas, query/mutation hooks, and error handling.
 - Add Simulations to Variant detail.
-- Add a creation form with one Agent assignment per player and a once-generated editable seed.
-- Display trusted `bestEffort`/`guaranteed` classification and the assessment details.
-- Add Simulation progress, polling, Pause/Stop/Cancel controls, Trials table, and aggregate results.
+- Add a creation form with one Agent assignment per player and a once-generated editable decimal-string seed.
+- Display trusted `bestEffort`/`guaranteed` classification and assessment details.
+- Add Simulation detail, Trial history, summary metrics, polling, and Pause/Stop/Cancel controls.
 
-### Phase 4 — Advanced capabilities
+### Phase 4 — advanced capabilities
 
-- Move-history replay and richer Ludii analysis metrics.
-- Optional parallel execution after concurrency and memory-safety verification.
-- Companion-asset import and asset digests in execution identity.
-- Third-party AI support and more complete Agent configuration.
+- Add mapping-change timeline and Agent-attributed post-swap analytics if required.
+- Expand Agent configuration and seed-aware adapters where Ludii exposes appropriate APIs.
+- Add companion-asset import and include asset digests in execution identity.
+- Add move-history replay, richer Ludii analysis metrics, third-party AI support, and optional parallel execution only after concurrency and memory-safety verification.
 
 ## 11. Required engineering rules
 
@@ -271,6 +274,7 @@ Current limits are intentional and must remain visible in future UI/API work:
 
 - [Phase 0 Ludii 1.3.14 capability report](../ludii-service/docs/phase-0-capability-probe.md)
 - [Simulation implementation status](../docs/simulations-implementation-status.md)
+- [Phase 2 → Phase 3 handoff](../docs/phase-2-to-phase-3-handoff.md)
 - [Architecture](../docs/architecture.md)
 - [Domain model](../docs/domain-model.md)
 - [Roadmap](../docs/roadmap.md)
