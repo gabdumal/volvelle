@@ -7,9 +7,10 @@ use specta_typescript::{Layout, Typescript};
 use tauri::Manager;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
+use crate::features::simulations::coordinator::CoordinatorOfSimulations;
 use crate::{
     app::state::StateOfApp,
-    features::{projects, prototypes, variants},
+    features::{projects, prototypes, simulations, variants},
     infrastructure::{database::connect_database, logging::initialize_logging},
     integrations::ludii::RuntimeOfLudii,
 };
@@ -32,6 +33,16 @@ fn commands_builder() -> BuilderOfSpecta {
             variants::commands::get_catalogue_of_prototype,
             variants::commands::update_activation_of_variants,
             variants::commands::update_annotations_of_variant,
+            simulations::commands::create_simulation,
+            simulations::commands::get_simulation,
+            simulations::commands::list_simulations_of_variant,
+            simulations::commands::list_trials_of_simulation,
+            simulations::commands::get_simulation_summary,
+            simulations::commands::start_simulation,
+            simulations::commands::pause_simulation,
+            simulations::commands::resume_simulation,
+            simulations::commands::stop_simulation,
+            simulations::commands::cancel_simulation,
         ])
         .error_handling(ErrorHandlingMode::Result)
 }
@@ -70,6 +81,23 @@ fn variants_commands_builder() -> BuilderOfSpecta {
         .error_handling(ErrorHandlingMode::Result)
 }
 
+fn simulations_commands_builder() -> BuilderOfSpecta {
+    Builder::<tauri::Wry>::new()
+        .commands(collect_commands![
+            simulations::commands::create_simulation,
+            simulations::commands::get_simulation,
+            simulations::commands::list_simulations_of_variant,
+            simulations::commands::list_trials_of_simulation,
+            simulations::commands::get_simulation_summary,
+            simulations::commands::start_simulation,
+            simulations::commands::pause_simulation,
+            simulations::commands::resume_simulation,
+            simulations::commands::stop_simulation,
+            simulations::commands::cancel_simulation,
+        ])
+        .error_handling(ErrorHandlingMode::Result)
+}
+
 fn export_builder_file(builder: BuilderOfSpecta, path_of_generated_file: &Path) {
     if let Some(directory_of_generated_file) = path_of_generated_file.parent() {
         fs::create_dir_all(directory_of_generated_file)
@@ -94,6 +122,7 @@ pub(crate) fn export_feature_bindings(directory_of_generated_bindings: &Path) {
     let directory_of_project_bindings = directory_of_generated_bindings.join("projects");
     let directory_of_prototype_bindings = directory_of_generated_bindings.join("prototypes");
     let directory_of_variant_bindings = directory_of_generated_bindings.join("variants");
+    let directory_of_simulation_bindings = directory_of_generated_bindings.join("simulations");
 
     export_builder_file(
         projects_commands_builder(),
@@ -160,6 +189,31 @@ pub(crate) fn export_feature_bindings(directory_of_generated_bindings: &Path) {
         ),
         &directory_of_variant_bindings.join("errors.ts"),
     );
+    export_builder_file(
+        simulations_commands_builder(),
+        &directory_of_simulation_bindings.join("commands.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new().constant(
+            "NAMES_OF_SIMULATION",
+            simulations::names::NAMES_OF_SIMULATION,
+        ),
+        &directory_of_simulation_bindings.join("names.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new().constant(
+            "RULES_OF_SIMULATION",
+            simulations::rules::RULES_OF_SIMULATION,
+        ),
+        &directory_of_simulation_bindings.join("rules.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new().constant(
+            "ERROR_CODES_OF_SIMULATION",
+            simulations::errors::ERROR_CODES_OF_SIMULATION,
+        ),
+        &directory_of_simulation_bindings.join("errors.ts"),
+    );
 }
 
 pub fn export_typescript_bindings() {
@@ -202,6 +256,13 @@ pub fn run() {
             }
             application.manage(ludii_runtime);
 
+            let coordinator = CoordinatorOfSimulations::new(
+                application.handle().clone(),
+                application.state::<StateOfApp>().database.clone(),
+            );
+            tauri::async_runtime::block_on(coordinator.recover_interrupted())?;
+            application.manage(coordinator);
+
             Ok(())
         })
         .invoke_handler(builder_of_commands.invoke_handler())
@@ -209,10 +270,14 @@ pub fn run() {
         .expect("failed to build Tauri application");
 
     application.run(|application_handle, event| {
-        if let tauri::RunEvent::Exit = event
-            && let Some(ludii_runtime) = application_handle.try_state::<RuntimeOfLudii>()
-        {
-            ludii_runtime.shutdown();
+        if let tauri::RunEvent::Exit = event {
+            if let Some(coordinator) = application_handle.try_state::<CoordinatorOfSimulations>() {
+                let coordinator = coordinator.inner().clone();
+                tauri::async_runtime::block_on(coordinator.shutdown_all());
+            }
+            if let Some(ludii_runtime) = application_handle.try_state::<RuntimeOfLudii>() {
+                ludii_runtime.shutdown();
+            }
         }
     });
 }

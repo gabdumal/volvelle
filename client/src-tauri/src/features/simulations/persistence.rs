@@ -14,6 +14,7 @@ use super::model::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapshotOfVariantFromStorage {
     pub id: IdOfVariant,
+    pub content_of_source: String,
     pub fingerprint_of_source_content: String,
     pub fingerprint: String,
     pub options_in_effect: Vec<String>,
@@ -103,6 +104,7 @@ pub async fn get_variant_snapshot(
 
     Ok(SnapshotOfVariantFromStorage {
         id: id_of_variant,
+        content_of_source: row.3.clone(),
         fingerprint_of_source_content: super::model::fingerprint_of_ludii_source(&row.3),
         fingerprint: row.0,
         options_in_effect,

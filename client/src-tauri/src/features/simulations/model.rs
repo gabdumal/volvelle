@@ -83,6 +83,8 @@ pub struct AssignmentOfAgentToPlayer {
 #[serde(rename_all = "camelCase")]
 pub struct SnapshotOfVariant {
     pub id: IdOfVariant,
+    /// Immutable source text captured at Simulation creation; later Prototype changes cannot affect execution.
+    pub content_of_source: String,
     pub fingerprint_of_source_content: String,
     pub fingerprint: String,
     pub options_in_effect: Vec<String>,
@@ -923,8 +925,11 @@ fn validate_configuration(
 }
 
 fn validate_variant_snapshot(variant: &SnapshotOfVariant) -> Result<(), ErrorOfSimulation> {
-    if variant.fingerprint.trim().is_empty()
+    if variant.content_of_source.trim().is_empty()
+        || variant.fingerprint.trim().is_empty()
         || variant.fingerprint_of_source_content.trim().is_empty()
+        || fingerprint_of_ludii_source(&variant.content_of_source)
+            != variant.fingerprint_of_source_content
     {
         return Err(ErrorOfSimulation::InvalidVariantSnapshot);
     }
@@ -990,6 +995,14 @@ fn validate_assignments(
         }
         if !assignment.configuration.parameters.is_object() {
             return Err(ErrorOfSimulation::AgentParametersMustBeObject);
+        }
+        if assignment
+            .configuration
+            .parameters
+            .as_object()
+            .is_some_and(|parameters| !parameters.is_empty())
+        {
+            return Err(ErrorOfSimulation::AgentParametersNotSupported);
         }
         if assignment
             .assessment_of_randomness
@@ -1094,6 +1107,8 @@ pub enum ErrorOfSimulation {
     InvalidAgentLimit,
     #[error("Agent-specific parameters must be a JSON object.")]
     AgentParametersMustBeObject,
+    #[error("This Ludii executor does not support arbitrary Agent parameters yet.")]
+    AgentParametersNotSupported,
     #[error("A game or Agent randomness assessment contains an invalid detail.")]
     InvalidRandomnessAssessment,
     #[error("Ludii and Java runtime versions are required.")]
@@ -1149,6 +1164,7 @@ mod tests {
             notes: String::new(),
             variant: SnapshotOfVariant {
                 id: IdOfVariant::new_v4(),
+                content_of_source: "(game \"test\")".to_owned(),
                 fingerprint_of_source_content: fingerprint_of_ludii_source("(game \"test\")"),
                 fingerprint: "variant-fingerprint".to_owned(),
                 options_in_effect: vec!["Board Size/3x3".to_owned()],

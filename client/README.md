@@ -2,7 +2,7 @@
 
 This directory is the pnpm workspace and Tauri application. The React/TypeScript frontend is in `src/`; the Rust/Tauri backend is in `src-tauri/`.
 
-For the complete system architecture, domain rules, and implementation status, start with the [repository README](../README.md) and [canonical documentation](../docs/).
+For the complete system architecture, domain rules, and implementation status, start with the [repository README](../README.md), [canonical documentation](../docs/), and [Simulation implementation status](../docs/simulations-implementation-status.md).
 
 ## Run
 

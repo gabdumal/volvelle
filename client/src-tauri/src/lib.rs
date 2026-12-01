@@ -35,6 +35,10 @@ mod binding_tests {
             "variants/rules.ts",
             "variants/names.ts",
             "variants/errors.ts",
+            "simulations/commands.ts",
+            "simulations/rules.ts",
+            "simulations/names.ts",
+            "simulations/errors.ts",
         ] {
             assert!(
                 directory.path().join(path).is_file(),
@@ -101,6 +105,29 @@ mod binding_tests {
         assert!(variant_commands.contains("indexOfConfiguration: number"));
         assert!(variant_commands.contains("indexOfCombination: number"));
 
+        let simulation_commands =
+            fs::read_to_string(directory.path().join("simulations/commands.ts")).unwrap();
+        for command in [
+            "createSimulation",
+            "getSimulation",
+            "listSimulationsOfVariant",
+            "listTrialsOfSimulation",
+            "getSimulationSummary",
+            "startSimulation",
+            "pauseSimulation",
+            "resumeSimulation",
+            "stopSimulation",
+            "cancelSimulation",
+        ] {
+            assert!(
+                simulation_commands.contains(command),
+                "missing generated Simulation command {command}"
+            );
+        }
+        assert!(simulation_commands.contains("DtoOfSimulation"));
+        assert!(simulation_commands.contains("DtoOfTrial"));
+        assert!(simulation_commands.contains("DtoOfSummaryOfSimulation"));
+
         let project_rules = fs::read_to_string(directory.path().join("projects/rules.ts")).unwrap();
         let prototype_rules =
             fs::read_to_string(directory.path().join("prototypes/rules.ts")).unwrap();
@@ -146,7 +173,23 @@ mod binding_tests {
         assert!(all_generated_types.contains("NAME_IS_DUPLICATE"));
         assert!(all_generated_types.contains("STORAGE_ERROR"));
 
-        for feature in ["projects", "prototypes", "variants"] {
+        assert!(
+            fs::read_to_string(directory.path().join("simulations/rules.ts"))
+                .unwrap()
+                .contains("RULES_OF_SIMULATION")
+        );
+        assert!(
+            fs::read_to_string(directory.path().join("simulations/names.ts"))
+                .unwrap()
+                .contains("NAMES_OF_SIMULATION")
+        );
+        assert!(
+            fs::read_to_string(directory.path().join("simulations/errors.ts"))
+                .unwrap()
+                .contains("ERROR_CODES_OF_SIMULATION")
+        );
+
+        for feature in ["projects", "prototypes", "variants", "simulations"] {
             for expected_file in ["commands.ts", "rules.ts", "names.ts", "errors.ts"] {
                 assert!(
                     directory.path().join(feature).join(expected_file).is_file(),

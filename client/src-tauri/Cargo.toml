@@ -37,7 +37,7 @@ tauri-plugin-dev-invoke = "0.3.1"
 tauri-plugin-shell = "2.6.0"
 tauri-specta = { version = "2.0.0-rc.29", features = ["typescript"] }
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }
 unicode-normalization = "0.1.26"

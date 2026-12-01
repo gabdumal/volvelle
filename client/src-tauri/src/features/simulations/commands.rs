@@ -1,0 +1,283 @@
+use tauri::State;
+
+use crate::{
+    app::state::StateOfApp,
+    integrations::ludii::RuntimeOfLudii,
+    shared::domain::ids::{IdOfSimulation, IdOfVariant},
+};
+
+use super::{
+    coordinator::CoordinatorOfSimulations,
+    dto::{DtoOfSimulation, DtoOfSummaryOfSimulation, DtoOfTrial, RequestToCreateSimulation},
+    errors::{CommandErrorOfSimulation, ErrorOfSimulationCommand},
+    operations::{self, AssessmentOfExecutionEnvironment},
+    persistence,
+};
+
+#[tauri::command]
+#[specta::specta]
+pub async fn create_simulation(
+    state: State<'_, StateOfApp>,
+    ludii_runtime: State<'_, RuntimeOfLudii>,
+    request: RequestToCreateSimulation,
+) -> Result<DtoOfSimulation, CommandErrorOfSimulation> {
+    let id_of_variant = request
+        .id_of_variant
+        .parse::<IdOfVariant>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidVariantIdentifier)?;
+    let variant = persistence::get_variant_snapshot(&state.database, id_of_variant)
+        .await
+        .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
+    let runtime_agents = ludii_runtime
+        .list_agents_for_game(&variant.content_of_source, &variant.options_in_effect)
+        .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
+
+    let assessments_of_agents = runtime_agents
+        .registered_agents
+        .into_iter()
+        .filter(|agent| agent.error.is_none())
+        .map(|agent| {
+            (
+                agent.registered_name,
+                super::model::AssessmentOfRandomSource {
+                    seedability: match agent.seedability.as_str() {
+                        "GUARANTEED" => super::model::SeedabilityOfRandomSource::Guaranteed,
+                        "NOT_GUARANTEED" => super::model::SeedabilityOfRandomSource::NotGuaranteed,
+                        _ => super::model::SeedabilityOfRandomSource::Unverified,
+                    },
+                    details: vec![agent.seedability_details],
+                },
+            )
+        })
+        .collect();
+
+    let assessment = AssessmentOfExecutionEnvironment {
+        version_of_ludii: runtime_agents.version,
+        version_of_java: runtime_agents.java_version,
+        assessment_of_game_randomness: super::model::AssessmentOfRandomSource {
+            seedability: match runtime_agents.game_randomness_seedability.as_str() {
+                "GUARANTEED" => super::model::SeedabilityOfRandomSource::Guaranteed,
+                "NOT_GUARANTEED" => super::model::SeedabilityOfRandomSource::NotGuaranteed,
+                _ => super::model::SeedabilityOfRandomSource::Unverified,
+            },
+            details: vec![runtime_agents.game_randomness_seedability_details],
+        },
+        assessments_of_agents,
+    };
+
+    let request = operations::RequestToCreateSimulation::try_from(request)
+        .map_err(ErrorOfSimulationCommand::InvalidRequest)?;
+    let simulation = operations::create_simulation(&state.database, request, assessment)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
+    DtoOfSimulation::try_from(simulation).map_err(|error| {
+        CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_simulation(
+    state: State<'_, StateOfApp>,
+    id: String,
+) -> Result<DtoOfSimulation, CommandErrorOfSimulation> {
+    let id = id
+        .parse::<IdOfSimulation>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidSimulationIdentifier)?;
+    let simulation = operations::get_simulation(&state.database, id)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
+    DtoOfSimulation::try_from(simulation).map_err(|error| {
+        CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn list_simulations_of_variant(
+    state: State<'_, StateOfApp>,
+    id_of_variant: String,
+) -> Result<Vec<DtoOfSimulation>, CommandErrorOfSimulation> {
+    let id_of_variant = id_of_variant
+        .parse::<IdOfVariant>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidVariantIdentifier)?;
+    let simulations = operations::list_simulations_of_variant(&state.database, id_of_variant)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
+    simulations
+        .into_iter()
+        .map(DtoOfSimulation::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
+        })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn list_trials_of_simulation(
+    state: State<'_, StateOfApp>,
+    id_of_simulation: String,
+) -> Result<Vec<DtoOfTrial>, CommandErrorOfSimulation> {
+    let id_of_simulation = id_of_simulation
+        .parse::<IdOfSimulation>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidSimulationIdentifier)?;
+    let trials = operations::list_trials_of_simulation(&state.database, id_of_simulation)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
+    trials
+        .into_iter()
+        .map(DtoOfTrial::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
+        })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_simulation_summary(
+    state: State<'_, StateOfApp>,
+    id_of_simulation: String,
+) -> Result<DtoOfSummaryOfSimulation, CommandErrorOfSimulation> {
+    let id_of_simulation = id_of_simulation
+        .parse::<IdOfSimulation>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidSimulationIdentifier)?;
+    operations::get_simulation_summary(&state.database, id_of_simulation)
+        .await
+        .map(DtoOfSummaryOfSimulation::from)
+        .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn start_simulation(
+    coordinator: State<'_, CoordinatorOfSimulations>,
+    state: State<'_, StateOfApp>,
+    id: String,
+) -> Result<DtoOfSimulation, CommandErrorOfSimulation> {
+    let id = id
+        .parse::<IdOfSimulation>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidSimulationIdentifier)?;
+    coordinator
+        .start(id)
+        .await
+        .map_err(ErrorOfSimulationCommand::Coordinator)
+        .map_err(CommandErrorOfSimulation::from)?;
+    let simulation = operations::get_simulation(&state.database, id)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
+    DtoOfSimulation::try_from(simulation).map_err(|error| {
+        CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn pause_simulation(
+    coordinator: State<'_, CoordinatorOfSimulations>,
+    state: State<'_, StateOfApp>,
+    id: String,
+) -> Result<DtoOfSimulation, CommandErrorOfSimulation> {
+    let id = id
+        .parse::<IdOfSimulation>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidSimulationIdentifier)?;
+    coordinator
+        .pause(id)
+        .await
+        .map_err(ErrorOfSimulationCommand::Coordinator)
+        .map_err(CommandErrorOfSimulation::from)?;
+    let simulation = operations::get_simulation(&state.database, id)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
+    DtoOfSimulation::try_from(simulation).map_err(|error| {
+        CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn resume_simulation(
+    coordinator: State<'_, CoordinatorOfSimulations>,
+    state: State<'_, StateOfApp>,
+    id: String,
+) -> Result<DtoOfSimulation, CommandErrorOfSimulation> {
+    let id = id
+        .parse::<IdOfSimulation>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidSimulationIdentifier)?;
+    coordinator
+        .resume(id)
+        .await
+        .map_err(ErrorOfSimulationCommand::Coordinator)
+        .map_err(CommandErrorOfSimulation::from)?;
+    let simulation = operations::get_simulation(&state.database, id)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
+    DtoOfSimulation::try_from(simulation).map_err(|error| {
+        CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn stop_simulation(
+    coordinator: State<'_, CoordinatorOfSimulations>,
+    state: State<'_, StateOfApp>,
+    id: String,
+) -> Result<DtoOfSimulation, CommandErrorOfSimulation> {
+    let id = id
+        .parse::<IdOfSimulation>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidSimulationIdentifier)?;
+    coordinator
+        .stop(id)
+        .await
+        .map_err(ErrorOfSimulationCommand::Coordinator)
+        .map_err(CommandErrorOfSimulation::from)?;
+    let simulation = operations::get_simulation(&state.database, id)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
+    DtoOfSimulation::try_from(simulation).map_err(|error| {
+        CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cancel_simulation(
+    coordinator: State<'_, CoordinatorOfSimulations>,
+    state: State<'_, StateOfApp>,
+    id: String,
+) -> Result<DtoOfSimulation, CommandErrorOfSimulation> {
+    let id = id
+        .parse::<IdOfSimulation>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidSimulationIdentifier)?;
+    coordinator
+        .cancel(id)
+        .await
+        .map_err(ErrorOfSimulationCommand::Coordinator)
+        .map_err(CommandErrorOfSimulation::from)?;
+    let simulation = operations::get_simulation(&state.database, id)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
+    DtoOfSimulation::try_from(simulation).map_err(|error| {
+        CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
+    })
+}

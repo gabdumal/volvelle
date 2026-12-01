@@ -1,5 +1,9 @@
 mod support;
 
+use volvelle_lib::features::variants::catalogue::{
+    DtoOfCompilationOfGame, DtoOfInspectionOfGame, DtoOfMetadataOfGame, ServiceForLudiiGame,
+};
+
 use volvelle_lib::features::{
     projects::operations::create_project,
     prototypes::{
@@ -11,6 +15,34 @@ use volvelle_lib::features::{
     },
 };
 
+#[derive(Debug, Clone, Copy, Default)]
+struct NoOptionsLudiiService;
+
+impl ServiceForLudiiGame for NoOptionsLudiiService {
+    fn inspect_game(&self, _content_of_source: &str) -> Result<DtoOfInspectionOfGame, String> {
+        Ok(DtoOfInspectionOfGame {
+            metadata_of_game: DtoOfMetadataOfGame::default(),
+            default_options_in_effect: Vec::new(),
+            categories_of_options: Vec::new(),
+            rulesets: Vec::new(),
+        })
+    }
+
+    fn compile_game(
+        &self,
+        _content_of_source: &str,
+        settings_of_options: &[String],
+    ) -> Result<DtoOfCompilationOfGame, String> {
+        Ok(DtoOfCompilationOfGame {
+            success_of_compilation: true,
+            options_of_request: settings_of_options.to_vec(),
+            options_in_effect: Vec::new(),
+            metadata_of_game: Some(DtoOfMetadataOfGame::default()),
+            diagnostics: Vec::new(),
+        })
+    }
+}
+
 #[tokio::test]
 async fn creates_lists_updates_and_deletes_prototypes() {
     let (_directory, database) = support::temporary_database().await;
@@ -21,7 +53,7 @@ async fn creates_lists_updates_and_deletes_prototypes() {
 
     let prototype = create_prototype_for_project(
         &database,
-        support::NoOptionsLudiiService,
+        NoOptionsLudiiService,
         *project.id(),
         "First version",
         "Prototype notes",
@@ -77,7 +109,7 @@ async fn scopes_prototype_names_to_their_parent_project() {
 
     create_prototype_for_project(
         &database,
-        support::NoOptionsLudiiService,
+        NoOptionsLudiiService,
         *first_project.id(),
         "Default",
         "",
@@ -88,7 +120,7 @@ async fn scopes_prototype_names_to_their_parent_project() {
     .unwrap();
     create_prototype_for_project(
         &database,
-        support::NoOptionsLudiiService,
+        NoOptionsLudiiService,
         *second_project.id(),
         "Default",
         "",
@@ -120,7 +152,7 @@ async fn rejects_a_prototype_name_duplicate_within_the_same_project() {
     let project = create_project(&database, "Chess", "").await.unwrap();
     create_prototype_for_project(
         &database,
-        support::NoOptionsLudiiService,
+        NoOptionsLudiiService,
         *project.id(),
         "Default",
         "",
@@ -132,7 +164,7 @@ async fn rejects_a_prototype_name_duplicate_within_the_same_project() {
 
     let result = create_prototype_for_project(
         &database,
-        support::NoOptionsLudiiService,
+        NoOptionsLudiiService,
         *project.id(),
         "default",
         "",
@@ -150,7 +182,7 @@ async fn does_not_return_a_prototype_through_the_wrong_project() {
     let second_project = create_project(&database, "Second", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,
-        support::NoOptionsLudiiService,
+        NoOptionsLudiiService,
         *first_project.id(),
         "Default",
         "",
@@ -170,7 +202,7 @@ async fn parent_project_deletion_cascades_to_prototypes() {
     let project = create_project(&database, "Chess", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,
-        support::NoOptionsLudiiService,
+        NoOptionsLudiiService,
         *project.id(),
         "Default",
         "",
@@ -198,7 +230,7 @@ async fn database_rejects_direct_prototype_content_changes() {
     let project = create_project(&database, "Chess", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,
-        support::NoOptionsLudiiService,
+        NoOptionsLudiiService,
         *project.id(),
         "Default",
         "",
@@ -227,7 +259,7 @@ async fn rejects_empty_prototype_content() {
     let project = create_project(&database, "Chess", "").await.unwrap();
     let result = create_prototype_for_project(
         &database,
-        support::NoOptionsLudiiService,
+        NoOptionsLudiiService,
         *project.id(),
         "Default",
         "",
@@ -243,7 +275,7 @@ async fn rejects_creation_for_a_missing_project() {
     let (_directory, database) = support::temporary_database().await;
     let result = create_prototype_for_project(
         &database,
-        support::NoOptionsLudiiService,
+        NoOptionsLudiiService,
         volvelle_lib::shared::domain::ids::IdOfProject::new_v4(),
         "Default",
         "",
@@ -261,7 +293,7 @@ async fn prototype_summary_does_not_expose_source_content() {
     let project = create_project(&database, "Chess", "").await.unwrap();
     create_prototype_for_project(
         &database,
-        support::NoOptionsLudiiService,
+        NoOptionsLudiiService,
         *project.id(),
         "Default",
         "Notes",
@@ -284,7 +316,7 @@ async fn persists_normalized_name_of_source_files_on_create_and_update() {
     let project = create_project(&database, "Chess", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,
-        support::NoOptionsLudiiService,
+        NoOptionsLudiiService,
         *project.id(),
         "Default",
         "",

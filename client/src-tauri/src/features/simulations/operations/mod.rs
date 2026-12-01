@@ -9,7 +9,7 @@ use super::{
     model::{
         AssessmentOfRandomSource, AssignmentOfAgentToPlayer, AttributesOfSimulation,
         ConfigurationOfAgent, EventOfSimulationLifecycle, ResultOfTrial, Simulation,
-        SnapshotOfVariant, StatusOfTrial,
+        SnapshotOfVariant, StatusOfTrial, Trial,
     },
     persistence::{self, ErrorOfSimulationPersistence},
 };
@@ -31,6 +31,35 @@ pub struct RequestToCreateSimulation {
     pub max_turns_per_player: Option<u32>,
     pub rotate_starting_player: bool,
     pub assignments: Vec<AssignmentRequestedByUser>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StatisticsOfPlayerInSimulation {
+    pub player_number: u32,
+    pub count_of_completed_trials: u32,
+    pub count_of_wins: u32,
+    pub count_of_first_places: u32,
+    pub average_rank: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SummaryOfSimulation {
+    pub count_of_trials_requested: u32,
+    pub count_of_pending_trials: u32,
+    pub count_of_running_trials: u32,
+    pub count_of_completed_trials: u32,
+    pub count_of_truncated_trials: u32,
+    pub count_of_cancelled_trials: u32,
+    pub count_of_failed_trials: u32,
+    pub count_of_skipped_trials: u32,
+    /// Completed Trials without a single winner (draws and games with no winner field).
+    pub count_of_trials_without_unique_winner: u32,
+    /// Mean execution duration over Trials that returned a result, including truncations.
+    pub average_duration_in_milliseconds: Option<f64>,
+    /// Mean recorded setup + playout moves over Trials that returned a result.
+    pub average_count_of_moves: Option<f64>,
+    /// Outcome statistics are player-indexed because Ludii rankings are indexed by player.
+    pub players: Vec<StatisticsOfPlayerInSimulation>,
 }
 
 /// Facts returned by the trusted Ludii runtime, not supplied by the Frontend.
@@ -86,6 +115,7 @@ pub async fn create_simulation(
         notes: request.notes,
         variant: SnapshotOfVariant {
             id: stored_variant.id,
+            content_of_source: stored_variant.content_of_source,
             fingerprint_of_source_content: stored_variant.fingerprint_of_source_content,
             fingerprint: stored_variant.fingerprint,
             options_in_effect: stored_variant.options_in_effect,
@@ -141,6 +171,113 @@ pub async fn list_trials_of_simulation(
     Ok(persistence::list_trials_of_simulation(database, id_of_simulation).await?)
 }
 
+pub async fn get_simulation_summary(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+) -> Result<SummaryOfSimulation, ErrorOfSimulationOperation> {
+    let simulation = persistence::get_simulation(database, id_of_simulation).await?;
+    let trials = persistence::list_trials_of_simulation(database, id_of_simulation).await?;
+    Ok(summarize_simulation(&simulation, &trials))
+}
+
+fn summarize_simulation(simulation: &Simulation, trials: &[Trial]) -> SummaryOfSimulation {
+    let mut count_of_pending_trials = 0;
+    let mut count_of_running_trials = 0;
+    let mut count_of_completed_trials = 0;
+    let mut count_of_truncated_trials = 0;
+    let mut count_of_cancelled_trials = 0;
+    let mut count_of_failed_trials = 0;
+    let mut count_of_skipped_trials = 0;
+    let mut count_of_trials_without_unique_winner = 0;
+    let mut total_duration_in_milliseconds = 0.0;
+    let mut total_count_of_moves = 0.0;
+    let mut count_of_trials_with_result = 0_u32;
+    let count_of_players = simulation
+        .configuration()
+        .variant
+        .metadata_of_game
+        .count_of_players
+        .unwrap_or_default()
+        .max(0) as usize;
+    let mut player_totals = (1..=count_of_players)
+        .map(|player_number| (player_number as u32, (0_u32, 0_u32, 0_u32, 0.0_f64)))
+        .collect::<BTreeMap<_, _>>();
+
+    for trial in trials {
+        match trial.status() {
+            StatusOfTrial::Pending => count_of_pending_trials += 1,
+            StatusOfTrial::Running => count_of_running_trials += 1,
+            StatusOfTrial::Completed => count_of_completed_trials += 1,
+            StatusOfTrial::Truncated => count_of_truncated_trials += 1,
+            StatusOfTrial::Cancelled => count_of_cancelled_trials += 1,
+            StatusOfTrial::Failed => count_of_failed_trials += 1,
+            StatusOfTrial::Skipped => count_of_skipped_trials += 1,
+        }
+
+        let Some(result) = trial.result() else {
+            continue;
+        };
+        total_duration_in_milliseconds += result.duration_in_milliseconds as f64;
+        total_count_of_moves += f64::from(
+            result
+                .count_of_setup_moves
+                .saturating_add(result.count_of_playout_moves),
+        );
+        count_of_trials_with_result += 1;
+
+        if trial.status() != StatusOfTrial::Completed {
+            continue;
+        }
+        if result.winner_player_number.is_none() {
+            count_of_trials_without_unique_winner += 1;
+        }
+        for rank in &result.ranking {
+            if let Some((count, wins, first_places, rank_total)) =
+                player_totals.get_mut(&rank.player_number)
+            {
+                *count += 1;
+                if result.winner_player_number == Some(rank.player_number) {
+                    *wins += 1;
+                }
+                if (rank.rank - 1.0).abs() < f64::EPSILON {
+                    *first_places += 1;
+                }
+                *rank_total += rank.rank;
+            }
+        }
+    }
+
+    let players = player_totals
+        .into_iter()
+        .map(|(player_number, (count, wins, first_places, rank_total))| {
+            StatisticsOfPlayerInSimulation {
+                player_number,
+                count_of_completed_trials: count,
+                count_of_wins: wins,
+                count_of_first_places: first_places,
+                average_rank: (count > 0).then_some(rank_total / f64::from(count)),
+            }
+        })
+        .collect();
+
+    SummaryOfSimulation {
+        count_of_trials_requested: simulation.configuration().count_of_trials_requested,
+        count_of_pending_trials,
+        count_of_running_trials,
+        count_of_completed_trials,
+        count_of_truncated_trials,
+        count_of_cancelled_trials,
+        count_of_failed_trials,
+        count_of_skipped_trials,
+        count_of_trials_without_unique_winner,
+        average_duration_in_milliseconds: (count_of_trials_with_result > 0)
+            .then_some(total_duration_in_milliseconds / f64::from(count_of_trials_with_result)),
+        average_count_of_moves: (count_of_trials_with_result > 0)
+            .then_some(total_count_of_moves / f64::from(count_of_trials_with_result)),
+        players,
+    }
+}
+
 pub async fn start_trial(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
@@ -168,6 +305,14 @@ pub async fn finish_trial(
     )
     .await?;
     Ok(())
+}
+
+pub async fn skip_pending_trials(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+    reason: super::model::TerminationReasonOfTrial,
+) -> Result<u64, ErrorOfSimulationOperation> {
+    Ok(persistence::skip_pending_trials(database, id_of_simulation, reason).await?)
 }
 
 #[cfg(test)]
@@ -782,6 +927,82 @@ mod persistence_tests {
         assert_eq!(trials[1].status(), StatusOfTrial::Cancelled);
         assert!(trials[1].result().is_none());
         assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
+    }
+
+    #[tokio::test]
+    async fn summary_counts_trial_states_and_aggregates_only_completed_outcomes() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let simulation = create_simulation(
+            &database,
+            request(id_of_variant, "ControlledAgent"),
+            assessment(SeedabilityOfRandomSource::NotGuaranteed),
+        )
+        .await
+        .unwrap();
+        let id_of_simulation = *simulation.id();
+        transition_simulation(
+            &database,
+            id_of_simulation,
+            EventOfSimulationLifecycle::Start,
+            None,
+        )
+        .await
+        .unwrap();
+
+        start_trial(&database, id_of_simulation, 1).await.unwrap();
+        finish_trial(
+            &database,
+            id_of_simulation,
+            1,
+            StatusOfTrial::Completed,
+            Some(completed_result()),
+            None,
+        )
+        .await
+        .unwrap();
+
+        let mut truncated_result = completed_result();
+        truncated_result.termination_reason = TerminationReasonOfTrial::MaxTurnLimitReached;
+        truncated_result.winner_player_number = None;
+        truncated_result.ranking.clear();
+        truncated_result.count_of_playout_moves = 2;
+        truncated_result.duration_in_milliseconds = 50;
+        truncated_result.turns_by_player = vec![
+            crate::features::simulations::model::TurnsOfPlayer {
+                player_number: 1,
+                count_of_turns: 100,
+            },
+            crate::features::simulations::model::TurnsOfPlayer {
+                player_number: 2,
+                count_of_turns: 100,
+            },
+        ];
+        start_trial(&database, id_of_simulation, 2).await.unwrap();
+        finish_trial(
+            &database,
+            id_of_simulation,
+            2,
+            StatusOfTrial::Truncated,
+            Some(truncated_result),
+            None,
+        )
+        .await
+        .unwrap();
+
+        let summary = get_simulation_summary(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(summary.count_of_trials_requested, 3);
+        assert_eq!(summary.count_of_completed_trials, 1);
+        assert_eq!(summary.count_of_truncated_trials, 1);
+        assert_eq!(summary.count_of_pending_trials, 1);
+        assert_eq!(summary.count_of_trials_without_unique_winner, 0);
+        assert_eq!(summary.average_duration_in_milliseconds, Some(37.5));
+        assert_eq!(summary.average_count_of_moves, Some(4.5));
+        assert_eq!(summary.players[0].count_of_wins, 1);
+        assert_eq!(summary.players[0].count_of_first_places, 1);
+        assert_eq!(summary.players[0].average_rank, Some(1.0));
+        assert_eq!(summary.players[1].average_rank, Some(2.0));
     }
 
     #[tokio::test]

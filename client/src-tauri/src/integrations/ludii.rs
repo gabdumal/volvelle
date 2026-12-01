@@ -1,4 +1,4 @@
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::features::variants::catalogue::{
     DtoOfCompilationOfGame, DtoOfInspectionOfGame, RequestToCompileGame, RequestToInspectGame,
@@ -14,6 +14,10 @@ use std::{
     time::Duration,
 };
 
+use crate::integrations::ludii_simulation::{
+    METHOD_OF_EXECUTE_LUDII_TRIAL, RequestToExecuteLudiiTrial, ResponseOfLudiiTrialExecution,
+    ServiceForLudiiTrialExecution,
+};
 use rpc_io::{Config, Endpoint, Framed, Framing, Next, Peer, Router};
 use tauri::{AppHandle, Manager, path::BaseDirectory};
 use tauri_plugin_shell::{
@@ -23,9 +27,49 @@ use tauri_plugin_shell::{
 
 const LIBRARY_OF_SERVICE_RESOURCES: &str = "resources/ludii-service/lib";
 const MAIN_CLASS_OF_SERVICE: &str = "com.gabdumal.volvelle.app.MainKt";
+const MAIN_CLASS_OF_SIMULATION_WORKER: &str = "com.gabdumal.volvelle.app.SimulationWorkerMainKt";
 const NAME_OF_LUDII_JAR: &str = "Ludii-1.3.14.jar";
 const MINIMUM_VERSION_OF_JAVA_MAJOR: u32 = 25;
 const TIMEOUT_OF_RPC_REQUEST: Duration = Duration::from_secs(30);
+const TIMEOUT_OF_SIMULATION_WORKER_REQUEST: Duration = Duration::from_secs(24 * 60 * 60);
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RequestToInspectLudiiAgents<'a> {
+    content_of_source: &'a str,
+    settings_of_options: &'a [String],
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DtoOfLudiiRegisteredAgent {
+    pub registered_name: String,
+    pub class_name: Option<String>,
+    pub friendly_name: Option<String>,
+    pub default_max_seconds_per_move: Option<f64>,
+    pub default_max_iterations_per_move: Option<i32>,
+    pub default_max_search_depth_per_move: Option<i32>,
+    pub default_leniency: Option<f64>,
+    pub seedability: String,
+    pub seedability_details: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DtoOfLudiiAgentsForGame {
+    pub version: String,
+    pub java_version: String,
+    pub game_name: String,
+    pub player_count: u32,
+    pub is_alternating: bool,
+    pub is_simultaneous: bool,
+    pub is_stochastic: bool,
+    pub game_randomness_seedability: String,
+    pub game_randomness_seedability_details: String,
+    pub registered_agents: Vec<DtoOfLudiiRegisteredAgent>,
+    pub notes: Vec<String>,
+}
 
 #[derive(Clone)]
 pub enum RuntimeOfLudii {
@@ -35,10 +79,21 @@ pub enum RuntimeOfLudii {
 
 impl RuntimeOfLudii {
     pub fn start(application_handle: &AppHandle) -> Self {
-        match StateOfLudiiService::start(application_handle) {
+        match StateOfLudiiService::start(application_handle, TIMEOUT_OF_RPC_REQUEST) {
             Ok(running_state) => Self::Running(running_state),
             Err(error) => Self::Unavailable(error),
         }
+    }
+
+    /// Starts an isolated process for one Simulation. Killing it cannot affect the shared
+    /// Prototype inspection/compilation sidecar.
+    pub fn start_simulation_worker(application_handle: &AppHandle) -> Result<Self, String> {
+        StateOfLudiiService::start_with_main_class(
+            application_handle,
+            TIMEOUT_OF_SIMULATION_WORKER_REQUEST,
+            MAIN_CLASS_OF_SIMULATION_WORKER,
+        )
+        .map(Self::Running)
     }
 
     pub fn reason_for_unavailability(&self) -> Option<&str> {
@@ -72,6 +127,20 @@ impl RuntimeOfLudii {
         call.wait_typed().map_err(|error| {
             format!("LudiiService request '{method}' did not complete successfully: {error:?}")
         })
+    }
+
+    pub fn list_agents_for_game(
+        &self,
+        content_of_source: &str,
+        settings_of_options: &[String],
+    ) -> Result<DtoOfLudiiAgentsForGame, String> {
+        self.request_typed(
+            "ludii.agentsForGame",
+            &RequestToInspectLudiiAgents {
+                content_of_source,
+                settings_of_options,
+            },
+        )
     }
 
     pub fn shutdown(&self) {
@@ -115,7 +184,15 @@ pub struct StateOfLudiiService {
 type SharedProcessOfLudiiService = Arc<Mutex<Option<CommandChild>>>;
 
 impl StateOfLudiiService {
-    fn start(application_handle: &AppHandle) -> Result<Self, String> {
+    fn start(application_handle: &AppHandle, request_timeout: Duration) -> Result<Self, String> {
+        Self::start_with_main_class(application_handle, request_timeout, MAIN_CLASS_OF_SERVICE)
+    }
+
+    fn start_with_main_class(
+        application_handle: &AppHandle,
+        request_timeout: Duration,
+        main_class: &str,
+    ) -> Result<Self, String> {
         let directory_of_ludii_service_library =
             resolve_ludii_service_library_directory(application_handle)?;
         let executable_of_java = resolve_java_executable()?;
@@ -139,7 +216,7 @@ impl StateOfLudiiService {
             .command(executable_of_java.as_os_str())
             .arg("-cp")
             .arg(jar_classpath_of_ludii_service.as_os_str())
-            .arg(MAIN_CLASS_OF_SERVICE)
+            .arg(main_class)
             .current_dir(&working_directory_of_ludii_service)
             .set_raw_out(true)
             .set_process_group(true)
@@ -157,7 +234,7 @@ impl StateOfLudiiService {
         );
 
         let endpoint_of_rpc = Endpoint::new(writer_of_rpc_message, Router::<()>::new(), ())
-            .with_config(Config::new().with_request_timeout(Some(TIMEOUT_OF_RPC_REQUEST)));
+            .with_config(Config::new().with_request_timeout(Some(request_timeout)));
 
         let peer_of_rpc = endpoint_of_rpc.peer();
         let process_of_ludii_service_for_event_reader =
@@ -217,6 +294,15 @@ impl StateOfLudiiService {
 
     fn shutdown(&self) {
         stop_ludii_service_process(&self.process_of_ludii_service);
+    }
+}
+
+impl ServiceForLudiiTrialExecution for RuntimeOfLudii {
+    fn execute_trial(
+        &self,
+        request: &RequestToExecuteLudiiTrial,
+    ) -> Result<ResponseOfLudiiTrialExecution, String> {
+        self.request_typed(METHOD_OF_EXECUTE_LUDII_TRIAL, request)
     }
 }
 
