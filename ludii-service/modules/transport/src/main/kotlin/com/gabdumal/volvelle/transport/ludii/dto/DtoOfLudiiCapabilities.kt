@@ -59,8 +59,8 @@ data class DtoOfLudiiRegisteredAgent(
 data class DtoOfLudiiAgentsForGame(
     val version: String,
     val javaVersion: String,
-    val gameName: String,
-    val playerCount: Int,
+    val nameOfGame: String,
+    val countOfPlayers: Int,
     val isAlternating: Boolean,
     val isSimultaneous: Boolean,
     val isStochastic: Boolean,
@@ -71,7 +71,7 @@ data class DtoOfLudiiAgentsForGame(
 )
 
 data class DtoOfLudiiPlayerLimits(
-    val playerId: Int,
+    val idOfPlayer: Int,
     val requestedMaxSeconds: Double,
     val observedMaxSeconds: Double?,
     val observedMaxIterations: Int?,
@@ -79,22 +79,22 @@ data class DtoOfLudiiPlayerLimits(
 )
 
 data class DtoOfLudiiCancellationProbe(
-    val activePlayerCount: Int,
-    val agentsStarted: Int,
+    val countOfActivePlayers: Int,
+    val countOfAgentsStarted: Int,
     val agentsObservingInterrupt: List<Int>,
     val modelReadyAfterInterrupt: Boolean,
     val modelRunningAfterInterrupt: Boolean,
-    val trialMoveCountBeforeInterrupt: Int,
-    val trialMoveCountAfterInterrupt: Int,
+    val countOfTrialMovesBeforeInterrupt: Int,
+    val countOfTrialMovesAfterInterrupt: Int,
     val trialWasUnchanged: Boolean,
-    val interruptDurationMillis: Long,
+    val durationOfInterruptInMilliseconds: Long,
     val allActiveAgentsObservedInterrupt: Boolean,
 )
 
 data class DtoOfLudiiAgentControlsProbe(
     val version: String,
-    val gameName: String,
-    val modelClass: String,
+    val nameOfGame: String,
+    val classOfModel: String,
     val isAlternating: Boolean,
     val isSimultaneous: Boolean,
     val requestedMaxIterations: Int,
@@ -106,29 +106,29 @@ data class DtoOfLudiiAgentControlsProbe(
 )
 
 data class DtoOfLudiiAgentTiming(
-    val agentSlot: Int,
-    val decisionCount: Int,
-    val totalThinkingTimeMillis: Long,
-    val averageThinkingTimeMillis: Double,
+    val slotOfAgent: Int,
+    val countOfDecisions: Int,
+    val totalThinkingTimeInMilliseconds: Long,
+    val averageThinkingTimeInMilliseconds: Double,
 )
 
 data class DtoOfLudiiSimulationProbe(
     val version: String,
-    val gameName: String,
+    val nameOfGame: String,
     val seed: Long,
     val maxActions: Int,
-    val playerCount: Int,
+    val countOfPlayers: Int,
     val gameIsAlternating: Boolean,
     val gameIsSimultaneous: Boolean,
     val gameIsStochastic: Boolean,
-    val modelClass: String,
+    val classOfModel: String,
     val initialStateHash: Long,
-    val setupMoveCount: Int,
-    val playoutMoveCount: Int,
-    val trialMoveCount: Int,
+    val countOfSetupMoves: Int,
+    val countOfPlayoutMoves: Int,
+    val countOfTrialMoves: Int,
     val initialPlayerToAgent: List<Int>,
     val finalPlayerToAgent: List<Int>,
-    val playoutDurationMillis: Long,
+    val durationOfPlayoutInMilliseconds: Long,
     val agentTimings: List<DtoOfLudiiAgentTiming>,
     val moveTraceSerializationRoundTripMatches: Boolean,
     val serializedMoveTrace: List<String>,

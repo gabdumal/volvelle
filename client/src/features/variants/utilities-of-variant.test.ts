@@ -18,7 +18,7 @@ const variant = (overrides: Partial<DtoOfVariant> = {}): DtoOfVariant => ({
   id: "00000000-0000-4000-8000-000000000001",
   idOfPrototype: "00000000-0000-4000-8000-000000000002",
   isActive: false,
-  metadataOfGame: { countOfBoardSites: 81, countOfPlayers: 2, name: "Test Game" },
+  metadataOfGame: { countOfBoardSites: 81, countOfPlayers: 2, name: "Test game" },
   name: null,
   notes: "",
   optionsInEffect: ["Board Size/9x9", "Players/2"],
@@ -68,8 +68,8 @@ describe("Variant management helpers", () => {
     expect(
       countActivationStates(variants, { "first-variant": false, "second-variant": true }),
     ).toEqual({
-      hiddenCount: 1,
-      includedCount: 1,
+      countOfHiddenVariants: 1,
+      countOfIncludedVariants: 1,
     });
   });
 

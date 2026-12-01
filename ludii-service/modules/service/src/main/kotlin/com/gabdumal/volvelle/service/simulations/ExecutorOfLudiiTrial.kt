@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 
 /**
- * Loads and executes exactly one Ludii Trial. It owns no queue, lifecycle, or persistence.
+ * Loads and executes exactly one Ludii trial. It owns no queue, lifecycle, or persistence.
  * Registered Ludii AIs currently expose no supported seed setter; their child seeds are
  * carried for future adapters but cannot control ThreadLocalRandom-backed strategies.
  */
@@ -47,23 +47,23 @@ class ExecutorOfLudiiTrial(
         validateRuntimeVersions(request)
         return loader.withMaterializedSource(request.contentOfSource) { file ->
             val game = loadGame(request, file)
-            val playerCount = game.players().count()
-            validateRequest(request, playerCount)
-            val initializedTrial = initializeTrial(request, game, playerCount)
-            val agents = initializeAgents(request, game, playerCount)
-            val playback = executeGame(request, game, initializedTrial.context, playerCount, agents)
-            createOutcome(initializedTrial, agents, playback, playerCount)
+            val countOfPlayers = game.players().count()
+            validateRequest(request, countOfPlayers)
+            val initializedTrial = initializeTrial(request, game, countOfPlayers)
+            val agents = initializeAgents(request, game, countOfPlayers)
+            val playback = executeGame(request, game, initializedTrial.context, countOfPlayers, agents)
+            createOutcome(initializedTrial, agents, playback, countOfPlayers)
         }
     }
 
     private fun validateRuntimeVersions(request: RequestToExecuteLudiiTrial) {
         require(request.expectedLudiiVersion == main.Constants.LUDEME_VERSION) {
-            "The Simulation expects Ludii ${request.expectedLudiiVersion}, but this worker runs " +
+            "The simulation expects Ludii ${request.expectedLudiiVersion}, but this worker runs " +
                 "${main.Constants.LUDEME_VERSION}."
         }
         val actualJavaVersion = System.getProperty("java.version")
         require(request.expectedJavaVersion == actualJavaVersion) {
-            "The Simulation expects Java ${request.expectedJavaVersion}, but this worker runs $actualJavaVersion."
+            "The simulation expects Java ${request.expectedJavaVersion}, but this worker runs $actualJavaVersion."
         }
     }
 
@@ -79,13 +79,13 @@ class ExecutorOfLudiiTrial(
     private fun initializeTrial(
         request: RequestToExecuteLudiiTrial,
         game: game.Game,
-        playerCount: Int,
+        countOfPlayers: Int,
     ): InitializedTrial {
         val context = Context(game, Trial(game))
         context.rng().restoreState(SplitMix64(request.seedOfGame).saveState())
         game.start(context)
         val countOfSetupMoves = context.trial().numMoves()
-        rotateStartingPlayerIfRequested(request, context, game, playerCount)
+        rotateStartingPlayerIfRequested(request, context, game, countOfPlayers)
         val initialMapping = playerToAgentMapping(context)
         val expectedMapping = request.initialPlayerToAgent.sortedBy(PlayerToAgentMapping::playerNumber)
         require(initialMapping == expectedMapping) {
@@ -98,25 +98,25 @@ class ExecutorOfLudiiTrial(
         request: RequestToExecuteLudiiTrial,
         context: Context,
         game: game.Game,
-        playerCount: Int,
+        countOfPlayers: Int,
     ) {
         if (request.rotateStartingPlayer && game.isAlternatingMoveGame()) {
-            rotateStartingPlayer(context, request.numberOfTrial, playerCount)
+            rotateStartingPlayer(context, request.numberOfTrial, countOfPlayers)
         }
     }
 
     private fun initializeAgents(
         request: RequestToExecuteLudiiTrial,
         game: game.Game,
-        playerCount: Int,
+        countOfPlayers: Int,
     ): RuntimeOfAgents {
-        val metricsByAgent = request.assignments.associate { it.agentSlot to MetricsOfAgent() }
-        val agents = MutableList<AI?>(playerCount + 1) { null }
-        val timeLimits = DoubleArray(playerCount + 1)
+        val metricsByAgent = request.assignments.associate { it.slotOfAgent to MetricsOfAgent() }
+        val agents = MutableList<AI?>(countOfPlayers + 1) { null }
+        val timeLimits = DoubleArray(countOfPlayers + 1)
         request.assignments.forEach { assignment ->
-            val adapter = createAgentAdapter(assignment, game, metricsByAgent.getValue(assignment.agentSlot))
-            agents[assignment.agentSlot] = adapter
-            timeLimits[assignment.agentSlot] =
+            val adapter = createAgentAdapter(assignment, game, metricsByAgent.getValue(assignment.slotOfAgent))
+            agents[assignment.slotOfAgent] = adapter
+            timeLimits[assignment.slotOfAgent] =
                 assignment.configuration.maxSecondsPerMove ?: adapter.defaultMaxSecondsPerMove
         }
         return RuntimeOfAgents(agents, timeLimits, metricsByAgent)
@@ -129,7 +129,7 @@ class ExecutorOfLudiiTrial(
     ): AgentForExecution {
         val delegate =
             requireNotNull(resolveAgent(assignment.registeredAgentName)) {
-                "Ludii no longer registers Agent '${assignment.registeredAgentName}'."
+                "Ludii no longer registers agent '${assignment.registeredAgentName}'."
             }
         require(assignment.configuration.parameters.isEmpty()) {
             "Agent '${assignment.registeredAgentName}' has parameters that this Ludii adapter " +
@@ -137,7 +137,7 @@ class ExecutorOfLudiiTrial(
         }
         assignment.configuration.leniency?.let(delegate::setLeniency)
         return AgentForExecution(assignment, delegate, metrics).apply {
-            initAI(game, assignment.agentSlot)
+            initAI(game, assignment.slotOfAgent)
         }
     }
 
@@ -145,16 +145,16 @@ class ExecutorOfLudiiTrial(
         request: RequestToExecuteLudiiTrial,
         game: game.Game,
         context: Context,
-        playerCount: Int,
+        countOfPlayers: Int,
         agents: RuntimeOfAgents,
     ): PlaybackOfTrial {
-        val turnsByPlayer = (1..playerCount).associateWith { 0 }.toMutableMap()
+        val turnsByPlayer = (1..countOfPlayers).associateWith { 0 }.toMutableMap()
         val startedAt = System.nanoTime()
         var wasTruncated = false
         while (!context.trial().over()) {
-            val activePlayers = activePlayersForNextStep(context, game.isSimultaneousMoveGame(), playerCount)
+            val activePlayers = activePlayersForNextStep(context, game.isSimultaneousMoveGame(), countOfPlayers)
             check(activePlayers.isNotEmpty()) {
-                "Ludii reported an unfinished Trial with no active player able to decide."
+                "Ludii reported an unfinished trial with no active player able to decide."
             }
             if (reachedTurnLimit(activePlayers, turnsByPlayer, request.maxTurnsPerPlayer)) {
                 wasTruncated = true
@@ -202,7 +202,7 @@ class ExecutorOfLudiiTrial(
             null,
         )
         check(context.trial().numMoves() > moveCountBefore || context.trial().over()) {
-            "Ludii completed a model step without recording a move or ending the Trial."
+            "Ludii completed a model step without recording a move or ending the trial."
         }
     }
 
@@ -210,7 +210,7 @@ class ExecutorOfLudiiTrial(
         initializedTrial: InitializedTrial,
         agents: RuntimeOfAgents,
         playback: PlaybackOfTrial,
-        playerCount: Int,
+        countOfPlayers: Int,
     ): OutcomeOfLudiiTrialExecution {
         val context = initializedTrial.context
         val trial = context.trial()
@@ -220,7 +220,7 @@ class ExecutorOfLudiiTrial(
                 agents,
                 playback,
                 context,
-                playerCount,
+                countOfPlayers,
             )
         return if (trial.over()) {
             OutcomeOfLudiiTrialExecution(status = "completed", result = result)
@@ -234,7 +234,7 @@ class ExecutorOfLudiiTrial(
         agents: RuntimeOfAgents,
         playback: PlaybackOfTrial,
         context: Context,
-        playerCount: Int,
+        countOfPlayers: Int,
     ): ResultOfLudiiTrial {
         val trial = context.trial()
         val status = trial.status()
@@ -246,7 +246,7 @@ class ExecutorOfLudiiTrial(
                     "gameEnded"
                 },
             winnerPlayerNumber = status?.winner()?.takeIf { it > 0 },
-            ranking = createRanking(trial, playerCount),
+            ranking = createRanking(trial, countOfPlayers),
             endType = status?.endType()?.toString(),
             countOfSetupMoves = initializedTrial.countOfSetupMoves,
             countOfPlayoutMoves = max(0, trial.numMoves() - initializedTrial.countOfSetupMoves),
@@ -262,16 +262,16 @@ class ExecutorOfLudiiTrial(
 
     private fun createRanking(
         trial: Trial,
-        playerCount: Int,
+        countOfPlayers: Int,
     ): List<RankOfPlayer> {
         val rankingValues = trial.ranking()
         if (!trial.over() || rankingValues == null) return emptyList()
-        return (1..playerCount).map { player ->
+        return (1..countOfPlayers).map { player ->
             val ludiiRank = rankingValues[player].toDouble()
             // Some completed single-player Ludii games leave the only rank slot
             // at its uninitialized zero value. With one participant, their
             // ordinal position is necessarily rank 1; outcome remains in status.
-            val normalizedRank = if (playerCount == 1 && ludiiRank == 0.0) 1.0 else ludiiRank
+            val normalizedRank = if (countOfPlayers == 1 && ludiiRank == 0.0) 1.0 else ludiiRank
             RankOfPlayer(player, normalizedRank)
         }
     }
@@ -290,20 +290,20 @@ class ExecutorOfLudiiTrial(
 
     private fun validateRequest(
         request: RequestToExecuteLudiiTrial,
-        playerCount: Int,
+        countOfPlayers: Int,
     ) {
         require(request.numberOfTrial > 0) { "numberOfTrial must be positive." }
         require(request.contentOfSource.isNotBlank()) { "contentOfSource is required." }
         validateTurnLimit(request.maxTurnsPerPlayer)
-        require(request.assignments.size == playerCount) { "Exactly one Agent assignment is required per player." }
-        val expected = (1..playerCount).toSet()
+        require(request.assignments.size == countOfPlayers) { "Exactly one agent assignment is required per player." }
+        val expected = (1..countOfPlayers).toSet()
         require(request.assignments.map(AgentForTrial::playerNumber).toSet() == expected) {
             "Agent assignments must cover every player exactly once."
         }
-        require(request.assignments.map(AgentForTrial::agentSlot).toSet() == expected) {
+        require(request.assignments.map(AgentForTrial::slotOfAgent).toSet() == expected) {
             "Agent slots must cover every original agent exactly once."
         }
-        require(request.initialPlayerToAgent.size == playerCount) {
+        require(request.initialPlayerToAgent.size == countOfPlayers) {
             "The initial player-to-agent mapping must cover every player."
         }
         request.assignments.forEach(::validateAgentLimits)
@@ -333,10 +333,10 @@ class ExecutorOfLudiiTrial(
     private fun activePlayersForNextStep(
         context: Context,
         simultaneous: Boolean,
-        playerCount: Int,
+        countOfPlayers: Int,
     ): List<Int> =
         if (simultaneous) {
-            (1..playerCount).filter(context::active)
+            (1..countOfPlayers).filter(context::active)
         } else {
             listOf(context.state().mover()).filter(context::active)
         }
@@ -344,14 +344,14 @@ class ExecutorOfLudiiTrial(
     private fun rotateStartingPlayer(
         context: Context,
         numberOfTrial: Int,
-        playerCount: Int,
+        countOfPlayers: Int,
     ) {
-        if (numberOfTrial <= 1 || playerCount <= 1) return
+        if (numberOfTrial <= 1 || countOfPlayers <= 1) return
         val originalMover = context.state().mover()
-        val offset = (numberOfTrial - 1) % playerCount
+        val offset = (numberOfTrial - 1) % countOfPlayers
         val selectedMover =
-            (0 until playerCount)
-                .map { index -> ((originalMover - 1 + offset + index) % playerCount) + 1 }
+            (0 until countOfPlayers)
+                .map { index -> ((originalMover - 1 + offset + index) % countOfPlayers) + 1 }
                 .firstOrNull(context::active)
                 ?: originalMover
         context.state().setMover(selectedMover)

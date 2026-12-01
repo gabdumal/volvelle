@@ -15,7 +15,7 @@ class IntegrationTestOfLudiiAgentRegistry :
             val names = result.registeredAgents.map { it.registeredName }
 
             result.version shouldBe "1.3.14"
-            result.gameName shouldBe "Tic-Tac-Toe"
+            result.nameOfGame shouldBe "Tic-Tac-Toe"
             result.isAlternating shouldBe true
             result.isSimultaneous shouldBe false
             names shouldContain "Random"

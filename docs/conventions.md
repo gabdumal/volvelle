@@ -10,7 +10,7 @@ Use **head noun + relationship preposition + subject** for application-owned com
 |---|---|---|
 | Table for entities | `DataTableOfEntities` | `EntityDataTable` |
 | Button for an entity name | `ButtonForEntityName` | `EntityNameButton` |
-| Link to a Variant | `LinkToVariant` | `VariantNameLink` |
+| Link to a variant | `LinkToVariant` | `VariantNameLink` |
 | Configuration fingerprint | `FingerprintOfConfiguration` | `ConfigurationFingerprint` |
 | Project construction attributes | `AttributesOfProject` | `ProjectAttributes` |
 | Metadata of a game | `MetadataOfGame` | `GameMetadata` |
@@ -28,6 +28,14 @@ Casing and filenames:
 
 Keep external names such as TanStack's `queryKey` and Ludii methods such as `gameOptions()` unchanged. Use one canonical term for one concept across Rust, Kotlin, generated TypeScript, API schemas, and SQL. Legacy serialized keys may remain as explicit deserialization aliases or negative compatibility tests, but must not be emitted as canonical output.
 
+### Prose and interface copy
+
+Domain entity names are ordinary common nouns in prose, not product names or honorifics. Capitalize them only when normal sentence capitalization requires it; do not title-case an entity merely because it is a domain type. Prefer `A variant must have at least one provenance origin.` and `The project was not found.`, not `A Variant...` or `The Project...`. Keep proper product and library names such as `Volvelle`, `Ludii`, and `SQLite` capitalized. Use sentence case for messages, descriptions, placeholders, and navigation labels; reserve title case for proper names and externally defined labels.
+
+### Naming order
+
+For application-owned compound identifiers, put the concept being named first and its relationship next: `[head noun]Of/For/From/To/With/In[related noun]`. Preserve that order across casing styles (`DtoOfVariant`, `dto_of_variant`, `DtoOfVariant`). Use verb-first names only for actions and lifecycle operations (`createProject`, `create_project`, `createProject()`); do not reverse a type or value name to imitate an action.
+
 ## Rust entity construction and changes
 
 Persisted feature entities use named attribute objects for construction and named change objects for multi-field mutations:
@@ -36,7 +44,7 @@ Persisted feature entities use named attribute objects for construction and name
 - `Entity::reconstitute(id, attributes)` restores an entity with its stored identifier.
 - Both paths consume the same `AttributesOfEntity` type and apply the same validation.
 - Multi-field edits use an entity-specific `ChangesOfEntity`; the entity validates the complete proposed change before mutating state.
-- Immutable identity, relationships, and Prototype source content are excluded from change objects.
+- Immutable identity, relationships, and prototype source content are excluded from change objects.
 - Narrow domain operations may use a more specific object, such as `AnnotationsOfVariant`.
 - Single scalar controls such as `Variant::set_active(bool)` remain scalar operations.
 
@@ -80,3 +88,18 @@ Specta-generated TypeScript files under `client/src/shared/api/generated/` must 
 Rust Tauri command DTOs, Kotlin JSON-RPC DTOs, frontend schemas/call sites, error codes, and persisted SQL identifiers are coordinated contracts. When changing one, update both sides of the boundary and their tests together.
 
 Do not rewrite a released SQL migration. Add a forward migration that preserves existing data. The current `0001_initial_schema.sql` is the repository's initial schema baseline.
+
+## Component boundaries and duplication
+
+- Keep domain-specific behavior in its feature folder. Promote code to `shared/` only when it has more than one real consumer or represents a stable cross-feature primitive.
+- Shared components own repeated presentation mechanics and accessibility behavior; feature components provide domain labels, data, columns, filters, and callbacks.
+- Extract repeated form-field behavior into shared controls when validation state, error presentation, descriptions, counters, and ARIA wiring are the same. Keep specialized inputs (such as the `.lud` file picker) feature-owned when their interaction model is unique.
+- Prefer small composed components over a single component with many feature-specific flags. Do not create a generic abstraction merely to remove a few lines when the underlying behavior is not actually shared.
+- Keep server-state access in feature API/query/mutation modules, domain policy in Rust, and presentation in React. Components should not independently duplicate command invocation, cache invalidation, validation rules, or persistence policy.
+- Prefer a shared pure helper for repeated transformations. Keep orchestration in the owning hook/service rather than copying it into each caller.
+
+## Contract and generated-code changes
+
+Use noun-first names for new application-owned DTO fields and values (`countOfPlayers`, `nameOfGame`, `slotOfAgent`). When changing an existing serialized field, update every producer and consumer in the same change. Preserve legacy input only with explicit deserialization aliases where compatibility is required. Regenerate Specta TypeScript output and route-tree output with their owning generators; never patch generated files manually.
+
+Some established Phase 2 trial JSON names (`playerNumber`, `agentSlot`, `winnerPlayerNumber`, and `totalThinkingTimeMilliseconds`) remain in the current wire contract. They are intentionally not renamed in an isolated cleanup: Rust persists parts of this result and Specta generates the frontend contract. Renaming them requires one coordinated Rust/Kotlin/SQLite/Specta migration, including compatibility for existing persisted result JSON, regenerated frontend types, and updated worker fixtures. Internal names that do not cross this boundary should still follow the noun-first convention.

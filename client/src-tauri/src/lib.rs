@@ -121,7 +121,7 @@ mod binding_tests {
         ] {
             assert!(
                 simulation_commands.contains(command),
-                "missing generated Simulation command {command}"
+                "missing generated simulation command {command}"
             );
         }
         assert!(simulation_commands.contains("DtoOfSimulation"));

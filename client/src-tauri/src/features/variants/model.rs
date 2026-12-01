@@ -9,7 +9,7 @@ use super::{
     validation::{NameOfVariant, NotesOfVariant},
 };
 
-/// Immutable provenance for a compiled Variant.
+/// Immutable provenance for a compiled variant.
 ///
 /// Provenance indexes use `u32` so Specta can export them as precise JavaScript
 /// `number` values. Conversion from Ludii's `usize` indexes is checked when
@@ -47,13 +47,13 @@ impl OriginOfVariant {
         }
     }
 
-    /// Whether this origin makes its generated Variant initially active.
+    /// Whether this origin makes its generated variant initially active.
     pub fn qualifies_for_initial_activation(&self) -> bool {
         matches!(self, Self::DefaultGame | Self::Ruleset { .. })
     }
 }
 
-/// Metadata read from the successfully compiled Ludii Game.
+/// Metadata read from the successfully compiled Ludii game.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MetadataOfGame {
@@ -64,7 +64,7 @@ pub struct MetadataOfGame {
     pub count_of_board_sites: Option<i32>,
 }
 
-/// Input data shared by generated Variant construction and persistence reconstitution.
+/// Input data shared by generated variant construction and persistence reconstitution.
 ///
 /// Keeping these related fields together makes the constructor APIs explicit and
 /// prevents long positional argument lists from becoming fragile as the domain grows.
@@ -79,7 +79,7 @@ pub struct AttributesOfVariant {
     pub is_active: bool,
 }
 
-/// Designer-editable Variant annotations. Compiled data and provenance are excluded.
+/// Designer-editable variant annotations. Compiled data and provenance are excluded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnnotationsOfVariant {
     pub name: Option<String>,
@@ -118,12 +118,12 @@ pub struct Variant {
 }
 
 impl Variant {
-    /// Builds a new generated Variant and assigns it a fresh identifier.
+    /// Builds a new generated variant and assigns it a fresh identifier.
     pub fn build(attributes: AttributesOfVariant) -> Result<Self, ErrorOfVariant> {
         Self::reconstitute(IdOfVariant::new_v4(), attributes)
     }
 
-    /// Rebuilds a Variant while preserving its persisted identifier.
+    /// Rebuilds a variant while preserving its persisted identifier.
     pub fn reconstitute(
         id: IdOfVariant,
         mut attributes: AttributesOfVariant,

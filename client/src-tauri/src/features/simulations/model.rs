@@ -70,9 +70,9 @@ fn empty_object() -> Value {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AssignmentOfAgentToPlayer {
-    /// Player position this Agent controls at Trial initialization.
+    /// Player position this agent controls at trial initialization.
     pub player_number: u32,
-    /// Stable Agent identity within the Trial; it does not change when players swap.
+    /// Stable agent identity within the trial; it does not change when players swap.
     pub agent_slot: u32,
     pub registered_agent_name: String,
     pub configuration: ConfigurationOfAgent,
@@ -83,7 +83,7 @@ pub struct AssignmentOfAgentToPlayer {
 #[serde(rename_all = "camelCase")]
 pub struct SnapshotOfVariant {
     pub id: IdOfVariant,
-    /// Immutable source text captured at Simulation creation; later Prototype changes cannot affect execution.
+    /// Immutable source text captured at simulation creation; later prototype changes cannot affect execution.
     pub content_of_source: String,
     pub fingerprint_of_source_content: String,
     pub fingerprint: String,
@@ -437,7 +437,7 @@ pub enum TerminationReasonOfTrial {
 pub enum PurposeOfTrialSeed {
     Game,
     Playout,
-    Agent { agent_slot: u32 },
+    Agent { slot_of_agent: u32 },
 }
 
 /// Hashes the exact immutable `.lud` source content using a domain-separated digest.
@@ -449,9 +449,9 @@ pub fn fingerprint_of_ludii_source(content: &str) -> String {
     format!("sha256:v1:{:x}", digest.finalize())
 }
 
-/// Derives independent, stable child seeds without depending on Simulation or
+/// Derives independent, stable child seeds without depending on simulation or
 /// Trial UUIDs. Recreating the same configuration and seed therefore creates
-/// the same random streams for the same Trial numbers.
+/// the same random streams for the same trial numbers.
 pub fn derive_seed_of_trial(
     simulation_seed: i64,
     number_of_trial: u32,
@@ -464,9 +464,9 @@ pub fn derive_seed_of_trial(
     match purpose {
         PurposeOfTrialSeed::Game => digest.update([0_u8]),
         PurposeOfTrialSeed::Playout => digest.update([1_u8]),
-        PurposeOfTrialSeed::Agent { agent_slot } => {
+        PurposeOfTrialSeed::Agent { slot_of_agent } => {
             digest.update([2_u8]);
-            digest.update(agent_slot.to_be_bytes());
+            digest.update(slot_of_agent.to_be_bytes());
         }
     }
     let digest = digest.finalize();
@@ -805,7 +805,7 @@ pub(crate) fn validate_result_for_configuration(
 ) -> Result<(), ErrorOfSimulation> {
     validate_result_for_status(status, result)?;
 
-    // A force-cancelled Trial may not have completed initialization. Preserve any
+    // A force-cancelled trial may not have completed initialization. Preserve any
     // partial payload without pretending it is a complete game result.
     if status == StatusOfTrial::Cancelled {
         return Ok(());
@@ -1124,31 +1124,31 @@ pub enum ErrorOfSimulation {
     InvalidName(#[source] super::validation::ErrorOfNameOfSimulation),
     #[error("Simulation notes are invalid: {0}")]
     InvalidNotes(#[source] super::validation::ErrorOfNotesOfSimulation),
-    #[error("The requested number of Trials must be greater than zero.")]
+    #[error("The requested number of trials must be greater than zero.")]
     InvalidRequestedTrialCount,
     #[error("The maximum turn limit must be greater than zero when supplied.")]
     InvalidMaximumTurnLimit,
-    #[error("The Variant snapshot is invalid.")]
+    #[error("The variant snapshot is invalid.")]
     InvalidVariantSnapshot,
-    #[error("The Variant must have a known positive player count.")]
+    #[error("The variant must have a known positive player count.")]
     InvalidPlayerCount,
-    #[error("An Agent assignment is required for every player position.")]
+    #[error("An agent assignment is required for every player position.")]
     IncompleteAgentAssignments,
     #[error("Agent assignments must cover player positions 1 through N exactly once.")]
     InvalidAgentAssignments,
-    #[error("An Agent registry name cannot be blank.")]
+    #[error("An agent registry name cannot be blank.")]
     InvalidAgentName,
-    #[error("An Agent resource limit is invalid.")]
+    #[error("An agent resource limit is invalid.")]
     InvalidAgentLimit,
     #[error("Agent-specific parameters must be a JSON object.")]
     AgentParametersMustBeObject,
-    #[error("This Ludii executor does not support arbitrary Agent parameters yet.")]
+    #[error("This Ludii executor does not support arbitrary agent parameters yet.")]
     AgentParametersNotSupported,
-    #[error("A game or Agent randomness assessment contains an invalid detail.")]
+    #[error("A game or agent randomness assessment contains an invalid detail.")]
     InvalidRandomnessAssessment,
     #[error("Ludii and Java runtime versions are required.")]
     MissingRuntimeVersion,
-    #[error("The persisted Simulation configuration fingerprint does not match its snapshot.")]
+    #[error("The persisted simulation configuration fingerprint does not match its snapshot.")]
     InvalidStoredConfigurationFingerprint,
     #[error("The persisted reproducibility classification does not match its assessments.")]
     InvalidStoredReproducibilityAssessment,
@@ -1157,15 +1157,15 @@ pub enum ErrorOfSimulation {
         current: StatusOfSimulation,
         event: EventOfSimulationLifecycle,
     },
-    #[error("A Trial number must be greater than zero.")]
+    #[error("A trial number must be greater than zero.")]
     InvalidTrialNumber,
-    #[error("The requested Trial state transition is invalid.")]
+    #[error("The requested trial state transition is invalid.")]
     InvalidTrialTransition,
-    #[error("The Trial result termination reason does not match its final state.")]
+    #[error("The trial result termination reason does not match its final state.")]
     InvalidTrialResult,
-    #[error("A completed Trial must have valid player rankings.")]
+    #[error("A completed trial must have valid player rankings.")]
     InvalidTrialRanking,
-    #[error("An incomplete Trial cannot contain a winner or final ranking.")]
+    #[error("An incomplete trial cannot contain a winner or final ranking.")]
     IncompleteTrialCannotHaveOutcome,
     #[error("The move serialization version must be greater than zero.")]
     InvalidMoveSerializationVersion,
@@ -1173,13 +1173,13 @@ pub enum ErrorOfSimulation {
         "Per-player turn counts must contain at most one entry per valid player number and respect the configured cap."
     )]
     InvalidTrialTurnCounts,
-    #[error("The Trial's initial player-to-Agent mapping does not match its assignments.")]
+    #[error("The trial's initial player-to-agent mapping does not match its assignments.")]
     InvalidInitialPlayerAgentMapping,
     #[error(
-        "The Trial result contains an invalid or incomplete player-to-Agent mapping or Agent timing entry."
+        "The trial result contains an invalid or incomplete player-to-agent mapping or agent timing entry."
     )]
     InvalidTrialResultMapping,
-    #[error("The stored Trial state and result are inconsistent.")]
+    #[error("The stored trial state and result are inconsistent.")]
     InvalidStoredTrialState,
     #[error("Simulation JSON serialization failed: {0}")]
     Serialization(#[from] serde_json::Error),
@@ -1253,12 +1253,12 @@ mod tests {
             -5_699_985_167_364_840_940,
         );
         assert_eq!(
-            derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Agent { agent_slot: 1 }),
+            derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Agent { slot_of_agent: 1 }),
             -134_759_589_929_262_118,
         );
         assert_ne!(
-            derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Agent { agent_slot: 1 }),
-            derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Agent { agent_slot: 2 }),
+            derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Agent { slot_of_agent: 1 }),
+            derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Agent { slot_of_agent: 2 }),
         );
         assert_ne!(
             derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Game),

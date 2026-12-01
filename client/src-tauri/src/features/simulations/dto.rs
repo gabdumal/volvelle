@@ -45,7 +45,7 @@ impl TryFrom<RequestToCreateSimulation> for RequestToCreateSimulationDomain {
             .map(|assignment| {
                 let parameters = match assignment.parameters_json {
                     Some(json) => serde_json::from_str(&json)
-                        .map_err(|error| format!("Invalid Agent parameters JSON: {error}"))?,
+                        .map_err(|error| format!("Invalid agent parameters JSON: {error}"))?,
                     None => serde_json::json!({}),
                 };
                 Ok(AssignmentRequestedByUser {
@@ -66,7 +66,7 @@ impl TryFrom<RequestToCreateSimulation> for RequestToCreateSimulationDomain {
             id_of_variant: request
                 .id_of_variant
                 .parse()
-                .map_err(|_| "Invalid Variant identifier.".to_owned())?,
+                .map_err(|_| "Invalid variant identifier.".to_owned())?,
             name: request.name,
             notes: request.notes,
             count_of_trials_requested: request.count_of_trials_requested,
@@ -126,7 +126,7 @@ impl TryFrom<Simulation> for DtoOfSimulation {
 }
 
 /// Serializes the immutable configuration using a decimal string for its signed
-/// 64-bit seed, so a Frontend JSON.parse() cannot silently lose integer precision.
+/// 64-bit seed, so a frontend JSON.parse() cannot silently lose integer precision.
 fn serialize_configuration_for_frontend(
     configuration: &ConfigurationOfSimulation,
 ) -> Result<String, serde_json::Error> {

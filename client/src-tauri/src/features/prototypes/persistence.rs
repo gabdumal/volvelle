@@ -52,7 +52,7 @@ pub async fn ensure_prototype_name_is_available(
     Ok(())
 }
 
-/// Persists the Prototype and its generated Variant catalogue atomically.
+/// Persists the prototype and its generated variant catalogue atomically.
 /// Catalogue generation must already have completed before this function is called;
 /// no Ludii/JVM work is performed while the SQLite write transaction is open.
 pub async fn insert_prototype_with_catalogue(
@@ -62,7 +62,7 @@ pub async fn insert_prototype_with_catalogue(
 ) -> Result<(), ErrorOfPrototype> {
     if catalogue.id_of_prototype != *prototype.id() {
         return Err(ErrorOfPrototype::PersistenceFailureOfVariantCatalogue(
-            "generated catalogue belongs to a different Prototype".to_owned(),
+            "generated catalogue belongs to a different prototype".to_owned(),
         ));
     }
 
@@ -205,10 +205,10 @@ pub(crate) async fn ensure_project_exists(
 
 fn build_prototype_from_row(row: RowOfPrototype) -> Result<Prototype, ErrorOfPrototype> {
     let id_of_prototype = row.id.parse::<IdOfPrototype>().map_err(|error| {
-        ErrorOfPrototype::InvalidStoredData(format!("invalid Prototype identifier: {error}"))
+        ErrorOfPrototype::InvalidStoredData(format!("invalid prototype identifier: {error}"))
     })?;
     let id_of_project = row.id_of_project.parse::<IdOfProject>().map_err(|error| {
-        ErrorOfPrototype::InvalidStoredData(format!("invalid parent Project identifier: {error}"))
+        ErrorOfPrototype::InvalidStoredData(format!("invalid parent project identifier: {error}"))
     })?;
 
     let name_of_stored_prototype = row.name;
@@ -227,19 +227,19 @@ fn build_prototype_from_row(row: RowOfPrototype) -> Result<Prototype, ErrorOfPro
 
     if prototype.name().as_ref() != name_of_stored_prototype {
         return Err(ErrorOfPrototype::InvalidStoredData(
-            "the stored Prototype name is not normalized".to_owned(),
+            "the stored prototype name is not normalized".to_owned(),
         ));
     }
 
     if prototype.name_of_source_file().as_ref() != name_of_source_file_of_stored_prototype {
         return Err(ErrorOfPrototype::InvalidStoredData(
-            "the stored Prototype source filename is not normalized".to_owned(),
+            "the stored prototype source filename is not normalized".to_owned(),
         ));
     }
 
     if key_of_canonical_name(&name_of_stored_prototype) != row.key_of_name {
         return Err(ErrorOfPrototype::InvalidStoredData(
-            "the stored Prototype name key does not match its name".to_owned(),
+            "the stored prototype name key does not match its name".to_owned(),
         ));
     }
 
@@ -250,10 +250,10 @@ fn build_summary_of_prototype_from_row(
     row: RowOfSummaryOfPrototype,
 ) -> Result<SummaryOfPrototype, ErrorOfPrototype> {
     let id = row.id.parse::<IdOfPrototype>().map_err(|error| {
-        ErrorOfPrototype::InvalidStoredData(format!("invalid Prototype identifier: {error}"))
+        ErrorOfPrototype::InvalidStoredData(format!("invalid prototype identifier: {error}"))
     })?;
     let id_of_project = row.id_of_project.parse::<IdOfProject>().map_err(|error| {
-        ErrorOfPrototype::InvalidStoredData(format!("invalid parent Project identifier: {error}"))
+        ErrorOfPrototype::InvalidStoredData(format!("invalid parent project identifier: {error}"))
     })?;
 
     let name_of_stored_prototype = row.name;
@@ -264,13 +264,13 @@ fn build_summary_of_prototype_from_row(
 
     if name.as_ref() != name_of_stored_prototype {
         return Err(ErrorOfPrototype::InvalidStoredData(
-            "the stored Prototype name is not normalized".to_owned(),
+            "the stored prototype name is not normalized".to_owned(),
         ));
     }
 
     if key_of_canonical_name(&name_of_stored_prototype) != row.key_of_name {
         return Err(ErrorOfPrototype::InvalidStoredData(
-            "the stored Prototype name key does not match its name".to_owned(),
+            "the stored prototype name key does not match its name".to_owned(),
         ));
     }
 

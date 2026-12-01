@@ -8,7 +8,7 @@ describe("canonical route IDs", () => {
     expect(normalizeIdOfNavigableRoute("/projects/")).toBe("/projects");
   });
 
-  it("treats the Project detail route and its trailing-slash index as the same route", () => {
+  it("treats the project detail route and its trailing-slash index as the same route", () => {
     expect(normalizeIdOfNavigableRoute("/projects/$idOfProject")).toBe("/projects/$idOfProject");
     expect(normalizeIdOfNavigableRoute("/projects/$idOfProject/")).toBe("/projects/$idOfProject");
   });

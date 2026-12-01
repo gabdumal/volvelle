@@ -98,7 +98,7 @@ pub async fn delete_project(
 
 fn build_project_from_row(row: RowOfProject) -> Result<Project, ErrorOfProject> {
     let id_of_project = row.id.parse::<IdOfProject>().map_err(|error| {
-        ErrorOfProject::InvalidStoredData(format!("invalid Project identifier: {error}"))
+        ErrorOfProject::InvalidStoredData(format!("invalid project identifier: {error}"))
     })?;
 
     let name_of_stored_project = row.name;
@@ -113,13 +113,13 @@ fn build_project_from_row(row: RowOfProject) -> Result<Project, ErrorOfProject> 
 
     if project.name().as_ref() != name_of_stored_project {
         return Err(ErrorOfProject::InvalidStoredData(
-            "the stored Project name is not normalized".to_owned(),
+            "the stored project name is not normalized".to_owned(),
         ));
     }
 
     if key_of_canonical_name(&name_of_stored_project) != row.key_of_name {
         return Err(ErrorOfProject::InvalidStoredData(
-            "the stored Project name key does not match its name".to_owned(),
+            "the stored project name key does not match its name".to_owned(),
         ));
     }
 

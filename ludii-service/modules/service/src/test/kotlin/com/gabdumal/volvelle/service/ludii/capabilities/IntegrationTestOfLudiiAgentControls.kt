@@ -14,17 +14,17 @@ class IntegrationTestOfLudiiAgentControls :
                 ProbeOfLudiiAgentControls(LoaderOfLudiiGame()).probe(
                     RequestToProbeLudiiSimulation(source, 12345L),
                 )
-            val activeLimit = result.playerLimits.first { it.playerId == 1 }
+            val activeLimit = result.playerLimits.first { it.idOfPlayer == 1 }
 
             result.isAlternating shouldBe true
             activeLimit.requestedMaxSeconds shouldBe 1.25
             activeLimit.observedMaxSeconds shouldBe 1.25
             activeLimit.observedMaxIterations shouldBe 17
             activeLimit.observedMaxSearchDepth shouldBe 9
-            result.playoutLimits.first { it.playerId == 1 }.observedMaxIterations shouldBe -1
-            result.playoutLimits.first { it.playerId == 1 }.observedMaxSearchDepth shouldBe -1
-            result.playoutLimits.first { it.playerId == 1 }.observedMaxSeconds shouldBe 2.5
-            result.cancellation.activePlayerCount shouldBe 1
+            result.playoutLimits.first { it.idOfPlayer == 1 }.observedMaxIterations shouldBe -1
+            result.playoutLimits.first { it.idOfPlayer == 1 }.observedMaxSearchDepth shouldBe -1
+            result.playoutLimits.first { it.idOfPlayer == 1 }.observedMaxSeconds shouldBe 2.5
+            result.cancellation.countOfActivePlayers shouldBe 1
             result.cancellation.allActiveAgentsObservedInterrupt shouldBe true
             result.cancellation.trialWasUnchanged shouldBe true
         }
@@ -39,8 +39,8 @@ class IntegrationTestOfLudiiAgentControls :
             result.isSimultaneous shouldBe true
             result.playerLimits.map { it.observedMaxSeconds } shouldBe listOf(1.25, 2.5)
             result.playerLimits.all { it.observedMaxIterations == 17 && it.observedMaxSearchDepth == 9 } shouldBe true
-            result.cancellation.activePlayerCount shouldBe 2
-            result.cancellation.agentsStarted shouldBe 2
+            result.cancellation.countOfActivePlayers shouldBe 2
+            result.cancellation.countOfAgentsStarted shouldBe 2
             result.cancellation.agentsObservingInterrupt shouldContain 1
             result.cancellation.agentsObservingInterrupt shouldContain 2
             result.cancellation.allActiveAgentsObservedInterrupt shouldBe true

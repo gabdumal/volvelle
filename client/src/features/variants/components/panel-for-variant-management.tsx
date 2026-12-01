@@ -101,8 +101,8 @@ const PanelForVariantManagement = ({
     <TableOfVariants
       actionsOfSection={
         <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
-          <Badge variant="secondary">{countsOfActivation.includedCount} included</Badge>
-          <Badge variant="secondary">{countsOfActivation.hiddenCount} hidden</Badge>
+          <Badge variant="secondary">{countsOfActivation.countOfIncludedVariants} included</Badge>
+          <Badge variant="secondary">{countsOfActivation.countOfHiddenVariants} hidden</Badge>
         </div>
       }
       description="Choose which compiled configurations appear in the variants table. Hidden variants remain available here."

@@ -25,7 +25,7 @@ pub enum ErrorOfCatalogueOfVariants {
     IndexOfProvenanceOutOfRange { field: &'static str },
     #[error("Could not allocate memory for the candidate catalogue: {0}")]
     FailureOfAllocationOfCandidateSpace(String),
-    #[error("Could not create a Variant from a successful compilation: {0}")]
+    #[error("Could not create a variant from a successful compilation: {0}")]
     InvalidVariant(#[from] ErrorOfVariant),
 }
 

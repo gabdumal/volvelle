@@ -20,7 +20,7 @@ const SCHEMA_OF_FORM_OF_PROTOTYPE = z.object({
   content: z
     .string()
     .refine((value) => value.trim().length > EMPTY, "A Ludii description is required."),
-  name: createSchemaOfEntityName("Prototype", RULES_OF_PROTOTYPE.name),
+  name: createSchemaOfEntityName("prototype", RULES_OF_PROTOTYPE.name),
   nameOfSourceFile: schemaOfSourceFileName,
   notes: z
     .string()

@@ -11,10 +11,10 @@ use super::super::{
     persistence,
 };
 
-/// Creates a Prototype and its generated Variant catalogue.
+/// Creates a prototype and its generated variant catalogue.
 ///
 /// Ludii inspection and compilation are performed before opening the SQLite
-/// write transaction. The subsequent Prototype/catalogue insert is atomic.
+/// write transaction. The subsequent prototype/catalogue insert is atomic.
 pub async fn create_prototype_for_project<S>(
     database: &SqlitePool,
     ludii_service: S,
@@ -36,7 +36,7 @@ where
     })?;
 
     // Fail early for obvious relational/name conflicts instead of spending time
-    // launching Ludii for a Prototype that cannot be inserted.
+    // launching Ludii for a prototype that cannot be inserted.
     persistence::ensure_project_exists(database, id_of_project).await?;
     persistence::ensure_prototype_name_is_available(database, id_of_project, prototype.name())
         .await?;
@@ -148,7 +148,7 @@ mod tests {
                 options_of_request: settings_of_options.to_vec(),
                 options_in_effect: settings_of_options.to_vec(),
                 metadata_of_game: Some(DtoOfMetadataOfGame {
-                    name: Some("Test Game".to_owned()),
+                    name: Some("Test game".to_owned()),
                     count_of_players: Some(2),
                     count_of_board_sites: Some(9),
                 }),
@@ -166,12 +166,12 @@ mod tests {
 
         sqlx::query("INSERT INTO projects (id, name, key_of_name, notes) VALUES (?, ?, ?, ?)")
             .bind(id_of_project.to_string())
-            .bind("Test Project")
-            .bind(key_of_canonical_name("Test Project"))
+            .bind("Test project")
+            .bind(key_of_canonical_name("Test project"))
             .bind("")
             .execute(&database)
             .await
-            .expect("test Project should be inserted");
+            .expect("test project should be inserted");
 
         (directory, database, id_of_project)
     }
@@ -192,7 +192,7 @@ mod tests {
     fn inspection_with_two_board_sizes() -> DtoOfInspectionOfGame {
         DtoOfInspectionOfGame {
             metadata_of_game: DtoOfMetadataOfGame {
-                name: Some("Test Game".to_owned()),
+                name: Some("Test game".to_owned()),
                 count_of_players: Some(2),
                 count_of_board_sites: Some(9),
             },
@@ -257,7 +257,7 @@ mod tests {
             "(game \"Tic-Tac-Toe\")",
         )
         .await
-        .expect("Prototype and its Variant catalogue should be created");
+        .expect("Prototype and its variant catalogue should be created");
 
         let catalogue = get_catalogue_of_prototype(&database, *prototype.id())
             .await
@@ -313,7 +313,7 @@ mod tests {
             "(game \"Activation Batch\")",
         )
         .await
-        .expect("Prototype and Variant catalogue should be created");
+        .expect("Prototype and variant catalogue should be created");
         let catalogue = get_catalogue_of_prototype(&database, *prototype.id())
             .await
             .expect("catalogue should be readable");
@@ -395,10 +395,10 @@ mod tests {
             &database,
             service,
             id_of_project,
-            "Test Game",
+            "Test game",
             "",
             "Test-Game.lud",
-            "(game \"Test Game\")",
+            "(game \"Test game\")",
         )
         .await
         .expect("partial catalogue should be preserved");
@@ -437,10 +437,10 @@ mod tests {
             &database,
             failing_service,
             id_of_project,
-            "Invalid Game",
+            "Invalid game",
             "",
             "Invalid-Game.lud",
-            "(game \"Invalid Game\")",
+            "(game \"Invalid game\")",
         )
         .await;
 
@@ -543,7 +543,7 @@ mod tests {
             name: "Atomicity Test".to_owned(),
             notes: String::new(),
             name_of_source_file: "Atomicity-Test.lud".to_owned(),
-            content: "(game \"Test Game\")".to_owned(),
+            content: "(game \"Test game\")".to_owned(),
         })
         .unwrap();
 
@@ -554,16 +554,16 @@ mod tests {
 
         assert_eq!(catalogue.variants.len(), 2);
 
-        // Fail after the Prototype, catalogue header, Variant rows, and origins have
-        // started inserting. The inactive Cartesian-only Variant reaches this trigger
-        // after the earlier default/ruleset Variant has already been written.
+        // Fail after the prototype, catalogue header, Variant rows, and origins have
+        // started inserting. The inactive Cartesian-only variant reaches this trigger
+        // after the earlier default/ruleset variant has already been written.
         sqlx::query(
             r#"
             CREATE TRIGGER fail_inactive_activation_of_variant
             BEFORE INSERT ON activation_of_variant
             WHEN NEW.is_active = 0
             BEGIN
-                SELECT RAISE(ABORT, 'forced Variant persistence failure');
+                SELECT RAISE(ABORT, 'forced variant persistence failure');
             END
             "#,
         )
@@ -741,10 +741,10 @@ mod tests {
             &database,
             service,
             id_of_project,
-            "Board Variants",
+            "Board variants",
             "",
             "Board-Variants.lud",
-            "(game \"Board Variants\")",
+            "(game \"Board variants\")",
         )
         .await
         .unwrap();
@@ -795,13 +795,13 @@ mod tests {
         assert_ne!(first_variant.id(), second_variant.id());
 
         // Ruleset headings stay in provenance; only an explicit designer update
-        // can assign a Variant name.
+        // can assign a variant name.
         update_annotations_of_variant(
             &database,
             *prototype.id(),
             *first_variant.id(),
             AnnotationsOfVariant {
-                name: Some("Board Variant".to_owned()),
+                name: Some("Board variant".to_owned()),
                 notes: first_variant.notes().as_ref().to_owned(),
             },
         )
@@ -849,7 +849,7 @@ mod tests {
         );
         assert!(
             catalogue_after.variants.iter().any(|variant| {
-                variant.name().map(|name| name.as_ref()) == Some("Board Variant")
+                variant.name().map(|name| name.as_ref()) == Some("Board variant")
             })
         );
     }
@@ -968,7 +968,7 @@ mod tests {
                 .unwrap();
             assert_eq!(
                 count, 0,
-                "table {table} should cascade on Prototype deletion"
+                "table {table} should cascade on prototype deletion"
             );
         }
     }

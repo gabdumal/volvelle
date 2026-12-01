@@ -1,6 +1,6 @@
 # Phase 0 — Ludii 1.3.14 capability findings
 
-**Status:** implementation and runtime experiments complete for the Phase 0 scope. The diagnostic endpoints and their fixtures are intentionally temporary; they are discovery tools, not the production Simulation API.
+**Status:** implementation and runtime experiments complete for the Phase 0 scope. The diagnostic endpoints and their fixtures are intentionally temporary; they are discovery tools, not the production simulation API.
 
 **Runtime under test:** Ludii 1.3.14, using the project's local `modules/service/libs/Ludii-1.3.14.jar` and matching source archive. The source archive was used to audit RNG call sites and method behavior; the executable probes ran against the JAR.
 
@@ -11,7 +11,7 @@ The Kotlin sidecar now exposes four diagnostic operations:
 | RPC method | Purpose |
 |---|---|
 | `ludii.capabilities` | Reflects important Ludii APIs, scans classes implementing `other.AI`, and reports known random sources. |
-| `ludii.probeSimulation` | Executes seeded diagnostic playouts and reports Trial outcomes, traces, setup/playout move counts, player-to-agent mappings, move serialization, and timing. |
+| `ludii.probeSimulation` | Executes seeded diagnostic playouts and reports trial outcomes, traces, setup/playout move counts, player-to-agent mappings, move serialization, and timing. |
 | `ludii.agentsForGame` | Returns Ludii's own game-filtered agent registry and conservative seedability classifications. |
 | `ludii.probeAgentControls` | Verifies per-player time and search-limit forwarding, the `Game.playout` limit behavior, and cooperative interruption. |
 
@@ -33,17 +33,17 @@ The probe compares same-seed initial states, traces, completion status, winner, 
 
 `Game.start(context)` can record setup moves before playout begins. The diagnostic result therefore separates:
 
-- `setupMoveCount`: Trial moves already recorded after `Game.start`;
+- `setupMoveCount`: trial moves already recorded after `Game.start`;
 - `playoutMoveCount`: moves added by the diagnostic playout;
-- `trialMoveCount`: total moves in the resulting Trial.
+- `trialMoveCount`: total moves in the resulting trial.
 
 The invariant is `trialMoveCount = setupMoveCount + playoutMoveCount` for the tested path.
 
-The probe returns `Trial.over()`, `Trial.status().winner()`, `Trial.status().endType()`, `Trial.ranking()`, and both readable and serialized move traces. Ludii's ranking array is indexed by player ID; index zero is the unused slot. Rank `1.0` is best and larger values are worse. Shared ranks can be fractional, so a ranking is not a numeric game score. For swap-rule games, convert player-indexed outcomes to agent outcomes with the Trial's player-to-agent mapping.
+The probe returns `Trial.over()`, `Trial.status().winner()`, `Trial.status().endType()`, `Trial.ranking()`, and both readable and serialized move traces. Ludii's ranking array is indexed by player ID; index zero is the unused slot. Rank `1.0` is best and larger values are worse. Shared ranks can be fractional, so a ranking is not a numeric game score. For swap-rule games, convert player-indexed outcomes to agent outcomes with the trial's player-to-agent mapping.
 
 ### Move-history serialization
 
-A human-readable `Move.toString()` is not the structured Trial representation. The probe records `Move.toTrialFormat(null)` and reconstructs each entry with the public `Move(String)` constructor. All entries in the five exercised fixtures passed the round-trip check. The serialized representation is the appropriate Phase 1 starting point for preserving a Trial move history; validate it with the exact Ludii version on both write and read paths.
+A human-readable `Move.toString()` is not the structured trial representation. The probe records `Move.toTrialFormat(null)` and reconstructs each entry with the public `Move(String)` constructor. All entries in the five exercised fixtures passed the round-trip check. The serialized representation is the appropriate Phase 1 starting point for preserving a trial move history; validate it with the exact Ludii version on both write and read paths.
 
 ## 3. Agent discovery and compatibility
 
@@ -62,33 +62,33 @@ The observed registry sizes in the tested 1.3.14 fixtures were:
 | Rock-Paper-Scissors | 3 |
 | Broken Line | 26 |
 
-The registry names, not the concrete implementation class names, are the identifiers to retain in a future Simulation configuration. Multiple registry names can instantiate the same implementation class with different configuration (for example, many MCTS variants resolve to `search.mcts.MCTS`). The available list is game-dependent; never hardcode it in the frontend or Rust.
+The registry names, not the concrete implementation class names, are the identifiers to retain in a future simulation configuration. Multiple registry names can instantiate the same implementation class with different configuration (for example, many MCTS variants resolve to `search.mcts.MCTS`). The available list is game-dependent; never hardcode it in the frontend or Rust.
 
 `ludii.agentsForGame` returns each registered name, implementation class, friendly name, default time/iteration/depth/leniency values when available, and a seedability status:
 
 - `NOT_GUARANTEED`: the implementation or known strategy path uses `ThreadLocalRandom` in Ludii 1.3.14;
 - `UNVERIFIED`: no complete deterministic-seeding guarantee has been established for that agent and its configured strategy path.
 
-No built-in agent is currently certified as fully deterministic from a Simulation seed. This is deliberate: absence of a direct `ThreadLocalRandom` reference in an AI class is not proof that its policies, playout strategies, or helper components use no other unseeded RNG.
+No built-in agent is currently certified as fully deterministic from a simulation seed. This is deliberate: absence of a direct `ThreadLocalRandom` reference in an AI class is not proof that its policies, playout strategies, or helper components use no other unseeded RNG.
 
 ## 4. Random-number generation and seed behavior
 
-A Simulation seed is not a single setter call. The tested execution path has multiple independent random sources.
+A simulation seed is not a single setter call. The tested execution path has multiple independent random sources.
 
 | Random source | Ludii 1.3.14 surface | Finding |
 |---|---|---|
 | Game rules and randomized setup | `Context.rng()` | Returns `org.apache.commons.rng.core.source64.SplitMix64`. Restore the state before `Game.start(context)` with `context.rng().restoreState(SplitMix64(seed).saveState())`. |
 | Uniform-random fallback inside `Game.playout` | Final `java.util.Random` argument | Supply a seeded `Random`; passing `null` uses `ThreadLocalRandom.current()`. |
-| Temporary controlled AI used by the probe | Agent-owned `java.util.Random` | The probe creates one independent stream per player, derived from the Simulation seed and player ID. Same-seed trace replay was verified. |
+| Temporary controlled AI used by the probe | agent-owned `java.util.Random` | The probe creates one independent stream per player, derived from the simulation seed and player ID. Same-seed trace replay was verified. |
 | Built-in `utils.RandomAI` | `ThreadLocalRandom.current()` | No public seed setter; Context seeding does not control it. |
 | Built-in search and playout strategies | Multiple `ThreadLocalRandom` call sites | Not globally controlled by the Context or `Game.playout` Random argument. Audit the complete configured strategy path. |
 | Interactive model random fallbacks | `ThreadLocalRandom` in alternating, simultaneous, and simulation model classes | Not controlled by the Context seed. These are interactive `randomStep`/invalid-move fallback paths, distinct from the tested `Game.playout` random fallback. |
 
 The source audit found random use in `utils.RandomAI`, Flat Monte Carlo, Heuristic Sampling, One-Ply No Heuristic, MCTS selection/final-move/playout components, Alpha-Beta, BRS+, UBFM-family search, Proof Number Search, and related policy/selector code. This means a Context seed plus a seeded `Game.playout` argument cannot promise deterministic results for every built-in AI.
 
-**Phase 1 requirement:** define an explicit deterministic execution policy. A strict mode must accept only agents whose entire runtime path is verified seedable, or use Volvelle-controlled replacements/adapters. If a nondeterministic built-in agent is allowed, persist and display that reproducibility is not guaranteed. Never label a Simulation deterministic solely because its configuration contains a seed.
+**Phase 1 requirement:** define an explicit deterministic execution policy. A strict mode must accept only agents whose entire runtime path is verified seedable, or use Volvelle-controlled replacements/adapters. If a nondeterministic built-in agent is allowed, persist and display that reproducibility is not guaranteed. Never label a simulation deterministic solely because its configuration contains a seed.
 
-For sequential Trials, derive deterministic independent per-Trial streams from the Simulation seed and Trial index, and then derive agent streams from that Trial seed and stable player/agent identifiers. Do not reuse mutable RNG objects across Trials. If parallel execution is ever introduced, retain the same derivation so each Trial's result is independent of scheduling order.
+For sequential trials, derive deterministic independent per-trial streams from the simulation seed and trial index, and then derive agent streams from that trial seed and stable player/agent identifiers. Do not reuse mutable RNG objects across trials. If parallel execution is ever introduced, retain the same derivation so each trial's result is independent of scheduling order.
 
 ## 5. Agent limits and execution paths
 
@@ -105,19 +105,19 @@ The probe used distinct per-player time limits (1.25s for player/agent slot 1 an
 
 **Phase 1 requirement:** choose `Model.startNewStep` or another verified execution loop if the runner needs independent per-agent time budgets or iteration/depth limits. Do not assume `Game.playout` honors those parameters. Keep the user-facing standard setting (maximum thinking time per move) distinct from the experiment's maximum number of turns/actions.
 
-The probe reports total `Game.playout` wall time and the number/aggregate/average decision time measured inside its temporary random legal-move agent. Timing entries identify the initialized agent slot (`agentSlot`), not the current player position after a swap; use the recorded player-to-agent mapping when correlating agent identity with player outcomes. Those timings validate instrumentation and provide a baseline only; they are not representative of production search-agent performance. Production runner instrumentation must measure each real agent's `selectAction` duration separately from game-state transition and Trial overhead.
+The probe reports total `Game.playout` wall time and the number/aggregate/average decision time measured inside its temporary random legal-move agent. Timing entries identify the initialized agent slot (`slotOfAgent`), not the current player position after a swap; use the recorded player-to-agent mapping when correlating agent identity with player outcomes. Those timings validate instrumentation and provide a baseline only; they are not representative of production search-agent performance. Production runner instrumentation must measure each real agent's `selectAction` duration separately from game-state transition and trial overhead.
 
 ## 6. Player-to-agent mapping and player swaps
 
 Ludii's `State.playerToAgent(playerId)` maps a player/color position to the agent slot that currently controls it. It is normally an identity mapping at game start, but a swap action changes it. `Game.playout` uses this mapping to choose the AI from the supplied one-based agent list; index zero is a placeholder.
 
-The Broken Line fixture verifies this in an actual Trial:
+The Broken Line fixture verifies this in an actual trial:
 
 - initial mapping: player 1 → agent 1; player 2 → agent 2;
 - swap action: `[Swap:player1=2,player2=1,...]`;
 - final mapping: player 1 → agent 2; player 2 → agent 1.
 
-The observed Trial ranking was player-indexed (`[0.0, 2.0, 1.0]` for this run), while the mapping identifies which agent controlled each player position at completion. The runner must retain the mapping (ideally as a mapping snapshot at least at Trial start and end, and after any swap action if analysis requires exact control history). Do not assume `playerId == agentId` for an entire Trial.
+The observed trial ranking was player-indexed (`[0.0, 2.0, 1.0]` for this run), while the mapping identifies which agent controlled each player position at completion. The runner must retain the mapping (ideally as a mapping snapshot at least at trial start and end, and after any swap action if analysis requires exact control history). Do not assume `playerId == agentId` for an entire trial.
 
 For simultaneous games, the model asks every active player/agent for a decision and combines the returned moves for the step. The Rock-Paper-Scissors test verifies two agents are invoked in a single simultaneous step.
 
@@ -129,11 +129,11 @@ Observed behavior:
 
 - Ludii sets each active AI's `wantsInterrupt` signal.
 - A cooperative test AI that polls this signal exits; the probe verified this for alternating and simultaneous models.
-- After cooperative interruption, the model reported ready/not-running and the Trial move count was unchanged.
+- After cooperative interruption, the model reported ready/not-running and the trial move count was unchanged.
 - `interruptAIs()` waits for the AI threads to finish. It does not forcibly terminate a non-cooperative AI, so it can block if an agent ignores `wantsInterrupt`.
 - Ludii exposes `unpauseAgents()` but no symmetric public `pauseAgents()` on the Model API.
 
-**Phase 1 requirement:** implement Stop as a cooperative request and document that cancellation latency depends on agent behavior. Treat a non-cooperative third-party agent as potentially non-interruptible. For the first release, support Pause at a safe boundary between Trials; do not promise pausing an AI in the middle of search unless Volvelle wraps the agent in a verified cooperative pause mechanism.
+**Phase 1 requirement:** implement Stop as a cooperative request and document that cancellation latency depends on agent behavior. Treat a non-cooperative third-party agent as potentially non-interruptible. For the first release, support Pause at a safe boundary between trials; do not promise pausing an AI in the middle of search unless Volvelle wraps the agent in a verified cooperative pause mechanism.
 
 ## 8. RPC and diagnostic request shapes
 
@@ -174,7 +174,7 @@ Returns the exact `AIRegistry` entries available for the loaded default game, wi
 }
 ```
 
-Runs the limit-forwarding and cooperative interruption probes. It is a diagnostic operation; do not use it as a production Trial execution endpoint.
+Runs the limit-forwarding and cooperative interruption probes. It is a diagnostic operation; do not use it as a production trial execution endpoint.
 
 ## 9. Files and tests added or updated
 
@@ -220,9 +220,9 @@ The Phase 0 questions are now answered for the standard Ludii 1.3.14 paths exerc
 - How to discover the actual game-filtered built-in agent catalogue.
 - How alternating and simultaneous models request agents and receive resource limits.
 - How cooperative AI interruption behaves and why it is not forceful cancellation.
-- How Trial status/rankings and move history are extracted/serialized.
+- How trial status/rankings and move history are extracted/serialized.
 - Why player-to-agent mapping must be retained when a game can swap players.
 
 The remaining Phase 0 limitation is intentional, not an open discovery task: not every built-in AI is certifiably seedable, and a non-cooperative AI cannot be assumed cancellable. Phase 1 must encode these constraints rather than hiding them.
 
-**Recommended next phase:** implement Rust Simulation domain/configuration/persistence and define the production Kotlin runner contract from these verified findings. Use sequential Trials first, derive deterministic per-Trial seeds, store player-agent mapping and immutable configuration, and report reproducibility capability explicitly.
+**Recommended next phase:** implement Rust simulation domain/configuration/persistence and define the production Kotlin runner contract from these verified findings. Use sequential trials first, derive deterministic per-trial seeds, store player-agent mapping and immutable configuration, and report reproducibility capability explicitly.

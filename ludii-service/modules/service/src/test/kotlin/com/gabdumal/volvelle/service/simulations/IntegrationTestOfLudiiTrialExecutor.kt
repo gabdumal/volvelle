@@ -13,7 +13,7 @@ import other.context.Context
 import other.move.Move
 import utils.AIRegistry
 
-/** Executes actual Ludii Trials through the same executor exposed by the sidecar RPC. */
+/** Executes actual Ludii trials through the same executor exposed by the sidecar RPC. */
 class IntegrationTestOfLudiiTrialExecutor :
     FunSpec({
         val loader = LoaderOfLudiiGame()
@@ -21,7 +21,7 @@ class IntegrationTestOfLudiiTrialExecutor :
 
         fun loadSource(nameOfFixture: String): String =
             requireNotNull(javaClass.getResourceAsStream("/games/$nameOfFixture")) {
-                "Missing Ludii Trial fixture: $nameOfFixture"
+                "Missing Ludii trial fixture: $nameOfFixture"
             }.bufferedReader().use { it.readText() }
 
         fun execute(
@@ -37,11 +37,11 @@ class IntegrationTestOfLudiiTrialExecutor :
                 ),
         ) = loader.withMaterializedSource(loadSource(nameOfFixture)) { file ->
             val game = loader.loadDefault(file)
-            val playerCount = game.players().count()
+            val countOfPlayers = game.players().count()
             val agentName =
                 AIRegistry.generateValidAgentNames(game).firstOrNull { it == "Random" }
-                    ?: error("The Random Agent is unavailable for $nameOfFixture.")
-            val mapping = (1..playerCount).map { player -> PlayerToAgentMapping(player, player) }
+                    ?: error("The Random agent is unavailable for $nameOfFixture.")
+            val mapping = (1..countOfPlayers).map { player -> PlayerToAgentMapping(player, player) }
             executorOfTest.execute(
                 RequestToExecuteLudiiTrial(
                     idOfSimulation = "00000000-0000-4000-8000-000000000001",
@@ -60,17 +60,17 @@ class IntegrationTestOfLudiiTrialExecutor :
                         mapping.map { entry ->
                             AgentForTrial(
                                 playerNumber = entry.playerNumber,
-                                agentSlot = entry.agentSlot,
+                                slotOfAgent = entry.slotOfAgent,
                                 registeredAgentName = agentName,
                                 configuration = configurationOfAgent,
-                                seed = 1000L + entry.agentSlot,
+                                seed = 1000L + entry.slotOfAgent,
                             )
                         },
                 ),
             )
         }
 
-        test("executes an alternating deterministic game and preserves its full Trial result") {
+        test("executes an alternating deterministic game and preserves its full trial result") {
             val outcome = execute("Tic-Tac-Toe.lud").outcome
 
             outcome.status shouldBe "completed"
@@ -111,7 +111,7 @@ class IntegrationTestOfLudiiTrialExecutor :
                 )
         }
 
-        test("preserves Agent identity when Ludii swaps player-to-agent mapping") {
+        test("preserves agent identity when Ludii swaps player-to-agent mapping") {
             val executorThatForcesSwap =
                 ExecutorOfLudiiTrial(loader) { _ ->
                     object : AI() {
@@ -191,10 +191,10 @@ class IntegrationTestOfLudiiTrialExecutor :
                             mapping.map { entry ->
                                 AgentForTrial(
                                     entry.playerNumber,
-                                    entry.agentSlot,
+                                    entry.slotOfAgent,
                                     agentName,
                                     ConfigurationOfAgentForTrial(null, null, null, null),
-                                    1000L + entry.agentSlot,
+                                    1000L + entry.slotOfAgent,
                                 )
                             },
                     )

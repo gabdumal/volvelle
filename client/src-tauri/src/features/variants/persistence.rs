@@ -36,7 +36,7 @@ pub struct CatalogueFromStorage {
     pub count_of_failed_candidates: u32,
 }
 
-/// One staged active/inactive change submitted by the Variant manager.
+/// One staged active/inactive change submitted by the variant manager.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChangeOfActivationOfVariant {
     pub id_of_variant: IdOfVariant,
@@ -49,21 +49,21 @@ pub enum ErrorOfVariantPersistence {
     Serialization(#[from] serde_json::Error),
     #[error("Variant catalogue database operation failed: {0}")]
     Storage(#[from] sqlx::Error),
-    #[error("Stored Variant catalogue data is invalid: {0}")]
+    #[error("Stored variant catalogue data is invalid: {0}")]
     InvalidStoredData(String),
-    #[error("No Variant catalogue exists for the requested Prototype.")]
+    #[error("No variant catalogue exists for the requested prototype.")]
     CatalogueOfVariantsNotFound,
-    #[error("A generated Variant belongs to a different Prototype.")]
+    #[error("A generated variant belongs to a different prototype.")]
     InvalidRelationshipOfPrototype,
-    #[error("Variant was not found in the requested Prototype.")]
+    #[error("Variant was not found in the requested prototype.")]
     VariantNotFound,
-    #[error("Another Variant in this Prototype already has that name.")]
+    #[error("Another variant in this prototype already has that name.")]
     DuplicateNameOfVariant,
-    #[error("The same Variant was included more than once in an activation update.")]
+    #[error("The same variant was included more than once in an activation update.")]
     DuplicateUpdateOfActivation,
     #[error("Variant annotations are invalid: {0}")]
     InvalidAnnotations(#[source] ErrorOfVariant),
-    #[error("Stored Variant catalogue uses unsupported fingerprint algorithm version {0}.")]
+    #[error("Stored variant catalogue uses unsupported fingerprint algorithm version {0}.")]
     UnsupportedVersionOfFingerprint(i64),
 }
 
@@ -115,7 +115,7 @@ struct RowOfDiagnostic {
 
 /// Inserts the immutable catalogue and its mutable activation defaults into the
 /// caller's transaction. Prototype creation owns the surrounding transaction so
-/// the Prototype and all generated records commit or roll back together.
+/// the prototype and all generated records commit or roll back together.
 pub async fn insert_generated_catalogue(
     connection: &mut SqliteConnection,
     catalogue: &PartsOfCatalogueOfGeneratedVariants,
@@ -234,18 +234,18 @@ fn validate_generated_catalogue(
     }
     if catalogue.variants.is_empty() {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "a persisted Variant catalogue must contain at least one successfully compiled Variant"
+            "a persisted variant catalogue must contain at least one successfully compiled variant"
                 .to_owned(),
         ));
     }
     let count_of_unique_variants = u32::try_from(catalogue.variants.len()).map_err(|_| {
         ErrorOfVariantPersistence::InvalidStoredData(
-            "unique Variant count exceeds the supported 32-bit counter range".to_owned(),
+            "unique variant count exceeds the supported 32-bit counter range".to_owned(),
         )
     })?;
     if count_of_unique_variants > catalogue.count_of_successful_candidates {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "the number of unique Variants exceeds the number of successful compilation candidates"
+            "the number of unique variants exceeds the number of successful compilation candidates"
                 .to_owned(),
         ));
     }
@@ -261,12 +261,12 @@ fn validate_generated_catalogue(
         }
         if !variant_ids.insert(variant.id()) {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "generated Variant identifiers must be unique within a catalogue".to_owned(),
+                "generated variant identifiers must be unique within a catalogue".to_owned(),
             ));
         }
         if !fingerprints.insert(variant.fingerprint()) {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "generated Variant fingerprints must be unique within a catalogue".to_owned(),
+                "generated variant fingerprints must be unique within a catalogue".to_owned(),
             ));
         }
         if let Some(name) = variant.name()
@@ -276,7 +276,7 @@ fn validate_generated_catalogue(
         }
         if variant.is_active() != is_active_by_default(variant.origins()) {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "generated Variant activation does not match the initial activation policy"
+                "generated variant activation does not match the initial activation policy"
                     .to_owned(),
             ));
         }
@@ -287,7 +287,7 @@ fn validate_generated_catalogue(
 
     if default_variants.len() > 1 {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "a Prototype catalogue cannot contain more than one default-game Variant".to_owned(),
+            "a prototype catalogue cannot contain more than one default-game variant".to_owned(),
         ));
     }
 
@@ -297,7 +297,7 @@ fn validate_generated_catalogue(
         );
         if default_variant.fingerprint() != &expected_fingerprint {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "the default-game origin is attached to a Variant with different options in effect"
+                "the default-game origin is attached to a variant with different options in effect"
                     .to_owned(),
             ));
         }
@@ -307,7 +307,7 @@ fn validate_generated_catalogue(
         .any(|diagnostic| diagnostic.code == "DEFAULT_CONFIGURATION_NOT_IN_CARTESIAN_PRODUCT")
     {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "the generated catalogue has no default-game Variant and no diagnostic explaining why"
+            "the generated catalogue has no default-game variant and no diagnostic explaining why"
                 .to_owned(),
         ));
     }
@@ -315,7 +315,7 @@ fn validate_generated_catalogue(
     Ok(())
 }
 
-/// Updates only designer-authored Variant annotations. The compiled configuration,
+/// Updates only designer-authored variant annotations. The compiled configuration,
 /// identity, and provenance columns are protected by the SQLite immutability trigger.
 pub async fn update_annotations_of_variant(
     database: &SqlitePool,
@@ -381,8 +381,8 @@ pub async fn update_annotations_of_variant(
 }
 
 /// Applies a staged set of activation changes in one SQLite transaction.
-/// Every Variant must belong to the requested Prototype, and duplicate IDs are
-/// rejected before commit. Compiled Variant records are never modified.
+/// Every variant must belong to the requested prototype, and duplicate IDs are
+/// rejected before commit. Compiled variant records are never modified.
 pub async fn update_activations_of_variants(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
@@ -442,7 +442,7 @@ pub async fn update_activations_of_variants(
     Ok(())
 }
 
-/// Convenience wrapper for callers that intentionally change one Variant.
+/// Convenience wrapper for callers that intentionally change one variant.
 pub async fn update_activation_of_variant(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
@@ -486,7 +486,7 @@ pub async fn get_catalogue_of_prototype(
     let stored_id_of_prototype = parse_prototype_id(&row.id_of_prototype)?;
     if stored_id_of_prototype != id_of_prototype {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "catalogue Prototype identifier does not match the requested identifier".to_owned(),
+            "catalogue prototype identifier does not match the requested identifier".to_owned(),
         ));
     }
 
@@ -502,7 +502,7 @@ pub async fn get_catalogue_of_prototype(
 
     if variants.is_empty() {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "a persisted Prototype catalogue must contain at least one successfully compiled Variant".to_owned(),
+            "a persisted prototype catalogue must contain at least one successfully compiled variant".to_owned(),
         ));
     }
     let mut stored_keys_of_name = HashSet::new();
@@ -511,18 +511,18 @@ pub async fn get_catalogue_of_prototype(
             && !stored_keys_of_name.insert(key_of_canonical_name(name.as_ref()))
         {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "sibling Variants in a Prototype must have unique names".to_owned(),
+                "sibling variants in a prototype must have unique names".to_owned(),
             ));
         }
     }
     let count_of_unique_variants = u32::try_from(variants.len()).map_err(|_| {
         ErrorOfVariantPersistence::InvalidStoredData(
-            "unique Variant count exceeds the supported 32-bit counter range".to_owned(),
+            "unique variant count exceeds the supported 32-bit counter range".to_owned(),
         )
     })?;
     if count_of_unique_variants > count_of_successful_candidates {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "the number of unique Variants exceeds the number of successful compilation candidates"
+            "the number of unique variants exceeds the number of successful compilation candidates"
                 .to_owned(),
         ));
     }
@@ -541,7 +541,7 @@ pub async fn get_catalogue_of_prototype(
         .collect::<Vec<_>>();
     if default_variants.len() > 1 {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "a Prototype catalogue cannot contain more than one default-game Variant".to_owned(),
+            "a prototype catalogue cannot contain more than one default-game variant".to_owned(),
         ));
     }
     if let Some(default_variant) = default_variants.first() {
@@ -550,7 +550,7 @@ pub async fn get_catalogue_of_prototype(
         );
         if default_variant.fingerprint() != &expected_fingerprint {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "the default-game origin is attached to a Variant with different options in effect"
+                "the default-game origin is attached to a variant with different options in effect"
                     .to_owned(),
             ));
         }
@@ -559,7 +559,7 @@ pub async fn get_catalogue_of_prototype(
         .any(|diagnostic| diagnostic.code == "DEFAULT_CONFIGURATION_NOT_IN_CARTESIAN_PRODUCT")
     {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "the catalogue has no default-game Variant and no diagnostic explaining why".to_owned(),
+            "the catalogue has no default-game variant and no diagnostic explaining why".to_owned(),
         ));
     }
 
@@ -617,7 +617,7 @@ async fn load_variants(
         let origins = origins_by_variant.entry(row.id_of_variant).or_default();
         let expected_ordinal = i64::try_from(origins.len()).map_err(|_| {
             ErrorOfVariantPersistence::InvalidStoredData(
-                "stored Variant provenance exceeds SQLite's integer range".to_owned(),
+                "stored variant provenance exceeds SQLite's integer range".to_owned(),
             )
         })?;
         if row.ordinal != expected_ordinal {
@@ -644,7 +644,7 @@ fn variant_from_row(
     }
 
     let id_of_variant = row.id.parse::<IdOfVariant>().map_err(|error| {
-        ErrorOfVariantPersistence::InvalidStoredData(format!("invalid Variant identifier: {error}"))
+        ErrorOfVariantPersistence::InvalidStoredData(format!("invalid variant identifier: {error}"))
     })?;
     let id_of_prototype = parse_prototype_id(&row.id_of_prototype)?;
     let stored_name = row.name;
@@ -690,28 +690,28 @@ fn variant_from_row(
 
     if variant.origins() != stored_origins {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored Variant provenance is not deduplicated and ordered by precedence".to_owned(),
+            "stored variant provenance is not deduplicated and ordered by precedence".to_owned(),
         ));
     }
     if variant.name().map(|name| name.as_ref()) != stored_name.as_deref() {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored Variant name is not normalized".to_owned(),
+            "stored variant name is not normalized".to_owned(),
         ));
     }
     let expected_key_of_name = stored_name.as_deref().map(key_of_canonical_name);
     if expected_key_of_name != key_of_name {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored Variant name key does not match its optional name".to_owned(),
+            "stored variant name key does not match its optional name".to_owned(),
         ));
     }
     if variant.fingerprint().as_ref() != row.fingerprint.as_str() {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored Variant fingerprint does not match its options in effect".to_owned(),
+            "stored variant fingerprint does not match its options in effect".to_owned(),
         ));
     }
     if variant.primary_origin() != &stored_primary_origin {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored Variant primary origin does not match its ordered provenance".to_owned(),
+            "stored variant primary origin does not match its ordered provenance".to_owned(),
         ));
     }
 
@@ -737,7 +737,7 @@ async fn load_diagnostics(
                 "error" => SeverityOfDiagnosticOfVariantCatalogue::Error,
                 other => {
                     return Err(ErrorOfVariantPersistence::InvalidStoredData(format!(
-                        "unknown Variant diagnostic severity '{other}'"
+                        "unknown variant diagnostic severity '{other}'"
                     )));
                 }
             };
@@ -777,7 +777,7 @@ fn severity_for_database(severity: SeverityOfDiagnosticOfVariantCatalogue) -> &'
 fn parse_prototype_id(value: &str) -> Result<IdOfPrototype, ErrorOfVariantPersistence> {
     value.parse::<IdOfPrototype>().map_err(|error| {
         ErrorOfVariantPersistence::InvalidStoredData(format!(
-            "invalid Prototype identifier: {error}"
+            "invalid prototype identifier: {error}"
         ))
     })
 }

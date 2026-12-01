@@ -2,7 +2,19 @@ use serde::Serialize;
 use specta::Type;
 use thiserror::Error;
 
-use crate::shared::domain::text::{ErrorOfName, ErrorOfNotes};
+use super::names::NAMES_OF_VARIANT;
+
+use crate::{
+    features::prototypes::names::NAMES_OF_PROTOTYPE,
+    shared::{
+        domain::text::{ErrorOfName, ErrorOfNotes},
+        messages::{
+            message_of_entity_was_not_found_in_scope, message_of_invalid_identifier,
+            message_of_name_is_duplicate, message_of_name_is_required, message_of_name_is_too_long,
+            message_of_notes_are_too_long, message_of_storage_error,
+        },
+    },
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ErrorOfVariant {
@@ -12,9 +24,9 @@ pub enum ErrorOfVariant {
     NameTooLong { maximum_graphemes: usize },
     #[error("Notes cannot exceed {maximum_graphemes} graphemes.")]
     NotesTooLong { maximum_graphemes: usize },
-    #[error("A Variant must have at least one provenance origin.")]
+    #[error("A variant must have at least one provenance origin.")]
     RequiredOrigin,
-    #[error("A Variant cannot contain blank option selections.")]
+    #[error("A variant cannot contain blank option selections.")]
     BlankOptionInEffect,
 }
 
@@ -87,7 +99,7 @@ impl CommandErrorOfVariant {
     pub fn invalid_id_of_prototype() -> Self {
         Self::new(
             ERROR_CODES_OF_VARIANT.invalid_id_of_prototype,
-            "The Prototype identifier is invalid.",
+            &message_of_invalid_identifier(NAMES_OF_PROTOTYPE),
             None,
         )
     }
@@ -95,7 +107,7 @@ impl CommandErrorOfVariant {
     pub fn invalid_id_of_variant() -> Self {
         Self::new(
             ERROR_CODES_OF_VARIANT.invalid_id_of_variant,
-            "The Variant identifier is invalid.",
+            &message_of_invalid_identifier(NAMES_OF_VARIANT),
             None,
         )
     }
@@ -116,38 +128,38 @@ impl From<super::persistence::ErrorOfVariantPersistence> for CommandErrorOfVaria
         match error {
             ErrorOfVariantPersistence::CatalogueOfVariantsNotFound => Self::new(
                 ERROR_CODES_OF_VARIANT.catalogue_of_variants_not_found,
-                "The Variant catalogue for this Prototype was not found.",
+                "The variant catalogue for this prototype was not found.",
                 None,
             ),
             ErrorOfVariantPersistence::VariantNotFound => Self::new(
                 ERROR_CODES_OF_VARIANT.variant_not_found,
-                "The requested Variant was not found in this Prototype.",
+                &message_of_entity_was_not_found_in_scope(NAMES_OF_VARIANT, NAMES_OF_PROTOTYPE),
                 None,
             ),
             ErrorOfVariantPersistence::DuplicateNameOfVariant => Self::new(
                 ERROR_CODES_OF_VARIANT.name_is_duplicate,
-                "Another Variant in this Prototype already has that name.",
+                &message_of_name_is_duplicate(NAMES_OF_VARIANT, Some(NAMES_OF_PROTOTYPE)),
                 Some(FieldOfVariant::Name),
             ),
             ErrorOfVariantPersistence::DuplicateUpdateOfActivation => Self::new(
                 ERROR_CODES_OF_VARIANT.invalid_update_of_activation,
-                "An activation update contains the same Variant more than once.",
+                "An activation update contains the same variant more than once.",
                 None,
             ),
             ErrorOfVariantPersistence::InvalidAnnotations(error) => match error {
                 ErrorOfVariant::RequiredName => Self::new(
                     ERROR_CODES_OF_VARIANT.name_is_required,
-                    "A supplied Variant name cannot be blank. Clear the name instead.",
+                    &message_of_name_is_required(NAMES_OF_VARIANT),
                     Some(FieldOfVariant::Name),
                 ),
                 ErrorOfVariant::NameTooLong { maximum_graphemes } => Self::new(
                     ERROR_CODES_OF_VARIANT.name_is_too_long,
-                    &format!("The Variant name cannot exceed {maximum_graphemes} graphemes."),
+                    &message_of_name_is_too_long(NAMES_OF_VARIANT, maximum_graphemes),
                     Some(FieldOfVariant::Name),
                 ),
                 ErrorOfVariant::NotesTooLong { maximum_graphemes } => Self::new(
                     ERROR_CODES_OF_VARIANT.notes_are_too_long,
-                    &format!("Variant notes cannot exceed {maximum_graphemes} graphemes."),
+                    &message_of_notes_are_too_long(NAMES_OF_VARIANT, maximum_graphemes),
                     Some(FieldOfVariant::Notes),
                 ),
                 other => {
@@ -167,8 +179,21 @@ impl CommandErrorOfVariant {
     fn storage_error() -> Self {
         Self::new(
             ERROR_CODES_OF_VARIANT.storage_error,
-            "The Variant data could not be loaded or saved.",
+            &message_of_storage_error(NAMES_OF_VARIANT),
             None,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ErrorOfVariant;
+
+    #[test]
+    fn uses_sentence_case_for_entity_names_in_domain_errors() {
+        assert_eq!(
+            ErrorOfVariant::RequiredOrigin.to_string(),
+            "A variant must have at least one provenance origin."
+        );
     }
 }

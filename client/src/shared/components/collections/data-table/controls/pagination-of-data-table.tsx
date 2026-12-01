@@ -17,9 +17,9 @@ const PaginationOfDataTable = <TData extends RowData>({
   table,
 }: PropsOfPaginationOfDataTable<TData>) => {
   const { pagination } = table.state;
-  const pageCount = Math.max(table.getPageCount(), AT_LEAST_ONE);
+  const countOfPages = Math.max(table.getPageCount(), AT_LEAST_ONE);
 
-  if (!alwaysVisible && pageCount <= AT_LEAST_ONE) {
+  if (!alwaysVisible && countOfPages <= AT_LEAST_ONE) {
     return null;
   }
 
@@ -31,7 +31,7 @@ const PaginationOfDataTable = <TData extends RowData>({
         className="text-xs text-muted-foreground tabular-nums"
         role="status"
       >
-        Page {pagination.pageIndex + AT_LEAST_ONE} of {pageCount}
+        Page {pagination.pageIndex + AT_LEAST_ONE} of {countOfPages}
       </p>
       <div className="flex items-center gap-1">
         <Button

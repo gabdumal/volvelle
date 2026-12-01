@@ -101,9 +101,9 @@ const WorkspaceOfVariants = ({
         </TabsList>
         <TabsContent className="w-full min-w-0 pt-3" value="included">
           <TableOfActiveVariants
+            countOfTotalVariants={catalogue.variants.length}
             idOfProject={idOfProject}
             idOfPrototype={idOfPrototype}
-            totalCount={catalogue.variants.length}
             variants={catalogue.variants.filter((variant) => variant.isActive)}
           />
         </TabsContent>

@@ -71,14 +71,14 @@ const countActivationStates = (
   variants: readonly DtoOfVariant[],
   activationByIdOfVariant: Readonly<Partial<Record<string, boolean>>>,
 ) => {
-  const includedCount = variants.reduce(
+  const countOfIncludedVariants = variants.reduce(
     (count, variant) => count + Number(activationByIdOfVariant[variant.id] ?? variant.isActive),
     LENGTH_OF_EMPTY_COLLECTION,
   );
 
   return {
-    hiddenCount: variants.length - includedCount,
-    includedCount,
+    countOfHiddenVariants: variants.length - countOfIncludedVariants,
+    countOfIncludedVariants,
   };
 };
 

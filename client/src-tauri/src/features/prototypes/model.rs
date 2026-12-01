@@ -24,7 +24,7 @@ impl AsRef<str> for ContentOfPrototype {
     }
 }
 
-/// Complete source and metadata required to build or reconstitute a Prototype.
+/// Complete source and metadata required to build or reconstitute a prototype.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttributesOfPrototype {
     pub id_of_project: IdOfProject,
@@ -34,7 +34,7 @@ pub struct AttributesOfPrototype {
     pub content: String,
 }
 
-/// Editable Prototype metadata. Identity, relationship, and source content are excluded.
+/// Editable prototype metadata. Identity, relationship, and source content are excluded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangesOfPrototype {
     pub name: String,
@@ -61,12 +61,12 @@ pub struct Prototype {
 }
 
 impl Prototype {
-    /// Builds a new Prototype and assigns a fresh identifier.
+    /// Builds a new prototype and assigns a fresh identifier.
     pub fn build(attributes: AttributesOfPrototype) -> Result<Self, ErrorOfPrototype> {
         Self::reconstitute(IdOfPrototype::new_v4(), attributes)
     }
 
-    /// Reconstitutes a Prototype while preserving its persisted identifier.
+    /// Reconstitutes a prototype while preserving its persisted identifier.
     pub fn reconstitute(
         id: IdOfPrototype,
         attributes: AttributesOfPrototype,

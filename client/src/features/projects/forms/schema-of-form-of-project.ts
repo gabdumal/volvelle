@@ -7,7 +7,7 @@ import { createSchemaOfEntityName } from "@/shared/forms/schemas/schema-of-entit
 import { countGraphemes } from "@/shared/lib/strings";
 
 const SCHEMA_OF_FORM_OF_PROJECT = z.object({
-  name: createSchemaOfEntityName("Project", RULES_OF_PROJECT.name),
+  name: createSchemaOfEntityName("project", RULES_OF_PROJECT.name),
   notes: z
     .string()
     .refine(

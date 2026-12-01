@@ -1,9 +1,9 @@
 use super::model::OriginOfVariant;
 
-/// Determines whether a generated Variant should initially appear in the
+/// Determines whether a generated variant should initially appear in the
 /// designer's active collection.
 ///
-/// A Variant is initially active when at least one of its origins is the
+/// A variant is initially active when at least one of its origins is the
 /// default game configuration or a declared Ludii ruleset. Cartesian-only
 /// configurations remain in the catalogue but start inactive.
 pub fn is_active_by_default(origins: &[OriginOfVariant]) -> bool {

@@ -29,17 +29,17 @@ pub enum ErrorOfPrototype {
     RequiredNameOfSourceFile,
     #[error("The Ludii source filename cannot exceed {maximum_graphemes} graphemes.")]
     NameOfSourceFileTooLong { maximum_graphemes: usize },
-    #[error("A Prototype with this name already exists in this Project.")]
+    #[error("A prototype with this name already exists in this project.")]
     DuplicateName,
     #[error("Project was not found.")]
     ProjectNotFound,
-    #[error("Prototype was not found in the requested Project.")]
+    #[error("Prototype was not found in the requested project.")]
     PrototypeNotFound,
-    #[error("Stored Prototype data is invalid: {0}")]
+    #[error("Stored prototype data is invalid: {0}")]
     InvalidStoredData(String),
-    #[error("Ludii Variant catalogue generation failed: {0}")]
+    #[error("Ludii variant catalogue generation failed: {0}")]
     GenerationFailureOfVariantCatalogue(String),
-    #[error("Ludii did not successfully compile any Variant configuration: {0}")]
+    #[error("Ludii did not successfully compile any variant configuration: {0}")]
     NoVariantsCompiled(String),
     #[error("Variant catalogue persistence failed: {0}")]
     PersistenceFailureOfVariantCatalogue(String),
@@ -183,15 +183,15 @@ impl From<ErrorOfPrototype> for CommandErrorOfPrototype {
                 tracing::error!(reason = %reason, "Variant catalogue generation failed");
                 (
                     ERROR_CODES_OF_PROTOTYPE.generation_failure_of_variant_catalogue,
-                    "The Ludii Variant catalogue could not be generated. Verify the game source and LudiiService availability.".to_owned(),
+                    "The Ludii variant catalogue could not be generated. Verify the game source and LudiiService availability.".to_owned(),
                     None,
                 )
             }
             ErrorOfPrototype::NoVariantsCompiled(reason) => {
-                tracing::error!(reason = %reason, "No Ludii Variant configuration compiled");
+                tracing::error!(reason = %reason, "No Ludii variant configuration compiled");
                 (
                     ERROR_CODES_OF_PROTOTYPE.no_variants_compiled,
-                    "Ludii could not compile any valid Variant configurations for this Prototype."
+                    "Ludii could not compile any valid variant configurations for this prototype."
                         .to_owned(),
                     None,
                 )
@@ -205,7 +205,7 @@ impl From<ErrorOfPrototype> for CommandErrorOfPrototype {
                 )
             }
             ErrorOfPrototype::InvalidStoredData(reason) => {
-                tracing::error!(reason = %reason, "Stored Prototype data is invalid");
+                tracing::error!(reason = %reason, "Stored prototype data is invalid");
                 (
                     ERROR_CODES_OF_PROTOTYPE.storage_error,
                     message_of_storage_error(NAMES_OF_PROTOTYPE),

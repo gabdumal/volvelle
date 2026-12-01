@@ -81,9 +81,15 @@ pub fn message_of_storage_error(names: NamesOfEntity) -> String {
 #[cfg(test)]
 mod tests {
     use crate::{
-        features::{projects::names::NAMES_OF_PROJECT, prototypes::names::NAMES_OF_PROTOTYPE},
+        features::{
+            projects::names::NAMES_OF_PROJECT, prototypes::names::NAMES_OF_PROTOTYPE,
+            variants::names::NAMES_OF_VARIANT,
+        },
         shared::domain::names_of_entity::NamesOfEntity,
-        shared::messages::{message_of_entities_were_not_found, message_of_name_is_duplicate},
+        shared::messages::{
+            message_of_entities_were_not_found, message_of_entity_was_not_found,
+            message_of_entity_was_not_found_in_scope, message_of_name_is_duplicate,
+        },
     };
 
     #[test]
@@ -95,6 +101,14 @@ mod tests {
         assert_eq!(
             message_of_name_is_duplicate(NAMES_OF_PROTOTYPE, Some(NAMES_OF_PROJECT)),
             "A prototype with this name already exists in this project."
+        );
+        assert_eq!(
+            message_of_entity_was_not_found(NAMES_OF_VARIANT),
+            "The variant was not found."
+        );
+        assert_eq!(
+            message_of_entity_was_not_found_in_scope(NAMES_OF_VARIANT, NAMES_OF_PROTOTYPE),
+            "The variant was not found in the requested prototype."
         );
 
         let names_of_object = NamesOfEntity {

@@ -14,9 +14,9 @@ All collection tables use one TanStack Table engine. Feature folders define thei
 
 `DataTable` owns sorting, pagination, column filters, and local or controlled search state. Search is represented by a hidden `search` column so it participates in the same filtering model as feature-specific filters.
 
-Feature-specific column factories define visible columns and hidden filter columns. They also provide domain-specific filter functions; the shared engine does not know what a Project, Prototype, or Variant represents.
+Feature-specific column factories define visible columns and hidden filter columns. They also provide domain-specific filter functions; the shared engine does not know what a project, prototype, or variant represents.
 
-`DataTableOfEntities` is a thin adapter for tables that share Name/Notes columns and a mobile-row renderer. Projects and Prototypes use it rather than duplicating table composition.
+`DataTableOfEntities` is a thin adapter for tables that share Name/Notes columns and a mobile-row renderer. Projects and prototypes use it rather than duplicating table composition.
 
 The responsive view can render a mobile-card representation or retain a table with horizontal overflow. The table frame constrains width to its parent so a wide table does not expand the page. Page-contained responsive behavior uses the `@md/page` and `@2xl/page` container queries.
 

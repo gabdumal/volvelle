@@ -5,14 +5,14 @@ use super::{
     validation::{NameOfProject, NotesOfProject},
 };
 
-/// Complete data used to build or reconstitute a Project.
+/// Complete data used to build or reconstitute a project.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttributesOfProject {
     pub name: String,
     pub notes: String,
 }
 
-/// Editable Project fields. Identity is deliberately excluded.
+/// Editable project fields. Identity is deliberately excluded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangesOfProject {
     pub name: String,
@@ -27,12 +27,12 @@ pub struct Project {
 }
 
 impl Project {
-    /// Builds a new Project and assigns a fresh identifier.
+    /// Builds a new project and assigns a fresh identifier.
     pub fn build(attributes: AttributesOfProject) -> Result<Self, ErrorOfProject> {
         Self::reconstitute(IdOfProject::new_v4(), attributes)
     }
 
-    /// Reconstitutes a Project while preserving its persisted identifier.
+    /// Reconstitutes a project while preserving its persisted identifier.
     pub fn reconstitute(
         id: IdOfProject,
         attributes: AttributesOfProject,
@@ -44,7 +44,7 @@ impl Project {
         })
     }
 
-    /// Applies all editable Project fields atomically.
+    /// Applies all editable project fields atomically.
     pub fn update(&mut self, changes: ChangesOfProject) -> Result<(), ErrorOfProject> {
         let name = NameOfProject::try_new(changes.name)?;
         let notes = NotesOfProject::try_new(changes.notes)?;

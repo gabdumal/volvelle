@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
  */
 class IntegrationTestOfSimulationWorkerProcess :
     FunSpec({
-        test("executes one real Trial through the dedicated worker process and JSON-RPC") {
+        test("executes one real trial through the dedicated worker process and JSON-RPC") {
             val libraryDirectory =
                 Path.of(
                     requireNotNull(System.getProperty("volvelle.simulationWorker.libraryDirectory")) {

@@ -59,23 +59,23 @@ pub enum ErrorOfSimulationPersistence {
     Storage(#[from] sqlx::Error),
     #[error("Simulation JSON serialization failed: {0}")]
     Serialization(#[from] serde_json::Error),
-    #[error("Stored Simulation data is invalid: {0}")]
+    #[error("Stored simulation data is invalid: {0}")]
     InvalidStoredData(String),
-    #[error("The requested Variant does not exist.")]
+    #[error("The requested variant does not exist.")]
     VariantNotFound,
     #[error("The same guaranteed-reproducible configuration and seed already exist.")]
     DuplicateGuaranteedConfigurationAndSeed,
-    #[error("The Simulation was not found.")]
+    #[error("The simulation was not found.")]
     SimulationNotFound,
-    #[error("The Trial was not found.")]
+    #[error("The trial was not found.")]
     TrialNotFound,
-    #[error("The Simulation or Trial changed concurrently. Reload it and retry.")]
+    #[error("The simulation or trial changed concurrently. Reload it and retry.")]
     ConcurrentModification,
-    #[error("A Simulation cannot pause or finalize while Trial execution is unresolved.")]
+    #[error("A simulation cannot pause or finalize while trial execution is unresolved.")]
     InvalidFinalization,
-    #[error("Stored Simulation uses unsupported configuration fingerprint version {0}.")]
+    #[error("Stored simulation uses unsupported configuration fingerprint version {0}.")]
     UnsupportedVersionOfFingerprint(i64),
-    #[error("The Simulation domain operation failed: {0}")]
+    #[error("The simulation domain operation failed: {0}")]
     Domain(#[from] super::model::ErrorOfSimulation),
 }
 
@@ -509,7 +509,7 @@ fn build_simulation_from_row(
 ) -> Result<Simulation, ErrorOfSimulationPersistence> {
     let id = row.id.parse::<IdOfSimulation>().map_err(|error| {
         ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "invalid Simulation identifier: {error}"
+            "invalid simulation identifier: {error}"
         ))
     })?;
     if row.version_of_fingerprint_algorithm
@@ -547,7 +547,7 @@ fn build_simulation_from_row(
 fn build_trial_from_row(row: RowOfTrial) -> Result<Trial, ErrorOfSimulationPersistence> {
     let id = row.id.parse::<IdOfTrial>().map_err(|error| {
         ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "invalid Trial identifier: {error}"
+            "invalid trial identifier: {error}"
         ))
     })?;
     let id_of_simulation = row
@@ -555,7 +555,7 @@ fn build_trial_from_row(row: RowOfTrial) -> Result<Trial, ErrorOfSimulationPersi
         .parse::<IdOfSimulation>()
         .map_err(|error| {
             ErrorOfSimulationPersistence::InvalidStoredData(format!(
-                "invalid owning Simulation identifier: {error}"
+                "invalid owning simulation identifier: {error}"
             ))
         })?;
     let number = u32::try_from(row.number_of_trial).map_err(|_| {
@@ -592,14 +592,14 @@ fn parse_simulation_status(
 ) -> Result<StatusOfSimulation, ErrorOfSimulationPersistence> {
     serde_json::from_str(&format!("\"{value}\"")).map_err(|error| {
         ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "invalid Simulation status: {error}"
+            "invalid simulation status: {error}"
         ))
     })
 }
 
 fn parse_trial_status(value: &str) -> Result<StatusOfTrial, ErrorOfSimulationPersistence> {
     serde_json::from_str(&format!("\"{value}\"")).map_err(|error| {
-        ErrorOfSimulationPersistence::InvalidStoredData(format!("invalid Trial status: {error}"))
+        ErrorOfSimulationPersistence::InvalidStoredData(format!("invalid trial status: {error}"))
     })
 }
 
@@ -618,7 +618,7 @@ fn parse_termination_reason(
 ) -> Result<TerminationReasonOfTrial, ErrorOfSimulationPersistence> {
     serde_json::from_str(&format!("\"{value}\"")).map_err(|error| {
         ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "invalid Trial termination reason: {error}"
+            "invalid trial termination reason: {error}"
         ))
     })
 }

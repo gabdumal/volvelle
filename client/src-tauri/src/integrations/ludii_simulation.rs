@@ -1,13 +1,13 @@
 //! Typed Rust-side contract for the production one-Trial Ludii RPC boundary.
 //!
-//! Rust owns Simulation scheduling, lifecycle, persistence, retries and aggregation.
-//! Kotlin receives one fully prepared Trial, executes it with Ludii, and returns
-//! the Trial result. The long-lived application task is never represented by one
+//! Rust owns simulation scheduling, lifecycle, persistence, retries and aggregation.
+//! Kotlin receives one fully prepared trial, executes it with Ludii, and returns
+//! the trial result. The long-lived application task is never represented by one
 //! long-running JSON-RPC request.
 //!
 //! Cancellation is deliberately not an RPC operation: Rust owns a dedicated
 //! Simulation worker process and can terminate that process without affecting the
-//! shared inspection/compilation sidecar. Stop is coordinated between Trials.
+//! shared inspection/compilation sidecar. Stop is coordinated between trials.
 
 use std::sync::Arc;
 
@@ -73,7 +73,7 @@ pub struct ResponseOfLudiiTrialExecution {
 }
 
 /// Blocking RPC operations are called only from a Rust `spawn_blocking` task.
-/// The Simulation coordinator and SQLite operations stay asynchronous in Rust.
+/// The simulation coordinator and SQLite operations stay asynchronous in Rust.
 pub trait ServiceForLudiiTrialExecution: Send + Sync {
     fn execute_trial(
         &self,
@@ -90,16 +90,16 @@ pub trait WorkerOfLudiiTrialExecution: ServiceForLudiiTrialExecution {
 
 #[derive(Debug, Error)]
 pub enum ErrorOfLudiiTrialExecution {
-    #[error("The blocking Ludii Trial task failed: {0}")]
+    #[error("The blocking Ludii trial task failed: {0}")]
     BlockingTaskFailed(String),
-    #[error("The Ludii Trial worker failed: {0}")]
+    #[error("The Ludii trial worker failed: {0}")]
     WorkerFailed(String),
 }
 
-/// Bridges the blocking JSON-RPC client to Rust's async Simulation coordinator.
+/// Bridges the blocking JSON-RPC client to Rust's async simulation coordinator.
 ///
-/// The coordinator awaits one Trial at a time without blocking a Tokio runtime
-/// thread. The executor is bound to a dedicated Simulation worker process; forceful
+/// The coordinator awaits one trial at a time without blocking a Tokio runtime
+/// thread. The executor is bound to a dedicated simulation worker process; forceful
 /// Cancel terminates that process, which releases the blocking RPC wait. This helper
 /// does not create, schedule, or supervise workers.
 pub async fn execute_ludii_trial_on_blocking_pool<T>(

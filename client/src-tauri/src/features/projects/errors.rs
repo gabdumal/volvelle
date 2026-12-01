@@ -21,11 +21,11 @@ pub enum ErrorOfProject {
     NameTooLong { maximum_graphemes: usize },
     #[error("Notes cannot exceed {maximum_graphemes} graphemes.")]
     NotesTooLong { maximum_graphemes: usize },
-    #[error("A Project with this name already exists.")]
+    #[error("A project with this name already exists.")]
     DuplicateName,
     #[error("Project was not found.")]
     ProjectNotFound,
-    #[error("Stored Project data is invalid: {0}")]
+    #[error("Stored project data is invalid: {0}")]
     InvalidStoredData(String),
     #[error("Project storage operation failed: {0}")]
     StorageFailure(#[source] sqlx::Error),
@@ -122,7 +122,7 @@ impl From<ErrorOfProject> for CommandErrorOfProject {
                 None,
             ),
             ErrorOfProject::InvalidStoredData(reason) => {
-                tracing::error!(reason = %reason, "Stored Project data is invalid");
+                tracing::error!(reason = %reason, "Stored project data is invalid");
                 (
                     ERROR_CODES_OF_PROJECT.storage_error,
                     message_of_storage_error(NAMES_OF_PROJECT),

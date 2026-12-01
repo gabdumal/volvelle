@@ -39,21 +39,21 @@ class ProbeOfLudiiSimulation(
 
         return DtoOfLudiiSimulationProbe(
             version = first.version,
-            gameName = first.gameName,
+            nameOfGame = first.nameOfGame,
             seed = seed,
             maxActions = maxActions,
-            playerCount = first.playerCount,
+            countOfPlayers = first.countOfPlayers,
             gameIsAlternating = first.gameIsAlternating,
             gameIsSimultaneous = first.gameIsSimultaneous,
             gameIsStochastic = first.gameIsStochastic,
-            modelClass = first.modelClass,
+            classOfModel = first.classOfModel,
             initialStateHash = first.initialStateHash,
-            setupMoveCount = first.setupMoveCount,
-            playoutMoveCount = first.playoutMoveCount,
-            trialMoveCount = first.trialMoveCount,
+            countOfSetupMoves = first.countOfSetupMoves,
+            countOfPlayoutMoves = first.countOfPlayoutMoves,
+            countOfTrialMoves = first.countOfTrialMoves,
             initialPlayerToAgent = first.initialPlayerToAgent,
             finalPlayerToAgent = first.finalPlayerToAgent,
-            playoutDurationMillis = first.playoutDurationMillis,
+            durationOfPlayoutInMilliseconds = first.durationOfPlayoutInMilliseconds,
             agentTimings = first.agentTimings,
             moveTraceSerializationRoundTripMatches = first.moveTraceSerializationRoundTripMatches,
             serializedMoveTrace = first.serializedMoveTrace,
@@ -73,16 +73,16 @@ class ProbeOfLudiiSimulation(
             playoutRandomCanBeSeeded = true,
             notes =
                 listOf(
-                    "Each run creates a new Context, restores its SplitMix64 state from the supplied seed, and calls Game.start(context).",
+                    "Each run creates a new Context, restores its SplitMix64 state from the supplied seed, and calls game.start(context).",
                     "The primary trace uses one Phase 0 probe AI per player; each AI owns a java.util.Random stream derived from the experiment seed and player ID.",
-                    "The fallback trace supplies a seeded java.util.Random as the final Game.playout argument; passing null would use ThreadLocalRandom.current().",
-                    "setupMoveCount is the number of Trial moves already recorded after Game.start; playoutMoveCount counts only actions added by Game.playout.",
+                    "The fallback trace supplies a seeded java.util.Random as the final game.playout argument; passing null would use ThreadLocalRandom.current().",
+                    "The setup-move count is recorded after game.start; the playout-move count includes only actions added by game.playout.",
                     "For simultaneous games, Game.playout asks each active player agent for a move and applies the collected decisions as one combined move.",
                     "The seeded probe AI prioritizes a legal swap move when one is offered, allowing player-to-agent remapping to be exercised by swap-rule fixtures.",
                     "initialPlayerToAgent and finalPlayerToAgent map one-based player IDs to the agent slots controlling them; these can change after a swap move.",
                     "serializedMoveTrace uses Ludii Move.toTrialFormat(null); each entry is reconstructed with Move(String) and round-trip checked.",
-                    "playoutDurationMillis measures the complete Game.playout call; agentTimings measure time spent inside the temporary probe agents, not an estimate of production AI search cost.",
-                    "The standard Game.playout model path passes thinkingTime to selectAction and passes -1 for maxIterations and maxDepth; use Model.startNewStep when those limits must be explicit.",
+                    "Playout duration measures the complete game.playout call. Agent timings measure the temporary probe agents, not production AI search cost.",
+                    "The standard game.playout model path passes thinkingTime to selectAction and passes -1 for maxIterations and maxDepth; use Model.startNewStep when those limits must be explicit.",
                     "A same-seed trace match proves replay only for this game and execution path; it does not prove built-in search agents or every Ludii RNG source are seedable.",
                     "The different-seed fields compare the supplied seed with a distinct adjacent seed; distinct seeds can legitimately generate the same trace by chance.",
                 ),
@@ -110,50 +110,53 @@ class ProbeOfLudiiSimulation(
             val context = Context(game, Trial(game))
             context.rng().restoreState(SplitMix64(seed).saveState())
             game.start(context)
-            val setupMoveCount = context.trial().numMoves()
+            val countOfSetupMoves = context.trial().numMoves()
             val initialStateHash = context.state().stateHash()
             val initialPlayerToAgent = playerToAgentMapping(context)
 
             val agents =
                 if (useSeededAgents) {
                     (0..game.players().count()).map { ProbeAgentOfSeededRandomness(seed) }.also { created ->
-                        for (playerId in 1..game.players().count()) created[playerId].initAI(game, playerId)
+                        for (idOfPlayer in 1..game.players().count()) created[idOfPlayer].initAI(game, idOfPlayer)
                     }
                 } else {
                     null
                 }
             val playoutStartedAt = System.nanoTime()
             game.playout(context, agents, 0.0, null, 0, maxActions, Random(seed))
-            val playoutDurationMillis = (System.nanoTime() - playoutStartedAt) / NANOS_PER_MILLISECOND
+            val durationOfPlayoutInMilliseconds = (System.nanoTime() - playoutStartedAt) / NANOS_PER_MILLISECOND
 
             val agentTimings =
                 agents
                     ?.filterIsInstance<ProbeAgentOfSeededRandomness>()
-                    ?.filter { it.agentSlot > 0 }
+                    ?.filter { it.slotOfAgent > 0 }
                     ?.map(ProbeAgentOfSeededRandomness::toDto)
                     .orEmpty()
             val trial = context.trial()
             val status = trial.status()
-            val trialMoveCount = trial.numMoves()
-            val moveTrace = (0 until trialMoveCount).map { index -> trial.getMove(index).toString() }
-            val serializedMoveTrace = (0 until trialMoveCount).map { index -> trial.getMove(index).toTrialFormat(null) }
+            val countOfTrialMoves = trial.numMoves()
+            val moveTrace = (0 until countOfTrialMoves).map { index -> trial.getMove(index).toString() }
+            val serializedMoveTrace =
+                (0 until countOfTrialMoves).map { index ->
+                    trial.getMove(index).toTrialFormat(null)
+                }
             val moveTraceSerializationRoundTripMatches =
                 serializedMoveTrace.all { serialized -> Move(serialized).toTrialFormat(null) == serialized }
             ResultOfPlayout(
                 version = main.Constants.LUDEME_VERSION,
-                gameName = game.name(),
-                playerCount = game.players().count(),
+                nameOfGame = game.name(),
+                countOfPlayers = game.players().count(),
                 gameIsAlternating = game.isAlternatingMoveGame(),
                 gameIsSimultaneous = game.isSimultaneousMoveGame(),
                 gameIsStochastic = game.isStochasticGame(),
-                modelClass = context.model().javaClass.name,
+                classOfModel = context.model().javaClass.name,
                 initialStateHash = initialStateHash,
-                setupMoveCount = setupMoveCount,
-                playoutMoveCount = trialMoveCount - setupMoveCount,
-                trialMoveCount = trialMoveCount,
+                countOfSetupMoves = countOfSetupMoves,
+                countOfPlayoutMoves = countOfTrialMoves - countOfSetupMoves,
+                countOfTrialMoves = countOfTrialMoves,
                 initialPlayerToAgent = initialPlayerToAgent,
                 finalPlayerToAgent = playerToAgentMapping(context),
-                playoutDurationMillis = playoutDurationMillis,
+                durationOfPlayoutInMilliseconds = durationOfPlayoutInMilliseconds,
                 agentTimings = agentTimings,
                 moveTraceSerializationRoundTripMatches = moveTraceSerializationRoundTripMatches,
                 serializedMoveTrace = serializedMoveTrace,
@@ -172,24 +175,24 @@ class ProbeOfLudiiSimulation(
     private class ProbeAgentOfSeededRandomness(
         private val seed: Long,
     ) : AI() {
-        var agentSlot: Int = 0
+        var slotOfAgent: Int = 0
             private set
         private var random = Random(seed)
-        private var decisionCount = 0
+        private var countOfDecisions = 0
         private var totalThinkingTimeNanos = 0L
 
         fun toDto(): DtoOfLudiiAgentTiming =
             DtoOfLudiiAgentTiming(
-                agentSlot = agentSlot,
-                decisionCount = decisionCount,
-                totalThinkingTimeMillis = totalThinkingTimeNanos / NANOS_PER_MILLISECOND,
-                averageThinkingTimeMillis =
-                    if (decisionCount ==
+                slotOfAgent = slotOfAgent,
+                countOfDecisions = countOfDecisions,
+                totalThinkingTimeInMilliseconds = totalThinkingTimeNanos / NANOS_PER_MILLISECOND,
+                averageThinkingTimeInMilliseconds =
+                    if (countOfDecisions ==
                         0
                     ) {
                         0.0
                     } else {
-                        totalThinkingTimeNanos.toDouble() / decisionCount / NANOS_PER_MILLISECOND
+                        totalThinkingTimeNanos.toDouble() / countOfDecisions / NANOS_PER_MILLISECOND
                     },
             )
 
@@ -197,7 +200,7 @@ class ProbeOfLudiiSimulation(
             game: game.Game,
             playerID: Int,
         ) {
-            agentSlot = playerID
+            slotOfAgent = playerID
             random = Random(seed xor (playerID.toLong() * PLAYER_SEED_MIX))
         }
 
@@ -209,15 +212,15 @@ class ProbeOfLudiiSimulation(
             maxDepth: Int,
         ): Move {
             val startedAt = System.nanoTime()
-            decisionCount++
+            countOfDecisions++
             val allLegalMoves = game.moves(context).moves()
             val legalMoves =
                 if (game.isAlternatingMoveGame()) {
                     allLegalMoves.toList()
                 } else {
-                    allLegalMoves.filter { it.mover() == agentSlot }
+                    allLegalMoves.filter { it.mover() == slotOfAgent }
                 }
-            require(legalMoves.isNotEmpty()) { "Ludii supplied no legal moves for agent slot $agentSlot." }
+            require(legalMoves.isNotEmpty()) { "Ludii supplied no legal moves for agent slot $slotOfAgent." }
             val selectedMove = legalMoves.firstOrNull(Move::isSwap) ?: legalMoves[random.nextInt(legalMoves.size)]
             totalThinkingTimeNanos += System.nanoTime() - startedAt
             return selectedMove
@@ -226,19 +229,19 @@ class ProbeOfLudiiSimulation(
 
     private data class ResultOfPlayout(
         val version: String,
-        val gameName: String,
-        val playerCount: Int,
+        val nameOfGame: String,
+        val countOfPlayers: Int,
         val gameIsAlternating: Boolean,
         val gameIsSimultaneous: Boolean,
         val gameIsStochastic: Boolean,
-        val modelClass: String,
+        val classOfModel: String,
         val initialStateHash: Long,
-        val setupMoveCount: Int,
-        val playoutMoveCount: Int,
-        val trialMoveCount: Int,
+        val countOfSetupMoves: Int,
+        val countOfPlayoutMoves: Int,
+        val countOfTrialMoves: Int,
         val initialPlayerToAgent: List<Int>,
         val finalPlayerToAgent: List<Int>,
-        val playoutDurationMillis: Long,
+        val durationOfPlayoutInMilliseconds: Long,
         val agentTimings: List<DtoOfLudiiAgentTiming>,
         val moveTraceSerializationRoundTripMatches: Boolean,
         val serializedMoveTrace: List<String>,
@@ -250,9 +253,9 @@ class ProbeOfLudiiSimulation(
     ) {
         fun matches(other: ResultOfPlayout): Boolean =
             initialStateHash == other.initialStateHash &&
-                setupMoveCount == other.setupMoveCount &&
-                playoutMoveCount == other.playoutMoveCount &&
-                trialMoveCount == other.trialMoveCount &&
+                countOfSetupMoves == other.countOfSetupMoves &&
+                countOfPlayoutMoves == other.countOfPlayoutMoves &&
+                countOfTrialMoves == other.countOfTrialMoves &&
                 initialPlayerToAgent == other.initialPlayerToAgent &&
                 finalPlayerToAgent == other.finalPlayerToAgent &&
                 serializedMoveTrace == other.serializedMoveTrace &&

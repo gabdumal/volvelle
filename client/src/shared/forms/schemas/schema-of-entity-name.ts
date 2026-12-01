@@ -11,6 +11,6 @@ const createSchemaOfEntityName = (nameOfEntity: string, rules: RuleOfGraphemeLen
   z.string().refine((value) => {
     const countOfGraphemes = countGraphemes(value.trim());
     return countOfGraphemes >= rules.minGraphemes && countOfGraphemes <= rules.maxGraphemes;
-  }, `${nameOfEntity} names must contain between ${rules.minGraphemes} and ${rules.maxGraphemes} graphemes.`);
+  }, `The name of the ${nameOfEntity} must contain between ${rules.minGraphemes} and ${rules.maxGraphemes} graphemes.`);
 
 export { createSchemaOfEntityName };

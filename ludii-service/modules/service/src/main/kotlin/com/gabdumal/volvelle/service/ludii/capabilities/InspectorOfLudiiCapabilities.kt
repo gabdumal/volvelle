@@ -80,10 +80,10 @@ class InspectorOfLudiiCapabilities(
                     ),
                     DtoOfLudiiRandomSource(
                         source = "Interactive Model.randomStep fallback",
-                        seedControl = "Not controlled by Context.rng() or Game.playout's Random argument",
+                        seedControl = "Not controlled by Context.rng() or game.playout's Random argument",
                         details =
                             "AlternatingMove, SimultaneousMove, and SimulationMove use ThreadLocalRandom for" +
-                                " interactive randomStep fallbacks. The standard Game.playout paths instead receive the supplied Random for uniform fallback choices.",
+                                " interactive randomStep fallbacks. The standard game.playout paths instead receive the supplied Random for uniform fallback choices.",
                     ),
                     DtoOfLudiiRandomSource(
                         source = "Built-in search agents and playout strategies",
@@ -98,7 +98,7 @@ class InspectorOfLudiiCapabilities(
                 listOf(
                     "Version is read from main.Constants.LUDEME_VERSION because the Ludii JAR manifest has no implementation version.",
                     "The discoveredAgents class scan is a runtime inventory; use ludii.agentsForGame for the user-selectable names returned by utils.AIRegistry.generateValidAgentNames(game).",
-                    "supportsGame is reported only when a Game was supplied to inspect(game).",
+                    "supportsGame is reported only when a game was supplied to inspect(game).",
                     "A seed must be propagated independently to Context.rng(), Game.playout's java.util.Random, and every selected agent/strategy random source.",
                     "This is a Phase 0 diagnostic inventory, not a promise that every third-party or dynamically loaded AI has been discovered.",
                 ),

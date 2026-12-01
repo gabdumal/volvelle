@@ -29,14 +29,14 @@ class ListerOfLudiiAgents(
             DtoOfLudiiAgentsForGame(
                 version = main.Constants.LUDEME_VERSION,
                 javaVersion = System.getProperty("java.version"),
-                gameName = game.name(),
-                playerCount = game.players().count(),
+                nameOfGame = game.name(),
+                countOfPlayers = game.players().count(),
                 isAlternating = game.isAlternatingMoveGame(),
                 isSimultaneous = game.isSimultaneousMoveGame(),
                 isStochastic = game.isStochasticGame(),
                 gameRandomnessSeedability = "GUARANTEED",
                 gameRandomnessSeedabilityDetails =
-                    "Ludii 1.3.14 game stochasticity and randomized setup use Context.rng; the executor restores its SplitMix64 state before Game.start.",
+                    "Ludii 1.3.14 game stochasticity and randomized setup use Context.rng; the executor restores its SplitMix64 state before game.start.",
                 registeredAgents = agents,
                 notes =
                     listOf(

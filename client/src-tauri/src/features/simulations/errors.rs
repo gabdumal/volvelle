@@ -2,13 +2,18 @@ use serde::Serialize;
 use specta::Type;
 use thiserror::Error;
 
-use super::operations::ErrorOfSimulationOperation;
+use super::{names::NAMES_OF_SIMULATION, operations::ErrorOfSimulationOperation};
+
+use crate::{
+    features::variants::names::NAMES_OF_VARIANT,
+    shared::messages::{message_of_invalid_identifier, message_of_storage_error},
+};
 
 #[derive(Debug, Error)]
 pub enum ErrorOfSimulationCommand {
-    #[error("Invalid Variant identifier.")]
+    #[error("Invalid variant identifier.")]
     InvalidVariantIdentifier,
-    #[error("Invalid Simulation identifier.")]
+    #[error("Invalid simulation identifier.")]
     InvalidSimulationIdentifier,
     #[error("Invalid configuration request: {0}")]
     InvalidRequest(String),
@@ -18,7 +23,7 @@ pub enum ErrorOfSimulationCommand {
     Coordinator(String),
     #[error(transparent)]
     Operation(#[from] ErrorOfSimulationOperation),
-    #[error("Could not serialize Simulation data: {0}")]
+    #[error("Could not serialize simulation data: {0}")]
     Serialization(#[from] serde_json::Error),
 }
 
@@ -61,46 +66,63 @@ impl From<ErrorOfSimulationCommand> for CommandErrorOfSimulation {
     fn from(error: ErrorOfSimulationCommand) -> Self {
         let (code, message) = match error {
             ErrorOfSimulationCommand::InvalidVariantIdentifier => (
-                "INVALID_ID_OF_VARIANT",
-                "The supplied Variant identifier is invalid.".to_owned(),
+                ERROR_CODES_OF_SIMULATION.invalid_id_of_variant,
+                message_of_invalid_identifier(NAMES_OF_VARIANT),
             ),
             ErrorOfSimulationCommand::InvalidSimulationIdentifier => (
-                "INVALID_ID_OF_SIMULATION",
-                "The supplied Simulation identifier is invalid.".to_owned(),
+                ERROR_CODES_OF_SIMULATION.invalid_id_of_simulation,
+                message_of_invalid_identifier(NAMES_OF_SIMULATION),
             ),
-            ErrorOfSimulationCommand::InvalidRequest(message) => ("INVALID_REQUEST", message),
+            ErrorOfSimulationCommand::InvalidRequest(message) => {
+                (ERROR_CODES_OF_SIMULATION.invalid_request, message)
+            }
             ErrorOfSimulationCommand::RuntimeUnavailable(message) => {
                 tracing::error!(%message, "Ludii runtime is unavailable");
-                ("LUDII_RUNTIME_UNAVAILABLE", "The Ludii runtime is unavailable.".to_owned())
+                (
+                    ERROR_CODES_OF_SIMULATION.ludii_runtime_unavailable,
+                    "The Ludii runtime is unavailable.".to_owned(),
+                )
             }
             ErrorOfSimulationCommand::Operation(error) => match error {
                 ErrorOfSimulationOperation::AgentNotCompatible(name) => (
-                    "AGENT_NOT_COMPATIBLE",
-                    format!("The selected Agent '{name}' is not available for this Variant."),
+                    ERROR_CODES_OF_SIMULATION.agent_not_compatible,
+                    format!("The selected agent '{name}' is not available for this variant."),
                 ),
                 ErrorOfSimulationOperation::Persistence(error) => {
                     match error {
                         super::persistence::ErrorOfSimulationPersistence::DuplicateGuaranteedConfigurationAndSeed => (
-                            "DUPLICATE_GUARANTEED_CONFIGURATION_AND_SEED",
-                            "A guaranteed-reproducibility Simulation with this exact configuration and seed already exists.".to_owned(),
+                            ERROR_CODES_OF_SIMULATION.duplicate_guaranteed_configuration_and_seed,
+                            "A guaranteed-reproducibility simulation with this exact configuration and seed already exists.".to_owned(),
                         ),
                         _ => {
                             tracing::error!(%error, "Simulation persistence operation failed");
-                            ("SIMULATION_STORAGE_ERROR", "The Simulation could not be loaded or saved.".to_owned())
+                            (
+                                ERROR_CODES_OF_SIMULATION.simulation_storage_error,
+                                message_of_storage_error(NAMES_OF_SIMULATION),
+                            )
                         }
                     }
                 }
                 ErrorOfSimulationOperation::InvalidConfiguration(error) => {
-                    ("INVALID_SIMULATION_CONFIGURATION", error.to_string())
+                    (
+                        ERROR_CODES_OF_SIMULATION.invalid_simulation_configuration,
+                        error.to_string(),
+                    )
                 }
             },
             ErrorOfSimulationCommand::Coordinator(message) => {
                 tracing::error!(%message, "Simulation coordinator operation failed");
-                ("SIMULATION_COORDINATOR_ERROR", "The Simulation operation could not be completed.".to_owned())
+                (
+                    ERROR_CODES_OF_SIMULATION.simulation_coordinator_error,
+                    "The simulation operation could not be completed.".to_owned(),
+                )
             }
             ErrorOfSimulationCommand::Serialization(error) => {
                 tracing::error!(%error, "Simulation DTO serialization failed");
-                ("SIMULATION_SERIALIZATION_ERROR", "Simulation data could not be serialized.".to_owned())
+                (
+                    ERROR_CODES_OF_SIMULATION.simulation_serialization_error,
+                    "The simulation data could not be serialized.".to_owned(),
+                )
             }
         };
         Self {

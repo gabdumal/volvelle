@@ -6,7 +6,7 @@ import { ResultsOfDataTable } from "@/shared/components/collections/data-table/c
 describe("ResultsOfDataTable", () => {
   it("announces the current result count as a polite status", () => {
     const markup = renderToStaticMarkup(
-      <ResultsOfDataTable count={3} label="variants shown" totalCount={8} />,
+      <ResultsOfDataTable countOfItems={3} countOfTotalItems={8} label="variants shown" />,
     );
 
     expect(markup).toContain('role="status"');

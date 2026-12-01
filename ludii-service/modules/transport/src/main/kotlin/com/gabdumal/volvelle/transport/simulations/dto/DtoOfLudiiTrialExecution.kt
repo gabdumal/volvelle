@@ -14,7 +14,7 @@ data class AgentForTrial(
     val agentSlot: Int,
     val registeredAgentName: String,
     val configuration: ConfigurationOfAgentForTrial,
-    /** Reserved child seed for future explicitly seed-aware Agent adapters. */
+    /** Reserved child seed for future explicitly seed-aware agent adapters. */
     val seed: Long,
 )
 

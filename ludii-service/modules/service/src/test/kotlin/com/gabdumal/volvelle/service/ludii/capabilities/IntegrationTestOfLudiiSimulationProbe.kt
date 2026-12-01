@@ -10,7 +10,7 @@ import io.kotest.matchers.shouldNotBe
 
 class IntegrationTestOfLudiiSimulationProbe :
     FunSpec({
-        test("runs a real game through Game.playout and repeats seeded AI and fallback traces") {
+        test("runs a real game through game.playout and repeats seeded AI and fallback traces") {
             val source =
                 requireNotNull(javaClass.getResource("/games/Tic-Tac-Toe.lud")) {
                     "Tic-Tac-Toe fixture missing from service test resources."
@@ -26,22 +26,22 @@ class IntegrationTestOfLudiiSimulationProbe :
                 )
 
             result.version shouldBe "1.3.14"
-            result.gameName shouldBe "Tic-Tac-Toe"
-            result.playerCount shouldBe 2
+            result.nameOfGame shouldBe "Tic-Tac-Toe"
+            result.countOfPlayers shouldBe 2
             result.gameIsAlternating shouldBe true
             result.gameIsSimultaneous shouldBe false
             result.trialOver shouldBe true
-            result.playoutMoveCount shouldNotBe 0
-            result.trialMoveCount shouldBe result.setupMoveCount + result.playoutMoveCount
+            result.countOfPlayoutMoves shouldNotBe 0
+            result.countOfTrialMoves shouldBe result.countOfSetupMoves + result.countOfPlayoutMoves
             result.initialPlayerToAgent shouldBe listOf(1, 2)
             result.moveTraceSerializationRoundTripMatches shouldBe true
-            result.agentTimings.map { it.agentSlot } shouldBe listOf(1, 2)
-            result.agentTimings.all { it.decisionCount > 0 } shouldBe true
+            result.agentTimings.map { it.slotOfAgent } shouldBe listOf(1, 2)
+            result.agentTimings.all { it.countOfDecisions > 0 } shouldBe true
             result.sameSeedInitialStateMatches shouldBe true
             result.differentSeedChangesInitialState shouldBe false
             result.winner shouldNotBe null
             result.ranking.size shouldBe 3
-            result.moveTrace.size shouldBe result.trialMoveCount
+            result.moveTrace.size shouldBe result.countOfTrialMoves
             result.compatibleAgents.map { it.name } shouldContain "utils.RandomAI"
             result.compatibleAgents.shouldNotBeEmpty()
             result.compatibleAgents.all {
@@ -58,7 +58,7 @@ class IntegrationTestOfLudiiSimulationProbe :
             result.contextRngCanBeSeeded shouldBe true
             result.playoutRandomCanBeSeeded shouldBe true
             result.notes shouldContain
-                "Each run creates a new Context, restores its SplitMix64 state from the supplied seed, and calls Game.start(context)."
+                "Each run creates a new Context, restores its SplitMix64 state from the supplied seed, and calls game.start(context)."
         }
 
         test("replays stochastic Ludii dice rules with the same seed") {
@@ -77,14 +77,14 @@ class IntegrationTestOfLudiiSimulationProbe :
                 )
 
             result.version shouldBe "1.3.14"
-            result.gameName shouldBe "Gavalata"
+            result.nameOfGame shouldBe "Gavalata"
             result.gameIsStochastic shouldBe true
             result.sameSeedReplayMatches shouldBe true
             result.differentSeedChangesTrace shouldBe true
             result.moveTraceSerializationRoundTripMatches shouldBe true
             result.uniformRandomFallbackReplayMatches shouldBe true
             result.differentSeedChangesFallbackTrace shouldBe true
-            result.playoutMoveCount shouldNotBe 0
+            result.countOfPlayoutMoves shouldNotBe 0
             result.sameSeedInitialStateMatches shouldBe true
         }
 
@@ -103,7 +103,7 @@ class IntegrationTestOfLudiiSimulationProbe :
                     ),
                 )
 
-            result.gameName shouldBe "Minesweeper"
+            result.nameOfGame shouldBe "Minesweeper"
             result.gameIsStochastic shouldBe true
             result.sameSeedInitialStateMatches shouldBe true
             result.differentSeedChangesInitialState shouldBe true
@@ -126,11 +126,11 @@ class IntegrationTestOfLudiiSimulationProbe :
                     ),
                 )
 
-            result.gameName shouldBe "Rock-Paper-Scissors"
+            result.nameOfGame shouldBe "Rock-Paper-Scissors"
             result.gameIsAlternating shouldBe false
             result.gameIsSimultaneous shouldBe true
-            result.modelClass shouldBe "other.model.SimultaneousMove"
-            result.playerCount shouldBe 2
+            result.classOfModel shouldBe "other.model.SimultaneousMove"
+            result.countOfPlayers shouldBe 2
             result.sameSeedInitialStateMatches shouldBe true
             result.sameSeedReplayMatches shouldBe true
             result.differentSeedChangesTrace shouldBe true
@@ -153,7 +153,7 @@ class IntegrationTestOfLudiiSimulationProbe :
                     ),
                 )
 
-            result.gameName shouldBe "Broken Line"
+            result.nameOfGame shouldBe "Broken Line"
             result.initialPlayerToAgent shouldBe listOf(1, 2)
             result.finalPlayerToAgent shouldBe listOf(2, 1)
             result.moveTrace.any { it.contains("Swap:") } shouldBe true

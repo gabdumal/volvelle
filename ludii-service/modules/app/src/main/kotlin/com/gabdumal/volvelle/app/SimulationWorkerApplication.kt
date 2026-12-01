@@ -12,7 +12,7 @@ import java.util.concurrent.ThreadFactory
 /** Dedicated JVM entry point. It intentionally does not initialize inspection or probe services. */
 class SimulationWorkerApplication {
     fun run() {
-        System.err.println("Starting Volvelle Ludii Simulation worker")
+        System.err.println("Starting Volvelle Ludii simulation worker")
         val executor =
             Executors.newSingleThreadExecutor(
                 ThreadFactory { task ->

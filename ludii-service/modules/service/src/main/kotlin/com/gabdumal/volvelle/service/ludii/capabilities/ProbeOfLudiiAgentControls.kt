@@ -33,8 +33,8 @@ class ProbeOfLudiiAgentControls(
 
         return DtoOfLudiiAgentControlsProbe(
             version = main.Constants.LUDEME_VERSION,
-            gameName = gameInfo.gameName,
-            modelClass = gameInfo.modelClass,
+            nameOfGame = gameInfo.nameOfGame,
+            classOfModel = gameInfo.classOfModel,
             isAlternating = gameInfo.isAlternating,
             isSimultaneous = gameInfo.isSimultaneous,
             requestedMaxIterations = MAX_ITERATIONS,
@@ -46,7 +46,7 @@ class ProbeOfLudiiAgentControls(
                 listOf(
                     "Model.startNewStep forwards each active player's maxSeconds value and the shared maxIterations/maxSearchDepth values to AI.selectAction.",
                     "The limit-forwarding probe uses block=true and forceNotThreaded=true so the captured calls are deterministic and complete before the response is built.",
-                    "The separate Game.playout probe sets AI default iteration/depth limits and demonstrates that the standard playout path still forwards -1/-1 explicitly.",
+                    "The separate game.playout probe sets AI default iteration/depth limits and demonstrates that the standard playout path still forwards -1/-1 explicitly.",
                     "The cancellation probe starts asynchronous AI thinking, then calls Model.interruptAIs; the custom probe agents poll AI.wantsInterrupt and return cooperatively.",
                     "Ludii interruption is cooperative: interruptAIs waits for live AI threads to exit and does not forcibly terminate a non-cooperative agent.",
                     "Game.playout is a different path: the standard alternating and simultaneous model playouts call selectAction with thinkingTime and -1/-1 for iteration/depth limits.",
@@ -62,15 +62,15 @@ class ProbeOfLudiiAgentControls(
         loader.withMaterializedSource(source) { file ->
             val game = loader.loadDefault(file)
             val context = newContext(game, seed)
-            val playerCount = game.players().count()
+            val countOfPlayers = game.players().count()
             val recorded = ConcurrentHashMap<Int, ObservedLimits>()
             val agents =
-                (0..playerCount).map { playerId ->
-                    AgentOfRecordedLimits(playerId, recorded)
+                (0..countOfPlayers).map { idOfPlayer ->
+                    AgentOfRecordedLimits(idOfPlayer, recorded)
                 }
-            val timeLimits = DoubleArray(playerCount + 1) { playerId -> playerId * SECONDS_PER_PLAYER }
+            val timeLimits = DoubleArray(countOfPlayers + 1) { idOfPlayer -> idOfPlayer * SECONDS_PER_PLAYER }
 
-            for (playerId in 1..playerCount) agents[playerId].initAI(game, playerId)
+            for (idOfPlayer in 1..countOfPlayers) agents[idOfPlayer].initAI(game, idOfPlayer)
 
             context.model().startNewStep(
                 context,
@@ -87,16 +87,16 @@ class ProbeOfLudiiAgentControls(
             )
 
             ResultOfLimitForwarding(
-                gameName = game.name(),
-                modelClass = context.model().javaClass.name,
+                nameOfGame = game.name(),
+                classOfModel = context.model().javaClass.name,
                 isAlternating = game.isAlternatingMoveGame(),
                 isSimultaneous = game.isSimultaneousMoveGame(),
                 playerLimits =
-                    (1..playerCount).map { playerId ->
-                        val observed = recorded[playerId]
+                    (1..countOfPlayers).map { idOfPlayer ->
+                        val observed = recorded[idOfPlayer]
                         DtoOfLudiiPlayerLimits(
-                            playerId = playerId,
-                            requestedMaxSeconds = timeLimits[playerId],
+                            idOfPlayer = idOfPlayer,
+                            requestedMaxSeconds = timeLimits[idOfPlayer],
                             observedMaxSeconds = observed?.maxSeconds,
                             observedMaxIterations = observed?.maxIterations,
                             observedMaxSearchDepth = observed?.maxSearchDepth,
@@ -112,24 +112,24 @@ class ProbeOfLudiiAgentControls(
         loader.withMaterializedSource(source) { file ->
             val game = loader.loadDefault(file)
             val context = newContext(game, seed)
-            val playerCount = game.players().count()
+            val countOfPlayers = game.players().count()
             val recorded = ConcurrentHashMap<Int, ObservedLimits>()
             val agents =
-                (0..playerCount).map { playerId ->
-                    AgentOfRecordedLimits(playerId, recorded).apply {
+                (0..countOfPlayers).map { idOfPlayer ->
+                    AgentOfRecordedLimits(idOfPlayer, recorded).apply {
                         setMaxIterationsPerMove(MAX_ITERATIONS)
                         setMaxSearchDepthPerMove(MAX_SEARCH_DEPTH)
                     }
                 }
 
-            for (playerId in 1..playerCount) agents[playerId].initAI(game, playerId)
+            for (idOfPlayer in 1..countOfPlayers) agents[idOfPlayer].initAI(game, idOfPlayer)
 
             game.playout(context, agents, PLAYOUT_THINKING_TIME, null, 0, 1, java.util.Random(seed))
 
-            (1..playerCount).map { playerId ->
-                val observed = recorded[playerId]
+            (1..countOfPlayers).map { idOfPlayer ->
+                val observed = recorded[idOfPlayer]
                 DtoOfLudiiPlayerLimits(
-                    playerId = playerId,
+                    idOfPlayer = idOfPlayer,
                     requestedMaxSeconds = PLAYOUT_THINKING_TIME,
                     observedMaxSeconds = observed?.maxSeconds,
                     observedMaxIterations = observed?.maxIterations,
@@ -145,21 +145,21 @@ class ProbeOfLudiiAgentControls(
         loader.withMaterializedSource(source) { file ->
             val game = loader.loadDefault(file)
             val context = newContext(game, seed)
-            val playerCount = game.players().count()
+            val countOfPlayers = game.players().count()
             val activePlayers =
                 if (game.isSimultaneousMoveGame()) {
-                    (1..playerCount).filter(context::active)
+                    (1..countOfPlayers).filter(context::active)
                 } else {
                     listOf(context.state().mover()).filter(context::active)
                 }
             val entered = CountDownLatch(activePlayers.size)
             val interruptedPlayers = ConcurrentSkipListSet<Int>()
             val agents =
-                (0..playerCount).map { playerId ->
-                    AgentOfCooperativeInterruption(playerId, entered, interruptedPlayers)
+                (0..countOfPlayers).map { idOfPlayer ->
+                    AgentOfCooperativeInterruption(idOfPlayer, entered, interruptedPlayers)
                 }
-            val timeLimits = DoubleArray(playerCount + 1) { 30.0 }
-            val trialMoveCountBefore = context.trial().numMoves()
+            val timeLimits = DoubleArray(countOfPlayers + 1) { 30.0 }
+            val countOfTrialMovesBefore = context.trial().numMoves()
             val model = context.model()
 
             model.startNewStep(
@@ -177,22 +177,22 @@ class ProbeOfLudiiAgentControls(
             )
 
             entered.await(START_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
-            val startedCount = activePlayers.size - entered.count.toInt()
+            val countOfAgentsStarted = activePlayers.size - entered.count.toInt()
             val startedAt = System.nanoTime()
             model.interruptAIs()
-            val interruptDurationMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
-            val trialMoveCountAfter = context.trial().numMoves()
+            val durationOfInterruptInMilliseconds = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+            val countOfTrialMovesAfter = context.trial().numMoves()
 
             DtoOfLudiiCancellationProbe(
-                activePlayerCount = activePlayers.size,
-                agentsStarted = startedCount,
+                countOfActivePlayers = activePlayers.size,
+                countOfAgentsStarted = countOfAgentsStarted,
                 agentsObservingInterrupt = interruptedPlayers.toList(),
                 modelReadyAfterInterrupt = model.isReady(),
                 modelRunningAfterInterrupt = model.isRunning(),
-                trialMoveCountBeforeInterrupt = trialMoveCountBefore,
-                trialMoveCountAfterInterrupt = trialMoveCountAfter,
-                trialWasUnchanged = trialMoveCountBefore == trialMoveCountAfter,
-                interruptDurationMillis = interruptDurationMillis,
+                countOfTrialMovesBeforeInterrupt = countOfTrialMovesBefore,
+                countOfTrialMovesAfterInterrupt = countOfTrialMovesAfter,
+                trialWasUnchanged = countOfTrialMovesBefore == countOfTrialMovesAfter,
+                durationOfInterruptInMilliseconds = durationOfInterruptInMilliseconds,
                 allActiveAgentsObservedInterrupt = interruptedPlayers.size == activePlayers.size,
             )
         }
@@ -213,15 +213,15 @@ class ProbeOfLudiiAgentControls(
     )
 
     private data class ResultOfLimitForwarding(
-        val gameName: String,
-        val modelClass: String,
+        val nameOfGame: String,
+        val classOfModel: String,
         val isAlternating: Boolean,
         val isSimultaneous: Boolean,
         val playerLimits: List<DtoOfLudiiPlayerLimits>,
     )
 
     private class AgentOfRecordedLimits(
-        private val playerId: Int,
+        private val idOfPlayer: Int,
         private val recorded: MutableMap<Int, ObservedLimits>,
     ) : AI() {
         override fun selectAction(
@@ -231,13 +231,13 @@ class ProbeOfLudiiAgentControls(
             maxIterations: Int,
             maxDepth: Int,
         ): Move {
-            recorded[playerId] = ObservedLimits(maxSeconds, maxIterations, maxDepth)
-            return firstLegalMove(game, context, playerId)
+            recorded[idOfPlayer] = ObservedLimits(maxSeconds, maxIterations, maxDepth)
+            return firstLegalMove(game, context, idOfPlayer)
         }
     }
 
     private class AgentOfCooperativeInterruption(
-        private val playerId: Int,
+        private val idOfPlayer: Int,
         private val entered: CountDownLatch,
         private val interruptedPlayers: MutableSet<Int>,
     ) : AI() {
@@ -256,8 +256,8 @@ class ProbeOfLudiiAgentControls(
                     // The supported Ludii cancellation signal is wantsInterrupt, not Thread.interrupt.
                 }
             }
-            interruptedPlayers.add(playerId)
-            return firstLegalMove(game, context, playerId)
+            interruptedPlayers.add(idOfPlayer)
+            return firstLegalMove(game, context, idOfPlayer)
         }
     }
 
@@ -271,9 +271,9 @@ class ProbeOfLudiiAgentControls(
         fun firstLegalMove(
             game: game.Game,
             context: Context,
-            playerId: Int,
+            idOfPlayer: Int,
         ): Move =
-            game.moves(context).moves().firstOrNull { it.mover() == playerId }
-                ?: throw IllegalStateException("Ludii supplied no legal move for player $playerId.")
+            game.moves(context).moves().firstOrNull { it.mover() == idOfPlayer }
+                ?: throw IllegalStateException("Ludii supplied no legal move for player $idOfPlayer.")
     }
 }

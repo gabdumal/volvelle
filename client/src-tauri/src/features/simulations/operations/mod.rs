@@ -52,17 +52,17 @@ pub struct SummaryOfSimulation {
     pub count_of_cancelled_trials: u32,
     pub count_of_failed_trials: u32,
     pub count_of_skipped_trials: u32,
-    /// Completed Trials without a single winner (draws and games with no winner field).
+    /// Completed trials without a single winner (draws and games with no winner field).
     pub count_of_trials_without_unique_winner: u32,
-    /// Mean execution duration over Trials that returned a result, including truncations.
+    /// Mean execution duration over trials that returned a result, including truncations.
     pub average_duration_in_milliseconds: Option<f64>,
-    /// Mean recorded setup + playout moves over Trials that returned a result.
+    /// Mean recorded setup + playout moves over trials that returned a result.
     pub average_count_of_moves: Option<f64>,
     /// Outcome statistics are player-indexed because Ludii rankings are indexed by player.
     pub players: Vec<StatisticsOfPlayerInSimulation>,
 }
 
-/// Facts returned by the trusted Ludii runtime, not supplied by the Frontend.
+/// Facts returned by the trusted Ludii runtime, not supplied by the frontend.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AssessmentOfExecutionEnvironment {
     pub version_of_ludii: String,
@@ -75,9 +75,9 @@ pub struct AssessmentOfExecutionEnvironment {
 pub enum ErrorOfSimulationOperation {
     #[error(transparent)]
     Persistence(#[from] ErrorOfSimulationPersistence),
-    #[error("The selected Agent '{0}' is not registered or is not compatible with this Variant.")]
+    #[error("The selected agent '{0}' is not registered or is not compatible with this variant.")]
     AgentNotCompatible(String),
-    #[error("The Simulation settings are invalid: {0}")]
+    #[error("The simulation settings are invalid: {0}")]
     InvalidConfiguration(#[from] super::model::ErrorOfSimulation),
 }
 
@@ -403,7 +403,7 @@ mod persistence_tests {
                     details: if seedability == SeedabilityOfRandomSource::Guaranteed {
                         Vec::new()
                     } else {
-                        vec!["The configured Agent path is not certified deterministic".to_owned()]
+                        vec!["The configured agent path is not certified deterministic".to_owned()]
                     },
                 },
             )]),

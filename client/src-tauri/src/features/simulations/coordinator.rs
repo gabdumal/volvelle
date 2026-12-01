@@ -36,8 +36,8 @@ struct ControlOfSimulationWorker {
     worker: Option<Arc<dyn WorkerOfLudiiTrialExecution>>,
 }
 
-/// Rust-owned lifecycle coordinator. It schedules one Trial at a time and owns the
-/// dedicated JVM worker; Kotlin only executes an individual Trial.
+/// Rust-owned lifecycle coordinator. It schedules one trial at a time and owns the
+/// dedicated JVM worker; Kotlin only executes an individual trial.
 #[derive(Clone)]
 pub struct CoordinatorOfSimulations {
     database: SqlitePool,
@@ -67,7 +67,7 @@ impl CoordinatorOfSimulations {
             worker_factory,
             controls: Arc::new(Mutex::new(HashMap::new())),
             // Ludii's concurrent execution safety and memory behavior are not yet
-            // certified; Phase 2 intentionally runs one Simulation worker globally.
+            // certified; Phase 2 intentionally runs one simulation worker globally.
             worker_slots: Arc::new(Semaphore::new(1)),
         }
     }
@@ -76,14 +76,14 @@ impl CoordinatorOfSimulations {
         let key = id.to_string();
         let mut controls = self.controls.lock().await;
         if controls.contains_key(&key) {
-            return Err("This Simulation already has an active coordinator.".to_owned());
+            return Err("This simulation already has an active coordinator.".to_owned());
         }
 
         let simulation = operations::get_simulation(&self.database, id)
             .await
             .map_err(message_of_operation)?;
         if simulation.status() != StatusOfSimulation::Queued {
-            return Err("Only a queued Simulation can be started.".to_owned());
+            return Err("Only a queued simulation can be started.".to_owned());
         }
 
         let (sender, receiver) = watch::channel(DirectiveOfSimulationWorker::Continue);
@@ -105,7 +105,7 @@ impl CoordinatorOfSimulations {
 
     pub async fn pause(&self, id: IdOfSimulation) -> Result<(), String> {
         if !self.has_control(id).await {
-            return Err("The active Simulation coordinator is unavailable.".to_owned());
+            return Err("The active simulation coordinator is unavailable.".to_owned());
         }
         operations::transition_simulation(
             &self.database,
@@ -124,7 +124,7 @@ impl CoordinatorOfSimulations {
             .await
             .map_err(message_of_operation)?;
         if simulation.status() != StatusOfSimulation::Paused {
-            return Err("Only a paused Simulation can be resumed.".to_owned());
+            return Err("Only a paused simulation can be resumed.".to_owned());
         }
         let key = id.to_string();
         let controls = self.controls.lock().await;
@@ -132,16 +132,16 @@ impl CoordinatorOfSimulations {
             control
                 .sender
                 .send(DirectiveOfSimulationWorker::Continue)
-                .map_err(|_| "The Simulation coordinator is no longer available.".to_owned())?;
+                .map_err(|_| "The simulation coordinator is no longer available.".to_owned())?;
             return Ok(());
         }
         drop(controls);
 
-        // A paused Simulation may outlive the application process. Its completed
+        // A paused simulation may outlive the application process. Its completed
         // Trials are durable, so resume it with a fresh isolated worker.
         let mut controls = self.controls.lock().await;
         if controls.contains_key(&key) {
-            return Err("This Simulation already has an active coordinator.".to_owned());
+            return Err("This simulation already has an active coordinator.".to_owned());
         }
         operations::transition_simulation(
             &self.database,
@@ -176,7 +176,7 @@ impl CoordinatorOfSimulations {
             StatusOfSimulation::Running | StatusOfSimulation::Pausing
         );
         if requires_coordinator && !self.has_control(id).await {
-            return Err("The active Simulation coordinator is unavailable.".to_owned());
+            return Err("The active simulation coordinator is unavailable.".to_owned());
         }
         operations::transition_simulation(
             &self.database,
@@ -203,7 +203,7 @@ impl CoordinatorOfSimulations {
                 | StatusOfSimulation::Stopping
         );
         if requires_coordinator && !self.has_control(id).await {
-            return Err("The active Simulation coordinator is unavailable.".to_owned());
+            return Err("The active simulation coordinator is unavailable.".to_owned());
         }
         operations::transition_simulation(
             &self.database,
@@ -220,7 +220,7 @@ impl CoordinatorOfSimulations {
     }
 
     /// A JVM worker cannot survive application restart. Recover interrupted active
-    /// Trials explicitly instead of leaving a Simulation permanently Running.
+    /// Trials explicitly instead of leaving a simulation permanently Running.
     pub async fn recover_interrupted(&self) -> Result<(), String> {
         let rows = sqlx::query_as::<_, (String, String)>(
             "SELECT id, status FROM simulations WHERE status IN ('running', 'pausing', 'stopping', 'cancelling')",
@@ -251,7 +251,7 @@ impl CoordinatorOfSimulations {
                         StatusOfTrial::Failed
                     },
                     None,
-                    Some("Volvelle closed before the active Trial finished.".to_owned()),
+                    Some("Volvelle closed before the active trial finished.".to_owned()),
                 )
                 .await
                 .map_err(message_of_operation)?;
@@ -276,7 +276,7 @@ impl CoordinatorOfSimulations {
 
     pub async fn shutdown_all(&self) {
         // Persist cancellation intent before killing child processes. If the app exits
-        // before the coordinator can record the interrupted Trial, startup recovery
+        // before the coordinator can record the interrupted trial, startup recovery
         // can still distinguish an intentional force-cancel from an unexpected crash.
         let active = {
             let controls = self.controls.lock().await;
@@ -345,11 +345,11 @@ impl CoordinatorOfSimulations {
         let controls = self.controls.lock().await;
         let control = controls
             .get(&key)
-            .ok_or_else(|| "The Simulation has no active coordinator.".to_owned())?;
+            .ok_or_else(|| "The simulation has no active coordinator.".to_owned())?;
         control
             .sender
             .send(directive)
-            .map_err(|_| "The Simulation coordinator is no longer available.".to_owned())
+            .map_err(|_| "The simulation coordinator is no longer available.".to_owned())
     }
 
     async fn set_worker(&self, id: IdOfSimulation, worker: Arc<dyn WorkerOfLudiiTrialExecution>) {
@@ -592,7 +592,7 @@ impl CoordinatorOfSimulations {
                         configuration.seed,
                         trial.number(),
                         PurposeOfTrialSeed::Agent {
-                            agent_slot: assignment.agent_slot,
+                            slot_of_agent: assignment.agent_slot,
                         },
                     ),
                 })
@@ -763,7 +763,7 @@ impl CoordinatorOfSimulations {
     }
 
     /// Returns false after a stop/cancel/terminal state. Pause is acknowledged only
-    /// between Trials, never in the middle of a Ludii step.
+    /// between trials, never in the middle of a Ludii step.
     async fn wait_at_trial_boundary(
         &self,
         id: IdOfSimulation,
@@ -953,7 +953,7 @@ mod tests {
                 }
             })
             .await
-            .expect("the coordinator did not dispatch the expected Trial");
+            .expect("the coordinator did not dispatch the expected trial");
         }
 
         fn release(&self) {
@@ -1132,7 +1132,7 @@ mod tests {
                 "Random".to_owned(),
                 AssessmentOfRandomSource {
                     seedability: SeedabilityOfRandomSource::NotGuaranteed,
-                    details: vec!["Built-in Agent RNG is not guaranteed".to_owned()],
+                    details: vec!["Built-in agent RNG is not guaranteed".to_owned()],
                 },
             )]),
         };

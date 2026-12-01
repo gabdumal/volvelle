@@ -134,9 +134,9 @@ const TableOfVariants = ({
                 renderResults(countOfFilteredVariants)
               ) : (
                 <ResultsOfDataTable
-                  count={countOfFilteredVariants}
+                  countOfItems={countOfFilteredVariants}
+                  countOfTotalItems={variants.length}
                   label="variants shown"
-                  totalCount={variants.length}
                 />
               )}
               <ViewOfDataTable

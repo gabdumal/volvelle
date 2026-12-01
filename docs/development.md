@@ -70,9 +70,9 @@ cargo test
 cargo check
 ```
 
-The Rust tests include domain, catalogue generation, persistence, database-schema, Tauri command-related coverage, and Simulation coordinator tests. The coordinator tests use an injectable worker to verify sequential Trial persistence, Pause/Resume, Stop, Cancel, worker startup/execution/transport failures, and restart recovery (including recovery of an in-progress cancellation). The JSON-RPC integration module also tests the camelCase request/response wire contract and the blocking-pool bridge. These tests do not replace a full Tauri command → real JVM process → SQLite restart acceptance run.
+The Rust tests include domain, catalogue generation, persistence, database-schema, Tauri command-related coverage, and simulation coordinator tests. The coordinator tests use an injectable worker to verify sequential trial persistence, Pause/Resume, Stop, Cancel, worker startup/execution/transport failures, and restart recovery (including recovery of an in-progress cancellation). The JSON-RPC integration module also tests the camelCase request/response wire contract and the blocking-pool bridge. These tests do not replace a full Tauri command → real JVM process → SQLite restart acceptance run.
 
-### Kotlin sidecar and Simulation worker
+### Kotlin sidecar and simulation worker
 
 Run from `ludii-service/`:
 
@@ -81,7 +81,7 @@ Run from `ludii-service/`:
 ./gradlew :app:installDist
 ```
 
-`test` runs the Kotlin transport and service tests, including Ludii integration tests that load the fixture games under `modules/service/src/test/resources/games/`. The app-module test also starts the packaged `SimulationWorkerMainKt` in a separate JVM process, sends Content-Length JSON-RPC `ping` and `simulation.executeTrial` requests, and asserts that one real Tic-Tac-Toe Trial returns its structured result. This is the process-boundary acceptance test; it is distinct from the executor's direct unit/integration tests.
+`test` runs the Kotlin transport and service tests, including Ludii integration tests that load the fixture games under `modules/service/src/test/resources/games/`. The app-module test also starts the packaged `SimulationWorkerMainKt` in a separate JVM process, sends Content-Length JSON-RPC `ping` and `simulation.executeTrial` requests, and asserts that one real Tic-Tac-Toe trial returns its structured result. This is the process-boundary acceptance test; it is distinct from the executor's direct unit/integration tests.
 
 The local Ludii JAR and Java 25 toolchain are required. The `installDist` task builds the runtime JAR distribution consumed by the Tauri staging script. `client/prepare-ludii-service.sh` verifies that the staged distribution contains both `MainKt` and `SimulationWorkerMainKt` before copying its libraries into Tauri resources.
 
@@ -89,7 +89,7 @@ The build also applies ktlint and detekt to the Kotlin modules; use the correspo
 
 ## Variant data source in frontend development
 
-Variant API mocks are opt-in. They are enabled only when both conditions are true:
+variant API mocks are opt-in. They are enabled only when both conditions are true:
 
 - Vite mode is `development`.
 - `VITE_VARIANTS_DATA_SOURCE=mock` is set.
@@ -100,7 +100,7 @@ For example, create `client/.env.development.local` with:
 VITE_VARIANTS_DATA_SOURCE=mock
 ```
 
-With the variable unset or set to `tauri`, the Variant API calls the generated Tauri commands. The mock implementation is not used in test or production mode. This differs from an older feature note that described mocks as the development default.
+With the variable unset or set to `tauri`, the variant API calls the generated Tauri commands. The mock implementation is not used in test or production mode. This differs from an older feature note that described mocks as the development default.
 
 ## Cartero request collection
 
@@ -121,4 +121,4 @@ The Tauri `dev` and `build` workflows already run this command before starting/b
 
 The application database is `volvelle.sqlite3` in Tauri's application-data directory. SQLite also uses `-wal` and `-shm` sidecar files while WAL journaling is active.
 
-The repository starts from `0001_initial_schema.sql` and adds Simulation/Trial persistence in `0002_simulations.sql`. During development, an existing database created from a different experimental schema may not be upgraded by that baseline. For disposable local data only, close the application and remove the database plus its WAL/SHM sidecars so the migrations can create a fresh database. For any retained or user data, add a forward migration instead of deleting the database or rewriting an already released migration.
+The repository starts from `0001_initial_schema.sql` and adds simulation/trial persistence in `0002_simulations.sql`. During development, an existing database created from a different experimental schema may not be upgraded by that baseline. For disposable local data only, close the application and remove the database plus its WAL/SHM sidecars so the migrations can create a fresh database. For any retained or user data, add a forward migration instead of deleting the database or rewriting an already released migration.

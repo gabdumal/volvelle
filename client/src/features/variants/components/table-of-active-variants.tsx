@@ -6,19 +6,19 @@ import { ResultsOfDataTable } from "@/shared/components/collections/data-table";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfTableOfActiveVariants {
+  countOfTotalVariants: number;
   idOfProject: string;
   idOfPrototype: string;
-  totalCount: number;
   variants: readonly DtoOfVariant[];
 }
 
 const TableOfActiveVariants = ({
+  countOfTotalVariants,
   idOfProject,
   idOfPrototype,
-  totalCount,
   variants,
 }: PropsOfTableOfActiveVariants) => {
-  const hiddenCount = totalCount - variants.length;
+  const countOfHiddenVariants = countOfTotalVariants - variants.length;
   const messageOfEmptyState =
     variants.length === EMPTY
       ? "No variants are currently included. Use the “manage variants” tab to include a configuration."
@@ -34,11 +34,11 @@ const TableOfActiveVariants = ({
       renderResults={(countOfFilteredVariants) => (
         <div className="flex flex-wrap items-center gap-2">
           <ResultsOfDataTable
-            count={countOfFilteredVariants}
+            countOfItems={countOfFilteredVariants}
             label={`of ${variants.length} included`}
           />
           <span className="text-xs text-muted-foreground tabular-nums">
-            · {hiddenCount} hidden · {totalCount} generated
+            · {countOfHiddenVariants} hidden · {countOfTotalVariants} generated
           </span>
         </div>
       )}

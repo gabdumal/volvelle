@@ -248,8 +248,8 @@ pub fn run() {
             let database = tauri::async_runtime::block_on(connect_database(&path_of_database))?;
             application.manage(StateOfApp { database });
 
-            // The Prototype creation workflow uses this persistent sidecar to inspect
-            // Ludii sources and compile the candidate configurations for its Variant catalogue.
+            // The prototype creation workflow uses this persistent sidecar to inspect
+            // Ludii sources and compile the candidate configurations for its variant catalogue.
             let ludii_runtime = RuntimeOfLudii::start(application.handle());
             if let Some(reason) = ludii_runtime.reason_for_unavailability() {
                 tracing::warn!(reason = %reason, "LudiiService is unavailable");

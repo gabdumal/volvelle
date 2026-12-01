@@ -97,3 +97,25 @@ async fn applies_noun_first_database_identifiers() {
         .unwrap();
     assert!(foreign_key_violations.is_empty());
 }
+
+#[tokio::test]
+async fn database_trigger_messages_use_sentence_case_for_entity_names() {
+    let (_directory, database) = support::temporary_database().await;
+    let trigger_definitions =
+        sqlx::query_scalar::<_, String>("SELECT sql FROM sqlite_master WHERE type = 'trigger'")
+            .fetch_all(&database)
+            .await
+            .unwrap();
+    let definitions = trigger_definitions.join("\n");
+
+    for message in [
+        "A trial can run only while its simulation is running",
+        "A simulation cannot pause or finalize while a trial is running",
+        "A simulation can complete only after every trial is resolved",
+    ] {
+        assert!(
+            definitions.contains(message),
+            "missing trigger message: {message}"
+        );
+    }
+}

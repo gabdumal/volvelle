@@ -111,7 +111,7 @@ struct VariantInCollection {
 }
 
 /// Inspects the source, compiles one unique requested candidate at a time, and
-/// builds the deduplicated in-memory Variant catalogue.
+/// builds the deduplicated in-memory variant catalogue.
 ///
 /// This operation is synchronous because the current `rpc-io` Peer call is blocking.
 /// Callers on Tauri's async executor should execute it inside `spawn_blocking`.
@@ -277,9 +277,9 @@ pub fn generate_catalogue_of_variants(
         });
     }
 
-    // Generated Variants always start unnamed. Ruleset headings and compiled
+    // Generated variants always start unnamed. Ruleset headings and compiled
     // configuration details remain provenance/configuration data; only a later
-    // designer annotation update may assign a Variant name.
+    // designer annotation update may assign a variant name.
     let mut variants = collected_variants
         .into_iter()
         .map(|collected| {
