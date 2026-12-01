@@ -2,7 +2,7 @@
 
 Volvelle is a local-first desktop workspace for tabletop-game design. It organizes work into **Projects**, **Prototypes**, and the compiled **Variants** generated from each Prototype's Ludii game description.
 
-The desktop application is built with React, TypeScript, Tauri, Rust, and SQLite. A Kotlin/JVM sidecar integrates with Ludii 1.3.14 to inspect `.lud` source and compile one requested game configuration at a time. Its temporary Phase 0 diagnostics also document Ludii's agent registry, seed surfaces, execution limits, Trial results, player swaps, and cooperative interruption. Rust owns Volvelle's domain model, Variant identity, catalogue generation, and persistence.
+The desktop application is built with React, TypeScript, Tauri, Rust, and SQLite. Kotlin/JVM services integrate with Ludii 1.3.14: a shared sidecar inspects `.lud` source and compiles Variant configurations, while isolated Simulation workers execute one Trial per request. Rust owns Volvelle's domain model, Variant identity, catalogue generation, Simulation orchestration, and persistence.
 
 ## Current implementation
 
@@ -13,7 +13,7 @@ The desktop application is built with React, TypeScript, Tauri, Rust, and SQLite
 - Persist Projects, Prototypes, and Variant catalogues in a local SQLite database.
 - Configure the light, dark, or system appearance.
 
-The Overview page is still a placeholder. A Phase 1 Rust foundation for Simulation configuration, Trial records, reproducibility classification, lifecycle, persistence, and the Kotlin one-Trial execution contract has been started. Production job execution, Tauri commands, aggregation, and the Simulation UI are not implemented yet. Companion assets referenced by `.lud` files are not transferred.
+The Overview page is still a placeholder. Phase 1's Rust Simulation domain, persistence, Tauri commands, aggregation, async coordinator, and process supervision are implemented. Phase 2's Kotlin one-Trial executor and dedicated worker entry point are implemented and directly smoke-tested against Ludii 1.3.14. The React Simulation creation and monitoring workflow remains to be built. Companion assets referenced by `.lud` files are not transferred.
 
 ## Start here
 
@@ -23,7 +23,8 @@ The Overview page is still a placeholder. A Phase 1 Rust foundation for Simulati
 - [Development guide](docs/development.md) — prerequisites, setup, build, tests, and local configuration.
 - [Engineering conventions](docs/conventions.md) — naming, Rust entity APIs, frontend composition, and generated contracts.
 - [Recommended next steps and review notes](docs/roadmap.md) — implementation gaps and engineering priorities.
-- [Simulation feature brief](.agents/SIMULATION_FEATURE_BRIEF.md) — best-effort reproducibility policy, duplicate rule, lifecycle/Trial semantics, Rust/Kotlin execution boundary, and Phase 1 status.
+- [Simulation feature brief](.agents/SIMULATION_FEATURE_BRIEF.md) — product and architecture decisions, reproducibility policy, lifecycle/Trial semantics, and implementation rules.
+- [Simulation implementation status](docs/simulations-implementation-status.md) — delivered Phase 1 foundation, Phase 2 executor, verification, limitations, and next tests.
 - [Ludii 1.3.14 Phase 0 capability report](ludii-service/docs/phase-0-capability-probe.md) — tested runtime APIs, agent discovery, RNG, execution limits, mapping, results, serialization, and cancellation findings.
 - [Client README](client/README.md) — frontend/Tauri project entry point.
 - [Ludii service README](ludii-service/README.md) — sidecar contract and build requirements.

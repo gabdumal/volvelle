@@ -4,7 +4,7 @@ import org.eclipse.lsp4j.jsonrpc.Launcher
 
 /** Starts the persistent Content-Length framed JSON-RPC endpoint. */
 object ServerOfRpc {
-    fun start(serviceOfVolvelle: ServiceOfVolvelle) {
+    fun <T : Any> start(service: T) {
         // Capture the protocol stream, then redirect process-wide println/log output to stderr.
         // The launcher retains the captured PrintStream for all JSON-RPC responses.
         val protocolOutput = System.out
@@ -12,7 +12,7 @@ object ServerOfRpc {
 
         val launcher =
             Launcher.createLauncher(
-                serviceOfVolvelle,
+                service,
                 ServiceOfHost::class.java,
                 System.`in`,
                 protocolOutput,

@@ -40,6 +40,7 @@ data class RequestToProbeLudiiSimulation(
 
 data class RequestToInspectLudiiAgents(
     val contentOfSource: String?,
+    val settingsOfOptions: List<String> = emptyList(),
 )
 
 data class DtoOfLudiiRegisteredAgent(
@@ -57,11 +58,14 @@ data class DtoOfLudiiRegisteredAgent(
 
 data class DtoOfLudiiAgentsForGame(
     val version: String,
+    val javaVersion: String,
     val gameName: String,
     val playerCount: Int,
     val isAlternating: Boolean,
     val isSimultaneous: Boolean,
     val isStochastic: Boolean,
+    val gameRandomnessSeedability: String,
+    val gameRandomnessSeedabilityDetails: String,
     val registeredAgents: List<DtoOfLudiiRegisteredAgent>,
     val notes: List<String>,
 )

@@ -18,16 +18,25 @@ class ListerOfLudiiAgents(
                 ?: throw IllegalArgumentException("contentOfSource is required and must contain a .lud description.")
 
         return loader.withMaterializedSource(source) { file ->
-            val game = loader.loadDefault(file)
+            val game =
+                if (request.settingsOfOptions.isEmpty()) {
+                    loader.loadDefault(file)
+                } else {
+                    loader.loadConfigured(file, request.settingsOfOptions)
+                }
             val names = AIRegistry.generateValidAgentNames(game)
             val agents = names.map(::describeRegisteredAgent)
             DtoOfLudiiAgentsForGame(
                 version = main.Constants.LUDEME_VERSION,
+                javaVersion = System.getProperty("java.version"),
                 gameName = game.name(),
                 playerCount = game.players().count(),
                 isAlternating = game.isAlternatingMoveGame(),
                 isSimultaneous = game.isSimultaneousMoveGame(),
                 isStochastic = game.isStochasticGame(),
+                gameRandomnessSeedability = "GUARANTEED",
+                gameRandomnessSeedabilityDetails =
+                    "Ludii 1.3.14 game stochasticity and randomized setup use Context.rng; the executor restores its SplitMix64 state before Game.start.",
                 registeredAgents = agents,
                 notes =
                     listOf(

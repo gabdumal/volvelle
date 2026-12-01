@@ -12,7 +12,7 @@ Volvelle is a local-first desktop workspace for tabletop and card-game design. I
 - **Prototype** — a Ludii game description (`.lud`) imported into a Project. Its source content is retained and immutable after creation; descriptive metadata can be edited.
 - **Variant** — a distinct compiled game configuration generated from a Prototype. Variants carry configuration identity, provenance, activation state, and designer annotations.
 
-The current product supports Project and Prototype management, Ludii inspection and compilation, Variant catalogue generation and management. A Phase 1 Rust foundation for Simulation configuration, Trial persistence, lifecycle and a typed Kotlin execution boundary is present, but production execution, Tauri commands, Agent-selection UI, aggregation and Simulation pages do not yet exist. Do not imply those workflows are user-accessible. Companion-asset import and a completed Overview dashboard also do not exist.
+The current product supports Project and Prototype management, Ludii inspection and compilation, Variant catalogue generation and management. Phase 1's Rust Simulation domain, persistence, Tauri command boundary, trusted Agent discovery, aggregation, async coordinator, and dedicated process supervision are implemented. Phase 2's Kotlin one-Trial executor and isolated worker entry point are implemented and smoke-tested against Ludii 1.3.14. The React Simulation creation and monitoring workflow has not yet been built. Companion-asset import and a completed Overview dashboard also do not exist.
 
 The repository is licensed `AGPL-3.0-only`; retain existing license and attribution notices.
 
@@ -24,7 +24,7 @@ Volvelle is a desktop application with three cooperating parts:
 |---|---|---|---|
 | Desktop UI | `client/src/` | React, TypeScript, Vite Plus | Navigation, forms, tables, presentation, client state and query cache |
 | Application backend | `client/src-tauri/src/` | Rust, Tauri 2, SQLx, SQLite | Domain rules, validation, identity, catalogue generation, persistence, commands and sidecar lifecycle |
-| Ludii sidecar | `ludii-service/modules/` | Kotlin/JVM, LSP4J, Ludii | Loading, inspecting and compiling Ludii game descriptions; returns engine facts and diagnostics |
+| Ludii services | `ludii-service/modules/` | Kotlin/JVM, LSP4J, Ludii | Shared inspection/compilation sidecar plus isolated one-Trial Simulation workers |
 
 **Rust is the application and domain authority.** Kotlin is a narrow adapter around Ludii. It must not own Projects, Prototypes, Variants, application persistence, candidate enumeration, Variant identity, provenance policy, or activation defaults.
 
@@ -157,6 +157,7 @@ Rust owns all business decisions and durable application state. Keep domain oper
 | `ludii.probeSimulation` | Temporary Phase 0 diagnostic playouts covering seed replay, randomized setup, stochastic/simultaneous play, player swaps, Trial results, move serialization, and timing. |
 | `ludii.agentsForGame` | Temporary Phase 0 game-filtered built-in agent catalogue from `utils.AIRegistry`, including conservative seedability classification. |
 | `ludii.probeAgentControls` | Temporary Phase 0 checks for `Model.startNewStep` resource-limit forwarding, `Game.playout` limit behavior, and cooperative interruption. |
+| `simulation.executeTrial` | Production worker method. Executes exactly one prepared Trial and returns its outcome, ranking, mapping, timing, turns, and move trace. It is exposed only by `SimulationWorkerMainKt`, not the shared sidecar. |
 
 `game.compile` checks whether requested selections appear in the compiled options in effect. Candidate compilation failure is represented as a normal response with `successOfCompilation: false`; malformed request shapes use JSON-RPC `InvalidParams`. Inspection failures use JSON-RPC errors with stable data codes (for example, `GAME_LOAD_FAILED`).
 
@@ -237,9 +238,10 @@ When changing a contract or workflow, run the narrowest relevant tests first, th
 - Project CRUD, validation and SQLite persistence.
 - Prototype CRUD within a Project.
 - `.lud` text-file import, exact source retention, source immutability, and source download.
-- Kotlin sidecar lifecycle and `ping`, `game.inspect`, `game.compile`.
-- Temporary Phase 0 Ludii discovery endpoints (`ludii.capabilities`, `ludii.probeSimulation`, `ludii.agentsForGame`, `ludii.probeAgentControls`); findings and limitations are documented in `ludii-service/docs/phase-0-capability-probe.md`.
-- Phase 1 internal Rust Simulation/Trial foundation: immutable configuration snapshots, best-effort reproducibility classification, guaranteed-run duplicate protection, deterministic child-seed derivation, lifecycle/result states, SQLite persistence, and the typed one-Trial Kotlin contract. This is not yet exposed as a user workflow.
+- Shared Kotlin sidecar lifecycle and `ping`, `game.inspect`, `game.compile`.
+- Temporary Phase 0 Ludii discovery endpoints; findings are documented in `ludii-service/docs/phase-0-capability-probe.md`.
+- Phase 1 Rust Simulation/Trial domain, validation, immutable source/configuration snapshots, best-effort reproducibility classification, guaranteed-run duplicate protection, deterministic child-seed derivation, lifecycle/result states, SQLite persistence, Tauri/Specta commands, summary aggregation, async coordinator, and process recovery.
+- Phase 2 Kotlin single-Trial executor and isolated `SimulationWorkerMainKt` process. The shared inspection/compilation sidecar is not terminated by Simulation Cancel.
 - Ludii metadata, options and ruleset inspection.
 - Rust candidate generation from default, ruleset and Cartesian sources.
 - Requested-candidate deduplication; effective-options fingerprinting; Variant deduplication and provenance aggregation.
@@ -248,112 +250,23 @@ When changing a contract or workflow, run the narrowest relevant tests first, th
 - Included and Manage variants views, search/filtering, staged activation changes and Variant detail/edit routes.
 - Light, Dark and System theme selection.
 
-### Not implemented
+### Not implemented or not yet fully verified
 
-- Production Simulation execution, job scheduling, dedicated worker process supervision, Tauri commands, aggregate metrics, and Simulation UI. Current `ludii.*` endpoints are temporary diagnostics, not the production runner.
+- React Simulation creation, monitoring, Trial history, and analytics UI.
+- Full real-process LSP4J end-to-end test from Tauri/Rust to the dedicated Simulation worker. The Kotlin executor has been compiled and smoke-tested directly against Ludii 1.3.14.
+- Expanded Agent parameter support, Agent-seed adapters, per-step player-to-Agent mapping history, and partial Trial checkpoints during forceful Cancel.
 - Companion-file/directory import for relative assets referenced by `.lud`.
 - Candidate-count preflight UX, practical candidate ceiling, generation progress or cancellation.
 - Functional Overview dashboard (current content is placeholder).
 
+The authoritative Simulation status, limitations, and next tests are in `docs/simulations-implementation-status.md`.
+
 ## 10. Known risks and recommended next steps
 
-These are source-review findings and engineering recommendations, not reproduced runtime incidents or committed delivery dates.
-
-### Priority 1 — Establish reproducible end-to-end verification
-
-Restore the Ludii JAR and use the declared toolchains. Add/maintain CI that verifies:
-
-1. Tauri/Rust launches the packaged Kotlin sidecar.
-2. `ping` succeeds over Content-Length-framed JSON-RPC.
-3. `game.inspect` and `game.compile` serialize exact wire names and DTO shapes.
-4. Prototype creation compiles candidates and persists the catalogue atomically.
-5. Catalogue reads reproduce Variant fingerprints, origins, activation and diagnostics.
-6. Sidecar startup, crash, timeout and shutdown paths produce actionable errors and do not corrupt application state.
-
-A prior inspection environment did not have the required Node/pnpm/Rust/JDK/Ludii dependencies, so a complete test run was not established by that inspection. Do not represent tests as passing unless they have actually been run.
-
-### Priority 2 — Bound catalogue generation
-
-The candidate space grows multiplicatively. Rust checks arithmetic overflow, supported `u32` ranges and allocation reservation failures, but there is no practical product ceiling. Compilation is sequential and uses one RPC request per unique candidate, with a fixed 30-second request timeout.
-
-- Estimate and display candidate count before compilation.
-- Define a practical maximum and explicit behavior when exceeded.
-- Add progress reporting and cancellation.
-- Test large candidate spaces, partial failures, timeout and cancellation.
-- Measure inspection, candidate generation, source transfer and per-candidate compilation.
-- Consider a source/session or batch RPC to avoid repeatedly transferring and materializing the same source, while keeping candidate enumeration and identity in Rust.
-
-### Priority 3 — Define managed companion-asset import
-
-The current import transfers only `.lud` text. Before claiming general compatibility with games that reference relative images/resources:
-
-- Establish which asset forms Ludii supports.
-- Define a controlled directory/archive contract.
-- Validate paths against traversal and absolute-path attacks.
-- Enforce file-count and total-size limits.
-- Materialize assets in an isolated temporary workspace and clean it reliably.
-- Add integration fixtures that exercise relative resources.
-
-### Priority 4 — Set a source import size policy
-
-The frontend reads the selected file into memory and Rust currently has no explicit source-byte ceiling. Define a maximum and validate it in both the frontend and Rust command boundary. Ensure errors are clear and do not leave partial records.
-
-### Priority 5 — Complete the Simulation feature from the Phase 1 foundation
-
-The Phase 0 Ludii 1.3.14 investigation is complete. The Phase 1 Rust domain/persistence foundation has started. Read the [Simulation feature brief](SIMULATION_FEATURE_BRIEF.md) for the current policy and exact state semantics.
-
-Remaining work:
-
-- Add Specta DTOs and Tauri commands for Simulation creation, retrieval, listing, controls, Trial listing and aggregates.
-- Connect the live game-filtered `AIRegistry` and randomness assessments to Rust creation validation.
-- Add aggregate queries using only naturally completed Trial outcomes.
-- Implement the Rust async coordinator, durable restart recovery, sequential scheduling, and dedicated per-Simulation worker process management.
-- Implement the Kotlin adapter as one Trial per request. Keep its responsibilities limited to loading, configuring, executing and extracting Ludii data.
-- Keep the shared inspect/compile sidecar alive when a Simulation is cancelled; forceful cancellation must terminate only that Simulation's dedicated worker.
-- Implement Pause between Trials, cooperative Stop, and forceful Cancel, preserving all finished Trial rows.
-- Implement and test per-player decision-turn limits, including simultaneous and compound moves.
-- Add Frontend creation, status, controls and result analysis after the application API is stable.
-
-Duplicate protection applies only when a new Simulation is classified `guaranteed`. It is keyed by execution identity plus root seed, excluding database Variant ID and display annotations. A prior best-effort run with the same source/configuration and seed also blocks a later guaranteed duplicate. Best-effort repeats remain allowed.
-
-### Priority 6 — Improve designer-facing workflows
-
-- Replace Overview placeholder content after defining useful metrics and query semantics.
-- Present import candidate/success/failure counts and diagnostics in a clear result experience; diagnostics are already persisted.
-- Make long-running catalogue generation understandable and recoverable.
-
-### Additional observation
-
-Project/Prototype name preflight occurs before expensive Ludii generation, while database uniqueness remains the final authority. A concurrent duplicate can still cause completed compilation work to be discarded at insert time. Keep the database constraint; consider a reservation or post-generation recheck only if concurrent creation becomes a demonstrated concern.
-
-## 11. Instructions to coding agents
-
-Before changing code:
-
-1. Read this brief and the relevant canonical guide under `docs/`.
-2. Trace the existing implementation and tests. Treat source code and executable contracts as authoritative over stale comments or historical notes.
-3. Identify which layer owns the behavior. Keep domain policy in Rust, Ludii mechanics in Kotlin, and presentation in React.
-4. Search all consumers of a changed type, DTO, command, RPC method, error code, SQL field or generated binding before editing.
-5. Preserve the domain invariants in Section 3 and persistence guarantees in Section 6.
-6. Add/update tests at the layer where the behavior is owned. Cross-boundary changes need tests on both sides and, where practical, an end-to-end test.
-7. Regenerate generated bindings using the repository workflow; never patch generated output manually.
-8. Add a forward SQL migration for schema changes; do not rewrite released migrations.
-9. Update the relevant canonical docs and this brief when behavior, architecture, setup, status or roadmap changes.
-10. Report exactly what was changed and which checks were actually run. Distinguish static reasoning from executed verification.
-
-Do not silently expand scope, introduce a second source of truth, bypass validation, weaken database constraints, or claim planned functionality is implemented.
-
-## 12. Documentation map
-
-Use this brief for project-wide agent context, then consult the focused guide for detail:
-
-- [Repository overview](../README.md)
-- [Architecture](../docs/architecture.md)
-- [Domain model](../docs/domain-model.md)
-- [Development](../docs/development.md)
-- [Engineering conventions](../docs/conventions.md)
-- [Implementation status and roadmap](../docs/roadmap.md)
-- [Desktop client](../client/README.md)
-- [Ludii sidecar](../ludii-service/README.md)
-- [Ludii 1.3.14 Phase 0 capability report](../ludii-service/docs/phase-0-capability-probe.md)
-- [Simulation feature brief](SIMULATION_FEATURE_BRIEF.md)
+- Run Rust formatting, compilation, and tests on the project's Rust toolchain after changes to the coordinator; the handoff environment does not include Cargo/Rust.
+- Run the complete Gradle formatting/lint/Detekt/test suite and install distribution on Java 25 with the local Ludii JAR.
+- Exercise actual Tauri-to-worker JSON-RPC, process kill, app exit/restart, and Pause/Stop/Cancel races.
+- Decide whether paused Simulations should release the single global worker slot; currently they retain their worker process and slot.
+- Add mapping-change history if Agent-level analytics after player swaps are required.
+- Add managed companion-asset transfer and include companion asset digests in execution identity before claiming exact-data deduplication for asset-dependent games.
+- Define a practical candidate ceiling and progress/cancellation for combinatorial Variant catalogue generation.
