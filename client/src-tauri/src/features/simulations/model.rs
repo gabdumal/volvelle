@@ -314,9 +314,7 @@ impl Simulation {
                 StatusOfSimulation::Queued
                 | StatusOfSimulation::Running
                 | StatusOfSimulation::Pausing
-                | StatusOfSimulation::Paused
-                | StatusOfSimulation::Stopping
-                | StatusOfSimulation::Cancelling,
+                | StatusOfSimulation::Paused,
                 EventOfSimulationLifecycle::Fail,
             ) => StatusOfSimulation::Failed,
             _ => {
@@ -1397,6 +1395,48 @@ mod tests {
             .apply_lifecycle_event(EventOfSimulationLifecycle::FinishCancel, None)
             .unwrap();
         assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
+    }
+
+    #[test]
+    fn explicit_stop_and_cancel_intents_cannot_be_overridden_by_failure() {
+        let attributes = attributes(
+            SeedabilityOfRandomSource::Guaranteed,
+            SeedabilityOfRandomSource::Guaranteed,
+        );
+
+        let mut stopping = Simulation::build(attributes.clone()).unwrap();
+        stopping
+            .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
+            .unwrap();
+        stopping
+            .apply_lifecycle_event(EventOfSimulationLifecycle::RequestStop, None)
+            .unwrap();
+        assert!(
+            stopping
+                .apply_lifecycle_event(
+                    EventOfSimulationLifecycle::Fail,
+                    Some("late failure".to_owned()),
+                )
+                .is_err()
+        );
+        assert_eq!(stopping.status(), StatusOfSimulation::Stopping);
+
+        let mut cancelling = Simulation::build(attributes).unwrap();
+        cancelling
+            .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
+            .unwrap();
+        cancelling
+            .apply_lifecycle_event(EventOfSimulationLifecycle::RequestCancel, None)
+            .unwrap();
+        assert!(
+            cancelling
+                .apply_lifecycle_event(
+                    EventOfSimulationLifecycle::Fail,
+                    Some("late failure".to_owned()),
+                )
+                .is_err()
+        );
+        assert_eq!(cancelling.status(), StatusOfSimulation::Cancelling);
     }
 
     #[test]

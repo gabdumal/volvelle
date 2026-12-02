@@ -476,12 +476,47 @@ pub async fn finish_trial(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
     number_of_trial: u32,
-    status: StatusOfTrial,
+    requested_status: StatusOfTrial,
     result_of_trial: Option<&ResultOfTrial>,
     message_of_failure: Option<&str>,
 ) -> Result<(), ErrorOfSimulationPersistence> {
+    // The configuration is immutable. Read it once for result validation, then
+    // acquire the SQLite writer before inspecting lifecycle state and updating the
+    // trial. This makes an already-committed cancellation win over a late worker
+    // response without allowing a stale response to overwrite a terminal trial.
     let simulation = get_simulation(database, id_of_simulation).await?;
-    if let Some(result) = result_of_trial {
+    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
+
+    let status_of_simulation =
+        sqlx::query_scalar::<_, String>("SELECT status FROM simulations WHERE id = ?")
+            .bind(id_of_simulation.to_string())
+            .fetch_optional(&mut *transaction)
+            .await?
+            .ok_or(ErrorOfSimulationPersistence::SimulationNotFound)?;
+
+    if !matches!(
+        status_of_simulation.as_str(),
+        "running" | "pausing" | "stopping" | "cancelling"
+    ) {
+        return Err(ErrorOfSimulationPersistence::ConcurrentModification);
+    }
+
+    // Cancellation is forceful: once its lifecycle transition commits, every
+    // still-running trial is cancelled even if its worker returns a success or
+    // failure response at almost the same time. The transaction serializes this
+    // decision against RequestCancel in update_lifecycle_status.
+    let status = if status_of_simulation == "cancelling" {
+        StatusOfTrial::Cancelled
+    } else {
+        requested_status
+    };
+    let result_of_trial = if status == StatusOfTrial::Cancelled {
+        None
+    } else {
+        result_of_trial.cloned()
+    };
+
+    if let Some(result) = result_of_trial.as_ref() {
         super::model::validate_result_for_configuration(
             simulation.configuration(),
             status,
@@ -489,23 +524,34 @@ pub async fn finish_trial(
         )?;
     }
 
-    let mut trial = get_trial_of_simulation(database, id_of_simulation, number_of_trial).await?;
+    let row = sqlx::query_as::<_, RowOfTrial>(
+        "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, json_of_result, \
+         message_of_failure, worker_id, created_at, started_at, finished_at \
+         FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?",
+    )
+    .bind(id_of_simulation.to_string())
+    .bind(i64::from(number_of_trial))
+    .fetch_optional(&mut *transaction)
+    .await?
+    .ok_or(ErrorOfSimulationPersistence::TrialNotFound)?;
+    let mut trial = build_trial_from_row(row)?;
+
     match status {
         StatusOfTrial::Completed => {
-            trial.complete(result_of_trial.cloned().ok_or_else(|| {
+            trial.complete(result_of_trial.ok_or_else(|| {
                 ErrorOfSimulationPersistence::Domain(
                     super::model::ErrorOfSimulation::InvalidTrialResult,
                 )
-            })?)?
+            })?)?;
         }
         StatusOfTrial::Truncated => {
-            trial.truncate(result_of_trial.cloned().ok_or_else(|| {
+            trial.truncate(result_of_trial.ok_or_else(|| {
                 ErrorOfSimulationPersistence::Domain(
                     super::model::ErrorOfSimulation::InvalidTrialResult,
                 )
-            })?)?
+            })?)?;
         }
-        StatusOfTrial::Cancelled => trial.cancel(result_of_trial.cloned())?,
+        StatusOfTrial::Cancelled => trial.cancel(result_of_trial)?,
         StatusOfTrial::Failed => trial.fail(
             message_of_failure
                 .unwrap_or("Trial execution failed")
@@ -521,7 +567,7 @@ pub async fn finish_trial(
     let termination_reason = trial.termination_reason().map(database_termination_reason);
     let json_of_result = trial.result().map(serde_json::to_string).transpose()?;
 
-    let result = sqlx::query(
+    let updated = sqlx::query(
         "UPDATE trials_of_simulation SET status = ?, termination_reason = ?, json_of_result = ?, \
          message_of_failure = ?, finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
          WHERE id_of_simulation = ? AND number_of_trial = ? AND status = 'running'",
@@ -532,12 +578,13 @@ pub async fn finish_trial(
     .bind(trial.message_of_failure())
     .bind(id_of_simulation.to_string())
     .bind(i64::from(number_of_trial))
-    .execute(database)
+    .execute(&mut *transaction)
     .await?;
 
-    if result.rows_affected() == 0 {
+    if updated.rows_affected() != 1 {
         return Err(ErrorOfSimulationPersistence::ConcurrentModification);
     }
+    transaction.commit().await?;
     Ok(())
 }
 

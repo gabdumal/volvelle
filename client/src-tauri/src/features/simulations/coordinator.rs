@@ -51,6 +51,7 @@ struct ControlOfSimulationScheduler {
     notification_of_shutdown: Notify,
     is_started: AtomicBool,
     is_shutting_down: AtomicBool,
+    task_of_scheduler: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
 }
 
 impl ControlOfSimulationScheduler {
@@ -60,6 +61,7 @@ impl ControlOfSimulationScheduler {
             notification_of_shutdown: Notify::new(),
             is_started: AtomicBool::new(false),
             is_shutting_down: AtomicBool::new(false),
+            task_of_scheduler: std::sync::Mutex::new(None),
         }
     }
 }
@@ -109,19 +111,26 @@ impl CoordinatorOfSimulations {
 
     /// Starts the one application-wide scheduler. Calling this more than once is safe.
     pub fn start_scheduler(&self) {
-        if self
-            .scheduler
-            .is_started
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
+        // Serialize startup with shutdown so the application cannot spawn a new
+        // scheduler after shutdown has already taken its task handle.
+        let Ok(mut task_of_scheduler) = self.scheduler.task_of_scheduler.lock() else {
+            tracing::error!("Could not lock the simulation scheduler task handle");
+            return;
+        };
+        if self.scheduler.is_shutting_down.load(Ordering::Acquire)
+            || self
+                .scheduler
+                .is_started
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_err()
         {
             return;
         }
 
         let coordinator = self.clone();
-        tauri::async_runtime::spawn(async move {
+        *task_of_scheduler = Some(tauri::async_runtime::spawn(async move {
             coordinator.run_scheduler().await;
-        });
+        }));
     }
 
     /// Wakes the scheduler after a queue-changing operation, such as creation,
@@ -291,16 +300,18 @@ impl CoordinatorOfSimulations {
                 .into_iter()
                 .filter(|trial| trial.status() == StatusOfTrial::Running)
             {
-                let is_cancelling = stored_status == "cancelling";
+                // A force-cancel is an intentional terminal outcome. Other active
+                // trials were interrupted by process loss and must not be retried.
+                let status_of_trial = if stored_status == "cancelling" {
+                    StatusOfTrial::Cancelled
+                } else {
+                    StatusOfTrial::Failed
+                };
                 operations::finish_trial(
                     &self.database,
                     id,
                     trial.number(),
-                    if is_cancelling {
-                        StatusOfTrial::Cancelled
-                    } else {
-                        StatusOfTrial::Failed
-                    },
+                    status_of_trial,
                     None,
                     Some("Volvelle closed before the active trial finished.".to_owned()),
                 )
@@ -308,10 +319,13 @@ impl CoordinatorOfSimulations {
                 .map_err(message_of_operation)?;
             }
 
-            let event = if stored_status == "cancelling" {
-                EventOfSimulationLifecycle::FinishCancel
-            } else {
-                EventOfSimulationLifecycle::Fail
+            // Honor an already-persisted stop request across an application crash.
+            // An interrupted run/pause is a failed experiment; an interrupted stop
+            // completes as stopped, and an interrupted cancel completes as cancelled.
+            let event = match stored_status.as_str() {
+                "stopping" => EventOfSimulationLifecycle::FinishStop,
+                "cancelling" => EventOfSimulationLifecycle::FinishCancel,
+                _ => EventOfSimulationLifecycle::Fail,
             };
             operations::transition_simulation(
                 &self.database,
@@ -358,6 +372,9 @@ impl CoordinatorOfSimulations {
                         | StatusOfSimulation::Stopping
                 )
             {
+                // Application exit is a forceful cancellation of the active
+                // simulation. Persist the intent before terminating JVM processes
+                // so startup recovery can distinguish this from an unexpected crash.
                 let _ = operations::transition_simulation(
                     &self.database,
                     id,
@@ -371,7 +388,31 @@ impl CoordinatorOfSimulations {
                 worker.shutdown();
             }
         }
+        // Close idle workers too. Leased tasks will observe their process exit,
+        // persist cancellation for their trials, and release their leases.
         self.worker_pool.shutdown_all();
+
+        let task_of_scheduler = self
+            .scheduler
+            .task_of_scheduler
+            .lock()
+            .ok()
+            .and_then(|mut handle| handle.take());
+        if let Some(mut task) = task_of_scheduler {
+            match tokio::time::timeout(Duration::from_secs(15), &mut task).await {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => {
+                    tracing::error!(%error, "The simulation scheduler task failed during shutdown");
+                }
+                Err(_) => {
+                    tracing::error!(
+                        "Simulation scheduler shutdown timed out; aborting and relying on startup recovery"
+                    );
+                    task.abort();
+                    let _ = task.await;
+                }
+            }
+        }
     }
 
     async fn signal_if_present(
@@ -536,6 +577,16 @@ impl CoordinatorOfSimulations {
                     match joined {
                         Some(Ok((number_of_trial, id_of_worker, response, mut lease))) => {
                             self.remove_worker(id, &id_of_worker).await;
+                            let is_cancelling = operations::get_simulation(&self.database, id)
+                                .await
+                                .is_ok_and(|simulation| {
+                                    simulation.status() == StatusOfSimulation::Cancelling
+                                });
+                            if is_cancelling {
+                                // A successful late response does not make a process
+                                // reusable after force-cancellation terminated it.
+                                lease.retire();
+                            }
                             match response {
                                 Ok(response) => match response.outcome {
                                     OutcomeOfLudiiTrialExecution::Completed { result } => {
@@ -547,7 +598,8 @@ impl CoordinatorOfSimulations {
                                             Some(result),
                                             None,
                                         ).await {
-                                            failure_message.get_or_insert_with(|| message_of_operation(error));
+                                            failure_message
+                                                .get_or_insert_with(|| message_of_operation(error));
                                         }
                                     }
                                     OutcomeOfLudiiTrialExecution::Truncated { result } => {
@@ -559,20 +611,27 @@ impl CoordinatorOfSimulations {
                                             Some(result),
                                             None,
                                         ).await {
-                                            failure_message.get_or_insert_with(|| message_of_operation(error));
+                                            failure_message
+                                                .get_or_insert_with(|| message_of_operation(error));
                                         }
                                     }
                                     OutcomeOfLudiiTrialExecution::Failed { message_of_failure } => {
+                                        let status_of_trial = if is_cancelling {
+                                            StatusOfTrial::Cancelled
+                                        } else {
+                                            StatusOfTrial::Failed
+                                        };
                                         if let Err(error) = operations::finish_trial(
                                             &self.database,
                                             id,
                                             number_of_trial,
-                                            StatusOfTrial::Failed,
+                                            status_of_trial,
                                             None,
                                             Some(message_of_failure.clone()),
                                         ).await {
-                                            failure_message.get_or_insert_with(|| message_of_operation(error));
-                                        } else {
+                                            failure_message
+                                                .get_or_insert_with(|| message_of_operation(error));
+                                        } else if !is_cancelling {
                                             failure_message.get_or_insert(message_of_failure);
                                         }
                                     }
@@ -580,9 +639,14 @@ impl CoordinatorOfSimulations {
                                 Err(error) => {
                                     lease.retire();
                                     let message = error.to_string();
-                                    let is_cancelling = operations::get_simulation(&self.database, id)
-                                        .await
-                                        .is_ok_and(|simulation| simulation.status() == StatusOfSimulation::Cancelling);
+                                    let is_cancelling = operations::get_simulation(
+                                        &self.database,
+                                        id,
+                                    )
+                                    .await
+                                    .is_ok_and(|simulation| {
+                                        simulation.status() == StatusOfSimulation::Cancelling
+                                    });
                                     let (status, failure) = if is_cancelling {
                                         (StatusOfTrial::Cancelled, None)
                                     } else {
@@ -596,7 +660,9 @@ impl CoordinatorOfSimulations {
                                         None,
                                         failure,
                                     ).await {
-                                        failure_message.get_or_insert_with(|| message_of_operation(persistence_error));
+                                        failure_message.get_or_insert_with(|| {
+                                            message_of_operation(persistence_error)
+                                        });
                                     } else if !is_cancelling {
                                         failure_message.get_or_insert(message);
                                     }
@@ -616,7 +682,9 @@ impl CoordinatorOfSimulations {
                     }
                 }
                 changed = receiver.changed() => {
-                    if changed.is_err() || *receiver.borrow() != DirectiveOfSimulationWorker::Continue {
+                    if changed.is_err()
+                        || *receiver.borrow() != DirectiveOfSimulationWorker::Continue
+                    {
                         // Existing trials are drained below. No new work is claimed
                         // after a lifecycle directive has been observed.
                         dispatch_enabled = false;
@@ -630,29 +698,40 @@ impl CoordinatorOfSimulations {
         }
 
         // A task panic or persistence failure can leave a running row without a
-        // successfully returned result. Resolve those rows before terminalizing the
-        // simulation so the database never records a terminal parent with live trials.
-        if let Some(message) = failure_message {
-            if let Ok(trials) = operations::list_trials_of_simulation(&self.database, id).await {
-                for trial in trials
-                    .into_iter()
-                    .filter(|trial| trial.status() == StatusOfTrial::Running)
-                {
-                    let _ = operations::finish_trial(
-                        &self.database,
-                        id,
-                        trial.number(),
-                        StatusOfTrial::Failed,
-                        None,
-                        Some(message.clone()),
-                    )
-                    .await;
-                }
-            }
+        // returned result. Resolve all such rows before finalizing the parent. A
+        // cancellation/stop intent takes precedence over a concurrent worker error.
+        let status_of_simulation = operations::get_simulation(&self.database, id)
+            .await
+            .map(|simulation| simulation.status());
+        if status_of_simulation
+            .as_ref()
+            .is_ok_and(|status| *status == StatusOfSimulation::Cancelling)
+        {
+            self.finish_running_trials(
+                id,
+                StatusOfTrial::Cancelled,
+                "The trial was interrupted by simulation cancellation.",
+            )
+            .await;
+            self.finish_cancel(id).await;
+        } else if status_of_simulation
+            .as_ref()
+            .is_ok_and(|status| *status == StatusOfSimulation::Stopping)
+        {
+            self.finish_running_trials(
+                id,
+                StatusOfTrial::Failed,
+                "The trial was interrupted while stopping the simulation.",
+            )
+            .await;
+            self.finish_stop(id).await;
+        } else if let Some(message) = failure_message {
+            self.finish_running_trials(id, StatusOfTrial::Failed, &message)
+                .await;
             self.fail_simulation(id, message).await;
         } else if !self.wait_at_trial_boundary(id, &mut receiver).await {
             // Pause, stop and cancel are acknowledged only after every active trial
-            // has drained. The global scheduler can then safely activate its FIFO head.
+            // has drained. The global scheduler can safely activate its FIFO head.
         } else if no_pending_trials {
             if let Err(error) = operations::transition_simulation(
                 &self.database,
@@ -752,46 +831,142 @@ impl CoordinatorOfSimulations {
         }
     }
 
-    async fn finish_stop(&self, id: IdOfSimulation) {
-        if let Ok(simulation) = operations::get_simulation(&self.database, id).await
-            && simulation.status() == StatusOfSimulation::Stopping
-        {
-            let _ = operations::transition_simulation(
-                &self.database,
-                id,
-                EventOfSimulationLifecycle::FinishStop,
-                None,
-            )
-            .await;
+    async fn finish_running_trials(
+        &self,
+        id: IdOfSimulation,
+        status: StatusOfTrial,
+        message: &str,
+    ) {
+        match operations::list_trials_of_simulation(&self.database, id).await {
+            Ok(trials) => {
+                for trial in trials
+                    .into_iter()
+                    .filter(|trial| trial.status() == StatusOfTrial::Running)
+                {
+                    if let Err(error) = operations::finish_trial(
+                        &self.database,
+                        id,
+                        trial.number(),
+                        status,
+                        None,
+                        Some(message.to_owned()),
+                    )
+                    .await
+                    {
+                        tracing::error!(
+                            simulation_id = %id,
+                            trial_number = trial.number(),
+                            %error,
+                            "Could not resolve an interrupted running trial"
+                        );
+                    }
+                }
+            }
+            Err(error) => tracing::error!(
+                simulation_id = %id,
+                %error,
+                "Could not load trials while resolving interrupted execution"
+            ),
         }
+    }
+
+    async fn finish_stop(&self, id: IdOfSimulation) {
+        self.finish_requested_terminal_state(id).await;
     }
 
     async fn finish_cancel(&self, id: IdOfSimulation) {
-        if let Ok(simulation) = operations::get_simulation(&self.database, id).await
-            && simulation.status() == StatusOfSimulation::Cancelling
-        {
-            let _ = operations::transition_simulation(
-                &self.database,
-                id,
-                EventOfSimulationLifecycle::FinishCancel,
-                None,
-            )
-            .await;
+        self.finish_requested_terminal_state(id).await;
+    }
+
+    /// Finalizes whichever user-requested terminal transition is currently
+    /// persisted. A stop and cancel can race while active trials are draining;
+    /// always reload state after a failed optimistic transition so the later
+    /// committed intent is not stranded behind the global execution lease.
+    async fn finish_requested_terminal_state(&self, id: IdOfSimulation) {
+        const MAXIMUM_ATTEMPTS: usize = 3;
+        for _ in 0..MAXIMUM_ATTEMPTS {
+            let simulation = match operations::get_simulation(&self.database, id).await {
+                Ok(simulation) => simulation,
+                Err(error) => {
+                    tracing::error!(
+                        simulation_id = %id,
+                        %error,
+                        "Could not load simulation while finalizing its lifecycle"
+                    );
+                    return;
+                }
+            };
+            let event = match simulation.status() {
+                StatusOfSimulation::Stopping => EventOfSimulationLifecycle::FinishStop,
+                StatusOfSimulation::Cancelling => EventOfSimulationLifecycle::FinishCancel,
+                _ => return,
+            };
+            match operations::transition_simulation(&self.database, id, event, None).await {
+                Ok(_) => return,
+                Err(error) => {
+                    // RequestStop/RequestCancel may have won the race after the
+                    // status read. Reload and finalize the now-current intent.
+                    tracing::debug!(
+                        simulation_id = %id,
+                        %error,
+                        "Retrying terminal finalization after a concurrent lifecycle change"
+                    );
+                }
+            }
         }
+        tracing::error!(
+            simulation_id = %id,
+            "Could not finalize the requested stop/cancel state after concurrent lifecycle changes"
+        );
     }
 
     async fn fail_simulation(&self, id: IdOfSimulation, message: String) {
-        if let Ok(simulation) = operations::get_simulation(&self.database, id).await
-            && !simulation.status().is_terminal()
-        {
-            let _ = operations::transition_simulation(
+        const MAXIMUM_ATTEMPTS: usize = 3;
+        for _ in 0..MAXIMUM_ATTEMPTS {
+            let simulation = match operations::get_simulation(&self.database, id).await {
+                Ok(simulation) => simulation,
+                Err(error) => {
+                    tracing::error!(
+                        simulation_id = %id,
+                        %error,
+                        "Could not load simulation while recording execution failure"
+                    );
+                    return;
+                }
+            };
+            match simulation.status() {
+                StatusOfSimulation::Cancelling | StatusOfSimulation::Stopping => {
+                    self.finish_requested_terminal_state(id).await;
+                    return;
+                }
+                status if status.is_terminal() => return,
+                _ => {}
+            }
+            match operations::transition_simulation(
                 &self.database,
                 id,
                 EventOfSimulationLifecycle::Fail,
-                Some(message),
+                Some(message.clone()),
             )
-            .await;
+            .await
+            {
+                Ok(_) => return,
+                Err(error) => {
+                    // A stop or cancel request can commit after the status read.
+                    // Re-read before choosing the terminal transition so explicit
+                    // user intent takes precedence over a concurrent worker failure.
+                    tracing::debug!(
+                        simulation_id = %id,
+                        %error,
+                        "Retrying failure finalization after a concurrent lifecycle change"
+                    );
+                }
+            }
         }
+        tracing::error!(
+            simulation_id = %id,
+            "Could not finalize failed simulation after concurrent lifecycle changes"
+        );
     }
 }
 
@@ -902,6 +1077,9 @@ mod tests {
         FailFirstTrial,
         TransportFailure,
         GateFirstTrial,
+        ReturnFailureOnShutdown,
+        ReturnCompletedOnShutdown,
+        ReturnFailureAfterRelease,
     }
 
     #[derive(Default)]
@@ -956,6 +1134,13 @@ mod tests {
                 Ok(())
             }
         }
+
+        fn wait_for_shutdown(&self) {
+            let mut gate = self.gate.lock().unwrap();
+            while !gate.terminated {
+                gate = self.condition.wait(gate).unwrap();
+            }
+        }
     }
 
     impl ServiceForLudiiTrialExecution for WorkerForCoordinatorTest {
@@ -968,6 +1153,35 @@ mod tests {
 
             if self.behavior == BehaviorOfTestWorker::GateFirstTrial && number_of_call == 1 {
                 self.wait_for_release_or_shutdown()?;
+            }
+            if self.behavior == BehaviorOfTestWorker::ReturnFailureOnShutdown && number_of_call == 1
+            {
+                self.wait_for_shutdown();
+                return Ok(ResponseOfLudiiTrialExecution {
+                    outcome: OutcomeOfLudiiTrialExecution::Failed {
+                        message_of_failure: "Agent failure during cancellation.".to_owned(),
+                    },
+                });
+            }
+            if self.behavior == BehaviorOfTestWorker::ReturnCompletedOnShutdown
+                && number_of_call == 1
+            {
+                self.wait_for_shutdown();
+                return Ok(ResponseOfLudiiTrialExecution {
+                    outcome: OutcomeOfLudiiTrialExecution::Completed {
+                        result: completed_result(),
+                    },
+                });
+            }
+            if self.behavior == BehaviorOfTestWorker::ReturnFailureAfterRelease
+                && number_of_call == 1
+            {
+                self.wait_for_release_or_shutdown()?;
+                return Ok(ResponseOfLudiiTrialExecution {
+                    outcome: OutcomeOfLudiiTrialExecution::Failed {
+                        message_of_failure: "The trial failed after a stop request.".to_owned(),
+                    },
+                });
             }
             if self.behavior == BehaviorOfTestWorker::TransportFailure {
                 return Err("The JSON-RPC request timed out or the worker exited.".to_owned());
@@ -982,9 +1196,14 @@ mod tests {
                 BehaviorOfTestWorker::Complete
                 | BehaviorOfTestWorker::FailFirstTrial
                 | BehaviorOfTestWorker::TransportFailure
-                | BehaviorOfTestWorker::GateFirstTrial => OutcomeOfLudiiTrialExecution::Completed {
-                    result: completed_result(),
-                },
+                | BehaviorOfTestWorker::GateFirstTrial
+                | BehaviorOfTestWorker::ReturnFailureOnShutdown
+                | BehaviorOfTestWorker::ReturnCompletedOnShutdown
+                | BehaviorOfTestWorker::ReturnFailureAfterRelease => {
+                    OutcomeOfLudiiTrialExecution::Completed {
+                        result: completed_result(),
+                    }
+                }
             };
             Ok(ResponseOfLudiiTrialExecution { outcome })
         }
@@ -1115,6 +1334,14 @@ mod tests {
         database: &SqlitePool,
         id_of_variant: IdOfVariant,
     ) -> IdOfSimulation {
+        create_queued_simulation_with_trial_count(database, id_of_variant, 3).await
+    }
+
+    async fn create_queued_simulation_with_trial_count(
+        database: &SqlitePool,
+        id_of_variant: IdOfVariant,
+        count_of_trials_requested: u32,
+    ) -> IdOfSimulation {
         let assessment = AssessmentOfExecutionEnvironment {
             version_of_ludii: "1.3.14".to_owned(),
             version_of_java: "25.0.5".to_owned(),
@@ -1136,7 +1363,7 @@ mod tests {
                 id_of_variant,
                 name: "Coordinator test".to_owned(),
                 notes: String::new(),
-                count_of_trials_requested: 3,
+                count_of_trials_requested,
                 max_turns_per_player: Some(100),
                 assignments: (1..=2)
                     .map(|number_of_player| AssignmentRequestedByUser {
@@ -1490,6 +1717,354 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn stop_drains_every_in_flight_trial_before_skipping_pending_trials() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
+        let workers_for_factory = Arc::clone(&workers);
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+            let worker = Arc::new(WorkerForCoordinatorTest::new(
+                BehaviorOfTestWorker::GateFirstTrial,
+            ));
+            workers_for_factory
+                .lock()
+                .unwrap()
+                .push(Arc::clone(&worker));
+            let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
+            Ok(worker)
+        });
+        let coordinator =
+            CoordinatorOfSimulations::with_worker_pool_capacity(database.clone(), factory, 2);
+
+        coordinator.start_scheduler();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if workers.lock().unwrap().len() == 2 {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("two workers were not started");
+        let (first_worker, second_worker) = {
+            let workers = workers.lock().unwrap();
+            (Arc::clone(&workers[0]), Arc::clone(&workers[1]))
+        };
+        first_worker.wait_for_call(1).await;
+        second_worker.wait_for_call(1).await;
+
+        coordinator.stop(id_of_simulation).await.unwrap();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Stopping).await;
+        assert_eq!(
+            operations::get_simulation_queue_status(&database)
+                .await
+                .unwrap()
+                .id_of_active_simulation,
+            Some(id_of_simulation),
+            "the execution lease must remain held while active trials drain",
+        );
+
+        second_worker.release();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+                    .await
+                    .unwrap();
+                if trials[1].status() == StatusOfTrial::Completed {
+                    assert_eq!(trials[0].status(), StatusOfTrial::Running);
+                    assert_eq!(trials[2].status(), StatusOfTrial::Pending);
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the second trial did not finish while the first remained active");
+        assert_eq!(
+            operations::get_simulation(&database, id_of_simulation)
+                .await
+                .unwrap()
+                .status(),
+            StatusOfSimulation::Stopping,
+        );
+
+        first_worker.release();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Stopped).await;
+        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(trials[0].status(), StatusOfTrial::Completed);
+        assert_eq!(trials[1].status(), StatusOfTrial::Completed);
+        assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
+        assert_eq!(
+            operations::get_simulation_queue_status(&database)
+                .await
+                .unwrap()
+                .id_of_active_simulation,
+            None,
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_results() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
+        let workers_for_factory = Arc::clone(&workers);
+        let count_of_created_workers = Arc::new(AtomicUsize::new(0));
+        let count_for_factory = Arc::clone(&count_of_created_workers);
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+            let worker_number = count_for_factory.fetch_add(1, Ordering::SeqCst);
+            let behavior = if worker_number == 0 {
+                BehaviorOfTestWorker::FailFirstTrial
+            } else {
+                BehaviorOfTestWorker::GateFirstTrial
+            };
+            let worker = Arc::new(WorkerForCoordinatorTest::new(behavior));
+            workers_for_factory
+                .lock()
+                .unwrap()
+                .push(Arc::clone(&worker));
+            let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
+            Ok(worker)
+        });
+        let coordinator =
+            CoordinatorOfSimulations::with_worker_pool_capacity(database.clone(), factory, 2);
+
+        coordinator.start_scheduler();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if workers.lock().unwrap().len() == 2 {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("two workers were not started");
+        let (failing_worker, draining_worker) = {
+            let workers = workers.lock().unwrap();
+            (Arc::clone(&workers[0]), Arc::clone(&workers[1]))
+        };
+        failing_worker.wait_for_call(1).await;
+        draining_worker.wait_for_call(1).await;
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+                    .await
+                    .unwrap();
+                if trials[0].status() == StatusOfTrial::Failed {
+                    assert_eq!(trials[1].status(), StatusOfTrial::Running);
+                    assert_eq!(trials[2].status(), StatusOfTrial::Pending);
+                    assert_eq!(
+                        operations::get_simulation(&database, id_of_simulation)
+                            .await
+                            .unwrap()
+                            .status(),
+                        StatusOfSimulation::Running,
+                        "the simulation must wait for other already-running trials to drain",
+                    );
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the first trial did not fail while the second remained active");
+
+        draining_worker.release();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Failed).await;
+        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(trials[0].status(), StatusOfTrial::Failed);
+        assert_eq!(trials[1].status(), StatusOfTrial::Completed);
+        assert!(
+            trials[1].result().is_some(),
+            "the drained result must be preserved"
+        );
+        assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_simulation_does_not_terminate_idle_pool_workers() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation =
+            create_queued_simulation_with_trial_count(&database, id_of_variant, 1).await;
+        let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
+        let workers_for_factory = Arc::clone(&workers);
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+            let worker = Arc::new(WorkerForCoordinatorTest::new(
+                BehaviorOfTestWorker::GateFirstTrial,
+            ));
+            workers_for_factory
+                .lock()
+                .unwrap()
+                .push(Arc::clone(&worker));
+            let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
+            Ok(worker)
+        });
+        let coordinator =
+            CoordinatorOfSimulations::with_worker_pool_capacity(database.clone(), factory, 3);
+
+        // Prewarm all workers and return them idle. This simulation needs only one,
+        // so cancellation must leave the two unused processes healthy.
+        let mut leases = Vec::new();
+        for _ in 0..3 {
+            leases.push(coordinator.worker_pool.acquire().await.unwrap());
+        }
+        assert_eq!(workers.lock().unwrap().len(), 3);
+        drop(leases);
+
+        coordinator.start_scheduler();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if workers
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|worker| worker.count_of_calls.load(Ordering::SeqCst) == 1)
+                {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the simulation did not acquire a worker");
+        let active_index = workers
+            .lock()
+            .unwrap()
+            .iter()
+            .position(|worker| worker.count_of_calls.load(Ordering::SeqCst) == 1)
+            .unwrap();
+
+        coordinator.cancel(id_of_simulation).await.unwrap();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Cancelled).await;
+
+        let workers = workers.lock().unwrap();
+        assert!(workers[active_index].ping().is_err());
+        assert!(
+            workers
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != active_index)
+                .all(|(_, worker)| worker.ping().is_ok())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_stop_request_wins_over_a_failure_returned_by_an_active_trial() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let worker = Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::ReturnFailureAfterRelease,
+        ));
+        let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+
+        coordinator.start_scheduler();
+        worker.wait_for_call(1).await;
+        coordinator.stop(id_of_simulation).await.unwrap();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Stopping).await;
+        worker.release();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Stopped).await;
+
+        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(trials[0].status(), StatusOfTrial::Failed);
+        assert!(
+            trials[1..]
+                .iter()
+                .all(|trial| trial.status() == StatusOfTrial::Skipped)
+        );
+    }
+
+    #[tokio::test]
+    async fn cancellation_can_escalate_a_stop_while_trials_are_draining() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let worker = Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::ReturnCompletedOnShutdown,
+        ));
+        let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+
+        coordinator.start_scheduler();
+        worker.wait_for_call(1).await;
+        coordinator.stop(id_of_simulation).await.unwrap();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Stopping).await;
+        coordinator.cancel(id_of_simulation).await.unwrap();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Cancelled).await;
+
+        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(trials[0].status(), StatusOfTrial::Cancelled);
+        assert!(trials[0].result().is_none());
+        assert_eq!(trials[1].status(), StatusOfTrial::Skipped);
+        assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
+        assert!(worker.ping().is_err());
+    }
+
+    #[tokio::test]
+    async fn cancellation_wins_over_an_agent_failure_returned_during_worker_shutdown() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let worker = Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::ReturnFailureOnShutdown,
+        ));
+        let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+
+        coordinator.start_scheduler();
+        worker.wait_for_call(1).await;
+        coordinator.cancel(id_of_simulation).await.unwrap();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Cancelled).await;
+
+        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(trials[0].status(), StatusOfTrial::Cancelled);
+        assert!(trials[0].result().is_none());
+        assert!(
+            trials[1..]
+                .iter()
+                .all(|trial| trial.status() == StatusOfTrial::Skipped)
+        );
+    }
+
+    #[tokio::test]
+    async fn cancellation_wins_over_a_completed_result_returned_during_worker_shutdown() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let worker = Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::ReturnCompletedOnShutdown,
+        ));
+        let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+
+        coordinator.start_scheduler();
+        worker.wait_for_call(1).await;
+        coordinator.cancel(id_of_simulation).await.unwrap();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Cancelled).await;
+
+        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(trials[0].status(), StatusOfTrial::Cancelled);
+        assert!(trials[0].result().is_none());
+        assert!(
+            worker.ping().is_err(),
+            "a worker terminated by cancellation must be retired"
+        );
+        assert!(
+            trials[1..]
+                .iter()
+                .all(|trial| trial.status() == StatusOfTrial::Skipped)
+        );
+    }
+
+    #[tokio::test]
     async fn a_paused_simulation_does_not_block_the_next_simulation_from_running() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
         let id_of_first_simulation = create_queued_simulation(&database, id_of_variant).await;
@@ -1743,28 +2318,70 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn application_shutdown_cancels_the_active_worker_and_preserves_trial_state() {
+    async fn application_shutdown_joins_scheduler_after_cancelling_active_trials() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
         let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
-        let worker = Arc::new(WorkerForCoordinatorTest::new(
-            BehaviorOfTestWorker::GateFirstTrial,
-        ));
-        let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+        let id_of_queued_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
+        let workers_for_factory = Arc::clone(&workers);
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+            let worker = Arc::new(WorkerForCoordinatorTest::new(
+                BehaviorOfTestWorker::GateFirstTrial,
+            ));
+            workers_for_factory
+                .lock()
+                .unwrap()
+                .push(Arc::clone(&worker));
+            let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
+            Ok(worker)
+        });
+        let coordinator =
+            CoordinatorOfSimulations::with_worker_pool_capacity(database.clone(), factory, 2);
 
         coordinator.start_scheduler();
-        worker.wait_for_call(1).await;
-        coordinator.shutdown_all().await;
-        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Cancelled).await;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if workers.lock().unwrap().len() == 2 {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("two workers were not started");
+        let active_workers = workers.lock().unwrap().clone();
+        for worker in &active_workers {
+            worker.wait_for_call(1).await;
+        }
 
+        coordinator.shutdown_all().await;
+
+        // shutdown_all must join the scheduler after all worker requests have
+        // returned and all trial/simulation states have been persisted.
+        let simulation = operations::get_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
         let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
             .await
             .unwrap();
         assert_eq!(trials[0].status(), StatusOfTrial::Cancelled);
-        assert!(
-            trials[1..]
-                .iter()
-                .all(|trial| trial.status() == StatusOfTrial::Skipped)
+        assert_eq!(trials[1].status(), StatusOfTrial::Cancelled);
+        assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
+        assert!(active_workers.iter().all(|worker| worker.ping().is_err()));
+        assert_eq!(
+            operations::get_simulation(&database, id_of_queued_simulation)
+                .await
+                .unwrap()
+                .status(),
+            StatusOfSimulation::Queued,
+            "application shutdown must preserve simulations that never acquired the execution lease",
         );
+        let queue_status = operations::get_simulation_queue_status(&database)
+            .await
+            .unwrap();
+        assert_eq!(queue_status.id_of_active_simulation, None);
+        assert_eq!(queue_status.count_of_queued_simulations, 1);
     }
 
     #[tokio::test]
@@ -1991,6 +2608,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn startup_recovery_honors_an_interrupted_stop_request() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        operations::transition_simulation(
+            &database,
+            id_of_simulation,
+            EventOfSimulationLifecycle::Start,
+            None,
+        )
+        .await
+        .unwrap();
+        operations::start_trial(&database, id_of_simulation, 1, Some("interrupted-worker-1"))
+            .await
+            .unwrap();
+        operations::start_trial(&database, id_of_simulation, 2, Some("interrupted-worker-2"))
+            .await
+            .unwrap();
+        operations::transition_simulation(
+            &database,
+            id_of_simulation,
+            EventOfSimulationLifecycle::RequestStop,
+            None,
+        )
+        .await
+        .unwrap();
+        let factory: Arc<FactoryOfLudiiTrialWorker> =
+            Arc::new(|| Err("unused test worker factory".to_owned()));
+        let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
+
+        coordinator.recover_interrupted().await.unwrap();
+
+        let simulation = operations::get_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(simulation.status(), StatusOfSimulation::Stopped);
+        assert_eq!(trials[0].status(), StatusOfTrial::Failed);
+        assert_eq!(trials[0].worker_id(), Some("interrupted-worker-1"));
+        assert_eq!(trials[1].status(), StatusOfTrial::Failed);
+        assert_eq!(trials[1].worker_id(), Some("interrupted-worker-2"));
+        assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
+        assert_eq!(
+            operations::get_simulation_queue_status(&database)
+                .await
+                .unwrap()
+                .id_of_active_simulation,
+            None,
+        );
+    }
+
+    #[tokio::test]
     async fn startup_recovery_marks_interrupted_execution_failed_and_skips_pending_trials() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
         let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
@@ -2002,7 +2672,10 @@ mod tests {
         )
         .await
         .unwrap();
-        operations::start_trial(&database, id_of_simulation, 1, None)
+        operations::start_trial(&database, id_of_simulation, 1, Some("interrupted-worker-1"))
+            .await
+            .unwrap();
+        operations::start_trial(&database, id_of_simulation, 2, Some("interrupted-worker-2"))
             .await
             .unwrap();
         let factory: Arc<FactoryOfLudiiTrialWorker> =
@@ -2019,11 +2692,54 @@ mod tests {
             .unwrap();
         assert_eq!(simulation.status(), StatusOfSimulation::Failed);
         assert_eq!(trials[0].status(), StatusOfTrial::Failed);
-        assert!(
-            trials[1..]
-                .iter()
-                .all(|trial| trial.status() == StatusOfTrial::Skipped)
-        );
+        assert_eq!(trials[0].worker_id(), Some("interrupted-worker-1"));
+        assert_eq!(trials[1].status(), StatusOfTrial::Failed);
+        assert_eq!(trials[1].worker_id(), Some("interrupted-worker-2"));
+        assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
+    }
+
+    #[tokio::test]
+    async fn startup_recovery_fails_an_interrupted_pause_without_retrying_active_trials() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        operations::transition_simulation(
+            &database,
+            id_of_simulation,
+            EventOfSimulationLifecycle::Start,
+            None,
+        )
+        .await
+        .unwrap();
+        operations::start_trial(&database, id_of_simulation, 1, Some("interrupted-worker-1"))
+            .await
+            .unwrap();
+        operations::start_trial(&database, id_of_simulation, 2, Some("interrupted-worker-2"))
+            .await
+            .unwrap();
+        operations::transition_simulation(
+            &database,
+            id_of_simulation,
+            EventOfSimulationLifecycle::RequestPause,
+            None,
+        )
+        .await
+        .unwrap();
+        let factory: Arc<FactoryOfLudiiTrialWorker> =
+            Arc::new(|| Err("unused test worker factory".to_owned()));
+        let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
+
+        coordinator.recover_interrupted().await.unwrap();
+
+        let simulation = operations::get_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(simulation.status(), StatusOfSimulation::Failed);
+        assert_eq!(trials[0].status(), StatusOfTrial::Failed);
+        assert_eq!(trials[1].status(), StatusOfTrial::Failed);
+        assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
     }
 
     #[tokio::test]
@@ -2038,7 +2754,10 @@ mod tests {
         )
         .await
         .unwrap();
-        operations::start_trial(&database, id_of_simulation, 1, None)
+        operations::start_trial(&database, id_of_simulation, 1, Some("interrupted-worker-1"))
+            .await
+            .unwrap();
+        operations::start_trial(&database, id_of_simulation, 2, Some("interrupted-worker-2"))
             .await
             .unwrap();
         operations::transition_simulation(
@@ -2063,10 +2782,9 @@ mod tests {
             .unwrap();
         assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
         assert_eq!(trials[0].status(), StatusOfTrial::Cancelled);
-        assert!(
-            trials[1..]
-                .iter()
-                .all(|trial| trial.status() == StatusOfTrial::Skipped)
-        );
+        assert_eq!(trials[0].worker_id(), Some("interrupted-worker-1"));
+        assert_eq!(trials[1].status(), StatusOfTrial::Cancelled);
+        assert_eq!(trials[1].worker_id(), Some("interrupted-worker-2"));
+        assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
     }
 }

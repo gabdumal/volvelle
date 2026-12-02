@@ -61,7 +61,7 @@ The active-development schema is defined by `001_projects_and_prototypes.sql`, `
 
 ## 3. Current implementation baseline
 
-The current repository implements Milestones 1, 2, 3, and 4 of the redesign:
+The current repository implements Milestones 1 through 5 of the redesign:
 
 - Simulation configuration, internal master-seed generation, fixed player-to-agent assignments, and repeated identical configurations are represented in the domain and database.
 - `003_simulations.sql` defines the persistent FIFO queue, singleton execution lease, multiple running trials per simulation, and worker ownership constraints.
@@ -71,7 +71,11 @@ The current repository implements Milestones 1, 2, 3, and 4 of the redesign:
 - Rust now owns a lazy, bounded, reusable JVM worker pool. Its default capacity is two, configurable from one to eight with `VOLVELLE_SIMULATION_WORKER_COUNT`. Workers are health-checked before reuse, retired after transport failures, replaced when unhealthy, and terminated on application shutdown.
 - The active simulation uses a parallel trial dispatcher. It atomically claims the next pending trial, leases a worker, registers the worker for lifecycle control, and dispatches the one-trial request without holding a database transaction open.
 - The dispatcher fills available worker slots up to pool capacity, persists each response independently, and immediately reuses a freed worker for another pending trial. Trial completion order does not affect trial numbering or seed derivation.
-- The coordinator tracks every worker leased by the active simulation so force-cancel and application shutdown can signal all of its in-flight worker processes. Pause and stop stop new dispatch and drain already claimed trials before finalizing the simulation. Milestone 5 remains responsible for exhaustive lifecycle/failure/recovery hardening with multiple active trials.
+- The coordinator tracks every worker leased by the active simulation. Cancellation terminates only those workers; idle pool workers remain reusable. Pause and stop stop new dispatch and drain active trials before releasing the execution lease.
+- Fail-fast execution stops dispatch after a trial failure, drains the remaining in-flight trials, preserves their successful results, skips pending trials, and then fails the simulation.
+- Trial finalization is serialized with lifecycle transitions in SQLite. If cancellation commits before a worker response is persisted, the still-running trial is recorded as cancelled and its late result is discarded.
+- Startup recovery never silently retries interrupted trials: interrupted active trials are marked failed for unexpected run/pause interruption, cancelled for a persisted cancellation request, or failed while the parent is finalized as stopped for an interrupted stop request. Pending trials are skipped for terminal simulations.
+- Application shutdown persists cancellation intent, terminates worker processes, closes the pool, and joins the scheduler task for up to 15 seconds before aborting as a last resort.
 - The frontend has generated/API foundations for simulation and agent discovery, including a queue-status read command, but does not yet provide the complete creation and monitoring experience.
 
 Concurrency is verified by a deterministic Rust test that holds two distinct fake worker requests in flight at once, observes two `running` trial rows, releases them out of order, and verifies that the freed worker receives the next pending trial. The Kotlin worker-process integration suite also contains a test that submits trial requests concurrently to two separate real JVM worker processes. These are different levels of verification: the Rust test verifies dispatcher overlap and pool reuse; the Kotlin test verifies the real process/JSON-RPC execution boundary across separate JVMs. Full project test execution remains a release verification task in the required development toolchain.
@@ -387,26 +391,34 @@ Acceptance and tests:
 - [x] The Kotlin process integration suite contains a concurrent execution test using two separate worker JVMs.
 - [ ] Run the full Rust and Kotlin integration suites in the required development toolchain and verify packaged app exit leaves no child JVMs.
 
-### Milestone 5 — Lifecycle, cancellation, and recovery
+### Milestone 5 — Lifecycle, cancellation, and recovery — implemented
 
 **Objective:** Preserve correct lifecycle semantics when many trials are active.
 
-Work:
+Implementation status:
 
-- Pause: stop dispatching, drain active trials, release the lease, and let the next simulation run.
-- Resume: append the paused simulation to the queue tail.
-- Stop: stop dispatching, drain active trials, skip pending trials, then release the lease.
-- Cancel: stop dispatching, terminate only workers executing the active simulation's trials, mark active trials cancelled and pending trials skipped, retire/replace terminated workers, then release the lease.
-- Fail-fast dispatch: after one trial fails, stop new dispatch, allow other active trials to resolve, preserve their results, skip pending trials, and fail the simulation.
-- Recover interrupted trials and abandoned leases explicitly; do not silently retry an interrupted trial in the initial implementation.
+- **Pause:** the dispatcher stops claiming trials, drains every active execution, acknowledges `Paused`, and releases the simulation lease. The global scheduler can then activate the next queued simulation. Resume appends the paused simulation to the FIFO tail.
+- **Stop:** the dispatcher stops claiming trials and drains active executions. Completed/truncated results are preserved; interrupted executions are recorded as failed. Finalization skips pending trials and changes the simulation to `Stopped` before releasing the lease.
+- **Cancel:** the coordinator terminates only worker processes currently leased by that simulation. Idle workers and workers outside that simulation are not terminated. Running trials are recorded as cancelled, pending trials are skipped, and worker processes terminated by cancellation are retired and replaced on a subsequent acquisition.
+- **Cancellation/result race:** trial finalization and lifecycle changes use SQLite write transactions. If `RequestCancel` commits before a worker response is persisted, the active trial becomes `Cancelled` and the late result is discarded. If the trial result commits first, it remains completed/truncated and is no longer active when cancellation takes effect.
+- **Fail-fast:** the first trial failure disables further dispatch. Already-running trials are drained and their successful results are preserved; pending trials are skipped when the simulation is marked failed.
+- **Recovery:** startup recovery resolves every persisted running trial without retrying it. Unexpected interruption of `running`/`pausing` simulations marks active trials failed and the simulation failed. An interrupted `stopping` simulation marks active trials failed, skips pending trials, and becomes stopped. An interrupted `cancelling` simulation marks active trials cancelled, skips pending trials, and becomes cancelled. Queued and paused simulations remain queued and paused.
+- **Application shutdown:** the coordinator persists cancellation intent for the active simulation, signals and terminates its active workers, shuts down the pool (including idle workers), and joins the scheduler task for up to 15 seconds. If the scheduler does not stop within that bound, it is aborted and startup recovery resolves any remaining persisted state.
+- **Lifecycle race protection:** stop/cancel intent cannot be overwritten by a late generic failure transition. Finalization reloads the persisted state and retries optimistic transitions after a concurrent lifecycle change.
+
+Implemented regression coverage includes pause/stop with multiple active trials, cancellation of all active workers without terminating idle pool workers, cancellation winning over late worker failure and completion responses, fail-fast draining with preservation of other active results, stop/cancel/run startup recovery, and application shutdown joining the scheduler.
 
 Acceptance and tests:
 
-- Pause/stop/cancel are correct with multiple active trials.
-- Cancellation does not terminate unrelated processes.
-- Every trial reaches one terminal state.
-- A simulation cannot finalize while a trial is unresolved.
-- Worker and application crashes do not leave orphaned leases or running trial records.
+- [x] Pause/stop/cancel are handled with multiple active trials.
+- [x] Cancellation does not terminate idle pool workers or unrelated worker processes.
+- [x] Every interrupted/active trial is resolved to one terminal state without automatic retry.
+- [x] A simulation cannot finalize while a trial is unresolved; SQLite finalization checks enforce this.
+- [x] Fail-fast drains active work and preserves successful responses from other trials.
+- [x] Stop and cancel intents survive finalization races and application restart.
+- [x] Worker and application shutdown/recovery resolve active trial and execution-lease state.
+- [x] Application shutdown joins the scheduler task, with a bounded abort fallback.
+- [ ] Run the full Rust and Kotlin integration suites and packaged-app shutdown tests in the required development toolchain.
 
 ### Milestone 6 — Simulation API and frontend integration
 
