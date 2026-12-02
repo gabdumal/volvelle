@@ -206,6 +206,14 @@ impl PoolOfLudiiSimulationWorkers {
         self.inner.capacity
     }
 
+    /// Number of pool slots currently reserved by an acquisition or live lease.
+    /// A slot remains occupied while a worker is starting, being checked, or leased.
+    pub fn count_of_leased_slots(&self) -> usize {
+        self.inner
+            .capacity
+            .saturating_sub(self.inner.permits.available_permits())
+    }
+
     #[cfg(test)]
     fn count_of_workers(&self) -> usize {
         self.inner.state.lock().unwrap().workers.len()
@@ -568,6 +576,24 @@ mod tests {
         assert_eq!(third.id(), first_id);
         assert_eq!(pool.count_of_workers(), 2);
         assert_eq!(count_of_creations.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn leased_slot_count_reports_worker_pool_utilization() {
+        let (pool, _, _) = pool_with_factory(2);
+        assert_eq!(pool.count_of_leased_slots(), 0);
+
+        let first = pool.acquire().await.unwrap();
+        assert_eq!(pool.count_of_leased_slots(), 1);
+
+        let second = pool.acquire().await.unwrap();
+        assert_eq!(pool.count_of_leased_slots(), 2);
+
+        drop(first);
+        assert_eq!(pool.count_of_leased_slots(), 1);
+
+        drop(second);
+        assert_eq!(pool.count_of_leased_slots(), 0);
     }
 
     #[test]

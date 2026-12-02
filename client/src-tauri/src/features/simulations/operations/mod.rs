@@ -152,6 +152,25 @@ pub async fn list_simulations_of_variant(
     Ok(persistence::list_simulations_of_variant(database, id_of_variant).await?)
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct QueuedSimulation {
+    pub queue_position: u32,
+    pub simulation: Simulation,
+}
+
+pub async fn list_queued_simulations(
+    database: &SqlitePool,
+) -> Result<Vec<QueuedSimulation>, ErrorOfSimulationOperation> {
+    Ok(persistence::list_queued_simulations(database)
+        .await?
+        .into_iter()
+        .map(|(queue_position, simulation)| QueuedSimulation {
+            queue_position,
+            simulation,
+        })
+        .collect())
+}
+
 pub async fn activate_next_queued_simulation(
     database: &SqlitePool,
 ) -> Result<Option<IdOfSimulation>, ErrorOfSimulationOperation> {
@@ -1134,6 +1153,32 @@ mod persistence_tests {
         assert_eq!(summary.players[0].count_of_first_places, 1);
         assert_eq!(summary.players[0].average_rank, Some(1.0));
         assert_eq!(summary.players[1].average_rank, Some(2.0));
+    }
+
+    #[tokio::test]
+    async fn lists_queued_simulations_in_persistent_fifo_order() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let first = create_simulation(
+            &database,
+            request(id_of_variant, "ControlledAgent"),
+            assessment(SeedabilityOfRandomSource::NotGuaranteed),
+        )
+        .await
+        .unwrap();
+        let second = create_simulation(
+            &database,
+            request(id_of_variant, "ControlledAgent"),
+            assessment(SeedabilityOfRandomSource::NotGuaranteed),
+        )
+        .await
+        .unwrap();
+
+        let queue = list_queued_simulations(&database).await.unwrap();
+        assert_eq!(queue.len(), 2);
+        assert_eq!(queue[0].queue_position, 1);
+        assert_eq!(*queue[0].simulation.id(), *first.id());
+        assert_eq!(queue[1].queue_position, 2);
+        assert_eq!(*queue[1].simulation.id(), *second.id());
     }
 
     #[tokio::test]

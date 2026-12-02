@@ -248,6 +248,30 @@ pub async fn activate_next_queued_simulation(
     Ok(Some(id_of_simulation))
 }
 
+pub async fn list_queued_simulations(
+    database: &SqlitePool,
+) -> Result<Vec<(u32, Simulation)>, ErrorOfSimulationPersistence> {
+    let ids = sqlx::query_scalar::<_, String>(
+        "SELECT id_of_simulation FROM simulation_queue ORDER BY queue_sequence",
+    )
+    .fetch_all(database)
+    .await?;
+
+    let mut queued = Vec::with_capacity(ids.len());
+    for (index, id) in ids.into_iter().enumerate() {
+        let id = id
+            .parse::<IdOfSimulation>()
+            .map_err(|error| ErrorOfSimulationPersistence::InvalidStoredData(error.to_string()))?;
+        let queue_position = u32::try_from(index + 1).map_err(|_| {
+            ErrorOfSimulationPersistence::InvalidStoredData(
+                "The simulation queue position exceeds the supported range".to_owned(),
+            )
+        })?;
+        queued.push((queue_position, get_simulation(database, id).await?));
+    }
+    Ok(queued)
+}
+
 pub async fn get_simulation_queue_status(
     database: &SqlitePool,
 ) -> Result<StatusOfSimulationQueue, ErrorOfSimulationPersistence> {

@@ -9,8 +9,8 @@ use crate::{
 use super::{
     coordinator::CoordinatorOfSimulations,
     dto::{
-        DtoOfSimulation, DtoOfSimulationQueueStatus, DtoOfSummaryOfSimulation, DtoOfTrial,
-        RequestToCreateSimulation,
+        DtoOfQueuedSimulation, DtoOfSimulation, DtoOfSimulationQueueStatus,
+        DtoOfSummaryOfSimulation, DtoOfTrial, RequestToCreateSimulation,
     },
     errors::{CommandErrorOfSimulation, ErrorOfSimulationCommand},
     operations::{self, AssessmentOfExecutionEnvironment},
@@ -149,17 +149,44 @@ pub async fn list_simulations_of_variant(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn list_queued_simulations(
+    state: State<'_, StateOfApp>,
+) -> Result<Vec<DtoOfQueuedSimulation>, CommandErrorOfSimulation> {
+    operations::list_queued_simulations(&state.database)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?
+        .into_iter()
+        .map(|entry| {
+            Ok(DtoOfQueuedSimulation {
+                queue_position: entry.queue_position,
+                simulation: DtoOfSimulation::try_from(entry.simulation)?,
+            })
+        })
+        .collect::<Result<Vec<_>, serde_json::Error>>()
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
+        })
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn get_simulation_queue_status(
     state: State<'_, StateOfApp>,
+    coordinator: State<'_, CoordinatorOfSimulations>,
 ) -> Result<DtoOfSimulationQueueStatus, CommandErrorOfSimulation> {
     let status = operations::get_simulation_queue_status(&state.database)
         .await
         .map_err(|error| {
             CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
         })?;
+    let (count_of_leased_workers, worker_pool_capacity) = coordinator.worker_pool_occupancy();
     Ok(DtoOfSimulationQueueStatus {
         id_of_active_simulation: status.id_of_active_simulation.map(|id| id.to_string()),
         count_of_queued_simulations: status.count_of_queued_simulations,
+        count_of_leased_workers,
+        worker_pool_capacity,
     })
 }
 
