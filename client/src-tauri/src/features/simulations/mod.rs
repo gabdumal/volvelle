@@ -8,3 +8,4 @@ pub mod operations;
 pub mod persistence;
 pub mod rules;
 pub mod validation;
+pub mod worker_pool;

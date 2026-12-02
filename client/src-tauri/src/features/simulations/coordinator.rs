@@ -28,7 +28,13 @@ use super::{
         StatusOfTrial, derive_seed_of_trial,
     },
     operations::{self, ErrorOfSimulationOperation},
+    worker_pool::{
+        FactoryOfLudiiTrialWorker, PoolOfLudiiSimulationWorkers, worker_count_from_environment,
+    },
 };
+
+#[cfg(test)]
+use super::worker_pool::DEFAULT_COUNT_OF_WORKERS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DirectiveOfSimulationWorker {
@@ -62,35 +68,41 @@ impl ControlOfSimulationScheduler {
 }
 
 /// Rust-owned global scheduler. Exactly one simulation owns the persistent
-/// execution lease; its trials are executed by the current single-worker executor.
-/// The reusable multi-worker pool is introduced in the next milestone.
+/// execution lease. Trials currently use one leased worker; Milestone 4 will
+/// dispatch several trials concurrently through the same reusable pool.
 #[derive(Clone)]
 pub struct CoordinatorOfSimulations {
     database: SqlitePool,
-    worker_factory: Arc<FactoryOfSimulationWorker>,
+    worker_pool: PoolOfLudiiSimulationWorkers,
     controls: Arc<Mutex<HashMap<String, ControlOfSimulationWorker>>>,
     scheduler: Arc<ControlOfSimulationScheduler>,
 }
 
-type FactoryOfSimulationWorker =
-    dyn Fn() -> Result<Arc<dyn WorkerOfLudiiTrialExecution>, String> + Send + Sync;
-
 impl CoordinatorOfSimulations {
     pub fn new(application: AppHandle, database: SqlitePool) -> Self {
-        let worker_factory = Arc::new(move || {
+        let worker_factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
             RuntimeOfLudii::start_simulation_worker(&application)
                 .map(|worker| Arc::new(worker) as Arc<dyn WorkerOfLudiiTrialExecution>)
         });
-        Self::with_worker_factory(database, worker_factory)
+        Self::with_worker_pool_capacity(database, worker_factory, worker_count_from_environment())
     }
 
+    #[cfg(test)]
     fn with_worker_factory(
         database: SqlitePool,
-        worker_factory: Arc<FactoryOfSimulationWorker>,
+        worker_factory: Arc<FactoryOfLudiiTrialWorker>,
+    ) -> Self {
+        Self::with_worker_pool_capacity(database, worker_factory, DEFAULT_COUNT_OF_WORKERS)
+    }
+
+    fn with_worker_pool_capacity(
+        database: SqlitePool,
+        worker_factory: Arc<FactoryOfLudiiTrialWorker>,
+        worker_capacity: usize,
     ) -> Self {
         Self {
             database,
-            worker_factory,
+            worker_pool: PoolOfLudiiSimulationWorkers::new(worker_factory, worker_capacity),
             controls: Arc::new(Mutex::new(HashMap::new())),
             scheduler: Arc::new(ControlOfSimulationScheduler::new()),
         }
@@ -360,6 +372,7 @@ impl CoordinatorOfSimulations {
                 worker.shutdown();
             }
         }
+        self.worker_pool.shutdown_all();
     }
 
     async fn signal_if_present(
@@ -404,8 +417,8 @@ impl CoordinatorOfSimulations {
             return;
         }
 
-        let worker = match (self.worker_factory)() {
-            Ok(worker) => worker,
+        let mut lease = match self.worker_pool.acquire().await {
+            Ok(lease) => lease,
             Err(error) => {
                 // Honor lifecycle state changes that raced with worker startup. A
                 // pause drains without treating an unavailable worker as failure;
@@ -417,12 +430,13 @@ impl CoordinatorOfSimulations {
                 return;
             }
         };
+        let worker = lease.worker();
+        let id_of_worker = lease.id().to_owned();
         self.set_worker(id, Arc::clone(&worker)).await;
         // Lifecycle requests can arrive while the JVM process is starting. Recheck
         // before loading/dispatching trials so a paused or cancelled simulation does
         // not start unnecessary work on a freshly spawned worker.
         if !self.wait_at_trial_boundary(id, &mut receiver).await {
-            worker.shutdown();
             self.remove_control(id).await;
             return;
         }
@@ -430,7 +444,6 @@ impl CoordinatorOfSimulations {
         let simulation = match operations::get_simulation(&self.database, id).await {
             Ok(simulation) => simulation,
             Err(error) => {
-                worker.shutdown();
                 self.fail_simulation(id, message_of_operation(error)).await;
                 self.remove_control(id).await;
                 return;
@@ -440,7 +453,6 @@ impl CoordinatorOfSimulations {
         let trials = match operations::list_trials_of_simulation(&self.database, id).await {
             Ok(trials) => trials,
             Err(error) => {
-                worker.shutdown();
                 self.fail_simulation(id, message_of_operation(error)).await;
                 self.remove_control(id).await;
                 return;
@@ -458,7 +470,14 @@ impl CoordinatorOfSimulations {
                 if !self.wait_at_trial_boundary(id, &mut receiver).await {
                     break 'trials;
                 }
-                match operations::start_trial(&self.database, id, trial.number(), None).await {
+                match operations::start_trial(
+                    &self.database,
+                    id,
+                    trial.number(),
+                    Some(&id_of_worker),
+                )
+                .await
+                {
                     Ok(()) => break,
                     Err(error) => {
                         let current_status = operations::get_simulation(&self.database, id)
@@ -473,14 +492,13 @@ impl CoordinatorOfSimulations {
                                 break 'trials;
                             }
                             Ok(StatusOfSimulation::Cancelling) => {
-                                worker.shutdown();
+                                lease.retire();
                                 self.finish_cancel(id).await;
                                 self.remove_control(id).await;
                                 return;
                             }
                             _ => {
                                 self.fail_simulation(id, message_of_operation(error)).await;
-                                worker.shutdown();
                                 self.remove_control(id).await;
                                 return;
                             }
@@ -564,7 +582,6 @@ impl CoordinatorOfSimulations {
                             )
                             .await;
                             self.fail_simulation(id, message).await;
-                            worker.shutdown();
                             self.remove_control(id).await;
                             return;
                         }
@@ -591,7 +608,6 @@ impl CoordinatorOfSimulations {
                             )
                             .await;
                             self.fail_simulation(id, message).await;
-                            worker.shutdown();
                             self.remove_control(id).await;
                             return;
                         }
@@ -607,7 +623,6 @@ impl CoordinatorOfSimulations {
                         )
                         .await;
                         self.fail_simulation(id, message_of_failure).await;
-                        worker.shutdown();
                         self.remove_control(id).await;
                         return;
                     }
@@ -638,7 +653,7 @@ impl CoordinatorOfSimulations {
                         .await;
                         self.fail_simulation(id, message).await;
                     }
-                    worker.shutdown();
+                    lease.retire();
                     self.remove_control(id).await;
                     return;
                 }
@@ -666,13 +681,15 @@ impl CoordinatorOfSimulations {
                 }
             }
         }
-        worker.shutdown();
+        // Dropping the lease returns a healthy worker to the reusable pool. The
+        // process survives simulation boundaries and may serve the next queued run.
+        drop(lease);
         self.remove_control(id).await;
     }
 
     /// Acknowledges lifecycle directives only at trial boundaries. A pause drains
     /// the current simulation run and returns control to the global queue scheduler;
-    /// resume will enqueue it at the FIFO tail and start it with a fresh worker.
+    /// resume will enqueue it at the FIFO tail and may reuse a healthy pooled worker.
     async fn wait_at_trial_boundary(
         &self,
         id: IdOfSimulation,
@@ -818,12 +835,12 @@ mod tests {
         shared::domain::ids::{IdOfPrototype, IdOfSimulation, IdOfVariant},
     };
 
-    use super::{CoordinatorOfSimulations, FactoryOfSimulationWorker};
+    use super::{CoordinatorOfSimulations, FactoryOfLudiiTrialWorker};
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum BehaviorOfTestWorker {
         Complete,
-        Fail,
+        FailFirstTrial,
         TransportFailure,
         GateFirstTrial,
     }
@@ -898,10 +915,13 @@ mod tests {
             }
 
             let outcome = match self.behavior {
-                BehaviorOfTestWorker::Fail => OutcomeOfLudiiTrialExecution::Failed {
-                    message_of_failure: "fixture worker failure".to_owned(),
-                },
+                BehaviorOfTestWorker::FailFirstTrial if number_of_call == 1 => {
+                    OutcomeOfLudiiTrialExecution::Failed {
+                        message_of_failure: "fixture worker failure".to_owned(),
+                    }
+                }
                 BehaviorOfTestWorker::Complete
+                | BehaviorOfTestWorker::FailFirstTrial
                 | BehaviorOfTestWorker::TransportFailure
                 | BehaviorOfTestWorker::GateFirstTrial => OutcomeOfLudiiTrialExecution::Completed {
                     result: completed_result(),
@@ -912,6 +932,14 @@ mod tests {
     }
 
     impl WorkerOfLudiiTrialExecution for WorkerForCoordinatorTest {
+        fn ping(&self) -> Result<(), String> {
+            if self.gate.lock().unwrap().terminated {
+                Err("The test worker was terminated.".to_owned())
+            } else {
+                Ok(())
+            }
+        }
+
         fn shutdown(&self) {
             let mut gate = self.gate.lock().unwrap();
             gate.terminated = true;
@@ -1070,7 +1098,7 @@ mod tests {
         database: SqlitePool,
         worker: Arc<WorkerForCoordinatorTest>,
     ) -> CoordinatorOfSimulations {
-        let factory: Arc<FactoryOfSimulationWorker> = Arc::new(move || {
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
             let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
             Ok(worker)
         });
@@ -1143,6 +1171,12 @@ mod tests {
                 .iter()
                 .all(|trial| trial.status() == StatusOfTrial::Completed)
         );
+        let id_of_worker = trials[0].worker_id().unwrap();
+        assert!(
+            trials
+                .iter()
+                .all(|trial| trial.worker_id() == Some(id_of_worker))
+        );
         assert!(trials.iter().all(|trial| trial.result().is_some()));
         assert_eq!(summary.count_of_completed_trials, 3);
         assert_eq!(summary.count_of_pending_trials, 0);
@@ -1155,7 +1189,7 @@ mod tests {
         let id_of_second_simulation = create_queued_simulation(&database, id_of_variant).await;
         let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
         let workers_for_factory = Arc::clone(&workers);
-        let factory: Arc<FactoryOfSimulationWorker> = Arc::new(move || {
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
             let behavior = if workers_for_factory.lock().unwrap().is_empty() {
                 BehaviorOfTestWorker::GateFirstTrial
             } else {
@@ -1193,18 +1227,7 @@ mod tests {
         )
         .await;
 
-        tokio::time::timeout(Duration::from_secs(5), async {
-            loop {
-                if workers.lock().unwrap().len() >= 2 {
-                    break;
-                }
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("the second simulation worker was not created");
-        let second_worker = Arc::clone(&workers.lock().unwrap()[1]);
-        second_worker.wait_for_call(3).await;
+        first_worker.wait_for_call(4).await;
         wait_for_status(
             &database,
             id_of_second_simulation,
@@ -1227,10 +1250,12 @@ mod tests {
         )
         .await;
         let workers = workers.lock().unwrap();
-        assert_eq!(workers.len(), 3);
-        assert_eq!(workers[0].count_of_calls.load(Ordering::SeqCst), 1);
-        assert_eq!(workers[1].count_of_calls.load(Ordering::SeqCst), 3);
-        assert_eq!(workers[2].count_of_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            workers.len(),
+            1,
+            "healthy workers are reused across simulations"
+        );
+        assert_eq!(workers[0].count_of_calls.load(Ordering::SeqCst), 6);
     }
 
     #[tokio::test]
@@ -1240,7 +1265,7 @@ mod tests {
         let id_of_second_simulation = create_queued_simulation(&database, id_of_variant).await;
         let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
         let workers_for_factory = Arc::clone(&workers);
-        let factory: Arc<FactoryOfSimulationWorker> = Arc::new(move || {
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
             let behavior = if workers_for_factory.lock().unwrap().is_empty() {
                 BehaviorOfTestWorker::GateFirstTrial
             } else {
@@ -1292,9 +1317,8 @@ mod tests {
 
         {
             let workers = workers.lock().unwrap();
-            assert_eq!(workers.len(), 2);
-            assert_eq!(workers[0].count_of_calls.load(Ordering::SeqCst), 3);
-            assert_eq!(workers[1].count_of_calls.load(Ordering::SeqCst), 3);
+            assert_eq!(workers.len(), 1);
+            assert_eq!(workers[0].count_of_calls.load(Ordering::SeqCst), 6);
         }
         let queue_status = operations::get_simulation_queue_status(&database)
             .await
@@ -1309,7 +1333,7 @@ mod tests {
         let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
         let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
         let workers_for_factory = Arc::clone(&workers);
-        let factory: Arc<FactoryOfSimulationWorker> = Arc::new(move || {
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
             let behavior = if workers_for_factory.lock().unwrap().is_empty() {
                 BehaviorOfTestWorker::GateFirstTrial
             } else {
@@ -1353,9 +1377,8 @@ mod tests {
         coordinator.resume(id_of_simulation).await.unwrap();
         wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
         let workers = workers.lock().unwrap();
-        assert_eq!(workers.len(), 2);
-        assert_eq!(workers[0].count_of_calls.load(Ordering::SeqCst), 1);
-        assert_eq!(workers[1].count_of_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(workers.len(), 1);
+        assert_eq!(workers[0].count_of_calls.load(Ordering::SeqCst), 3);
     }
 
     #[tokio::test]
@@ -1441,7 +1464,9 @@ mod tests {
     async fn worker_execution_failure_fails_the_simulation_and_skips_pending_trials() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
         let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
-        let worker = Arc::new(WorkerForCoordinatorTest::new(BehaviorOfTestWorker::Fail));
+        let worker = Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::FailFirstTrial,
+        ));
         let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
 
         coordinator.start_scheduler();
@@ -1483,29 +1508,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn worker_startup_failure_fails_the_simulation_without_running_a_trial() {
-        let (_directory, database, id_of_variant) = database_with_variant().await;
-        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
-        let factory: Arc<FactoryOfSimulationWorker> =
-            Arc::new(|| Err("Java runtime unavailable".to_owned()));
-        let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
-
-        coordinator.start_scheduler();
-        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Failed).await;
-
-        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-            .await
-            .unwrap();
-        assert!(
-            trials
-                .iter()
-                .all(|trial| trial.status() == StatusOfTrial::Skipped)
-        );
-    }
-
-    #[tokio::test]
-    async fn a_failed_simulation_releases_the_lease_and_the_scheduler_runs_the_next_queued_simulation()
-     {
+    async fn a_transport_failed_worker_is_retired_and_replaced_for_the_next_queued_simulation() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
         let id_of_first_simulation = create_queued_simulation(&database, id_of_variant).await;
         let id_of_second_simulation = create_queued_simulation(&database, id_of_variant).await;
@@ -1513,10 +1516,10 @@ mod tests {
         let workers_for_factory = Arc::clone(&workers);
         let count_of_created_workers = Arc::new(AtomicUsize::new(0));
         let count_for_factory = Arc::clone(&count_of_created_workers);
-        let factory: Arc<FactoryOfSimulationWorker> = Arc::new(move || {
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
             let index = count_for_factory.fetch_add(1, Ordering::SeqCst);
             let behavior = if index == 0 {
-                BehaviorOfTestWorker::Fail
+                BehaviorOfTestWorker::TransportFailure
             } else {
                 BehaviorOfTestWorker::Complete
             };
@@ -1545,6 +1548,89 @@ mod tests {
         .await;
 
         assert_eq!(count_of_created_workers.load(Ordering::SeqCst), 2);
+        let workers = workers.lock().unwrap();
+        assert_eq!(workers.len(), 2);
+        assert_eq!(workers[0].count_of_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(workers[1].count_of_calls.load(Ordering::SeqCst), 3);
+        assert!(
+            workers[0].ping().is_err(),
+            "the failed worker must remain retired"
+        );
+        assert!(
+            workers[1].ping().is_ok(),
+            "the replacement worker remains healthy"
+        );
+    }
+
+    #[tokio::test]
+    async fn worker_startup_failure_fails_the_simulation_without_running_a_trial() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let factory: Arc<FactoryOfLudiiTrialWorker> =
+            Arc::new(|| Err("Java runtime unavailable".to_owned()));
+        let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
+
+        coordinator.start_scheduler();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Failed).await;
+
+        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert!(
+            trials
+                .iter()
+                .all(|trial| trial.status() == StatusOfTrial::Skipped)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_simulation_releases_the_lease_and_the_scheduler_runs_the_next_queued_simulation()
+     {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_first_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let id_of_second_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
+        let workers_for_factory = Arc::clone(&workers);
+        let count_of_created_workers = Arc::new(AtomicUsize::new(0));
+        let count_for_factory = Arc::clone(&count_of_created_workers);
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+            let index = count_for_factory.fetch_add(1, Ordering::SeqCst);
+            let behavior = if index == 0 {
+                BehaviorOfTestWorker::FailFirstTrial
+            } else {
+                BehaviorOfTestWorker::Complete
+            };
+            let worker = Arc::new(WorkerForCoordinatorTest::new(behavior));
+            workers_for_factory
+                .lock()
+                .unwrap()
+                .push(Arc::clone(&worker));
+            let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
+            Ok(worker)
+        });
+        let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
+
+        coordinator.start_scheduler();
+        wait_for_status(
+            &database,
+            id_of_first_simulation,
+            StatusOfSimulation::Failed,
+        )
+        .await;
+        wait_for_status(
+            &database,
+            id_of_second_simulation,
+            StatusOfSimulation::Completed,
+        )
+        .await;
+
+        assert_eq!(count_of_created_workers.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            workers.lock().unwrap()[0]
+                .count_of_calls
+                .load(Ordering::SeqCst),
+            4
+        );
         let queue_status = operations::get_simulation_queue_status(&database)
             .await
             .unwrap();
@@ -1612,7 +1698,7 @@ mod tests {
         operations::start_trial(&database, id_of_simulation, 1, None)
             .await
             .unwrap();
-        let factory: Arc<FactoryOfSimulationWorker> =
+        let factory: Arc<FactoryOfLudiiTrialWorker> =
             Arc::new(|| Err("unused test worker factory".to_owned()));
         let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
 
@@ -1656,7 +1742,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let factory: Arc<FactoryOfSimulationWorker> =
+        let factory: Arc<FactoryOfLudiiTrialWorker> =
             Arc::new(|| Err("unused test worker factory".to_owned()));
         let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
 

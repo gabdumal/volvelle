@@ -82,7 +82,7 @@ pub enum RuntimeOfLudii {
         application_handle: AppHandle,
         state: Arc<Mutex<Option<Result<StateOfLudiiService, String>>>>,
     },
-    /// Dedicated, eagerly-created process used by one simulation only.
+    /// Dedicated, eagerly-created process leased from the reusable simulation pool.
     Running(StateOfLudiiService),
 }
 
@@ -94,8 +94,9 @@ impl RuntimeOfLudii {
         }
     }
 
-    /// Starts an isolated process for one simulation. Killing it cannot affect the shared
-    /// prototype inspection/compilation sidecar.
+    /// Starts one isolated worker process. The application-wide pool may reuse it for
+    /// subsequent trials and simulations. Killing it cannot affect other workers or the
+    /// shared prototype inspection/compilation sidecar.
     pub fn start_simulation_worker(application_handle: &AppHandle) -> Result<Self, String> {
         StateOfLudiiService::start_with_main_class(
             application_handle,
@@ -348,6 +349,17 @@ impl ServiceForLudiiTrialExecution for RuntimeOfLudii {
 }
 
 impl WorkerOfLudiiTrialExecution for RuntimeOfLudii {
+    fn ping(&self) -> Result<(), String> {
+        let response: String = self.request_typed("ping", &())?;
+        if response == "pong" {
+            Ok(())
+        } else {
+            Err(format!(
+                "The Ludii worker returned an unexpected health-check response: {response}"
+            ))
+        }
+    }
+
     fn shutdown(&self) {
         RuntimeOfLudii::shutdown(self);
     }

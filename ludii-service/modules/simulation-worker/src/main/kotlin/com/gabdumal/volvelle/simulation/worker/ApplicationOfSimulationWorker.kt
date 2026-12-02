@@ -9,7 +9,11 @@ import com.gabdumal.volvelle.transport.ServerOfRpc
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
 
-/** Dedicated JVM entry point. It intentionally does not initialize inspection or probe services. */
+/**
+ * Reusable isolated JVM worker entry point. It executes one trial request at a time,
+ * but the process and its Ludii loader are retained for subsequent trial requests.
+ * It intentionally does not initialize inspection or probe services.
+ */
 class ApplicationOfSimulationWorker {
     fun run() {
         System.err.println("Starting Volvelle Ludii simulation worker")

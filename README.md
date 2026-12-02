@@ -6,7 +6,7 @@ Volvelle is a local-first desktop workspace for tabletop-game design. Projects c
 
 The repository contains the Simulation domain, persistence, automatic FIFO simulation scheduling, a database-enforced single active-simulation lease, game-filtered Ludii agent discovery, lazy Kotlin sidecar startup, and a dedicated one-trial JVM worker. Creating a simulation automatically queues it; the global scheduler activates the oldest queued simulation, runs it, and then advances to the next. Pausing drains the current run, releases the lease, and resume appends the simulation to the queue tail.
 
-Trials within the active simulation are still executed sequentially by one dedicated JVM worker. The reusable multi-worker pool and parallel trial dispatcher are the next implementation milestones. The Simulation creation and monitoring experience is also still outstanding, and the Overview remains a placeholder. See the [architecture and Simulation execution plan](docs/architecture.md) for the single authoritative design and milestone roadmap.
+The application now owns a lazy, bounded, reusable JVM worker pool (default capacity two, configurable from one to eight with `VOLVELLE_SIMULATION_WORKER_COUNT`). The coordinator currently leases one worker and executes trials sequentially; parallel trial dispatch is the next implementation milestone. The Simulation creation and monitoring experience is also still outstanding, and the Overview remains a placeholder. See the [architecture and Simulation execution plan](docs/architecture.md) for the single authoritative design and milestone roadmap.
 
 ## Documentation
 

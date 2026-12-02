@@ -61,17 +61,18 @@ The active-development schema is defined by `001_projects_and_prototypes.sql`, `
 
 ## 3. Current implementation baseline
 
-The current repository implements Milestones 1 and 2 of the redesign:
+The current repository implements Milestones 1, 2, and 3 of the redesign:
 
 - Simulation configuration, internal master-seed generation, fixed player-to-agent assignments, and repeated identical configurations are represented in the domain and database.
-- `003_simulations.sql` defines the persistent FIFO queue and the singleton execution lease.
+- `003_simulations.sql` defines the persistent FIFO queue, singleton execution lease, multiple running trials per simulation, and worker ownership constraints.
 - One application-wide Rust scheduler automatically activates the queue head after creation, completion, failure, stop, cancellation, or resume.
-- Only one simulation owns the execution lease at a time. Pausing drains the current sequential run, releases the lease, and resume appends the simulation to the queue tail.
+- Only one simulation owns the execution lease at a time. Pausing drains the current run, releases the lease, and resume appends the simulation to the queue tail.
 - Startup recovery resolves interrupted active simulations before the scheduler begins processing the remaining queue.
-- Trials within the active simulation are still executed sequentially by one dedicated JVM worker process. The reusable worker pool and parallel trial dispatcher remain outstanding.
+- Rust now owns a lazy, bounded, reusable JVM worker pool. Its default capacity is two, configurable from one to eight with `VOLVELLE_SIMULATION_WORKER_COUNT`. Workers are health-checked before reuse, retired after transport failures, replaced when unhealthy, and terminated on application shutdown.
+- The coordinator currently leases one worker for a simulation and executes its trials sequentially. This verifies process reuse across trials and simulations but does not yet dispatch concurrent or parallel trials. Milestone 4 (parallel trial dispatcher) remains outstanding.
 - The frontend has generated/API foundations for simulation and agent discovery, including a queue-status read command, but does not yet provide the complete creation and monitoring experience.
 
-The next execution change is Milestone 3 (reusable JVM worker pool), followed by Milestone 4 (parallel trial dispatcher). Do not describe the current sequential single-worker trial execution as parallel.
+Do not describe the current sequential execution as concurrent or parallel trial execution. The existence of multiple workers in the pool is capacity for the next milestone, not evidence that the current dispatcher uses that capacity.
 
 ## 4. Target Simulation execution architecture
 
@@ -332,9 +333,11 @@ Acceptance and tests:
 - Completion/failure/cancellation activates the next eligible simulation.
 - Queue and lease recovery work after normal and abrupt application shutdown.
 
-### Milestone 3 — Reusable Kotlin/JVM worker pool
+### Milestone 3 — Reusable Kotlin/JVM worker pool — implemented
 
 **Objective:** Provide a bounded application-wide pool of isolated, reusable JVM processes.
+
+Implementation status: Rust owns a lazy pool with a default capacity of two and configurable range of one to eight through `VOLVELLE_SIMULATION_WORKER_COUNT`. Each acquired lease exclusively owns one worker process. Workers are health-checked before reuse, retired after failed health checks or transport failures, replaced on the next acquisition, and terminated on application shutdown. Startup failures release their pool permits; shutdown racing with process startup terminates the newly created but not-yet-registered process. The current sequential coordinator holds one lease for a simulation and returns the healthy worker to the pool at the simulation boundary; the process is reused by subsequent simulations. A Kotlin process integration test exercises sequential trial requests and a post-execution health check through the same process. Rust pool tests cover lazy creation, reuse, concurrent distinct leases, capacity enforcement, startup failure, health-check replacement, explicit retirement, and shutdown of idle and leased workers. The pool's capacity is available to the next milestone, but the current coordinator still uses only one worker at a time.
 
 Work:
 
@@ -347,11 +350,14 @@ Work:
 
 Acceptance and tests:
 
-- Workers start only when work is dispatched.
-- A worker can execute multiple sequential trial requests without state leakage.
-- Distinct workers can execute separate trials simultaneously.
-- A worker crash/timeout retires only that process and does not corrupt another worker's trial.
-- Pool shutdown leaves no orphan processes.
+- [x] Workers start only when work is dispatched.
+- [x] A worker can execute multiple sequential trial requests without state leakage (real-process test).
+- [x] Distinct workers can be leased independently within the configured pool capacity; actual simultaneous trial dispatch is verified in Milestone 4.
+- [x] A worker that fails its health check or transport request is retired and replaced without reusing the failed process.
+- [x] Pool shutdown terminates all registered idle and leased worker processes.
+- [x] Shutdown racing with worker startup prevents an unregistered child process from escaping the pool.
+- [x] Failed worker startup releases its capacity permit for a subsequent acquisition.
+- [ ] Run the Rust and Kotlin integration suites in the full development toolchain and verify packaged app exit leaves no child JVMs.
 
 ### Milestone 4 — Parallel trial dispatcher
 

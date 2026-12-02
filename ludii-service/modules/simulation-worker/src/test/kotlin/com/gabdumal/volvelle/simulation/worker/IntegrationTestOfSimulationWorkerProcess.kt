@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
  */
 class IntegrationTestOfSimulationWorkerProcess :
     FunSpec({
-        test("executes one real trial through the dedicated worker process and JSON-RPC") {
+        test("reuses one dedicated worker process for sequential trials over JSON-RPC") {
             val libraryDirectory =
                 Path.of(
                     requireNotNull(System.getProperty("volvelle.simulationWorker.libraryDirectory")) {
@@ -137,6 +137,27 @@ class IntegrationTestOfSimulationWorkerProcess :
                 trialResponse shouldNotContain "\"initialPlayerToAgent\""
                 trialResponse shouldNotContain "\"finalPlayerToAgent\""
                 trialResponse shouldNotContain "\"turnsByPlayer\""
+
+                // The same process must remain healthy and execute another independent
+                // trial without retaining the previous trial's mutable Ludii state.
+                val subsequentTrialResponse =
+                    exchangeWithWorker(
+                        worker,
+                        id = 3,
+                        method = "simulation.executeTrial",
+                        parameters = trialRequest(fixture, "000000000003"),
+                    )
+                subsequentTrialResponse shouldContain "\"status\":\"completed\""
+                subsequentTrialResponse shouldContain "\"serializedMoves\""
+
+                val subsequentPingResponse =
+                    exchangeWithWorker(
+                        worker,
+                        id = 4,
+                        method = "ping",
+                        parameters = null,
+                    )
+                subsequentPingResponse shouldContain "\"result\":\"pong\""
             } finally {
                 worker.outputStream.close()
                 if (!worker.waitFor(5, TimeUnit.SECONDS)) {

@@ -5,9 +5,10 @@
 //! the trial result. The long-lived application task is never represented by one
 //! long-running JSON-RPC request.
 //!
-//! Cancellation is deliberately not an RPC operation: Rust owns a dedicated
-//! simulation worker process and can terminate that process without affecting the
-//! shared inspection/compilation sidecar. Stop is coordinated between trials.
+//! Cancellation is deliberately not an RPC operation: Rust leases an isolated worker
+//! process from its application-wide pool and can terminate that process without
+//! affecting other workers or the shared inspection/compilation sidecar. Stop is
+//! coordinated between trials.
 
 use std::sync::Arc;
 
@@ -80,10 +81,13 @@ pub trait ServiceForLudiiTrialExecution: Send + Sync {
     ) -> Result<ResponseOfLudiiTrialExecution, String>;
 }
 
-/// A dedicated worker adds process termination to the one-trial service contract.
-/// The coordinator owns this lifecycle method; the Kotlin worker knows nothing about
-/// Volvelle's Pause/Stop/Cancel state machine.
+/// A pooled worker adds health checking and process termination to the one-trial
+/// service contract. The pool owns process reuse; the coordinator can retire a
+/// broken process without exposing Volvelle's lifecycle state machine to Kotlin.
 pub trait WorkerOfLudiiTrialExecution: ServiceForLudiiTrialExecution {
+    /// Confirms that the process and its JSON-RPC connection are still responsive.
+    fn ping(&self) -> Result<(), String>;
+    /// Terminates the process. This is idempotent and may be called during shutdown.
     fn shutdown(&self);
 }
 
