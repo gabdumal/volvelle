@@ -1,4 +1,4 @@
-import { IconFolder, IconLayoutDashboard, IconSettings, IconUniverse } from "@tabler/icons-react";
+import { IconActivity, IconFolder, IconSettings, IconUniverse } from "@tabler/icons-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 
 import {
@@ -65,10 +65,10 @@ const SidebarOfApp = () => {
                     aria-current={pathname === "/" ? "page" : false}
                     isActive={pathname === "/"}
                     render={<Link onClick={closeMobileSidebar} to="/" />}
-                    tooltip="Overview"
+                    tooltip="Simulations"
                   >
-                    <IconLayoutDashboard aria-hidden="true" />
-                    <span>Overview</span>
+                    <IconActivity aria-hidden="true" />
+                    <span>Simulations</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
                 <SidebarMenuItem>

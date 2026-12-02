@@ -45,7 +45,7 @@ const Page = ({ actions, breadcrumbs, children, subtitle, title, width }: PropsO
             )}
           </header>
         ) : null}
-        <div className="flex w-full min-w-0 grow flex-col gap-3 pt-3">{children}</div>
+        <div className="flex w-full min-w-0 grow flex-col gap-6 pt-3">{children}</div>
       </div>
     </div>
   );

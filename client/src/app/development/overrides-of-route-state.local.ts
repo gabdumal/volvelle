@@ -11,6 +11,10 @@ const OVERRIDES_OF_ROUTE_STATE = {
   "/projects/$idOfProject/prototypes/$idOfPrototype/edit": null,
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant": null,
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit": null,
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations": null,
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation":
+    null,
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create": null,
   "/projects/$idOfProject/prototypes/create": null,
   "/projects/create": null,
   "/settings": null,

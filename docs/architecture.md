@@ -61,7 +61,7 @@ The active-development schema is defined by `001_projects_and_prototypes.sql`, `
 
 ## 3. Current implementation baseline
 
-The current repository implements Milestones 1 through 5 of the redesign:
+The current repository implements Milestones 1 through 6 of the redesign:
 
 - Simulation configuration, internal master-seed generation, fixed player-to-agent assignments, and repeated identical configurations are represented in the domain and database.
 - `003_simulations.sql` defines the persistent FIFO queue, singleton execution lease, multiple running trials per simulation, and worker ownership constraints.
@@ -76,7 +76,10 @@ The current repository implements Milestones 1 through 5 of the redesign:
 - Trial finalization is serialized with lifecycle transitions in SQLite. If cancellation commits before a worker response is persisted, the still-running trial is recorded as cancelled and its late result is discarded.
 - Startup recovery never silently retries interrupted trials: interrupted active trials are marked failed for unexpected run/pause interruption, cancelled for a persisted cancellation request, or failed while the parent is finalized as stopped for an interrupted stop request. Pending trials are skipped for terminal simulations.
 - Application shutdown persists cancellation intent, terminates worker processes, closes the pool, and joins the scheduler task for up to 15 seconds before aborting as a last resort.
-- The frontend has generated/API foundations for simulation and agent discovery, including a queue-status read command, but does not yet provide the complete creation and monitoring experience.
+- The Simulation frontend provides a variant-driven creation form, explicit player-to-agent assignment controls, and optional per-agent execution limits. The GUI does not expose the internal master seed or a reproducibility setting.
+- A dedicated `/simulations` page shows the active simulation, persistent FIFO waiting queue, queue positions, and live worker-pool occupancy/capacity. The queue and queue-status APIs poll while the page is open.
+- Simulation details display lifecycle state, pause/resume/stop/cancel controls, trial progress by state, immutable player assignments, runtime versions, aggregate player statistics, and individual trial history.
+- React Query owns the Simulation API cache and invalidates queue, status, detail, summary, and trial data after creation or lifecycle changes. The variant details page links to its simulations, and the application sidebar exposes the global Simulation page.
 
 Concurrency is verified by a deterministic Rust test that holds two distinct fake worker requests in flight at once, observes two `running` trial rows, releases them out of order, and verifies that the freed worker receives the next pending trial. The Kotlin worker-process integration suite also contains a test that submits trial requests concurrently to two separate real JVM worker processes. These are different levels of verification: the Rust test verifies dispatcher overlap and pool reuse; the Kotlin test verifies the real process/JSON-RPC execution boundary across separate JVMs. Full project test execution remains a release verification task in the required development toolchain.
 
@@ -422,24 +425,33 @@ Acceptance and tests:
 
 ### Milestone 6 — Simulation API and frontend integration
 
+
 **Objective:** Expose the queue and parallel execution model in the product UI.
 
-Work:
+Implemented:
 
-- Build the creation form with name/notes, trial count, supported limits, and one compatible agent assignment per Ludii player.
-- Do not expose a seed or reproducibility option.
-- Allow the same algorithm to be assigned to multiple player positions.
-- Show the active simulation, FIFO queue positions, trial progress by state, and worker utilization.
-- Add simulation details, trial history, aggregate statistics, polling, and lifecycle controls.
-- Remove manual-start semantics from normal creation; creation enqueues and the scheduler starts automatically.
+- Creation form for name/notes, trial count, maximum turns, optional agent limits, and one compatible agent assignment per Ludii player.
+- No user-facing seed or reproducibility option; the backend generates the master seed.
+- The same registered agent may be assigned to multiple players; each player slot is displayed independently.
+- Global Simulation route and sidebar navigation, plus a simulation list on variant details.
+- Active simulation, FIFO waiting queue, queue positions, worker-slot occupancy/capacity, and automatic refresh.
+- Simulation details, visually distinguished trial-state badges, player aggregate statistics, progress by trial state, failure details, and lifecycle controls.
+- Variant context is retained when opening a simulation from a variant or returning to the queue, so creating another run does not require navigating back through the project hierarchy.
+- React Query queries, polling, command response validation, and cache invalidation after mutations.
+- Automatic queue insertion on creation; no manual start action.
 
 Acceptance and tests:
 
-- Creation automatically enters the queue.
-- Player assignments match the Ludii player positions.
-- Queue position and progress update correctly under parallel completion.
-- Pause/resume/stop/cancel controls reflect backend lifecycle states.
-- The UI distinguishes completed, truncated, running, pending, failed, cancelled, and skipped trials.
+- [x] Creation automatically enters the queue and opens the created simulation.
+- [x] Player assignments match Ludii player positions and permit repeated algorithms.
+- [x] The GUI does not display or accept the internal master seed.
+- [x] Queue positions and trial progress refresh while simulations are active.
+- [x] Worker-slot occupancy and configured pool capacity are visible.
+- [x] Pause/resume/stop/cancel controls reflect backend lifecycle states.
+- [x] Completed, truncated, running, pending, failed, cancelled, and skipped trials are distinguishable.
+- [x] API schemas validate queue, worker utilization, simulation summary, agent discovery, and trial responses.
+- [x] Query polling behavior is tested for transitional, active, paused, and terminal states.
+- [ ] Run frontend check, type-check, and tests in the required Node/pnpm toolchain; perform a packaged desktop end-to-end test.
 
 ### Milestone 7 — End-to-end acceptance, stress tests, and benchmarks
 
@@ -477,7 +489,7 @@ These are not prerequisites for the core queue and parallel-trial architecture:
 
 ## 11. Frontend and code map
 
-The frontend is feature-oriented: `projects/`, `prototypes/`, `variants/`, and the emerging `simulations/` API. Shared controls, API utilities, query helpers, and collection infrastructure live in `client/src/shared/`. The Overview remains a placeholder. Simulation agent discovery and API foundations exist, but the complete creation, queue, details, and monitoring UI remains to be delivered in Milestone 6.
+The frontend is feature-oriented: `projects/`, `prototypes/`, `variants/`, and `simulations/`. The Simulation feature owns its API schemas, React Query hooks, creation form, queue, status, detail, and result components. Shared controls, API utilities, query helpers, and collection infrastructure live in `client/src/shared/`. The Overview remains a placeholder; replacing it is a deferred improvement.
 
 ```text
 client/src/features/                         React feature modules

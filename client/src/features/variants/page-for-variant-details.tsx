@@ -5,6 +5,7 @@ import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
+import { SectionOfSimulationsForVariant } from "@/features/simulations/components/section-of-simulations-for-variant";
 import { SectionOfVariantConfiguration } from "@/features/variants/components/section-of-variant-configuration";
 import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
 import { labelOfVariant } from "@/features/variants/utilities-of-variant";
@@ -55,10 +56,13 @@ const PageForVariantDetails = ({ project, prototype, variant }: PropsOfPageForVa
       title={labelOfVariantForPage}
       width="full"
     >
-      <div className="flex min-w-0 flex-col gap-4">
-        <SectionOfResourceDetails notes={variant.notes} />
-        <SectionOfVariantConfiguration variant={variant} />
-      </div>
+      <SectionOfResourceDetails notes={variant.notes} />
+      <SectionOfVariantConfiguration variant={variant} />
+      <SectionOfSimulationsForVariant
+        idOfProject={project.id}
+        idOfPrototype={prototype.id}
+        idOfVariant={variant.id}
+      />
     </Page>
   );
 };

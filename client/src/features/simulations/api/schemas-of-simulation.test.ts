@@ -3,6 +3,12 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
   SCHEMA_OF_LUDII_REGISTERED_AGENT,
+  SCHEMA_OF_QUEUED_SIMULATION,
+  SCHEMA_OF_SIMULATION,
+  SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY,
+  SCHEMA_OF_SIMULATION_QUEUE_STATUS,
+  parseConfigurationOfSimulation,
+  parseResultOfTrial,
 } from "@/features/simulations/api/schemas-of-simulation";
 
 const validAgent = {
@@ -60,5 +66,106 @@ describe("Ludii agent discovery response schemas", () => {
     expect(
       SCHEMA_OF_LUDII_AGENTS_FOR_GAME.safeParse({ ...response, countOfPlayers: 0 }).success,
     ).toBe(false);
+  });
+});
+
+const COUNT_OF_ONE = 1;
+const NUMBER_OF_PLAYER_ONE = 1;
+
+describe("Simulation API response schemas", () => {
+  const simulation = {
+    configurationJson: JSON.stringify({
+      assignments: [
+        {
+          assessmentOfRandomness: { details: [], seedability: "NOT_GUARANTEED" },
+          configuration: {
+            leniency: null,
+            maxIterationsPerMove: null,
+            maxSearchDepthPerMove: null,
+            maxSecondsPerMove: null,
+            parameters: {},
+          },
+          numberOfPlayer: 1,
+          registeredAgentName: "Random",
+        },
+      ],
+      countOfTrialsRequested: 10,
+      maxTurnsPerPlayer: null,
+      variant: {
+        id: "variant-1",
+        metadataOfGame: {
+          countOfBoardSites: 9,
+          countOfPlayers: 2,
+          name: "Tic-Tac-Toe",
+        },
+        optionsInEffect: ["Board Size=3"],
+      },
+      versionOfJava: "25",
+      versionOfLudii: "1.3.14",
+    }),
+    countOfTrialsRequested: 10,
+    createdAt: "2026-12-02T00:00:00Z",
+    fingerprintOfConfiguration: "sha256:configuration",
+    finishedAt: null,
+    id: "simulation-1",
+    idOfVariant: "variant-1",
+    messageOfFailure: null,
+    name: "Baseline matchup",
+    notes: "",
+    startedAt: null,
+    status: "queued",
+    updatedAt: "2026-12-02T00:00:00Z",
+  } as const;
+
+  it("validates queued simulation entries and positions", () => {
+    expect(SCHEMA_OF_QUEUED_SIMULATION.safeParse({ queuePosition: 1, simulation }).success).toBe(
+      true,
+    );
+    expect(SCHEMA_OF_QUEUED_SIMULATION.safeParse({ queuePosition: 0, simulation }).success).toBe(
+      false,
+    );
+  });
+
+  it("validates the simulation DTO without exposing a master seed", () => {
+    expect(SCHEMA_OF_SIMULATION.safeParse(simulation).success).toBe(true);
+    const configuration: unknown = JSON.parse(simulation.configurationJson) as unknown;
+    expect(configuration).not.toHaveProperty("masterSeed");
+    expect(SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY.safeParse(configuration).success).toBe(
+      true,
+    );
+    const parsedConfiguration = parseConfigurationOfSimulation(simulation.configurationJson);
+    expect(parsedConfiguration?.assignments).toHaveLength(COUNT_OF_ONE);
+    expect(parsedConfiguration?.variant?.metadataOfGame?.name).toBe("Tic-Tac-Toe");
+    expect(parsedConfiguration?.variant?.optionsInEffect).toEqual(["Board Size=3"]);
+  });
+
+  it("validates worker utilization and rejects occupancy above pool capacity", () => {
+    const status = {
+      countOfLeasedWorkers: 2,
+      countOfQueuedSimulations: 2,
+      idOfActiveSimulation: "simulation-1",
+      workerPoolCapacity: 4,
+    };
+    expect(SCHEMA_OF_SIMULATION_QUEUE_STATUS.safeParse(status).success).toBe(true);
+    expect(
+      SCHEMA_OF_SIMULATION_QUEUE_STATUS.safeParse({ ...status, countOfLeasedWorkers: 5 }).success,
+    ).toBe(false);
+  });
+
+  it("parses valid trial results and safely ignores malformed result JSON", () => {
+    const result = {
+      countOfPlayoutMoves: 12,
+      countOfSetupMoves: 0,
+      durationInMilliseconds: 250,
+      endType: "Decision",
+      numberOfWinningPlayer: 1,
+      ranking: [{ numberOfPlayer: 1, rank: 1 }],
+      terminationReason: "gameEnded",
+    };
+    expect(parseResultOfTrial(JSON.stringify(result))?.numberOfWinningPlayer).toBe(
+      NUMBER_OF_PLAYER_ONE,
+    );
+    expect(parseResultOfTrial("not-json")).toBeNull();
+    expect(parseResultOfTrial(null)).toBeNull();
   });
 });

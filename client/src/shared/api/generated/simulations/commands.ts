@@ -13,6 +13,7 @@ export const commands = {
 	createSimulation: (request: RequestToCreateSimulation_Deserialize, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("create_simulation", { request }, options)),
 	getSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation", { id }, options)),
 	listSimulationsOfVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_simulations_of_variant", { idOfVariant }, options)),
+	listQueuedSimulations: (options?: InvokeOptions) => typedError<DtoOfQueuedSimulation_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_queued_simulations", undefined, options)),
 	getSimulationQueueStatus: (options?: InvokeOptions) => typedError<DtoOfSimulationQueueStatus_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_queue_status", undefined, options)),
 	listTrialsOfSimulation: (idOfSimulation: string, options?: InvokeOptions) => typedError<DtoOfTrial_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_trials_of_simulation", { idOfSimulation }, options)),
 	getSimulationSummary: (idOfSimulation: string, options?: InvokeOptions) => typedError<DtoOfSummaryOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_summary", { idOfSimulation }, options)),
@@ -110,6 +111,18 @@ export type DtoOfLudiiRegisteredAgent_Serialize = {
 	error: string | null,
 };
 
+export type DtoOfQueuedSimulation = DtoOfQueuedSimulation_Serialize | DtoOfQueuedSimulation_Deserialize;
+
+export type DtoOfQueuedSimulation_Deserialize = {
+	queuePosition: number,
+	simulation: DtoOfSimulation_Deserialize,
+};
+
+export type DtoOfQueuedSimulation_Serialize = {
+	queuePosition: number,
+	simulation: DtoOfSimulation_Serialize,
+};
+
 export type DtoOfSimulation = DtoOfSimulation_Serialize | DtoOfSimulation_Deserialize;
 
 export type DtoOfSimulationQueueStatus = DtoOfSimulationQueueStatus_Serialize | DtoOfSimulationQueueStatus_Deserialize;
@@ -117,11 +130,15 @@ export type DtoOfSimulationQueueStatus = DtoOfSimulationQueueStatus_Serialize | 
 export type DtoOfSimulationQueueStatus_Deserialize = {
 	idOfActiveSimulation?: string | null,
 	countOfQueuedSimulations: number,
+	countOfLeasedWorkers: number,
+	workerPoolCapacity: number,
 };
 
 export type DtoOfSimulationQueueStatus_Serialize = {
 	idOfActiveSimulation: string | null,
 	countOfQueuedSimulations: number,
+	countOfLeasedWorkers: number,
+	workerPoolCapacity: number,
 };
 
 export type DtoOfSimulation_Deserialize = {

@@ -1,13 +1,21 @@
-import { SCHEMA_OF_LUDII_AGENTS_FOR_GAME } from "@/features/simulations/api/schemas-of-simulation";
+import {
+  SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
+  SCHEMA_OF_QUEUED_SIMULATION,
+  SCHEMA_OF_SIMULATION,
+  SCHEMA_OF_SIMULATION_QUEUE_STATUS,
+  SCHEMA_OF_SIMULATION_SUMMARY,
+  SCHEMA_OF_TRIAL,
+} from "@/features/simulations/api/schemas-of-simulation";
 import {
   ErrorForInvalidCommandResponse,
   ErrorFromCommandApi,
   ErrorFromCommandTransport,
+  type ResultOfCommand,
   executeCommand,
 } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfSimulation,
-  type DtoOfLudiiAgentsForGame,
+  type RequestToCreateSimulation_Deserialize as RequestToCreateSimulationDeserialize,
   commands,
 } from "@/shared/api/generated/simulations/commands";
 import { ERROR_CODES_OF_SIMULATION } from "@/shared/api/generated/simulations/errors";
@@ -22,19 +30,109 @@ class ErrorFromSimulationApi extends ErrorFromCommandApi<CommandErrorOfSimulatio
   }
 }
 
+const createSimulationCommand = async <TData>(
+  command: () => Promise<ResultOfCommand<TData, CommandErrorOfSimulation>>,
+  commandName: string,
+): Promise<TData> =>
+  await executeCommand({
+    command: async () => await command(),
+    commandName,
+    createError: (error) => new ErrorFromSimulationApi(error),
+  });
+
 const apiOfSimulation = {
-  listLudiiAgentsForVariant: async (idOfVariant: string): Promise<DtoOfLudiiAgentsForGame> => {
+  cancel: async (idOfSimulation: string) => {
+    const response = await createSimulationCommand(
+      async () => await commands.cancelSimulation(idOfSimulation),
+      "cancel simulation",
+    );
+    return validateApiResponse(SCHEMA_OF_SIMULATION, response, "cancelled simulation");
+  },
+  create: async (request: RequestToCreateSimulationDeserialize) => {
+    const response = await createSimulationCommand(
+      async () => await commands.createSimulation(request),
+      "create simulation",
+    );
+    return validateApiResponse(SCHEMA_OF_SIMULATION, response, "created simulation");
+  },
+  get: async (idOfSimulation: string) => {
+    const response = await createSimulationCommand(
+      async () => await commands.getSimulation(idOfSimulation),
+      "load simulation",
+    );
+    return validateApiResponse(SCHEMA_OF_SIMULATION, response, "simulation");
+  },
+  getQueueStatus: async () => {
+    const response = await createSimulationCommand(
+      async () => await commands.getSimulationQueueStatus(),
+      "load simulation queue status",
+    );
+    return validateApiResponse(
+      SCHEMA_OF_SIMULATION_QUEUE_STATUS,
+      response,
+      "simulation queue status",
+    );
+  },
+  getSummary: async (idOfSimulation: string) => {
+    const response = await createSimulationCommand(
+      async () => await commands.getSimulationSummary(idOfSimulation),
+      "load simulation results",
+    );
+    return validateApiResponse(SCHEMA_OF_SIMULATION_SUMMARY, response, "simulation summary");
+  },
+  listLudiiAgentsForVariant: async (idOfVariant: string) => {
     const response = await executeCommand({
       command: async () => await commands.listLudiiAgentsForVariant(idOfVariant),
       commandName: "load agents compatible with this variant",
       createError: (error) => new ErrorFromSimulationApi(error),
     });
-
     return validateApiResponse(
       SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
       response,
       "game-compatible Ludii agents",
     );
+  },
+  listOfVariant: async (idOfVariant: string) => {
+    const response = await createSimulationCommand(
+      async () => await commands.listSimulationsOfVariant(idOfVariant),
+      "load simulations for this variant",
+    );
+    return validateApiResponse(SCHEMA_OF_SIMULATION.array(), response, "variant simulations");
+  },
+  listQueued: async () => {
+    const response = await createSimulationCommand(
+      async () => await commands.listQueuedSimulations(),
+      "load queued simulations",
+    );
+    return validateApiResponse(SCHEMA_OF_QUEUED_SIMULATION.array(), response, "simulation queue");
+  },
+  listTrials: async (idOfSimulation: string) => {
+    const response = await createSimulationCommand(
+      async () => await commands.listTrialsOfSimulation(idOfSimulation),
+      "load simulation trials",
+    );
+    return validateApiResponse(SCHEMA_OF_TRIAL.array(), response, "simulation trials");
+  },
+  pause: async (idOfSimulation: string) => {
+    const response = await createSimulationCommand(
+      async () => await commands.pauseSimulation(idOfSimulation),
+      "pause simulation",
+    );
+    return validateApiResponse(SCHEMA_OF_SIMULATION, response, "paused simulation");
+  },
+  resume: async (idOfSimulation: string) => {
+    const response = await createSimulationCommand(
+      async () => await commands.resumeSimulation(idOfSimulation),
+      "resume simulation",
+    );
+    return validateApiResponse(SCHEMA_OF_SIMULATION, response, "resumed simulation");
+  },
+  stop: async (idOfSimulation: string) => {
+    const response = await createSimulationCommand(
+      async () => await commands.stopSimulation(idOfSimulation),
+      "stop simulation",
+    );
+    return validateApiResponse(SCHEMA_OF_SIMULATION, response, "stopped simulation");
   },
 };
 
