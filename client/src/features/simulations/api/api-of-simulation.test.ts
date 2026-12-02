@@ -4,6 +4,7 @@ import {
   ErrorFromSimulationApi,
   isAgentDiscoveryErrorOfSimulation,
   isLoadErrorOfSimulation,
+  isNotFoundErrorOfSimulation,
 } from "@/features/simulations/api/api-of-simulation";
 import {
   ErrorForInvalidCommandResponse,
@@ -36,6 +37,20 @@ describe("Simulation API error classification", () => {
       ),
     ).toBe(false);
     expect(isAgentDiscoveryErrorOfSimulation(new TypeError("Unexpected failure"))).toBe(false);
+  });
+
+  it("recognizes an invalid simulation identifier as a not-found error", () => {
+    expect(
+      isNotFoundErrorOfSimulation(
+        createErrorFromSimulationApi(ERROR_CODES_OF_SIMULATION.invalidIdOfSimulation),
+      ),
+    ).toBe(true);
+    expect(
+      isNotFoundErrorOfSimulation(
+        createErrorFromSimulationApi(ERROR_CODES_OF_SIMULATION.simulationStorageError),
+      ),
+    ).toBe(false);
+    expect(isNotFoundErrorOfSimulation(new TypeError("Unexpected failure"))).toBe(false);
   });
 
   it("recognizes transport, command, and response-validation failures", () => {

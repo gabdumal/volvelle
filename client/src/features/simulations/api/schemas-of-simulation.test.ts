@@ -85,7 +85,7 @@ describe("Simulation API response schemas", () => {
             maxSecondsPerMove: null,
             parameters: {},
           },
-          numberOfPlayer: 1,
+          numberOfPlayer: NUMBER_OF_PLAYER_ONE,
           registeredAgentName: "Random",
         },
       ],
@@ -128,7 +128,7 @@ describe("Simulation API response schemas", () => {
 
   it("validates the simulation DTO without exposing a master seed", () => {
     expect(SCHEMA_OF_SIMULATION.safeParse(simulation).success).toBe(true);
-    const configuration: unknown = JSON.parse(simulation.configurationJson) as unknown;
+    const configuration: unknown = JSON.parse(simulation.configurationJson);
     expect(configuration).not.toHaveProperty("masterSeed");
     expect(SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY.safeParse(configuration).success).toBe(
       true,

@@ -3,11 +3,10 @@ import { queryOptions } from "@tanstack/react-query";
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
 import { apiOfSimulation } from "@/features/simulations/api/api-of-simulation";
+import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from "@/shared/lib/time";
 
-const MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH = 1_000;
+const MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH = MILLISECONDS_PER_SECOND;
 const MINUTES_OF_AGENT_DISCOVERY_STALE_TIME = 5;
-const MILLISECONDS_PER_SECOND = 1_000;
-const SECONDS_PER_MINUTE = 60;
 
 const STATUS_OF_ACTIVE_SIMULATION = new Set([
   "queued",

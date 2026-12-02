@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  DEFAULT_COUNT_OF_TRIALS,
+  PLAYER_NUMBER_OFFSET,
+} from "@/features/simulations/constants-of-simulation";
+import {
+  SCHEMA_OF_FORM_OF_SIMULATION,
+  createDefaultValuesOfFormOfSimulation,
+  createRequestOfSimulation,
+} from "@/features/simulations/forms/schema-of-form-of-simulation";
+import { AT_LEAST_ONE, EMPTY, INDEX_OF_SECOND } from "@/shared/lib/utils";
+
+const NUMBER_OF_SECOND_PLAYER = PLAYER_NUMBER_OFFSET + AT_LEAST_ONE;
+const COUNT_OF_PLAYERS = NUMBER_OF_SECOND_PLAYER;
+const ID_OF_VARIANT = "variant-1";
+const INVALID_NON_INTEGER_LIMIT = "1.5";
+const NUMBER_OF_TRIALS = DEFAULT_COUNT_OF_TRIALS;
+const NUMBER_OF_MAX_TURNS = "200";
+const ITERATIONS_PER_MOVE = 20;
+const SECONDS_PER_MOVE = 1.5;
+
+const VALID_ASSIGNMENT = {
+  leniency: "",
+  maxIterationsPerMove: "",
+  maxSearchDepthPerMove: "",
+  maxSecondsPerMove: "",
+  registeredAgentName: "Random",
+};
+
+const VALID_VALUES = {
+  assignments: [VALID_ASSIGNMENT, { ...VALID_ASSIGNMENT, registeredAgentName: "UCT" }],
+  countOfTrialsRequested: NUMBER_OF_TRIALS,
+  maxTurnsPerPlayer: "",
+  name: "Baseline matchup",
+  notes: "",
+};
+
+describe("Simulation creation form schema", () => {
+  it("creates one empty player assignment per game player", () => {
+    const values = createDefaultValuesOfFormOfSimulation(COUNT_OF_PLAYERS);
+
+    expect(values.assignments).toHaveLength(COUNT_OF_PLAYERS);
+    expect(values.assignments.every((assignment) => assignment.registeredAgentName === "")).toBe(
+      true,
+    );
+    expect(values.countOfTrialsRequested).toBe(NUMBER_OF_TRIALS);
+  });
+
+  it("accepts valid simulation values and optional Ludii defaults", () => {
+    expect(SCHEMA_OF_FORM_OF_SIMULATION.safeParse(VALID_VALUES).success).toBe(true);
+  });
+
+  it("rejects invalid trial counts, player limits, and missing agents", () => {
+    expect(
+      SCHEMA_OF_FORM_OF_SIMULATION.safeParse({
+        ...VALID_VALUES,
+        countOfTrialsRequested: String(EMPTY),
+      }).success,
+    ).toBe(false);
+    expect(
+      SCHEMA_OF_FORM_OF_SIMULATION.safeParse({
+        ...VALID_VALUES,
+        assignments: [
+          {
+            ...VALID_ASSIGNMENT,
+            maxIterationsPerMove: INVALID_NON_INTEGER_LIMIT,
+            registeredAgentName: "Random",
+          },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      SCHEMA_OF_FORM_OF_SIMULATION.safeParse({
+        ...VALID_VALUES,
+        assignments: [{ ...VALID_ASSIGNMENT, registeredAgentName: "" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("maps validated form values to the generated create-command contract", () => {
+    const values = {
+      ...VALID_VALUES,
+      assignments: [
+        { ...VALID_ASSIGNMENT, maxIterationsPerMove: String(ITERATIONS_PER_MOVE) },
+        { ...VALID_ASSIGNMENT, maxSecondsPerMove: String(SECONDS_PER_MOVE) },
+      ],
+      maxTurnsPerPlayer: NUMBER_OF_MAX_TURNS,
+    };
+    const request = createRequestOfSimulation(ID_OF_VARIANT, values);
+
+    expect(request.assignments[EMPTY].numberOfPlayer).toBe(PLAYER_NUMBER_OFFSET);
+    expect(request.assignments[EMPTY].maxIterationsPerMove).toBe(ITERATIONS_PER_MOVE);
+    expect(request.assignments[INDEX_OF_SECOND].numberOfPlayer).toBe(NUMBER_OF_SECOND_PLAYER);
+    expect(request.assignments[INDEX_OF_SECOND].maxSecondsPerMove).toBe(SECONDS_PER_MOVE);
+    expect(request.countOfTrialsRequested).toBe(Number(NUMBER_OF_TRIALS));
+    expect(request.maxTurnsPerPlayer).toBe(Number(NUMBER_OF_MAX_TURNS));
+    expect(request.idOfVariant).toBe(ID_OF_VARIANT);
+  });
+});

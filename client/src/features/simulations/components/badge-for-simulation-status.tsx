@@ -1,4 +1,4 @@
-import { Badge } from "@/shared/components/ui/badge";
+import { BadgeForStatus } from "@/features/simulations/components/badge-for-status";
 
 const LABELS_OF_SIMULATION_STATUS: Record<string, string> = {
   cancelled: "Cancelled",
@@ -13,17 +13,8 @@ const LABELS_OF_SIMULATION_STATUS: Record<string, string> = {
   stopping: "Stopping",
 };
 
-const BadgeForSimulationStatus = ({ status }: { status: string }) => {
-  let variant: "default" | "destructive" | "outline" | "secondary" = "outline";
-  if (status === "failed" || status === "cancelled") {
-    variant = "destructive";
-  } else if (status === "completed") {
-    variant = "secondary";
-  } else if (status === "running") {
-    variant = "default";
-  }
-
-  return <Badge variant={variant}>{LABELS_OF_SIMULATION_STATUS[status] ?? status}</Badge>;
-};
+const BadgeForSimulationStatus = ({ status }: { status: string }) => (
+  <BadgeForStatus label={LABELS_OF_SIMULATION_STATUS[status] ?? status} status={status} />
+);
 
 export { BadgeForSimulationStatus, LABELS_OF_SIMULATION_STATUS };

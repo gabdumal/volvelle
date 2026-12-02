@@ -17,13 +17,16 @@ import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfFieldForString {
   autoComplete?: string;
-  control: "input" | "textarea";
+  control: "input" | "number" | "textarea";
   description?: string;
   label: string;
+  max?: number;
   maxGraphemes?: number;
+  min?: number;
   placeholder?: string;
   required?: boolean;
   rows?: number;
+  step?: number | "any";
   trimForCounter?: boolean;
 }
 
@@ -32,10 +35,13 @@ const FieldForString = ({
   control,
   description,
   label,
+  max,
   maxGraphemes,
+  min,
   placeholder,
   required = false,
   rows = 4,
+  step,
   trimForCounter = false,
 }: PropsOfFieldForString) => {
   const id = useId();
@@ -81,16 +87,7 @@ const FieldForString = ({
           ) : null}
         </FieldLabel>
       </FieldContent>
-      {control === "input" ? (
-        <Input
-          {...commonProps}
-          autoComplete={autoComplete}
-          onChange={(event: ChangeEvent<HTMLInputElement>) => {
-            field.handleChange(event.currentTarget.value);
-          }}
-          type="text"
-        />
-      ) : (
+      {control === "textarea" ? (
         <Textarea
           {...commonProps}
           onChange={(event: ChangeEvent<HTMLTextAreaElement>) => {
@@ -98,18 +95,30 @@ const FieldForString = ({
           }}
           rows={rows}
         />
+      ) : (
+        <Input
+          {...commonProps}
+          autoComplete={autoComplete}
+          {...(control === "number" ? { max, min, step } : {})}
+          onChange={(event: ChangeEvent<HTMLInputElement>) => {
+            field.handleChange(event.currentTarget.value);
+          }}
+          type={control === "number" ? "number" : "text"}
+        />
       )}
-      {typeof description === "string" ? (
-        <FieldDescription id={idOfDescription}>{description}</FieldDescription>
-      ) : null}
-      {countOfGraphemes === null || typeof maxGraphemes !== "number" ? null : (
-        <FieldDescription className={isOverLimit ? "text-destructive" : ""} id={idOfCounter}>
-          {countOfGraphemes}/{maxGraphemes} graphemes
-        </FieldDescription>
-      )}
-      {hasErrors ? (
-        <FieldError errors={errors.map((message) => ({ message }))} id={idOfError} />
-      ) : null}
+      <div>
+        {typeof description === "string" ? (
+          <FieldDescription id={idOfDescription}>{description}</FieldDescription>
+        ) : null}
+        {countOfGraphemes === null || typeof maxGraphemes !== "number" ? null : (
+          <FieldDescription className={isOverLimit ? "text-destructive" : ""} id={idOfCounter}>
+            {countOfGraphemes}/{maxGraphemes} graphemes
+          </FieldDescription>
+        )}
+        {hasErrors ? (
+          <FieldError errors={errors.map((message) => ({ message }))} id={idOfError} />
+        ) : null}
+      </div>
     </Field>
   );
 };

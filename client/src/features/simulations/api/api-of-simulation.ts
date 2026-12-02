@@ -141,6 +141,10 @@ const isAgentDiscoveryErrorOfSimulation = (error: unknown): boolean =>
   (error.code === ERROR_CODES_OF_SIMULATION.ludiiRuntimeUnavailable ||
     error.code === ERROR_CODES_OF_SIMULATION.invalidIdOfVariant);
 
+const isNotFoundErrorOfSimulation = (error: unknown): boolean =>
+  error instanceof ErrorFromSimulationApi &&
+  error.code === ERROR_CODES_OF_SIMULATION.invalidIdOfSimulation;
+
 const isLoadErrorOfSimulation = (error: unknown): boolean =>
   error instanceof ErrorFromSimulationApi ||
   error instanceof ErrorFromCommandTransport ||
@@ -152,4 +156,5 @@ export {
   apiOfSimulation,
   isAgentDiscoveryErrorOfSimulation,
   isLoadErrorOfSimulation,
+  isNotFoundErrorOfSimulation,
 };

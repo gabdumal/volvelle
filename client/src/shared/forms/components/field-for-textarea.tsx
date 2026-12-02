@@ -5,7 +5,7 @@ import {
 
 type PropsOfFieldForTextarea = Omit<
   PropsOfFieldForString,
-  "autoComplete" | "control" | "trimForCounter"
+  "autoComplete" | "control" | "max" | "min" | "step" | "trimForCounter"
 >;
 
 const FieldForTextarea = (props: PropsOfFieldForTextarea) => (

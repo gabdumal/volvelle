@@ -11,7 +11,8 @@ import {
 } from "@/features/simulations/api/schemas-of-simulation";
 import { BadgeForSimulationStatus } from "@/features/simulations/components/badge-for-simulation-status";
 import { BadgeForTrialStatus } from "@/features/simulations/components/badge-for-trial-status";
-import { ProgressIndicator } from "@/shared/components/feedback/progress-indicator";
+import { ProgressOfSimulation } from "@/features/simulations/components/progress-of-simulation";
+import { formatDurationInSeconds } from "@/features/simulations/utilities-of-simulation";
 import { Section } from "@/shared/components/layout/section";
 import { Alert, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
 import { Button } from "@/shared/components/ui/button";
@@ -31,12 +32,8 @@ interface PropsOfSectionOfSimulationDetails {
   idOfVariant: string;
 }
 
-const MILLISECONDS_PER_SECOND = 1_000;
-const PERCENTAGE_SCALE = 100;
-const DECIMAL_PLACES_FOR_DURATION = 2;
 const DECIMAL_PLACES_FOR_AVERAGE_MOVES = 1;
 const DECIMAL_PLACES_FOR_AVERAGE_RANK = 2;
-const DECIMAL_PLACES_FOR_PERCENTAGE = 0;
 
 const ProgressCount = ({ count, label }: { label: string; count: number }) => (
   <div className="flex items-baseline justify-between gap-2">
@@ -59,8 +56,16 @@ const SectionOfSimulationDetails = ({
   const simulationQuery = useQuery(queriesOfSimulation.detail(idOfSimulation));
   const simulation = simulationQuery.data;
   const isPolling = shouldPollSimulation(simulation ?? null);
-  const summaryQuery = useQuery(queriesOfSimulation.summary(idOfSimulation, isPolling));
-  const trialsQuery = useQuery(queriesOfSimulation.trials(idOfSimulation, isPolling));
+  const canLoadSimulationData =
+    typeof simulation !== "undefined" && simulation.idOfVariant === idOfVariant;
+  const summaryQuery = useQuery({
+    ...queriesOfSimulation.summary(idOfSimulation, isPolling),
+    enabled: canLoadSimulationData,
+  });
+  const trialsQuery = useQuery({
+    ...queriesOfSimulation.trials(idOfSimulation, isPolling),
+    enabled: canLoadSimulationData,
+  });
   const pauseMutation = useLifecycleMutationOfSimulation("pause", idOfSimulation);
   const resumeMutation = useLifecycleMutationOfSimulation("resume", idOfSimulation);
   const stopMutation = useLifecycleMutationOfSimulation("stop", idOfSimulation);
@@ -74,12 +79,23 @@ const SectionOfSimulationDetails = ({
     );
   }
 
-  if (simulationQuery.error || !simulation) {
+  if (simulationQuery.isError) {
     return (
       <Section title="Simulation details">
         <Alert variant="destructive">
           <AlertTitle>Simulation unavailable</AlertTitle>
           <AlertDescription>{simulationQuery.error.message}</AlertDescription>
+        </Alert>
+      </Section>
+    );
+  }
+
+  if (typeof simulation === "undefined") {
+    return (
+      <Section title="Simulation details">
+        <Alert variant="destructive">
+          <AlertTitle>Simulation unavailable</AlertTitle>
+          <AlertDescription>The requested simulation could not be found.</AlertDescription>
         </Alert>
       </Section>
     );
@@ -101,20 +117,6 @@ const SectionOfSimulationDetails = ({
   const summary = summaryQuery.data;
   const trials = trialsQuery.data ?? [];
   const configuration = parseConfigurationOfSimulation(simulation.configurationJson);
-  const countOfResolvedTrials = summary
-    ? summary.countOfCompletedTrials +
-      summary.countOfTruncatedTrials +
-      summary.countOfCancelledTrials +
-      summary.countOfFailedTrials +
-      summary.countOfSkippedTrials
-    : EMPTY;
-  const percentageOfResolvedTrials =
-    summary && summary.countOfTrialsRequested > EMPTY
-      ? Math.min(
-          PERCENTAGE_SCALE,
-          (countOfResolvedTrials / summary.countOfTrialsRequested) * PERCENTAGE_SCALE,
-        )
-      : EMPTY;
   const isPendingMutation =
     pauseMutation.isPending ||
     resumeMutation.isPending ||
@@ -186,25 +188,25 @@ const SectionOfSimulationDetails = ({
       subtitle={`Created ${new Date(simulation.createdAt).toLocaleString()} · ID ${simulation.id}`}
       title={simulation.name}
     >
-      {mutationError ? (
+      {mutationError === null ? null : (
         <Alert variant="destructive">
           <AlertTitle>Action failed</AlertTitle>
           <AlertDescription>{mutationError.message}</AlertDescription>
         </Alert>
-      ) : null}
+      )}
       {simulation.messageOfFailure !== null && simulation.messageOfFailure.length > EMPTY ? (
         <Alert variant="destructive">
           <AlertTitle>Simulation failure</AlertTitle>
           <AlertDescription>{simulation.messageOfFailure}</AlertDescription>
         </Alert>
       ) : null}
-      {summaryQuery.error ? (
+      {summaryQuery.isError ? (
         <Alert variant="destructive">
           <AlertTitle>Results unavailable</AlertTitle>
           <AlertDescription>{summaryQuery.error.message}</AlertDescription>
         </Alert>
       ) : null}
-      {trialsQuery.error ? (
+      {trialsQuery.isError ? (
         <Alert variant="destructive">
           <AlertTitle>Trial history unavailable</AlertTitle>
           <AlertDescription>{trialsQuery.error.message}</AlertDescription>
@@ -212,35 +214,26 @@ const SectionOfSimulationDetails = ({
       ) : null}
 
       <Card size="sm">
-        <CardHeader className="flex flex-row items-center justify-between gap-3">
-          <CardTitle>Trial progress</CardTitle>
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {countOfResolvedTrials.toLocaleString()} /{" "}
-            {simulation.countOfTrialsRequested.toLocaleString()} resolved
-          </span>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <ProgressIndicator
-            label={`${percentageOfResolvedTrials.toFixed(DECIMAL_PLACES_FOR_PERCENTAGE)}% of trials resolved`}
-            percentage={percentageOfResolvedTrials}
-          />
-          {summary ? (
-            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              <ProgressCount count={summary.countOfRunningTrials} label="Running" />
-              <ProgressCount count={summary.countOfPendingTrials} label="Pending" />
-              <ProgressCount count={summary.countOfCompletedTrials} label="Completed" />
-              <ProgressCount count={summary.countOfTruncatedTrials} label="Truncated" />
-              <ProgressCount count={summary.countOfFailedTrials} label="Failed" />
-              <ProgressCount count={summary.countOfCancelledTrials} label="Cancelled" />
-              <ProgressCount count={summary.countOfSkippedTrials} label="Skipped" />
-            </div>
-          ) : null}
-          {typeof summary === "undefined" && summaryQuery.isPending ? (
-            <p className="text-sm text-muted-foreground">Loading trial progress…</p>
-          ) : null}
-          {typeof summary === "undefined" && !summaryQuery.isPending ? (
-            <p className="text-sm text-muted-foreground">Trial progress is unavailable.</p>
-          ) : null}
+        <CardContent>
+          <ProgressOfSimulation
+            countOfTrialsRequested={simulation.countOfTrialsRequested}
+            summary={summary}
+          >
+            {typeof summary === "undefined" ? null : (
+              <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                <ProgressCount count={summary.countOfRunningTrials} label="Running" />
+                <ProgressCount count={summary.countOfPendingTrials} label="Pending" />
+                <ProgressCount count={summary.countOfCompletedTrials} label="Completed" />
+                <ProgressCount count={summary.countOfTruncatedTrials} label="Truncated" />
+                <ProgressCount count={summary.countOfFailedTrials} label="Failed" />
+                <ProgressCount count={summary.countOfCancelledTrials} label="Cancelled" />
+                <ProgressCount count={summary.countOfSkippedTrials} label="Skipped" />
+              </div>
+            )}
+            {typeof summary === "undefined" && summaryQuery.isPending ? (
+              <p className="text-sm text-muted-foreground">Loading trial progress…</p>
+            ) : null}
+          </ProgressOfSimulation>
         </CardContent>
       </Card>
 
@@ -312,7 +305,7 @@ const SectionOfSimulationDetails = ({
                 label="Average duration"
                 value={
                   typeof summary.averageDurationInMilliseconds === "number"
-                    ? `${(summary.averageDurationInMilliseconds / MILLISECONDS_PER_SECOND).toFixed(DECIMAL_PLACES_FOR_DURATION)} s`
+                    ? formatDurationInSeconds(summary.averageDurationInMilliseconds)
                     : "—"
                 }
               />
@@ -361,10 +354,10 @@ const SectionOfSimulationDetails = ({
           {trialsQuery.isPending ? (
             <p className="text-sm text-muted-foreground">Loading trials…</p>
           ) : null}
-          {!trialsQuery.isPending && trials.length === EMPTY ? (
+          {typeof trialsQuery.data !== "undefined" && trials.length === EMPTY ? (
             <p className="text-sm text-muted-foreground">No trials are available.</p>
           ) : null}
-          {!trialsQuery.isPending && trials.length > EMPTY ? (
+          {typeof trialsQuery.data !== "undefined" && trials.length > EMPTY ? (
             <div className="max-h-[32rem] overflow-auto">
               <Table>
                 <TableHeader>
@@ -393,9 +386,7 @@ const SectionOfSimulationDetails = ({
                             : "—"}
                         </TableCell>
                         <TableCell>
-                          {result
-                            ? `${(result.durationInMilliseconds / MILLISECONDS_PER_SECOND).toFixed(DECIMAL_PLACES_FOR_DURATION)} s`
-                            : "—"}
+                          {result ? formatDurationInSeconds(result.durationInMilliseconds) : "—"}
                         </TableCell>
                         <TableCell className="max-w-72 whitespace-normal">
                           {trial.messageOfFailure ?? result?.terminationReason ?? "—"}

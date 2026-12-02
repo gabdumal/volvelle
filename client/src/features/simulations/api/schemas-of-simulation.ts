@@ -182,23 +182,29 @@ const SCHEMA_OF_RESULT_OF_TRIAL = z
   })
   .loose();
 
-const parseConfigurationOfSimulation = (configurationJson: string) => {
+const parseJsonValue = (json: string): unknown => {
   try {
-    return SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY.parse(JSON.parse(configurationJson));
+    const value: unknown = JSON.parse(json);
+    return value;
   } catch {
     return null;
   }
+};
+
+const parseConfigurationOfSimulation = (configurationJson: string) => {
+  const result = SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY.safeParse(
+    parseJsonValue(configurationJson),
+  );
+  return result.success ? result.data : null;
 };
 
 const parseResultOfTrial = (resultJson: string | null) => {
   if (resultJson === null) {
     return null;
   }
-  try {
-    return SCHEMA_OF_RESULT_OF_TRIAL.parse(JSON.parse(resultJson));
-  } catch {
-    return null;
-  }
+
+  const result = SCHEMA_OF_RESULT_OF_TRIAL.safeParse(parseJsonValue(resultJson));
+  return result.success ? result.data : null;
 };
 
 export {
