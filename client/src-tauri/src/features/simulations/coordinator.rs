@@ -24,17 +24,14 @@ use crate::{
 
 use super::{
     model::{
-        EventOfSimulationLifecycle, MappingOfPlayerToAgent, PurposeOfTrialSeed, StatusOfSimulation,
-        StatusOfTrial, derive_seed_of_trial,
+        ConfigurationOfSimulation, EventOfSimulationLifecycle, MappingOfPlayerToAgent,
+        PurposeOfTrialSeed, StatusOfSimulation, StatusOfTrial, Trial, derive_seed_of_trial,
     },
     operations::{self, ErrorOfSimulationOperation},
     worker_pool::{
         FactoryOfLudiiTrialWorker, PoolOfLudiiSimulationWorkers, worker_count_from_environment,
     },
 };
-
-#[cfg(test)]
-use super::worker_pool::DEFAULT_COUNT_OF_WORKERS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DirectiveOfSimulationWorker {
@@ -46,7 +43,7 @@ enum DirectiveOfSimulationWorker {
 
 struct ControlOfSimulationWorker {
     sender: watch::Sender<DirectiveOfSimulationWorker>,
-    worker: Option<Arc<dyn WorkerOfLudiiTrialExecution>>,
+    workers: HashMap<String, Arc<dyn WorkerOfLudiiTrialExecution>>,
 }
 
 struct ControlOfSimulationScheduler {
@@ -68,8 +65,8 @@ impl ControlOfSimulationScheduler {
 }
 
 /// Rust-owned global scheduler. Exactly one simulation owns the persistent
-/// execution lease. Trials currently use one leased worker; Milestone 4 will
-/// dispatch several trials concurrently through the same reusable pool.
+/// execution lease. The active simulation fills the reusable worker pool with
+/// independently claimed trials; each worker owns at most one trial at a time.
 #[derive(Clone)]
 pub struct CoordinatorOfSimulations {
     database: SqlitePool,
@@ -92,7 +89,9 @@ impl CoordinatorOfSimulations {
         database: SqlitePool,
         worker_factory: Arc<FactoryOfLudiiTrialWorker>,
     ) -> Self {
-        Self::with_worker_pool_capacity(database, worker_factory, DEFAULT_COUNT_OF_WORKERS)
+        // Keep lifecycle-focused fixtures deterministic and sequential. The dedicated
+        // parallel-dispatch test opts into a multi-worker pool explicitly.
+        Self::with_worker_pool_capacity(database, worker_factory, 1)
     }
 
     fn with_worker_pool_capacity(
@@ -168,7 +167,7 @@ impl CoordinatorOfSimulations {
                         id.to_string(),
                         ControlOfSimulationWorker {
                             sender: sender.clone(),
-                            worker: None,
+                            workers: HashMap::new(),
                         },
                     );
                     // Shutdown may race with activation/control registration. Check
@@ -344,13 +343,13 @@ impl CoordinatorOfSimulations {
                     Some((
                         id.parse::<IdOfSimulation>().ok()?,
                         control.sender.clone(),
-                        control.worker.clone(),
+                        control.workers.values().cloned().collect::<Vec<_>>(),
                     ))
                 })
                 .collect::<Vec<_>>()
         };
 
-        for (id, sender, worker) in active {
+        for (id, sender, workers) in active {
             if let Ok(simulation) = operations::get_simulation(&self.database, id).await
                 && matches!(
                     simulation.status(),
@@ -368,7 +367,7 @@ impl CoordinatorOfSimulations {
                 .await;
             }
             let _ = sender.send(DirectiveOfSimulationWorker::Cancel);
-            if let Some(worker) = worker {
+            for worker in workers {
                 worker.shutdown();
             }
         }
@@ -379,24 +378,44 @@ impl CoordinatorOfSimulations {
         &self,
         id: IdOfSimulation,
         directive: DirectiveOfSimulationWorker,
-        terminate_worker: bool,
+        terminate_workers: bool,
     ) -> Result<(), String> {
-        let controls = self.controls.lock().await;
-        if let Some(control) = controls.get(&id.to_string()) {
-            let _ = control.sender.send(directive);
-            if terminate_worker && let Some(worker) = &control.worker {
+        let workers = {
+            let controls = self.controls.lock().await;
+            controls.get(&id.to_string()).map(|control| {
+                let _ = control.sender.send(directive);
+                if terminate_workers {
+                    control.workers.values().cloned().collect::<Vec<_>>()
+                } else {
+                    Vec::new()
+                }
+            })
+        };
+        if let Some(workers) = workers {
+            for worker in workers {
                 worker.shutdown();
             }
         }
         Ok(())
     }
 
-    async fn set_worker(&self, id: IdOfSimulation, worker: Arc<dyn WorkerOfLudiiTrialExecution>) {
+    async fn add_worker(
+        &self,
+        id: IdOfSimulation,
+        id_of_worker: &str,
+        worker: Arc<dyn WorkerOfLudiiTrialExecution>,
+    ) {
         let key = id.to_string();
         if let Some(control) = self.controls.lock().await.get_mut(&key) {
-            control.worker = Some(worker);
+            control.workers.insert(id_of_worker.to_owned(), worker);
         } else {
             worker.shutdown();
+        }
+    }
+
+    async fn remove_worker(&self, id: IdOfSimulation, id_of_worker: &str) {
+        if let Some(control) = self.controls.lock().await.get_mut(&id.to_string()) {
+            control.workers.remove(id_of_worker);
         }
     }
 
@@ -409,33 +428,6 @@ impl CoordinatorOfSimulations {
         id: IdOfSimulation,
         mut receiver: watch::Receiver<DirectiveOfSimulationWorker>,
     ) {
-        // The scheduler has already atomically activated this FIFO head and
-        // acquired the database execution lease. A queued simulation never runs
-        // by spawning its own coordinator task.
-        if !self.wait_at_trial_boundary(id, &mut receiver).await {
-            self.remove_control(id).await;
-            return;
-        }
-
-        let mut lease = match self.worker_pool.acquire().await {
-            Ok(lease) => lease,
-            Err(error) => {
-                // Honor lifecycle state changes that raced with worker startup. A
-                // pause drains without treating an unavailable worker as failure;
-                // stop/cancel likewise take precedence over startup errors.
-                if self.wait_at_trial_boundary(id, &mut receiver).await {
-                    self.fail_simulation(id, error).await;
-                }
-                self.remove_control(id).await;
-                return;
-            }
-        };
-        let worker = lease.worker();
-        let id_of_worker = lease.id().to_owned();
-        self.set_worker(id, Arc::clone(&worker)).await;
-        // Lifecycle requests can arrive while the JVM process is starting. Recheck
-        // before loading/dispatching trials so a paused or cancelled simulation does
-        // not start unnecessary work on a freshly spawned worker.
         if !self.wait_at_trial_boundary(id, &mut receiver).await {
             self.remove_control(id).await;
             return;
@@ -450,241 +442,250 @@ impl CoordinatorOfSimulations {
             }
         };
         let configuration = simulation.configuration().clone();
-        let trials = match operations::list_trials_of_simulation(&self.database, id).await {
-            Ok(trials) => trials,
-            Err(error) => {
-                self.fail_simulation(id, message_of_operation(error)).await;
-                self.remove_control(id).await;
-                return;
-            }
-        };
+        let mut executions = tokio::task::JoinSet::new();
+        let mut dispatch_enabled = true;
+        let mut no_pending_trials = false;
+        let mut failure_message: Option<String> = None;
 
-        'trials: for trial in trials
-            .into_iter()
-            .filter(|trial| trial.status() == StatusOfTrial::Pending)
-        {
-            // Pause/Stop/Cancel can race with the boundary check. `start_trial` also
-            // checks the persisted parent status transactionally; if a request won
-            // that race, honor it rather than incorrectly converting it into failure.
-            loop {
-                if !self.wait_at_trial_boundary(id, &mut receiver).await {
-                    break 'trials;
+        loop {
+            // Fill every free worker slot before waiting for a result. Each task owns
+            // its worker lease, so the worker is returned to the pool only after its
+            // trial response has been persisted by this coordinator.
+            while dispatch_enabled && executions.len() < self.worker_pool.capacity() {
+                if !self.is_dispatch_allowed(id, &receiver).await {
+                    dispatch_enabled = false;
+                    break;
                 }
-                match operations::start_trial(
-                    &self.database,
-                    id,
-                    trial.number(),
-                    Some(&id_of_worker),
-                )
-                .await
-                {
-                    Ok(()) => break,
+                match operations::has_pending_trial(&self.database, id).await {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        no_pending_trials = true;
+                        dispatch_enabled = false;
+                        break;
+                    }
                     Err(error) => {
-                        let current_status = operations::get_simulation(&self.database, id)
-                            .await
-                            .map(|simulation| simulation.status());
-                        match current_status {
-                            Ok(StatusOfSimulation::Pausing | StatusOfSimulation::Paused) => {
-                                continue;
-                            }
-                            Ok(StatusOfSimulation::Stopping) => {
-                                self.finish_stop(id).await;
-                                break 'trials;
-                            }
-                            Ok(StatusOfSimulation::Cancelling) => {
-                                lease.retire();
-                                self.finish_cancel(id).await;
-                                self.remove_control(id).await;
-                                return;
-                            }
-                            _ => {
-                                self.fail_simulation(id, message_of_operation(error)).await;
-                                self.remove_control(id).await;
-                                return;
-                            }
+                        failure_message = Some(message_of_operation(error));
+                        dispatch_enabled = false;
+                        break;
+                    }
+                }
+
+                let lease = match self.worker_pool.acquire().await {
+                    Ok(lease) => lease,
+                    Err(error) => {
+                        if self.is_dispatch_allowed(id, &receiver).await {
+                            failure_message = Some(error);
                         }
+                        dispatch_enabled = false;
+                        break;
+                    }
+                };
+                let id_of_worker = lease.id().to_owned();
+                let worker = lease.worker();
+                // Register the process before claiming a trial. A cancellation racing
+                // with the claim must be able to terminate this worker too.
+                self.add_worker(id, &id_of_worker, Arc::clone(&worker))
+                    .await;
+
+                // Worker startup can take time. Recheck the lifecycle after acquiring
+                // and registering the process so pause/stop/cancel does not claim work.
+                if !self.is_dispatch_allowed(id, &receiver).await {
+                    self.remove_worker(id, &id_of_worker).await;
+                    drop(lease);
+                    dispatch_enabled = false;
+                    break;
+                }
+
+                let trial =
+                    match operations::claim_next_pending_trial(&self.database, id, &id_of_worker)
+                        .await
+                    {
+                        Ok(Some(trial)) => trial,
+                        Ok(None) => {
+                            self.remove_worker(id, &id_of_worker).await;
+                            drop(lease);
+                            no_pending_trials = true;
+                            dispatch_enabled = false;
+                            break;
+                        }
+                        Err(error) => {
+                            self.remove_worker(id, &id_of_worker).await;
+                            drop(lease);
+                            if self.is_dispatch_allowed(id, &receiver).await {
+                                failure_message = Some(message_of_operation(error));
+                            }
+                            dispatch_enabled = false;
+                            break;
+                        }
+                    };
+
+                let request = request_of_trial(id, &configuration, &trial);
+                executions.spawn(async move {
+                    let response =
+                        execute_ludii_trial_on_blocking_pool(Arc::clone(&worker), request).await;
+                    (trial.number(), id_of_worker, response, lease)
+                });
+            }
+
+            if executions.is_empty() {
+                break;
+            }
+
+            tokio::select! {
+                joined = executions.join_next() => {
+                    match joined {
+                        Some(Ok((number_of_trial, id_of_worker, response, mut lease))) => {
+                            self.remove_worker(id, &id_of_worker).await;
+                            match response {
+                                Ok(response) => match response.outcome {
+                                    OutcomeOfLudiiTrialExecution::Completed { result } => {
+                                        if let Err(error) = operations::finish_trial(
+                                            &self.database,
+                                            id,
+                                            number_of_trial,
+                                            StatusOfTrial::Completed,
+                                            Some(result),
+                                            None,
+                                        ).await {
+                                            failure_message.get_or_insert_with(|| message_of_operation(error));
+                                        }
+                                    }
+                                    OutcomeOfLudiiTrialExecution::Truncated { result } => {
+                                        if let Err(error) = operations::finish_trial(
+                                            &self.database,
+                                            id,
+                                            number_of_trial,
+                                            StatusOfTrial::Truncated,
+                                            Some(result),
+                                            None,
+                                        ).await {
+                                            failure_message.get_or_insert_with(|| message_of_operation(error));
+                                        }
+                                    }
+                                    OutcomeOfLudiiTrialExecution::Failed { message_of_failure } => {
+                                        if let Err(error) = operations::finish_trial(
+                                            &self.database,
+                                            id,
+                                            number_of_trial,
+                                            StatusOfTrial::Failed,
+                                            None,
+                                            Some(message_of_failure.clone()),
+                                        ).await {
+                                            failure_message.get_or_insert_with(|| message_of_operation(error));
+                                        } else {
+                                            failure_message.get_or_insert(message_of_failure);
+                                        }
+                                    }
+                                },
+                                Err(error) => {
+                                    lease.retire();
+                                    let message = error.to_string();
+                                    let is_cancelling = operations::get_simulation(&self.database, id)
+                                        .await
+                                        .is_ok_and(|simulation| simulation.status() == StatusOfSimulation::Cancelling);
+                                    let (status, failure) = if is_cancelling {
+                                        (StatusOfTrial::Cancelled, None)
+                                    } else {
+                                        (StatusOfTrial::Failed, Some(message.clone()))
+                                    };
+                                    if let Err(persistence_error) = operations::finish_trial(
+                                        &self.database,
+                                        id,
+                                        number_of_trial,
+                                        status,
+                                        None,
+                                        failure,
+                                    ).await {
+                                        failure_message.get_or_insert_with(|| message_of_operation(persistence_error));
+                                    } else if !is_cancelling {
+                                        failure_message.get_or_insert(message);
+                                    }
+                                }
+                            }
+                            drop(lease);
+                        }
+                        Some(Err(error)) => {
+                            // A task panic is unexpected. Stop claiming new trials and
+                            // resolve any still-running records after other tasks drain.
+                            failure_message.get_or_insert_with(|| {
+                                format!("A trial execution task terminated unexpectedly: {error}")
+                            });
+                            dispatch_enabled = false;
+                        }
+                        None => break,
+                    }
+                }
+                changed = receiver.changed() => {
+                    if changed.is_err() || *receiver.borrow() != DirectiveOfSimulationWorker::Continue {
+                        // Existing trials are drained below. No new work is claimed
+                        // after a lifecycle directive has been observed.
+                        dispatch_enabled = false;
                     }
                 }
             }
 
-            let assignments = configuration
-                .assignments
-                .iter()
-                .map(|assignment| AgentForTrial {
-                    number_of_player: assignment.number_of_player,
-                    slot_of_agent: assignment.slot_of_agent,
-                    registered_agent_name: assignment.registered_agent_name.clone(),
-                    configuration: assignment.configuration.clone(),
-                    seed: derive_seed_of_trial(
-                        configuration.master_seed,
-                        trial.number(),
-                        PurposeOfTrialSeed::Agent {
-                            slot_of_agent: assignment.slot_of_agent,
-                        },
-                    ),
-                })
-                .collect();
-            let count_of_players = configuration
-                .variant
-                .metadata_of_game
-                .count_of_players
-                .unwrap_or_default() as u32;
-            let request = RequestToExecuteLudiiTrial {
-                id_of_simulation: id,
-                id_of_trial: *trial.id(),
-                number_of_trial: trial.number(),
-                expected_ludii_version: configuration.version_of_ludii.clone(),
-                expected_java_version: configuration.version_of_java.clone(),
-                content_of_source: configuration.variant.content_of_source.clone(),
-                settings_of_options: configuration.variant.options_in_effect.clone(),
-                seed_of_game: derive_seed_of_trial(
-                    configuration.master_seed,
-                    trial.number(),
-                    PurposeOfTrialSeed::Game,
-                ),
-                seed_of_playout: derive_seed_of_trial(
-                    configuration.master_seed,
-                    trial.number(),
-                    PurposeOfTrialSeed::Playout,
-                ),
-                max_turns_per_player: configuration.max_turns_per_player,
-                mappings_of_players_to_agents_at_initialization: (1..=count_of_players)
-                    .map(|number_of_player| MappingOfPlayerToAgent {
-                        number_of_player,
-                        slot_of_agent: number_of_player,
-                    })
-                    .collect(),
-                assignments,
-            };
-
-            let response = execute_ludii_trial_on_blocking_pool(Arc::clone(&worker), request).await;
-            match response {
-                Ok(response) => match response.outcome {
-                    OutcomeOfLudiiTrialExecution::Completed { result } => {
-                        if let Err(error) = operations::finish_trial(
-                            &self.database,
-                            id,
-                            trial.number(),
-                            StatusOfTrial::Completed,
-                            Some(result),
-                            None,
-                        )
-                        .await
-                        {
-                            let message = message_of_operation(error);
-                            let _ = operations::finish_trial(
-                                &self.database,
-                                id,
-                                trial.number(),
-                                StatusOfTrial::Failed,
-                                None,
-                                Some(message.clone()),
-                            )
-                            .await;
-                            self.fail_simulation(id, message).await;
-                            self.remove_control(id).await;
-                            return;
-                        }
-                    }
-                    OutcomeOfLudiiTrialExecution::Truncated { result } => {
-                        if let Err(error) = operations::finish_trial(
-                            &self.database,
-                            id,
-                            trial.number(),
-                            StatusOfTrial::Truncated,
-                            Some(result),
-                            None,
-                        )
-                        .await
-                        {
-                            let message = message_of_operation(error);
-                            let _ = operations::finish_trial(
-                                &self.database,
-                                id,
-                                trial.number(),
-                                StatusOfTrial::Failed,
-                                None,
-                                Some(message.clone()),
-                            )
-                            .await;
-                            self.fail_simulation(id, message).await;
-                            self.remove_control(id).await;
-                            return;
-                        }
-                    }
-                    OutcomeOfLudiiTrialExecution::Failed { message_of_failure } => {
-                        let _ = operations::finish_trial(
-                            &self.database,
-                            id,
-                            trial.number(),
-                            StatusOfTrial::Failed,
-                            None,
-                            Some(message_of_failure.clone()),
-                        )
-                        .await;
-                        self.fail_simulation(id, message_of_failure).await;
-                        self.remove_control(id).await;
-                        return;
-                    }
-                },
-                Err(error) => {
-                    let directive = *receiver.borrow();
-                    if directive == DirectiveOfSimulationWorker::Cancel {
-                        let _ = operations::finish_trial(
-                            &self.database,
-                            id,
-                            trial.number(),
-                            StatusOfTrial::Cancelled,
-                            None,
-                            Some("The dedicated Ludii worker was terminated.".to_owned()),
-                        )
-                        .await;
-                        self.finish_cancel(id).await;
-                    } else {
-                        let message = error.to_string();
-                        let _ = operations::finish_trial(
-                            &self.database,
-                            id,
-                            trial.number(),
-                            StatusOfTrial::Failed,
-                            None,
-                            Some(message.clone()),
-                        )
-                        .await;
-                        self.fail_simulation(id, message).await;
-                    }
-                    lease.retire();
-                    self.remove_control(id).await;
-                    return;
-                }
+            if failure_message.is_some() {
+                dispatch_enabled = false;
             }
         }
 
-        let final_directive = *receiver.borrow();
-        match final_directive {
-            DirectiveOfSimulationWorker::Cancel => self.finish_cancel(id).await,
-            DirectiveOfSimulationWorker::Stop => self.finish_stop(id).await,
-            _ => {
-                if let Ok(simulation) = operations::get_simulation(&self.database, id).await
-                    && matches!(
-                        simulation.status(),
-                        StatusOfSimulation::Running | StatusOfSimulation::Pausing
-                    )
+        // A task panic or persistence failure can leave a running row without a
+        // successfully returned result. Resolve those rows before terminalizing the
+        // simulation so the database never records a terminal parent with live trials.
+        if let Some(message) = failure_message {
+            if let Ok(trials) = operations::list_trials_of_simulation(&self.database, id).await {
+                for trial in trials
+                    .into_iter()
+                    .filter(|trial| trial.status() == StatusOfTrial::Running)
                 {
-                    let _ = operations::transition_simulation(
+                    let _ = operations::finish_trial(
                         &self.database,
                         id,
-                        EventOfSimulationLifecycle::Complete,
+                        trial.number(),
+                        StatusOfTrial::Failed,
                         None,
+                        Some(message.clone()),
                     )
                     .await;
                 }
             }
+            self.fail_simulation(id, message).await;
+        } else if !self.wait_at_trial_boundary(id, &mut receiver).await {
+            // Pause, stop and cancel are acknowledged only after every active trial
+            // has drained. The global scheduler can then safely activate its FIFO head.
+        } else if no_pending_trials {
+            if let Err(error) = operations::transition_simulation(
+                &self.database,
+                id,
+                EventOfSimulationLifecycle::Complete,
+                None,
+            )
+            .await
+            {
+                self.fail_simulation(id, message_of_operation(error)).await;
+            }
+        } else {
+            self.fail_simulation(
+                id,
+                "Trial dispatch ended before all requested trials were claimed.".to_owned(),
+            )
+            .await;
         }
-        // Dropping the lease returns a healthy worker to the reusable pool. The
-        // process survives simulation boundaries and may serve the next queued run.
-        drop(lease);
+
         self.remove_control(id).await;
+    }
+
+    async fn is_dispatch_allowed(
+        &self,
+        id: IdOfSimulation,
+        receiver: &watch::Receiver<DirectiveOfSimulationWorker>,
+    ) -> bool {
+        if *receiver.borrow() != DirectiveOfSimulationWorker::Continue {
+            return false;
+        }
+        operations::get_simulation(&self.database, id)
+            .await
+            .is_ok_and(|simulation| simulation.status() == StatusOfSimulation::Running)
     }
 
     /// Acknowledges lifecycle directives only at trial boundaries. A pause drains
@@ -791,6 +792,64 @@ impl CoordinatorOfSimulations {
             )
             .await;
         }
+    }
+}
+
+fn request_of_trial(
+    id_of_simulation: IdOfSimulation,
+    configuration: &ConfigurationOfSimulation,
+    trial: &Trial,
+) -> RequestToExecuteLudiiTrial {
+    let assignments = configuration
+        .assignments
+        .iter()
+        .map(|assignment| AgentForTrial {
+            number_of_player: assignment.number_of_player,
+            slot_of_agent: assignment.slot_of_agent,
+            registered_agent_name: assignment.registered_agent_name.clone(),
+            configuration: assignment.configuration.clone(),
+            seed: derive_seed_of_trial(
+                configuration.master_seed,
+                trial.number(),
+                PurposeOfTrialSeed::Agent {
+                    slot_of_agent: assignment.slot_of_agent,
+                },
+            ),
+        })
+        .collect();
+    let count_of_players = configuration
+        .variant
+        .metadata_of_game
+        .count_of_players
+        .unwrap_or_default()
+        .max(0) as u32;
+
+    RequestToExecuteLudiiTrial {
+        id_of_simulation,
+        id_of_trial: *trial.id(),
+        number_of_trial: trial.number(),
+        expected_ludii_version: configuration.version_of_ludii.clone(),
+        expected_java_version: configuration.version_of_java.clone(),
+        content_of_source: configuration.variant.content_of_source.clone(),
+        settings_of_options: configuration.variant.options_in_effect.clone(),
+        seed_of_game: derive_seed_of_trial(
+            configuration.master_seed,
+            trial.number(),
+            PurposeOfTrialSeed::Game,
+        ),
+        seed_of_playout: derive_seed_of_trial(
+            configuration.master_seed,
+            trial.number(),
+            PurposeOfTrialSeed::Playout,
+        ),
+        max_turns_per_player: configuration.max_turns_per_player,
+        mappings_of_players_to_agents_at_initialization: (1..=count_of_players)
+            .map(|number_of_player| MappingOfPlayerToAgent {
+                number_of_player,
+                slot_of_agent: number_of_player,
+            })
+            .collect(),
+        assignments,
     }
 }
 
@@ -1180,6 +1239,254 @@ mod tests {
         assert!(trials.iter().all(|trial| trial.result().is_some()));
         assert_eq!(summary.count_of_completed_trials, 3);
         assert_eq!(summary.count_of_pending_trials, 0);
+    }
+
+    #[tokio::test]
+    async fn dispatcher_runs_trials_on_distinct_workers_and_replenishes_freed_capacity() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
+        let workers_for_factory = Arc::clone(&workers);
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+            let worker = Arc::new(WorkerForCoordinatorTest::new(
+                BehaviorOfTestWorker::GateFirstTrial,
+            ));
+            workers_for_factory
+                .lock()
+                .unwrap()
+                .push(Arc::clone(&worker));
+            let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
+            Ok(worker)
+        });
+        let coordinator =
+            CoordinatorOfSimulations::with_worker_pool_capacity(database.clone(), factory, 2);
+
+        coordinator.start_scheduler();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if workers.lock().unwrap().len() == 2 {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the dispatcher did not acquire two distinct workers");
+
+        let (first_worker, second_worker) = {
+            let workers = workers.lock().unwrap();
+            (Arc::clone(&workers[0]), Arc::clone(&workers[1]))
+        };
+        first_worker.wait_for_call(1).await;
+        second_worker.wait_for_call(1).await;
+
+        let trials_while_both_workers_are_blocked =
+            operations::list_trials_of_simulation(&database, id_of_simulation)
+                .await
+                .unwrap();
+        assert_eq!(
+            trials_while_both_workers_are_blocked
+                .iter()
+                .filter(|trial| trial.status() == StatusOfTrial::Running)
+                .count(),
+            2,
+            "two trial requests must be in flight concurrently",
+        );
+        assert_eq!(
+            trials_while_both_workers_are_blocked
+                .iter()
+                .filter(|trial| trial.status() == StatusOfTrial::Pending)
+                .count(),
+            1,
+        );
+        let first_worker_id = trials_while_both_workers_are_blocked[0]
+            .worker_id()
+            .unwrap()
+            .to_owned();
+        let second_worker_id = trials_while_both_workers_are_blocked[1]
+            .worker_id()
+            .unwrap()
+            .to_owned();
+        assert_ne!(first_worker_id, second_worker_id);
+
+        // Complete trial 2 first. The dispatcher should immediately reuse the freed
+        // second worker for trial 3 while trial 1 remains blocked on worker 1.
+        second_worker.release();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+                    .await
+                    .unwrap();
+                if trials[1].status() == StatusOfTrial::Completed {
+                    assert_eq!(trials[0].status(), StatusOfTrial::Running);
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("trial 2 did not complete before trial 1");
+        second_worker.wait_for_call(2).await;
+
+        first_worker.release();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
+
+        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert!(
+            trials
+                .iter()
+                .all(|trial| trial.status() == StatusOfTrial::Completed)
+        );
+        assert_eq!(trials[2].worker_id(), Some(second_worker_id.as_str()));
+        assert_eq!(
+            first_worker.count_of_calls.load(Ordering::SeqCst)
+                + second_worker.count_of_calls.load(Ordering::SeqCst),
+            3,
+        );
+        assert_eq!(first_worker.count_of_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(second_worker.count_of_calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_lease() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
+        let workers_for_factory = Arc::clone(&workers);
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+            let worker = Arc::new(WorkerForCoordinatorTest::new(
+                BehaviorOfTestWorker::GateFirstTrial,
+            ));
+            workers_for_factory
+                .lock()
+                .unwrap()
+                .push(Arc::clone(&worker));
+            let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
+            Ok(worker)
+        });
+        let coordinator =
+            CoordinatorOfSimulations::with_worker_pool_capacity(database.clone(), factory, 2);
+
+        coordinator.start_scheduler();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if workers.lock().unwrap().len() == 2 {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("two workers were not started");
+        let (first_worker, second_worker) = {
+            let workers = workers.lock().unwrap();
+            (Arc::clone(&workers[0]), Arc::clone(&workers[1]))
+        };
+        first_worker.wait_for_call(1).await;
+        second_worker.wait_for_call(1).await;
+
+        coordinator.pause(id_of_simulation).await.unwrap();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Pausing).await;
+        assert_eq!(
+            operations::get_simulation_queue_status(&database)
+                .await
+                .unwrap()
+                .id_of_active_simulation,
+            Some(id_of_simulation),
+            "the execution lease must remain held while in-flight trials drain",
+        );
+
+        second_worker.release();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+                    .await
+                    .unwrap();
+                if trials[1].status() == StatusOfTrial::Completed {
+                    assert_eq!(trials[0].status(), StatusOfTrial::Running);
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the second trial did not finish while the first remained active");
+        assert_eq!(
+            operations::get_simulation(&database, id_of_simulation)
+                .await
+                .unwrap()
+                .status(),
+            StatusOfSimulation::Pausing,
+        );
+
+        first_worker.release();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Paused).await;
+        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(trials[0].status(), StatusOfTrial::Completed);
+        assert_eq!(trials[1].status(), StatusOfTrial::Completed);
+        assert_eq!(trials[2].status(), StatusOfTrial::Pending);
+        assert_eq!(
+            operations::get_simulation_queue_status(&database)
+                .await
+                .unwrap()
+                .id_of_active_simulation,
+            None,
+        );
+    }
+
+    #[tokio::test]
+    async fn cancel_terminates_all_workers_with_in_flight_trials() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
+        let workers_for_factory = Arc::clone(&workers);
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+            let worker = Arc::new(WorkerForCoordinatorTest::new(
+                BehaviorOfTestWorker::GateFirstTrial,
+            ));
+            workers_for_factory
+                .lock()
+                .unwrap()
+                .push(Arc::clone(&worker));
+            let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
+            Ok(worker)
+        });
+        let coordinator =
+            CoordinatorOfSimulations::with_worker_pool_capacity(database.clone(), factory, 2);
+
+        coordinator.start_scheduler();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if workers.lock().unwrap().len() == 2 {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("two workers were not started");
+        let (first_worker, second_worker) = {
+            let workers = workers.lock().unwrap();
+            (Arc::clone(&workers[0]), Arc::clone(&workers[1]))
+        };
+        first_worker.wait_for_call(1).await;
+        second_worker.wait_for_call(1).await;
+
+        coordinator.cancel(id_of_simulation).await.unwrap();
+        wait_for_status(&database, id_of_simulation, StatusOfSimulation::Cancelled).await;
+
+        let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(trials[0].status(), StatusOfTrial::Cancelled);
+        assert_eq!(trials[1].status(), StatusOfTrial::Cancelled);
+        assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
+        assert!(first_worker.ping().is_err());
+        assert!(second_worker.ping().is_err());
     }
 
     #[tokio::test]

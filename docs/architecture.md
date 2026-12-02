@@ -61,7 +61,7 @@ The active-development schema is defined by `001_projects_and_prototypes.sql`, `
 
 ## 3. Current implementation baseline
 
-The current repository implements Milestones 1, 2, and 3 of the redesign:
+The current repository implements Milestones 1, 2, 3, and 4 of the redesign:
 
 - Simulation configuration, internal master-seed generation, fixed player-to-agent assignments, and repeated identical configurations are represented in the domain and database.
 - `003_simulations.sql` defines the persistent FIFO queue, singleton execution lease, multiple running trials per simulation, and worker ownership constraints.
@@ -69,10 +69,12 @@ The current repository implements Milestones 1, 2, and 3 of the redesign:
 - Only one simulation owns the execution lease at a time. Pausing drains the current run, releases the lease, and resume appends the simulation to the queue tail.
 - Startup recovery resolves interrupted active simulations before the scheduler begins processing the remaining queue.
 - Rust now owns a lazy, bounded, reusable JVM worker pool. Its default capacity is two, configurable from one to eight with `VOLVELLE_SIMULATION_WORKER_COUNT`. Workers are health-checked before reuse, retired after transport failures, replaced when unhealthy, and terminated on application shutdown.
-- The coordinator currently leases one worker for a simulation and executes its trials sequentially. This verifies process reuse across trials and simulations but does not yet dispatch concurrent or parallel trials. Milestone 4 (parallel trial dispatcher) remains outstanding.
+- The active simulation uses a parallel trial dispatcher. It atomically claims the next pending trial, leases a worker, registers the worker for lifecycle control, and dispatches the one-trial request without holding a database transaction open.
+- The dispatcher fills available worker slots up to pool capacity, persists each response independently, and immediately reuses a freed worker for another pending trial. Trial completion order does not affect trial numbering or seed derivation.
+- The coordinator tracks every worker leased by the active simulation so force-cancel and application shutdown can signal all of its in-flight worker processes. Pause and stop stop new dispatch and drain already claimed trials before finalizing the simulation. Milestone 5 remains responsible for exhaustive lifecycle/failure/recovery hardening with multiple active trials.
 - The frontend has generated/API foundations for simulation and agent discovery, including a queue-status read command, but does not yet provide the complete creation and monitoring experience.
 
-Do not describe the current sequential execution as concurrent or parallel trial execution. The existence of multiple workers in the pool is capacity for the next milestone, not evidence that the current dispatcher uses that capacity.
+Concurrency is verified by a deterministic Rust test that holds two distinct fake worker requests in flight at once, observes two `running` trial rows, releases them out of order, and verifies that the freed worker receives the next pending trial. The Kotlin worker-process integration suite also contains a test that submits trial requests concurrently to two separate real JVM worker processes. These are different levels of verification: the Rust test verifies dispatcher overlap and pool reuse; the Kotlin test verifies the real process/JSON-RPC execution boundary across separate JVMs. Full project test execution remains a release verification task in the required development toolchain.
 
 ## 4. Target Simulation execution architecture
 
@@ -314,7 +316,7 @@ Acceptance and tests:
 
 **Objective:** Replace independent simulation coordinators with one application-wide FIFO scheduler.
 
-Implementation status: the Rust application starts one scheduler after startup recovery. Simulation creation wakes it; the scheduler atomically activates the FIFO head through the SQLite execution lease, runs the current sequential worker loop, then advances the queue. Pause drains the run and releases the lease; resume re-enqueues at the tail. The manual `start_simulation` Tauri command has been removed. `get_simulation_queue_status` reports the active simulation ID and queued count. The reusable pool and parallel trial dispatch are not part of this milestone.
+Implementation status: the Rust application starts one scheduler after startup recovery. Simulation creation wakes it; the scheduler atomically activates the FIFO head through the SQLite execution lease, runs that simulation's trial dispatcher, then advances the queue. Pause drains the currently dispatched trials and releases the lease; resume re-enqueues at the tail. The manual `start_simulation` Tauri command has been removed. `get_simulation_queue_status` reports the active simulation ID and queued count. The reusable worker pool and parallel dispatcher are implemented in Milestones 3 and 4.
 
 Work:
 
@@ -337,7 +339,7 @@ Acceptance and tests:
 
 **Objective:** Provide a bounded application-wide pool of isolated, reusable JVM processes.
 
-Implementation status: Rust owns a lazy pool with a default capacity of two and configurable range of one to eight through `VOLVELLE_SIMULATION_WORKER_COUNT`. Each acquired lease exclusively owns one worker process. Workers are health-checked before reuse, retired after failed health checks or transport failures, replaced on the next acquisition, and terminated on application shutdown. Startup failures release their pool permits; shutdown racing with process startup terminates the newly created but not-yet-registered process. The current sequential coordinator holds one lease for a simulation and returns the healthy worker to the pool at the simulation boundary; the process is reused by subsequent simulations. A Kotlin process integration test exercises sequential trial requests and a post-execution health check through the same process. Rust pool tests cover lazy creation, reuse, concurrent distinct leases, capacity enforcement, startup failure, health-check replacement, explicit retirement, and shutdown of idle and leased workers. The pool's capacity is available to the next milestone, but the current coordinator still uses only one worker at a time.
+Implementation status: Rust owns a lazy pool with a default capacity of two and configurable range of one to eight through `VOLVELLE_SIMULATION_WORKER_COUNT`. Each acquired lease exclusively owns one worker process. Workers are health-checked before reuse, retired after failed health checks or transport failures, replaced on the next acquisition, and terminated on application shutdown. Startup failures release their pool permits; shutdown racing with process startup terminates the newly created but not-yet-registered process. The Milestone 4 dispatcher leases multiple workers for one active simulation and returns each healthy worker to the pool after its trial response is persisted. Kotlin process integration tests exercise sequential reuse within one process and concurrent trial requests across two separate worker processes. Rust pool tests cover lazy creation, reuse, concurrent distinct leases, capacity enforcement, startup failure, health-check replacement, explicit retirement, and shutdown of idle and leased workers.
 
 Work:
 
@@ -359,26 +361,31 @@ Acceptance and tests:
 - [x] Failed worker startup releases its capacity permit for a subsequent acquisition.
 - [ ] Run the Rust and Kotlin integration suites in the full development toolchain and verify packaged app exit leaves no child JVMs.
 
-### Milestone 4 — Parallel trial dispatcher
+### Milestone 4 — Parallel trial dispatcher — implemented
 
 **Objective:** Keep all worker slots supplied with pending trials from the one active simulation.
 
+Implementation status: the coordinator now fills the bounded worker pool with independently claimed pending trials. Each worker is registered against the active simulation before its trial is claimed, so a cancellation racing with claim/dispatch can find and terminate the process. The worker lease travels with the task and is returned only after the coordinator receives and persists the result. The dispatcher replenishes available capacity after each completion, supports out-of-order completion, and completes the simulation only after all requested trials have been claimed and resolved. The persistence layer now exposes `has_pending_trial` and `claim_next_pending_trial`; the latter uses `BEGIN IMMEDIATE`, selects the lowest-numbered pending trial and updates it to `running` with its worker identity in one transaction.
+
 Work:
 
-- Atomically claim a pending trial and assign its worker before sending the RPC request.
-- Execute trial requests outside database transactions.
-- Persist each completion independently and immediately dispatch the next pending trial to the freed worker.
-- Support out-of-order completion while preserving stable trial numbering and deterministic seed derivation.
-- Aggregate results by trial identity, not completion order.
+- [x] Atomically claim a pending trial and assign its worker before sending the RPC request.
+- [x] Execute trial requests outside database transactions.
+- [x] Persist each completion independently and immediately dispatch the next pending trial to the freed worker.
+- [x] Support out-of-order completion while preserving stable trial numbering and deterministic seed derivation.
+- [x] Aggregate results by trial identity, not completion order.
+- [x] Track all workers leased by the active simulation for lifecycle signalling.
 
 Acceptance and tests:
 
-- One simulation runs up to the configured worker capacity concurrently.
-- Worker slots are replenished as soon as a trial completes.
-- No trial can be claimed twice or assigned to two workers.
-- Multiple trials can be `running` in SQLite for the same simulation.
-- Changing worker count/scheduling does not change derived trial seeds.
-- Concurrency tests prove overlapping execution; separate multi-process tests prove parallel execution is possible.
+- [x] One simulation dispatches up to the configured worker capacity concurrently.
+- [x] Worker slots are replenished as soon as a trial completes.
+- [x] No trial can be claimed twice or assigned to two workers; atomic claim and worker ownership constraints enforce this.
+- [x] Multiple trials can be `running` in SQLite for the same simulation.
+- [x] Trial seed derivation remains independent of worker identity and scheduling order.
+- [x] A Rust dispatcher test observes two blocked trials running simultaneously on distinct workers, completes them out of order, and verifies worker reuse for the next trial.
+- [x] The Kotlin process integration suite contains a concurrent execution test using two separate worker JVMs.
+- [ ] Run the full Rust and Kotlin integration suites in the required development toolchain and verify packaged app exit leaves no child JVMs.
 
 ### Milestone 5 — Lifecycle, cancellation, and recovery
 

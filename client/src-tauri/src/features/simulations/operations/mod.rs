@@ -308,6 +308,21 @@ pub async fn start_trial(
     Ok(())
 }
 
+pub async fn has_pending_trial(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+) -> Result<bool, ErrorOfSimulationOperation> {
+    Ok(persistence::has_pending_trial(database, id_of_simulation).await?)
+}
+
+pub async fn claim_next_pending_trial(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+    worker_id: &str,
+) -> Result<Option<Trial>, ErrorOfSimulationOperation> {
+    Ok(persistence::claim_next_pending_trial(database, id_of_simulation, worker_id).await?)
+}
+
 pub async fn finish_trial(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
@@ -667,6 +682,79 @@ mod persistence_tests {
             StatusOfTrial::Running
         );
         assert_eq!(trial_1_after_duplicate_claim.worker_id(), Some("worker-1"));
+    }
+
+    #[tokio::test]
+    async fn atomically_claims_pending_trials_in_number_order_until_exhausted() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let simulation = create_simulation(
+            &database,
+            request(id_of_variant, "ControlledAgent"),
+            assessment(SeedabilityOfRandomSource::NotGuaranteed),
+        )
+        .await
+        .unwrap();
+        transition_simulation(
+            &database,
+            *simulation.id(),
+            EventOfSimulationLifecycle::Start,
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(
+            has_pending_trial(&database, *simulation.id())
+                .await
+                .unwrap()
+        );
+
+        let (first, second) = tokio::join!(
+            claim_next_pending_trial(&database, *simulation.id(), "worker-1"),
+            claim_next_pending_trial(&database, *simulation.id(), "worker-2"),
+        );
+        let first = first.unwrap().unwrap();
+        let second = second.unwrap().unwrap();
+        let third = claim_next_pending_trial(&database, *simulation.id(), "worker-3")
+            .await
+            .unwrap()
+            .unwrap();
+        let exhausted = claim_next_pending_trial(&database, *simulation.id(), "worker-4")
+            .await
+            .unwrap();
+
+        let numbers_of_first_claims = [first.number(), second.number()]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(
+            numbers_of_first_claims,
+            std::collections::BTreeSet::from([1_u32, 2_u32])
+        );
+        assert_ne!(first.worker_id(), second.worker_id());
+        assert_eq!(third.number(), 3);
+        assert_eq!(third.worker_id(), Some("worker-3"));
+        assert!(exhausted.is_none());
+        assert!(
+            !has_pending_trial(&database, *simulation.id())
+                .await
+                .unwrap()
+        );
+
+        let trials = list_trials_of_simulation(&database, *simulation.id())
+            .await
+            .unwrap();
+        assert!(
+            trials
+                .iter()
+                .all(|trial| trial.status() == StatusOfTrial::Running)
+        );
+        assert_eq!(
+            trials
+                .iter()
+                .filter_map(|trial| trial.worker_id())
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            3,
+        );
     }
 
     #[tokio::test]

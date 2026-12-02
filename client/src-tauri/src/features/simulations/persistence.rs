@@ -406,6 +406,72 @@ pub async fn start_trial(
     Ok(())
 }
 
+pub async fn has_pending_trial(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+) -> Result<bool, ErrorOfSimulationPersistence> {
+    let exists = sqlx::query_scalar::<_, i64>(
+        "SELECT EXISTS(SELECT 1 FROM trials_of_simulation \n         WHERE id_of_simulation = ? AND status = 'pending')",
+    )
+    .bind(id_of_simulation.to_string())
+    .fetch_one(database)
+    .await?;
+    Ok(exists != 0)
+}
+
+/// Atomically claims the next pending trial for the active simulation.
+/// The writer reservation is acquired before selecting a trial, so concurrent
+/// claimers cannot observe and claim the same pending row.
+pub async fn claim_next_pending_trial(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+    worker_id: &str,
+) -> Result<Option<Trial>, ErrorOfSimulationPersistence> {
+    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
+    let status_of_simulation =
+        sqlx::query_scalar::<_, String>("SELECT status FROM simulations WHERE id = ?")
+            .bind(id_of_simulation.to_string())
+            .fetch_optional(&mut *transaction)
+            .await?
+            .ok_or(ErrorOfSimulationPersistence::SimulationNotFound)?;
+    if status_of_simulation != "running" {
+        return Err(ErrorOfSimulationPersistence::ConcurrentModification);
+    }
+
+    let number_of_trial = sqlx::query_scalar::<_, i64>(
+        "SELECT number_of_trial FROM trials_of_simulation \n         WHERE id_of_simulation = ? AND status = 'pending' \n         ORDER BY number_of_trial LIMIT 1",
+    )
+    .bind(id_of_simulation.to_string())
+    .fetch_optional(&mut *transaction)
+    .await?;
+    let Some(number_of_trial) = number_of_trial else {
+        transaction.commit().await?;
+        return Ok(None);
+    };
+
+    let claimed = sqlx::query(
+        "UPDATE trials_of_simulation SET status = 'running', worker_id = ?, \n         started_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \n         WHERE id_of_simulation = ? AND number_of_trial = ? AND status = 'pending'",
+    )
+    .bind(worker_id)
+    .bind(id_of_simulation.to_string())
+    .bind(number_of_trial)
+    .execute(&mut *transaction)
+    .await?;
+    if claimed.rows_affected() != 1 {
+        return Err(ErrorOfSimulationPersistence::ConcurrentModification);
+    }
+
+    let row = sqlx::query_as::<_, RowOfTrial>(
+        "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, json_of_result, \n         message_of_failure, worker_id, created_at, started_at, finished_at \n         FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?",
+    )
+    .bind(id_of_simulation.to_string())
+    .bind(number_of_trial)
+    .fetch_one(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(Some(build_trial_from_row(row)?))
+}
+
 pub async fn finish_trial(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
