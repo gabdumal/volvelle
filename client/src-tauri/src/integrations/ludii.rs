@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use specta::Type;
 
 use crate::features::variants::catalogue::{
     DtoOfCompilationOfGame, DtoOfInspectionOfGame, RequestToCompileGame, RequestToInspectGame,
@@ -42,7 +43,7 @@ struct RequestToInspectLudiiAgents<'a> {
     settings_of_options: &'a [String],
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfLudiiRegisteredAgent {
     pub registered_name: String,
@@ -57,7 +58,7 @@ pub struct DtoOfLudiiRegisteredAgent {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfLudiiAgentsForGame {
     pub version: String,
@@ -75,15 +76,21 @@ pub struct DtoOfLudiiAgentsForGame {
 
 #[derive(Clone)]
 pub enum RuntimeOfLudii {
+    /// The shared sidecar is started on the first inspection, compilation, or agent
+    /// discovery request. Merely launching the desktop application does not start a JVM.
+    Lazy {
+        application_handle: AppHandle,
+        state: Arc<Mutex<Option<Result<StateOfLudiiService, String>>>>,
+    },
+    /// Dedicated, eagerly-created process used by one simulation only.
     Running(StateOfLudiiService),
-    Unavailable(String),
 }
 
 impl RuntimeOfLudii {
     pub fn start(application_handle: &AppHandle) -> Self {
-        match StateOfLudiiService::start(application_handle, TIMEOUT_OF_RPC_REQUEST) {
-            Ok(running_state) => Self::Running(running_state),
-            Err(error) => Self::Unavailable(error),
+        Self::Lazy {
+            application_handle: application_handle.clone(),
+            state: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -99,18 +106,33 @@ impl RuntimeOfLudii {
         .map(Self::Running)
     }
 
-    pub fn reason_for_unavailability(&self) -> Option<&str> {
+    fn running_state(&self) -> Result<StateOfLudiiService, String> {
         match self {
-            Self::Running(_) => None,
-            Self::Unavailable(reason) => Some(reason),
+            Self::Running(running_state) => Ok(running_state.clone()),
+            Self::Lazy {
+                application_handle,
+                state,
+            } => {
+                let mut state = state
+                    .lock()
+                    .map_err(|_| "The Ludii sidecar state lock was poisoned.".to_owned())?;
+                if state.is_none() {
+                    *state = Some(StateOfLudiiService::start(
+                        application_handle,
+                        TIMEOUT_OF_RPC_REQUEST,
+                    ));
+                }
+
+                state
+                    .as_ref()
+                    .expect("the lazy Ludii runtime was initialized")
+                    .clone()
+            }
         }
     }
 
     fn peer_of_rpc(&self) -> Result<Peer, String> {
-        match self {
-            Self::Running(running_state) => Ok(running_state.peer_of_rpc.clone()),
-            Self::Unavailable(reason) => Err(reason.clone()),
-        }
+        self.running_state().map(|state| state.peer_of_rpc.clone())
     }
 
     fn request_typed<TRequest, TResponse>(
@@ -147,8 +169,18 @@ impl RuntimeOfLudii {
     }
 
     pub fn shutdown(&self) {
-        if let Self::Running(running_state) = self {
-            running_state.shutdown();
+        match self {
+            Self::Running(running_state) => running_state.shutdown(),
+            Self::Lazy { state, .. } => {
+                let running_state = state
+                    .lock()
+                    .ok()
+                    .and_then(|mut state| state.take())
+                    .and_then(Result::ok);
+                if let Some(running_state) = running_state {
+                    running_state.shutdown();
+                }
+            }
         }
     }
 }
@@ -598,6 +630,41 @@ mod tests {
 
         assert_eq!(metadata.name_of_game, "Tic-Tac-Toe");
         assert_eq!(metadata.count_of_players, 2);
+    }
+
+    #[test]
+    fn deserializes_game_filtered_agent_defaults_and_seedability() {
+        let response = serde_json::json!({
+            "version": "1.3.14",
+            "javaVersion": "25.0.5",
+            "nameOfGame": "Tic-Tac-Toe",
+            "countOfPlayers": 2,
+            "isAlternating": true,
+            "isSimultaneous": false,
+            "isStochastic": false,
+            "gameRandomnessSeedability": "GUARANTEED",
+            "gameRandomnessSeedabilityDetails": "Context RNG is restored before game start.",
+            "registeredAgents": [{
+                "registeredName": "Random",
+                "className": "utils.RandomAI",
+                "friendlyName": "Random",
+                "defaultMaxSecondsPerMove": 1.0,
+                "defaultMaxIterationsPerMove": 100,
+                "defaultMaxSearchDepthPerMove": 4,
+                "defaultLeniency": 0.0,
+                "seedability": "NOT_GUARANTEED",
+                "seedabilityDetails": "The agent uses ThreadLocalRandom.",
+                "error": null
+            }],
+            "notes": ["Names come from Ludii's game-filtered registry."]
+        });
+
+        let metadata: DtoOfLudiiAgentsForGame = serde_json::from_value(response).unwrap();
+        let agent = &metadata.registered_agents[0];
+        assert_eq!(agent.registered_name, "Random");
+        assert_eq!(agent.default_max_iterations_per_move, Some(100));
+        assert_eq!(agent.seedability, "NOT_GUARANTEED");
+        assert_eq!(metadata.notes.len(), 1);
     }
 
     #[test]

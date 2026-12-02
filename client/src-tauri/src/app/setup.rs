@@ -33,6 +33,7 @@ fn commands_builder() -> BuilderOfSpecta {
             variants::commands::get_catalogue_of_prototype,
             variants::commands::update_activation_of_variants,
             variants::commands::update_annotations_of_variant,
+            simulations::commands::list_ludii_agents_for_variant,
             simulations::commands::create_simulation,
             simulations::commands::get_simulation,
             simulations::commands::list_simulations_of_variant,
@@ -84,6 +85,7 @@ fn variants_commands_builder() -> BuilderOfSpecta {
 fn simulations_commands_builder() -> BuilderOfSpecta {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
+            simulations::commands::list_ludii_agents_for_variant,
             simulations::commands::create_simulation,
             simulations::commands::get_simulation,
             simulations::commands::list_simulations_of_variant,
@@ -250,11 +252,9 @@ pub fn run() {
 
             // The prototype creation workflow uses this persistent sidecar to inspect
             // Ludii sources and compile the candidate configurations for its variant catalogue.
-            let ludii_runtime = RuntimeOfLudii::start(application.handle());
-            if let Some(reason) = ludii_runtime.reason_for_unavailability() {
-                tracing::warn!(reason = %reason, "LudiiService is unavailable");
-            }
-            application.manage(ludii_runtime);
+            // Construct the sidecar runtime without starting Java. The process is started
+            // only when inspection, compilation, or agent discovery is first requested.
+            application.manage(RuntimeOfLudii::start(application.handle()));
 
             let coordinator = CoordinatorOfSimulations::new(
                 application.handle().clone(),

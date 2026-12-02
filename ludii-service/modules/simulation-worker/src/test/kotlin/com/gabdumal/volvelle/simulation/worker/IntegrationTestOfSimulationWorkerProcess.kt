@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
@@ -148,7 +149,156 @@ class IntegrationTestOfSimulationWorkerProcess :
                 }
             }
         }
+
+        test("executes trials concurrently in separate isolated worker processes") {
+            val libraryDirectory =
+                Path.of(
+                    requireNotNull(System.getProperty("volvelle.simulationWorker.libraryDirectory")) {
+                        "The test must run with the simulation-worker installDist output available."
+                    },
+                )
+            val fixture =
+                Files.readString(
+                    Path.of(
+                        requireNotNull(System.getProperty("volvelle.simulationWorker.fixture")) {
+                            "The Tic-Tac-Toe integration fixture path was not configured."
+                        },
+                    ),
+                )
+            check(Files.isRegularFile(libraryDirectory.resolve("Ludii-1.3.14.jar"))) {
+                "The installed worker distribution does not contain Ludii-1.3.14.jar."
+            }
+            val executableOfJava =
+                Path.of(
+                    System.getProperty("java.home"),
+                    "bin",
+                    if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+                        "java.exe"
+                    } else {
+                        "java"
+                    },
+                )
+
+            val workers = mutableListOf<Process>()
+            val executor = Executors.newFixedThreadPool(2)
+
+            try {
+                repeat(2) {
+                    workers +=
+                        ProcessBuilder(
+                            executableOfJava.toString(),
+                            "-cp",
+                            libraryDirectory.resolve("*").toString(),
+                            "com.gabdumal.volvelle.simulation.worker.MainKt",
+                        ).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+                }
+
+                val responses =
+                    workers
+                        .mapIndexed { index, worker ->
+                            executor.submit<String> {
+                                val identifier = (index + 10).toString().padStart(12, '0')
+                                exchangeWithWorkerDirectly(
+                                    worker,
+                                    id = index + 1,
+                                    method = "simulation.executeTrial",
+                                    parameters = trialRequest(fixture, identifier),
+                                )
+                            }
+                        }.map { it.get(120, TimeUnit.SECONDS) }
+
+                responses.forEach { response ->
+                    response shouldContain "\"status\":\"completed\""
+                    response shouldContain "\"serializedMoves\""
+                }
+            } finally {
+                executor.shutdownNow()
+                workers.forEach(::stopWorker)
+            }
+        }
     })
+
+private fun trialRequest(
+    fixture: String,
+    suffix: String,
+): String =
+    """
+    {
+      "idOfSimulation": "10000000-0000-4000-8000-$suffix",
+      "idOfTrial": "20000000-0000-4000-8000-$suffix",
+      "numberOfTrial": 1,
+      "expectedLudiiVersion": "1.3.14",
+      "expectedJavaVersion": "${System.getProperty("java.version")}",
+      "contentOfSource": ${fixture.asJsonString()},
+      "settingsOfOptions": [],
+      "seedOfGame": 1234,
+      "seedOfPlayout": 5678,
+      "maxTurnsPerPlayer": null,
+      "rotateStartingPlayer": false,
+      "mappingsOfPlayersToAgentsAtInitialization": [
+        { "numberOfPlayer": 1, "slotOfAgent": 1 },
+        { "numberOfPlayer": 2, "slotOfAgent": 2 }
+      ],
+      "assignments": [
+        {
+          "numberOfPlayer": 1,
+          "slotOfAgent": 1,
+          "registeredAgentName": "Random",
+          "configuration": {
+            "maxSecondsPerMove": null,
+            "maxIterationsPerMove": null,
+            "maxSearchDepthPerMove": null,
+            "leniency": null,
+            "parameters": {}
+          },
+          "seed": 1001
+        },
+        {
+          "numberOfPlayer": 2,
+          "slotOfAgent": 2,
+          "registeredAgentName": "Random",
+          "configuration": {
+            "maxSecondsPerMove": null,
+            "maxIterationsPerMove": null,
+            "maxSearchDepthPerMove": null,
+            "leniency": null,
+            "parameters": {}
+          },
+          "seed": 1002
+        }
+      ]
+    }
+    """.trimIndent()
+
+private fun stopWorker(worker: Process) {
+    worker.outputStream.close()
+    if (!worker.waitFor(5, TimeUnit.SECONDS)) {
+        worker.destroy()
+    }
+    if (!worker.waitFor(5, TimeUnit.SECONDS)) {
+        worker.destroyForcibly()
+        worker.waitFor(5, TimeUnit.SECONDS)
+    }
+}
+
+private fun exchangeWithWorkerDirectly(
+    worker: Process,
+    id: Int,
+    method: String,
+    parameters: String?,
+): String {
+    val parametersClause = parameters?.let { ",\"params\":$it" }.orEmpty()
+    val message =
+        "{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":${method.asJsonString()}$parametersClause}"
+    val bytes = message.toByteArray(UTF_8)
+    worker.outputStream.apply {
+        write("Content-Length: ${bytes.size}\r\n\r\n".toByteArray(UTF_8))
+        write(bytes)
+        flush()
+    }
+
+    return readRpcMessage(worker.inputStream)
+}
 
 private fun exchangeWithWorker(
     worker: Process,

@@ -117,7 +117,9 @@ pub async fn insert_simulation(
     database: &SqlitePool,
     simulation: &Simulation,
 ) -> Result<(), ErrorOfSimulationPersistence> {
-    let mut transaction = database.begin().await?;
+    // Acquire SQLite's write reservation before reading. With WAL, two deferred
+    // read-then-write transactions can otherwise race into SQLITE_BUSY_SNAPSHOT.
+    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
     let json_of_configuration = serde_json::to_string(simulation.configuration())?;
 
     if simulation.reproducibility() == ReproducibilityOfSimulation::Guaranteed {
@@ -236,7 +238,8 @@ pub async fn update_lifecycle_status(
         StatusOfSimulation::Failed => Some(TerminationReasonOfTrial::SimulationFailed),
         _ => None,
     };
-    let mut transaction = database.begin().await?;
+    // Keep lifecycle validation and its write atomic across concurrent simulations.
+    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
 
     if is_terminal || next_status == StatusOfSimulation::Paused {
         let count_of_running_trials = sqlx::query_scalar::<_, i64>(
@@ -318,7 +321,9 @@ pub async fn start_trial(
     id_of_simulation: IdOfSimulation,
     number_of_trial: u32,
 ) -> Result<(), ErrorOfSimulationPersistence> {
-    let mut transaction = database.begin().await?;
+    // Reserve the writer before checking status/trial ordering; deferred WAL
+    // transactions can fail when upgraded after another simulation writes.
+    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
     let status_of_simulation =
         sqlx::query_scalar::<_, String>("SELECT status FROM simulations WHERE id = ?")
             .bind(id_of_simulation.to_string())

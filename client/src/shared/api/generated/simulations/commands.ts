@@ -5,6 +5,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
+	listLudiiAgentsForVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<DtoOfLudiiAgentsForGame_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("list_ludii_agents_for_variant", { idOfVariant }, options)),
 	createSimulation: (request: RequestToCreateSimulation_Deserialize, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("create_simulation", { request }, options)),
 	getSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation", { id }, options)),
 	listSimulationsOfVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_simulations_of_variant", { idOfVariant }, options)),
@@ -18,6 +19,64 @@ export const commands = {
 };
 
 /* Types */
+export type DtoOfLudiiAgentsForGame = DtoOfLudiiAgentsForGame_Serialize | DtoOfLudiiAgentsForGame_Deserialize;
+
+export type DtoOfLudiiAgentsForGame_Deserialize = {
+	version: string,
+	javaVersion: string,
+	nameOfGame: string,
+	countOfPlayers: number,
+	isAlternating: boolean,
+	isSimultaneous: boolean,
+	isStochastic: boolean,
+	gameRandomnessSeedability: string,
+	gameRandomnessSeedabilityDetails: string,
+	registeredAgents: DtoOfLudiiRegisteredAgent_Deserialize[],
+	notes: string[],
+};
+
+export type DtoOfLudiiAgentsForGame_Serialize = {
+	version: string,
+	javaVersion: string,
+	nameOfGame: string,
+	countOfPlayers: number,
+	isAlternating: boolean,
+	isSimultaneous: boolean,
+	isStochastic: boolean,
+	gameRandomnessSeedability: string,
+	gameRandomnessSeedabilityDetails: string,
+	registeredAgents: DtoOfLudiiRegisteredAgent_Serialize[],
+	notes: string[],
+};
+
+export type DtoOfLudiiRegisteredAgent = DtoOfLudiiRegisteredAgent_Serialize | DtoOfLudiiRegisteredAgent_Deserialize;
+
+export type DtoOfLudiiRegisteredAgent_Deserialize = {
+	registeredName: string,
+	className?: string | null,
+	friendlyName?: string | null,
+	defaultMaxSecondsPerMove?: number | null,
+	defaultMaxIterationsPerMove?: number | null,
+	defaultMaxSearchDepthPerMove?: number | null,
+	defaultLeniency?: number | null,
+	seedability: string,
+	seedabilityDetails: string,
+	error?: string | null,
+};
+
+export type DtoOfLudiiRegisteredAgent_Serialize = {
+	registeredName: string,
+	className: string | null,
+	friendlyName: string | null,
+	defaultMaxSecondsPerMove: number | null,
+	defaultMaxIterationsPerMove: number | null,
+	defaultMaxSearchDepthPerMove: number | null,
+	defaultLeniency: number | null,
+	seedability: string,
+	seedabilityDetails: string,
+	error: string | null,
+};
+
 export type AssignmentOfAgentForSimulation = AssignmentOfAgentForSimulation_Serialize | AssignmentOfAgentForSimulation_Deserialize;
 
 export type AssignmentOfAgentForSimulation_Deserialize = {

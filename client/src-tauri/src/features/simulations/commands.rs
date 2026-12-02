@@ -2,7 +2,7 @@ use tauri::State;
 
 use crate::{
     app::state::StateOfApp,
-    integrations::ludii::RuntimeOfLudii,
+    integrations::ludii::{DtoOfLudiiAgentsForGame, RuntimeOfLudii},
     shared::domain::ids::{IdOfSimulation, IdOfVariant},
 };
 
@@ -13,6 +13,28 @@ use super::{
     operations::{self, AssessmentOfExecutionEnvironment},
     persistence,
 };
+
+/// Lists the game-filtered agents exposed by Ludii for a variant's immutable snapshot.
+/// The shared Kotlin sidecar is started lazily by `RuntimeOfLudii` on this first request.
+#[tauri::command]
+#[specta::specta]
+pub async fn list_ludii_agents_for_variant(
+    state: State<'_, StateOfApp>,
+    ludii_runtime: State<'_, RuntimeOfLudii>,
+    id_of_variant: String,
+) -> Result<DtoOfLudiiAgentsForGame, CommandErrorOfSimulation> {
+    let id_of_variant = id_of_variant
+        .parse::<IdOfVariant>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidVariantIdentifier)?;
+    let variant = persistence::get_variant_snapshot(&state.database, id_of_variant)
+        .await
+        .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
+
+    ludii_runtime
+        .list_agents_for_game(&variant.content_of_source, &variant.options_in_effect)
+        .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)
+        .map_err(Into::into)
+}
 
 #[tauri::command]
 #[specta::specta]

@@ -49,6 +49,27 @@ pub struct CoordinatorOfSimulations {
 type FactoryOfSimulationWorker =
     dyn Fn() -> Result<Arc<dyn WorkerOfLudiiTrialExecution>, String> + Send + Sync;
 
+const DEFAULT_MAX_CONCURRENT_SIMULATIONS: usize = 2;
+const MAX_CONFIGURABLE_CONCURRENT_SIMULATIONS: usize = 8;
+
+/// Each active simulation owns an isolated JVM. Keep the default conservative because
+/// Ludii games and search agents can be memory-intensive, while allowing deployments to
+/// tune the process count without rebuilding the application.
+fn max_concurrent_simulations() -> usize {
+    max_concurrent_simulations_from_value(
+        std::env::var("VOLVELLE_MAX_CONCURRENT_SIMULATIONS")
+            .ok()
+            .as_deref(),
+    )
+}
+
+fn max_concurrent_simulations_from_value(value: Option<&str>) -> usize {
+    value
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|value| (1..=MAX_CONFIGURABLE_CONCURRENT_SIMULATIONS).contains(value))
+        .unwrap_or(DEFAULT_MAX_CONCURRENT_SIMULATIONS)
+}
+
 impl CoordinatorOfSimulations {
     pub fn new(application: AppHandle, database: SqlitePool) -> Self {
         let worker_factory = Arc::new(move || {
@@ -62,13 +83,23 @@ impl CoordinatorOfSimulations {
         database: SqlitePool,
         worker_factory: Arc<FactoryOfSimulationWorker>,
     ) -> Self {
+        Self::with_worker_factory_and_capacity(
+            database,
+            worker_factory,
+            max_concurrent_simulations(),
+        )
+    }
+
+    fn with_worker_factory_and_capacity(
+        database: SqlitePool,
+        worker_factory: Arc<FactoryOfSimulationWorker>,
+        capacity: usize,
+    ) -> Self {
         Self {
             database,
             worker_factory,
             controls: Arc::new(Mutex::new(HashMap::new())),
-            // Ludii's concurrent execution safety and memory behavior are not yet
-            // certified; Phase 2 intentionally runs one simulation worker globally.
-            worker_slots: Arc::new(Semaphore::new(1)),
+            worker_slots: Arc::new(Semaphore::new(capacity.max(1))),
         }
     }
 
@@ -911,7 +942,19 @@ mod tests {
         shared::domain::ids::{IdOfPrototype, IdOfSimulation, IdOfVariant},
     };
 
-    use super::{CoordinatorOfSimulations, FactoryOfSimulationWorker};
+    use super::{
+        CoordinatorOfSimulations, FactoryOfSimulationWorker, max_concurrent_simulations_from_value,
+    };
+
+    #[test]
+    fn parses_bounded_simulation_worker_capacity_and_uses_safe_defaults() {
+        assert_eq!(max_concurrent_simulations_from_value(None), 2);
+        assert_eq!(max_concurrent_simulations_from_value(Some("1")), 1);
+        assert_eq!(max_concurrent_simulations_from_value(Some("8")), 8);
+        assert_eq!(max_concurrent_simulations_from_value(Some("0")), 2);
+        assert_eq!(max_concurrent_simulations_from_value(Some("9")), 2);
+        assert_eq!(max_concurrent_simulations_from_value(Some("many")), 2);
+    }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum BehaviorOfTestWorker {
@@ -1010,6 +1053,67 @@ mod tests {
             gate.terminated = true;
             self.condition.notify_all();
         }
+    }
+
+    #[derive(Default)]
+    struct StateOfParallelExecutionGate {
+        count_of_arrivals: usize,
+    }
+
+    struct GateOfParallelExecution {
+        state: Mutex<StateOfParallelExecutionGate>,
+        condition: Condvar,
+    }
+
+    impl GateOfParallelExecution {
+        fn wait_for_two(&self, timeout: Duration) -> bool {
+            let deadline = std::time::Instant::now() + timeout;
+            let mut state = self.state.lock().unwrap();
+            state.count_of_arrivals += 1;
+            self.condition.notify_all();
+
+            while state.count_of_arrivals < 2 {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                if remaining.is_zero() {
+                    return false;
+                }
+                let (next_state, result) = self.condition.wait_timeout(state, remaining).unwrap();
+                state = next_state;
+                if result.timed_out() && state.count_of_arrivals < 2 {
+                    return false;
+                }
+            }
+            true
+        }
+    }
+
+    struct WorkerForParallelSimulationTest {
+        gate: Arc<GateOfParallelExecution>,
+        count_of_calls: AtomicUsize,
+        count_of_workers_that_overlapped: Arc<AtomicUsize>,
+    }
+
+    impl ServiceForLudiiTrialExecution for WorkerForParallelSimulationTest {
+        fn execute_trial(
+            &self,
+            _request: &RequestToExecuteLudiiTrial,
+        ) -> Result<ResponseOfLudiiTrialExecution, String> {
+            if self.count_of_calls.fetch_add(1, Ordering::SeqCst) == 0
+                && self.gate.wait_for_two(Duration::from_secs(3))
+            {
+                self.count_of_workers_that_overlapped
+                    .fetch_add(1, Ordering::SeqCst);
+            }
+            Ok(ResponseOfLudiiTrialExecution {
+                outcome: OutcomeOfLudiiTrialExecution::Completed {
+                    result: completed_result(),
+                },
+            })
+        }
+    }
+
+    impl WorkerOfLudiiTrialExecution for WorkerForParallelSimulationTest {
+        fn shutdown(&self) {}
     }
 
     fn completed_result() -> ResultOfTrial {
@@ -1183,6 +1287,14 @@ mod tests {
                 if simulation.status() == expected_status {
                     return;
                 }
+                if simulation.status().is_terminal() {
+                    panic!(
+                        "Simulation reached terminal state {:?} instead of {:?}; failure: {:?}",
+                        simulation.status(),
+                        expected_status,
+                        simulation.message_of_failure(),
+                    );
+                }
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
@@ -1217,6 +1329,61 @@ mod tests {
         assert!(trials.iter().all(|trial| trial.result().is_some()));
         assert_eq!(summary.count_of_completed_trials, 3);
         assert_eq!(summary.count_of_pending_trials, 0);
+    }
+
+    #[tokio::test]
+    async fn runs_two_simulations_in_parallel_using_isolated_workers() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_first_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let id_of_second_simulation = create_queued_simulation(&database, id_of_variant).await;
+
+        let gate = Arc::new(GateOfParallelExecution {
+            state: Mutex::new(StateOfParallelExecutionGate::default()),
+            condition: Condvar::new(),
+        });
+        let count_of_workers_that_overlapped = Arc::new(AtomicUsize::new(0));
+        let factory: Arc<FactoryOfSimulationWorker> = Arc::new({
+            let gate = Arc::clone(&gate);
+            let count_of_workers_that_overlapped = Arc::clone(&count_of_workers_that_overlapped);
+            move || {
+                let worker: Arc<dyn WorkerOfLudiiTrialExecution> =
+                    Arc::new(WorkerForParallelSimulationTest {
+                        gate: Arc::clone(&gate),
+                        count_of_calls: AtomicUsize::new(0),
+                        count_of_workers_that_overlapped: Arc::clone(
+                            &count_of_workers_that_overlapped,
+                        ),
+                    });
+                Ok(worker)
+            }
+        });
+        let coordinator = CoordinatorOfSimulations::with_worker_factory_and_capacity(
+            database.clone(),
+            factory,
+            2,
+        );
+
+        coordinator.start(id_of_first_simulation).await.unwrap();
+        coordinator.start(id_of_second_simulation).await.unwrap();
+
+        wait_for_status(
+            &database,
+            id_of_first_simulation,
+            StatusOfSimulation::Completed,
+        )
+        .await;
+        wait_for_status(
+            &database,
+            id_of_second_simulation,
+            StatusOfSimulation::Completed,
+        )
+        .await;
+
+        assert_eq!(
+            count_of_workers_that_overlapped.load(Ordering::SeqCst),
+            2,
+            "both isolated workers must be executing trials concurrently"
+        );
     }
 
     #[tokio::test]

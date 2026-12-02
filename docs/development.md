@@ -5,7 +5,7 @@ Paths are relative to the repository root unless a command says otherwise.
 ## Prerequisites
 
 | Tool | Requirement |
-|---|---|
+| --- | --- |
 | Node.js | `^22.18.0`, `^24.11.0`, or `>=26.0.0` |
 | pnpm | `12.23.0` (declared in `client/package.json`) |
 | Rust | Stable toolchain from `client/src-tauri/rust-toolchain.toml` |
@@ -13,7 +13,7 @@ Paths are relative to the repository root unless a command says otherwise.
 | Ludii | `Ludii-1.3.14.jar` at `ludii-service/modules/service/libs/` |
 | Native tools | Tauri 2 prerequisites for the host OS |
 
-The Ludii JAR is a local dependency and is not included in source archives. Restore it at `ludii-service/modules/service/libs/Ludii-1.3.14.jar` before building or testing the Kotlin service. Java 25 is required by Gradle and checked by the Rust launcher (`JAVA_HOME` first, then `PATH`).
+The Ludii JAR is a local dependency and is not included in source archives. Restore it at `ludii-service/modules/service/libs/Ludii-1.3.14.jar` before building or testing the Kotlin service. Java 25 is required by Gradle and checked by the Rust launcher (`JAVA_HOME` first, then `PATH`). Do not modify the Ludii JAR; implement integration behavior around its public APIs.
 
 ## Run the desktop application
 
@@ -52,9 +52,15 @@ Kotlin, from `ludii-service/`:
 ./gradlew :sidecar:installDist :simulation-worker:installDist
 ```
 
-The Kotlin build has five Gradle modules: `:transport` (production RPC contracts), `:service` (production Ludii integration), `:diagnostics` (Phase 0 probes and diagnostic tests only), `:sidecar` (the long-lived sidecar), and `:simulation-worker` (the dedicated trial worker). The Kotlin tests include fixture-based Ludii executor tests and a simulation-worker test that starts the packaged `com.gabdumal.volvelle.simulation.worker.MainKt` in a separate JVM and sends real Content-Length JSON-RPC requests. Rust tests cover domain rules, persistence, coordinator lifecycle, process/transport failure handling, and wire serialization. Unit and integration tests do not replace the full desktop acceptance flow.
+The Kotlin build has five Gradle modules: `:transport` (production RPC contracts), `:service` (production Ludii integration), `:diagnostics` (diagnostic probes and tests only), `:sidecar` (the long-lived sidecar), and `:simulation-worker` (the one-trial worker executable). The packaged simulation-worker distribution can be launched as multiple independent JVM processes by the Rust worker pool; do not combine it with the sidecar distribution or assume both entry points share one application JAR.
 
-The completed Phase 2 acceptance flow verified a real trial through Tauri and the worker, retrieval after normal restart, recovery after worker termination, RPC timeout propagation, and recovery after abrupt Tauri application termination. On abrupt application termination, the database correctly marks the active trial failed and pending trials skipped. The dedicated worker was gone by the post-restart process check; it briefly survived as a reparented process immediately after the Tauri process was killed.
+The current repository implementation executes one trial at a time within each simulation, using a dedicated worker process per active simulation. The target queue and reusable worker-pool architecture is specified in the [architecture and Simulation execution plan](architecture.md). Tests added for that target should preserve the distinction between concurrency and parallelism:
+
+- **Concurrency tests** use injectable/fake workers and synchronization barriers to prove overlapping trial lifetimes, correct scheduling, atomic claims, lifecycle transitions, and failure recovery. Avoid tests whose only evidence is elapsed time or long sleeps.
+- **Parallel execution tests** use multiple real JVM worker processes to prove that distinct trials can execute simultaneously in isolated processes.
+- **Performance benchmarks** compare worker counts and measure throughput, CPU utilization, peak memory, startup, and replacement overhead. Passing a concurrency test does not establish a speedup.
+
+For the target design, cover FIFO simulation activation, exclusive execution-lease acquisition, worker reuse across trials and simulations, out-of-order trial completion, worker replacement, pause/drain/requeue, stop, cancellation isolation, and application restart during execution. The architecture document defines the acceptance criteria for each milestone.
 
 ## Generated bindings and packaging
 
@@ -70,21 +76,24 @@ Stage the Kotlin distribution with:
 ./prepare-ludii-service.sh
 ```
 
-The sidecar and worker are built as independent Gradle application distributions:
+The sidecar and simulation worker are built as independent Gradle application distributions:
+
 - `:sidecar:installDist` produces `ludii-service/modules/sidecar/build/install/ludii-sidecar/`.
 - `:simulation-worker:installDist` produces `ludii-service/modules/simulation-worker/build/install/ludii-simulation-worker/`.
 
-`prepare-ludii-service.sh` stages them separately under `client/src-tauri/resources/ludii-service/sidecar/lib/` and `client/src-tauri/resources/ludii-service/simulation-worker/lib/`. Rust launches each process from its matching classpath. Do not merge the distributions or assume both entry points share one application JAR. Do not commit generated runtime JARs or the local Ludii dependency to source-only archives.
+`prepare-ludii-service.sh` stages them separately under `client/src-tauri/resources/ludii-service/sidecar/lib/` and `client/src-tauri/resources/ludii-service/simulation-worker/lib/`. The worker pool will start multiple instances of the simulation-worker distribution, each with its own process and JSON-RPC peer. Rust launches each process from its matching classpath. Do not commit generated runtime JARs or the local Ludii dependency to source-only archives.
 
 ## Local SQLite data
 
-The application database is `volvelle.sqlite3` in Tauri's application-data directory. Its schema is organized into three SQLx migrations in `client/src-tauri/migrations/`:
+The application database is `volvelle.sqlite3` in Tauri's application-data directory. The active-development schema is defined by three SQLx migrations in `client/src-tauri/migrations/`:
 
 1. `001_projects_and_prototypes.sql`
 2. `002_variants.sql`
 3. `003_simulations.sql`
 
-During active development, these files define the current schema rather than a supported upgrade path. When a schema or persisted JSON contract change makes an existing local database incompatible, close the application and delete `volvelle.sqlite3`; startup creates a fresh database from the three migrations. After the first public release, treat applied migrations as immutable and add forward-only migrations.
+The Simulation queue and parallel-trial redesign must update `003_simulations.sql` directly. Do not add a new migration for this redesign. The repository is pre-release, so these files define the current schema rather than a supported upgrade path. When a schema or persisted JSON contract change makes a local database incompatible, close the application and delete `volvelle.sqlite3`; startup creates a fresh database from the three migrations. Once the application is released publicly, treat applied migrations as immutable and add forward-only migrations.
+
+Use short database write transactions for simulation lease changes and trial claims. Never hold a SQLite transaction open while a Kotlin worker executes a trial. The target schema must allow multiple running trials within one simulation while enforcing that no more than one simulation owns the global execution lease; see the architecture plan for the complete invariants.
 
 ## Engineering conventions
 
@@ -99,7 +108,7 @@ During active development, these files define the current schema rather than a s
 ### Boundaries and composition
 
 - Keep domain-specific logic in its feature. Promote code to `shared/` only when it has multiple real consumers or is a stable cross-feature primitive.
-- Keep React components presentational. Feature API/query/mutation modules own server-state access; Rust owns authoritative validation, lifecycle, and persistence policy.
+- Keep React components presentational. Feature API/query/mutation modules own server-state access; Rust owns authoritative validation, lifecycle, scheduling, persistence, and execution policy.
 - Extract shared components when behavior is genuinely shared, including validation display, descriptions, counters, accessibility wiring, and error presentation. Keep feature-specific interactions in the feature.
 - Prefer small composed components over components with many feature flags. Avoid abstractions that only hide a few unrelated lines.
 - Reuse the shared data-table engine and form primitives; do not reimplement sorting, filtering, pagination, or field-state presentation per entity.
@@ -108,13 +117,16 @@ During active development, these files define the current schema rather than a s
 ### Contracts and persistence
 
 - Rust is authoritative for Tauri DTOs and application rules. Kotlin DTOs mirror the JSON-RPC contract exactly. Frontend schemas and call sites must match the generated TypeScript API.
-- Use one current wire name. Do not add deserialization aliases, alternate field names, or compatibility annotations. When a serialized field changes, update every producer, consumer, and test in the same change.
+- Use one current wire name. Do not add deserialization aliases, alternate field names, or compatibility annotations. When a serialized field changes, update every producer, consumer, generated artifact, and test in the same change.
 - Keep JSON boundaries strict: reject unknown fields and use one field name per concept. During active development, persisted JSON follows the current contract; reset the local database when a contract change invalidates old development records.
-- Keep the active-development schema in the three ordered feature migrations listed above. Because the application is pre-release, update or restructure these migrations directly when the schema changes; developers reset local databases instead of maintaining upgrades for discarded development data. Once the schema is released to users, switch to append-only migrations.
+- Do not modify the Ludii JAR. Keep the Kotlin worker boundary at one trial per request and isolate each worker process. Reuse worker processes, not mutable Ludii `Game`, `Context`, `Model`, or agent instances.
+- A simulation has one immutable player-to-agent assignment per Ludii player position. Repeated algorithms are allowed in different positions but use distinct agent instances. Do not override the starting player or turn progression established by Ludii.
+- Every simulation receives an internally generated master seed. The GUI does not accept a seed or promise deterministic replay. Trial child seeds must not depend on worker identity or scheduling order; uncontrolled randomness inside stock Ludii agents means exact reproducibility is not guaranteed.
+- A repeated simulation configuration is a distinct experiment. Do not deduplicate simulations by configuration fingerprint or seed. Request idempotency for network retries is separate from intentional repeated creation.
 - Generate files with their owning tool. Specta TypeScript bindings, route trees, and other generated artifacts must not become independent sources of truth. Regenerate after changing their source contracts.
 
 ### Tests and documentation
 
-- Test behavior at the owning boundary: domain validation in Rust, JSON shape in contract tests, real worker framing in the simulation-worker process test, and user-visible behavior in frontend tests.
-- Prefer fixtures and injectable boundaries over long sleeps, global state, or duplicated test implementations.
-- Keep project documentation in the root README and the two canonical guides linked there. Keep implementation status current and distinguish implemented code from behavior verified by tests and acceptance runs.
+- Test behavior at the owning boundary: domain validation and scheduling in Rust, JSON shape in contract tests, real worker framing and isolation in Kotlin process tests, and user-visible behavior in frontend tests.
+- Prefer fixtures, fake workers, barriers, and injectable boundaries over long sleeps, global state, or duplicated test implementations.
+- Keep README focused on the project and documentation index. Keep architecture, current implementation status, target design, and the authoritative Simulation roadmap in `docs/architecture.md`. Keep environment setup, commands, schema workflow, and engineering conventions in this guide. Do not maintain a separate competing Simulation roadmap.

@@ -1,23 +1,25 @@
 # Volvelle
 
-Volvelle is a local-first desktop workspace for tabletop-game design. Projects contain prototypes; each prototype stores immutable Ludii source and owns a compiled variant catalogue. The stack is React, TypeScript, Tauri, Rust, SQLite, Kotlin/JVM, and Ludii 1.3.14.
+Volvelle is a local-first desktop workspace for tabletop-game design. Projects contain prototypes; each prototype stores immutable Ludii source and owns a compiled variant catalogue. The application uses React, TypeScript, Tauri, Rust, SQLite, Kotlin/JVM, and Ludii 1.3.14.
 
-## Current status
+## Current implementation status
 
-The application supports project and prototype management, `.lud` source import, game inspection and compilation, variant catalogue generation, provenance, activation, annotations, and theme selection. The Rust simulation domain, persistence, coordinator, and Tauri commands are implemented. The Kotlin one-trial executor and dedicated worker are implemented.
+The repository contains the Simulation domain, persistence, lifecycle commands, game-filtered Ludii agent discovery, lazy Kotlin sidecar startup, and a dedicated one-trial JVM worker. In the current implementation, separate simulations can execute concurrently, but each simulation executes its trials sequentially in its own worker process.
 
-The Phase 2 runtime acceptance sequence has been completed: real trial execution, persistence after application restart, worker-crash recovery, RPC-timeout handling, and recovery after abrupt application shutdown. The simulation creation and monitoring frontend is still outstanding; the Overview remains a placeholder.
+The agreed next architecture replaces that execution model with a persistent FIFO queue of simulations and a reusable pool of isolated JVM workers. Only one simulation will own the execution lease at a time; multiple trials belonging to that simulation will be dispatched concurrently across the pool. This redesign is planned, not yet implemented in this repository snapshot.
+
+The Simulation creation and monitoring experience is also still outstanding, and the Overview remains a placeholder. See the [architecture and Simulation execution plan](docs/architecture.md) for the single authoritative design and milestone roadmap.
 
 ## Documentation
 
-- [Architecture, domain model, Ludii behavior, and implementation status](docs/architecture.md)
-- [Development setup, checks, packaging, and engineering conventions](docs/development.md)
+- [Architecture and Simulation execution plan](docs/architecture.md): current architecture, target execution model, design invariants, and implementation milestones.
+- [Development guide](docs/development.md): prerequisites, build/test commands, database workflow, and engineering conventions.
 
 ## Repository layout
 
 ```text
 client/          React, TypeScript, Tauri, Rust, and SQLite migrations
-ludii-service/   Kotlin/JVM production services, separate sidecar/worker apps, diagnostics module, and Gradle build
+ludii-service/   Kotlin/JVM production services, worker and sidecar apps, diagnostics, and Gradle build
 docs/            Canonical project documentation
 ```
 

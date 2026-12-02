@@ -108,6 +108,7 @@ mod binding_tests {
         let simulation_commands =
             fs::read_to_string(directory.path().join("simulations/commands.ts")).unwrap();
         for command in [
+            "listLudiiAgentsForVariant",
             "createSimulation",
             "getSimulation",
             "listSimulationsOfVariant",
@@ -127,6 +128,8 @@ mod binding_tests {
         assert!(simulation_commands.contains("DtoOfSimulation"));
         assert!(simulation_commands.contains("DtoOfTrial"));
         assert!(simulation_commands.contains("DtoOfSummaryOfSimulation"));
+        assert!(simulation_commands.contains("DtoOfLudiiAgentsForGame"));
+        assert!(simulation_commands.contains("DtoOfLudiiRegisteredAgent"));
 
         let project_rules = fs::read_to_string(directory.path().join("projects/rules.ts")).unwrap();
         let prototype_rules =

@@ -67,8 +67,8 @@ CREATE INDEX ix_simulations_status_created_at
 CREATE INDEX ix_trials_of_simulation_id_of_simulation_status_number
     ON trials_of_simulation (id_of_simulation, status, number_of_trial);
 
--- Phase 1 deliberately schedules one Trial at a time per Simulation until
--- concurrent Ludii execution is independently proven safe.
+-- Keep one active Trial per Simulation. Separate, process-isolated JVM workers allow
+-- a bounded number of different Simulations to execute concurrently.
 CREATE UNIQUE INDEX ux_one_running_trial_per_simulation
     ON trials_of_simulation (id_of_simulation)
     WHERE status = 'running';
