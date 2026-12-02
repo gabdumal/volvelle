@@ -9,10 +9,10 @@ use super::validation::{NameOfSimulation, NotesOfSimulation};
 use crate::features::variants::model::MetadataOfGame;
 use crate::shared::domain::ids::{IdOfSimulation, IdOfTrial, IdOfVariant};
 
-pub const VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT: i64 = 3;
+pub const VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT: i64 = 4;
 pub const DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT: &[u8] = b"volvelle-ludii-source-v1\0";
 pub const DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT: &[u8] =
-    b"volvelle-simulation-configuration-v3\0";
+    b"volvelle-simulation-configuration-v4\0";
 pub const VERSION_OF_TRIAL_SEED_DERIVATION: u32 = 1;
 pub const DOMAIN_SEPARATOR_OF_TRIAL_SEED: &[u8] = b"volvelle-trial-seed-v1\0";
 pub const VERSION_OF_LUDII_TRIAL_SERIALIZATION: u32 = 1;
@@ -31,13 +31,6 @@ pub struct AssessmentOfRandomSource {
     pub seedability: SeedabilityOfRandomSource,
     #[serde(default)]
     pub details: Vec<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ReproducibilityOfSimulation {
-    Guaranteed,
-    BestEffort,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -96,9 +89,9 @@ pub struct SnapshotOfVariant {
 pub struct ConfigurationOfSimulation {
     pub variant: SnapshotOfVariant,
     pub count_of_trials_requested: u32,
-    pub seed: i64,
+    /// OS-generated master seed. Never supplied or selected by the frontend.
+    pub master_seed: i64,
     pub max_turns_per_player: Option<u32>,
-    pub rotate_starting_player: bool,
     pub assignments: Vec<AssignmentOfAgentToPlayer>,
     pub assessment_of_game_randomness: AssessmentOfRandomSource,
     pub version_of_ludii: String,
@@ -116,9 +109,7 @@ pub struct AttributesOfSimulation {
     pub notes: String,
     pub variant: SnapshotOfVariant,
     pub count_of_trials_requested: u32,
-    pub seed: i64,
     pub max_turns_per_player: Option<u32>,
-    pub rotate_starting_player: bool,
     pub assignments: Vec<AssignmentOfAgentToPlayer>,
     pub assessment_of_game_randomness: AssessmentOfRandomSource,
     pub version_of_ludii: String,
@@ -168,7 +159,6 @@ pub(crate) struct AttributesOfReconstitutedSimulation {
     pub(crate) name: String,
     pub(crate) notes: String,
     pub(crate) configuration: ConfigurationOfSimulation,
-    pub(crate) reproducibility: ReproducibilityOfSimulation,
     pub(crate) stored_fingerprint_of_configuration: FingerprintOfSimulationConfiguration,
     pub(crate) status: StatusOfSimulation,
     pub(crate) message_of_failure: Option<String>,
@@ -184,7 +174,6 @@ pub struct Simulation {
     name: NameOfSimulation,
     notes: NotesOfSimulation,
     configuration: ConfigurationOfSimulation,
-    reproducibility: ReproducibilityOfSimulation,
     fingerprint_of_configuration: FingerprintOfSimulationConfiguration,
     status: StatusOfSimulation,
     message_of_failure: Option<String>,
@@ -201,16 +190,7 @@ impl Simulation {
         let mut assignments = attributes.assignments;
         assignments.sort_by_key(|assignment| assignment.number_of_player);
 
-        let reproducibility = if attributes.assessment_of_game_randomness.seedability
-            == SeedabilityOfRandomSource::Guaranteed
-            && assignments.iter().all(|assignment| {
-                assignment.assessment_of_randomness.seedability
-                    == SeedabilityOfRandomSource::Guaranteed
-            }) {
-            ReproducibilityOfSimulation::Guaranteed
-        } else {
-            ReproducibilityOfSimulation::BestEffort
-        };
+        let master_seed = generate_master_seed()?;
 
         let name =
             NameOfSimulation::try_new(attributes.name).map_err(ErrorOfSimulation::InvalidName)?;
@@ -219,9 +199,8 @@ impl Simulation {
         let configuration = ConfigurationOfSimulation {
             variant: attributes.variant,
             count_of_trials_requested: attributes.count_of_trials_requested,
-            seed: attributes.seed,
+            master_seed,
             max_turns_per_player: attributes.max_turns_per_player,
-            rotate_starting_player: attributes.rotate_starting_player,
             assignments,
             assessment_of_game_randomness: attributes.assessment_of_game_randomness,
             version_of_ludii: attributes.version_of_ludii,
@@ -236,7 +215,6 @@ impl Simulation {
             name,
             notes,
             configuration,
-            reproducibility,
             fingerprint_of_configuration,
             status: StatusOfSimulation::Queued,
             message_of_failure: None,
@@ -255,7 +233,6 @@ impl Simulation {
             name,
             notes,
             configuration,
-            reproducibility,
             stored_fingerprint_of_configuration,
             status,
             message_of_failure,
@@ -270,10 +247,6 @@ impl Simulation {
         if expected_fingerprint != stored_fingerprint_of_configuration {
             return Err(ErrorOfSimulation::InvalidStoredConfigurationFingerprint);
         }
-        if derive_reproducibility(&configuration) != reproducibility {
-            return Err(ErrorOfSimulation::InvalidStoredReproducibilityAssessment);
-        }
-
         let name = NameOfSimulation::try_new(name).map_err(ErrorOfSimulation::InvalidName)?;
         let notes = NotesOfSimulation::try_new(notes).map_err(ErrorOfSimulation::InvalidNotes)?;
         Ok(Self {
@@ -281,7 +254,6 @@ impl Simulation {
             name,
             notes,
             configuration,
-            reproducibility,
             fingerprint_of_configuration: stored_fingerprint_of_configuration,
             status,
             message_of_failure,
@@ -298,9 +270,11 @@ impl Simulation {
         failure_message: Option<String>,
     ) -> Result<(), ErrorOfSimulation> {
         let next = match (self.status, event) {
-            (StatusOfSimulation::Queued, EventOfSimulationLifecycle::Start)
-            | (StatusOfSimulation::Paused, EventOfSimulationLifecycle::Resume) => {
+            (StatusOfSimulation::Queued, EventOfSimulationLifecycle::Start) => {
                 StatusOfSimulation::Running
+            }
+            (StatusOfSimulation::Paused, EventOfSimulationLifecycle::Resume) => {
+                StatusOfSimulation::Queued
             }
             (StatusOfSimulation::Running, EventOfSimulationLifecycle::RequestPause) => {
                 StatusOfSimulation::Pausing
@@ -374,9 +348,6 @@ impl Simulation {
     pub fn configuration(&self) -> &ConfigurationOfSimulation {
         &self.configuration
     }
-    pub fn reproducibility(&self) -> ReproducibilityOfSimulation {
-        self.reproducibility
-    }
     pub fn fingerprint_of_configuration(&self) -> &FingerprintOfSimulationConfiguration {
         &self.fingerprint_of_configuration
     }
@@ -449,17 +420,26 @@ pub fn fingerprint_of_ludii_source(content: &str) -> String {
     format!("sha256:v1:{:x}", digest.finalize())
 }
 
-/// Derives independent, stable child seeds without depending on simulation or
-/// Trial UUIDs. Recreating the same configuration and seed therefore creates
-/// the same random streams for the same trial numbers.
+/// Generate a fresh master seed from the operating system random source.
+/// This value is internal to a simulation and is never accepted from the GUI.
+fn generate_master_seed() -> Result<i64, ErrorOfSimulation> {
+    let mut bytes = [0_u8; 8];
+    getrandom::fill(&mut bytes)
+        .map_err(|error| ErrorOfSimulation::MasterSeedGenerationFailed(error.to_string()))?;
+    Ok(i64::from_be_bytes(bytes))
+}
+
+/// Derives independent, stable child seeds from a simulation's master seed,
+/// trial number and random-stream purpose. Derivation is independent of worker
+/// identity, execution order and entity identifiers.
 pub fn derive_seed_of_trial(
-    simulation_seed: i64,
+    master_seed: i64,
     number_of_trial: u32,
     purpose: PurposeOfTrialSeed,
 ) -> i64 {
     let mut digest = Sha256::new();
     digest.update(DOMAIN_SEPARATOR_OF_TRIAL_SEED);
-    digest.update(simulation_seed.to_be_bytes());
+    digest.update(master_seed.to_be_bytes());
     digest.update(number_of_trial.to_be_bytes());
     match purpose {
         PurposeOfTrialSeed::Game => digest.update([0_u8]),
@@ -535,6 +515,7 @@ pub(crate) struct AttributesOfReconstitutedTrial {
     pub(crate) termination_reason: Option<TerminationReasonOfTrial>,
     pub(crate) result: Option<ResultOfTrial>,
     pub(crate) message_of_failure: Option<String>,
+    pub(crate) worker_id: Option<String>,
     pub(crate) created_at: String,
     pub(crate) started_at: Option<String>,
     pub(crate) finished_at: Option<String>,
@@ -550,6 +531,7 @@ pub struct Trial {
     termination_reason: Option<TerminationReasonOfTrial>,
     result: Option<ResultOfTrial>,
     message_of_failure: Option<String>,
+    worker_id: Option<String>,
     created_at: String,
     started_at: Option<String>,
     finished_at: Option<String>,
@@ -568,6 +550,7 @@ impl Trial {
             termination_reason: None,
             result: None,
             message_of_failure: None,
+            worker_id: None,
             created_at: String::new(),
             started_at: None,
             finished_at: None,
@@ -585,6 +568,7 @@ impl Trial {
             termination_reason,
             result,
             message_of_failure,
+            worker_id,
             created_at,
             started_at,
             finished_at,
@@ -597,6 +581,7 @@ impl Trial {
             termination_reason,
             result,
             message_of_failure,
+            worker_id,
             created_at,
             started_at,
             finished_at,
@@ -676,6 +661,14 @@ impl Trial {
     }
 
     fn validate_state(&mut self) -> Result<(), ErrorOfSimulation> {
+        if self
+            .worker_id
+            .as_ref()
+            .is_some_and(|worker_id| worker_id.trim().is_empty())
+            || (self.status == StatusOfTrial::Pending && self.worker_id.is_some())
+        {
+            return Err(ErrorOfSimulation::InvalidStoredTrialState);
+        }
         match (self.status, self.termination_reason, self.result.as_ref()) {
             (StatusOfTrial::Pending | StatusOfTrial::Running, None, None) => Ok(()),
             (StatusOfTrial::Failed, Some(TerminationReasonOfTrial::ExecutionFailure), None) => {
@@ -721,6 +714,9 @@ impl Trial {
     }
     pub fn result(&self) -> Option<&ResultOfTrial> {
         self.result.as_ref()
+    }
+    pub fn worker_id(&self) -> Option<&str> {
+        self.worker_id.as_deref()
     }
     pub fn message_of_failure(&self) -> Option<&str> {
         self.message_of_failure.as_deref()
@@ -955,9 +951,7 @@ fn validate_configuration(
     let attributes = AttributesOfSimulation {
         variant: configuration.variant.clone(),
         count_of_trials_requested: configuration.count_of_trials_requested,
-        seed: configuration.seed,
         max_turns_per_player: configuration.max_turns_per_player,
-        rotate_starting_player: configuration.rotate_starting_player,
         assignments: configuration.assignments.clone(),
         assessment_of_game_randomness: configuration.assessment_of_game_randomness.clone(),
         version_of_ludii: configuration.version_of_ludii.clone(),
@@ -1060,27 +1054,12 @@ fn validate_assignments(
     Ok(())
 }
 
-fn derive_reproducibility(
-    configuration: &ConfigurationOfSimulation,
-) -> ReproducibilityOfSimulation {
-    if configuration.assessment_of_game_randomness.seedability
-        == SeedabilityOfRandomSource::Guaranteed
-        && configuration.assignments.iter().all(|assignment| {
-            assignment.assessment_of_randomness.seedability == SeedabilityOfRandomSource::Guaranteed
-        })
-    {
-        ReproducibilityOfSimulation::Guaranteed
-    } else {
-        ReproducibilityOfSimulation::BestEffort
-    }
-}
-
 pub(crate) fn fingerprint_of_configuration(
     configuration: &ConfigurationOfSimulation,
 ) -> Result<FingerprintOfSimulationConfiguration, ErrorOfSimulation> {
     let mut payload = serde_json::to_value(configuration)?;
     if let Some(object) = payload.as_object_mut() {
-        object.remove("seed");
+        object.remove("masterSeed");
         if let Some(variant) = object.get_mut("variant").and_then(Value::as_object_mut) {
             // Variant IDs are database identities. The source and effective configuration
             // fingerprints identify the game data, even across duplicate imports.
@@ -1159,8 +1138,10 @@ pub enum ErrorOfSimulation {
     MissingRuntimeVersion,
     #[error("The persisted simulation configuration fingerprint does not match its snapshot.")]
     InvalidStoredConfigurationFingerprint,
-    #[error("The persisted reproducibility classification does not match its assessments.")]
-    InvalidStoredReproducibilityAssessment,
+    #[error(
+        "Could not generate a simulation master seed from the operating system random source: {0}"
+    )]
+    MasterSeedGenerationFailed(String),
     #[error("The lifecycle event {event:?} is invalid from status {current:?}.")]
     InvalidLifecycleTransition {
         current: StatusOfSimulation,
@@ -1199,7 +1180,6 @@ mod tests {
     use super::*;
 
     fn attributes(
-        seed: i64,
         game_seedability: SeedabilityOfRandomSource,
         agent_seedability: SeedabilityOfRandomSource,
     ) -> AttributesOfSimulation {
@@ -1219,9 +1199,7 @@ mod tests {
                 },
             },
             count_of_trials_requested: 10,
-            seed,
             max_turns_per_player: Some(100),
-            rotate_starting_player: true,
             assignments: (1..=2)
                 .map(|number_of_player| AssignmentOfAgentToPlayer {
                     number_of_player,
@@ -1300,37 +1278,36 @@ mod tests {
     }
 
     #[test]
-    fn classifies_reproducibility_as_best_effort_when_any_source_is_not_guaranteed() {
-        let simulation = Simulation::build(attributes(
-            42,
+    fn each_simulation_gets_an_independent_master_seed_and_keeps_seedability_diagnostics() {
+        let attributes = attributes(
             SeedabilityOfRandomSource::Guaranteed,
             SeedabilityOfRandomSource::NotGuaranteed,
-        ))
-        .unwrap();
-        assert_eq!(
-            simulation.reproducibility(),
-            ReproducibilityOfSimulation::BestEffort
         );
-    }
+        let first = Simulation::build(attributes.clone()).unwrap();
+        let second = Simulation::build(attributes).unwrap();
 
-    #[test]
-    fn classifies_reproducibility_as_guaranteed_only_when_every_source_is_guaranteed() {
-        let simulation = Simulation::build(attributes(
-            42,
-            SeedabilityOfRandomSource::Guaranteed,
-            SeedabilityOfRandomSource::Guaranteed,
-        ))
-        .unwrap();
+        assert_ne!(
+            first.configuration().master_seed,
+            second.configuration().master_seed
+        );
         assert_eq!(
-            simulation.reproducibility(),
-            ReproducibilityOfSimulation::Guaranteed
+            first.configuration().assignments[0]
+                .assessment_of_randomness
+                .seedability,
+            SeedabilityOfRandomSource::NotGuaranteed,
+        );
+        assert_eq!(
+            first
+                .configuration()
+                .assessment_of_game_randomness
+                .seedability,
+            SeedabilityOfRandomSource::Guaranteed,
         );
     }
 
     #[test]
     fn configuration_identity_uses_game_content_not_the_variant_database_id() {
         let first_attributes = attributes(
-            42,
             SeedabilityOfRandomSource::Guaranteed,
             SeedabilityOfRandomSource::Guaranteed,
         );
@@ -1347,7 +1324,6 @@ mod tests {
     #[test]
     fn configuration_identity_does_not_depend_on_effective_option_order() {
         let first_attributes = attributes(
-            42,
             SeedabilityOfRandomSource::Guaranteed,
             SeedabilityOfRandomSource::Guaranteed,
         );
@@ -1365,15 +1341,14 @@ mod tests {
     }
 
     #[test]
-    fn fingerprint_excludes_seed_but_includes_the_effective_variant_and_agent_configuration() {
+    fn fingerprint_excludes_master_seed_but_includes_the_effective_variant_and_agent_configuration()
+    {
         let first = Simulation::build(attributes(
-            42,
             SeedabilityOfRandomSource::Guaranteed,
             SeedabilityOfRandomSource::Guaranteed,
         ))
         .unwrap();
         let second = Simulation::build(attributes(
-            43,
             SeedabilityOfRandomSource::Guaranteed,
             SeedabilityOfRandomSource::Guaranteed,
         ))
@@ -1387,7 +1362,6 @@ mod tests {
     #[test]
     fn a_stop_finishes_the_active_trial_cooperatively_before_becoming_stopped() {
         let mut simulation = Simulation::build(attributes(
-            42,
             SeedabilityOfRandomSource::Guaranteed,
             SeedabilityOfRandomSource::Guaranteed,
         ))
@@ -1408,7 +1382,6 @@ mod tests {
     #[test]
     fn cancellation_has_an_explicit_intermediate_state_for_forceful_termination() {
         let mut simulation = Simulation::build(attributes(
-            42,
             SeedabilityOfRandomSource::Guaranteed,
             SeedabilityOfRandomSource::Guaranteed,
         ))

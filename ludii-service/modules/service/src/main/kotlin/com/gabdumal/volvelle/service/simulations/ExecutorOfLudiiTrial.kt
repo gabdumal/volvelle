@@ -49,7 +49,7 @@ class ExecutorOfLudiiTrial(
             val game = loadGame(request, file)
             val countOfPlayers = game.players().count()
             validateRequest(request, countOfPlayers)
-            val initializedTrial = initializeTrial(request, game, countOfPlayers)
+            val initializedTrial = initializeTrial(request, game)
             val agents = initializeAgents(request, game, countOfPlayers)
             val playback = executeGame(request, game, initializedTrial.context, countOfPlayers, agents)
             createOutcome(initializedTrial, agents, playback, countOfPlayers)
@@ -79,13 +79,11 @@ class ExecutorOfLudiiTrial(
     private fun initializeTrial(
         request: RequestToExecuteLudiiTrial,
         game: game.Game,
-        countOfPlayers: Int,
     ): InitializedTrial {
         val context = Context(game, Trial(game))
         context.rng().restoreState(SplitMix64(request.seedOfGame).saveState())
         game.start(context)
         val countOfSetupMoves = context.trial().numMoves()
-        rotateStartingPlayerIfRequested(request, context, game, countOfPlayers)
         val mappingsAtInitialization = mappingsOfPlayersToAgents(context)
         val mappingExpectedAtInitialization =
             request.mappingsOfPlayersToAgentsAtInitialization.sortedBy(
@@ -95,17 +93,6 @@ class ExecutorOfLudiiTrial(
             "The configured initial player-to-agent mapping does not match Ludii's initial state."
         }
         return InitializedTrial(context, countOfSetupMoves, mappingsAtInitialization)
-    }
-
-    private fun rotateStartingPlayerIfRequested(
-        request: RequestToExecuteLudiiTrial,
-        context: Context,
-        game: game.Game,
-        countOfPlayers: Int,
-    ) {
-        if (request.rotateStartingPlayer && game.isAlternatingMoveGame()) {
-            rotateStartingPlayer(context, request.numberOfTrial, countOfPlayers)
-        }
     }
 
     private fun initializeAgents(
@@ -347,23 +334,6 @@ class ExecutorOfLudiiTrial(
         } else {
             listOf(context.state().mover()).filter(context::active)
         }
-
-    private fun rotateStartingPlayer(
-        context: Context,
-        numberOfTrial: Int,
-        countOfPlayers: Int,
-    ) {
-        if (numberOfTrial <= 1 || countOfPlayers <= 1) return
-        val originalMover = context.state().mover()
-        val offset = (numberOfTrial - 1) % countOfPlayers
-        val selectedMover =
-            (0 until countOfPlayers)
-                .map { index -> ((originalMover - 1 + offset + index) % countOfPlayers) + 1 }
-                .firstOrNull(context::active)
-                ?: originalMover
-        context.state().setMover(selectedMover)
-        context.state().setNext(selectedMover)
-    }
 
     private fun mappingsOfPlayersToAgents(context: Context): List<MappingOfPlayerToAgent> =
         (1..context.game().players().count()).map { player ->

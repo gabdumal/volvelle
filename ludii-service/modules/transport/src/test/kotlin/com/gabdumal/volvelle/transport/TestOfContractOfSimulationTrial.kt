@@ -28,7 +28,6 @@ class TestOfContractOfSimulationTrial :
                     seedOfGame = 11L,
                     seedOfPlayout = 12L,
                     maxTurnsPerPlayer = null,
-                    rotateStartingPlayer = false,
                     mappingsOfPlayersToAgentsAtInitialization = listOf(MappingOfPlayerToAgent(1, 1)),
                     assignments =
                         listOf(

@@ -15,10 +15,7 @@ pub struct RequestToCreateSimulation {
     pub name: String,
     pub notes: String,
     pub count_of_trials_requested: u32,
-    /// Decimal string to preserve all signed 64-bit seed values in JavaScript.
-    pub seed: String,
     pub max_turns_per_player: Option<u32>,
-    pub rotate_starting_player: bool,
     pub assignments: Vec<AssignmentOfAgentForSimulation>,
 }
 
@@ -70,11 +67,7 @@ impl TryFrom<RequestToCreateSimulation> for RequestToCreateSimulationDomain {
             name: request.name,
             notes: request.notes,
             count_of_trials_requested: request.count_of_trials_requested,
-            seed: request.seed.parse::<i64>().map_err(|_| {
-                "Seed must be a decimal integer within the signed 64-bit range.".to_owned()
-            })?,
             max_turns_per_player: request.max_turns_per_player,
-            rotate_starting_player: request.rotate_starting_player,
             assignments,
         })
     }
@@ -88,9 +81,6 @@ pub struct DtoOfSimulation {
     pub name: String,
     pub notes: String,
     pub status: String,
-    pub reproducibility: String,
-    /// Decimal string to avoid JavaScript number precision loss.
-    pub seed: String,
     pub fingerprint_of_configuration: String,
     pub count_of_trials_requested: u32,
     pub configuration_json: String,
@@ -111,8 +101,6 @@ impl TryFrom<Simulation> for DtoOfSimulation {
             name: simulation.name().to_string(),
             notes: simulation.notes().to_string(),
             status: format!("{:?}", simulation.status()).to_lower_camel_case(),
-            reproducibility: format!("{:?}", simulation.reproducibility()).to_lower_camel_case(),
-            seed: simulation.configuration().seed.to_string(),
             fingerprint_of_configuration: simulation.fingerprint_of_configuration().0.clone(),
             count_of_trials_requested: simulation.configuration().count_of_trials_requested,
             configuration_json: serialize_configuration_for_frontend(simulation.configuration())?,
@@ -125,17 +113,15 @@ impl TryFrom<Simulation> for DtoOfSimulation {
     }
 }
 
-/// Serializes the immutable configuration using a decimal string for its signed
-/// 64-bit seed, so a frontend JSON.parse() cannot silently lose integer precision.
+/// Serializes the immutable configuration for UI diagnostics without exposing
+/// the internal master seed. The seed remains persisted in the trusted backend
+/// snapshot and is used only to derive trial seeds.
 fn serialize_configuration_for_frontend(
     configuration: &ConfigurationOfSimulation,
 ) -> Result<String, serde_json::Error> {
     let mut value = serde_json::to_value(configuration)?;
     if let Some(object) = value.as_object_mut() {
-        object.insert(
-            "seed".to_owned(),
-            serde_json::Value::String(configuration.seed.to_string()),
-        );
+        object.remove("masterSeed");
     }
     serde_json::to_string(&value)
 }
@@ -261,15 +247,13 @@ mod tests {
         shared::domain::ids::IdOfVariant,
     };
 
-    fn request(seed: impl Into<String>) -> RequestToCreateSimulation {
+    fn request() -> RequestToCreateSimulation {
         RequestToCreateSimulation {
             id_of_variant: "00000000-0000-4000-8000-000000000001".to_owned(),
             name: "Simulation".to_owned(),
             notes: String::new(),
             count_of_trials_requested: 10,
-            seed: seed.into(),
             max_turns_per_player: None,
-            rotate_starting_player: false,
             assignments: vec![AssignmentOfAgentForSimulation {
                 number_of_player: 1,
                 registered_agent_name: "Random".to_owned(),
@@ -283,23 +267,40 @@ mod tests {
     }
 
     #[test]
+    fn create_request_rejects_user_supplied_seed_and_starting_player_rotation() {
+        let valid = serde_json::json!({
+            "idOfVariant": "00000000-0000-4000-8000-000000000001",
+            "name": "Simulation",
+            "notes": "",
+            "countOfTrialsRequested": 10,
+            "maxTurnsPerPlayer": null,
+            "assignments": [{
+                "numberOfPlayer": 1,
+                "registeredAgentName": "Random",
+                "maxSecondsPerMove": null,
+                "maxIterationsPerMove": null,
+                "maxSearchDepthPerMove": null,
+                "leniency": null,
+                "parametersJson": "{}"
+            }]
+        });
+        let mut with_seed = valid.clone();
+        with_seed["seed"] = serde_json::Value::String("42".to_owned());
+        assert!(serde_json::from_value::<RequestToCreateSimulation>(with_seed).is_err());
+
+        let mut with_rotation = valid;
+        with_rotation["rotateStartingPlayer"] = serde_json::Value::Bool(true);
+        assert!(serde_json::from_value::<RequestToCreateSimulation>(with_rotation).is_err());
+    }
+
+    #[test]
     fn create_request_parses_optional_agent_parameters_as_json_object() {
-        let domain = RequestToCreateSimulationDomain::try_from(request("123")).unwrap();
+        let domain = RequestToCreateSimulationDomain::try_from(request()).unwrap();
         assert!(domain.assignments[0].configuration.parameters.is_object());
-        assert_eq!(domain.seed, 123);
     }
 
     #[test]
-    fn create_request_preserves_the_full_signed_64_bit_seed_range() {
-        for seed in [i64::MIN, i64::MAX] {
-            let domain = RequestToCreateSimulationDomain::try_from(request(seed.to_string()))
-                .expect("valid signed 64-bit seed should be accepted");
-            assert_eq!(domain.seed, seed);
-        }
-    }
-
-    #[test]
-    fn configuration_json_encodes_seed_as_a_decimal_string() {
+    fn diagnostic_configuration_json_does_not_expose_the_internal_master_seed() {
         let configuration = ConfigurationOfSimulation {
             variant: SnapshotOfVariant {
                 id: IdOfVariant::new_v4(),
@@ -310,9 +311,8 @@ mod tests {
                 metadata_of_game: MetadataOfGame::default(),
             },
             count_of_trials_requested: 1,
-            seed: i64::MAX,
+            master_seed: i64::MAX,
             max_turns_per_player: None,
-            rotate_starting_player: false,
             assignments: vec![],
             assessment_of_game_randomness: AssessmentOfRandomSource {
                 seedability: SeedabilityOfRandomSource::Guaranteed,
@@ -325,16 +325,7 @@ mod tests {
 
         let serialized = super::serialize_configuration_for_frontend(&configuration).unwrap();
         let value: serde_json::Value = serde_json::from_str(&serialized).unwrap();
-        assert_eq!(value["seed"], i64::MAX.to_string());
-    }
-
-    #[test]
-    fn create_request_rejects_seeds_outside_the_signed_64_bit_range() {
-        let result = RequestToCreateSimulationDomain::try_from(request("9223372036854775808"));
-        assert!(
-            result
-                .expect_err("out-of-range seed should be rejected")
-                .contains("signed 64-bit range")
-        );
+        assert!(value.get("masterSeed").is_none());
+        assert!(value.get("countOfTrialsRequested").is_some());
     }
 }

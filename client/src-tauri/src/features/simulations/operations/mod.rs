@@ -27,9 +27,7 @@ pub struct RequestToCreateSimulation {
     pub name: String,
     pub notes: String,
     pub count_of_trials_requested: u32,
-    pub seed: i64,
     pub max_turns_per_player: Option<u32>,
-    pub rotate_starting_player: bool,
     pub assignments: Vec<AssignmentRequestedByUser>,
 }
 
@@ -122,9 +120,7 @@ pub async fn create_simulation(
             metadata_of_game: stored_variant.metadata_of_game,
         },
         count_of_trials_requested: request.count_of_trials_requested,
-        seed: request.seed,
         max_turns_per_player: request.max_turns_per_player,
-        rotate_starting_player: request.rotate_starting_player,
         assignments,
         assessment_of_game_randomness: assessment.assessment_of_game_randomness,
         version_of_ludii: assessment.version_of_ludii,
@@ -284,8 +280,9 @@ pub async fn start_trial(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
     number_of_trial: u32,
+    worker_id: Option<&str>,
 ) -> Result<(), ErrorOfSimulationOperation> {
-    persistence::start_trial(database, id_of_simulation, number_of_trial).await?;
+    persistence::start_trial(database, id_of_simulation, number_of_trial, worker_id).await?;
     Ok(())
 }
 
@@ -374,12 +371,10 @@ mod persistence_tests {
     fn request(id_of_variant: IdOfVariant, agent_name: &str) -> RequestToCreateSimulation {
         RequestToCreateSimulation {
             id_of_variant,
-            name: "Seeded matchup".to_owned(),
+            name: "Agent matchup".to_owned(),
             notes: String::new(),
             count_of_trials_requested: 3,
-            seed: 12345,
             max_turns_per_player: Some(100),
-            rotate_starting_player: true,
             assignments: (1..=2)
                 .map(|number_of_player| AssignmentRequestedByUser {
                     number_of_player,
@@ -484,9 +479,19 @@ mod persistence_tests {
             simulation.status(),
             super::super::model::StatusOfSimulation::Queued
         );
-        assert_eq!(simulation.name().as_ref(), "Seeded matchup");
+        assert_eq!(simulation.name().as_ref(), "Agent matchup");
         assert_eq!(simulation.notes().as_ref(), "");
         assert_eq!(trials.len(), 3);
+        assert_eq!(simulation.configuration().assignments.len(), 2);
+        assert!(
+            simulation
+                .configuration()
+                .assignments
+                .iter()
+                .all(|assignment| assignment.registered_agent_name == "ControlledAgent")
+        );
+        assert_eq!(simulation.configuration().assignments[0].slot_of_agent, 1,);
+        assert_eq!(simulation.configuration().assignments[1].slot_of_agent, 2,);
         assert!(
             trials
                 .iter()
@@ -495,55 +500,16 @@ mod persistence_tests {
     }
 
     #[tokio::test]
-    async fn rejects_duplicate_configuration_and_seed_only_when_reproducibility_is_guaranteed() {
+    async fn identical_configurations_create_independent_simulations_with_distinct_master_seeds() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        create_simulation(
+        let first = create_simulation(
             &database,
             request(id_of_variant, "ControlledAgent"),
-            assessment(SeedabilityOfRandomSource::Guaranteed),
+            assessment(SeedabilityOfRandomSource::NotGuaranteed),
         )
         .await
         .unwrap();
-
-        let mut duplicate_request = request(id_of_variant, "ControlledAgent");
-        duplicate_request.name = "A differently named run".to_owned();
-        duplicate_request.notes = "Annotations do not change execution identity".to_owned();
-        let duplicate = create_simulation(
-            &database,
-            duplicate_request,
-            assessment(SeedabilityOfRandomSource::Guaranteed),
-        )
-        .await;
-        assert!(matches!(
-            duplicate,
-            Err(ErrorOfSimulationOperation::Persistence(
-                ErrorOfSimulationPersistence::DuplicateGuaranteedConfigurationAndSeed
-            ))
-        ));
-
-        let best_effort_assessment = assessment(SeedabilityOfRandomSource::NotGuaranteed);
-        let best_effort_after_guaranteed = create_simulation(
-            &database,
-            request(id_of_variant, "ControlledAgent"),
-            best_effort_assessment.clone(),
-        )
-        .await
-        .unwrap();
-        let another_best_effort = create_simulation(
-            &database,
-            request(id_of_variant, "ControlledAgent"),
-            best_effort_assessment,
-        )
-        .await
-        .unwrap();
-        assert_ne!(best_effort_after_guaranteed.id(), another_best_effort.id());
-    }
-
-    #[tokio::test]
-    async fn a_guaranteed_run_is_rejected_if_the_same_data_and_seed_were_previously_used_best_effort()
-     {
-        let (_directory, database, id_of_variant) = database_with_variant().await;
-        create_simulation(
+        let second = create_simulation(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
@@ -551,44 +517,20 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let guaranteed_duplicate = create_simulation(
-            &database,
-            request(id_of_variant, "ControlledAgent"),
-            assessment(SeedabilityOfRandomSource::Guaranteed),
-        )
-        .await;
-        assert!(matches!(
-            guaranteed_duplicate,
-            Err(ErrorOfSimulationOperation::Persistence(
-                ErrorOfSimulationPersistence::DuplicateGuaranteedConfigurationAndSeed
-            ))
-        ));
+        assert_ne!(first.id(), second.id());
+        assert_ne!(
+            first.configuration().master_seed,
+            second.configuration().master_seed,
+        );
+        assert_eq!(
+            first.fingerprint_of_configuration(),
+            second.fingerprint_of_configuration(),
+            "configuration fingerprints remain useful for comparison but do not deduplicate runs",
+        );
     }
 
     #[tokio::test]
-    async fn guaranteed_configuration_can_be_reused_with_a_different_seed() {
-        let (_directory, database, id_of_variant) = database_with_variant().await;
-        create_simulation(
-            &database,
-            request(id_of_variant, "ControlledAgent"),
-            assessment(SeedabilityOfRandomSource::Guaranteed),
-        )
-        .await
-        .unwrap();
-
-        let mut request_with_another_seed = request(id_of_variant, "ControlledAgent");
-        request_with_another_seed.seed += 1;
-        create_simulation(
-            &database,
-            request_with_another_seed,
-            assessment(SeedabilityOfRandomSource::Guaranteed),
-        )
-        .await
-        .unwrap();
-    }
-
-    #[tokio::test]
-    async fn sequential_scheduler_starts_trials_in_requested_order() {
+    async fn multiple_trials_can_be_claimed_and_each_trial_can_only_be_claimed_once() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
         let simulation = create_simulation(
             &database,
@@ -606,42 +548,53 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let second_start = start_trial(&database, *simulation.id(), 2).await;
+        start_trial(&database, *simulation.id(), 2, Some("worker-2"))
+            .await
+            .unwrap();
+        start_trial(&database, *simulation.id(), 1, Some("worker-1"))
+            .await
+            .unwrap();
+
+        let trials = list_trials_of_simulation(&database, *simulation.id())
+            .await
+            .unwrap();
+        assert_eq!(trials.len(), 3);
+
+        let trial_1 = trials.iter().find(|trial| trial.number() == 1).unwrap();
+        assert_eq!(trial_1.status(), StatusOfTrial::Running);
+        assert_eq!(trial_1.worker_id(), Some("worker-1"));
+
+        let trial_2 = trials.iter().find(|trial| trial.number() == 2).unwrap();
+        assert_eq!(trial_2.status(), StatusOfTrial::Running);
+        assert_eq!(trial_2.worker_id(), Some("worker-2"));
+
+        // Claiming two of three trials must leave the unclaimed trial pending.
+        let trial_3 = trials.iter().find(|trial| trial.number() == 3).unwrap();
+        assert_eq!(trial_3.status(), StatusOfTrial::Pending);
+        assert_eq!(trial_3.worker_id(), None);
+
+        let duplicate_claim =
+            start_trial(&database, *simulation.id(), 1, Some("another-worker")).await;
         assert!(matches!(
-            second_start,
+            duplicate_claim,
             Err(ErrorOfSimulationOperation::Persistence(
                 ErrorOfSimulationPersistence::ConcurrentModification
             ))
         ));
-    }
 
-    #[tokio::test]
-    async fn sequential_scheduler_rejects_overlapping_trials() {
-        let (_directory, database, id_of_variant) = database_with_variant().await;
-        let simulation = create_simulation(
-            &database,
-            request(id_of_variant, "ControlledAgent"),
-            assessment(SeedabilityOfRandomSource::NotGuaranteed),
-        )
-        .await
-        .unwrap();
-        transition_simulation(
-            &database,
-            *simulation.id(),
-            EventOfSimulationLifecycle::Start,
-            None,
-        )
-        .await
-        .unwrap();
-        start_trial(&database, *simulation.id(), 1).await.unwrap();
-
-        let second_start = start_trial(&database, *simulation.id(), 2).await;
-        assert!(matches!(
-            second_start,
-            Err(ErrorOfSimulationOperation::Persistence(
-                ErrorOfSimulationPersistence::ConcurrentModification
-            ))
-        ));
+        // A failed duplicate claim must not overwrite the original worker assignment.
+        let trials_after_duplicate_claim = list_trials_of_simulation(&database, *simulation.id())
+            .await
+            .unwrap();
+        let trial_1_after_duplicate_claim = trials_after_duplicate_claim
+            .iter()
+            .find(|trial| trial.number() == 1)
+            .unwrap();
+        assert_eq!(
+            trial_1_after_duplicate_claim.status(),
+            StatusOfTrial::Running
+        );
+        assert_eq!(trial_1_after_duplicate_claim.worker_id(), Some("worker-1"));
     }
 
     #[tokio::test]
@@ -663,7 +616,9 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        start_trial(&database, *simulation.id(), 1).await.unwrap();
+        start_trial(&database, *simulation.id(), 1, None)
+            .await
+            .unwrap();
         finish_trial(
             &database,
             *simulation.id(),
@@ -698,11 +653,11 @@ mod persistence_tests {
                 mappings_of_players_to_agents_at_completion: vec![
                     crate::features::simulations::model::MappingOfPlayerToAgent {
                         number_of_player: 1,
-                        slot_of_agent: 2,
+                        slot_of_agent: 1,
                     },
                     crate::features::simulations::model::MappingOfPlayerToAgent {
                         number_of_player: 2,
-                        slot_of_agent: 1,
+                        slot_of_agent: 2,
                     },
                 ],
                 timings_of_agents: Vec::new(),
@@ -725,7 +680,9 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        start_trial(&database, *simulation.id(), 2).await.unwrap();
+        start_trial(&database, *simulation.id(), 2, None)
+            .await
+            .unwrap();
         finish_trial(
             &database,
             *simulation.id(),
@@ -807,7 +764,9 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        start_trial(&database, id_of_simulation, 1).await.unwrap();
+        start_trial(&database, id_of_simulation, 1, None)
+            .await
+            .unwrap();
         finish_trial(
             &database,
             id_of_simulation,
@@ -818,7 +777,9 @@ mod persistence_tests {
         )
         .await
         .unwrap();
-        start_trial(&database, id_of_simulation, 2).await.unwrap();
+        start_trial(&database, id_of_simulation, 2, None)
+            .await
+            .unwrap();
 
         transition_simulation(
             &database,
@@ -879,7 +840,9 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        start_trial(&database, id_of_simulation, 1).await.unwrap();
+        start_trial(&database, id_of_simulation, 1, None)
+            .await
+            .unwrap();
         finish_trial(
             &database,
             id_of_simulation,
@@ -890,7 +853,9 @@ mod persistence_tests {
         )
         .await
         .unwrap();
-        start_trial(&database, id_of_simulation, 2).await.unwrap();
+        start_trial(&database, id_of_simulation, 2, None)
+            .await
+            .unwrap();
         transition_simulation(
             &database,
             id_of_simulation,
@@ -951,7 +916,9 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        start_trial(&database, id_of_simulation, 1).await.unwrap();
+        start_trial(&database, id_of_simulation, 1, None)
+            .await
+            .unwrap();
         finish_trial(
             &database,
             id_of_simulation,
@@ -979,7 +946,9 @@ mod persistence_tests {
                 count_of_turns: 100,
             },
         ];
-        start_trial(&database, id_of_simulation, 2).await.unwrap();
+        start_trial(&database, id_of_simulation, 2, None)
+            .await
+            .unwrap();
         finish_trial(
             &database,
             id_of_simulation,
@@ -1008,7 +977,7 @@ mod persistence_tests {
     }
 
     #[tokio::test]
-    async fn sequential_scheduler_does_not_continue_after_a_failed_trial() {
+    async fn failed_simulation_does_not_accept_more_trial_claims() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
         let simulation = create_simulation(
             &database,
@@ -1026,7 +995,9 @@ mod persistence_tests {
         )
         .await
         .unwrap();
-        start_trial(&database, id_of_simulation, 1).await.unwrap();
+        start_trial(&database, id_of_simulation, 1, None)
+            .await
+            .unwrap();
         finish_trial(
             &database,
             id_of_simulation,
@@ -1037,8 +1008,16 @@ mod persistence_tests {
         )
         .await
         .unwrap();
+        transition_simulation(
+            &database,
+            id_of_simulation,
+            EventOfSimulationLifecycle::Fail,
+            Some("A trial failed.".to_owned()),
+        )
+        .await
+        .unwrap();
 
-        let next_trial = start_trial(&database, id_of_simulation, 2).await;
+        let next_trial = start_trial(&database, id_of_simulation, 2, None).await;
         assert!(matches!(
             next_trial,
             Err(ErrorOfSimulationOperation::Persistence(

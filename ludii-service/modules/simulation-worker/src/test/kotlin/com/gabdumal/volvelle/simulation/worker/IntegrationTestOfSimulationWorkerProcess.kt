@@ -85,7 +85,6 @@ class IntegrationTestOfSimulationWorkerProcess :
                               "seedOfGame": 1234,
                               "seedOfPlayout": 5678,
                               "maxTurnsPerPlayer": null,
-                              "rotateStartingPlayer": false,
                               "mappingsOfPlayersToAgentsAtInitialization": [
                                 { "numberOfPlayer": 1, "slotOfAgent": 1 },
                                 { "numberOfPlayer": 2, "slotOfAgent": 2 }
@@ -234,7 +233,6 @@ private fun trialRequest(
       "seedOfGame": 1234,
       "seedOfPlayout": 5678,
       "maxTurnsPerPlayer": null,
-      "rotateStartingPlayer": false,
       "mappingsOfPlayersToAgentsAtInitialization": [
         { "numberOfPlayer": 1, "slotOfAgent": 1 },
         { "numberOfPlayer": 2, "slotOfAgent": 2 }

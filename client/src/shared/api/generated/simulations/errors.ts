@@ -2,4 +2,4 @@
 
 
 /* Constants */
-export const ERROR_CODES_OF_SIMULATION = {"agentNotCompatible":"AGENT_NOT_COMPATIBLE","duplicateGuaranteedConfigurationAndSeed":"DUPLICATE_GUARANTEED_CONFIGURATION_AND_SEED","invalidIdOfSimulation":"INVALID_ID_OF_SIMULATION","invalidIdOfVariant":"INVALID_ID_OF_VARIANT","invalidRequest":"INVALID_REQUEST","invalidSimulationConfiguration":"INVALID_SIMULATION_CONFIGURATION","ludiiRuntimeUnavailable":"LUDII_RUNTIME_UNAVAILABLE","simulationCoordinatorError":"SIMULATION_COORDINATOR_ERROR","simulationSerializationError":"SIMULATION_SERIALIZATION_ERROR","simulationStorageError":"SIMULATION_STORAGE_ERROR"} as const;
+export const ERROR_CODES_OF_SIMULATION = {"agentNotCompatible":"AGENT_NOT_COMPATIBLE","invalidIdOfSimulation":"INVALID_ID_OF_SIMULATION","invalidIdOfVariant":"INVALID_ID_OF_VARIANT","invalidRequest":"INVALID_REQUEST","invalidSimulationConfiguration":"INVALID_SIMULATION_CONFIGURATION","ludiiRuntimeUnavailable":"LUDII_RUNTIME_UNAVAILABLE","simulationCoordinatorError":"SIMULATION_COORDINATOR_ERROR","simulationSerializationError":"SIMULATION_SERIALIZATION_ERROR","simulationStorageError":"SIMULATION_STORAGE_ERROR"} as const;

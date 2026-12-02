@@ -5,6 +5,10 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
+	/**
+	 *  Lists the game-filtered agents exposed by Ludii for a variant's immutable snapshot.
+	 *  The shared Kotlin sidecar is started lazily by `RuntimeOfLudii` on this first request.
+	 */
 	listLudiiAgentsForVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<DtoOfLudiiAgentsForGame_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("list_ludii_agents_for_variant", { idOfVariant }, options)),
 	createSimulation: (request: RequestToCreateSimulation_Deserialize, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("create_simulation", { request }, options)),
 	getSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation", { id }, options)),
@@ -19,6 +23,35 @@ export const commands = {
 };
 
 /* Types */
+export type AssignmentOfAgentForSimulation = AssignmentOfAgentForSimulation_Serialize | AssignmentOfAgentForSimulation_Deserialize;
+
+export type AssignmentOfAgentForSimulation_Deserialize = {
+	numberOfPlayer: number,
+	registeredAgentName: string,
+	maxSecondsPerMove?: number | null,
+	maxIterationsPerMove?: number | null,
+	maxSearchDepthPerMove?: number | null,
+	leniency?: number | null,
+	/**  Arbitrary Ludii-specific parameters are supplied as a JSON object string. */
+	parametersJson?: string | null,
+};
+
+export type AssignmentOfAgentForSimulation_Serialize = {
+	numberOfPlayer: number,
+	registeredAgentName: string,
+	maxSecondsPerMove: number | null,
+	maxIterationsPerMove: number | null,
+	maxSearchDepthPerMove: number | null,
+	leniency: number | null,
+	/**  Arbitrary Ludii-specific parameters are supplied as a JSON object string. */
+	parametersJson: string | null,
+};
+
+export type CommandErrorOfSimulation = {
+	code: string,
+	message: string,
+};
+
 export type DtoOfLudiiAgentsForGame = DtoOfLudiiAgentsForGame_Serialize | DtoOfLudiiAgentsForGame_Deserialize;
 
 export type DtoOfLudiiAgentsForGame_Deserialize = {
@@ -77,35 +110,6 @@ export type DtoOfLudiiRegisteredAgent_Serialize = {
 	error: string | null,
 };
 
-export type AssignmentOfAgentForSimulation = AssignmentOfAgentForSimulation_Serialize | AssignmentOfAgentForSimulation_Deserialize;
-
-export type AssignmentOfAgentForSimulation_Deserialize = {
-	numberOfPlayer: number,
-	registeredAgentName: string,
-	maxSecondsPerMove?: number | null,
-	maxIterationsPerMove?: number | null,
-	maxSearchDepthPerMove?: number | null,
-	leniency?: number | null,
-	/**  Arbitrary Ludii-specific parameters are supplied as a JSON object string. */
-	parametersJson?: string | null,
-};
-
-export type AssignmentOfAgentForSimulation_Serialize = {
-	numberOfPlayer: number,
-	registeredAgentName: string,
-	maxSecondsPerMove: number | null,
-	maxIterationsPerMove: number | null,
-	maxSearchDepthPerMove: number | null,
-	leniency: number | null,
-	/**  Arbitrary Ludii-specific parameters are supplied as a JSON object string. */
-	parametersJson: string | null,
-};
-
-export type CommandErrorOfSimulation = {
-	code: string,
-	message: string,
-};
-
 export type DtoOfSimulation = DtoOfSimulation_Serialize | DtoOfSimulation_Deserialize;
 
 export type DtoOfSimulation_Deserialize = {
@@ -114,9 +118,6 @@ export type DtoOfSimulation_Deserialize = {
 	name: string,
 	notes: string,
 	status: string,
-	reproducibility: string,
-	/**  Decimal string to avoid JavaScript number precision loss. */
-	seed: string,
 	fingerprintOfConfiguration: string,
 	countOfTrialsRequested: number,
 	configurationJson: string,
@@ -133,9 +134,6 @@ export type DtoOfSimulation_Serialize = {
 	name: string,
 	notes: string,
 	status: string,
-	reproducibility: string,
-	/**  Decimal string to avoid JavaScript number precision loss. */
-	seed: string,
 	fingerprintOfConfiguration: string,
 	countOfTrialsRequested: number,
 	configurationJson: string,
@@ -231,10 +229,7 @@ export type RequestToCreateSimulation_Deserialize = {
 	name: string,
 	notes: string,
 	countOfTrialsRequested: number,
-	/**  Decimal string to preserve all signed 64-bit seed values in JavaScript. */
-	seed: string,
 	maxTurnsPerPlayer?: number | null,
-	rotateStartingPlayer: boolean,
 	assignments: AssignmentOfAgentForSimulation_Deserialize[],
 };
 
@@ -243,10 +238,7 @@ export type RequestToCreateSimulation_Serialize = {
 	name: string,
 	notes: string,
 	countOfTrialsRequested: number,
-	/**  Decimal string to preserve all signed 64-bit seed values in JavaScript. */
-	seed: string,
 	maxTurnsPerPlayer: number | null,
-	rotateStartingPlayer: boolean,
 	assignments: AssignmentOfAgentForSimulation_Serialize[],
 };
 

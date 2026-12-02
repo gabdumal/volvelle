@@ -16,6 +16,7 @@ tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
 caseless = "0.2.2"
+getrandom = "0.4.3"
 newtype-uuid = { version = "1.4.0", features = ["serde", "v4"] }
 newtype-uuid-macros = "0.1.1"
 nutype = "0.8.0"

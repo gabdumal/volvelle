@@ -35,7 +35,6 @@ pub struct ErrorCodesOfSimulation {
     pub invalid_request: &'static str,
     pub ludii_runtime_unavailable: &'static str,
     pub agent_not_compatible: &'static str,
-    pub duplicate_guaranteed_configuration_and_seed: &'static str,
     pub invalid_simulation_configuration: &'static str,
     pub simulation_storage_error: &'static str,
     pub simulation_coordinator_error: &'static str,
@@ -48,7 +47,6 @@ pub const ERROR_CODES_OF_SIMULATION: ErrorCodesOfSimulation = ErrorCodesOfSimula
     invalid_request: "INVALID_REQUEST",
     ludii_runtime_unavailable: "LUDII_RUNTIME_UNAVAILABLE",
     agent_not_compatible: "AGENT_NOT_COMPATIBLE",
-    duplicate_guaranteed_configuration_and_seed: "DUPLICATE_GUARANTEED_CONFIGURATION_AND_SEED",
     invalid_simulation_configuration: "INVALID_SIMULATION_CONFIGURATION",
     simulation_storage_error: "SIMULATION_STORAGE_ERROR",
     simulation_coordinator_error: "SIMULATION_COORDINATOR_ERROR",
@@ -89,26 +87,16 @@ impl From<ErrorOfSimulationCommand> for CommandErrorOfSimulation {
                     format!("The selected agent '{name}' is not available for this variant."),
                 ),
                 ErrorOfSimulationOperation::Persistence(error) => {
-                    match error {
-                        super::persistence::ErrorOfSimulationPersistence::DuplicateGuaranteedConfigurationAndSeed => (
-                            ERROR_CODES_OF_SIMULATION.duplicate_guaranteed_configuration_and_seed,
-                            "A guaranteed-reproducibility simulation with this exact configuration and seed already exists.".to_owned(),
-                        ),
-                        _ => {
-                            tracing::error!(%error, "Simulation persistence operation failed");
-                            (
-                                ERROR_CODES_OF_SIMULATION.simulation_storage_error,
-                                message_of_storage_error(NAMES_OF_SIMULATION),
-                            )
-                        }
-                    }
-                }
-                ErrorOfSimulationOperation::InvalidConfiguration(error) => {
+                    tracing::error!(%error, "Simulation persistence operation failed");
                     (
-                        ERROR_CODES_OF_SIMULATION.invalid_simulation_configuration,
-                        error.to_string(),
+                        ERROR_CODES_OF_SIMULATION.simulation_storage_error,
+                        message_of_storage_error(NAMES_OF_SIMULATION),
                     )
                 }
+                ErrorOfSimulationOperation::InvalidConfiguration(error) => (
+                    ERROR_CODES_OF_SIMULATION.invalid_simulation_configuration,
+                    error.to_string(),
+                ),
             },
             ErrorOfSimulationCommand::Coordinator(message) => {
                 tracing::error!(%message, "Simulation coordinator operation failed");

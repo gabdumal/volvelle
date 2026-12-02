@@ -54,7 +54,6 @@ class IntegrationTestOfLudiiTrialExecutor :
                     seedOfGame = 1234L,
                     seedOfPlayout = 5678L,
                     maxTurnsPerPlayer = maxTurnsPerPlayer,
-                    rotateStartingPlayer = false,
                     mappingsOfPlayersToAgentsAtInitialization = mapping,
                     assignments =
                         mapping.map { entry ->
@@ -185,7 +184,6 @@ class IntegrationTestOfLudiiTrialExecutor :
                         seedOfGame = 1234L,
                         seedOfPlayout = 5678L,
                         maxTurnsPerPlayer = null,
-                        rotateStartingPlayer = false,
                         mappingsOfPlayersToAgentsAtInitialization = mapping,
                         assignments =
                             mapping.map { entry ->

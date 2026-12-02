@@ -34,7 +34,6 @@ data class RequestToExecuteLudiiTrial(
     val seedOfGame: Long,
     val seedOfPlayout: Long,
     val maxTurnsPerPlayer: Int?,
-    val rotateStartingPlayer: Boolean,
     val mappingsOfPlayersToAgentsAtInitialization: List<MappingOfPlayerToAgent>,
     val assignments: List<AgentForTrial>,
 )

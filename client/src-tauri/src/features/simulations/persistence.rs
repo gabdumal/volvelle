@@ -8,8 +8,8 @@ use crate::{
 
 use super::model::{
     AttributesOfReconstitutedSimulation, AttributesOfReconstitutedTrial, ConfigurationOfSimulation,
-    FingerprintOfSimulationConfiguration, ReproducibilityOfSimulation, ResultOfTrial, Simulation,
-    StatusOfSimulation, StatusOfTrial, TerminationReasonOfTrial, Trial,
+    FingerprintOfSimulationConfiguration, ResultOfTrial, Simulation, StatusOfSimulation,
+    StatusOfTrial, TerminationReasonOfTrial, Trial,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,8 +27,8 @@ struct RowOfSimulation {
     id: String,
     name: String,
     notes: String,
+    master_seed: i64,
     json_of_configuration: String,
-    reproducibility: String,
     fingerprint_of_configuration: String,
     version_of_fingerprint_algorithm: i64,
     status: String,
@@ -48,6 +48,7 @@ struct RowOfTrial {
     termination_reason: Option<String>,
     json_of_result: Option<String>,
     message_of_failure: Option<String>,
+    worker_id: Option<String>,
     created_at: String,
     started_at: Option<String>,
     finished_at: Option<String>,
@@ -63,8 +64,6 @@ pub enum ErrorOfSimulationPersistence {
     InvalidStoredData(String),
     #[error("The requested variant does not exist.")]
     VariantNotFound,
-    #[error("The same guaranteed-reproducible configuration and seed already exist.")]
-    DuplicateGuaranteedConfigurationAndSeed,
     #[error("The simulation was not found.")]
     SimulationNotFound,
     #[error("The trial was not found.")]
@@ -117,64 +116,32 @@ pub async fn insert_simulation(
     database: &SqlitePool,
     simulation: &Simulation,
 ) -> Result<(), ErrorOfSimulationPersistence> {
-    // Acquire SQLite's write reservation before reading. With WAL, two deferred
-    // read-then-write transactions can otherwise race into SQLITE_BUSY_SNAPSHOT.
+    // Acquire SQLite's writer reservation before inserting the simulation and its
+    // trials. The migration's AFTER INSERT trigger appends queued simulations to
+    // the persistent FIFO queue in this same transaction.
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
     let json_of_configuration = serde_json::to_string(simulation.configuration())?;
 
-    if simulation.reproducibility() == ReproducibilityOfSimulation::Guaranteed {
-        let already_exists = sqlx::query_scalar::<_, i64>(
-            "SELECT EXISTS(SELECT 1 FROM simulations \
-             WHERE fingerprint_of_configuration = ? AND seed = ?)",
-        )
-        .bind(simulation.fingerprint_of_configuration().0.as_str())
-        .bind(simulation.configuration().seed)
-        .fetch_one(&mut *transaction)
-        .await?;
-        if already_exists != 0 {
-            return Err(ErrorOfSimulationPersistence::DuplicateGuaranteedConfigurationAndSeed);
-        }
-    }
-
-    let insert_result = sqlx::query(
+    sqlx::query(
         "INSERT INTO simulations \
-         (id, name, notes, id_of_variant, seed, status, reproducibility, fingerprint_of_configuration, \
+         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
           version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(simulation.id().to_string())
     .bind(simulation.name().as_ref())
     .bind(simulation.notes().as_ref())
     .bind(simulation.configuration().variant.id.to_string())
-    .bind(simulation.configuration().seed)
+    .bind(simulation.configuration().master_seed)
     .bind(database_status_of_simulation(simulation.status()))
-    .bind(database_reproducibility(simulation.reproducibility()))
     .bind(simulation.fingerprint_of_configuration().0.as_str())
     .bind(super::model::VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT)
     .bind(json_of_configuration)
-    .bind(i64::from(simulation.configuration().count_of_trials_requested))
+    .bind(i64::from(
+        simulation.configuration().count_of_trials_requested,
+    ))
     .execute(&mut *transaction)
-    .await;
-
-    match insert_result {
-        Ok(_) => {}
-        Err(error)
-            if simulation.reproducibility() == ReproducibilityOfSimulation::Guaranteed
-                && error.as_database_error().is_some_and(|database_error| {
-                    database_error
-                        .message()
-                        .contains("Duplicate guaranteed configuration and seed")
-                        || (database_error.is_unique_violation()
-                            && database_error
-                                .message()
-                                .contains("fingerprint_of_configuration")
-                            && database_error.message().contains("seed"))
-                }) =>
-        {
-            return Err(ErrorOfSimulationPersistence::DuplicateGuaranteedConfigurationAndSeed);
-        }
-        Err(error) => return Err(ErrorOfSimulationPersistence::Storage(error)),
-    }
+    .await?;
 
     for number in 1..=simulation.configuration().count_of_trials_requested {
         let id_of_trial = IdOfTrial::new_v4();
@@ -198,7 +165,7 @@ pub async fn get_simulation(
     id_of_simulation: IdOfSimulation,
 ) -> Result<Simulation, ErrorOfSimulationPersistence> {
     let row = sqlx::query_as::<_, RowOfSimulation>(
-        "SELECT id, name, notes, json_of_configuration, reproducibility, fingerprint_of_configuration, \
+        "SELECT id, name, notes, master_seed, json_of_configuration, fingerprint_of_configuration, \
          version_of_fingerprint_algorithm, status, message_of_failure, created_at, updated_at, started_at, finished_at \
          FROM simulations WHERE id = ?",
     )
@@ -214,7 +181,7 @@ pub async fn list_simulations_of_variant(
     id_of_variant: IdOfVariant,
 ) -> Result<Vec<Simulation>, ErrorOfSimulationPersistence> {
     let rows = sqlx::query_as::<_, RowOfSimulation>(
-        "SELECT id, name, notes, json_of_configuration, reproducibility, fingerprint_of_configuration, \
+        "SELECT id, name, notes, master_seed, json_of_configuration, fingerprint_of_configuration, \
          version_of_fingerprint_algorithm, status, message_of_failure, created_at, updated_at, started_at, finished_at \
          FROM simulations WHERE id_of_variant = ? ORDER BY created_at DESC, id",
     )
@@ -307,7 +274,7 @@ pub async fn list_trials_of_simulation(
 ) -> Result<Vec<Trial>, ErrorOfSimulationPersistence> {
     let rows = sqlx::query_as::<_, RowOfTrial>(
         "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, json_of_result, \
-         message_of_failure, created_at, started_at, finished_at \
+         message_of_failure, worker_id, created_at, started_at, finished_at \
          FROM trials_of_simulation WHERE id_of_simulation = ? ORDER BY number_of_trial",
     )
     .bind(id_of_simulation.to_string())
@@ -320,9 +287,11 @@ pub async fn start_trial(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
     number_of_trial: u32,
+    worker_id: Option<&str>,
 ) -> Result<(), ErrorOfSimulationPersistence> {
-    // Reserve the writer before checking status/trial ordering; deferred WAL
-    // transactions can fail when upgraded after another simulation writes.
+    // Reserve SQLite's writer before checking the simulation and claiming the trial.
+    // Multiple distinct trials may be claimed concurrently by the dispatcher;
+    // the conditional update makes duplicate claims fail atomically.
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
     let status_of_simulation =
         sqlx::query_scalar::<_, String>("SELECT status FROM simulations WHERE id = ?")
@@ -334,60 +303,16 @@ pub async fn start_trial(
         return Err(ErrorOfSimulationPersistence::ConcurrentModification);
     }
 
-    let next_pending_trial = sqlx::query_scalar::<_, Option<i64>>(
-        "SELECT MIN(number_of_trial) FROM trials_of_simulation WHERE id_of_simulation = ? AND status = 'pending'",
-    )
-    .bind(id_of_simulation.to_string())
-    .fetch_one(&mut *transaction)
-    .await?;
-    if next_pending_trial != Some(i64::from(number_of_trial)) {
-        return Err(ErrorOfSimulationPersistence::ConcurrentModification);
-    }
-
-    let count_of_unresolved_preceding_trials = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM trials_of_simulation \
-         WHERE id_of_simulation = ? AND number_of_trial < ? \
-           AND status NOT IN ('completed', 'truncated')",
-    )
-    .bind(id_of_simulation.to_string())
-    .bind(i64::from(number_of_trial))
-    .fetch_one(&mut *transaction)
-    .await?;
-    if count_of_unresolved_preceding_trials > 0 {
-        return Err(ErrorOfSimulationPersistence::ConcurrentModification);
-    }
-
-    let count_of_running_trials = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM trials_of_simulation WHERE id_of_simulation = ? AND status = 'running'",
-    )
-    .bind(id_of_simulation.to_string())
-    .fetch_one(&mut *transaction)
-    .await?;
-    if count_of_running_trials > 0 {
-        return Err(ErrorOfSimulationPersistence::ConcurrentModification);
-    }
-
     let result = sqlx::query(
-        "UPDATE trials_of_simulation SET status = 'running', \
+        "UPDATE trials_of_simulation SET status = 'running', worker_id = ?, \
          started_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
          WHERE id_of_simulation = ? AND number_of_trial = ? AND status = 'pending'",
     )
+    .bind(worker_id)
     .bind(id_of_simulation.to_string())
     .bind(i64::from(number_of_trial))
     .execute(&mut *transaction)
-    .await;
-    let result = match result {
-        Ok(result) => result,
-        Err(error)
-            if error.as_database_error().is_some_and(|database_error| {
-                database_error.is_unique_violation()
-                    && database_error.message().contains("id_of_simulation")
-            }) =>
-        {
-            return Err(ErrorOfSimulationPersistence::ConcurrentModification);
-        }
-        Err(error) => return Err(ErrorOfSimulationPersistence::Storage(error)),
-    };
+    .await?;
     if result.rows_affected() == 0 {
         return Err(ErrorOfSimulationPersistence::ConcurrentModification);
     }
@@ -498,7 +423,7 @@ pub async fn get_trial_of_simulation(
 ) -> Result<Trial, ErrorOfSimulationPersistence> {
     let row = sqlx::query_as::<_, RowOfTrial>(
         "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, json_of_result, \
-         message_of_failure, created_at, started_at, finished_at \
+         message_of_failure, worker_id, created_at, started_at, finished_at \
          FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?",
     )
     .bind(id_of_simulation.to_string())
@@ -528,7 +453,12 @@ fn build_simulation_from_row(
     }
     let configuration: ConfigurationOfSimulation =
         serde_json::from_str(&row.json_of_configuration)?;
-    let reproducibility = parse_reproducibility(&row.reproducibility)?;
+    if configuration.master_seed != row.master_seed {
+        return Err(ErrorOfSimulationPersistence::InvalidStoredData(
+            "The stored master seed column does not match the immutable configuration snapshot"
+                .to_owned(),
+        ));
+    }
     let fingerprint = FingerprintOfSimulationConfiguration(row.fingerprint_of_configuration);
     let status = parse_simulation_status(&row.status)?;
     Ok(Simulation::reconstitute(
@@ -537,7 +467,6 @@ fn build_simulation_from_row(
             name: row.name,
             notes: row.notes,
             configuration,
-            reproducibility,
             stored_fingerprint_of_configuration: fingerprint,
             status,
             message_of_failure: row.message_of_failure,
@@ -585,6 +514,7 @@ fn build_trial_from_row(row: RowOfTrial) -> Result<Trial, ErrorOfSimulationPersi
                 .transpose()?,
             result,
             message_of_failure: row.message_of_failure,
+            worker_id: row.worker_id,
             created_at: row.created_at,
             started_at: row.started_at,
             finished_at: row.finished_at,
@@ -605,16 +535,6 @@ fn parse_simulation_status(
 fn parse_trial_status(value: &str) -> Result<StatusOfTrial, ErrorOfSimulationPersistence> {
     serde_json::from_str(&format!("\"{value}\"")).map_err(|error| {
         ErrorOfSimulationPersistence::InvalidStoredData(format!("invalid trial status: {error}"))
-    })
-}
-
-fn parse_reproducibility(
-    value: &str,
-) -> Result<ReproducibilityOfSimulation, ErrorOfSimulationPersistence> {
-    serde_json::from_str(&format!("\"{value}\"")).map_err(|error| {
-        ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "invalid reproducibility classification: {error}"
-        ))
     })
 }
 
@@ -652,13 +572,6 @@ fn database_status_of_trial(status: StatusOfTrial) -> &'static str {
         StatusOfTrial::Cancelled => "cancelled",
         StatusOfTrial::Failed => "failed",
         StatusOfTrial::Skipped => "skipped",
-    }
-}
-
-fn database_reproducibility(value: ReproducibilityOfSimulation) -> &'static str {
-    match value {
-        ReproducibilityOfSimulation::Guaranteed => "guaranteed",
-        ReproducibilityOfSimulation::BestEffort => "bestEffort",
     }
 }
 
@@ -717,48 +630,280 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_guaranteed_reproducible_configurations_are_unique() {
-        let (_directory, database, _id_of_variant) = database_with_variant().await;
-        let index_is_partial = sqlx::query_scalar::<_, i64>(
-            "SELECT partial FROM pragma_index_list('simulations') WHERE name = 'ux_simulations_guaranteed_configuration_and_seed'",
+    async fn schema_enqueues_simulations_in_fifo_order() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let insert = "INSERT INTO simulations \
+            (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+             version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
+            VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', 4, '{}', 1)";
+        let first = IdOfSimulation::new_v4();
+        let second = IdOfSimulation::new_v4();
+
+        for id in [first, second] {
+            sqlx::query(insert)
+                .bind(id.to_string())
+                .bind(id_of_variant.to_string())
+                .execute(&database)
+                .await
+                .unwrap();
+        }
+
+        let queued = sqlx::query_as::<_, (String, i64)>(
+            "SELECT id_of_simulation, queue_sequence FROM simulation_queue ORDER BY queue_sequence",
+        )
+        .fetch_all(&database)
+        .await
+        .unwrap();
+        assert_eq!(queued.len(), 2);
+        assert_eq!(queued[0].0, first.to_string());
+        assert_eq!(queued[1].0, second.to_string());
+        assert!(queued[0].1 < queued[1].1);
+    }
+
+    #[tokio::test]
+    async fn database_requires_new_simulations_to_enter_through_the_queue() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let direct_active_insert = sqlx::query(
+            "INSERT INTO simulations \
+             (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+              version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
+             VALUES (?, 'Simulation', '', ?, 42, 'running', 'fingerprint', 4, '{}', 1)",
+        )
+        .bind(IdOfSimulation::new_v4().to_string())
+        .bind(id_of_variant.to_string())
+        .execute(&database)
+        .await;
+        assert!(direct_active_insert.is_err());
+    }
+
+    #[tokio::test]
+    async fn database_rejects_starting_a_later_simulation_before_the_fifo_head() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let insert = "INSERT INTO simulations \
+            (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+             version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
+            VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', 4, '{}', 1)";
+        let first = IdOfSimulation::new_v4();
+        let second = IdOfSimulation::new_v4();
+        for id in [first, second] {
+            sqlx::query(insert)
+                .bind(id.to_string())
+                .bind(id_of_variant.to_string())
+                .execute(&database)
+                .await
+                .unwrap();
+        }
+
+        let start_of_second = sqlx::query("UPDATE simulations SET status = 'running' WHERE id = ?")
+            .bind(second.to_string())
+            .execute(&database)
+            .await;
+        assert!(start_of_second.is_err());
+
+        let queued = sqlx::query_scalar::<_, String>(
+            "SELECT id_of_simulation FROM simulation_queue ORDER BY queue_sequence",
+        )
+        .fetch_all(&database)
+        .await
+        .unwrap();
+        assert_eq!(queued, vec![first.to_string(), second.to_string()]);
+    }
+
+    #[tokio::test]
+    async fn paused_simulation_reenters_the_queue_at_the_tail() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let insert = "INSERT INTO simulations \
+            (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+             version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
+            VALUES (?, 'Simulation', '', ?, 42, ?, 'same-configuration', 4, '{}', 1)";
+        let first = IdOfSimulation::new_v4();
+        let second = IdOfSimulation::new_v4();
+        for (id, status) in [(first, "queued"), (second, "queued")] {
+            sqlx::query(insert)
+                .bind(id.to_string())
+                .bind(id_of_variant.to_string())
+                .bind(status)
+                .execute(&database)
+                .await
+                .unwrap();
+        }
+
+        sqlx::query("UPDATE simulations SET status = 'running' WHERE id = ?")
+            .bind(first.to_string())
+            .execute(&database)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE simulations SET status = 'pausing' WHERE id = ?")
+            .bind(first.to_string())
+            .execute(&database)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE simulations SET status = 'paused' WHERE id = ?")
+            .bind(first.to_string())
+            .execute(&database)
+            .await
+            .unwrap();
+
+        let bypass_of_queue = sqlx::query("UPDATE simulations SET status = 'running' WHERE id = ?")
+            .bind(first.to_string())
+            .execute(&database)
+            .await;
+        assert!(bypass_of_queue.is_err());
+
+        sqlx::query("UPDATE simulations SET status = 'queued' WHERE id = ?")
+            .bind(first.to_string())
+            .execute(&database)
+            .await
+            .unwrap();
+
+        let queued = sqlx::query_scalar::<_, String>(
+            "SELECT id_of_simulation FROM simulation_queue ORDER BY queue_sequence",
+        )
+        .fetch_all(&database)
+        .await
+        .unwrap();
+        assert_eq!(queued, vec![second.to_string(), first.to_string()]);
+    }
+
+    #[tokio::test]
+    async fn database_enforces_a_single_active_simulation_lease() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let insert = "INSERT INTO simulations \
+            (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+             version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
+            VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', 4, '{}', 1)";
+        let first = IdOfSimulation::new_v4();
+        let second = IdOfSimulation::new_v4();
+        for id in [first, second] {
+            sqlx::query(insert)
+                .bind(id.to_string())
+                .bind(id_of_variant.to_string())
+                .execute(&database)
+                .await
+                .unwrap();
+        }
+
+        sqlx::query("UPDATE simulations SET status = 'running' WHERE id = ?")
+            .bind(first.to_string())
+            .execute(&database)
+            .await
+            .unwrap();
+        let second_start = sqlx::query("UPDATE simulations SET status = 'running' WHERE id = ?")
+            .bind(second.to_string())
+            .execute(&database)
+            .await;
+        assert!(second_start.is_err());
+
+        let lease_owner = sqlx::query_scalar::<_, String>(
+            "SELECT id_of_simulation FROM simulation_execution_lease WHERE singleton = 1",
         )
         .fetch_one(&database)
         .await
         .unwrap();
-        assert_eq!(index_is_partial, 1);
+        assert_eq!(lease_owner, first.to_string());
+
+        let delete_active_lease =
+            sqlx::query("DELETE FROM simulation_execution_lease WHERE singleton = 1")
+                .execute(&database)
+                .await;
+        assert!(delete_active_lease.is_err());
     }
 
     #[tokio::test]
-    async fn database_rejects_new_guaranteed_run_when_prior_best_effort_run_used_same_seed_and_configuration()
-     {
+    async fn database_allows_parallel_trials_but_only_one_running_trial_per_worker() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
         let insert = "INSERT INTO simulations \
-            (id, name, notes, id_of_variant, seed, status, reproducibility, fingerprint_of_configuration, \
+            (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
              version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-            VALUES (?, 'Simulation', '', ?, 42, 'queued', ?, 'same-configuration', 1, '{}', 1)";
-
+            VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', 4, '{}', 3)";
+        let id_of_simulation = IdOfSimulation::new_v4();
         sqlx::query(insert)
-            .bind(IdOfSimulation::new_v4().to_string())
+            .bind(id_of_simulation.to_string())
             .bind(id_of_variant.to_string())
-            .bind("bestEffort")
+            .execute(&database)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE simulations SET status = 'running' WHERE id = ?")
+            .bind(id_of_simulation.to_string())
             .execute(&database)
             .await
             .unwrap();
 
-        let guaranteed_duplicate = sqlx::query(insert)
-            .bind(IdOfSimulation::new_v4().to_string())
-            .bind(id_of_variant.to_string())
-            .bind("guaranteed")
-            .execute(&database)
-            .await;
-        assert!(guaranteed_duplicate.is_err());
-
-        sqlx::query(insert)
-            .bind(IdOfSimulation::new_v4().to_string())
-            .bind(id_of_variant.to_string())
-            .bind("bestEffort")
+        for number in 1..=3 {
+            sqlx::query(
+                "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, status) \
+                 VALUES (?, ?, ?, 'pending')",
+            )
+            .bind(IdOfTrial::new_v4().to_string())
+            .bind(id_of_simulation.to_string())
+            .bind(number)
             .execute(&database)
             .await
             .unwrap();
+        }
+        for number in 1..=2 {
+            sqlx::query(
+                "UPDATE trials_of_simulation SET status = 'running', worker_id = ?, \
+                 started_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+                 WHERE id_of_simulation = ? AND number_of_trial = ?",
+            )
+            .bind(format!("worker-{number}"))
+            .bind(id_of_simulation.to_string())
+            .bind(number)
+            .execute(&database)
+            .await
+            .unwrap();
+        }
+
+        let running = sqlx::query_as::<_, (i64, String)>(
+            "SELECT number_of_trial, worker_id FROM trials_of_simulation \
+             WHERE id_of_simulation = ? AND status = 'running' ORDER BY number_of_trial",
+        )
+        .bind(id_of_simulation.to_string())
+        .fetch_all(&database)
+        .await
+        .unwrap();
+        assert_eq!(running.len(), 2);
+        assert_eq!(running[0], (1, "worker-1".to_owned()));
+        assert_eq!(running[1], (2, "worker-2".to_owned()));
+
+        let duplicate_worker = sqlx::query(
+            "UPDATE trials_of_simulation SET status = 'running', worker_id = 'worker-1' \
+             WHERE id_of_simulation = ? AND number_of_trial = 3",
+        )
+        .bind(id_of_simulation.to_string())
+        .execute(&database)
+        .await;
+        assert!(duplicate_worker.is_err());
+
+        // A worker becomes available again only after its current trial is terminal.
+        sqlx::query(
+            "UPDATE trials_of_simulation SET status = 'completed', \
+             termination_reason = 'gameEnded', json_of_result = '{}', \
+             finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+             WHERE id_of_simulation = ? AND number_of_trial = 1",
+        )
+        .bind(id_of_simulation.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+        sqlx::query(
+            "UPDATE trials_of_simulation SET status = 'running', worker_id = 'worker-1', \
+             started_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+             WHERE id_of_simulation = ? AND number_of_trial = 3",
+        )
+        .bind(id_of_simulation.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+
+        let reassignment = sqlx::query(
+            "UPDATE trials_of_simulation SET worker_id = 'worker-other' \
+             WHERE id_of_simulation = ? AND number_of_trial = 2",
+        )
+        .bind(id_of_simulation.to_string())
+        .execute(&database)
+        .await;
+        assert!(reassignment.is_err());
     }
 }
