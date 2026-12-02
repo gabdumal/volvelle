@@ -112,9 +112,9 @@ mod binding_tests {
             "createSimulation",
             "getSimulation",
             "listSimulationsOfVariant",
+            "getSimulationQueueStatus",
             "listTrialsOfSimulation",
             "getSimulationSummary",
-            "startSimulation",
             "pauseSimulation",
             "resumeSimulation",
             "stopSimulation",
@@ -125,6 +125,8 @@ mod binding_tests {
                 "missing generated simulation command {command}"
             );
         }
+        assert!(!simulation_commands.contains("startSimulation"));
+        assert!(simulation_commands.contains("DtoOfSimulationQueueStatus"));
         assert!(simulation_commands.contains("DtoOfSimulation"));
         assert!(simulation_commands.contains("DtoOfTrial"));
         assert!(simulation_commands.contains("DtoOfSummaryOfSimulation"));

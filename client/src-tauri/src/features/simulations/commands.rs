@@ -8,7 +8,10 @@ use crate::{
 
 use super::{
     coordinator::CoordinatorOfSimulations,
-    dto::{DtoOfSimulation, DtoOfSummaryOfSimulation, DtoOfTrial, RequestToCreateSimulation},
+    dto::{
+        DtoOfSimulation, DtoOfSimulationQueueStatus, DtoOfSummaryOfSimulation, DtoOfTrial,
+        RequestToCreateSimulation,
+    },
     errors::{CommandErrorOfSimulation, ErrorOfSimulationCommand},
     operations::{self, AssessmentOfExecutionEnvironment},
     persistence,
@@ -41,6 +44,7 @@ pub async fn list_ludii_agents_for_variant(
 pub async fn create_simulation(
     state: State<'_, StateOfApp>,
     ludii_runtime: State<'_, RuntimeOfLudii>,
+    coordinator: State<'_, CoordinatorOfSimulations>,
     request: RequestToCreateSimulation,
 ) -> Result<DtoOfSimulation, CommandErrorOfSimulation> {
     let id_of_variant = request
@@ -89,11 +93,13 @@ pub async fn create_simulation(
 
     let request = operations::RequestToCreateSimulation::try_from(request)
         .map_err(ErrorOfSimulationCommand::InvalidRequest)?;
-    let simulation = operations::create_simulation(&state.database, request, assessment)
-        .await
-        .map_err(|error| {
-            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
-        })?;
+    let result = operations::create_simulation(&state.database, request, assessment).await;
+    // Wake even when the post-insert reload failed: the transaction may already
+    // have committed the queue entry, and the scheduler must not rely on polling.
+    coordinator.notify_queue_changed();
+    let simulation = result.map_err(|error| {
+        CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+    })?;
     DtoOfSimulation::try_from(simulation).map_err(|error| {
         CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
     })
@@ -143,6 +149,22 @@ pub async fn list_simulations_of_variant(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn get_simulation_queue_status(
+    state: State<'_, StateOfApp>,
+) -> Result<DtoOfSimulationQueueStatus, CommandErrorOfSimulation> {
+    let status = operations::get_simulation_queue_status(&state.database)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
+    Ok(DtoOfSimulationQueueStatus {
+        id_of_active_simulation: status.id_of_active_simulation.map(|id| id.to_string()),
+        count_of_queued_simulations: status.count_of_queued_simulations,
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn list_trials_of_simulation(
     state: State<'_, StateOfApp>,
     id_of_simulation: String,
@@ -177,31 +199,6 @@ pub async fn get_simulation_summary(
         .await
         .map(DtoOfSummaryOfSimulation::from)
         .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn start_simulation(
-    coordinator: State<'_, CoordinatorOfSimulations>,
-    state: State<'_, StateOfApp>,
-    id: String,
-) -> Result<DtoOfSimulation, CommandErrorOfSimulation> {
-    let id = id
-        .parse::<IdOfSimulation>()
-        .map_err(|_| ErrorOfSimulationCommand::InvalidSimulationIdentifier)?;
-    coordinator
-        .start(id)
-        .await
-        .map_err(ErrorOfSimulationCommand::Coordinator)
-        .map_err(CommandErrorOfSimulation::from)?;
-    let simulation = operations::get_simulation(&state.database, id)
-        .await
-        .map_err(|error| {
-            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
-        })?;
-    DtoOfSimulation::try_from(simulation).map_err(|error| {
-        CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
-    })
 }
 
 #[tauri::command]

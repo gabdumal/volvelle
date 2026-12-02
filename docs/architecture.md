@@ -61,15 +61,17 @@ The active-development schema is defined by `001_projects_and_prototypes.sql`, `
 
 ## 3. Current implementation baseline
 
-The supplied repository snapshot already contains the Simulation domain, persistence, lifecycle commands, agent discovery, and a dedicated one-trial JVM worker. Its current execution model is not the target model described below:
+The current repository implements Milestones 1 and 2 of the redesign:
 
-- Different simulations can currently execute concurrently, subject to a bounded simulation-level limit.
-- Each active simulation owns a separate JVM worker process.
-- Trials within one simulation execute sequentially.
-- A paused simulation currently retains its worker process and scheduler slot.
-- The frontend has generated/API foundations for simulation and agent discovery, but does not yet provide the complete creation and monitoring experience.
+- Simulation configuration, internal master-seed generation, fixed player-to-agent assignments, and repeated identical configurations are represented in the domain and database.
+- `003_simulations.sql` defines the persistent FIFO queue and the singleton execution lease.
+- One application-wide Rust scheduler automatically activates the queue head after creation, completion, failure, stop, cancellation, or resume.
+- Only one simulation owns the execution lease at a time. Pausing drains the current sequential run, releases the lease, and resume appends the simulation to the queue tail.
+- Startup recovery resolves interrupted active simulations before the scheduler begins processing the remaining queue.
+- Trials within the active simulation are still executed sequentially by one dedicated JVM worker process. The reusable worker pool and parallel trial dispatcher remain outstanding.
+- The frontend has generated/API foundations for simulation and agent discovery, including a queue-status read command, but does not yet provide the complete creation and monitoring experience.
 
-The redesign changes the scheduling unit and process ownership: one simulation will own the execution lease, and a reusable pool of workers will execute that simulation's trials concurrently. Do not describe the existing cross-simulation concurrency implementation as the target behavior.
+The next execution change is Milestone 3 (reusable JVM worker pool), followed by Milestone 4 (parallel trial dispatcher). Do not describe the current sequential single-worker trial execution as parallel.
 
 ## 4. Target Simulation execution architecture
 
@@ -307,9 +309,11 @@ Acceptance and tests:
 - Trial identity uniqueness and immutable configuration remain enforced.
 - Migration tests cover fresh database creation and all constraints.
 
-### Milestone 2 — Persistent global simulation scheduler
+### Milestone 2 — Persistent global simulation scheduler — implemented
 
 **Objective:** Replace independent simulation coordinators with one application-wide FIFO scheduler.
+
+Implementation status: the Rust application starts one scheduler after startup recovery. Simulation creation wakes it; the scheduler atomically activates the FIFO head through the SQLite execution lease, runs the current sequential worker loop, then advances the queue. Pause drains the run and releases the lease; resume re-enqueues at the tail. The manual `start_simulation` Tauri command has been removed. `get_simulation_queue_status` reports the active simulation ID and queued count. The reusable pool and parallel trial dispatch are not part of this milestone.
 
 Work:
 

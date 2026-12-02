@@ -37,9 +37,9 @@ fn commands_builder() -> BuilderOfSpecta {
             simulations::commands::create_simulation,
             simulations::commands::get_simulation,
             simulations::commands::list_simulations_of_variant,
+            simulations::commands::get_simulation_queue_status,
             simulations::commands::list_trials_of_simulation,
             simulations::commands::get_simulation_summary,
-            simulations::commands::start_simulation,
             simulations::commands::pause_simulation,
             simulations::commands::resume_simulation,
             simulations::commands::stop_simulation,
@@ -89,9 +89,9 @@ fn simulations_commands_builder() -> BuilderOfSpecta {
             simulations::commands::create_simulation,
             simulations::commands::get_simulation,
             simulations::commands::list_simulations_of_variant,
+            simulations::commands::get_simulation_queue_status,
             simulations::commands::list_trials_of_simulation,
             simulations::commands::get_simulation_summary,
-            simulations::commands::start_simulation,
             simulations::commands::pause_simulation,
             simulations::commands::resume_simulation,
             simulations::commands::stop_simulation,
@@ -261,7 +261,8 @@ pub fn run() {
                 application.state::<StateOfApp>().database.clone(),
             );
             tauri::async_runtime::block_on(coordinator.recover_interrupted())?;
-            application.manage(coordinator);
+            application.manage(coordinator.clone());
+            coordinator.start_scheduler();
 
             Ok(())
         })

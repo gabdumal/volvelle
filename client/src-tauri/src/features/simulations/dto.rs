@@ -128,6 +128,13 @@ fn serialize_configuration_for_frontend(
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
+pub struct DtoOfSimulationQueueStatus {
+    pub id_of_active_simulation: Option<String>,
+    pub count_of_queued_simulations: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct DtoOfTrial {
     pub id: String,
     pub id_of_simulation: String,

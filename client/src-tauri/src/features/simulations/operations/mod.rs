@@ -40,6 +40,12 @@ pub struct StatisticsOfPlayerInSimulation {
     pub average_rank: Option<f64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusOfSimulationQueue {
+    pub id_of_active_simulation: Option<IdOfSimulation>,
+    pub count_of_queued_simulations: u32,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct SummaryOfSimulation {
     pub count_of_trials_requested: u32,
@@ -144,6 +150,22 @@ pub async fn list_simulations_of_variant(
     id_of_variant: IdOfVariant,
 ) -> Result<Vec<Simulation>, ErrorOfSimulationOperation> {
     Ok(persistence::list_simulations_of_variant(database, id_of_variant).await?)
+}
+
+pub async fn activate_next_queued_simulation(
+    database: &SqlitePool,
+) -> Result<Option<IdOfSimulation>, ErrorOfSimulationOperation> {
+    Ok(persistence::activate_next_queued_simulation(database).await?)
+}
+
+pub async fn get_simulation_queue_status(
+    database: &SqlitePool,
+) -> Result<StatusOfSimulationQueue, ErrorOfSimulationOperation> {
+    let status = persistence::get_simulation_queue_status(database).await?;
+    Ok(StatusOfSimulationQueue {
+        id_of_active_simulation: status.id_of_active_simulation,
+        count_of_queued_simulations: status.count_of_queued_simulations,
+    })
 }
 
 pub async fn transition_simulation(
@@ -526,6 +548,56 @@ mod persistence_tests {
             first.fingerprint_of_configuration(),
             second.fingerprint_of_configuration(),
             "configuration fingerprints remain useful for comparison but do not deduplicate runs",
+        );
+    }
+
+    #[tokio::test]
+    async fn scheduler_activation_claims_only_the_fifo_head_and_releases_for_successor() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let first = create_simulation(
+            &database,
+            request(id_of_variant, "ControlledAgent"),
+            assessment(SeedabilityOfRandomSource::NotGuaranteed),
+        )
+        .await
+        .unwrap();
+        let second = create_simulation(
+            &database,
+            request(id_of_variant, "ControlledAgent"),
+            assessment(SeedabilityOfRandomSource::NotGuaranteed),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            activate_next_queued_simulation(&database).await.unwrap(),
+            Some(*first.id())
+        );
+        assert_eq!(
+            activate_next_queued_simulation(&database).await.unwrap(),
+            None,
+            "the active simulation lease prevents a second activation",
+        );
+        let queue_status = get_simulation_queue_status(&database).await.unwrap();
+        assert_eq!(queue_status.id_of_active_simulation, Some(*first.id()));
+        assert_eq!(queue_status.count_of_queued_simulations, 1);
+
+        transition_simulation(
+            &database,
+            *first.id(),
+            EventOfSimulationLifecycle::Fail,
+            Some("fixture failure".to_owned()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            activate_next_queued_simulation(&database).await.unwrap(),
+            Some(*second.id())
+        );
+        let second_after_activation = get_simulation(&database, *second.id()).await.unwrap();
+        assert_eq!(
+            second_after_activation.status(),
+            super::super::model::StatusOfSimulation::Running
         );
     }
 
