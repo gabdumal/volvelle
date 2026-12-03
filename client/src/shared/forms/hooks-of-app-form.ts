@@ -9,7 +9,7 @@ import { fieldContext, formContext } from "@/shared/forms/context-of-form";
 const { useAppForm, withFieldGroup, withForm } = createFormHook({
   fieldComponents: { FieldForNumber, FieldForText, FieldForTextarea },
   fieldContext,
-  formComponents: { FormOfEntity: PageForEntityForm },
+  formComponents: { PageForEntityForm },
   formContext,
 });
 

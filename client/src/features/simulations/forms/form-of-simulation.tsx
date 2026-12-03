@@ -1,18 +1,14 @@
 import { IconAlertCircle } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
 
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
-import type {
-  DtoOfLudiiAgentsForGame,
-  DtoOfSimulation,
-} from "@/shared/api/generated/simulations/commands";
+import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
 import { useCreateMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
-import { EmptyStateForAgentDiscovery } from "@/features/simulations/components/empty-state-for-agent-discovery";
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
 import {
   FIELDS_OF_FORM_OF_SIMULATION,
@@ -26,16 +22,14 @@ import {
   createRequestOfSimulation,
 } from "@/features/simulations/forms/schema-of-form-of-simulation";
 import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
-import { labelOfVariant } from "@/features/variants/utilities-of-variant";
-import { AlertForError } from "@/shared/components/feedback/alert-for-error";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { Page } from "@/shared/components/layout/page";
 import { Alert, AlertDescription } from "@/shared/components/ui/alert";
-import { PageForEntityFormLayout } from "@/shared/forms/components/page-for-entity-form-layout";
+import { Button } from "@/shared/components/ui/button";
+import { toast } from "@/shared/components/ui/toast";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 import { getMessageOfError } from "@/shared/lib/errors";
 import { EMPTY } from "@/shared/lib/utils";
-
-const preventSubmitOfFormWithoutAgentDiscovery = async (): Promise<void> => Promise.resolve();
 
 const InformationAboutSimulationQueue = () => (
   <Alert className="text-muted-foreground" role="note">
@@ -48,7 +42,6 @@ const InformationAboutSimulationQueue = () => (
 interface PropsOfFormForSimulation {
   countOfPlayers: number;
   idOfVariant: string;
-  nameOfGame: string;
   onCancel: () => Promise<unknown>;
   onCreated: (idOfSimulation: string) => Promise<void>;
   project: DtoOfProject;
@@ -60,7 +53,6 @@ interface PropsOfFormForSimulation {
 const FormForSimulation = ({
   countOfPlayers,
   idOfVariant,
-  nameOfGame,
   onCancel,
   onCreated,
   project,
@@ -115,7 +107,7 @@ const FormForSimulation = ({
 
   return (
     <form.AppForm>
-      <form.FormOfEntity
+      <form.PageForEntityForm
         breadcrumbs={
           <BreadcrumbsOfVariant
             current="Create simulation"
@@ -127,60 +119,60 @@ const FormForSimulation = ({
         mode="create"
         namesOfEntity={DEFINITION_OF_SIMULATION.names}
         onCancel={onCancel}
-        subtitle={`Create a simulation for ${labelOfVariant(variant)}.`}
       >
         <FieldsOfFormOfSimulation
           agentConfigurations={agentConfigurations}
           errorOfAgentConfigurations={errorOfAgentConfigurations}
           form={form}
           idOfPlayerAssignments={idOfPlayerAssignments}
-          nameOfGame={nameOfGame}
           onAgentSelected={handleAgentSelected}
           registeredAgentNames={registeredAgentNames}
           registeredNamesOfAgentsBeingInspected={registeredNamesOfAgentsBeingInspected}
         />
         <InformationAboutSimulationQueue />
-      </form.FormOfEntity>
+      </form.PageForEntityForm>
     </form.AppForm>
   );
 };
 
-interface PropsOfFormForAgentDiscoveryState {
+interface PropsOfPageForUnavailableAgents {
   breadcrumbs: ReactNode;
-  children: ReactNode;
-  isBusy?: boolean;
   onCancel: () => Promise<unknown>;
-  subtitle: string;
 }
 
-const FormForAgentDiscoveryState = ({
-  breadcrumbs,
-  children,
-  isBusy = false,
-  onCancel,
-  subtitle,
-}: PropsOfFormForAgentDiscoveryState) => (
-  <PageForEntityFormLayout
-    breadcrumbs={breadcrumbs}
-    isBusy={isBusy}
-    isSubmitDisabled
-    isSubmitting={false}
-    mode="create"
-    namesOfEntity={DEFINITION_OF_SIMULATION.names}
-    onCancel={onCancel}
-    onSubmit={preventSubmitOfFormWithoutAgentDiscovery}
-    subtitle={subtitle}
-  >
-    {children}
-    <InformationAboutSimulationQueue />
-  </PageForEntityFormLayout>
-);
+const PageForUnavailableAgents = ({ breadcrumbs, onCancel }: PropsOfPageForUnavailableAgents) => {
+  const handleCancel = (): void => {
+    onCancel().catch((error: unknown) => {
+      toast.add({
+        description: getMessageOfError(error, "The page could not be closed. Please try again."),
+        title: "Navigation failed",
+        type: "error",
+      });
+    });
+  };
+
+  return (
+    <Page
+      actions={
+        <Button onClick={handleCancel} type="button" variant="outline">
+          Back to variant
+        </Button>
+      }
+      breadcrumbs={breadcrumbs}
+      title="Create simulation"
+    >
+      <EmptyState
+        description="Ludii did not report any compatible agents for this game."
+        icon={<IconAlertCircle />}
+        title="No compatible agents"
+        variant="danger"
+      />
+    </Page>
+  );
+};
 
 interface PropsOfFormOfSimulation {
-  agentDiscovery: DtoOfLudiiAgentsForGame | undefined;
-  errorOfAgentDiscovery: Error | null;
   idOfVariant: string;
-  isAgentDiscoveryPending: boolean;
   onCancel: () => Promise<unknown>;
   onCreated: (idOfSimulation: string) => Promise<void>;
   project: DtoOfProject;
@@ -189,16 +181,16 @@ interface PropsOfFormOfSimulation {
 }
 
 const FormOfSimulation = ({
-  agentDiscovery,
-  errorOfAgentDiscovery,
   idOfVariant,
-  isAgentDiscoveryPending,
   onCancel,
   onCreated,
   project,
   prototype,
   variant,
 }: PropsOfFormOfSimulation) => {
+  const { data: agentDiscovery } = useSuspenseQuery(
+    queriesOfSimulation.agentsForVariant(idOfVariant),
+  );
   const breadcrumbs = (
     <BreadcrumbsOfVariant
       current="Create simulation"
@@ -207,46 +199,10 @@ const FormOfSimulation = ({
       variant={variant}
     />
   );
-  const subtitle = `Create a simulation for ${labelOfVariant(variant)}.`;
-  const registeredAgentNames = agentDiscovery?.registeredAgentNames ?? [];
-  const hasCompatibleAgents = registeredAgentNames.length > EMPTY;
+  const { registeredAgentNames } = agentDiscovery;
 
-  if (isAgentDiscoveryPending) {
-    return (
-      <FormForAgentDiscoveryState
-        breadcrumbs={breadcrumbs}
-        isBusy
-        onCancel={onCancel}
-        subtitle={subtitle}
-      >
-        <EmptyStateForAgentDiscovery />
-      </FormForAgentDiscoveryState>
-    );
-  }
-
-  if (errorOfAgentDiscovery !== null) {
-    return (
-      <FormForAgentDiscoveryState breadcrumbs={breadcrumbs} onCancel={onCancel} subtitle={subtitle}>
-        <AlertForError
-          error={errorOfAgentDiscovery}
-          fallbackDescription="The available agents could not be loaded. Check the Ludii runtime and try again."
-          title="Agent discovery failed"
-        />
-      </FormForAgentDiscoveryState>
-    );
-  }
-
-  if (!agentDiscovery || !hasCompatibleAgents) {
-    return (
-      <FormForAgentDiscoveryState breadcrumbs={breadcrumbs} onCancel={onCancel} subtitle={subtitle}>
-        <EmptyState
-          description="Ludii did not report any compatible agents for this game."
-          icon={<IconAlertCircle />}
-          title="No compatible agents"
-          variant="danger"
-        />
-      </FormForAgentDiscoveryState>
-    );
+  if (registeredAgentNames.length === EMPTY) {
+    return <PageForUnavailableAgents breadcrumbs={breadcrumbs} onCancel={onCancel} />;
   }
 
   return (
@@ -254,7 +210,6 @@ const FormOfSimulation = ({
       countOfPlayers={agentDiscovery.countOfPlayers}
       idOfVariant={idOfVariant}
       key={idOfVariant}
-      nameOfGame={agentDiscovery.nameOfGame}
       onCancel={onCancel}
       onCreated={onCreated}
       project={project}

@@ -86,6 +86,9 @@ const FieldForString = ({
             </span>
           ) : null}
         </FieldLabel>
+        {typeof description === "string" ? (
+          <FieldDescription id={idOfDescription}>{description}</FieldDescription>
+        ) : null}
       </FieldContent>
       {control === "textarea" ? (
         <Textarea
@@ -107,9 +110,6 @@ const FieldForString = ({
         />
       )}
       <div>
-        {typeof description === "string" ? (
-          <FieldDescription id={idOfDescription}>{description}</FieldDescription>
-        ) : null}
         {countOfGraphemes === null || typeof maxGraphemes !== "number" ? null : (
           <FieldDescription className={isOverLimit ? "text-destructive" : ""} id={idOfCounter}>
             {countOfGraphemes}/{maxGraphemes} graphemes

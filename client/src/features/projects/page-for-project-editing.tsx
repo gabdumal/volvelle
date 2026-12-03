@@ -36,7 +36,6 @@ const PageForProjectEditing = ({ project }: PropsOfPageForProjectEditing) => {
       }}
       onSuccess={handleSuccess}
       submit={submit}
-      subtitle="Update this project's details."
     />
   );
 };

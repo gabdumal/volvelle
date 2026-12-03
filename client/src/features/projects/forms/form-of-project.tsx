@@ -22,7 +22,7 @@ interface PropsOfFormOfProject {
   onCancel: () => Promise<unknown>;
   onSuccess: (project: DtoOfProject) => Promise<unknown>;
   submit: (values: ValuesOfFormOfProject) => Promise<DtoOfProject>;
-  subtitle: string;
+  subtitle?: string;
 }
 
 const FormOfProject = ({
@@ -50,7 +50,7 @@ const FormOfProject = ({
 
   return (
     <form.AppForm>
-      <form.FormOfEntity
+      <form.PageForEntityForm
         breadcrumbs={breadcrumbs}
         mode={mode}
         namesOfEntity={DEFINITION_OF_PROJECT.names}
@@ -58,7 +58,7 @@ const FormOfProject = ({
         subtitle={subtitle}
       >
         <FieldsOfFormOfProject form={form} />
-      </form.FormOfEntity>
+      </form.PageForEntityForm>
     </form.AppForm>
   );
 };

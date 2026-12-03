@@ -14,6 +14,7 @@ import {
 } from "@/features/variants/forms/schema-of-form-of-variant-annotations";
 import { labelOfVariant } from "@/features/variants/utilities-of-variant";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
+import { FieldSetOfForm } from "@/shared/forms/components/field-set-of-form";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 import { EMPTY } from "@/shared/lib/utils";
 
@@ -68,33 +69,33 @@ const FormOfVariantAnnotations = ({
 
   return (
     <form.AppForm>
-      <form.FormOfEntity
+      <form.PageForEntityForm
         breadcrumbs={breadcrumbs}
         mode="edit"
         namesOfEntity={DEFINITION_OF_VARIANT.names}
         onCancel={onCancel}
-        subtitle="Update the variant's name and notes. Its compiled configuration and Ludii provenance are read-only."
       >
-        <form.AppField name="name">
-          {(field) => (
-            <field.FieldForText
-              description="Names must be unique within this prototype. Leave the field blank to keep this variant unnamed."
-              label="Name (optional)"
-              maxGraphemes={RULES_OF_VARIANT.name.maxGraphemes}
-              placeholder="Add a name"
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="notes">
-          {(field) => (
-            <field.FieldForTextarea
-              label="Notes"
-              maxGraphemes={RULES_OF_VARIANT.notes.maxGraphemes}
-              placeholder="Add context about this variant…"
-            />
-          )}
-        </form.AppField>
-      </form.FormOfEntity>
+        <FieldSetOfForm title="Definitions">
+          <form.AppField name="name">
+            {(field) => (
+              <field.FieldForText
+                label="Name (optional)"
+                maxGraphemes={RULES_OF_VARIANT.name.maxGraphemes}
+                placeholder="Add a name"
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="notes">
+            {(field) => (
+              <field.FieldForTextarea
+                label="Notes"
+                maxGraphemes={RULES_OF_VARIANT.notes.maxGraphemes}
+                placeholder="Add context about this variant…"
+              />
+            )}
+          </form.AppField>
+        </FieldSetOfForm>
+      </form.PageForEntityForm>
     </form.AppForm>
   );
 };

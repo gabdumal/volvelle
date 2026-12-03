@@ -6,7 +6,7 @@ import type { DtoOfSimulation } from "@/shared/api/generated/simulations/command
 import { parseConfigurationOfSimulation } from "@/features/simulations/api/schemas-of-simulation";
 import { SectionOfSimulationConfiguration } from "@/features/simulations/components/details/section-of-simulation-configuration";
 
-const configuration = parseConfigurationOfSimulation(
+const parsedConfiguration = parseConfigurationOfSimulation(
   JSON.stringify({
     assignments: [
       {
@@ -37,10 +37,37 @@ const configuration = parseConfigurationOfSimulation(
   }),
 );
 
-const simulation = { countOfTrialsRequested: 10 } as DtoOfSimulation;
+if (parsedConfiguration === null) {
+  throw new Error("The simulation configuration fixture must be valid.");
+}
+
+const configuration = parsedConfiguration;
+
+const simulation: DtoOfSimulation = {
+  configurationJson: "{}",
+  countOfTrialsRequested: 10,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  fingerprintOfConfiguration: "fingerprint",
+  finishedAt: null,
+  id: "simulation",
+  idOfVariant: "variant",
+  messageOfFailure: null,
+  name: "Test simulation",
+  notes: "",
+  startedAt: null,
+  status: "completed",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+const assignmentUsingDefaults = configuration.assignments.find(
+  (assignment) => assignment.registeredAgentName === "Random",
+);
+const COUNT_OF_DEFAULT_LIMITS_IN_FIXTURE = Object.values(
+  assignmentUsingDefaults?.configuration ?? {},
+).filter((value) => value === null).length;
 
 describe("SectionOfSimulationConfiguration", () => {
-  it("displays all four saved player limits and identifies defaults", () => {
+  it("displays every saved player limit and identifies defaults", () => {
     const markup = renderToStaticMarkup(
       <SectionOfSimulationConfiguration configuration={configuration} simulation={simulation} />,
     );
@@ -53,6 +80,6 @@ describe("SectionOfSimulationConfiguration", () => {
     expect(markup).toContain(">7</span>");
     expect(markup).toContain("Leniency");
     expect(markup).toContain("0.25");
-    expect(markup.match(/>Default</g)).toHaveLength(4);
+    expect(markup.match(/>Default</gu)).toHaveLength(COUNT_OF_DEFAULT_LIMITS_IN_FIXTURE);
   });
 });

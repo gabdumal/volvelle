@@ -28,7 +28,6 @@ const PageForProjectCreation = () => {
       }}
       onSuccess={handleSuccess}
       submit={submit}
-      subtitle="Start a new workspace for your game design and development ideas."
     />
   );
 };

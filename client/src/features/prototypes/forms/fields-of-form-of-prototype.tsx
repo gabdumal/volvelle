@@ -13,6 +13,7 @@ import {
 } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/shared/components/ui/item";
+import { FieldSetOfForm } from "@/shared/forms/components/field-set-of-form";
 import { withForm } from "@/shared/forms/hooks-of-app-form";
 import { getMessagesOfFieldErrors } from "@/shared/forms/messages-of-field-errors";
 import { EMPTY } from "@/shared/lib/utils";
@@ -193,67 +194,62 @@ const FieldsOfFormOfPrototype = withForm({
   render: function render({ form, mode }) {
     return (
       <>
-        <form.AppField name="name">
-          {(field) => (
-            <field.FieldForText
-              label="Name"
-              maxGraphemes={RULES_OF_PROTOTYPE.name.maxGraphemes}
-              placeholder="Initial rules"
-              required
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="notes">
-          {(field) => (
-            <field.FieldForTextarea
-              label="Notes"
-              maxGraphemes={RULES_OF_PROTOTYPE.notes.maxGraphemes}
-              placeholder="What makes this prototype different?"
-            />
-          )}
-        </form.AppField>
-        {mode === "edit" ? (
-          <form.AppField name="nameOfSourceFile">
+        <FieldSetOfForm title="Definitions">
+          <form.AppField name="name">
             {(field) => (
               <field.FieldForText
-                label="Ludii source filename"
-                maxGraphemes={RULES_OF_PROTOTYPE.nameOfSourceFile.maxGraphemes}
-                placeholder="Chess.lud"
+                label="Name"
+                maxGraphemes={RULES_OF_PROTOTYPE.name.maxGraphemes}
+                placeholder="Initial rules"
                 required
               />
             )}
           </form.AppField>
-        ) : null}
-        {mode === "create" ? (
-          <form.AppField name="content">
-            {(contentField) => (
-              <form.AppField name="nameOfSourceFile">
-                {(fieldOfNameOfSourceFile) => (
-                  <FieldForLudiiDescriptionFile
-                    contentErrors={getMessagesOfFieldErrors(contentField.state.meta.errors)}
-                    errorsOfNameOfSourceFile={getMessagesOfFieldErrors(
-                      fieldOfNameOfSourceFile.state.meta.errors,
-                    )}
-                    onBlurOfNameOfSourceFile={fieldOfNameOfSourceFile.handleBlur}
-                    onChangeOfNameOfSourceFile={fieldOfNameOfSourceFile.handleChange}
-                    onContentBlur={contentField.handleBlur}
-                    onContentChange={contentField.handleChange}
-                  />
-                )}
-              </form.AppField>
+          <form.AppField name="notes">
+            {(field) => (
+              <field.FieldForTextarea
+                label="Notes"
+                maxGraphemes={RULES_OF_PROTOTYPE.notes.maxGraphemes}
+                placeholder="What makes this prototype different?"
+              />
             )}
           </form.AppField>
-        ) : (
-          <Field>
-            <FieldContent>
-              <FieldLabel>Source description</FieldLabel>
-              <FieldDescription>
-                The original Ludii description is preserved. Its content cannot be changed when
-                editing prototype details.
-              </FieldDescription>
-            </FieldContent>
-          </Field>
-        )}
+        </FieldSetOfForm>
+        <FieldSetOfForm title="Ludii source">
+          {mode === "edit" ? (
+            <form.AppField name="nameOfSourceFile">
+              {(field) => (
+                <field.FieldForText
+                  description="Update the source filename. The original description content is preserved."
+                  label="Ludii source filename"
+                  maxGraphemes={RULES_OF_PROTOTYPE.nameOfSourceFile.maxGraphemes}
+                  placeholder="Chess.lud"
+                  required
+                />
+              )}
+            </form.AppField>
+          ) : null}
+          {mode === "create" ? (
+            <form.AppField name="content">
+              {(contentField) => (
+                <form.AppField name="nameOfSourceFile">
+                  {(fieldOfNameOfSourceFile) => (
+                    <FieldForLudiiDescriptionFile
+                      contentErrors={getMessagesOfFieldErrors(contentField.state.meta.errors)}
+                      errorsOfNameOfSourceFile={getMessagesOfFieldErrors(
+                        fieldOfNameOfSourceFile.state.meta.errors,
+                      )}
+                      onBlurOfNameOfSourceFile={fieldOfNameOfSourceFile.handleBlur}
+                      onChangeOfNameOfSourceFile={fieldOfNameOfSourceFile.handleChange}
+                      onContentBlur={contentField.handleBlur}
+                      onContentChange={contentField.handleChange}
+                    />
+                  )}
+                </form.AppField>
+              )}
+            </form.AppField>
+          ) : null}
+        </FieldSetOfForm>
       </>
     );
   },

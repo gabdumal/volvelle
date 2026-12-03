@@ -1,5 +1,6 @@
 import { DEFAULT_VALUES_OF_FORM_OF_PROJECT } from "@/features/projects/forms/schema-of-form-of-project";
 import { RULES_OF_PROJECT } from "@/shared/api/generated/projects/rules";
+import { FieldSetOfForm } from "@/shared/forms/components/field-set-of-form";
 import { withForm } from "@/shared/forms/hooks-of-app-form";
 
 const FIELDS_OF_FORM_OF_PROJECT = ["name", "notes"] as const;
@@ -9,7 +10,7 @@ const FieldsOfFormOfProject = withForm({
   defaultValues: DEFAULT_VALUES_OF_FORM_OF_PROJECT,
   render: function render({ form }) {
     return (
-      <>
+      <FieldSetOfForm title="Definitions">
         <form.AppField name="name">
           {(field) => (
             <field.FieldForText
@@ -29,7 +30,7 @@ const FieldsOfFormOfProject = withForm({
             />
           )}
         </form.AppField>
-      </>
+      </FieldSetOfForm>
     );
   },
 });

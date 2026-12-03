@@ -55,19 +55,14 @@ const FormOfPrototype = ({
 
   return (
     <form.AppForm>
-      <form.FormOfEntity
+      <form.PageForEntityForm
         breadcrumbs={breadcrumbs}
         mode={mode}
         namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
         onCancel={onCancel}
-        subtitle={
-          mode === "create"
-            ? "Add a Ludii description to create a new game prototype."
-            : "Update the prototype's name, notes, and Ludii source filename."
-        }
       >
         <FieldsOfFormOfPrototype form={form} mode={mode} />
-      </form.FormOfEntity>
+      </form.PageForEntityForm>
     </form.AppForm>
   );
 };

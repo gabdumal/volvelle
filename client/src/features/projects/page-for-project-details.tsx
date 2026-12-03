@@ -84,7 +84,6 @@ const PageForProjectDetails = ({
         />
       }
       breadcrumbs={<BreadcrumbsOfProject current={project.name} />}
-      subtitle="Project workspace and prototypes."
       title={project.name}
       width="full"
     >

@@ -12,6 +12,7 @@ import {
   getValuesOfFormOfSimulationAnnotations,
 } from "@/features/simulations/forms/schema-of-form-of-simulation-annotations";
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
+import { FieldSetOfForm } from "@/shared/forms/components/field-set-of-form";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 
 interface PropsOfFormOfSimulationAnnotations {
@@ -50,32 +51,37 @@ const FormOfSimulationAnnotations = ({
 
   return (
     <form.AppForm>
-      <form.FormOfEntity
+      <form.PageForEntityForm
         breadcrumbs={breadcrumbs}
         mode="edit"
         namesOfEntity={DEFINITION_OF_SIMULATION.names}
         onCancel={onCancel}
         subtitle="Update the simulation's name and notes. Its execution configuration and trial history are immutable."
       >
-        <form.AppField name="name">
-          {(field) => (
-            <field.FieldForText
-              label="Simulation name"
-              maxGraphemes={RULES_OF_SIMULATION.name.maxGraphemes}
-              required
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="notes">
-          {(field) => (
-            <field.FieldForTextarea
-              label="Notes"
-              maxGraphemes={RULES_OF_SIMULATION.notes.maxGraphemes}
-              placeholder="Add context about this simulation…"
-            />
-          )}
-        </form.AppField>
-      </form.FormOfEntity>
+        <FieldSetOfForm
+          description="Update the simulation's name and optional notes."
+          title="Definitions"
+        >
+          <form.AppField name="name">
+            {(field) => (
+              <field.FieldForText
+                label="Simulation name"
+                maxGraphemes={RULES_OF_SIMULATION.name.maxGraphemes}
+                required
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="notes">
+            {(field) => (
+              <field.FieldForTextarea
+                label="Notes"
+                maxGraphemes={RULES_OF_SIMULATION.notes.maxGraphemes}
+                placeholder="Add context about this simulation…"
+              />
+            )}
+          </form.AppField>
+        </FieldSetOfForm>
+      </form.PageForEntityForm>
     </form.AppForm>
   );
 };

@@ -22,7 +22,7 @@ interface PropsOfPageForEntityFormLayout extends PropsWithChildren {
   namesOfEntity: NamesOfEntity;
   onCancel: () => Promise<unknown>;
   onSubmit: () => Promise<unknown>;
-  subtitle: string;
+  subtitle?: string;
   width?: PropsOfPage["width"];
 }
 

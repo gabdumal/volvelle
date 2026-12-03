@@ -5,16 +5,34 @@ import type { DtoOfSimulation } from "@/shared/api/generated/simulations/command
 
 import { ActionsOfSimulationLifecycle } from "@/features/simulations/components/details/actions-of-simulation-lifecycle";
 
-const createSimulation = (status: string): DtoOfSimulation => ({ status }) as DtoOfSimulation;
+const createSimulation = (status: string): DtoOfSimulation => ({
+  configurationJson: "{}",
+  countOfTrialsRequested: 1,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  fingerprintOfConfiguration: "fingerprint",
+  finishedAt: null,
+  id: "simulation",
+  idOfVariant: "variant",
+  messageOfFailure: null,
+  name: "Test simulation",
+  notes: "",
+  startedAt: null,
+  status,
+  updatedAt: "2026-01-01T00:00:00.000Z",
+});
+
+const failIfLifecycleActionIsInvoked = (): void => {
+  throw new Error("Lifecycle actions should not run while rendering static markup.");
+};
 
 const renderActions = (status: string): string =>
   renderToStaticMarkup(
     <ActionsOfSimulationLifecycle
       isPending={false}
-      onForceStop={() => {}}
-      onPause={() => {}}
-      onResume={() => {}}
-      onStop={() => {}}
+      onForceStop={failIfLifecycleActionIsInvoked}
+      onPause={failIfLifecycleActionIsInvoked}
+      onResume={failIfLifecycleActionIsInvoked}
+      onStop={failIfLifecycleActionIsInvoked}
       simulation={createSimulation(status)}
     />,
   );
@@ -32,7 +50,7 @@ describe("ActionsOfSimulationLifecycle", () => {
     const markup = renderActions("stopping");
 
     expect(markup).toContain("Force stop");
-    expect(markup).not.toMatch(/>\s*Stop\s*</);
+    expect(markup).not.toMatch(/>\s*Stop\s*</u);
     expect(markup).not.toContain("Cancel");
   });
 
