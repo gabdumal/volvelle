@@ -26,7 +26,7 @@ const TableOfActiveVariants = ({
 
   return (
     <TableOfVariants
-      description="Review the compiled configurations currently available in this prototype. Use the search and filters to find a specific variant."
+      description="Recommended variants."
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
       messageOfEmptyState={messageOfEmptyState}

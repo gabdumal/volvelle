@@ -67,7 +67,7 @@ const SectionOfSimulationDetails = ({
     }
 
     wasPollingRef.current = isPolling;
-  }, [isPolling, summaryQuery.refetch, trialsQuery.refetch]);
+  }, [isPolling, summaryQuery, trialsQuery]);
 
   if (simulationQuery.isPending) {
     return (
@@ -142,7 +142,7 @@ const SectionOfSimulationDetails = ({
           />
         }
         className="gap-6"
-        subtitle={`Created ${new Date(simulation.createdAt).toLocaleString()} · ID ${simulation.id}`}
+        subtitle={`Created ${new Date(simulation.createdAt).toLocaleString()}`}
         title={simulation.name}
       >
         <div className="flex flex-col gap-6">

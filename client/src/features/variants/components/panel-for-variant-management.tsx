@@ -105,7 +105,7 @@ const PanelForVariantManagement = ({
           <Badge variant="secondary">{countsOfActivation.countOfHiddenVariants} hidden</Badge>
         </div>
       }
-      description="Choose which compiled configurations appear in the variants table. Hidden variants remain available here."
+      description="Choose which variants are rec&shy;om&shy;mended."
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
       include={{ disabled: mutation.isPending, onChange: handleActivationChange }}

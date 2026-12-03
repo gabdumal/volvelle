@@ -5,7 +5,6 @@ import { ProgressOfSimulation } from "@/features/simulations/components/progress
 import { AlertForError } from "@/shared/components/feedback/alert-for-error";
 import { Section } from "@/shared/components/layout/section";
 import { Skeleton } from "@/shared/components/ui/skeleton";
-import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfSectionOfTrialProgressOfSimulation {
   countOfTrialsRequested: number;

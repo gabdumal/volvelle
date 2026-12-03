@@ -1,5 +1,3 @@
-import { cn } from "cn";
-
 const HEADING_CLASSES = {
   h1: "heading-1",
   h2: "heading-2",
@@ -28,7 +26,7 @@ const HeadingBlock = ({ id, level = "h1", subtitle, title }: PropsOfHeadingBlock
   return (
     <div className="flex min-w-0 flex-col">
       <Heading
-        className={cn(HEADING_CLASSES[level], "wrap-anywhere")}
+        className={HEADING_CLASSES[level]}
         {...(level === "h1" ? { "data-page-title": "true" } : {})}
         id={id}
       >

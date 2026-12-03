@@ -30,11 +30,7 @@ const EmptyStateForUnknownError = ({ error }: PropsOfEmptyStateForUnknownError) 
             <CodeBlockCopyButton value={codeContent} />
           </CodeBlockActions>
         </CodeBlockHeader>
-        <CodeBlockContent
-          className="max-h-48 w-full scroll-fade-y *:wrap-anywhere"
-          lineNumbers
-          wrap
-        >
+        <CodeBlockContent className="max-h-48 w-full scroll-fade-y" lineNumbers wrap>
           {codeContent}
         </CodeBlockContent>
       </CodeBlock>

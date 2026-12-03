@@ -62,17 +62,6 @@ const SidebarOfApp = () => {
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton
-                    aria-current={pathname === "/" ? "page" : false}
-                    isActive={pathname === "/"}
-                    render={<Link onClick={closeMobileSidebar} to="/" />}
-                    tooltip="Simulations"
-                  >
-                    <IconActivity aria-hidden="true" />
-                    <span>Simulations</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton
                     aria-current={isProjectsActive ? "page" : false}
                     isActive={isProjectsActive}
                     render={<Link onClick={closeMobileSidebar} to="/projects" />}
@@ -80,6 +69,17 @@ const SidebarOfApp = () => {
                   >
                     <IconFolder aria-hidden="true" />
                     <span>Projects</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    aria-current={pathname === "/" ? "page" : false}
+                    isActive={pathname === "/"}
+                    render={<Link onClick={closeMobileSidebar} to="/" />}
+                    tooltip="Simulations"
+                  >
+                    <IconActivity aria-hidden="true" />
+                    <span>Simulations</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               </SidebarMenu>

@@ -7,7 +7,6 @@ import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
 import { SectionOfSimulationDetails } from "@/features/simulations/components/section-of-simulation-details";
 import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
-import { labelOfVariant } from "@/features/variants/utilities-of-variant";
 import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
 
@@ -54,7 +53,7 @@ const PageForSimulationDetails = ({
         variant={variant}
       />
     }
-    subtitle={`Trial execution and results for ${labelOfVariant(variant)}.`}
+    subtitle="Trial execution and results."
     title="Simulation details"
     width="full"
   >

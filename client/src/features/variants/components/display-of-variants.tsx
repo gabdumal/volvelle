@@ -20,11 +20,7 @@ interface PropsOfBadgeGroupOfVariant {
 const BadgeGroupOfVariant = ({ items }: PropsOfBadgeGroupOfVariant) => (
   <div className="flex min-w-0 flex-wrap gap-1.5">
     {items.map(({ key, label }) => (
-      <Badge
-        className="h-auto max-w-full min-w-0 wrap-anywhere whitespace-normal"
-        key={key}
-        variant="secondary"
-      >
+      <Badge className="h-auto max-w-full min-w-0 whitespace-normal" key={key} variant="secondary">
         {label}
       </Badge>
     ))}

@@ -146,7 +146,7 @@ const FieldForLudiiDescriptionFile = ({
             <IconFileText aria-hidden="true" />
           </ItemMedia>
           <ItemContent>
-            <ItemTitle className="max-w-full break-all">{nameOfFile}</ItemTitle>
+            <ItemTitle className="max-w-full">{nameOfFile}</ItemTitle>
           </ItemContent>
           <Button
             aria-label="Remove selected Ludii description file"

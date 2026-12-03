@@ -22,12 +22,7 @@
 }
 
 :root {
-  /* Hyphenation and word breaking*/
   hyphens: auto;
-  -webkit-hyphens: auto;
-  -ms-hyphens: auto;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
 
   /* Font rendering*/
   font-size: 1.125rem;

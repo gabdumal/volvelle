@@ -31,10 +31,7 @@ const SectionOfVariantConfiguration = ({ variant }: PropsOfSectionOfVariantConfi
   const labelOfMetadata = detailsOfMetadata.length > EMPTY ? detailsOfMetadata : "Not available";
 
   return (
-    <Section
-      subtitle="Read-only information from the successfully compiled Ludii configuration."
-      title="Compiled configuration"
-    >
+    <Section title="Compiled configuration">
       <ListOfDescriptions>
         <ItemOfListOfDescriptions term="Primary origin">
           {labelOfOriginOfVariant(variant.primaryOrigin)}
@@ -51,7 +48,9 @@ const SectionOfVariantConfiguration = ({ variant }: PropsOfSectionOfVariantConfi
         </ItemOfListOfDescriptions>
         <ItemOfListOfDescriptions term="Game metadata">{labelOfMetadata}</ItemOfListOfDescriptions>
         <ItemOfListOfDescriptions term="Fingerprint">
-          <code className="text-xs break-all text-muted-foreground">{variant.fingerprint}</code>
+          <code className="block max-w-full overflow-x-auto text-xs whitespace-nowrap text-muted-foreground">
+            {variant.fingerprint}
+          </code>
         </ItemOfListOfDescriptions>
       </ListOfDescriptions>
     </Section>
