@@ -1,3 +1,4 @@
+import { IconPencil } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
@@ -41,7 +42,8 @@ const PageForSimulationDetails = ({
         size="sm"
         variant="outline"
       >
-        Edit simulation
+        <IconPencil aria-hidden="true" />
+        Edit
       </Button>
     }
     breadcrumbs={

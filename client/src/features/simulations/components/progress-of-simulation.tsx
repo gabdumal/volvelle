@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { cn } from "cn";
+
 import type { DtoOfSummaryOfSimulation } from "@/shared/api/generated/simulations/commands";
 
 import {
@@ -12,12 +14,14 @@ import { Progress } from "@/shared/components/ui/progress";
 interface PropsOfProgressOfSimulation {
   children?: ReactNode;
   countOfTrialsRequested: number;
+  showTitle?: boolean;
   summary: DtoOfSummaryOfSimulation | undefined;
 }
 
 const ProgressOfSimulation = ({
   children,
   countOfTrialsRequested,
+  showTitle = true,
   summary,
 }: PropsOfProgressOfSimulation) => {
   const countOfResolved = countOfResolvedTrials(summary);
@@ -25,8 +29,13 @@ const ProgressOfSimulation = ({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3 text-sm">
-        <span className="font-medium">Trial progress</span>
+      <div
+        className={cn(
+          "flex items-center gap-3 text-sm",
+          showTitle ? "justify-between" : "justify-end",
+        )}
+      >
+        {showTitle ? <span className="font-medium">Trial progress</span> : null}
         <span className="text-muted-foreground tabular-nums">
           {countOfResolved.toLocaleString()} / {countOfTrialsRequested.toLocaleString()} resolved
         </span>
