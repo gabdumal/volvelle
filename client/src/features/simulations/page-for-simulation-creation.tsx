@@ -7,12 +7,13 @@ import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
 import { labelOfVariant } from "@/features/variants/utilities-of-variant";
 import { Page } from "@/shared/components/layout/page";
-import { Button } from "@/shared/components/ui/button";
+import { ButtonForFormSubmit } from "@/shared/forms/components/button-for-form-submit";
 
 interface PropsOfPageForSimulationCreation {
   children: ReactNode;
   idOfForm: string;
   isSubmitDisabled: boolean;
+  isSubmitting: boolean;
   project: DtoOfProject;
   prototype: DtoOfPrototype;
   variant: DtoOfVariant;
@@ -22,15 +23,20 @@ const PageForSimulationCreation = ({
   children,
   idOfForm,
   isSubmitDisabled,
+  isSubmitting,
   project,
   prototype,
   variant,
 }: PropsOfPageForSimulationCreation) => (
   <Page
     actions={
-      <Button disabled={isSubmitDisabled} form={idOfForm} type="submit">
-        Create and queue simulation
-      </Button>
+      <ButtonForFormSubmit
+        disabled={isSubmitDisabled}
+        form={idOfForm}
+        isSubmitting={isSubmitting}
+        label="Create simulation"
+        labelWhileSubmitting="Creating simulation…"
+      />
     }
     breadcrumbs={
       <BreadcrumbsOfVariant
@@ -40,7 +46,7 @@ const PageForSimulationCreation = ({
         variant={variant}
       />
     }
-    subtitle={`Create a simulation for ${labelOfVariant(variant)}. Its trials will be added to the global FIFO queue.`}
+    subtitle={`Create a simulation for ${labelOfVariant(variant)}.`}
     title="Create simulation"
   >
     {children}

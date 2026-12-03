@@ -45,7 +45,7 @@ const ProgressCount = ({ count, label }: { label: string; count: number }) => (
 const DescriptionRow = ({ label, value }: { label: string; value: string }) => (
   <div className="flex min-w-0 items-baseline justify-between gap-3">
     <span className="shrink-0 text-muted-foreground">{label}</span>
-    <span className="min-w-0 text-right font-medium break-words">{value}</span>
+    <span className="min-w-0 text-right font-medium wrap-break-word">{value}</span>
   </div>
 );
 

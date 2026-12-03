@@ -1,3 +1,5 @@
+import { IconChevronDown } from "@tabler/icons-react";
+
 import type { DtoOfLudiiRegisteredAgent } from "@/shared/api/generated/simulations/commands";
 
 import {
@@ -8,6 +10,11 @@ import {
 import { DEFAULT_VALUES_OF_FORM_OF_SIMULATION } from "@/features/simulations/forms/schema-of-form-of-simulation";
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
 import { Card, CardContent } from "@/shared/components/ui/card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/shared/components/ui/collapsible";
 import { Field, FieldContent, FieldError, FieldLabel } from "@/shared/components/ui/field";
 import {
   Select,
@@ -91,19 +98,35 @@ const FieldsOfFormOfSimulation = withForm({
     registeredAgentNames,
     registeredNamesOfAgentsBeingInspected,
   }) {
+    const gameRandomnessSeedabilityInformation = (
+      <div className="text-xs text-muted-foreground">
+        <p>Game randomness: {gameRandomnessSeedability.toLowerCase()}.</p>
+        <p>{gameRandomnessSeedabilityDetails}</p>
+      </div>
+    );
+
     return (
       <>
-        <div className="grid gap-3 md:grid-cols-2">
-          <form.AppField name="name">
-            {(field) => (
-              <field.FieldForText
-                label="Simulation name"
-                maxGraphemes={RULES_OF_SIMULATION.name.maxGraphemes}
-                placeholder="Baseline matchup"
-                required
-              />
-            )}
-          </form.AppField>
+        <form.AppField name="name">
+          {(field) => (
+            <field.FieldForText
+              label="Simulation name"
+              maxGraphemes={RULES_OF_SIMULATION.name.maxGraphemes}
+              placeholder="Baseline matchup"
+              required
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="notes">
+          {(field) => (
+            <field.FieldForTextarea
+              label="Notes"
+              maxGraphemes={RULES_OF_SIMULATION.notes.maxGraphemes}
+              placeholder="Describe the purpose of this simulation…"
+            />
+          )}
+        </form.AppField>
+        <div className="flex flex-col items-start gap-[inherit] @md/page:flex-row">
           <form.AppField name="countOfTrialsRequested">
             {(field) => (
               <field.FieldForNumber
@@ -115,27 +138,18 @@ const FieldsOfFormOfSimulation = withForm({
               />
             )}
           </form.AppField>
+          <form.AppField name="maxTurnsPerPlayer">
+            {(field) => (
+              <field.FieldForNumber
+                label="Maximum turns per player"
+                max={MAXIMUM_VALUE_OF_U32}
+                min={MINIMUM_POSITIVE_VALUE}
+                placeholder="No limit"
+                step={MINIMUM_POSITIVE_VALUE}
+              />
+            )}
+          </form.AppField>
         </div>
-        <form.AppField name="notes">
-          {(field) => (
-            <field.FieldForTextarea
-              label="Notes"
-              maxGraphemes={RULES_OF_SIMULATION.notes.maxGraphemes}
-              placeholder="Describe the purpose of this simulation…"
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="maxTurnsPerPlayer">
-          {(field) => (
-            <field.FieldForNumber
-              label="Maximum turns per player"
-              max={MAXIMUM_VALUE_OF_U32}
-              min={MINIMUM_POSITIVE_VALUE}
-              placeholder="No limit"
-              step={MINIMUM_POSITIVE_VALUE}
-            />
-          )}
-        </form.AppField>
         <form.AppField mode="array" name="assignments">
           {(assignmentsField) => (
             <div className="flex flex-col gap-3" id={idOfPlayerAssignments}>
@@ -147,10 +161,7 @@ const FieldsOfFormOfSimulation = withForm({
                     ? "player"
                     : "players"}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  Game randomness: {gameRandomnessSeedability.toLowerCase()} ·{" "}
-                  {gameRandomnessSeedabilityDetails}
-                </p>
+                {gameRandomnessSeedabilityInformation}
               </div>
               {assignmentsField.state.value.map((assignment, index) => {
                 const numberOfPlayer = index + PLAYER_NUMBER_OFFSET;
@@ -230,11 +241,15 @@ const FieldsOfFormOfSimulation = withForm({
                           })}
                         </p>
                       )}
-                      <details className="text-sm">
-                        <summary className="cursor-pointer font-medium">
+                      <Collapsible className="text-sm">
+                        <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left font-medium">
                           Agent limits (optional)
-                        </summary>
-                        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                          <IconChevronDown
+                            aria-hidden="true"
+                            className="size-4 transition-transform group-data-[open]:rotate-180"
+                          />
+                        </CollapsibleTrigger>
+                        <CollapsibleContent className="mt-3 grid gap-3 sm:grid-cols-2">
                           <form.AppField name={nameOfMaxSeconds}>
                             {(field) => (
                               <field.FieldForNumber
@@ -286,8 +301,8 @@ const FieldsOfFormOfSimulation = withForm({
                               />
                             )}
                           </form.AppField>
-                        </div>
-                      </details>
+                        </CollapsibleContent>
+                      </Collapsible>
                     </CardContent>
                   </Card>
                 );
