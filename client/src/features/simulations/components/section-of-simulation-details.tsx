@@ -1,3 +1,4 @@
+import { IconAlertCircle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 
 import { useLifecycleMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
@@ -5,49 +6,24 @@ import {
   queriesOfSimulation,
   shouldPollSimulation,
 } from "@/features/simulations/api/queries-of-simulation";
-import {
-  parseConfigurationOfSimulation,
-  parseResultOfTrial,
-} from "@/features/simulations/api/schemas-of-simulation";
-import { BadgeForSimulationStatus } from "@/features/simulations/components/badge-for-simulation-status";
-import { BadgeForTrialStatus } from "@/features/simulations/components/badge-for-trial-status";
-import { ProgressOfSimulation } from "@/features/simulations/components/progress-of-simulation";
-import { formatDurationInSeconds } from "@/features/simulations/utilities-of-simulation";
+import { parseConfigurationOfSimulation } from "@/features/simulations/api/schemas-of-simulation";
+import { ActionsOfSimulationLifecycle } from "@/features/simulations/components/details/actions-of-simulation-lifecycle";
+import { CardOfAggregateResultsOfSimulation } from "@/features/simulations/components/details/card-of-aggregate-results-of-simulation";
+import { CardOfConfigurationOfSimulation } from "@/features/simulations/components/details/card-of-configuration-of-simulation";
+import { CardOfPlayerAssignmentsOfSimulation } from "@/features/simulations/components/details/card-of-player-assignments-of-simulation";
+import { CardOfTrialHistoryOfSimulation } from "@/features/simulations/components/details/card-of-trial-history-of-simulation";
+import { CardOfTrialProgressOfSimulation } from "@/features/simulations/components/details/card-of-trial-progress-of-simulation";
+import { AlertForError } from "@/shared/components/feedback/alert-for-error";
+import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { EmptyStateForEntityLoadingError } from "@/shared/components/feedback/loading/empty-state-for-entity-loading-error";
 import { Section } from "@/shared/components/layout/section";
-import { Alert, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
-import { Button } from "@/shared/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/shared/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/shared/components/ui/table";
+import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfSectionOfSimulationDetails {
   idOfSimulation: string;
   idOfVariant: string;
 }
-
-const DECIMAL_PLACES_FOR_AVERAGE_MOVES = 1;
-const DECIMAL_PLACES_FOR_AVERAGE_RANK = 2;
-
-const ProgressCount = ({ count, label }: { label: string; count: number }) => (
-  <div className="flex items-baseline justify-between gap-2">
-    <span className="text-muted-foreground">{label}</span>
-    <span className="font-medium tabular-nums">{count.toLocaleString()}</span>
-  </div>
-);
-
-const DescriptionRow = ({ label, value }: { label: string; value: string }) => (
-  <div className="flex min-w-0 items-baseline justify-between gap-3">
-    <span className="shrink-0 text-muted-foreground">{label}</span>
-    <span className="min-w-0 text-right font-medium wrap-break-word">{value}</span>
-  </div>
-);
 
 const SectionOfSimulationDetails = ({
   idOfSimulation,
@@ -70,336 +46,137 @@ const SectionOfSimulationDetails = ({
   const resumeMutation = useLifecycleMutationOfSimulation("resume", idOfSimulation);
   const stopMutation = useLifecycleMutationOfSimulation("stop", idOfSimulation);
   const cancelMutation = useLifecycleMutationOfSimulation("cancel", idOfSimulation);
+  const isPendingMutation =
+    pauseMutation.isPending ||
+    resumeMutation.isPending ||
+    stopMutation.isPending ||
+    cancelMutation.isPending;
+  const mutationError =
+    pauseMutation.error ?? resumeMutation.error ?? stopMutation.error ?? cancelMutation.error;
 
   if (simulationQuery.isPending) {
     return (
-      <Section title="Simulation details">
-        <p className="text-sm text-muted-foreground">Loading simulation…</p>
-      </Section>
+      <div className="flex flex-col gap-6">
+        <Skeleton className="h-24 w-full" />
+        <div className="grid gap-6 md:grid-cols-2">
+          <Skeleton className="h-52 w-full" />
+          <Skeleton className="h-52 w-full" />
+        </div>
+        <Skeleton className="h-64 w-full" />
+      </div>
     );
   }
 
   if (simulationQuery.isError) {
     return (
-      <Section title="Simulation details">
-        <Alert variant="destructive">
-          <AlertTitle>Simulation unavailable</AlertTitle>
-          <AlertDescription>{simulationQuery.error.message}</AlertDescription>
-        </Alert>
-      </Section>
+      <EmptyStateForEntityLoadingError
+        nameOfEntity="simulation"
+        onRetry={async () => {
+          await simulationQuery.refetch();
+        }}
+      />
     );
   }
 
   if (typeof simulation === "undefined") {
     return (
-      <Section title="Simulation details">
-        <Alert variant="destructive">
-          <AlertTitle>Simulation unavailable</AlertTitle>
-          <AlertDescription>The requested simulation could not be found.</AlertDescription>
-        </Alert>
-      </Section>
+      <EmptyState
+        description="The requested simulation does not exist or may have been deleted."
+        icon={<IconAlertCircle />}
+        title="Simulation not found"
+        variant="danger"
+      />
     );
   }
 
   if (simulation.idOfVariant !== idOfVariant) {
     return (
-      <Section title="Simulation details">
-        <Alert variant="destructive">
-          <AlertTitle>Simulation unavailable</AlertTitle>
-          <AlertDescription>
-            This simulation does not belong to the requested variant.
-          </AlertDescription>
-        </Alert>
-      </Section>
+      <EmptyState
+        description="This simulation does not belong to the requested variant."
+        icon={<IconAlertCircle />}
+        title="Simulation unavailable"
+        variant="danger"
+      />
     );
   }
 
   const summary = summaryQuery.data;
   const trials = trialsQuery.data ?? [];
   const configuration = parseConfigurationOfSimulation(simulation.configurationJson);
-  const isPendingMutation =
-    pauseMutation.isPending ||
-    resumeMutation.isPending ||
-    stopMutation.isPending ||
-    cancelMutation.isPending;
-  const canPause = simulation.status === "running";
-  const canResume = simulation.status === "paused";
-  const canStop = ["queued", "running", "pausing", "paused"].includes(simulation.status);
-  const canCancel = ["queued", "running", "pausing", "stopping", "paused"].includes(
-    simulation.status,
-  );
-  const mutationError =
-    pauseMutation.error ?? resumeMutation.error ?? stopMutation.error ?? cancelMutation.error;
 
   return (
     <Section
       actions={
-        <div className="flex flex-wrap items-center gap-2">
-          <BadgeForSimulationStatus status={simulation.status} />
-          {canPause ? (
-            <Button
-              disabled={isPendingMutation}
-              onClick={() => {
-                pauseMutation.mutate();
-              }}
-              size="sm"
-              variant="outline"
-            >
-              Pause
-            </Button>
-          ) : null}
-          {canResume ? (
-            <Button
-              disabled={isPendingMutation}
-              onClick={() => {
-                resumeMutation.mutate();
-              }}
-              size="sm"
-            >
-              Resume
-            </Button>
-          ) : null}
-          {canStop ? (
-            <Button
-              disabled={isPendingMutation}
-              onClick={() => {
-                stopMutation.mutate();
-              }}
-              size="sm"
-              variant="outline"
-            >
-              Stop
-            </Button>
-          ) : null}
-          {canCancel ? (
-            <Button
-              disabled={isPendingMutation}
-              onClick={() => {
-                cancelMutation.mutate();
-              }}
-              size="sm"
-              variant="destructive"
-            >
-              Cancel
-            </Button>
-          ) : null}
-        </div>
+        <ActionsOfSimulationLifecycle
+          isPending={isPendingMutation}
+          onCancel={() => {
+            cancelMutation.mutate();
+          }}
+          onPause={() => {
+            pauseMutation.mutate();
+          }}
+          onResume={() => {
+            resumeMutation.mutate();
+          }}
+          onStop={() => {
+            stopMutation.mutate();
+          }}
+          simulation={simulation}
+        />
       }
+      className="gap-6"
       subtitle={`Created ${new Date(simulation.createdAt).toLocaleString()} · ID ${simulation.id}`}
       title={simulation.name}
     >
-      {mutationError === null ? null : (
-        <Alert variant="destructive">
-          <AlertTitle>Action failed</AlertTitle>
-          <AlertDescription>{mutationError.message}</AlertDescription>
-        </Alert>
-      )}
-      {simulation.messageOfFailure !== null && simulation.messageOfFailure.length > EMPTY ? (
-        <Alert variant="destructive">
-          <AlertTitle>Simulation failure</AlertTitle>
-          <AlertDescription>{simulation.messageOfFailure}</AlertDescription>
-        </Alert>
-      ) : null}
-      {summaryQuery.isError ? (
-        <Alert variant="destructive">
-          <AlertTitle>Results unavailable</AlertTitle>
-          <AlertDescription>{summaryQuery.error.message}</AlertDescription>
-        </Alert>
-      ) : null}
-      {trialsQuery.isError ? (
-        <Alert variant="destructive">
-          <AlertTitle>Trial history unavailable</AlertTitle>
-          <AlertDescription>{trialsQuery.error.message}</AlertDescription>
-        </Alert>
-      ) : null}
+      <div className="flex flex-col gap-6">
+        {mutationError === null ? null : (
+          <AlertForError
+            error={mutationError}
+            fallbackDescription="The requested simulation action could not be completed."
+            title="Action failed"
+          />
+        )}
 
-      <Card size="sm">
-        <CardContent>
-          <ProgressOfSimulation
-            countOfTrialsRequested={simulation.countOfTrialsRequested}
-            summary={summary}
-          >
-            {typeof summary === "undefined" ? null : (
-              <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-                <ProgressCount count={summary.countOfRunningTrials} label="Running" />
-                <ProgressCount count={summary.countOfPendingTrials} label="Pending" />
-                <ProgressCount count={summary.countOfCompletedTrials} label="Completed" />
-                <ProgressCount count={summary.countOfTruncatedTrials} label="Truncated" />
-                <ProgressCount count={summary.countOfFailedTrials} label="Failed" />
-                <ProgressCount count={summary.countOfCancelledTrials} label="Cancelled" />
-                <ProgressCount count={summary.countOfSkippedTrials} label="Skipped" />
-              </div>
-            )}
-            {typeof summary === "undefined" && summaryQuery.isPending ? (
-              <p className="text-sm text-muted-foreground">Loading trial progress…</p>
-            ) : null}
-          </ProgressOfSimulation>
-        </CardContent>
-      </Card>
+        {simulation.messageOfFailure !== null && simulation.messageOfFailure.length > EMPTY ? (
+          <AlertForError
+            error={simulation.messageOfFailure}
+            fallbackDescription="The simulation terminated with an error."
+            title="Simulation failure"
+          />
+        ) : null}
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <Card size="sm">
-          <CardHeader>
-            <CardTitle>Configuration</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 text-sm">
-            <DescriptionRow
-              label="Game"
-              value={configuration?.variant?.metadataOfGame?.name ?? "Unavailable"}
+        {summaryQuery.isError ? (
+          <AlertForError
+            error={summaryQuery.error}
+            fallbackDescription="The simulation results could not be loaded."
+            title="Results unavailable"
+          />
+        ) : (
+          <>
+            <CardOfTrialProgressOfSimulation
+              countOfTrialsRequested={simulation.countOfTrialsRequested}
+              isPending={summaryQuery.isPending}
+              summary={summary}
             />
-            <DescriptionRow
-              label="Trials"
-              value={simulation.countOfTrialsRequested.toLocaleString()}
+
+            <div className="grid gap-6 md:grid-cols-2">
+              <CardOfConfigurationOfSimulation
+                configuration={configuration}
+                simulation={simulation}
+              />
+              <CardOfPlayerAssignmentsOfSimulation configuration={configuration} />
+            </div>
+
+            {summary ? <CardOfAggregateResultsOfSimulation summary={summary} /> : null}
+
+            <CardOfTrialHistoryOfSimulation
+              error={trialsQuery.isError ? trialsQuery.error : null}
+              isPending={trialsQuery.isPending}
+              trials={trials}
             />
-            <DescriptionRow
-              label="Maximum turns per player"
-              value={configuration?.maxTurnsPerPlayer?.toLocaleString() ?? "No limit"}
-            />
-            <DescriptionRow
-              label="Effective options"
-              value={
-                typeof configuration?.variant?.optionsInEffect === "undefined" ||
-                configuration.variant.optionsInEffect.length === EMPTY
-                  ? "Default game options"
-                  : configuration.variant.optionsInEffect.join(", ")
-              }
-            />
-            <DescriptionRow
-              label="Ludii version"
-              value={configuration?.versionOfLudii ?? "Unavailable"}
-            />
-            <DescriptionRow
-              label="Java version"
-              value={configuration?.versionOfJava ?? "Unavailable"}
-            />
-          </CardContent>
-        </Card>
-        <Card size="sm">
-          <CardHeader>
-            <CardTitle>Player assignments</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 text-sm">
-            {configuration ? (
-              configuration.assignments.map((assignment) => (
-                <DescriptionRow
-                  key={assignment.numberOfPlayer}
-                  label={`Player ${assignment.numberOfPlayer}`}
-                  value={assignment.registeredAgentName}
-                />
-              ))
-            ) : (
-              <p className="text-muted-foreground">Configuration details are unavailable.</p>
-            )}
-          </CardContent>
-        </Card>
+          </>
+        )}
       </div>
-
-      {summary ? (
-        <Card size="sm">
-          <CardHeader>
-            <CardTitle>Results</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <div className="grid gap-3 text-sm sm:grid-cols-3">
-              <DescriptionRow
-                label="Average duration"
-                value={
-                  typeof summary.averageDurationInMilliseconds === "number"
-                    ? formatDurationInSeconds(summary.averageDurationInMilliseconds)
-                    : "—"
-                }
-              />
-              <DescriptionRow
-                label="Average moves"
-                value={
-                  summary.averageCountOfMoves?.toFixed(DECIMAL_PLACES_FOR_AVERAGE_MOVES) ?? "—"
-                }
-              />
-              <DescriptionRow
-                label="Trials without unique winner"
-                value={summary.countOfTrialsWithoutUniqueWinner.toLocaleString()}
-              />
-            </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Player</TableHead>
-                  <TableHead>Wins</TableHead>
-                  <TableHead>First places</TableHead>
-                  <TableHead>Average rank</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {summary.players.map((player) => (
-                  <TableRow key={player.numberOfPlayer}>
-                    <TableCell>Player {player.numberOfPlayer}</TableCell>
-                    <TableCell>{player.countOfWins.toLocaleString()}</TableCell>
-                    <TableCell>{player.countOfFirstPlaces.toLocaleString()}</TableCell>
-                    <TableCell>
-                      {player.averageRank?.toFixed(DECIMAL_PLACES_FOR_AVERAGE_RANK) ?? "—"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      <Card size="sm">
-        <CardHeader>
-          <CardTitle>Trial history</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {trialsQuery.isPending ? (
-            <p className="text-sm text-muted-foreground">Loading trials…</p>
-          ) : null}
-          {typeof trialsQuery.data !== "undefined" && trials.length === EMPTY ? (
-            <p className="text-sm text-muted-foreground">No trials are available.</p>
-          ) : null}
-          {typeof trialsQuery.data !== "undefined" && trials.length > EMPTY ? (
-            <div className="max-h-[32rem] overflow-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Trial</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Winner</TableHead>
-                    <TableHead>Duration</TableHead>
-                    <TableHead>Details</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {trials.map((trial) => {
-                    const result = parseResultOfTrial(trial.resultJson ?? null);
-                    return (
-                      <TableRow key={trial.id}>
-                        <TableCell className="tabular-nums">
-                          {trial.number.toLocaleString()}
-                        </TableCell>
-                        <TableCell>
-                          <BadgeForTrialStatus status={trial.status} />
-                        </TableCell>
-                        <TableCell>
-                          {typeof result?.numberOfWinningPlayer === "number"
-                            ? `Player ${result.numberOfWinningPlayer}`
-                            : "—"}
-                        </TableCell>
-                        <TableCell>
-                          {result ? formatDurationInSeconds(result.durationInMilliseconds) : "—"}
-                        </TableCell>
-                        <TableCell className="max-w-72 whitespace-normal">
-                          {trial.messageOfFailure ?? result?.terminationReason ?? "—"}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
     </Section>
   );
 };

@@ -1,3 +1,4 @@
+import { IconAlertCircle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, type SubmitEvent, useId, useState } from "react";
 
@@ -6,7 +7,6 @@ import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands"
 import type { DtoOfLudiiAgentsForGame } from "@/shared/api/generated/simulations/commands";
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
-import { isAgentDiscoveryErrorOfSimulation } from "@/features/simulations/api/api-of-simulation";
 import { useCreateMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
 import { EmptyStateForAgentDiscovery } from "@/features/simulations/components/empty-state-for-agent-discovery";
@@ -17,6 +17,8 @@ import {
   createRequestOfSimulation,
 } from "@/features/simulations/forms/schema-of-form-of-simulation";
 import { PageForSimulationCreation } from "@/features/simulations/page-for-simulation-creation";
+import { AlertForError } from "@/shared/components/feedback/alert-for-error";
+import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { Alert, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
 import { FieldGroup } from "@/shared/components/ui/field";
 import { toast } from "@/shared/components/ui/toast";
@@ -46,8 +48,6 @@ const preventSubmitOfFormWithoutAgentDiscovery = (event: SubmitEvent<HTMLFormEle
 
 interface PropsOfFormForSimulation {
   countOfPlayers: number;
-  gameRandomnessSeedability: string;
-  gameRandomnessSeedabilityDetails: string;
   idOfForm: string;
   idOfVariant: string;
   nameOfGame: string;
@@ -62,8 +62,6 @@ interface PropsOfFormForSimulation {
 
 const FormForSimulation = ({
   countOfPlayers,
-  gameRandomnessSeedability,
-  gameRandomnessSeedabilityDetails,
   idOfForm,
   idOfVariant,
   nameOfGame,
@@ -160,8 +158,6 @@ const FormForSimulation = ({
                     agentConfigurations={agentConfigurations}
                     errorOfAgentConfigurations={errorOfAgentConfigurations}
                     form={form}
-                    gameRandomnessSeedability={gameRandomnessSeedability}
-                    gameRandomnessSeedabilityDetails={gameRandomnessSeedabilityDetails}
                     idOfPlayerAssignments={idOfPlayerAssignments}
                     nameOfGame={nameOfGame}
                     onAgentSelected={handleAgentSelected}
@@ -170,10 +166,11 @@ const FormForSimulation = ({
                   />
                 </FieldGroup>
                 {mutation.isError ? (
-                  <Alert variant="destructive">
-                    <AlertTitle>Could not create simulation</AlertTitle>
-                    <AlertDescription>{mutation.error.message}</AlertDescription>
-                  </Alert>
+                  <AlertForError
+                    error={mutation.error}
+                    fallbackDescription="The simulation could not be created."
+                    title="Could not create simulation"
+                  />
                 ) : null}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-muted-foreground">
@@ -296,14 +293,11 @@ const FormOfSimulation = ({
         prototype={prototype}
         variant={variant}
       >
-        <Alert variant="destructive">
-          <AlertTitle>Agent discovery failed</AlertTitle>
-          <AlertDescription>
-            {isAgentDiscoveryErrorOfSimulation(errorOfAgentDiscovery)
-              ? errorOfAgentDiscovery.message
-              : "The available agents could not be loaded. Check the Ludii runtime and try again."}
-          </AlertDescription>
-        </Alert>
+        <AlertForError
+          error={errorOfAgentDiscovery}
+          fallbackDescription="The available agents could not be loaded. Check the Ludii runtime and try again."
+          title="Agent discovery failed"
+        />
       </FormForAgentDiscoveryState>
     );
   }
@@ -317,12 +311,12 @@ const FormOfSimulation = ({
         prototype={prototype}
         variant={variant}
       >
-        <Alert variant="destructive">
-          <AlertTitle>No compatible agents</AlertTitle>
-          <AlertDescription>
-            Ludii did not report any compatible agents for this game.
-          </AlertDescription>
-        </Alert>
+        <EmptyState
+          description="Ludii did not report any compatible agents for this game."
+          icon={<IconAlertCircle />}
+          title="No compatible agents"
+          variant="danger"
+        />
       </FormForAgentDiscoveryState>
     );
   }
@@ -330,8 +324,6 @@ const FormOfSimulation = ({
   return (
     <FormForSimulation
       countOfPlayers={agentDiscovery.countOfPlayers}
-      gameRandomnessSeedability={agentDiscovery.gameRandomnessSeedability}
-      gameRandomnessSeedabilityDetails={agentDiscovery.gameRandomnessSeedabilityDetails}
       idOfForm={idOfForm}
       idOfVariant={idOfVariant}
       key={idOfVariant}

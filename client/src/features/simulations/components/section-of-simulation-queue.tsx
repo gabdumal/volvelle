@@ -14,8 +14,8 @@ import {
   percentageOfTotal,
 } from "@/features/simulations/utilities-of-simulation";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { EmptyStateForDataLoadingError } from "@/shared/components/feedback/loading/empty-state-for-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
-import { Alert, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
 import { Card, CardContent } from "@/shared/components/ui/card";
 import { Progress } from "@/shared/components/ui/progress";
 import { EMPTY } from "@/shared/lib/utils";
@@ -51,10 +51,17 @@ const SectionOfSimulationQueue = () => {
   if (error !== null && isLoadErrorOfSimulation(error)) {
     return (
       <Section title="Simulation queue">
-        <Alert variant="destructive">
-          <AlertTitle>Could not load the simulation queue</AlertTitle>
-          <AlertDescription>{error.message}</AlertDescription>
-        </Alert>
+        <EmptyStateForDataLoadingError
+          description="The simulation queue could not be loaded. Check the application status and try again."
+          onRetry={async () => {
+            await Promise.all([
+              queueStatusQuery.refetch(),
+              queueQuery.refetch(),
+              ...(idOfActiveSimulation === null ? [] : [activeSimulationQuery.refetch()]),
+            ]);
+          }}
+          title="Simulation queue could not be loaded"
+        />
       </Section>
     );
   }
@@ -111,9 +118,12 @@ const SectionOfSimulationQueue = () => {
         </CardForSimulation>
       )}
       {queueStatusQuery.isSuccess && idOfActiveSimulation === null ? (
-        <div className="rounded-3xl border border-dashed p-4 text-sm text-muted-foreground">
-          No simulation currently owns the execution slot.
-        </div>
+        <EmptyState
+          description="The execution slot is available. A queued simulation will start when one is waiting."
+          icon={<IconActivity />}
+          title="No active simulation"
+          variant="search"
+        />
       ) : null}
 
       <div className="flex items-center justify-between gap-2">

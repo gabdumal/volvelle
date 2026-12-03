@@ -20,7 +20,7 @@ import {
   ActionsOfDataTable,
   StickyFooterOfDataTable,
 } from "@/shared/components/collections/data-table";
-import { Alert, AlertDescription } from "@/shared/components/ui/alert";
+import { AlertForError } from "@/shared/components/feedback/alert-for-error";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 
@@ -143,9 +143,11 @@ const PanelForVariantManagement = ({
       renderAfterTable={() => (
         <>
           {mutation.error === null ? null : (
-            <Alert variant="destructive">
-              <AlertDescription>{mutation.error.message}</AlertDescription>
-            </Alert>
+            <AlertForError
+              error={mutation.error}
+              fallbackDescription="The variant activation changes could not be saved."
+              title="Could not apply changes"
+            />
           )}
           <StickyFooterOfDataTable>
             <p

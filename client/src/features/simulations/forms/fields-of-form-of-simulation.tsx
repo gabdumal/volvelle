@@ -30,8 +30,6 @@ import { EMPTY } from "@/shared/lib/utils";
 interface PropsOfFieldsOfFormOfSimulation {
   agentConfigurations: readonly DtoOfLudiiRegisteredAgent[];
   errorOfAgentConfigurations: string | null;
-  gameRandomnessSeedability: string;
-  gameRandomnessSeedabilityDetails: string;
   idOfPlayerAssignments: string;
   nameOfGame: string;
   onAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
@@ -50,12 +48,12 @@ interface PropsOfDescriptionOfAgent {
   registeredName: string;
 }
 
-const descriptionOfAgent = ({
+const messageOfAgentConfiguration = ({
   agent,
   errorOfAgentConfigurations,
   isInspecting,
   registeredName,
-}: PropsOfDescriptionOfAgent): string => {
+}: PropsOfDescriptionOfAgent): string | null => {
   if (isInspecting) {
     return `Loading configuration for ${registeredName}…`;
   }
@@ -65,17 +63,12 @@ const descriptionOfAgent = ({
   if (errorOfAgentConfigurations !== null) {
     return `Could not inspect ${registeredName}: ${errorOfAgentConfigurations}`;
   }
-  if (typeof agent === "undefined") {
-    return "Agent configuration has not been inspected.";
-  }
-  return `${registeredName} · ${agent.seedability.toLowerCase()}: ${agent.seedabilityDetails}`;
+  return null;
 };
 
 const DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION: PropsOfFieldsOfFormOfSimulation = {
   agentConfigurations: [],
   errorOfAgentConfigurations: null,
-  gameRandomnessSeedability: "",
-  gameRandomnessSeedabilityDetails: "",
   idOfPlayerAssignments: "player-assignments",
   nameOfGame: "",
   onAgentSelected: handleAgentSelectedByDefault,
@@ -90,21 +83,12 @@ const FieldsOfFormOfSimulation = withForm({
     agentConfigurations,
     errorOfAgentConfigurations,
     form,
-    gameRandomnessSeedability,
-    gameRandomnessSeedabilityDetails,
     idOfPlayerAssignments,
     nameOfGame,
     onAgentSelected,
     registeredAgentNames,
     registeredNamesOfAgentsBeingInspected,
   }) {
-    const gameRandomnessSeedabilityInformation = (
-      <div className="text-xs text-muted-foreground">
-        <p>Game randomness: {gameRandomnessSeedability.toLowerCase()}.</p>
-        <p>{gameRandomnessSeedabilityDetails}</p>
-      </div>
-    );
-
     return (
       <>
         <form.AppField name="name">
@@ -161,7 +145,6 @@ const FieldsOfFormOfSimulation = withForm({
                     ? "player"
                     : "players"}
                 </p>
-                {gameRandomnessSeedabilityInformation}
               </div>
               {assignmentsField.state.value.map((assignment, index) => {
                 const numberOfPlayer = index + PLAYER_NUMBER_OFFSET;
@@ -173,6 +156,17 @@ const FieldsOfFormOfSimulation = withForm({
                 const nameOfMaxIterations = `assignments[${index}].maxIterationsPerMove` as const;
                 const nameOfMaxSearchDepth = `assignments[${index}].maxSearchDepthPerMove` as const;
                 const nameOfMaxSeconds = `assignments[${index}].maxSecondsPerMove` as const;
+                const messageOfConfiguration =
+                  assignment.registeredAgentName.length === EMPTY
+                    ? null
+                    : messageOfAgentConfiguration({
+                        agent: selectedAgent,
+                        errorOfAgentConfigurations,
+                        isInspecting: registeredNamesOfAgentsBeingInspected.includes(
+                          assignment.registeredAgentName,
+                        ),
+                        registeredName: assignment.registeredAgentName,
+                      });
 
                 return (
                   <Card key={numberOfPlayer} size="sm">
@@ -229,17 +223,8 @@ const FieldsOfFormOfSimulation = withForm({
                           );
                         }}
                       </form.AppField>
-                      {assignment.registeredAgentName.length === EMPTY ? null : (
-                        <p className="text-xs text-muted-foreground">
-                          {descriptionOfAgent({
-                            agent: selectedAgent,
-                            errorOfAgentConfigurations,
-                            isInspecting: registeredNamesOfAgentsBeingInspected.includes(
-                              assignment.registeredAgentName,
-                            ),
-                            registeredName: assignment.registeredAgentName,
-                          })}
-                        </p>
+                      {messageOfConfiguration === null ? null : (
+                        <p className="text-xs text-muted-foreground">{messageOfConfiguration}</p>
                       )}
                       <Collapsible className="text-sm">
                         <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left font-medium">

@@ -3,6 +3,10 @@ const getMessageOfError = (error: unknown, fallbackMessage: string): string => {
     return error.message;
   }
 
+  if (typeof error === "string" && error.trim() !== "") {
+    return error;
+  }
+
   return fallbackMessage;
 };
 

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, time::Instant};
 
 use tauri::State;
 
@@ -19,6 +19,53 @@ use super::{
     persistence,
 };
 
+/// Runs the synchronous JSON-RPC wait away from the async executor. The sidecar's
+/// stdout reader also runs on the async runtime and must remain schedulable while
+/// `rpc_io::Call::wait_typed` blocks for the response.
+async fn run_ludii_operation_on_blocking_pool<T, F>(
+    name_of_operation: &'static str,
+    operation: F,
+) -> Result<T, ErrorOfSimulationCommand>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, ErrorOfSimulationCommand> + Send + 'static,
+{
+    let started_at = Instant::now();
+    let result = tauri::async_runtime::spawn_blocking(operation).await;
+    let elapsed_milliseconds = started_at.elapsed().as_millis() as u64;
+
+    match result {
+        Ok(Ok(value)) => {
+            tracing::info!(
+                operation = name_of_operation,
+                elapsed_milliseconds = elapsed_milliseconds,
+                "Ludii simulation operation completed on the blocking pool"
+            );
+            Ok(value)
+        }
+        Ok(Err(error)) => {
+            tracing::warn!(
+                operation = name_of_operation,
+                elapsed_milliseconds = elapsed_milliseconds,
+                error = ?error,
+                "Ludii simulation operation failed"
+            );
+            Err(error)
+        }
+        Err(error) => {
+            tracing::error!(
+                operation = name_of_operation,
+                elapsed_milliseconds = elapsed_milliseconds,
+                error = ?error,
+                "Ludii blocking task could not be joined"
+            );
+            Err(ErrorOfSimulationCommand::Coordinator(format!(
+                "The blocking Ludii operation did not complete: {error}"
+            )))
+        }
+    }
+}
+
 /// Lists the game-filtered agents exposed by Ludii for a variant's immutable snapshot.
 /// The shared Kotlin sidecar is started lazily by `RuntimeOfLudii` on this first request.
 #[tauri::command]
@@ -35,10 +82,17 @@ pub async fn list_ludii_agents_for_variant(
         .await
         .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
 
-    ludii_runtime
-        .list_agents_for_game(&variant.content_of_source, &variant.options_in_effect)
-        .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)
-        .map_err(Into::into)
+    let runtime = (*ludii_runtime).clone();
+    let content_of_source = variant.content_of_source;
+    let settings_of_options = variant.options_in_effect;
+
+    run_ludii_operation_on_blocking_pool("agent_discovery", move || {
+        runtime
+            .list_agents_for_game(&content_of_source, &settings_of_options)
+            .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)
+    })
+    .await
+    .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -56,15 +110,22 @@ pub async fn inspect_ludii_agents_for_variant(
         .await
         .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
     let requested_names = unique_registered_agent_names(&registered_names);
-    let discovery = ludii_runtime
-        .list_agents_for_game(&variant.content_of_source, &variant.options_in_effect)
-        .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
-    ensure_agents_are_compatible(&discovery, &requested_names)?;
+    let runtime = (*ludii_runtime).clone();
+    let content_of_source = variant.content_of_source;
+    let settings_of_options = variant.options_in_effect;
 
-    ludii_runtime
-        .inspect_agents(&requested_names)
-        .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)
-        .map_err(Into::into)
+    run_ludii_operation_on_blocking_pool("agent_inspection", move || {
+        let discovery = runtime
+            .list_agents_for_game(&content_of_source, &settings_of_options)
+            .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
+        ensure_agents_are_compatible(&discovery, &requested_names)?;
+
+        runtime
+            .inspect_agents(&requested_names)
+            .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)
+    })
+    .await
+    .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -81,9 +142,6 @@ pub async fn create_simulation(
     let variant = persistence::get_variant_snapshot(&state.database, id_of_variant)
         .await
         .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
-    let runtime_agents = ludii_runtime
-        .list_agents_for_game(&variant.content_of_source, &variant.options_in_effect)
-        .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
     let requested_names = unique_registered_agent_names(
         &request
             .assignments
@@ -91,10 +149,22 @@ pub async fn create_simulation(
             .map(|assignment| assignment.registered_agent_name.clone())
             .collect::<Vec<_>>(),
     );
-    ensure_agents_are_compatible(&runtime_agents, &requested_names)?;
-    let inspected_agents = ludii_runtime
-        .inspect_agents(&requested_names)
-        .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
+    let runtime = (*ludii_runtime).clone();
+    let content_of_source = variant.content_of_source;
+    let settings_of_options = variant.options_in_effect;
+    let (runtime_agents, inspected_agents) =
+        run_ludii_operation_on_blocking_pool("simulation_creation_preparation", move || {
+            let runtime_agents = runtime
+                .list_agents_for_game(&content_of_source, &settings_of_options)
+                .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
+            ensure_agents_are_compatible(&runtime_agents, &requested_names)?;
+            let inspected_agents = runtime
+                .inspect_agents(&requested_names)
+                .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
+
+            Ok((runtime_agents, inspected_agents))
+        })
+        .await?;
 
     let assessments_of_agents = inspected_agents
         .into_iter()
@@ -153,7 +223,7 @@ fn unique_registered_agent_names(registered_names: &[String]) -> Vec<String> {
 fn ensure_agents_are_compatible(
     discovery: &DtoOfLudiiAgentsForGame,
     requested_names: &[String],
-) -> Result<(), CommandErrorOfSimulation> {
+) -> Result<(), ErrorOfSimulationOperation> {
     let available_names = discovery
         .registered_agent_names
         .iter()
@@ -164,10 +234,7 @@ fn ensure_agents_are_compatible(
         .iter()
         .find(|name| !available_names.contains(name.as_str()))
     {
-        return Err(ErrorOfSimulationCommand::Operation(
-            ErrorOfSimulationOperation::AgentNotCompatible(name.clone()),
-        )
-        .into());
+        return Err(ErrorOfSimulationOperation::AgentNotCompatible(name.clone()));
     }
 
     Ok(())
@@ -399,7 +466,10 @@ pub async fn cancel_simulation(
 #[cfg(test)]
 mod tests {
     use super::{ensure_agents_are_compatible, unique_registered_agent_names};
-    use crate::integrations::ludii::DtoOfLudiiAgentsForGame;
+    use crate::{
+        features::simulations::operations::ErrorOfSimulationOperation,
+        integrations::ludii::DtoOfLudiiAgentsForGame,
+    };
 
     #[test]
     fn unique_agent_names_are_sorted_and_deduplicated() {
@@ -430,6 +500,9 @@ mod tests {
         };
 
         assert!(ensure_agents_are_compatible(&discovery, &["Random".to_owned()]).is_ok());
-        assert!(ensure_agents_are_compatible(&discovery, &["UCT".to_owned()]).is_err());
+        assert!(matches!(
+            ensure_agents_are_compatible(&discovery, &["UCT".to_owned()]),
+            Err(ErrorOfSimulationOperation::AgentNotCompatible(name)) if name == "UCT"
+        ));
     }
 }
