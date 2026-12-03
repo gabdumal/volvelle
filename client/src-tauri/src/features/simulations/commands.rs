@@ -267,6 +267,29 @@ pub async fn update_annotations_of_simulation(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn delete_simulation(
+    state: State<'_, StateOfApp>,
+    coordinator: State<'_, CoordinatorOfSimulations>,
+    id: String,
+) -> Result<(), CommandErrorOfSimulation> {
+    let id = id
+        .parse::<IdOfSimulation>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidSimulationIdentifier)?;
+
+    coordinator
+        .cancel_and_wait_for_completion(id)
+        .await
+        .map_err(ErrorOfSimulationCommand::Coordinator)
+        .map_err(CommandErrorOfSimulation::from)?;
+
+    operations::delete_simulation(&state.database, id)
+        .await
+        .map_err(ErrorOfSimulationCommand::Operation)
+        .map_err(CommandErrorOfSimulation::from)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn get_simulation(
     state: State<'_, StateOfApp>,
     id: String,

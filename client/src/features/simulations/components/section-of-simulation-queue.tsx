@@ -7,8 +7,8 @@ import {
   queriesOfSimulation,
   shouldPollSimulation,
 } from "@/features/simulations/api/queries-of-simulation";
+import { BlockOfTrialProgressOfSimulation } from "@/features/simulations/components/block-of-trial-progress-of-simulation";
 import { CardForSimulation } from "@/features/simulations/components/card-for-simulation";
-import { ProgressOfSimulation } from "@/features/simulations/components/progress-of-simulation";
 import {
   DECIMAL_PLACES_FOR_PERCENTAGE,
   percentageOfTotal,
@@ -104,7 +104,7 @@ const SectionOfSimulationQueue = () => {
           simulation={activeSimulation}
         >
           {typeof summaryOfActiveSimulation === "undefined" ? null : (
-            <ProgressOfSimulation
+            <BlockOfTrialProgressOfSimulation
               countOfTrialsRequested={activeSimulation.countOfTrialsRequested}
               summary={summaryOfActiveSimulation}
             />

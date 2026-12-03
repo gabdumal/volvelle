@@ -49,6 +49,38 @@ const useUpdateAnnotationsMutationOfSimulation = () => {
   });
 };
 
+interface RequestOfDeleteSimulation {
+  idOfSimulation: string;
+  idOfVariant: string;
+}
+
+const useDeleteMutationOfSimulation = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ idOfSimulation }: RequestOfDeleteSimulation) =>
+      await apiOfSimulation.delete(idOfSimulation),
+    onSuccess: async (_data, { idOfSimulation, idOfVariant }) => {
+      queryClient.removeQueries({
+        exact: true,
+        queryKey: keysOfSimulation.detail(idOfSimulation),
+      });
+      queryClient.removeQueries({
+        exact: true,
+        queryKey: keysOfSimulation.summary(idOfSimulation),
+      });
+      queryClient.removeQueries({
+        exact: true,
+        queryKey: keysOfSimulation.trials(idOfSimulation),
+      });
+      await Promise.all([
+        invalidateQueue(queryClient),
+        queryClient.invalidateQueries({ queryKey: keysOfSimulation.listOfVariant(idOfVariant) }),
+      ]);
+    },
+  });
+};
+
 const useLifecycleMutationOfSimulation = (
   operation: "pause" | "resume" | "stop" | "cancel",
   idOfSimulation: string,
@@ -69,6 +101,7 @@ const useLifecycleMutationOfSimulation = (
 
 export {
   useCreateMutationOfSimulation,
+  useDeleteMutationOfSimulation,
   useLifecycleMutationOfSimulation,
   useUpdateAnnotationsMutationOfSimulation,
 };

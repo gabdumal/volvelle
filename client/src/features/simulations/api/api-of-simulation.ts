@@ -1,4 +1,5 @@
 import {
+  SCHEMA_OF_DELETE_SIMULATION_RESPONSE,
   SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
   SCHEMA_OF_LUDII_REGISTERED_AGENT,
   SCHEMA_OF_QUEUED_SIMULATION,
@@ -56,6 +57,17 @@ const apiOfSimulation = {
       "create simulation",
     );
     return validateApiResponse(SCHEMA_OF_SIMULATION, response, "created simulation");
+  },
+  delete: async (idOfSimulation: string): Promise<null> => {
+    const response = await createSimulationCommand(
+      async () => await commands.deleteSimulation(idOfSimulation),
+      "delete simulation",
+    );
+    return validateApiResponse(
+      SCHEMA_OF_DELETE_SIMULATION_RESPONSE,
+      response,
+      "simulation deletion",
+    );
   },
   get: async (idOfSimulation: string) => {
     const response = await createSimulationCommand(

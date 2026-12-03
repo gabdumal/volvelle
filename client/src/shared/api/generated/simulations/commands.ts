@@ -13,6 +13,7 @@ export const commands = {
 	inspectLudiiAgentsForVariant: (idOfVariant: string, registeredNames: string[], options?: InvokeOptions) => typedError<DtoOfLudiiRegisteredAgent_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("inspect_ludii_agents_for_variant", { idOfVariant, registeredNames }, options)),
 	createSimulation: (request: RequestToCreateSimulation_Deserialize, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("create_simulation", { request }, options)),
 	updateAnnotationsOfSimulation: (request: RequestToUpdateAnnotationsOfSimulation, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("update_annotations_of_simulation", { request }, options)),
+	deleteSimulation: (id: string, options?: InvokeOptions) => typedError<null, CommandErrorOfSimulation>(__TAURI_INVOKE("delete_simulation", { id }, options)),
 	getSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation", { id }, options)),
 	listSimulationsOfVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_simulations_of_variant", { idOfVariant }, options)),
 	listQueuedSimulations: (options?: InvokeOptions) => typedError<DtoOfQueuedSimulation_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_queued_simulations", undefined, options)),

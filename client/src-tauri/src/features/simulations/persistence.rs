@@ -72,6 +72,8 @@ pub enum ErrorOfSimulationPersistence {
     VariantNotFound,
     #[error("The simulation was not found.")]
     SimulationNotFound,
+    #[error("The simulation must reach a terminal state before it can be deleted.")]
+    SimulationNotInactive,
     #[error("The trial was not found.")]
     TrialNotFound,
     #[error("The simulation or trial changed concurrently. Reload it and retry.")]
@@ -200,6 +202,37 @@ pub async fn update_annotations_of_simulation(
         return Err(ErrorOfSimulationPersistence::SimulationNotFound);
     }
 
+    Ok(())
+}
+
+pub async fn delete_simulation(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+) -> Result<(), ErrorOfSimulationPersistence> {
+    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
+    let status = sqlx::query_scalar::<_, String>("SELECT status FROM simulations WHERE id = ?")
+        .bind(id_of_simulation.to_string())
+        .fetch_optional(&mut *transaction)
+        .await?
+        .ok_or(ErrorOfSimulationPersistence::SimulationNotFound)?;
+
+    if !matches!(
+        status.as_str(),
+        "completed" | "stopped" | "cancelled" | "failed"
+    ) {
+        return Err(ErrorOfSimulationPersistence::SimulationNotInactive);
+    }
+
+    let result = sqlx::query("DELETE FROM simulations WHERE id = ?")
+        .bind(id_of_simulation.to_string())
+        .execute(&mut *transaction)
+        .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(ErrorOfSimulationPersistence::SimulationNotFound);
+    }
+
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -856,6 +889,104 @@ mod tests {
         sqlx::query("INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint, json_of_options_in_effect, json_of_primary_origin, json_of_metadata_of_game) VALUES (?, ?, NULL, NULL, '', 'variant-fingerprint', 1, '[]', '{\"kind\":\"defaultGame\"}', '{\"name\":\"Tic-Tac-Toe\",\"countOfPlayers\":2,\"countOfBoardSites\":9}')")
             .bind(id_of_variant.to_string()).bind(&id_of_prototype).execute(&database).await.unwrap();
         (directory, database, id_of_variant)
+    }
+
+    #[tokio::test]
+    async fn deletes_terminal_simulation_and_cascades_its_trial_history() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = IdOfSimulation::new_v4();
+        sqlx::query(
+            "INSERT INTO simulations \
+             (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+              version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
+             VALUES (?, 'Simulation to delete', '', ?, 42, 'queued', 'fingerprint', 4, '{}', 1)",
+        )
+        .bind(id_of_simulation.to_string())
+        .bind(id_of_variant.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, status) \
+             VALUES (?, ?, 1, 'pending')",
+        )
+        .bind(IdOfTrial::new_v4().to_string())
+        .bind(id_of_simulation.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+
+        let trial_id = sqlx::query_scalar::<_, String>(
+            "SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?",
+        )
+        .bind(id_of_simulation.to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+        let standalone_trial_deletion =
+            sqlx::query("DELETE FROM trials_of_simulation WHERE id = ?")
+                .bind(trial_id)
+                .execute(&database)
+                .await;
+        assert!(standalone_trial_deletion.is_err());
+
+        sqlx::query("UPDATE simulations SET status = 'cancelled' WHERE id = ?")
+            .bind(id_of_simulation.to_string())
+            .execute(&database)
+            .await
+            .unwrap();
+
+        delete_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+
+        let simulation_count =
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM simulations WHERE id = ?")
+                .bind(id_of_simulation.to_string())
+                .fetch_one(&database)
+                .await
+                .unwrap();
+        let trial_count = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM trials_of_simulation WHERE id_of_simulation = ?",
+        )
+        .bind(id_of_simulation.to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+        assert_eq!(simulation_count, 0);
+        assert_eq!(trial_count, 0);
+    }
+
+    #[tokio::test]
+    async fn refuses_to_delete_a_queued_simulation_before_lifecycle_cancellation() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = IdOfSimulation::new_v4();
+        sqlx::query(
+            "INSERT INTO simulations \
+             (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+              version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
+             VALUES (?, 'Queued simulation', '', ?, 42, 'queued', 'fingerprint', 4, '{}', 1)",
+        )
+        .bind(id_of_simulation.to_string())
+        .bind(id_of_variant.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+
+        let result = delete_simulation(&database, id_of_simulation).await;
+
+        assert!(matches!(
+            result,
+            Err(ErrorOfSimulationPersistence::SimulationNotInactive)
+        ));
+        let queue_count = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM simulation_queue WHERE id_of_simulation = ?",
+        )
+        .bind(id_of_simulation.to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+        assert_eq!(queue_count, 1);
     }
 
     #[tokio::test]

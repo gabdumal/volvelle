@@ -21,6 +21,7 @@ import { capitalizeFirst } from "@/shared/lib/strings";
 
 interface PropsOfDialogForEntityDeletion {
   deleteRecord: () => Promise<unknown>;
+  descriptionOfDeletion?: string;
   isDeleting: boolean;
   nameOfRecord: string;
   namesOfEntity: NamesOfEntity;
@@ -29,6 +30,7 @@ interface PropsOfDialogForEntityDeletion {
 
 const DialogForEntityDeletion = ({
   deleteRecord,
+  descriptionOfDeletion,
   isDeleting,
   nameOfRecord,
   namesOfEntity,
@@ -97,8 +99,8 @@ const DialogForEntityDeletion = ({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete “{nameOfRecord}”?</AlertDialogTitle>
           <AlertDialogDescription>
-            This will permanently delete this {namesOfEntity.singular}. This action cannot be
-            undone.
+            {descriptionOfDeletion ??
+              `This will permanently delete this ${namesOfEntity.singular}. This action cannot be undone.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -102,6 +102,14 @@ pub async fn update_annotations_of_simulation(
     Ok(persistence::get_simulation(database, id_of_simulation).await?)
 }
 
+pub async fn delete_simulation(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+) -> Result<(), ErrorOfSimulationOperation> {
+    persistence::delete_simulation(database, id_of_simulation).await?;
+    Ok(())
+}
+
 pub async fn create_simulation(
     database: &SqlitePool,
     request: RequestToCreateSimulation,

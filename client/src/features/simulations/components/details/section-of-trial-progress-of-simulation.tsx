@@ -1,6 +1,5 @@
 import type { DtoOfSummaryOfSimulation } from "@/shared/api/generated/simulations/commands";
 
-import { RowOfSimulationProperty } from "@/features/simulations/components/details/row-of-simulation-property";
 import { ProgressOfSimulation } from "@/features/simulations/components/progress-of-simulation";
 import { AlertForError } from "@/shared/components/feedback/alert-for-error";
 import { Section } from "@/shared/components/layout/section";
@@ -52,49 +51,7 @@ const ContentOfTrialProgress = ({
           title="Results may be out of date"
         />
       )}
-      <ProgressOfSimulation
-        countOfTrialsRequested={countOfTrialsRequested}
-        showTitle={false}
-        summary={summary}
-      >
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-3 text-sm">
-          <RowOfSimulationProperty
-            label="Running"
-            value={summary.countOfRunningTrials.toLocaleString()}
-            valueClassName="tabular-nums"
-          />
-          <RowOfSimulationProperty
-            label="Pending"
-            value={summary.countOfPendingTrials.toLocaleString()}
-            valueClassName="tabular-nums"
-          />
-          <RowOfSimulationProperty
-            label="Completed"
-            value={summary.countOfCompletedTrials.toLocaleString()}
-            valueClassName="tabular-nums"
-          />
-          <RowOfSimulationProperty
-            label="Truncated"
-            value={summary.countOfTruncatedTrials.toLocaleString()}
-            valueClassName="tabular-nums"
-          />
-          <RowOfSimulationProperty
-            label="Failed"
-            value={summary.countOfFailedTrials.toLocaleString()}
-            valueClassName="tabular-nums"
-          />
-          <RowOfSimulationProperty
-            label="Cancelled"
-            value={summary.countOfCancelledTrials.toLocaleString()}
-            valueClassName="tabular-nums"
-          />
-          <RowOfSimulationProperty
-            label="Skipped"
-            value={summary.countOfSkippedTrials.toLocaleString()}
-            valueClassName="tabular-nums"
-          />
-        </div>
-      </ProgressOfSimulation>
+      <ProgressOfSimulation countOfTrialsRequested={countOfTrialsRequested} summary={summary} />
     </div>
   );
 };

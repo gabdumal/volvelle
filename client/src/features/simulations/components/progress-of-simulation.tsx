@@ -1,9 +1,6 @@
-import type { ReactNode } from "react";
-
-import { cn } from "cn";
-
 import type { DtoOfSummaryOfSimulation } from "@/shared/api/generated/simulations/commands";
 
+import { RowOfSimulationProperty } from "@/features/simulations/components/details/row-of-simulation-property";
 import {
   DECIMAL_PLACES_FOR_PERCENTAGE,
   countOfResolvedTrials,
@@ -12,40 +9,43 @@ import {
 import { Progress } from "@/shared/components/ui/progress";
 
 interface PropsOfProgressOfSimulation {
-  children?: ReactNode;
   countOfTrialsRequested: number;
-  showTitle?: boolean;
-  summary: DtoOfSummaryOfSimulation | undefined;
+  summary: DtoOfSummaryOfSimulation;
 }
 
-const ProgressOfSimulation = ({
-  children,
-  countOfTrialsRequested,
-  showTitle = true,
-  summary,
-}: PropsOfProgressOfSimulation) => {
+const ProgressOfSimulation = ({ countOfTrialsRequested, summary }: PropsOfProgressOfSimulation) => {
   const countOfResolved = countOfResolvedTrials(summary);
   const percentageOfResolved = percentageOfTotal(countOfResolved, countOfTrialsRequested);
+  const statuses = [
+    { label: "Running", value: summary.countOfRunningTrials },
+    { label: "Pending", value: summary.countOfPendingTrials },
+    { label: "Completed", value: summary.countOfCompletedTrials },
+    { label: "Truncated", value: summary.countOfTruncatedTrials },
+    { label: "Failed", value: summary.countOfFailedTrials },
+    { label: "Cancelled", value: summary.countOfCancelledTrials },
+    { label: "Skipped", value: summary.countOfSkippedTrials },
+  ];
 
   return (
-    <div className="flex flex-col gap-2">
-      <div
-        className={cn(
-          "flex items-center gap-3 text-sm",
-          showTitle ? "justify-between" : "justify-end",
-        )}
-      >
-        {showTitle ? <span className="font-medium">Trial progress</span> : null}
-        <span className="text-muted-foreground tabular-nums">
-          {countOfResolved.toLocaleString()} / {countOfTrialsRequested.toLocaleString()} resolved
-        </span>
-      </div>
+    <div className="flex min-w-0 flex-col gap-3">
       <Progress
         aria-label={`${percentageOfResolved.toFixed(DECIMAL_PLACES_FOR_PERCENTAGE)}% of trials resolved`}
         className="w-full"
         value={percentageOfResolved}
       />
-      {children}
+      <p className="text-right text-xs text-muted-foreground tabular-nums">
+        {countOfResolved.toLocaleString()} / {countOfTrialsRequested.toLocaleString()} resolved
+      </p>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-3 text-sm">
+        {statuses.map(({ label, value }) => (
+          <RowOfSimulationProperty
+            key={label}
+            label={label}
+            value={value.toLocaleString()}
+            valueClassName="tabular-nums"
+          />
+        ))}
+      </div>
     </div>
   );
 };

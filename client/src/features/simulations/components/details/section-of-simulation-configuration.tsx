@@ -39,6 +39,7 @@ const SectionOfSimulationConfiguration = ({
           />
           <RowOfSimulationProperty
             label="Effective options"
+            orientation="vertical"
             value={
               typeof configuration?.variant?.optionsInEffect === "undefined" ||
               configuration.variant.optionsInEffect.length === EMPTY

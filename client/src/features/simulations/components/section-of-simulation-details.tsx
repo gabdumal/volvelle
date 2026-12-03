@@ -1,6 +1,7 @@
-import { IconAlertCircle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+
+import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
 import { useLifecycleMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
 import {
@@ -14,40 +15,27 @@ import { SectionOfSimulationResults } from "@/features/simulations/components/de
 import { SectionOfTrialHistoryOfSimulation } from "@/features/simulations/components/details/section-of-trial-history-of-simulation";
 import { SectionOfTrialProgressOfSimulation } from "@/features/simulations/components/details/section-of-trial-progress-of-simulation";
 import { AlertForError } from "@/shared/components/feedback/alert-for-error";
-import { EmptyState } from "@/shared/components/feedback/empty-state";
-import { EmptyStateForEntityLoadingError } from "@/shared/components/feedback/loading/empty-state-for-entity-loading-error";
-import { Section } from "@/shared/components/layout/section";
+import { ItemOfListOfDescriptions } from "@/shared/components/resources/list-of-descriptions";
 import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
 import { Separator } from "@/shared/components/ui/separator";
-import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfSectionOfSimulationDetails {
-  idOfSimulation: string;
-  idOfVariant: string;
+  simulation: DtoOfSimulation;
 }
 
-const SectionOfSimulationDetails = ({
-  idOfSimulation,
-  idOfVariant,
-}: PropsOfSectionOfSimulationDetails) => {
-  const simulationQuery = useQuery(queriesOfSimulation.detail(idOfSimulation));
-  const simulation = simulationQuery.data;
-  const isPolling = shouldPollSimulation(simulation ?? null);
-  const canLoadSimulationData =
-    typeof simulation !== "undefined" && simulation.idOfVariant === idOfVariant;
+const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDetails) => {
+  const isPolling = shouldPollSimulation(simulation);
   const summaryQuery = useQuery({
-    ...queriesOfSimulation.summary(idOfSimulation, isPolling),
-    enabled: canLoadSimulationData,
+    ...queriesOfSimulation.summary(simulation.id, isPolling),
   });
   const trialsQuery = useQuery({
-    ...queriesOfSimulation.trials(idOfSimulation, isPolling),
-    enabled: canLoadSimulationData,
+    ...queriesOfSimulation.trials(simulation.id, isPolling),
   });
-  const pauseMutation = useLifecycleMutationOfSimulation("pause", idOfSimulation);
-  const resumeMutation = useLifecycleMutationOfSimulation("resume", idOfSimulation);
-  const stopMutation = useLifecycleMutationOfSimulation("stop", idOfSimulation);
-  const cancelMutation = useLifecycleMutationOfSimulation("cancel", idOfSimulation);
+  const pauseMutation = useLifecycleMutationOfSimulation("pause", simulation.id);
+  const resumeMutation = useLifecycleMutationOfSimulation("resume", simulation.id);
+  const stopMutation = useLifecycleMutationOfSimulation("stop", simulation.id);
+  const cancelMutation = useLifecycleMutationOfSimulation("cancel", simulation.id);
   const wasPollingRef = useRef(isPolling);
   const isPendingMutation =
     pauseMutation.isPending ||
@@ -69,60 +57,13 @@ const SectionOfSimulationDetails = ({
     wasPollingRef.current = isPolling;
   }, [isPolling, summaryQuery, trialsQuery]);
 
-  if (simulationQuery.isPending) {
-    return (
-      <div className="flex flex-col gap-6">
-        <Skeleton className="h-24 w-full" />
-        <div className="grid gap-6 md:grid-cols-2">
-          <Skeleton className="h-52 w-full" />
-          <Skeleton className="h-52 w-full" />
-        </div>
-        <Skeleton className="h-64 w-full" />
-      </div>
-    );
-  }
-
-  if (simulationQuery.isError) {
-    return (
-      <EmptyStateForEntityLoadingError
-        nameOfEntity="simulation"
-        onRetry={async () => {
-          await simulationQuery.refetch();
-        }}
-      />
-    );
-  }
-
-  if (typeof simulation === "undefined") {
-    return (
-      <EmptyState
-        description="The requested simulation does not exist or may have been deleted."
-        icon={<IconAlertCircle />}
-        title="Simulation not found"
-        variant="danger"
-      />
-    );
-  }
-
-  if (simulation.idOfVariant !== idOfVariant) {
-    return (
-      <EmptyState
-        description="This simulation does not belong to the requested variant."
-        icon={<IconAlertCircle />}
-        title="Simulation unavailable"
-        variant="danger"
-      />
-    );
-  }
-
   const summary = summaryQuery.data;
   const trials = trialsQuery.data ?? [];
   const configuration = parseConfigurationOfSimulation(simulation.configurationJson);
 
   return (
-    <>
-      <SectionOfResourceDetails notes={simulation.notes} />
-      <Section
+    <div className="flex flex-col gap-6">
+      <SectionOfResourceDetails
         actions={
           <ActionsOfSimulationLifecycle
             isPending={isPendingMutation}
@@ -141,50 +82,49 @@ const SectionOfSimulationDetails = ({
             simulation={simulation}
           />
         }
-        className="gap-6"
-        subtitle={`Created ${new Date(simulation.createdAt).toLocaleString()}`}
-        title={simulation.name}
+        notes={simulation.notes}
       >
-        <div className="flex flex-col gap-6">
-          {mutationError === null ? null : (
-            <AlertForError
-              error={mutationError}
-              fallbackDescription="The requested simulation action could not be completed."
-              title="Action failed"
-            />
-          )}
+        <ItemOfListOfDescriptions term="Created">
+          {new Date(simulation.createdAt).toLocaleString()}
+        </ItemOfListOfDescriptions>
+      </SectionOfResourceDetails>
+      {mutationError === null ? null : (
+        <AlertForError
+          error={mutationError}
+          fallbackDescription="The requested simulation action could not be completed."
+          title="Action failed"
+        />
+      )}
 
-          {simulation.messageOfFailure !== null && simulation.messageOfFailure.length > EMPTY ? (
-            <AlertForError
-              error={simulation.messageOfFailure}
-              fallbackDescription="The simulation terminated with an error."
-              title="Simulation failure"
-            />
-          ) : null}
+      {simulation.messageOfFailure !== null && simulation.messageOfFailure.length > EMPTY ? (
+        <AlertForError
+          error={simulation.messageOfFailure}
+          fallbackDescription="The simulation terminated with an error."
+          title="Simulation failure"
+        />
+      ) : null}
 
-          <SectionOfTrialProgressOfSimulation
-            countOfTrialsRequested={simulation.countOfTrialsRequested}
-            error={summaryQuery.isError ? summaryQuery.error : null}
-            isPending={summaryQuery.isPending}
-            summary={summary}
-          />
+      <SectionOfTrialProgressOfSimulation
+        countOfTrialsRequested={simulation.countOfTrialsRequested}
+        error={summaryQuery.isError ? summaryQuery.error : null}
+        isPending={summaryQuery.isPending}
+        summary={summary}
+      />
+      <Separator />
+      <SectionOfSimulationConfiguration configuration={configuration} simulation={simulation} />
+      {typeof summary === "undefined" ? null : (
+        <>
           <Separator />
-          <SectionOfSimulationConfiguration configuration={configuration} simulation={simulation} />
-          {typeof summary === "undefined" ? null : (
-            <>
-              <Separator />
-              <SectionOfSimulationResults summary={summary} />
-            </>
-          )}
-          <Separator />
-          <SectionOfTrialHistoryOfSimulation
-            error={trialsQuery.isError ? trialsQuery.error : null}
-            isPending={trialsQuery.isPending}
-            trials={trials}
-          />
-        </div>
-      </Section>
-    </>
+          <SectionOfSimulationResults summary={summary} />
+        </>
+      )}
+      <Separator />
+      <SectionOfTrialHistoryOfSimulation
+        error={trialsQuery.isError ? trialsQuery.error : null}
+        isPending={trialsQuery.isPending}
+        trials={trials}
+      />
+    </div>
   );
 };
 

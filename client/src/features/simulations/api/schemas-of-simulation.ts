@@ -67,6 +67,8 @@ const SCHEMA_OF_SIMULATION = z.object({
   updatedAt: z.string(),
 }) satisfies z.ZodType<DtoOfSimulation>;
 
+const SCHEMA_OF_DELETE_SIMULATION_RESPONSE = z.null();
+
 const SCHEMA_OF_SIMULATION_QUEUE_STATUS = z
   .object({
     countOfLeasedWorkers: z.number().int().nonnegative(),
@@ -208,6 +210,7 @@ const parseResultOfTrial = (resultJson: string | null) => {
 };
 
 export {
+  SCHEMA_OF_DELETE_SIMULATION_RESPONSE,
   SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
   SCHEMA_OF_LUDII_REGISTERED_AGENT,
   SCHEMA_OF_QUEUED_SIMULATION,

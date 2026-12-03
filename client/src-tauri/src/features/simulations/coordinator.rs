@@ -49,6 +49,7 @@ struct ControlOfSimulationWorker {
 struct ControlOfSimulationScheduler {
     notification_of_work: Notify,
     notification_of_shutdown: Notify,
+    notification_of_simulation_control_change: Notify,
     is_started: AtomicBool,
     is_shutting_down: AtomicBool,
     task_of_scheduler: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
@@ -59,6 +60,7 @@ impl ControlOfSimulationScheduler {
         Self {
             notification_of_work: Notify::new(),
             notification_of_shutdown: Notify::new(),
+            notification_of_simulation_control_change: Notify::new(),
             is_started: AtomicBool::new(false),
             is_shutting_down: AtomicBool::new(false),
             task_of_scheduler: std::sync::Mutex::new(None),
@@ -288,6 +290,66 @@ impl CoordinatorOfSimulations {
         Ok(())
     }
 
+    /// Cancels a simulation when necessary and waits until its workers have
+    /// released their control entry. Deletion must never race a live trial worker.
+    pub async fn cancel_and_wait_for_completion(&self, id: IdOfSimulation) -> Result<(), String> {
+        loop {
+            let simulation = operations::get_simulation(&self.database, id)
+                .await
+                .map_err(message_of_operation)?;
+
+            match simulation.status() {
+                StatusOfSimulation::Queued
+                | StatusOfSimulation::Running
+                | StatusOfSimulation::Pausing
+                | StatusOfSimulation::Paused
+                | StatusOfSimulation::Stopping => {
+                    let status_before_transition = simulation.status();
+                    if let Err(message) = self.cancel(id).await {
+                        let latest = operations::get_simulation(&self.database, id)
+                            .await
+                            .map_err(message_of_operation)?;
+                        if latest.status() == status_before_transition {
+                            return Err(message);
+                        }
+                    } else {
+                        break;
+                    }
+                }
+                StatusOfSimulation::Cancelling => {
+                    self.signal_if_present(id, DirectiveOfSimulationWorker::Cancel, true)
+                        .await?;
+                    self.notify_queue_changed();
+                    break;
+                }
+                StatusOfSimulation::Completed
+                | StatusOfSimulation::Stopped
+                | StatusOfSimulation::Cancelled
+                | StatusOfSimulation::Failed => break,
+            }
+        }
+
+        loop {
+            let notification = self
+                .scheduler
+                .notification_of_simulation_control_change
+                .notified();
+            tokio::pin!(notification);
+            notification.as_mut().enable();
+
+            let simulation = operations::get_simulation(&self.database, id)
+                .await
+                .map_err(message_of_operation)?;
+            let has_control = self.controls.lock().await.contains_key(&id.to_string());
+
+            if simulation.status().is_terminal() && !has_control {
+                return Ok(());
+            }
+
+            notification.await;
+        }
+    }
+
     /// A JVM worker cannot survive application restart. Recover interrupted active
     /// Trials explicitly instead of leaving a simulation permanently Running.
     pub async fn recover_interrupted(&self) -> Result<(), String> {
@@ -471,6 +533,9 @@ impl CoordinatorOfSimulations {
 
     async fn remove_control(&self, id: IdOfSimulation) {
         self.controls.lock().await.remove(&id.to_string());
+        self.scheduler
+            .notification_of_simulation_control_change
+            .notify_waiters();
     }
 
     async fn run(
@@ -1044,7 +1109,7 @@ fn message_of_operation(error: ErrorOfSimulationOperation) -> String {
 #[cfg(test)]
 mod tests {
     use std::{
-        collections::BTreeMap,
+        collections::{BTreeMap, HashMap},
         sync::{
             Arc, Condvar, Mutex,
             atomic::{AtomicUsize, Ordering},
@@ -1054,7 +1119,7 @@ mod tests {
 
     use sqlx::SqlitePool;
     use tempfile::{TempDir, tempdir};
-    use tokio::sync::Notify;
+    use tokio::sync::{Notify, watch};
 
     use crate::{
         features::simulations::{
@@ -1078,7 +1143,10 @@ mod tests {
         shared::domain::ids::{IdOfPrototype, IdOfSimulation, IdOfVariant},
     };
 
-    use super::{CoordinatorOfSimulations, FactoryOfLudiiTrialWorker};
+    use super::{
+        ControlOfSimulationWorker, CoordinatorOfSimulations, DirectiveOfSimulationWorker,
+        FactoryOfLudiiTrialWorker,
+    };
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum BehaviorOfTestWorker {
@@ -1440,6 +1508,104 @@ mod tests {
 
         wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
         assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn queued_simulation_can_be_cancelled_and_waited_for_before_deletion() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        let worker = Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::Complete,
+        ));
+        let coordinator = coordinator_with_worker(database.clone(), worker);
+
+        coordinator
+            .cancel_and_wait_for_completion(id_of_simulation)
+            .await
+            .unwrap();
+
+        let simulation = operations::get_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
+        assert_eq!(
+            operations::list_queued_simulations(&database)
+                .await
+                .unwrap()
+                .len(),
+            0
+        );
+        operations::delete_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert!(
+            operations::get_simulation(&database, id_of_simulation)
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn deleting_a_paused_simulation_signals_its_existing_control_before_waiting() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        operations::transition_simulation(
+            &database,
+            id_of_simulation,
+            EventOfSimulationLifecycle::Start,
+            None,
+        )
+        .await
+        .unwrap();
+        operations::transition_simulation(
+            &database,
+            id_of_simulation,
+            EventOfSimulationLifecycle::RequestPause,
+            None,
+        )
+        .await
+        .unwrap();
+        operations::transition_simulation(
+            &database,
+            id_of_simulation,
+            EventOfSimulationLifecycle::AcknowledgePause,
+            None,
+        )
+        .await
+        .unwrap();
+
+        let coordinator = coordinator_with_worker(
+            database.clone(),
+            Arc::new(WorkerForCoordinatorTest::new(
+                BehaviorOfTestWorker::Complete,
+            )),
+        );
+        let (sender, mut receiver) = watch::channel(DirectiveOfSimulationWorker::Continue);
+        coordinator.controls.lock().await.insert(
+            id_of_simulation.to_string(),
+            ControlOfSimulationWorker {
+                sender,
+                workers: HashMap::new(),
+            },
+        );
+
+        let coordinator_for_removal = coordinator.clone();
+        tokio::spawn(async move {
+            receiver.changed().await.unwrap();
+            coordinator_for_removal
+                .remove_control(id_of_simulation)
+                .await;
+        });
+
+        coordinator
+            .cancel_and_wait_for_completion(id_of_simulation)
+            .await
+            .unwrap();
+
+        let simulation = operations::get_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+        assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
     }
 
     #[tokio::test]
