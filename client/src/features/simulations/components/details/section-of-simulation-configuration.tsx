@@ -64,15 +64,56 @@ const SectionOfSimulationConfiguration = ({
       <div className="flex min-w-0 flex-col gap-3">
         <HeadingBlock level="h3" title="Player assignments" />
         {configuration ? (
-          <div className="flex min-w-0 flex-col gap-2 text-sm">
-            {configuration.assignments.map((assignment) => (
-              <RowOfSimulationProperty
-                key={assignment.numberOfPlayer}
-                label={`Player ${assignment.numberOfPlayer}`}
-                value={assignment.registeredAgentName}
-              />
-            ))}
-          </div>
+          <>
+            <p className="text-xs text-muted-foreground">
+              Default means no override was saved; the agent or Ludii runtime supplies the value.
+            </p>
+            <div className="flex min-w-0 flex-col divide-y text-sm">
+              {configuration.assignments.map((assignment) => (
+                <div
+                  className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0"
+                  key={assignment.numberOfPlayer}
+                >
+                  <HeadingBlock level="h4" title={`Player ${assignment.numberOfPlayer}`} />
+                  <RowOfSimulationProperty label="Agent" value={assignment.registeredAgentName} />
+                  <div className="flex min-w-0 flex-col gap-2">
+                    <RowOfSimulationProperty
+                      label="Maximum seconds per move"
+                      value={
+                        assignment.configuration.maxSecondsPerMove === null
+                          ? "Default"
+                          : `${assignment.configuration.maxSecondsPerMove.toLocaleString()} s`
+                      }
+                    />
+                    <RowOfSimulationProperty
+                      label="Maximum iterations per move"
+                      value={
+                        assignment.configuration.maxIterationsPerMove === null
+                          ? "Default"
+                          : assignment.configuration.maxIterationsPerMove.toLocaleString()
+                      }
+                    />
+                    <RowOfSimulationProperty
+                      label="Maximum search depth per move"
+                      value={
+                        assignment.configuration.maxSearchDepthPerMove === null
+                          ? "Default"
+                          : assignment.configuration.maxSearchDepthPerMove.toLocaleString()
+                      }
+                    />
+                    <RowOfSimulationProperty
+                      label="Leniency"
+                      value={
+                        assignment.configuration.leniency === null
+                          ? "Default"
+                          : assignment.configuration.leniency.toLocaleString()
+                      }
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         ) : (
           <EmptyState
             description="The saved player-to-agent assignments could not be read."

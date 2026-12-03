@@ -13,7 +13,6 @@ import {
   type OptionOfSelectWithLabel,
   SelectWithLabel,
 } from "@/shared/components/collections/select-with-label";
-import { Card, CardContent } from "@/shared/components/ui/card";
 import {
   Collapsible,
   CollapsibleContent,
@@ -158,138 +157,164 @@ const FieldsOfFormOfSimulation = withForm({
                     : "players"}
                 </p>
               </div>
-              {assignmentsField.state.value.map((assignment, index) => {
-                const numberOfPlayer = index + PLAYER_NUMBER_OFFSET;
-                const selectedAgent = agentConfigurations.find(
-                  (agent) => agent.registeredName === assignment.registeredAgentName,
-                );
-                const nameOfAgent = `assignments[${index}].registeredAgentName` as const;
-                const nameOfLeniency = `assignments[${index}].leniency` as const;
-                const nameOfMaxIterations = `assignments[${index}].maxIterationsPerMove` as const;
-                const nameOfMaxSearchDepth = `assignments[${index}].maxSearchDepthPerMove` as const;
-                const nameOfMaxSeconds = `assignments[${index}].maxSecondsPerMove` as const;
-                const messageOfConfiguration =
-                  assignment.registeredAgentName.length === EMPTY
-                    ? null
-                    : messageOfAgentConfiguration({
-                        agent: selectedAgent,
-                        errorOfAgentConfigurations,
-                        isInspecting: registeredNamesOfAgentsBeingInspected.includes(
-                          assignment.registeredAgentName,
-                        ),
-                        registeredName: assignment.registeredAgentName,
-                      });
+              <div className="flex flex-col divide-y">
+                {assignmentsField.state.value.map((assignment, index) => {
+                  const numberOfPlayer = index + PLAYER_NUMBER_OFFSET;
+                  const selectedAgent = agentConfigurations.find(
+                    (agent) => agent.registeredName === assignment.registeredAgentName,
+                  );
+                  const nameOfAgent = `assignments[${index}].registeredAgentName` as const;
+                  const nameOfLeniency = `assignments[${index}].leniency` as const;
+                  const nameOfMaxIterations = `assignments[${index}].maxIterationsPerMove` as const;
+                  const nameOfMaxSearchDepth =
+                    `assignments[${index}].maxSearchDepthPerMove` as const;
+                  const nameOfMaxSeconds = `assignments[${index}].maxSecondsPerMove` as const;
+                  const countOfCustomLimits = [
+                    assignment.leniency,
+                    assignment.maxIterationsPerMove,
+                    assignment.maxSearchDepthPerMove,
+                    assignment.maxSecondsPerMove,
+                  ].filter((value) => value.trim().length > EMPTY).length;
+                  const labelOfCustomLimits =
+                    countOfCustomLimits === EMPTY
+                      ? "Use defaults"
+                      : `${countOfCustomLimits} custom ${
+                          countOfCustomLimits === MINIMUM_POSITIVE_VALUE ? "limit" : "limits"
+                        }`;
+                  const messageOfConfiguration =
+                    assignment.registeredAgentName.length === EMPTY
+                      ? null
+                      : messageOfAgentConfiguration({
+                          agent: selectedAgent,
+                          errorOfAgentConfigurations,
+                          isInspecting: registeredNamesOfAgentsBeingInspected.includes(
+                            assignment.registeredAgentName,
+                          ),
+                          registeredName: assignment.registeredAgentName,
+                        });
 
-                return (
-                  <Card key={numberOfPlayer} size="sm">
-                    <CardContent className="flex flex-col gap-3">
-                      <form.AppField name={nameOfAgent}>
-                        {(field) => {
-                          const errors = getMessagesOfFieldErrors(field.state.meta.errors);
-                          const hasErrors = errors.length > EMPTY;
-                          const idOfAgentSelect = `${idOfPlayerAssignments}-player-${numberOfPlayer}`;
-                          const idOfError = `${idOfAgentSelect}-error`;
+                  return (
+                    <div
+                      className="grid min-w-0 gap-3 py-4 first:pt-0 last:pb-0 @md/page:grid-cols-[minmax(0,0.35fr)_minmax(0,1fr)]"
+                      key={numberOfPlayer}
+                    >
+                      <div className="pt-2">
+                        <h4 className="text-sm font-medium">Player {numberOfPlayer}</h4>
+                      </div>
+                      <div className="flex min-w-0 flex-col gap-3">
+                        <form.AppField name={nameOfAgent}>
+                          {(field) => {
+                            const errors = getMessagesOfFieldErrors(field.state.meta.errors);
+                            const hasErrors = errors.length > EMPTY;
+                            const idOfAgentSelect = `${idOfPlayerAssignments}-player-${numberOfPlayer}`;
+                            const idOfError = `${idOfAgentSelect}-error`;
 
-                          return (
-                            <Field data-invalid={hasErrors}>
-                              <FieldContent>
-                                <FieldLabel htmlFor={idOfAgentSelect}>
-                                  Agent for player {numberOfPlayer}
-                                </FieldLabel>
-                              </FieldContent>
-                              <SelectWithLabel
-                                {...(hasErrors ? { "aria-describedby": idOfError } : {})}
-                                aria-invalid={hasErrors}
-                                ariaLabel={`Agent for player ${numberOfPlayer}`}
-                                className="w-full"
-                                id={idOfAgentSelect}
-                                onBlur={field.handleBlur}
-                                onValueChange={(value) => {
-                                  const registeredName = value ?? "";
-                                  field.handleChange(registeredName);
-                                  onAgentSelected(numberOfPlayer, registeredName);
-                                }}
-                                options={optionsOfRegisteredAgents}
-                                placeholder="Choose an agent"
-                                value={field.state.value}
-                              />
-                              <FieldError
-                                errors={errors.map((message) => ({ message }))}
-                                id={idOfError}
-                              />
-                            </Field>
-                          );
-                        }}
-                      </form.AppField>
-                      {messageOfConfiguration === null ? null : (
-                        <p className="text-xs text-muted-foreground">{messageOfConfiguration}</p>
-                      )}
-                      <Collapsible className="text-sm">
-                        <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left font-medium">
-                          Agent limits (optional)
-                          <IconChevronDown
-                            aria-hidden="true"
-                            className="size-4 transition-transform group-data-[open]:rotate-180"
-                          />
-                        </CollapsibleTrigger>
-                        <CollapsibleContent className="mt-3 grid gap-3 sm:grid-cols-2">
-                          <form.AppField name={nameOfMaxSeconds}>
-                            {(field) => (
-                              <field.FieldForNumber
-                                label="Maximum seconds per move"
-                                placeholder={
-                                  selectedAgent?.defaultMaxSecondsPerMove?.toString() ??
-                                  "Use Ludii default"
-                                }
-                                step="any"
-                              />
-                            )}
-                          </form.AppField>
-                          <form.AppField name={nameOfMaxIterations}>
-                            {(field) => (
-                              <field.FieldForNumber
-                                label="Maximum iterations per move"
-                                max={MAXIMUM_VALUE_OF_U32}
-                                min={MINIMUM_POSITIVE_VALUE}
-                                placeholder={
-                                  selectedAgent?.defaultMaxIterationsPerMove?.toString() ??
-                                  "Use Ludii default"
-                                }
-                                step={MINIMUM_POSITIVE_VALUE}
-                              />
-                            )}
-                          </form.AppField>
-                          <form.AppField name={nameOfMaxSearchDepth}>
-                            {(field) => (
-                              <field.FieldForNumber
-                                label="Maximum search depth per move"
-                                max={MAXIMUM_VALUE_OF_U32}
-                                min={MINIMUM_POSITIVE_VALUE}
-                                placeholder={
-                                  selectedAgent?.defaultMaxSearchDepthPerMove?.toString() ??
-                                  "Use Ludii default"
-                                }
-                                step={MINIMUM_POSITIVE_VALUE}
-                              />
-                            )}
-                          </form.AppField>
-                          <form.AppField name={nameOfLeniency}>
-                            {(field) => (
-                              <field.FieldForNumber
-                                label="Leniency"
-                                placeholder={
-                                  selectedAgent?.defaultLeniency?.toString() ?? "Use Ludii default"
-                                }
-                                step="any"
-                              />
-                            )}
-                          </form.AppField>
-                        </CollapsibleContent>
-                      </Collapsible>
-                    </CardContent>
-                  </Card>
-                );
-              })}
+                            return (
+                              <Field data-invalid={hasErrors}>
+                                <FieldContent>
+                                  <FieldLabel htmlFor={idOfAgentSelect}>Agent</FieldLabel>
+                                </FieldContent>
+                                <SelectWithLabel
+                                  {...(hasErrors ? { "aria-describedby": idOfError } : {})}
+                                  aria-invalid={hasErrors}
+                                  ariaLabel={`Agent for player ${numberOfPlayer}`}
+                                  className="w-full"
+                                  id={idOfAgentSelect}
+                                  onBlur={field.handleBlur}
+                                  onValueChange={(value) => {
+                                    const registeredName = value ?? "";
+                                    field.handleChange(registeredName);
+                                    onAgentSelected(numberOfPlayer, registeredName);
+                                  }}
+                                  options={optionsOfRegisteredAgents}
+                                  placeholder="Choose an agent"
+                                  value={field.state.value}
+                                />
+                                <FieldError
+                                  errors={errors.map((message) => ({ message }))}
+                                  id={idOfError}
+                                />
+                              </Field>
+                            );
+                          }}
+                        </form.AppField>
+                        {messageOfConfiguration === null ? null : (
+                          <p className="text-xs text-muted-foreground">{messageOfConfiguration}</p>
+                        )}
+                        <Collapsible className="text-sm">
+                          <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left font-medium">
+                            <span>Agent limits (optional)</span>
+                            <span className="ml-auto text-xs font-normal text-muted-foreground">
+                              {labelOfCustomLimits}
+                            </span>
+                            <IconChevronDown
+                              aria-hidden="true"
+                              className="size-4 shrink-0 transition-transform group-data-[open]:rotate-180"
+                            />
+                          </CollapsibleTrigger>
+                          <CollapsibleContent className="mt-3 grid gap-3 sm:grid-cols-2">
+                            <p className="text-xs text-muted-foreground sm:col-span-2">
+                              Leave a field empty to use the agent or Ludii default.
+                            </p>
+                            <form.AppField name={nameOfMaxSeconds}>
+                              {(field) => (
+                                <field.FieldForNumber
+                                  label="Maximum seconds per move"
+                                  placeholder={
+                                    selectedAgent?.defaultMaxSecondsPerMove?.toString() ??
+                                    "Use Ludii default"
+                                  }
+                                  step="any"
+                                />
+                              )}
+                            </form.AppField>
+                            <form.AppField name={nameOfMaxIterations}>
+                              {(field) => (
+                                <field.FieldForNumber
+                                  label="Maximum iterations per move"
+                                  max={MAXIMUM_VALUE_OF_U32}
+                                  min={MINIMUM_POSITIVE_VALUE}
+                                  placeholder={
+                                    selectedAgent?.defaultMaxIterationsPerMove?.toString() ??
+                                    "Use Ludii default"
+                                  }
+                                  step={MINIMUM_POSITIVE_VALUE}
+                                />
+                              )}
+                            </form.AppField>
+                            <form.AppField name={nameOfMaxSearchDepth}>
+                              {(field) => (
+                                <field.FieldForNumber
+                                  label="Maximum search depth per move"
+                                  max={MAXIMUM_VALUE_OF_U32}
+                                  min={MINIMUM_POSITIVE_VALUE}
+                                  placeholder={
+                                    selectedAgent?.defaultMaxSearchDepthPerMove?.toString() ??
+                                    "Use Ludii default"
+                                  }
+                                  step={MINIMUM_POSITIVE_VALUE}
+                                />
+                              )}
+                            </form.AppField>
+                            <form.AppField name={nameOfLeniency}>
+                              {(field) => (
+                                <field.FieldForNumber
+                                  label="Leniency"
+                                  placeholder={
+                                    selectedAgent?.defaultLeniency?.toString() ??
+                                    "Use Ludii default"
+                                  }
+                                  step="any"
+                                />
+                              )}
+                            </form.AppField>
+                          </CollapsibleContent>
+                        </Collapsible>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </form.AppField>

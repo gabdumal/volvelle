@@ -5,7 +5,7 @@ import { Button } from "@/shared/components/ui/button";
 
 interface PropsOfActionsOfSimulationLifecycle {
   isPending: boolean;
-  onCancel: () => void;
+  onForceStop: () => void;
   onPause: () => void;
   onResume: () => void;
   onStop: () => void;
@@ -14,7 +14,7 @@ interface PropsOfActionsOfSimulationLifecycle {
 
 const ActionsOfSimulationLifecycle = ({
   isPending,
-  onCancel,
+  onForceStop,
   onPause,
   onResume,
   onStop,
@@ -27,35 +27,38 @@ const ActionsOfSimulationLifecycle = ({
     simulation.status === "running" ||
     simulation.status === "pausing" ||
     simulation.status === "paused";
-  const canCancel =
-    simulation.status === "queued" ||
-    simulation.status === "running" ||
-    simulation.status === "pausing" ||
-    simulation.status === "stopping" ||
-    simulation.status === "paused";
+  const canForceStop = simulation.status === "stopping";
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <BadgeForSimulationStatus status={simulation.status} />
-      {canPause ? (
-        <Button disabled={isPending} onClick={onPause} size="xs" variant="outline">
-          Pause
-        </Button>
-      ) : null}
-      {canResume ? (
-        <Button disabled={isPending} onClick={onResume} size="xs">
-          Resume
-        </Button>
-      ) : null}
-      {canStop ? (
-        <Button disabled={isPending} onClick={onStop} size="xs" variant="outline">
-          Stop
-        </Button>
-      ) : null}
-      {canCancel ? (
-        <Button disabled={isPending} onClick={onCancel} size="xs" variant="destructive">
-          Cancel
-        </Button>
+    <div className="flex min-w-0 flex-col items-start gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <BadgeForSimulationStatus status={simulation.status} />
+        {canPause ? (
+          <Button disabled={isPending} onClick={onPause} size="sm" variant="outline">
+            Pause
+          </Button>
+        ) : null}
+        {canResume ? (
+          <Button disabled={isPending} onClick={onResume} size="sm">
+            Resume
+          </Button>
+        ) : null}
+        {canStop ? (
+          <Button disabled={isPending} onClick={onStop} size="sm" variant="destructive">
+            Stop
+          </Button>
+        ) : null}
+        {canForceStop ? (
+          <Button disabled={isPending} onClick={onForceStop} size="sm" variant="destructive">
+            Force stop
+          </Button>
+        ) : null}
+      </div>
+      {canForceStop ? (
+        <p className="text-xs text-muted-foreground">
+          Force stop terminates active workers immediately and may discard the current trial$apos;s
+          partial trace.
+        </p>
       ) : null}
     </div>
   );

@@ -15,6 +15,7 @@ import { SectionOfSimulationResults } from "@/features/simulations/components/de
 import { SectionOfTrialHistoryOfSimulation } from "@/features/simulations/components/details/section-of-trial-history-of-simulation";
 import { SectionOfTrialProgressOfSimulation } from "@/features/simulations/components/details/section-of-trial-progress-of-simulation";
 import { AlertForError } from "@/shared/components/feedback/alert-for-error";
+import { Section } from "@/shared/components/layout/section";
 import { ItemOfListOfDescriptions } from "@/shared/components/resources/list-of-descriptions";
 import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
 import { Separator } from "@/shared/components/ui/separator";
@@ -35,15 +36,15 @@ const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDe
   const pauseMutation = useLifecycleMutationOfSimulation("pause", simulation.id);
   const resumeMutation = useLifecycleMutationOfSimulation("resume", simulation.id);
   const stopMutation = useLifecycleMutationOfSimulation("stop", simulation.id);
-  const cancelMutation = useLifecycleMutationOfSimulation("cancel", simulation.id);
+  const forceStopMutation = useLifecycleMutationOfSimulation("cancel", simulation.id);
   const wasPollingRef = useRef(isPolling);
   const isPendingMutation =
     pauseMutation.isPending ||
     resumeMutation.isPending ||
     stopMutation.isPending ||
-    cancelMutation.isPending;
+    forceStopMutation.isPending;
   const mutationError =
-    pauseMutation.error ?? resumeMutation.error ?? stopMutation.error ?? cancelMutation.error;
+    pauseMutation.error ?? resumeMutation.error ?? stopMutation.error ?? forceStopMutation.error;
 
   useEffect(() => {
     // Summary and trial polling can stop on different ticks.
@@ -63,27 +64,26 @@ const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDe
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionOfResourceDetails
-        actions={
-          <ActionsOfSimulationLifecycle
-            isPending={isPendingMutation}
-            onCancel={() => {
-              cancelMutation.mutate();
-            }}
-            onPause={() => {
-              pauseMutation.mutate();
-            }}
-            onResume={() => {
-              resumeMutation.mutate();
-            }}
-            onStop={() => {
-              stopMutation.mutate();
-            }}
-            simulation={simulation}
-          />
-        }
-        notes={simulation.notes}
-      >
+      <Section title="Status">
+        <ActionsOfSimulationLifecycle
+          isPending={isPendingMutation}
+          onForceStop={() => {
+            forceStopMutation.mutate();
+          }}
+          onPause={() => {
+            pauseMutation.mutate();
+          }}
+          onResume={() => {
+            resumeMutation.mutate();
+          }}
+          onStop={() => {
+            stopMutation.mutate();
+          }}
+          simulation={simulation}
+        />
+      </Section>
+
+      <SectionOfResourceDetails notes={simulation.notes}>
         <ItemOfListOfDescriptions term="Created">
           {new Date(simulation.createdAt).toLocaleString()}
         </ItemOfListOfDescriptions>
