@@ -57,7 +57,7 @@ const ContentOfTrialProgress = ({
 };
 
 const SectionOfTrialProgressOfSimulation = (props: PropsOfSectionOfTrialProgressOfSimulation) => (
-  <Section headingLevel="h3" title="Trial progress">
+  <Section headingLevel="h2" title="Trial progress">
     <ContentOfTrialProgress {...props} />
   </Section>
 );

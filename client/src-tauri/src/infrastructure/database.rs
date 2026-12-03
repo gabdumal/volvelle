@@ -116,6 +116,7 @@ mod tests {
                 (1, "projects and prototypes".to_owned()),
                 (2, "variants".to_owned()),
                 (3, "simulations".to_owned()),
+                (4, "simulation deletion".to_owned()),
             ]
         );
 

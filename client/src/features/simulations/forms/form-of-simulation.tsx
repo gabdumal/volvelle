@@ -19,7 +19,7 @@ import {
 import { PageForSimulationCreation } from "@/features/simulations/page-for-simulation-creation";
 import { AlertForError } from "@/shared/components/feedback/alert-for-error";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
-import { Alert, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
+import { Alert, AlertDescription } from "@/shared/components/ui/alert";
 import { FieldGroup } from "@/shared/components/ui/field";
 import { toast } from "@/shared/components/ui/toast";
 import { ActionsOfForm } from "@/shared/forms/components/actions-of-form";
@@ -28,19 +28,6 @@ import { handleSubmitOfForm } from "@/shared/forms/handle-submit-of-form";
 import { useAppForm } from "@/shared/forms/hooks-of-app-form";
 import { getMessageOfError } from "@/shared/lib/errors";
 import { EMPTY } from "@/shared/lib/utils";
-
-const AlertForCompatibilityNotes = ({ notes }: { notes: string[] }): ReactNode => (
-  <Alert>
-    <AlertTitle>Game compatibility notes</AlertTitle>
-    <AlertDescription>
-      <ul className="list-disc pl-5">
-        {notes.map((note) => (
-          <li key={note}>{note}</li>
-        ))}
-      </ul>
-    </AlertDescription>
-  </Alert>
-);
 
 const preventSubmitOfFormWithoutAgentDiscovery = (event: SubmitEvent<HTMLFormElement>): void => {
   event.preventDefault();
@@ -51,7 +38,6 @@ interface PropsOfFormForSimulation {
   idOfForm: string;
   idOfVariant: string;
   nameOfGame: string;
-  notes: string[];
   onCancel: () => Promise<unknown>;
   onCreated: (idOfSimulation: string) => Promise<void>;
   project: DtoOfProject;
@@ -65,7 +51,6 @@ const FormForSimulation = ({
   idOfForm,
   idOfVariant,
   nameOfGame,
-  notes,
   onCancel,
   onCreated,
   project,
@@ -139,14 +124,7 @@ const FormForSimulation = ({
           const isFormBusy = isSubmitting || mutation.isPending;
 
           return (
-            <PageForSimulationCreation
-              idOfForm={idOfForm}
-              isSubmitDisabled={mutation.isPending}
-              isSubmitting={isFormBusy}
-              project={project}
-              prototype={prototype}
-              variant={variant}
-            >
+            <PageForSimulationCreation project={project} prototype={prototype} variant={variant}>
               <form
                 aria-busy={isFormBusy}
                 className="flex flex-col gap-4"
@@ -165,6 +143,7 @@ const FormForSimulation = ({
                     registeredNamesOfAgentsBeingInspected={registeredNamesOfAgentsBeingInspected}
                   />
                 </FieldGroup>
+
                 {mutation.isError ? (
                   <AlertForError
                     error={mutation.error}
@@ -172,20 +151,21 @@ const FormForSimulation = ({
                     title="Could not create simulation"
                   />
                 ) : null}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-muted-foreground">
+
+                <Alert className="text-muted-foreground" role="note">
+                  <AlertDescription>
                     The simulation is added to the global FIFO queue automatically.
-                  </p>
-                  <ActionsOfForm
-                    isSubmitDisabled={mutation.isPending}
-                    isSubmitting={isFormBusy}
-                    label="Create simulation"
-                    labelWhileSubmitting="Creating simulation…"
-                    onCancel={onCancel}
-                  />
-                </div>
+                  </AlertDescription>
+                </Alert>
+
+                <ActionsOfForm
+                  isSubmitDisabled={mutation.isPending}
+                  isSubmitting={isFormBusy}
+                  label="Create simulation"
+                  labelWhileSubmitting="Creating simulation…"
+                  onCancel={onCancel}
+                />
               </form>
-              {notes.length > EMPTY ? <AlertForCompatibilityNotes notes={notes} /> : null}
               <FormSubmissionStatus isSubmitting={isFormBusy} message="Creating simulation…" />
             </PageForSimulationCreation>
           );
@@ -214,14 +194,7 @@ const FormForAgentDiscoveryState = ({
   prototype,
   variant,
 }: PropsOfFormForAgentDiscoveryState) => (
-  <PageForSimulationCreation
-    idOfForm={idOfForm}
-    isSubmitDisabled
-    isSubmitting={false}
-    project={project}
-    prototype={prototype}
-    variant={variant}
-  >
+  <PageForSimulationCreation project={project} prototype={prototype} variant={variant}>
     <form
       aria-busy={isBusy}
       className="flex flex-col gap-4"
@@ -266,7 +239,6 @@ const FormOfSimulation = ({
   variant,
 }: PropsOfFormOfSimulation) => {
   const registeredAgentNames = agentDiscovery?.registeredAgentNames ?? [];
-  const notes = agentDiscovery?.notes ?? [];
   const hasCompatibleAgents = registeredAgentNames.length > EMPTY;
 
   if (isAgentDiscoveryPending) {
@@ -328,7 +300,6 @@ const FormOfSimulation = ({
       idOfVariant={idOfVariant}
       key={idOfVariant}
       nameOfGame={agentDiscovery.nameOfGame}
-      notes={notes}
       onCancel={onCancel}
       onCreated={onCreated}
       project={project}

@@ -20,7 +20,7 @@ interface PropsOfSectionOfSimulationResults {
 }
 
 const SectionOfSimulationResults = ({ summary }: PropsOfSectionOfSimulationResults) => (
-  <Section headingLevel="h3" title="Results">
+  <Section headingLevel="h2" title="Results">
     <div className="flex min-w-0 flex-col gap-4">
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-x-8 gap-y-3 text-sm">
         <RowOfSimulationProperty

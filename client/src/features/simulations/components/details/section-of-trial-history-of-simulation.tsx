@@ -30,7 +30,7 @@ const SectionOfTrialHistoryOfSimulation = ({
   isPending,
   trials,
 }: PropsOfSectionOfTrialHistoryOfSimulation) => (
-  <Section headingLevel="h3" title="Trial history">
+  <Section headingLevel="h2" title="Trial history">
     {error === null ? null : (
       <AlertForError
         error={error}

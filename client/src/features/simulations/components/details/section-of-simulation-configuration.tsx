@@ -19,10 +19,11 @@ const SectionOfSimulationConfiguration = ({
   configuration,
   simulation,
 }: PropsOfSectionOfSimulationConfiguration) => (
-  <Section headingLevel="h3" title="Configuration">
+  <Section headingLevel="h2" title="Configuration">
     <div className="grid min-w-0 gap-6 @md/page:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-3">
-        <HeadingBlock level="h4" title="Simulation" />
+        <HeadingBlock level="h3" title="Simulation" />
+
         <div className="flex min-w-0 flex-col gap-2 text-sm">
           <RowOfSimulationProperty
             label="Game"
@@ -58,11 +59,10 @@ const SectionOfSimulationConfiguration = ({
         </div>
       </div>
 
-      <Separator className="@md/page:hidden" />
       <Separator className="hidden @md/page:block" orientation="vertical" />
 
       <div className="flex min-w-0 flex-col gap-3">
-        <HeadingBlock level="h4" title="Player assignments" />
+        <HeadingBlock level="h3" title="Player assignments" />
         {configuration ? (
           <div className="flex min-w-0 flex-col gap-2 text-sm">
             {configuration.assignments.map((assignment) => (

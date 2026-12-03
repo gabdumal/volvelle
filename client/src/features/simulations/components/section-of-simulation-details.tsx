@@ -88,6 +88,7 @@ const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDe
           {new Date(simulation.createdAt).toLocaleString()}
         </ItemOfListOfDescriptions>
       </SectionOfResourceDetails>
+
       {mutationError === null ? null : (
         <AlertForError
           error={mutationError}
@@ -96,13 +97,16 @@ const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDe
         />
       )}
 
-      {simulation.messageOfFailure !== null && simulation.messageOfFailure.length > EMPTY ? (
+      {typeof simulation.messageOfFailure === "string" &&
+      simulation.messageOfFailure.length > EMPTY ? (
         <AlertForError
           error={simulation.messageOfFailure}
           fallbackDescription="The simulation terminated with an error."
           title="Simulation failure"
         />
       ) : null}
+
+      <Separator />
 
       <SectionOfTrialProgressOfSimulation
         countOfTrialsRequested={simulation.countOfTrialsRequested}
