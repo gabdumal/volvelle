@@ -63,6 +63,14 @@ const messageOfAgentConfiguration = ({
   return null;
 };
 
+const FIELDS_OF_FORM_OF_SIMULATION = [
+  "countOfTrialsRequested",
+  "maxTurnsPerPlayer",
+  "name",
+  "notes",
+] as const;
+type FieldOfFormOfSimulation = (typeof FIELDS_OF_FORM_OF_SIMULATION)[number];
+
 const DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION: PropsOfFieldsOfFormOfSimulation = {
   agentConfigurations: [],
   errorOfAgentConfigurations: null,
@@ -290,4 +298,5 @@ const FieldsOfFormOfSimulation = withForm({
   },
 });
 
-export { FieldsOfFormOfSimulation };
+export { FIELDS_OF_FORM_OF_SIMULATION, FieldsOfFormOfSimulation };
+export type { FieldOfFormOfSimulation };

@@ -38,22 +38,22 @@ const ActionsOfSimulationLifecycle = ({
     <div className="flex flex-wrap items-center gap-2">
       <BadgeForSimulationStatus status={simulation.status} />
       {canPause ? (
-        <Button disabled={isPending} onClick={onPause} size="sm" variant="outline">
+        <Button disabled={isPending} onClick={onPause} size="xs" variant="outline">
           Pause
         </Button>
       ) : null}
       {canResume ? (
-        <Button disabled={isPending} onClick={onResume} size="sm">
+        <Button disabled={isPending} onClick={onResume} size="xs">
           Resume
         </Button>
       ) : null}
       {canStop ? (
-        <Button disabled={isPending} onClick={onStop} size="sm" variant="outline">
+        <Button disabled={isPending} onClick={onStop} size="xs" variant="outline">
           Stop
         </Button>
       ) : null}
       {canCancel ? (
-        <Button disabled={isPending} onClick={onCancel} size="sm" variant="destructive">
+        <Button disabled={isPending} onClick={onCancel} size="xs" variant="destructive">
           Cancel
         </Button>
       ) : null}

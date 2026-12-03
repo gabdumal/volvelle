@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useId } from "react";
 
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
 import { FormOfSimulation } from "@/features/simulations/forms/form-of-simulation";
@@ -12,7 +11,6 @@ import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-devel
 const ComponentForRouteToCreateSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const navigate = useNavigate();
-  const idOfForm = useId();
   const { project, prototype, variant } = useContextOfVariant({
     idOfProject,
     idOfPrototype,
@@ -45,7 +43,6 @@ const ComponentForRouteToCreateSimulation = () => {
     <FormOfSimulation
       agentDiscovery={agentsQuery.data}
       errorOfAgentDiscovery={agentsQuery.error}
-      idOfForm={idOfForm}
       idOfVariant={idOfVariant}
       isAgentDiscoveryPending={agentsQuery.isPending}
       onCancel={handleCancel}
