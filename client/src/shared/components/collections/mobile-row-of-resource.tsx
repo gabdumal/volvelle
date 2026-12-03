@@ -7,15 +7,15 @@ import { Item, ItemActions, ItemContent, ItemTitle } from "@/shared/components/u
 
 interface PropsOfMobileRowOfResource {
   name: string;
-  notes: string;
+  notes?: string;
   render: ReactElement;
 }
 
 const MobileRowOfResource = ({ name, notes, render }: PropsOfMobileRowOfResource) => (
   <Item render={render} size="sm" variant="outline">
     <ItemContent>
-      <ItemTitle className="max-w-full truncate">{name}</ItemTitle>
-      <NotesOfEntity notes={notes} variant="mobile" />
+      <ItemTitle className="max-w-full truncate text-foreground">{name}</ItemTitle>
+      {typeof notes === "string" ? <NotesOfEntity notes={notes} variant="mobile" /> : null}
     </ItemContent>
     <ItemActions>
       <IconChevronRight aria-hidden="true" />

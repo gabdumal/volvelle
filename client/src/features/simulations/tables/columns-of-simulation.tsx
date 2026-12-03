@@ -7,7 +7,6 @@ import type { FeaturesOfDataTable } from "@/shared/components/collections/data-t
 import { BadgeForSimulationStatus } from "@/features/simulations/components/badge-for-simulation-status";
 import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
-import { NotesOfEntity } from "@/shared/components/collections/notes-of-entity";
 
 interface OptionsOfColumnsOfSimulation {
   idOfProject: string;
@@ -24,25 +23,22 @@ const createColumnsOfSimulation = ({
 
   const columnForName = helperOfColumns.accessor((simulation) => simulation.name, {
     cell: ({ row }) => (
-      <div className="min-w-0">
-        <ButtonForEntityName
-          nativeButton={false}
-          render={
-            <Link
-              params={{
-                idOfProject,
-                idOfPrototype,
-                idOfSimulation: row.original.id,
-                idOfVariant,
-              }}
-              to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation"
-            />
-          }
-        >
-          {row.original.name}
-        </ButtonForEntityName>
-        <NotesOfEntity notes={row.original.notes} variant="cell" />
-      </div>
+      <ButtonForEntityName
+        nativeButton={false}
+        render={
+          <Link
+            params={{
+              idOfProject,
+              idOfPrototype,
+              idOfSimulation: row.original.id,
+              idOfVariant,
+            }}
+            to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation"
+          />
+        }
+      >
+        {row.original.name}
+      </ButtonForEntityName>
     ),
     header: ({ column }) => (
       <HeaderForSortableColumn

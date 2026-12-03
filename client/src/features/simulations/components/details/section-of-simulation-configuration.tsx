@@ -34,7 +34,7 @@ const SectionOfSimulationConfiguration = ({
             valueClassName="tabular-nums"
           />
           <RowOfSimulationProperty
-            label="Maximum turns per player"
+            label="Max. turns per player"
             value={configuration?.maxTurnsPerPlayer?.toLocaleString() ?? "No limit"}
           />
           <RowOfSimulationProperty
