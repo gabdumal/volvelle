@@ -10,6 +10,14 @@ use super::{
 
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RequestToUpdateAnnotationsOfSimulation {
+    pub id: String,
+    pub name: String,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RequestToCreateSimulation {
     pub id_of_variant: String,
     pub name: String,

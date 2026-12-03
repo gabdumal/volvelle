@@ -9,6 +9,10 @@ import {
 } from "@/features/simulations/constants-of-simulation";
 import { DEFAULT_VALUES_OF_FORM_OF_SIMULATION } from "@/features/simulations/forms/schema-of-form-of-simulation";
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
+import {
+  type OptionOfSelectWithLabel,
+  SelectWithLabel,
+} from "@/shared/components/collections/select-with-label";
 import { Card, CardContent } from "@/shared/components/ui/card";
 import {
   Collapsible,
@@ -16,13 +20,6 @@ import {
   CollapsibleTrigger,
 } from "@/shared/components/ui/collapsible";
 import { Field, FieldContent, FieldError, FieldLabel } from "@/shared/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shared/components/ui/select";
 import { withForm } from "@/shared/forms/hooks-of-app-form";
 import { getMessagesOfFieldErrors } from "@/shared/forms/messages-of-field-errors";
 import { EMPTY } from "@/shared/lib/utils";
@@ -89,6 +86,13 @@ const FieldsOfFormOfSimulation = withForm({
     registeredAgentNames,
     registeredNamesOfAgentsBeingInspected,
   }) {
+    const optionsOfRegisteredAgents: readonly OptionOfSelectWithLabel[] = registeredAgentNames.map(
+      (registeredName) => ({
+        label: registeredName,
+        value: registeredName,
+      }),
+    );
+
     return (
       <>
         <form.AppField name="name">
@@ -185,36 +189,22 @@ const FieldsOfFormOfSimulation = withForm({
                                   Agent for player {numberOfPlayer}
                                 </FieldLabel>
                               </FieldContent>
-                              <Select
+                              <SelectWithLabel
+                                {...(hasErrors ? { "aria-describedby": idOfError } : {})}
+                                aria-invalid={hasErrors}
+                                ariaLabel={`Agent for player ${numberOfPlayer}`}
+                                className="w-full"
+                                id={idOfAgentSelect}
+                                onBlur={field.handleBlur}
                                 onValueChange={(value) => {
                                   const registeredName = value ?? "";
                                   field.handleChange(registeredName);
                                   onAgentSelected(numberOfPlayer, registeredName);
                                 }}
+                                options={optionsOfRegisteredAgents}
+                                placeholder="Choose an agent"
                                 value={field.state.value}
-                              >
-                                <SelectTrigger
-                                  {...(hasErrors ? { "aria-describedby": idOfError } : {})}
-                                  aria-invalid={hasErrors}
-                                  className="w-full"
-                                  id={idOfAgentSelect}
-                                  onBlur={field.handleBlur}
-                                >
-                                  <SelectValue placeholder="Choose an agent" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {registeredAgentNames.map((registeredName) => {
-                                    const agent = agentConfigurations.find(
-                                      (candidate) => candidate.registeredName === registeredName,
-                                    );
-                                    return (
-                                      <SelectItem key={registeredName} value={registeredName}>
-                                        {agent?.friendlyName ?? registeredName}
-                                      </SelectItem>
-                                    );
-                                  })}
-                                </SelectContent>
-                              </Select>
+                              />
                               <FieldError
                                 errors={errors.map((message) => ({ message }))}
                                 id={idOfError}

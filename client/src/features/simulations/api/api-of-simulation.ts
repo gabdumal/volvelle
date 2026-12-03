@@ -17,6 +17,7 @@ import {
 import {
   type CommandErrorOfSimulation,
   type RequestToCreateSimulation_Deserialize as RequestToCreateSimulationDeserialize,
+  type RequestToUpdateAnnotationsOfSimulation,
   commands,
 } from "@/shared/api/generated/simulations/commands";
 import { ERROR_CODES_OF_SIMULATION } from "@/shared/api/generated/simulations/errors";
@@ -147,6 +148,13 @@ const apiOfSimulation = {
       "stop simulation",
     );
     return validateApiResponse(SCHEMA_OF_SIMULATION, response, "stopped simulation");
+  },
+  updateAnnotations: async (request: RequestToUpdateAnnotationsOfSimulation) => {
+    const response = await createSimulationCommand(
+      async () => await commands.updateAnnotationsOfSimulation(request),
+      "update simulation details",
+    );
+    return validateApiResponse(SCHEMA_OF_SIMULATION, response, "updated simulation");
   },
 };
 

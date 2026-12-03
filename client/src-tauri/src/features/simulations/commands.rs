@@ -13,6 +13,7 @@ use super::{
     dto::{
         DtoOfQueuedSimulation, DtoOfSimulation, DtoOfSimulationQueueStatus,
         DtoOfSummaryOfSimulation, DtoOfTrial, RequestToCreateSimulation,
+        RequestToUpdateAnnotationsOfSimulation,
     },
     errors::{CommandErrorOfSimulation, ErrorOfSimulationCommand},
     operations::{self, AssessmentOfExecutionEnvironment, ErrorOfSimulationOperation},
@@ -238,6 +239,30 @@ fn ensure_agents_are_compatible(
     }
 
     Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn update_annotations_of_simulation(
+    state: State<'_, StateOfApp>,
+    request: RequestToUpdateAnnotationsOfSimulation,
+) -> Result<DtoOfSimulation, CommandErrorOfSimulation> {
+    let id_of_simulation = request
+        .id
+        .parse::<IdOfSimulation>()
+        .map_err(|_| ErrorOfSimulationCommand::InvalidSimulationIdentifier)?;
+
+    operations::update_annotations_of_simulation(
+        &state.database,
+        id_of_simulation,
+        request.name,
+        request.notes,
+    )
+    .await
+    .map_err(ErrorOfSimulationCommand::Operation)?
+    .try_into()
+    .map_err(ErrorOfSimulationCommand::Serialization)
+    .map_err(Into::into)
 }
 
 #[tauri::command]

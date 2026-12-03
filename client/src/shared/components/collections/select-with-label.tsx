@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { FocusEventHandler, ReactNode } from "react";
 
 import {
   Select,
@@ -14,19 +14,29 @@ interface OptionOfSelectWithLabel {
 }
 
 interface PropsOfSelectWithLabel {
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
   ariaLabel: string;
   className?: string;
+  id?: string;
+  onBlur?: FocusEventHandler<HTMLButtonElement>;
   onValueChange: (value: string | null) => void;
   options: readonly OptionOfSelectWithLabel[];
+  placeholder?: string;
   size?: "default" | "sm";
   value: string;
 }
 
 const SelectWithLabel = ({
+  "aria-describedby": ariaDescribedBy,
+  "aria-invalid": ariaInvalid,
   ariaLabel,
   className,
+  id,
+  onBlur,
   onValueChange,
   options,
+  placeholder,
   size = "default",
   value,
 }: PropsOfSelectWithLabel) => {
@@ -34,8 +44,16 @@ const SelectWithLabel = ({
 
   return (
     <Select onValueChange={onValueChange} value={value}>
-      <SelectTrigger aria-label={ariaLabel} className={className} size={size}>
-        <SelectValue>{selectedLabel}</SelectValue>
+      <SelectTrigger
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={ariaInvalid}
+        aria-label={ariaLabel}
+        className={className}
+        id={id}
+        onBlur={onBlur}
+        size={size}
+      >
+        <SelectValue placeholder={placeholder}>{selectedLabel}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (

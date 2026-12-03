@@ -264,6 +264,21 @@ impl Simulation {
         })
     }
 
+    /// Updates only the user-editable annotations. The execution snapshot and its
+    /// fingerprint deliberately remain immutable after simulation creation.
+    pub fn update_annotations(
+        &mut self,
+        name: String,
+        notes: String,
+    ) -> Result<(), ErrorOfSimulation> {
+        let name = NameOfSimulation::try_new(name).map_err(ErrorOfSimulation::InvalidName)?;
+        let notes = NotesOfSimulation::try_new(notes).map_err(ErrorOfSimulation::InvalidNotes)?;
+
+        self.name = name;
+        self.notes = notes;
+        Ok(())
+    }
+
     pub fn apply_lifecycle_event(
         &mut self,
         event: EventOfSimulationLifecycle,
@@ -1225,6 +1240,46 @@ mod tests {
             version_of_ludii: "1.3.14".to_owned(),
             version_of_java: "25.0.5".to_owned(),
         }
+    }
+
+    #[test]
+    fn updating_annotations_preserves_the_immutable_execution_configuration() {
+        let mut simulation = Simulation::build(attributes(
+            SeedabilityOfRandomSource::Guaranteed,
+            SeedabilityOfRandomSource::Guaranteed,
+        ))
+        .unwrap();
+        let original_configuration = simulation.configuration().clone();
+        let original_fingerprint = simulation.fingerprint_of_configuration().clone();
+
+        simulation
+            .update_annotations("Renamed simulation".to_owned(), "Updated notes".to_owned())
+            .unwrap();
+
+        assert_eq!(simulation.name().as_ref(), "Renamed simulation");
+        assert_eq!(simulation.notes().as_ref(), "Updated notes");
+        assert_eq!(simulation.configuration(), &original_configuration);
+        assert_eq!(
+            simulation.fingerprint_of_configuration(),
+            &original_fingerprint
+        );
+    }
+
+    #[test]
+    fn invalid_annotation_update_does_not_partially_modify_the_simulation() {
+        let mut simulation = Simulation::build(attributes(
+            SeedabilityOfRandomSource::Guaranteed,
+            SeedabilityOfRandomSource::Guaranteed,
+        ))
+        .unwrap();
+        let original = simulation.clone();
+
+        assert!(
+            simulation
+                .update_annotations("   ".to_owned(), "Updated notes".to_owned())
+                .is_err()
+        );
+        assert_eq!(simulation, original);
     }
 
     #[test]

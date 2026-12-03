@@ -32,15 +32,16 @@ const PageForSimulationDetails = ({
             params={{
               idOfProject: project.id,
               idOfPrototype: prototype.id,
+              idOfSimulation,
               idOfVariant: variant.id,
             }}
-            to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant"
+            to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit"
           />
         }
         size="sm"
         variant="outline"
       >
-        Back to variant
+        Edit simulation
       </Button>
     }
     breadcrumbs={

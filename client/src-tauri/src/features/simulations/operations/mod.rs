@@ -83,6 +83,23 @@ pub enum ErrorOfSimulationOperation {
     AgentNotCompatible(String),
     #[error("The simulation settings are invalid: {0}")]
     InvalidConfiguration(#[from] super::model::ErrorOfSimulation),
+    #[error("The simulation annotations are invalid: {0}")]
+    InvalidAnnotations(#[source] super::model::ErrorOfSimulation),
+}
+
+pub async fn update_annotations_of_simulation(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+    name: String,
+    notes: String,
+) -> Result<Simulation, ErrorOfSimulationOperation> {
+    let mut simulation = persistence::get_simulation(database, id_of_simulation).await?;
+    simulation
+        .update_annotations(name, notes)
+        .map_err(ErrorOfSimulationOperation::InvalidAnnotations)?;
+    persistence::update_annotations_of_simulation(database, &simulation).await?;
+
+    Ok(persistence::get_simulation(database, id_of_simulation).await?)
 }
 
 pub async fn create_simulation(

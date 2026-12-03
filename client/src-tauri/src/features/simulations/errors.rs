@@ -97,6 +97,9 @@ impl From<ErrorOfSimulationCommand> for CommandErrorOfSimulation {
                     ERROR_CODES_OF_SIMULATION.invalid_simulation_configuration,
                     error.to_string(),
                 ),
+                ErrorOfSimulationOperation::InvalidAnnotations(error) => {
+                    (ERROR_CODES_OF_SIMULATION.invalid_request, error.to_string())
+                }
             },
             ErrorOfSimulationCommand::Coordinator(message) => {
                 tracing::error!(%message, "Simulation coordinator operation failed");

@@ -182,6 +182,27 @@ pub async fn get_simulation(
     build_simulation_from_row(row)
 }
 
+pub async fn update_annotations_of_simulation(
+    database: &SqlitePool,
+    simulation: &Simulation,
+) -> Result<(), ErrorOfSimulationPersistence> {
+    let result = sqlx::query(
+        "UPDATE simulations SET name = ?, notes = ?, \
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+    )
+    .bind(simulation.name().as_ref())
+    .bind(simulation.notes().as_ref())
+    .bind(simulation.id().to_string())
+    .execute(database)
+    .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(ErrorOfSimulationPersistence::SimulationNotFound);
+    }
+
+    Ok(())
+}
+
 pub async fn list_simulations_of_variant(
     database: &SqlitePool,
     id_of_variant: IdOfVariant,
