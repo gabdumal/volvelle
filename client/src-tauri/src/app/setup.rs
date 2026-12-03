@@ -34,6 +34,7 @@ fn commands_builder() -> BuilderOfSpecta {
             variants::commands::update_activation_of_variants,
             variants::commands::update_annotations_of_variant,
             simulations::commands::list_ludii_agents_for_variant,
+            simulations::commands::inspect_ludii_agents_for_variant,
             simulations::commands::create_simulation,
             simulations::commands::get_simulation,
             simulations::commands::list_simulations_of_variant,
@@ -87,6 +88,7 @@ fn simulations_commands_builder() -> BuilderOfSpecta {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             simulations::commands::list_ludii_agents_for_variant,
+            simulations::commands::inspect_ludii_agents_for_variant,
             simulations::commands::create_simulation,
             simulations::commands::get_simulation,
             simulations::commands::list_simulations_of_variant,

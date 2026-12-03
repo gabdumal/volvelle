@@ -6,6 +6,7 @@ import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfGame
 import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfPing
 import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfVolvelle
 import com.gabdumal.volvelle.service.ludii.agents.ImplementationOfServiceOfLudiiAgents
+import com.gabdumal.volvelle.service.ludii.agents.InspectorOfLudiiAgents
 import com.gabdumal.volvelle.service.ludii.agents.ListerOfLudiiAgents
 import com.gabdumal.volvelle.service.ludii.compilation.CompilerOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.inspection.InspectorOfLudiiGame
@@ -39,7 +40,11 @@ class ApplicationOfSidecar {
                 )
 
             val serviceOfAgents =
-                ImplementationOfServiceOfLudiiAgents(ListerOfLudiiAgents(loaderOfGame), executorForRequests)
+                ImplementationOfServiceOfLudiiAgents(
+                    lister = ListerOfLudiiAgents(loaderOfGame),
+                    inspector = InspectorOfLudiiAgents(),
+                    executor = executorForRequests,
+                )
 
             val serviceOfVolvelle =
                 ImplementationOfServiceOfVolvelle(

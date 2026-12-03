@@ -9,7 +9,8 @@ export const commands = {
 	 *  Lists the game-filtered agents exposed by Ludii for a variant's immutable snapshot.
 	 *  The shared Kotlin sidecar is started lazily by `RuntimeOfLudii` on this first request.
 	 */
-	listLudiiAgentsForVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<DtoOfLudiiAgentsForGame_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("list_ludii_agents_for_variant", { idOfVariant }, options)),
+	listLudiiAgentsForVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<DtoOfLudiiAgentsForGame, CommandErrorOfSimulation>(__TAURI_INVOKE("list_ludii_agents_for_variant", { idOfVariant }, options)),
+	inspectLudiiAgentsForVariant: (idOfVariant: string, registeredNames: string[], options?: InvokeOptions) => typedError<DtoOfLudiiRegisteredAgent_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("inspect_ludii_agents_for_variant", { idOfVariant, registeredNames }, options)),
 	createSimulation: (request: RequestToCreateSimulation_Deserialize, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("create_simulation", { request }, options)),
 	getSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation", { id }, options)),
 	listSimulationsOfVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_simulations_of_variant", { idOfVariant }, options)),
@@ -53,9 +54,7 @@ export type CommandErrorOfSimulation = {
 	message: string,
 };
 
-export type DtoOfLudiiAgentsForGame = DtoOfLudiiAgentsForGame_Serialize | DtoOfLudiiAgentsForGame_Deserialize;
-
-export type DtoOfLudiiAgentsForGame_Deserialize = {
+export type DtoOfLudiiAgentsForGame = {
 	version: string,
 	javaVersion: string,
 	nameOfGame: string,
@@ -65,21 +64,7 @@ export type DtoOfLudiiAgentsForGame_Deserialize = {
 	isStochastic: boolean,
 	gameRandomnessSeedability: string,
 	gameRandomnessSeedabilityDetails: string,
-	registeredAgents: DtoOfLudiiRegisteredAgent_Deserialize[],
-	notes: string[],
-};
-
-export type DtoOfLudiiAgentsForGame_Serialize = {
-	version: string,
-	javaVersion: string,
-	nameOfGame: string,
-	countOfPlayers: number,
-	isAlternating: boolean,
-	isSimultaneous: boolean,
-	isStochastic: boolean,
-	gameRandomnessSeedability: string,
-	gameRandomnessSeedabilityDetails: string,
-	registeredAgents: DtoOfLudiiRegisteredAgent_Serialize[],
+	registeredAgentNames: string[],
 	notes: string[],
 };
 

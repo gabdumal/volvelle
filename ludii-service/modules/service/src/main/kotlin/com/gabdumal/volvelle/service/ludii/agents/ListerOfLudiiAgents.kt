@@ -1,143 +1,208 @@
 package com.gabdumal.volvelle.service.ludii.agents
 
+import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfLudiiOperation
+import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfSourceMaterialization
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
+import com.gabdumal.volvelle.service.ludii.loading.executeLudiiOperation
 import com.gabdumal.volvelle.transport.ludii.dto.DtoOfLudiiAgentsForGame
-import com.gabdumal.volvelle.transport.ludii.dto.DtoOfLudiiRegisteredAgent
 import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
-import other.AI
 import utils.AIRegistry
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /** Uses Ludii's own registry, which is the source used by its agent-selection UI. */
 class ListerOfLudiiAgents(
     private val loader: LoaderOfLudiiGame,
 ) {
-    fun list(request: RequestToInspectLudiiAgents): DtoOfLudiiAgentsForGame {
-        val source =
-            request.contentOfSource
-                ?.takeIf(String::isNotBlank)
-                ?: throw IllegalArgumentException("contentOfSource is required and must contain a .lud description.")
+    private val discoveriesByFingerprint = ConcurrentHashMap<String, DtoOfLudiiAgentsForGame>()
 
-        return loader.withMaterializedSource(source) { file ->
-            val game =
-                if (request.settingsOfOptions.isEmpty()) {
-                    loader.loadDefault(file)
-                } else {
-                    loader.loadConfigured(file, request.settingsOfOptions)
+    fun list(request: RequestToInspectLudiiAgents): DtoOfLudiiAgentsForGame {
+        val source = requireContentOfSource(request)
+        val fingerprint = fingerprintOf(source, request.settingsOfOptions)
+        discoveriesByFingerprint[fingerprint]?.let { cached ->
+            logDiscoveryCacheHit(cached.nameOfGame)
+            return cached
+        }
+
+        if (discoveriesByFingerprint.size >= MAXIMUM_COUNT_OF_CACHED_DISCOVERIES) {
+            discoveriesByFingerprint.clear()
+        }
+
+        val startedAt = System.nanoTime()
+        var materializationInMilliseconds = 0L
+        var gameLoadingInMilliseconds = 0L
+        var compatibilityInMilliseconds = 0L
+        var discoveredGameName = "unknown"
+        var countOfCompatibleAgents = 0
+        var currentStage = "source_materialization"
+
+        try {
+            val discovery =
+                loader.withMaterializedSource(source) { file ->
+                    materializationInMilliseconds = elapsedInMilliseconds(startedAt)
+                    currentStage = "game_load"
+                    val game =
+                        measureDuration({ duration -> gameLoadingInMilliseconds = duration }) {
+                            executeLudiiOperation("load the game for agent discovery") {
+                                if (request.settingsOfOptions.isEmpty()) {
+                                    loader.loadDefault(file)
+                                } else {
+                                    loader.loadConfigured(file, request.settingsOfOptions)
+                                }
+                            }
+                        }
+                    discoveredGameName = game.name()
+                    currentStage = "agent_compatibility"
+                    val names =
+                        measureDuration({ duration -> compatibilityInMilliseconds = duration }) {
+                            executeLudiiOperation("discover compatible agents") {
+                                AIRegistry.generateValidAgentNames(game)
+                            }
+                        }
+                    countOfCompatibleAgents = names.size
+
+                    DtoOfLudiiAgentsForGame(
+                        version = main.Constants.LUDEME_VERSION,
+                        javaVersion = System.getProperty("java.version"),
+                        nameOfGame = game.name(),
+                        countOfPlayers = game.players().count(),
+                        isAlternating = game.isAlternatingMoveGame(),
+                        isSimultaneous = game.isSimultaneousMoveGame(),
+                        isStochastic = game.isStochasticGame(),
+                        gameRandomnessSeedability = "GUARANTEED",
+                        gameRandomnessSeedabilityDetails =
+                            "Ludii 1.3.14 game stochasticity and randomized setup use Context.rng; " +
+                                "the executor restores its SplitMix64 state before game.start.",
+                        registeredAgentNames = names,
+                        notes =
+                            listOf(
+                                "Agent names come from utils.AIRegistry.generateValidAgentNames(game), " +
+                                    "Ludii 1.3.14's own game-filtered agent registry.",
+                                "Agent configuration and random-source details are inspected only after " +
+                                    "an agent is selected.",
+                                "The registry name is the identifier to persist; several names can " +
+                                    "instantiate the same implementation class with different configuration.",
+                                "The returned list excludes Human and From JAR special menu entries " +
+                                    "because the registry does not report them as playable built-in agents.",
+                            ),
+                    )
                 }
-            val names = AIRegistry.generateValidAgentNames(game)
-            val agents = names.map(::describeRegisteredAgent)
-            DtoOfLudiiAgentsForGame(
-                version = main.Constants.LUDEME_VERSION,
-                javaVersion = System.getProperty("java.version"),
-                nameOfGame = game.name(),
-                countOfPlayers = game.players().count(),
-                isAlternating = game.isAlternatingMoveGame(),
-                isSimultaneous = game.isSimultaneousMoveGame(),
-                isStochastic = game.isStochasticGame(),
-                gameRandomnessSeedability = "GUARANTEED",
-                gameRandomnessSeedabilityDetails =
-                    "Ludii 1.3.14 game stochasticity and randomized setup use Context.rng; the executor restores its SplitMix64 state before game.start.",
-                registeredAgents = agents,
-                notes =
-                    listOf(
-                        "Agent names come from utils.AIRegistry.generateValidAgentNames(game), Ludii 1.3.14's own game-filtered agent registry.",
-                        "The registry name is the identifier to persist; several names can instantiate the same implementation class with different configuration.",
-                        "The returned list excludes Human and From JAR special menu entries because the registry does not report them as playable built-in agents.",
-                        "Registry availability is not a seedability guarantee. Audit the complete agent and strategy path before promising deterministic replay.",
-                    ),
+
+            discoveriesByFingerprint.putIfAbsent(fingerprint, discovery)
+            logDiscovery(
+                gameName = discoveredGameName,
+                materializationInMilliseconds = materializationInMilliseconds,
+                gameLoadingInMilliseconds = gameLoadingInMilliseconds,
+                compatibilityInMilliseconds = compatibilityInMilliseconds,
+                totalInMilliseconds = elapsedInMilliseconds(startedAt),
+                countOfCompatibleAgents = countOfCompatibleAgents,
             )
+            return discoveriesByFingerprint[fingerprint] ?: discovery
+        } catch (failure: ExceptionOfSourceMaterialization) {
+            logDiscoveryFailure(
+                currentStage,
+                materializationInMilliseconds,
+                gameLoadingInMilliseconds,
+                compatibilityInMilliseconds,
+                startedAt,
+                failure,
+            )
+            throw failure
+        } catch (failure: ExceptionOfLudiiOperation) {
+            logDiscoveryFailure(
+                currentStage,
+                materializationInMilliseconds,
+                gameLoadingInMilliseconds,
+                compatibilityInMilliseconds,
+                startedAt,
+                failure,
+            )
+            throw failure
         }
     }
 
-    private fun describeRegisteredAgent(name: String): DtoOfLudiiRegisteredAgent =
-        runCatching { AIRegistry.fromRegistry(name) }
-            .fold(
-                onSuccess = { agent ->
-                    if (agent == null) {
-                        DtoOfLudiiRegisteredAgent(
-                            registeredName = name,
-                            className = null,
-                            friendlyName = null,
-                            defaultMaxSecondsPerMove = null,
-                            defaultMaxIterationsPerMove = null,
-                            defaultMaxSearchDepthPerMove = null,
-                            defaultLeniency = null,
-                            seedability = SEEDABILITY_UNVERIFIED,
-                            seedabilityDetails =
-                                "The registry did not create an AI instance," +
-                                    " so its random sources could not be classified.",
-                            error = "Ludii registry returned no AI instance for this entry.",
-                        )
-                    } else {
-                        agent.toDto(name)
-                    }
-                },
-                onFailure = { failure ->
-                    DtoOfLudiiRegisteredAgent(
-                        registeredName = name,
-                        className = null,
-                        friendlyName = null,
-                        defaultMaxSecondsPerMove = null,
-                        defaultMaxIterationsPerMove = null,
-                        defaultMaxSearchDepthPerMove = null,
-                        defaultLeniency = null,
-                        seedability = SEEDABILITY_UNVERIFIED,
-                        seedabilityDetails =
-                            "The registry entry could not be instantiated" + " for random-source inspection.",
-                        error = failure.message ?: failure.javaClass.name,
-                    )
-                },
-            )
+    private fun requireContentOfSource(request: RequestToInspectLudiiAgents): String {
+        val source = request.contentOfSource
+        require(!source.isNullOrBlank()) {
+            "contentOfSource is required and must contain a .lud description."
+        }
+        return source
+    }
 
-    private fun AI.toDto(name: String): DtoOfLudiiRegisteredAgent {
-        val seedability = seedabilityFor(javaClass.name)
-        return DtoOfLudiiRegisteredAgent(
-            registeredName = name,
-            className = javaClass.name,
-            friendlyName = friendlyName(),
-            defaultMaxSecondsPerMove = maxSecondsPerMove(),
-            defaultMaxIterationsPerMove = readIntLimit("maxIterationsPerMove"),
-            defaultMaxSearchDepthPerMove = readIntLimit("maxSearchDepthPerMove"),
-            defaultLeniency = leniency(),
-            seedability = seedability.first,
-            seedabilityDetails = seedability.second,
+    private fun fingerprintOf(
+        source: String,
+        settingsOfOptions: List<String>,
+    ): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+
+        fun updateWithLengthPrefixed(value: String) {
+            val bytes = value.toByteArray(StandardCharsets.UTF_8)
+            digest.update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
+            digest.update(bytes)
+        }
+        updateWithLengthPrefixed(source)
+        settingsOfOptions.forEach(::updateWithLengthPrefixed)
+        return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+    }
+
+    private fun <T> measureDuration(
+        onDurationMeasured: (Long) -> Unit,
+        operation: () -> T,
+    ): T {
+        val startedAt = System.nanoTime()
+        return try {
+            operation()
+        } finally {
+            onDurationMeasured(elapsedInMilliseconds(startedAt))
+        }
+    }
+
+    private fun elapsedInMilliseconds(startedAt: Long): Long =
+        (System.nanoTime() - startedAt) / NANOSECONDS_PER_MILLISECOND
+
+    private fun logDiscoveryFailure(
+        stage: String,
+        materializationInMilliseconds: Long,
+        gameLoadingInMilliseconds: Long,
+        compatibilityInMilliseconds: Long,
+        startedAt: Long,
+        failure: RuntimeException,
+    ) {
+        System.err.println(
+            "Ludii agent discovery failed: stage=$stage " +
+                "materialization_ms=$materializationInMilliseconds " +
+                "game_load_ms=$gameLoadingInMilliseconds " +
+                "compatibility_ms=$compatibilityInMilliseconds " +
+                "total_ms=${elapsedInMilliseconds(startedAt)} " +
+                "failure=${failure.javaClass.simpleName}: ${failure.message}",
         )
     }
 
-    private fun seedabilityFor(className: String): Pair<String, String> =
-        if (className in KNOWN_NON_SEEDABLE_AGENT_CLASSES) {
-            SEEDABILITY_NOT_GUARANTEED to
-                "This implementation or its built-in strategy path uses ThreadLocalRandom in Ludii 1.3.14; Context seeding does not control that source."
-        } else {
-            SEEDABILITY_UNVERIFIED to
-                "No deterministic-seeding guarantee has been established for this complete agent and its configured strategy path."
-        }
-
-    private companion object {
-        const val SEEDABILITY_NOT_GUARANTEED = "NOT_GUARANTEED"
-        const val SEEDABILITY_UNVERIFIED = "UNVERIFIED"
-        val KNOWN_NON_SEEDABLE_AGENT_CLASSES =
-            setOf(
-                "utils.RandomAI",
-                "search.flat.FlatMonteCarlo",
-                "search.flat.HeuristicSampling",
-                "search.flat.OnePlyNoHeuristic",
-                "search.mcts.MCTS",
-                "search.minimax.AlphaBetaSearch",
-                "search.minimax.BRSPlus",
-                "search.minimax.HybridUBFM",
-                "search.minimax.UBFM",
-                "search.minimax.BiasedUBFM",
-                "search.minimax.LazyUBFM",
-                "search.pns.ProofNumberSearch",
-            )
+    private fun logDiscoveryCacheHit(gameName: String) {
+        System.err.println("Ludii agent discovery: game='$gameName' cache=hit")
     }
 
-    private fun AI.readIntLimit(methodName: String): Int? =
-        runCatching {
-            AI::class.java
-                .getDeclaredMethod(methodName)
-                .apply { isAccessible = true }
-                .invoke(this) as Int
-        }.getOrNull()
+    private fun logDiscovery(
+        gameName: String,
+        materializationInMilliseconds: Long,
+        gameLoadingInMilliseconds: Long,
+        compatibilityInMilliseconds: Long,
+        totalInMilliseconds: Long,
+        countOfCompatibleAgents: Int,
+    ) {
+        System.err.println(
+            "Ludii agent discovery: game='$gameName' cache=miss " +
+                "materialization_ms=$materializationInMilliseconds " +
+                "game_load_ms=$gameLoadingInMilliseconds " +
+                "compatibility_ms=$compatibilityInMilliseconds " +
+                "compatible_agents=$countOfCompatibleAgents total_ms=$totalInMilliseconds",
+        )
+    }
+
+    private companion object {
+        const val MAXIMUM_COUNT_OF_CACHED_DISCOVERIES = 32
+        const val NANOSECONDS_PER_MILLISECOND = 1_000_000L
+    }
 }

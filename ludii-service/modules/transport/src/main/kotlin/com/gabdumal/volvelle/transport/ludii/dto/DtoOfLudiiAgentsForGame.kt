@@ -28,6 +28,10 @@ data class DtoOfLudiiAgentsForGame(
     val isStochastic: Boolean,
     val gameRandomnessSeedability: String,
     val gameRandomnessSeedabilityDetails: String,
-    val registeredAgents: List<DtoOfLudiiRegisteredAgent>,
+    val registeredAgentNames: List<String>,
     val notes: List<String>,
+)
+
+data class RequestToInspectLudiiAgentConfigurations(
+    val registeredNames: List<String>,
 )

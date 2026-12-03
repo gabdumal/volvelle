@@ -1,10 +1,14 @@
+import { Link } from "@tanstack/react-router";
+
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
 import { SectionOfSimulationDetails } from "@/features/simulations/components/section-of-simulation-details";
-import { PageForVariantSimulation } from "@/features/simulations/page-for-variant-simulation";
+import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
 import { labelOfVariant } from "@/features/variants/utilities-of-variant";
+import { Page } from "@/shared/components/layout/page";
+import { Button } from "@/shared/components/ui/button";
 
 interface PropsOfPageForSimulationDetails {
   idOfSimulation: string;
@@ -19,16 +23,40 @@ const PageForSimulationDetails = ({
   prototype,
   variant,
 }: PropsOfPageForSimulationDetails) => (
-  <PageForVariantSimulation
-    breadcrumbsCurrent="Simulation details"
-    project={project}
-    prototype={prototype}
+  <Page
+    actions={
+      <Button
+        nativeButton={false}
+        render={
+          <Link
+            params={{
+              idOfProject: project.id,
+              idOfPrototype: prototype.id,
+              idOfVariant: variant.id,
+            }}
+            to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant"
+          />
+        }
+        size="sm"
+        variant="outline"
+      >
+        Back to variant
+      </Button>
+    }
+    breadcrumbs={
+      <BreadcrumbsOfVariant
+        current="Simulation details"
+        project={project}
+        prototype={prototype}
+        variant={variant}
+      />
+    }
     subtitle={`Trial execution and results for ${labelOfVariant(variant)}.`}
     title="Simulation details"
-    variant={variant}
+    width="full"
   >
     <SectionOfSimulationDetails idOfSimulation={idOfSimulation} idOfVariant={variant.id} />
-  </PageForVariantSimulation>
+  </Page>
 );
 
 export { PageForSimulationDetails };

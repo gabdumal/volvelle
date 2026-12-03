@@ -36,7 +36,7 @@ const SCHEMA_OF_LUDII_AGENTS_FOR_GAME = z.object({
   javaVersion: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
   nameOfGame: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
   notes: z.array(z.string()),
-  registeredAgents: z.array(SCHEMA_OF_LUDII_REGISTERED_AGENT),
+  registeredAgentNames: z.array(z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING)),
   version: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
 }) satisfies z.ZodType<DtoOfLudiiAgentsForGame>;
 

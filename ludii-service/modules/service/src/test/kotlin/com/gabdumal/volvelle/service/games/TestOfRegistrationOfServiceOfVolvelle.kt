@@ -13,6 +13,7 @@ class TestOfRegistrationOfServiceOfVolvelle :
                     "game.inspect",
                     "game.compile",
                     "ludii.agentsForGame",
+                    "ludii.inspectAgents",
                 )
         }
     })

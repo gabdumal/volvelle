@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command as ProcessCommand,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use crate::integrations::ludii_simulation::{
@@ -58,6 +58,12 @@ pub struct DtoOfLudiiRegisteredAgent {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RequestToInspectLudiiAgentConfigurations<'a> {
+    registered_names: &'a [String],
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfLudiiAgentsForGame {
@@ -70,7 +76,7 @@ pub struct DtoOfLudiiAgentsForGame {
     pub is_stochastic: bool,
     pub game_randomness_seedability: String,
     pub game_randomness_seedability_details: String,
-    pub registered_agents: Vec<DtoOfLudiiRegisteredAgent>,
+    pub registered_agent_names: Vec<String>,
     pub notes: Vec<String>,
 }
 
@@ -150,9 +156,32 @@ impl RuntimeOfLudii {
             .request_typed(method, request)
             .map_err(|error| format!("Could not send LudiiService request '{method}': {error}"))?;
 
-        call.wait_typed().map_err(|error| {
-            format!("LudiiService request '{method}' did not complete successfully: {error:?}")
-        })
+        let started_at = Instant::now();
+        match call.wait_typed() {
+            Ok(response) => {
+                if matches!(method, "ludii.agentsForGame" | "ludii.inspectAgents") {
+                    tracing::info!(
+                        rpc_method = method,
+                        elapsed_milliseconds = started_at.elapsed().as_millis() as u64,
+                        "Ludii agent request completed"
+                    );
+                }
+                Ok(response)
+            }
+            Err(error) => {
+                if matches!(method, "ludii.agentsForGame" | "ludii.inspectAgents") {
+                    tracing::warn!(
+                        rpc_method = method,
+                        elapsed_milliseconds = started_at.elapsed().as_millis() as u64,
+                        error = ?error,
+                        "Ludii agent request failed"
+                    );
+                }
+                Err(format!(
+                    "LudiiService request '{method}' did not complete successfully: {error:?}"
+                ))
+            }
+        }
     }
 
     pub fn list_agents_for_game(
@@ -166,6 +195,16 @@ impl RuntimeOfLudii {
                 content_of_source,
                 settings_of_options,
             },
+        )
+    }
+
+    pub fn inspect_agents(
+        &self,
+        registered_names: &[String],
+    ) -> Result<Vec<DtoOfLudiiRegisteredAgent>, String> {
+        self.request_typed(
+            "ludii.inspectAgents",
+            &RequestToInspectLudiiAgentConfigurations { registered_names },
         )
     }
 
@@ -634,7 +673,7 @@ mod tests {
             "isStochastic": false,
             "gameRandomnessSeedability": "GUARANTEED",
             "gameRandomnessSeedabilityDetails": "All game random sources are seeded.",
-            "registeredAgents": [],
+            "registeredAgentNames": [],
             "notes": []
         });
 
@@ -645,7 +684,7 @@ mod tests {
     }
 
     #[test]
-    fn deserializes_game_filtered_agent_defaults_and_seedability() {
+    fn deserializes_lightweight_game_filtered_agent_names() {
         let response = serde_json::json!({
             "version": "1.3.14",
             "javaVersion": "25.0.5",
@@ -656,26 +695,15 @@ mod tests {
             "isStochastic": false,
             "gameRandomnessSeedability": "GUARANTEED",
             "gameRandomnessSeedabilityDetails": "Context RNG is restored before game start.",
-            "registeredAgents": [{
-                "registeredName": "Random",
-                "className": "utils.RandomAI",
-                "friendlyName": "Random",
-                "defaultMaxSecondsPerMove": 1.0,
-                "defaultMaxIterationsPerMove": 100,
-                "defaultMaxSearchDepthPerMove": 4,
-                "defaultLeniency": 0.0,
-                "seedability": "NOT_GUARANTEED",
-                "seedabilityDetails": "The agent uses ThreadLocalRandom.",
-                "error": null
-            }],
+            "registeredAgentNames": ["Random", "UCT"],
             "notes": ["Names come from Ludii's game-filtered registry."]
         });
 
         let metadata: DtoOfLudiiAgentsForGame = serde_json::from_value(response).unwrap();
-        let agent = &metadata.registered_agents[0];
-        assert_eq!(agent.registered_name, "Random");
-        assert_eq!(agent.default_max_iterations_per_move, Some(100));
-        assert_eq!(agent.seedability, "NOT_GUARANTEED");
+        assert_eq!(
+            metadata.registered_agent_names,
+            vec!["Random".to_owned(), "UCT".to_owned()]
+        );
         assert_eq!(metadata.notes.len(), 1);
     }
 

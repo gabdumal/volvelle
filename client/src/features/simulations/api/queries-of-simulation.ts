@@ -23,6 +23,8 @@ const keysOfSimulation = {
   agentsForVariant: (idOfVariant: string) =>
     ["simulations", "agents-for-variant", idOfVariant] as const,
   all: ["simulations"] as const,
+  configurationsOfAgentsForVariant: (idOfVariant: string, registeredNames: readonly string[]) =>
+    ["simulations", "agent-configurations", idOfVariant, ...registeredNames] as const,
   detail: (idOfSimulation: string) => ["simulations", "detail", idOfSimulation] as const,
   listOfVariant: (idOfVariant: string) => ["simulations", "variant", idOfVariant] as const,
   queue: () => ["simulations", "queue"] as const,
@@ -39,6 +41,19 @@ const queriesOfSimulation = {
       staleTime:
         MINUTES_OF_AGENT_DISCOVERY_STALE_TIME * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND,
     }),
+  configurationsOfAgentsForVariant: (idOfVariant: string, registeredNames: readonly string[]) => {
+    const uniqueRegisteredNames = [...new Set(registeredNames)].sort();
+    return queryOptions({
+      queryFn: async () =>
+        await apiOfSimulation.inspectLudiiAgentsForVariant(idOfVariant, uniqueRegisteredNames),
+      queryKey: keysOfSimulation.configurationsOfAgentsForVariant(
+        idOfVariant,
+        uniqueRegisteredNames,
+      ),
+      staleTime:
+        MINUTES_OF_AGENT_DISCOVERY_STALE_TIME * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND,
+    });
+  },
   detail: (idOfSimulation: string) =>
     queryOptions({
       queryFn: async () => await apiOfSimulation.get(idOfSimulation),

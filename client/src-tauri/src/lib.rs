@@ -109,6 +109,7 @@ mod binding_tests {
             fs::read_to_string(directory.path().join("simulations/commands.ts")).unwrap();
         for command in [
             "listLudiiAgentsForVariant",
+            "inspectLudiiAgentsForVariant",
             "createSimulation",
             "getSimulation",
             "listSimulationsOfVariant",

@@ -21,31 +21,75 @@ import { getMessagesOfFieldErrors } from "@/shared/forms/messages-of-field-error
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfFieldsOfFormOfSimulation {
-  agents: readonly DtoOfLudiiRegisteredAgent[];
+  agentConfigurations: readonly DtoOfLudiiRegisteredAgent[];
+  errorOfAgentConfigurations: string | null;
   gameRandomnessSeedability: string;
   gameRandomnessSeedabilityDetails: string;
   idOfPlayerAssignments: string;
   nameOfGame: string;
+  onAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
+  registeredAgentNames: readonly string[];
+  registeredNamesOfAgentsBeingInspected: readonly string[];
 }
 
+const handleAgentSelectedByDefault: PropsOfFieldsOfFormOfSimulation["onAgentSelected"] = () => {
+  // The default is used only when the field group is rendered without selection tracking.
+};
+
+interface PropsOfDescriptionOfAgent {
+  agent: DtoOfLudiiRegisteredAgent | undefined;
+  errorOfAgentConfigurations: string | null;
+  isInspecting: boolean;
+  registeredName: string;
+}
+
+const descriptionOfAgent = ({
+  agent,
+  errorOfAgentConfigurations,
+  isInspecting,
+  registeredName,
+}: PropsOfDescriptionOfAgent): string => {
+  if (isInspecting) {
+    return `Loading configuration for ${registeredName}…`;
+  }
+  if (typeof agent?.error === "string" && agent.error.length > EMPTY) {
+    return `Could not inspect ${registeredName}: ${agent.error}`;
+  }
+  if (errorOfAgentConfigurations !== null) {
+    return `Could not inspect ${registeredName}: ${errorOfAgentConfigurations}`;
+  }
+  if (typeof agent === "undefined") {
+    return "Agent configuration has not been inspected.";
+  }
+  return `${registeredName} · ${agent.seedability.toLowerCase()}: ${agent.seedabilityDetails}`;
+};
+
 const DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION: PropsOfFieldsOfFormOfSimulation = {
-  agents: [],
+  agentConfigurations: [],
+  errorOfAgentConfigurations: null,
   gameRandomnessSeedability: "",
   gameRandomnessSeedabilityDetails: "",
   idOfPlayerAssignments: "player-assignments",
   nameOfGame: "",
+  onAgentSelected: handleAgentSelectedByDefault,
+  registeredAgentNames: [],
+  registeredNamesOfAgentsBeingInspected: [],
 };
 
 const FieldsOfFormOfSimulation = withForm({
   defaultValues: DEFAULT_VALUES_OF_FORM_OF_SIMULATION,
   props: DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION,
   render: function render({
-    agents,
+    agentConfigurations,
+    errorOfAgentConfigurations,
     form,
     gameRandomnessSeedability,
     gameRandomnessSeedabilityDetails,
     idOfPlayerAssignments,
     nameOfGame,
+    onAgentSelected,
+    registeredAgentNames,
+    registeredNamesOfAgentsBeingInspected,
   }) {
     return (
       <>
@@ -110,7 +154,7 @@ const FieldsOfFormOfSimulation = withForm({
               </div>
               {assignmentsField.state.value.map((assignment, index) => {
                 const numberOfPlayer = index + PLAYER_NUMBER_OFFSET;
-                const selectedAgent = agents.find(
+                const selectedAgent = agentConfigurations.find(
                   (agent) => agent.registeredName === assignment.registeredAgentName,
                 );
                 const nameOfAgent = `assignments[${index}].registeredAgentName` as const;
@@ -138,7 +182,9 @@ const FieldsOfFormOfSimulation = withForm({
                               </FieldContent>
                               <Select
                                 onValueChange={(value) => {
-                                  field.handleChange(value ?? "");
+                                  const registeredName = value ?? "";
+                                  field.handleChange(registeredName);
+                                  onAgentSelected(numberOfPlayer, registeredName);
                                 }}
                                 value={field.state.value}
                               >
@@ -152,14 +198,16 @@ const FieldsOfFormOfSimulation = withForm({
                                   <SelectValue placeholder="Choose an agent" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {agents.map((agent) => (
-                                    <SelectItem
-                                      key={agent.registeredName}
-                                      value={agent.registeredName}
-                                    >
-                                      {agent.friendlyName ?? agent.registeredName}
-                                    </SelectItem>
-                                  ))}
+                                  {registeredAgentNames.map((registeredName) => {
+                                    const agent = agentConfigurations.find(
+                                      (candidate) => candidate.registeredName === registeredName,
+                                    );
+                                    return (
+                                      <SelectItem key={registeredName} value={registeredName}>
+                                        {agent?.friendlyName ?? registeredName}
+                                      </SelectItem>
+                                    );
+                                  })}
                                 </SelectContent>
                               </Select>
                               <FieldError
@@ -170,10 +218,16 @@ const FieldsOfFormOfSimulation = withForm({
                           );
                         }}
                       </form.AppField>
-                      {typeof selectedAgent === "undefined" ? null : (
+                      {assignment.registeredAgentName.length === EMPTY ? null : (
                         <p className="text-xs text-muted-foreground">
-                          {selectedAgent.registeredName} · {selectedAgent.seedability.toLowerCase()}
-                          : {selectedAgent.seedabilityDetails}
+                          {descriptionOfAgent({
+                            agent: selectedAgent,
+                            errorOfAgentConfigurations,
+                            isInspecting: registeredNamesOfAgentsBeingInspected.includes(
+                              assignment.registeredAgentName,
+                            ),
+                            registeredName: assignment.registeredAgentName,
+                          })}
                         </p>
                       )}
                       <details className="text-sm">

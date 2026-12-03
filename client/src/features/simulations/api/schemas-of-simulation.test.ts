@@ -58,13 +58,19 @@ describe("Ludii agent discovery response schemas", () => {
       javaVersion: "25.0.5",
       nameOfGame: "Tic-Tac-Toe",
       notes: ["Registry names are the persisted identifiers."],
-      registeredAgents: [validAgent],
+      registeredAgentNames: ["Random", "UCT"],
       version: "1.3.14",
     } as const;
 
     expect(SCHEMA_OF_LUDII_AGENTS_FOR_GAME.safeParse(response).success).toBe(true);
     expect(
       SCHEMA_OF_LUDII_AGENTS_FOR_GAME.safeParse({ ...response, countOfPlayers: 0 }).success,
+    ).toBe(false);
+    expect(
+      SCHEMA_OF_LUDII_AGENTS_FOR_GAME.safeParse({
+        ...response,
+        registeredAgentNames: [""],
+      }).success,
     ).toBe(false);
   });
 });

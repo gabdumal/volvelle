@@ -9,6 +9,8 @@ import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
 import com.gabdumal.volvelle.transport.ludii.ServiceOfLudiiAgents
 import com.gabdumal.volvelle.transport.ludii.dto.DtoOfLudiiAgentsForGame
+import com.gabdumal.volvelle.transport.ludii.dto.DtoOfLudiiRegisteredAgent
+import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgentConfigurations
 import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
 import java.util.concurrent.CompletableFuture
 
@@ -29,4 +31,8 @@ class ImplementationOfServiceOfVolvelle(
     override fun listLudiiAgentsForGame(
         request: RequestToInspectLudiiAgents,
     ): CompletableFuture<DtoOfLudiiAgentsForGame> = serviceOfLudiiAgents.listLudiiAgentsForGame(request)
+
+    override fun inspectLudiiAgents(
+        request: RequestToInspectLudiiAgentConfigurations,
+    ): CompletableFuture<List<DtoOfLudiiRegisteredAgent>> = serviceOfLudiiAgents.inspectLudiiAgents(request)
 }

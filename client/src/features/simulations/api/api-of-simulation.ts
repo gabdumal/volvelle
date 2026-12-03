@@ -1,5 +1,6 @@
 import {
   SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
+  SCHEMA_OF_LUDII_REGISTERED_AGENT,
   SCHEMA_OF_QUEUED_SIMULATION,
   SCHEMA_OF_SIMULATION,
   SCHEMA_OF_SIMULATION_QUEUE_STATUS,
@@ -79,6 +80,19 @@ const apiOfSimulation = {
       "load simulation results",
     );
     return validateApiResponse(SCHEMA_OF_SIMULATION_SUMMARY, response, "simulation summary");
+  },
+  inspectLudiiAgentsForVariant: async (idOfVariant: string, registeredNames: string[]) => {
+    const response = await executeCommand({
+      command: async () =>
+        await commands.inspectLudiiAgentsForVariant(idOfVariant, registeredNames),
+      commandName: "inspect selected Ludii agent configurations",
+      createError: (error) => new ErrorFromSimulationApi(error),
+    });
+    return validateApiResponse(
+      SCHEMA_OF_LUDII_REGISTERED_AGENT.array(),
+      response,
+      "selected Ludii agent configurations",
+    );
   },
   listLudiiAgentsForVariant: async (idOfVariant: string) => {
     const response = await executeCommand({
