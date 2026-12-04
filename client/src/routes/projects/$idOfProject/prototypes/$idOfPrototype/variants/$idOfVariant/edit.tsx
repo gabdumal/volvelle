@@ -1,11 +1,9 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
 import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-router";
 
-import { queriesOfProject } from "@/features/projects/api/queries-of-project";
-import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
 import { queriesOfVariant } from "@/features/variants/api/queries-of-variant";
 import { PageForNotFoundVariant } from "@/features/variants/components/page-for-not-found-variant";
 import { DEFINITION_OF_VARIANT } from "@/features/variants/definition-of-variant";
+import { useContextOfVariant } from "@/features/variants/hooks/use-context-of-variant";
 import { PageForVariantEditing } from "@/features/variants/page-for-variant-editing";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
@@ -21,12 +19,11 @@ const ComponentForNotFoundVariant = () => {
 
 const ComponentForRouteToEditVariant = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
-  const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
-  const { data: prototype } = useSuspenseQuery(
-    queriesOfPrototype.detail(idOfProject, idOfPrototype),
-  );
-  const { data: catalogue } = useSuspenseQuery(queriesOfVariant.catalogue(idOfPrototype));
-  const variant = catalogue.variants.find((candidate) => candidate.id === idOfVariant);
+  const { project, prototype, variant } = useContextOfVariant({
+    idOfProject,
+    idOfPrototype,
+    idOfVariant,
+  });
 
   if (typeof variant === "undefined") {
     return <PageForNotFoundVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />;

@@ -121,12 +121,14 @@ The frontend keeps its feature-oriented structure: `app/` owns application setup
 
 Project, prototype, variant, and simulation creation/edit forms use the same layered form infrastructure. Feature forms supply their schema, defaults, fields, mutation, entity names, and success/cancel navigation; shared components own the repeated form experience:
 
-- `useFormForEntity` creates a TanStack Form instance and connects validation, mutation submission, server-field errors, and success behavior.
+- `useFormForEntity` creates a TanStack Form instance and connects validation, mutation submission, optional server-field errors, and success behavior. Each feature supplies `getNameOfRecord` so the shared submission flow can display a useful label even when an entity has no required `name` field (for example, an unnamed variant).
 - `form.PageForEntityForm` is the standard feature-facing composition for create/edit forms. It renders the common page header, breadcrumbs, fields, actions, and submission status.
 - `PageForEntityForm` adapts TanStack Form state (including dirty/submitting state) to the layout.
 - `PageForEntityFormLayout` is the presentation boundary. It owns the native HTML `<form>`, `FieldGroup`, bottom-aligned Cancel/submit actions, and accessible submission status. It can also be composed directly when a form instance does not exist yet.
 - Feature forms compose semantic `FieldSet`/`FieldLegend` groups. The shared form layout provides the one outer `FieldGroup`; feature forms should not add redundant nested groups.
 - Shared field components standardize labels, control state, validation messages, and accessibility.
+
+`loadEntityOfRoute` loads and returns the typed entity data while preserving feature-specific load-error and Router not-found classification. Parent/child route loaders should validate relationships against that returned data rather than immediately querying the same cache entry again. Variant child pages use `useContextOfVariant` to consume the shared project/prototype/catalogue context.
 
 Simulation creation loads compatible agents in the TanStack Router route loader through `loadQueryOfRoute`. The route's pending UI owns loading, and its error boundary handles discovery failures. `FormOfSimulation` consumes the prefetched result with `useSuspenseQuery`; the no-compatible-agent case is a regular page rather than a second form or a loading-form variant. Selected-agent configuration inspection remains a secondary query inside the form because it depends on the user's player assignments. Create/edit forms do not add a second header-level submit action; the shared form layout owns the actions at the bottom of the field group.
 

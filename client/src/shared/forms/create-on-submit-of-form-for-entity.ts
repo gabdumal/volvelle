@@ -16,11 +16,12 @@ import { getMessageOfError } from "@/shared/lib/errors";
 
 interface PropsOfCreateOnSubmitOfFormForEntity<
   TValues,
-  TEntity extends { name: string },
+  TEntity,
   TField extends DeepKeys<TValues> & string,
 > {
   allowedFields: readonly TField[];
-  getServerFieldError: (error: unknown) => null | ErrorFromServerFieldOfFormOfEntity;
+  getNameOfRecord: (entity: TEntity) => string;
+  getServerFieldError?: (error: unknown) => null | ErrorFromServerFieldOfFormOfEntity;
   mode: ModeOfFormForEntity;
   namesOfEntity: NamesOfEntity;
   onSuccess: (entity: TEntity) => Promise<unknown>;
@@ -38,7 +39,7 @@ type ResultOfEntitySubmission<TEntity> =
 
 const submitEntityOfFormForEntity = async <
   TValues,
-  TEntity extends { name: string },
+  TEntity,
   TField extends DeepKeys<TValues> & string,
 >(
   props: PropsOfCreateOnSubmitOfFormForEntity<TValues, TEntity, TField>,
@@ -49,7 +50,7 @@ const submitEntityOfFormForEntity = async <
 
     return { entity, status: "success" };
   } catch (error: unknown) {
-    const serverFieldError = props.getServerFieldError(error);
+    const serverFieldError = props.getServerFieldError?.(error) ?? null;
 
     if (serverFieldError !== null) {
       const hasFieldError = applyErrorFromServerField({
@@ -75,7 +76,7 @@ const submitEntityOfFormForEntity = async <
 };
 
 const createOnSubmitOfFormForEntity =
-  <TValues, TEntity extends { name: string }, TField extends DeepKeys<TValues> & string>(
+  <TValues, TEntity, TField extends DeepKeys<TValues> & string>(
     props: PropsOfCreateOnSubmitOfFormForEntity<TValues, TEntity, TField>,
   ) =>
   async ({ setFieldError, value }: ArgsOfSubmitOfFormForEntity<TValues, TField>): Promise<void> => {
@@ -86,13 +87,14 @@ const createOnSubmitOfFormForEntity =
     }
 
     const { entity } = submission;
+    const nameOfRecord = props.getNameOfRecord(entity);
 
     try {
       await props.onSuccess(entity);
     } catch {
       addNavigationErrorToastOfFormForEntity({
         mode: props.mode,
-        nameOfRecord: entity.name,
+        nameOfRecord,
         namesOfEntity: props.namesOfEntity,
       });
       return;
@@ -100,7 +102,7 @@ const createOnSubmitOfFormForEntity =
 
     addSuccessToastOfFormForEntity({
       mode: props.mode,
-      nameOfRecord: entity.name,
+      nameOfRecord,
       namesOfEntity: props.namesOfEntity,
     });
   };

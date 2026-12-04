@@ -93,7 +93,7 @@ const FormForSimulation = ({
     {
       allowedFields: FIELDS_OF_FORM_OF_SIMULATION,
       defaultValues: createDefaultValuesOfFormOfSimulation(countOfPlayers),
-      getServerFieldError: () => null,
+      getNameOfRecord: (simulation) => simulation.name,
       mode: "create",
       namesOfEntity: DEFINITION_OF_SIMULATION.names,
       onSuccess: async (simulation) => {

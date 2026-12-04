@@ -42,6 +42,7 @@ const FormOfPrototype = ({
     allowedFields:
       mode === "create" ? FIELDS_OF_FORM_OF_PROTOTYPE : FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT,
     defaultValues,
+    getNameOfRecord: (prototype) => prototype.name,
     getServerFieldError: (error) =>
       error instanceof ErrorFromPrototypeApi
         ? { field: error.field ?? null, message: error.message }

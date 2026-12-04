@@ -9,12 +9,13 @@ import { useAppForm } from "@/shared/forms/hooks-of-app-form";
 
 interface PropsOfUseFormForEntity<
   TValues extends object,
-  TEntity extends { name: string },
+  TEntity,
   TField extends DeepKeys<TValues> & string,
 > {
   allowedFields: readonly TField[];
   defaultValues: TValues;
-  getServerFieldError: (error: unknown) => null | ErrorFromServerFieldOfFormOfEntity;
+  getNameOfRecord: (entity: TEntity) => string;
+  getServerFieldError?: (error: unknown) => null | ErrorFromServerFieldOfFormOfEntity;
   mode: ModeOfFormForEntity;
   namesOfEntity: NamesOfEntity;
   onSuccess: (entity: TEntity) => Promise<unknown>;
@@ -24,11 +25,12 @@ interface PropsOfUseFormForEntity<
 
 const useFormForEntity = <
   TValues extends object,
-  TEntity extends { name: string },
+  TEntity,
   TField extends DeepKeys<TValues> & string,
 >({
   allowedFields,
   defaultValues,
+  getNameOfRecord,
   getServerFieldError,
   mode,
   namesOfEntity,
@@ -38,6 +40,7 @@ const useFormForEntity = <
 }: PropsOfUseFormForEntity<TValues, TEntity, TField>) => {
   const handleSubmit = createOnSubmitOfFormForEntity<TValues, TEntity, TField>({
     allowedFields,
+    getNameOfRecord,
     getServerFieldError,
     mode,
     namesOfEntity,

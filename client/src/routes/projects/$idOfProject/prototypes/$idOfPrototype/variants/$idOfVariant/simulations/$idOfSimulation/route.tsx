@@ -62,14 +62,12 @@ const Route = createFileRoute(
 
     const optionsOfQuery = queriesOfSimulation.detail(params.idOfSimulation);
 
-    await loadEntityOfRoute({
+    const simulation = await loadEntityOfRoute({
       definitionOfEntity: DEFINITION_OF_SIMULATION,
       idOfRoute: ID_OF_ROUTE_FOR_SIMULATION,
       optionsOfQuery,
       queryClient: context.queryClient,
     });
-
-    const simulation = await context.queryClient.query({ ...optionsOfQuery, staleTime: "static" });
     if (simulation.idOfVariant !== params.idOfVariant) {
       throw notFound({ routeId: ID_OF_ROUTE_FOR_SIMULATION });
     }

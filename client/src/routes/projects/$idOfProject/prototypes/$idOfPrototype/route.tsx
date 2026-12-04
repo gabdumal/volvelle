@@ -75,12 +75,14 @@ const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype"
       return null;
     }
 
-    return await loadEntityOfRoute({
+    await loadEntityOfRoute({
       definitionOfEntity: DEFINITION_OF_PROTOTYPE,
       idOfRoute: "/projects/$idOfProject/prototypes/$idOfPrototype",
       optionsOfQuery: queriesOfPrototype.detail(params.idOfProject, params.idOfPrototype),
       queryClient: context.queryClient,
     });
+
+    return null;
   },
   notFoundComponent: PageForNotFoundPrototype,
   validateSearch: SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL,

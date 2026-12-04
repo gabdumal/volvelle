@@ -37,6 +37,7 @@ const FormOfProject = ({
   const form = useFormForEntity<ValuesOfFormOfProject, DtoOfProject, FieldOfFormOfProject>({
     allowedFields: FIELDS_OF_FORM_OF_PROJECT,
     defaultValues,
+    getNameOfRecord: (project) => project.name,
     getServerFieldError: (error) =>
       error instanceof ErrorFromProjectApi
         ? { field: error.field ?? null, message: error.message }

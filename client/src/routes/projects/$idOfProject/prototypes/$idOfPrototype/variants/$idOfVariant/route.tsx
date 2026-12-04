@@ -53,14 +53,12 @@ const Route = createFileRoute(
 
     const optionsOfQuery = queriesOfVariant.catalogue(params.idOfPrototype);
 
-    await loadEntityOfRoute({
+    const catalogue = await loadEntityOfRoute({
       definitionOfEntity: DEFINITION_OF_VARIANT,
       idOfRoute: ID_OF_ROUTE_FOR_VARIANT,
       optionsOfQuery,
       queryClient: context.queryClient,
     });
-
-    const catalogue = await context.queryClient.query({ ...optionsOfQuery, staleTime: "static" });
     if (!catalogue.variants.some((variant) => variant.id === params.idOfVariant)) {
       throw notFound({ routeId: ID_OF_ROUTE_FOR_VARIANT });
     }

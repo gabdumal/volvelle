@@ -73,13 +73,13 @@ describe("SectionOfSimulationConfiguration", () => {
     );
 
     expect(markup).toContain("Maximum seconds per move");
-    expect(markup).toContain("1.5 s");
+    expect(markup).toMatch(/1[,.]5 s/u);
     expect(markup).toContain("Maximum iterations per move");
     expect(markup).toContain("42");
     expect(markup).toContain("Maximum search depth per move");
     expect(markup).toContain(">7</span>");
     expect(markup).toContain("Leniency");
-    expect(markup).toContain("0.25");
+    expect(markup).toMatch(/0[,.]25/u);
     expect(markup.match(/>Default</gu)).toHaveLength(COUNT_OF_DEFAULT_LIMITS_IN_FIXTURE);
   });
 });

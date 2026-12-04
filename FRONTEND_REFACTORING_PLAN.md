@@ -83,21 +83,25 @@ Exit checks:
 
 ### Phase 2 — Shared abstractions
 
-**Status: Approved; not started.**
+**Status: Implemented in the current patch; full project checks pending.**
 
-1. Improve `shared/forms/use-form-for-entity.ts` so entity result naming is supplied through a `getNameOfRecord` function instead of requiring every entity DTO to have a non-null `name` property.
-2. Make server-field-error extraction optional with a default no-field-error behavior. This removes boilerplate `getServerFieldError: () => null` implementations.
-3. Update Variant annotations to use `DtoOfVariant` directly and remove the artificial `ResultOfFormOfVariantAnnotations` wrapper. Use `labelOfVariant` for unnamed-variant success messaging.
-4. Change `shared/router/loading-of-resource.ts` so `loadEntityOfRoute` returns the loaded entity data instead of `Promise<null>`.
-5. Update variant and simulation detail route loaders to validate parent/child relationships from returned data rather than immediately querying the same cache entry a second time.
-6. Review the shared `useContextOfVariant` hook and use it consistently in variant child pages where it replaces repeated resource queries without weakening route validation.
+Implemented:
 
-Acceptance criteria:
+- `useFormForEntity` and `createOnSubmitOfFormForEntity` no longer constrain result DTOs to `{ name: string }`. Each caller supplies `getNameOfRecord`, which also supports derived labels for unnamed records.
+- `getServerFieldError` is optional and defaults to no field-level error. Removed no-op resolver callbacks from simulation forms.
+- Variant annotations now submit and return `DtoOfVariant` directly. The artificial `ResultOfFormOfVariantAnnotations` wrapper is removed, and `labelOfVariant` supplies the success/navigation label for unnamed variants.
+- `loadEntityOfRoute` now returns the loaded `TData` while preserving existing error classification and Router not-found behavior.
+- Variant catalogue and simulation detail loaders validate parent/child relationships directly from the data returned by `loadEntityOfRoute`; their duplicate immediate QueryClient lookups are removed.
+- Project and prototype parent loaders explicitly retain their existing `null` loader-data contract while using the updated helper for resource loading.
+- Variant editing now uses `useContextOfVariant` like the other variant child pages, removing its repeated project, prototype and catalogue query composition.
+- Added tests for unnamed entity labels, omitted server-field-error resolvers, and successful entity return/cache population from `loadEntityOfRoute`.
 
-- Required and nullable entity names both work without synthetic DTO wrappers.
-- Existing server validation errors still map to the correct fields.
-- Route not-found and load-error classification remains unchanged.
-- Tests cover return data, cache behavior, and parent/child identity validation.
+Exit checks:
+
+- Named and unnamed records use their supplied display-label function for success and navigation feedback.
+- Missing server-field-error resolvers do not change generic error feedback; supplied resolvers continue mapping allowed fields.
+- Route error classification and relationship validation remain unchanged.
+- Focused tests were added for the form result label, optional resolver behavior, and loaded route data/cache population. Full frontend lint, type-check, filename checks and build remain pending because project dependencies are unavailable in this environment.
 
 ### Phase 3 — Prototype decomposition
 
@@ -202,6 +206,18 @@ These changes were already present when the approved refactoring roadmap was ado
 - Updated README, Architecture and Development documentation to reference this roadmap and describe the current frontend boundaries.
 - Verified that no file under `client/src/shared/components/ui/` was modified.
 - Syntax and diff checks are run for the patch; full project lint, type-check, tests, filename checks, and build remain pending because the project dependency toolchain is not installed in this environment.
+
+### Phase 2 — implemented in this patch
+
+- Generalized shared entity-form submission to accept any result type and receive its user-facing record label through `getNameOfRecord`.
+- Made server-field-error extraction optional and removed simulation no-op callbacks.
+- Simplified Variant annotation submission to operate directly on `DtoOfVariant`; unnamed variants use `labelOfVariant` in feedback.
+- Changed `loadEntityOfRoute` to return the loaded entity data and reused that return value for variant/simulation relationship checks.
+- Kept Project and Prototype parent loaders' null loader-data behavior explicit.
+- Reused `useContextOfVariant` on the Variant edit route.
+- Added focused regression tests for generic/unnamed form result labels and returned route entity data, including cache population.
+- `client/src/shared/components/ui/` remains untouched.
+- TypeScript syntax parsing and `git diff --check` passed. Full type-check, lint, focused test execution, filename checks and build remain pending because frontend dependencies and pnpm are unavailable in this environment.
 
 ## How to maintain this document
 

@@ -1,5 +1,4 @@
 import { BadgeForStatus } from "@/features/simulations/components/badge-for-status";
-import { capitalizeFirst } from "@/shared/lib/strings";
 
 const LABELS_OF_SIMULATION_STATUS: Record<string, string> = {
   cancelled: "Cancelled",
@@ -15,10 +14,7 @@ const LABELS_OF_SIMULATION_STATUS: Record<string, string> = {
 };
 
 const BadgeForSimulationStatus = ({ status }: { status: string }) => (
-  <BadgeForStatus
-    label={capitalizeFirst(LABELS_OF_SIMULATION_STATUS[status] ?? status)}
-    status={status}
-  />
+  <BadgeForStatus label={LABELS_OF_SIMULATION_STATUS[status] ?? status} status={status} />
 );
 
 export { BadgeForSimulationStatus, LABELS_OF_SIMULATION_STATUS };

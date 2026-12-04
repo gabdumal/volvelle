@@ -53,6 +53,30 @@ describe("resource route loading", () => {
     expect(queryFn).toHaveBeenCalledTimes(EXPECTED_QUERY_FUNCTION_CALL_COUNT_AFTER_INVALIDATION);
   });
 
+  it("returns the loaded entity while caching it for route descendants", async () => {
+    const queryClient = createQueryClient();
+    const entity = { id: "resource-1", name: "Example" };
+    const optionsOfQuery = {
+      queryFn: async () => await Promise.resolve(entity),
+      queryKey: ["resources", "detail", "resource-1"] as const,
+    };
+    const definitionOfEntity = {
+      isLoadError: () => false,
+      isNotFoundError: () => false,
+      names: { indefiniteArticle: "a", plural: "resources", singular: "resource" },
+    } satisfies DefinitionOfEntity;
+
+    await expect(
+      loadEntityOfRoute({
+        definitionOfEntity,
+        idOfRoute: "/projects/$idOfProject",
+        optionsOfQuery,
+        queryClient,
+      }),
+    ).resolves.toBe(entity);
+    expect(queryClient.getQueryData(optionsOfQuery.queryKey)).toBe(entity);
+  });
+
   it("propagates recognized resource loading failures unchanged", async () => {
     const queryClient = createQueryClient();
     const loadError = new Error("Unable to load resource");

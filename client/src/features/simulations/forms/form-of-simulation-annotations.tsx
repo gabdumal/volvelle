@@ -36,7 +36,7 @@ const FormOfSimulationAnnotations = ({
   >({
     allowedFields: FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS,
     defaultValues: getValuesOfFormOfSimulationAnnotations(simulation),
-    getServerFieldError: () => null,
+    getNameOfRecord: (updatedSimulation) => updatedSimulation.name,
     mode: "edit",
     namesOfEntity: DEFINITION_OF_SIMULATION.names,
     onSuccess,

@@ -48,12 +48,14 @@ const Route = createFileRoute("/projects/$idOfProject")({
       return null;
     }
 
-    return await loadEntityOfRoute({
+    await loadEntityOfRoute({
       definitionOfEntity: DEFINITION_OF_PROJECT,
       idOfRoute: "/projects/$idOfProject",
       optionsOfQuery: queriesOfProject.detail(params.idOfProject),
       queryClient: context.queryClient,
     });
+
+    return null;
   },
   // The child project page filters prototypes client-side; its search term does not affect this query.
   loaderDeps: () => ({}),

@@ -11,11 +11,7 @@ const KIND_OF_ORIGIN_BY_FILTER = {
   ruleset: "ruleset",
 } as const satisfies Record<Exclude<FilterForOriginOfVariant, "all">, OriginOfVariant["kind"]>;
 
-const labelOfVariant = (variant: DtoOfVariant): string =>
-  variant.name ??
-  (variant.optionsInEffect.length > LENGTH_OF_EMPTY_COLLECTION
-    ? variant.optionsInEffect.join(" · ")
-    : "Default configuration");
+const labelOfVariant = (variant: DtoOfVariant): string => variant.name ?? "Unnamed variant";
 
 const labelOfOriginOfVariant = (origin: OriginOfVariant): string => {
   if (origin.kind === "defaultGame") {

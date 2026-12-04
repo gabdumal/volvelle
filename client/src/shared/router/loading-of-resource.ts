@@ -33,7 +33,7 @@ const loadQueryOfRoute = async <TData, TQueryKey extends QueryKey>({
 const startQueryOfRoute = <TData, TQueryKey extends QueryKey>(
   props: PropsOfLoadQueryOfRoute<TData, TQueryKey>,
 ): void => {
-  // The query cache retains failures; the observing Suspense query forwards them to the route error boundary.
+  // Cached failures are forwarded by the observing Suspense query to the route error boundary.
   loadQueryOfRoute(props).catch(() => null);
 };
 
@@ -42,10 +42,9 @@ const loadEntityOfRoute = async <TData, TQueryKey extends QueryKey>({
   idOfRoute,
   optionsOfQuery,
   queryClient,
-}: PropsOfLoadEntityOfRoute<TData, TQueryKey>): Promise<null> => {
+}: PropsOfLoadEntityOfRoute<TData, TQueryKey>): Promise<TData> => {
   try {
-    await loadQueryOfRoute({ optionsOfQuery, queryClient });
-    return null;
+    return await loadQueryOfRoute({ optionsOfQuery, queryClient });
   } catch (error: unknown) {
     const classificationOfError = classifyErrorOfEntityLoad(definitionOfEntity, error);
 

@@ -18,11 +18,6 @@ import { FieldSetOfForm } from "@/shared/forms/components/field-set-of-form";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 import { EMPTY } from "@/shared/lib/utils";
 
-interface ResultOfFormOfVariantAnnotations {
-  name: string;
-  variant: DtoOfVariant;
-}
-
 interface PropsOfFormOfVariantAnnotations {
   breadcrumbs?: ReactNode;
   onCancel: () => Promise<unknown>;
@@ -39,31 +34,26 @@ const FormOfVariantAnnotations = ({
   const mutation = useUpdateAnnotationsMutationOfVariant();
   const form = useFormForEntity<
     ValuesOfFormOfVariantAnnotations,
-    ResultOfFormOfVariantAnnotations,
+    DtoOfVariant,
     FieldOfFormOfVariantAnnotations
   >({
     allowedFields: FIELDS_OF_FORM_OF_VARIANT_ANNOTATIONS,
     defaultValues: getValuesOfFormOfVariantAnnotations(variant),
+    getNameOfRecord: labelOfVariant,
     getServerFieldError: (error) =>
       error instanceof ErrorFromVariantApi
         ? { field: error.field ?? null, message: error.message }
         : null,
     mode: "edit",
     namesOfEntity: DEFINITION_OF_VARIANT.names,
-    onSuccess: async (result) => await onSuccess(result.variant),
-    submit: async (values) => {
-      const updatedVariant = await mutation.mutateAsync({
+    onSuccess,
+    submit: async (values) =>
+      await mutation.mutateAsync({
         idOfPrototype: variant.idOfPrototype,
         idOfVariant: variant.id,
         name: values.name.trim().length > EMPTY ? values.name.trim() : null,
         notes: values.notes,
-      });
-
-      return {
-        name: updatedVariant.name ?? labelOfVariant(updatedVariant),
-        variant: updatedVariant,
-      };
-    },
+      }),
     validator: SCHEMA_OF_FORM_OF_VARIANT_ANNOTATIONS,
   });
 
