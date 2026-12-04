@@ -38,6 +38,10 @@ const renderActions = (status: string): string =>
   );
 
 describe("ActionsOfSimulationLifecycle", () => {
+  it("renders no lifecycle actions for a completed simulation", () => {
+    expect(renderActions("completed")).toBe("");
+  });
+
   it("keeps force stop hidden until a graceful stop is in progress", () => {
     const markup = renderActions("running");
 

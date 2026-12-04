@@ -24,6 +24,21 @@ describe("BadgeForSimulationStatus", () => {
     }
   });
 
+  it("shows a semantic icon for known statuses", () => {
+    const markup = renderToStaticMarkup(<BadgeForSimulationStatus status="completed" />);
+
+    expect(markup).toContain("Completed");
+    expect(markup).toContain("<svg");
+    expect(markup).toContain('aria-hidden="true"');
+  });
+
+  it("supports a larger badge for the detail-page status row", () => {
+    const markup = renderToStaticMarkup(<BadgeForSimulationStatus size="large" status="running" />);
+
+    expect(markup).toContain("h-8");
+    expect(markup).toContain("text-sm");
+  });
+
   it("retains an unknown status rather than hiding it", () => {
     const markup = renderToStaticMarkup(<BadgeForSimulationStatus status="futureState" />);
     expect(markup).toContain("futureState");

@@ -167,6 +167,10 @@ const SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY = z
   })
   .loose();
 
+type ConfigurationOfSimulationForDisplay = z.infer<
+  typeof SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY
+>;
+
 const SCHEMA_OF_RESULT_OF_TRIAL = z
   .object({
     countOfPlayoutMoves: z.number().int().nonnegative(),
@@ -193,7 +197,9 @@ const parseJsonValue = (json: string): unknown => {
   }
 };
 
-const parseConfigurationOfSimulation = (configurationJson: string) => {
+const parseConfigurationOfSimulation = (
+  configurationJson: string,
+): ConfigurationOfSimulationForDisplay | null => {
   const result = SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY.safeParse(
     parseJsonValue(configurationJson),
   );
@@ -208,6 +214,8 @@ const parseResultOfTrial = (resultJson: string | null) => {
   const result = SCHEMA_OF_RESULT_OF_TRIAL.safeParse(parseJsonValue(resultJson));
   return result.success ? result.data : null;
 };
+
+export type { ConfigurationOfSimulationForDisplay };
 
 export {
   SCHEMA_OF_DELETE_SIMULATION_RESPONSE,

@@ -1,8 +1,11 @@
 import type { DtoOfSummaryOfSimulation } from "@/shared/api/generated/simulations/commands";
 
 import { formatDurationInSeconds } from "@/features/simulations/model/utilities-of-simulation";
-import { RowOfSimulationProperty } from "@/features/simulations/views/details/row-of-simulation-property";
 import { Section } from "@/shared/components/layout/section";
+import {
+  ItemOfListOfDescriptions,
+  ListOfDescriptions,
+} from "@/shared/components/resources/list-of-descriptions";
 import {
   Table,
   TableBody,
@@ -22,29 +25,27 @@ interface PropsOfSectionOfSimulationResults {
 const SectionOfSimulationResults = ({ summary }: PropsOfSectionOfSimulationResults) => (
   <Section headingLevel="h2" title="Results">
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-x-8 gap-y-3 text-sm">
-        <RowOfSimulationProperty
-          label="Average duration"
-          value={
-            typeof summary.averageDurationInMilliseconds === "number"
+      <ListOfDescriptions className="grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
+        <ItemOfListOfDescriptions orientation="vertical" term="Average duration">
+          <span className="tabular-nums">
+            {typeof summary.averageDurationInMilliseconds === "number"
               ? formatDurationInSeconds(summary.averageDurationInMilliseconds)
-              : "—"
-          }
-          valueClassName="tabular-nums"
-        />
-        <RowOfSimulationProperty
-          label="Average moves"
-          value={summary.averageCountOfMoves?.toFixed(DECIMAL_PLACES_FOR_AVERAGE_MOVES) ?? "—"}
-          valueClassName="tabular-nums"
-        />
-        <RowOfSimulationProperty
-          label="Trials without unique winner"
-          value={summary.countOfTrialsWithoutUniqueWinner.toLocaleString()}
-          valueClassName="tabular-nums"
-        />
-      </div>
-      <div className="overflow-x-auto">
-        <Table>
+              : "—"}
+          </span>
+        </ItemOfListOfDescriptions>
+        <ItemOfListOfDescriptions orientation="vertical" term="Average moves">
+          <span className="tabular-nums">
+            {summary.averageCountOfMoves?.toFixed(DECIMAL_PLACES_FOR_AVERAGE_MOVES) ?? "—"}
+          </span>
+        </ItemOfListOfDescriptions>
+        <ItemOfListOfDescriptions orientation="vertical" term="Trials without unique winner">
+          <span className="tabular-nums">
+            {summary.countOfTrialsWithoutUniqueWinner.toLocaleString()}
+          </span>
+        </ItemOfListOfDescriptions>
+      </ListOfDescriptions>
+      <div className="min-w-0">
+        <Table aria-label="Simulation results by player">
           <TableHeader>
             <TableRow>
               <TableHead>Player</TableHead>

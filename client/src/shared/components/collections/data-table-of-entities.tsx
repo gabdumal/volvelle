@@ -4,11 +4,7 @@ import type { ComponentType } from "react";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
-import { PaginationOfDataTable } from "@/shared/components/collections/data-table/controls/pagination-of-data-table";
-import { ToolbarOfDataTable } from "@/shared/components/collections/data-table/controls/toolbar-of-data-table";
-import { DataTable } from "@/shared/components/collections/data-table/core/data-table";
-import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
-import { ViewOfDataTable } from "@/shared/components/collections/data-table/views/view-of-data-table";
+import { DataTableOfRecords } from "@/shared/components/collections/data-table-of-records";
 import { EmptyStateForSearchResults } from "@/shared/components/collections/empty-state-for-search-results";
 
 interface PropsOfDataTableOfEntities<TData extends RowData> {
@@ -31,44 +27,28 @@ const DataTableOfEntities = <TData extends RowData>({
   onSearchChange,
   rowForMobile,
   valueOfSearch,
-}: PropsOfDataTableOfEntities<TData>) => {
-  if (isLoading) {
-    return <SkeletonOfDataTable countOfColumns={columns.length} />;
-  }
-
-  return (
-    <DataTable
-      columns={columns}
-      data={data}
-      getRowId={getRowId}
-      onSearchChange={onSearchChange}
-      valueOfSearch={valueOfSearch}
-    >
-      {(table) => (
-        <>
-          <ToolbarOfDataTable
-            labelForSearch={`Search ${namesOfEntity.plural}`}
-            mobileSort={{ idOfColumn: "name", label: "Name" }}
-            table={table}
-          />
-          <ViewOfDataTable
-            ariaLabelOfTable={namesOfEntity.plural}
-            emptyState={
-              <EmptyStateForSearchResults
-                nameOfEntity={namesOfEntity.plural}
-                queryOfSearch={valueOfSearch}
-              />
-            }
-            responsiveMode="mobile-cards"
-            rowForMobile={rowForMobile}
-            table={table}
-          />
-          <PaginationOfDataTable alwaysVisible table={table} />
-        </>
-      )}
-    </DataTable>
-  );
-};
+}: PropsOfDataTableOfEntities<TData>) => (
+  <DataTableOfRecords<TData>
+    alwaysVisiblePagination
+    ariaLabelOfTable={namesOfEntity.plural}
+    columns={columns}
+    data={data}
+    getRowId={getRowId}
+    isLoading={isLoading}
+    labelForSearch={`Search ${namesOfEntity.plural}`}
+    mobileSort={{ idOfColumn: "name", label: "Name" }}
+    onSearchChange={onSearchChange}
+    renderEmptyState={(_table, queryOfSearch) => (
+      <EmptyStateForSearchResults
+        nameOfEntity={namesOfEntity.plural}
+        queryOfSearch={queryOfSearch}
+      />
+    )}
+    responsiveMode="mobile-cards"
+    rowForMobile={rowForMobile}
+    valueOfSearch={valueOfSearch}
+  />
+);
 
 export { DataTableOfEntities };
 export type { PropsOfDataTableOfEntities };

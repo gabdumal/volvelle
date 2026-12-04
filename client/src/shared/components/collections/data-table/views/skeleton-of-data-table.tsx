@@ -19,6 +19,7 @@ const DEFAULT_COUNT_OF_COLUMNS = 3;
 interface PropsOfSkeletonOfDataTable {
   countOfColumns?: number;
   countOfFilters?: number;
+  minimumWidthOfTable?: string;
   responsiveMode?: ResponsiveModeOfDataTable;
 }
 
@@ -55,6 +56,7 @@ const PaginationOfDataTableSkeleton = () => (
 const SkeletonOfDataTable = ({
   countOfColumns = DEFAULT_COUNT_OF_COLUMNS,
   countOfFilters = 0,
+  minimumWidthOfTable,
   responsiveMode = "mobile-cards",
 }: PropsOfSkeletonOfDataTable) => (
   <>
@@ -69,7 +71,12 @@ const SkeletonOfDataTable = ({
 
       <div className={responsiveMode === "mobile-cards" ? "hidden @2xl/page:block" : "block"}>
         <FrameOfDataTable className="w-full max-w-full min-w-0">
-          <Table className={responsiveMode === "horizontal-scroll" ? "min-w-232" : "w-full"}>
+          <Table
+            className={
+              minimumWidthOfTable ??
+              (responsiveMode === "horizontal-scroll" ? "min-w-232" : "w-full")
+            }
+          >
             <TableHeader>
               <TableRow>
                 {Array.from({ length: countOfColumns }, (_, index) => (

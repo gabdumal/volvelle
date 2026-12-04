@@ -5,7 +5,10 @@ import {
   countOfResolvedTrials,
   percentageOfTotal,
 } from "@/features/simulations/model/utilities-of-simulation";
-import { RowOfSimulationProperty } from "@/features/simulations/views/details/row-of-simulation-property";
+import {
+  ItemOfListOfDescriptions,
+  ListOfDescriptions,
+} from "@/shared/components/resources/list-of-descriptions";
 import { Progress } from "@/shared/components/ui/progress";
 
 interface PropsOfProgressOfSimulation {
@@ -36,16 +39,13 @@ const ProgressOfSimulation = ({ countOfTrialsRequested, summary }: PropsOfProgre
       <p className="text-right text-xs text-muted-foreground tabular-nums">
         {countOfResolved.toLocaleString()} / {countOfTrialsRequested.toLocaleString()} resolved
       </p>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-3 text-sm">
+      <ListOfDescriptions className="grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))]">
         {statuses.map(({ label, value }) => (
-          <RowOfSimulationProperty
-            key={label}
-            label={label}
-            value={value.toLocaleString()}
-            valueClassName="tabular-nums"
-          />
+          <ItemOfListOfDescriptions key={label} orientation="vertical" term={label}>
+            <span className="tabular-nums">{value.toLocaleString()}</span>
+          </ItemOfListOfDescriptions>
         ))}
-      </div>
+      </ListOfDescriptions>
     </div>
   );
 };

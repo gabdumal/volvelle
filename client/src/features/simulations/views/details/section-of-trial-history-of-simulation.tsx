@@ -1,24 +1,21 @@
-import { IconHistory } from "@tabler/icons-react";
+import { IconHistory, IconSearch } from "@tabler/icons-react";
 
 import type { DtoOfTrial } from "@/shared/api/generated/simulations/commands";
 import type { StateOfQuery } from "@/shared/query/state-of-query";
 
-import { parseResultOfTrial } from "@/features/simulations/data-access/schemas-of-simulation";
-import { formatDurationInSeconds } from "@/features/simulations/model/utilities-of-simulation";
-import { BadgeForTrialStatus } from "@/features/simulations/views/badge-for-trial-status";
+import {
+  CLASS_OF_TRIAL_COLUMN,
+  COLUMNS_OF_TRIAL,
+} from "@/features/simulations/tables/columns-of-trial";
+import { OPTIONS_OF_TRIAL_STATUS_FILTER } from "@/features/simulations/tables/options-of-trial-filter";
+import { DataTableOfRecords } from "@/shared/components/collections/data-table-of-records";
+import { FiltersOfDataTable } from "@/shared/components/collections/data-table/controls/filters-of-data-table";
+import { ResultsOfDataTable } from "@/shared/components/collections/data-table/controls/results-of-data-table";
+import { SelectForDataTableFilter } from "@/shared/components/collections/data-table/controls/select-for-data-table-filter";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { Section } from "@/shared/components/layout/section";
-import { Skeleton } from "@/shared/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/shared/components/ui/table";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfSectionOfTrialHistoryOfSimulation {
@@ -30,7 +27,7 @@ const SectionOfTrialHistoryOfSimulation = ({
   onRetry,
   stateOfTrials,
 }: PropsOfSectionOfTrialHistoryOfSimulation) => (
-  <Section headingLevel="h2" title="Trial history">
+  <Section headingLevel="h2" title="Trial history" variant="data-table">
     {stateOfTrials.kind === "error" ? (
       <DataLoadingErrorState
         description="The trial history could not be loaded."
@@ -39,7 +36,21 @@ const SectionOfTrialHistoryOfSimulation = ({
         title="Trial history unavailable"
       />
     ) : null}
-    {stateOfTrials.kind === "loading" ? <Skeleton className="h-24 w-full" /> : null}
+    {stateOfTrials.kind === "loading" ? (
+      <DataTableOfRecords<DtoOfTrial>
+        ariaLabelOfTable="Trial history"
+        columns={COLUMNS_OF_TRIAL}
+        countOfColumnsForSkeleton={5}
+        countOfFiltersForSkeleton={1}
+        data={[]}
+        getRowId={(trial) => trial.id}
+        idsOfHiddenColumns={["search", "filterForStatus"]}
+        isLoading
+        labelForSearch="Search trial history"
+        minimumWidthOfTable="min-w-[48rem]"
+        responsiveMode="horizontal-scroll"
+      />
+    ) : null}
     {stateOfTrials.kind === "idle" ? (
       <EmptyState
         appearance="dashed"
@@ -50,7 +61,7 @@ const SectionOfTrialHistoryOfSimulation = ({
       />
     ) : null}
     {stateOfTrials.kind === "data" ? (
-      <>
+      <div className="flex min-w-0 flex-col gap-3">
         {stateOfTrials.error === null ? null : (
           <ErrorAlert
             description="The latest trial history could not be loaded. Showing the last available records."
@@ -67,47 +78,63 @@ const SectionOfTrialHistoryOfSimulation = ({
             tone="neutral"
           />
         ) : (
-          <div className="max-h-[32rem] overflow-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Trial</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Winner</TableHead>
-                  <TableHead>Duration</TableHead>
-                  <TableHead>Details</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {stateOfTrials.data.map((trial) => {
-                  const result = parseResultOfTrial(trial.resultJson ?? null);
-                  return (
-                    <TableRow key={trial.id}>
-                      <TableCell className="tabular-nums">
-                        {trial.number.toLocaleString()}
-                      </TableCell>
-                      <TableCell>
-                        <BadgeForTrialStatus status={trial.status} />
-                      </TableCell>
-                      <TableCell>
-                        {typeof result?.numberOfWinningPlayer === "number"
-                          ? `Player ${result.numberOfWinningPlayer}`
-                          : "—"}
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {result ? formatDurationInSeconds(result.durationInMilliseconds) : "—"}
-                      </TableCell>
-                      <TableCell className="max-w-72 whitespace-normal">
-                        {trial.messageOfFailure ?? result?.terminationReason ?? "—"}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+          <DataTableOfRecords<DtoOfTrial>
+            ariaLabelOfTable="Trial history"
+            classNameOfColumn={(idOfColumn) => CLASS_OF_TRIAL_COLUMN[idOfColumn] ?? ""}
+            columns={COLUMNS_OF_TRIAL}
+            data={stateOfTrials.data}
+            getRowId={(trial) => trial.id}
+            idsOfHiddenColumns={["search", "filterForStatus"]}
+            labelForSearch="Search trial history"
+            minimumWidthOfTable="min-w-[48rem]"
+            renderEmptyState={(table, valueOfSearch) => {
+              const valueOfStatusFilter = table.getColumn("filterForStatus")?.getFilterValue();
+              const hasActiveFilter =
+                valueOfSearch.length > EMPTY ||
+                (typeof valueOfStatusFilter === "string" && valueOfStatusFilter !== "all");
+
+              return hasActiveFilter ? (
+                <EmptyState
+                  appearance="dashed"
+                  description="Try changing the search terms or status filter."
+                  icon={<IconSearch />}
+                  title="No matching trials"
+                  tone="neutral"
+                />
+              ) : (
+                <EmptyState
+                  appearance="dashed"
+                  description="Trial records will appear here as the simulation progresses."
+                  icon={<IconHistory />}
+                  title="No trials available"
+                  tone="neutral"
+                />
+              );
+            }}
+            renderResults={(table) => (
+              <ResultsOfDataTable
+                countOfItems={table.getFilteredRowModel().rows.length}
+                countOfTotalItems={table.getCoreRowModel().rows.length}
+                label="trials shown"
+              />
+            )}
+            renderToolbar={(table) => (
+              <FiltersOfDataTable>
+                <SelectForDataTableFilter
+                  ariaLabel="Filter trials by status"
+                  idOfColumn="filterForStatus"
+                  options={OPTIONS_OF_TRIAL_STATUS_FILTER}
+                  size="sm"
+                  table={table}
+                />
+              </FiltersOfDataTable>
+            )}
+            responsiveMode="horizontal-scroll"
+            sizeOfPage={20}
+            sortingOfInitialState={[{ desc: true, id: "number" }]}
+          />
         )}
-      </>
+      </div>
     ) : null}
   </Section>
 );
