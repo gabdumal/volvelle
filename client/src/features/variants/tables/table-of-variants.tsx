@@ -172,7 +172,7 @@ const TableOfVariants = ({
                     {messageOfEmptyState}
                   </p>
                 }
-                minimumWidthOfTable="min-w-232"
+                minimumWidthOfTable="min-w-96"
                 responsiveMode="horizontal-scroll"
                 table={table}
               />

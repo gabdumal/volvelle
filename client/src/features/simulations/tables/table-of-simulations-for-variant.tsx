@@ -77,7 +77,7 @@ const TableOfSimulationsForVariant = ({
                 })[idOfColumn] ?? ""
               }
               emptyState={emptyState}
-              minimumWidthOfTable="min-w-176"
+              minimumWidthOfTable="min-w-96"
               responsiveMode="mobile-cards"
               rowForMobile={MobileRowOfSimulation}
               table={table}

@@ -42,17 +42,22 @@ const DialogForResourceDeletion = ({
   const [isOpen, setIsOpen] = useState(false);
   const deleteLabel = isDeleting ? "Deleting..." : "Delete";
 
+  const notifyDeletionError = (error: unknown): void => {
+    setIsOpen(false);
+    addErrorNotification({
+      description: getMessageOfError(
+        error,
+        `An unexpected error occurred while deleting the ${namesOfEntity.singular}. Please try again.`,
+      ),
+      title: `Unable to delete the ${namesOfEntity.singular}`,
+    });
+  };
+
   const handleDelete = async (): Promise<void> => {
     try {
       await deleteRecord();
     } catch (error) {
-      addErrorNotification({
-        description: getMessageOfError(
-          error,
-          `An unexpected error occurred while deleting the ${namesOfEntity.singular}. Please try again.`,
-        ),
-        title: `Unable to delete the ${namesOfEntity.singular}`,
-      });
+      notifyDeletionError(error);
       return;
     }
 
@@ -73,15 +78,7 @@ const DialogForResourceDeletion = ({
   };
 
   const handleDeleteClick = (): void => {
-    handleDelete().catch((error: unknown) => {
-      addErrorNotification({
-        description: getMessageOfError(
-          error,
-          `An unexpected error occurred while deleting the ${namesOfEntity.singular}.`,
-        ),
-        title: `Unable to delete the ${namesOfEntity.singular}`,
-      });
-    });
+    handleDelete().catch(notifyDeletionError);
   };
 
   return (

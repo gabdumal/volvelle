@@ -47,7 +47,7 @@ const SectionOfTrialHistoryOfSimulation = ({
         idsOfHiddenColumns={["search", "filterForStatus"]}
         isLoading
         labelForSearch="Search trial history"
-        minimumWidthOfTable="min-w-[48rem]"
+        minimumWidthOfTable="min-w-96"
         responsiveMode="horizontal-scroll"
       />
     ) : null}
@@ -86,7 +86,7 @@ const SectionOfTrialHistoryOfSimulation = ({
             getRowId={(trial) => trial.id}
             idsOfHiddenColumns={["search", "filterForStatus"]}
             labelForSearch="Search trial history"
-            minimumWidthOfTable="min-w-[48rem]"
+            minimumWidthOfTable="min-w-96"
             renderEmptyState={(table, valueOfSearch) => {
               const valueOfStatusFilter = table.getColumn("filterForStatus")?.getFilterValue();
               const hasActiveFilter =
