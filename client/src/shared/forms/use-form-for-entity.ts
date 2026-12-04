@@ -1,7 +1,7 @@
 import type { DeepKeys, StandardSchemaV1 } from "@tanstack/react-form";
 
 import type { ErrorFromServerFieldOfFormOfEntity } from "@/shared/forms/errors-from-server-fields";
-import type { ModeOfFormForEntity } from "@/shared/forms/messages-of-form-for-entity";
+import type { ModeOfFormForEntity } from "@/shared/forms/notifications-of-form-for-entity";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import { createOnSubmitOfFormForEntity } from "@/shared/forms/create-on-submit-of-form-for-entity";

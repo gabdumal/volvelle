@@ -1,4 +1,3 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   type ErrorComponentProps,
   createFileRoute,
@@ -10,16 +9,16 @@ import {
 import { queriesOfProject } from "@/features/projects/api/queries-of-project";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
 import { PageForProjectList } from "@/features/projects/pages/page-for-project-list";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
-import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
   SCHEMA_OF_SEARCH_OF_COLLECTION,
   createHandlerForChangingCollectionSearch,
 } from "@/shared/router/search-for-collection";
+import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 const ComponentForErrorOnRouteOfProjects = ({ error }: ErrorComponentProps) => (
-  <PageForErrorOnRouteOfEntity
+  <ErrorComponentOfEntity
     definitionOfEntity={DEFINITION_OF_PROJECT}
     error={error}
     idOfRoute="/projects/"
@@ -29,7 +28,6 @@ const ComponentForErrorOnRouteOfProjects = ({ error }: ErrorComponentProps) => (
 );
 
 const ComponentForRouteToListProjects = () => {
-  const { data: projects } = useSuspenseQuery(queriesOfProject.list());
   const { searchTerm: termOfSearch } = useSearch({ from: "/projects/" });
   const navigate = useNavigate({ from: "/projects/" });
 
@@ -40,13 +38,7 @@ const ComponentForRouteToListProjects = () => {
     });
   });
 
-  return (
-    <PageForProjectList
-      onSearchChange={handleSearchChange}
-      projects={projects}
-      queryOfSearch={termOfSearch}
-    />
-  );
+  return <PageForProjectList onSearchChange={handleSearchChange} queryOfSearch={termOfSearch} />;
 };
 
 /* oxlint-disable sort-keys */
@@ -57,16 +49,9 @@ const Route = createFileRoute("/projects/")({
   search: {
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_COLLECTION)],
   },
-  // Search filtering is client-side, so changing searchTerm must not reload the list query.
+  // Search filtering is client-side, so changing searchTerm must not rerun the route loader.
   loaderDeps: () => ({}),
-  loader: async ({ abortController, context, preload }) =>
-    await startQueryWithDevelopmentState({
-      abortController,
-      idOfRoute: "/projects",
-      optionsOfQuery: queriesOfProject.list(),
-      preload,
-      queryClient: context.queryClient,
-    }),
+  loader: loaderForStateOfDevelopmentRoute("/projects"),
 });
 /* oxlint-enable sort-keys */
 

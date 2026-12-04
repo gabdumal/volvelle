@@ -12,14 +12,11 @@ const EmptyStateForSearchResults = ({
   queryOfSearch,
 }: PropsOfEmptyStateForSearchResults) => (
   <EmptyState
-    description={
-      <>
-        No {nameOfEntity} match “{queryOfSearch}”. Try a different search.
-      </>
-    }
+    appearance="dashed"
+    description={`No ${nameOfEntity} match “${queryOfSearch}”. Try a different search.`}
     icon={<IconSearch />}
     title={`No matching ${nameOfEntity}`}
-    variant="search"
+    tone="neutral"
   />
 );
 

@@ -1,11 +1,9 @@
-import { IconAlertCircle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 
 import { queriesOfVariant } from "@/features/variants/api/queries-of-variant";
 import { WorkspaceOfVariants } from "@/features/variants/components/workspace-of-variants";
 import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
-import { EmptyState } from "@/shared/components/feedback/empty-state";
-import { Button } from "@/shared/components/ui/button";
+import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 
 interface PropsOfContentOfPrototypeVariants {
   idOfProject: string;
@@ -25,9 +23,13 @@ const ContentOfPrototypeVariants = ({
     retry: false,
   });
 
+  const retryCatalogue = async (): Promise<void> => {
+    await queryOfCatalogue.refetch({ throwOnError: true });
+  };
+
   const handleRetryCatalogue = (): void => {
-    queryOfCatalogue.refetch().catch(() => {
-      // The query state renders the refresh failure while retaining cached data.
+    retryCatalogue().catch(() => {
+      // The workspace retains its cached catalogue and shows the refresh warning.
     });
   };
 
@@ -47,16 +49,11 @@ const ContentOfPrototypeVariants = ({
 
   if (typeof queryOfCatalogue.data === "undefined") {
     return (
-      <EmptyState
-        action={
-          <Button onClick={handleRetryCatalogue} variant="outline">
-            Try again
-          </Button>
-        }
-        description={queryOfCatalogue.error.message}
-        icon={<IconAlertCircle />}
+      <DataLoadingErrorState
+        description="The variant catalogue could not be loaded. Check the application status and try again."
+        error={queryOfCatalogue.error}
+        onRetry={retryCatalogue}
         title="Could not load variants"
-        variant="dashed"
       />
     );
   }

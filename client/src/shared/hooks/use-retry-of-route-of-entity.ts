@@ -2,7 +2,7 @@ import { type QueryKey, useQueryClient, useQueryErrorResetBoundary } from "@tans
 import { isNotFound, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { addErrorToastForEntityLoading } from "@/shared/components/feedback/loading/messages-for-entity-loading";
+import { addErrorNotificationForEntityLoading } from "@/shared/components/feedback/notifications/add-error-notification-for-entity-loading";
 import { type DefinitionOfEntity, classifyErrorOfEntityLoad } from "@/shared/lib/entity";
 import {
   type IdOfRouteOfApplication,
@@ -36,7 +36,7 @@ const useRetryOfRouteOfEntity = <TData, TQueryKey extends QueryKey>({
       await router.invalidate({ filter: (match) => match.routeId === idOfRoute });
     } catch (error: unknown) {
       if (!isNotFound(error)) {
-        addErrorToastForEntityLoading({ error, nameOfEntity });
+        addErrorNotificationForEntityLoading({ error, nameOfEntity });
       }
     }
   };
@@ -55,7 +55,7 @@ const useRetryOfRouteOfEntity = <TData, TQueryKey extends QueryKey>({
         return;
       }
 
-      addErrorToastForEntityLoading({ error, nameOfEntity });
+      addErrorNotificationForEntityLoading({ error, nameOfEntity });
       return;
     }
 

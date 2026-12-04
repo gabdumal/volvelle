@@ -2,7 +2,6 @@ import { IconCompass, IconHome } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 
@@ -30,8 +29,8 @@ const Message = () => (
   </div>
 );
 
-const PageForNotFound = () => (
-  <PageWithCenteredContent>
+const NotFoundRouteState = () => (
+  <>
     <Illustration />
     <Message />
     <ContainerOfButtons>
@@ -40,7 +39,7 @@ const PageForNotFound = () => (
         Return to overview
       </Button>
     </ContainerOfButtons>
-  </PageWithCenteredContent>
+  </>
 );
 
-export { PageForNotFound };
+export { NotFoundRouteState };

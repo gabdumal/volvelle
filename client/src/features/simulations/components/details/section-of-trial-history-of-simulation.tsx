@@ -5,8 +5,8 @@ import type { DtoOfTrial } from "@/shared/api/generated/simulations/commands";
 import { parseResultOfTrial } from "@/features/simulations/api/schemas-of-simulation";
 import { BadgeForTrialStatus } from "@/features/simulations/components/badge-for-trial-status";
 import { formatDurationInSeconds } from "@/features/simulations/utilities-of-simulation";
-import { AlertForError } from "@/shared/components/feedback/alert-for-error";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { Section } from "@/shared/components/layout/section";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import {
@@ -32,22 +32,31 @@ const SectionOfTrialHistoryOfSimulation = ({
 }: PropsOfSectionOfTrialHistoryOfSimulation) => (
   <Section headingLevel="h2" title="Trial history">
     {error === null ? null : (
-      <AlertForError
+      <ErrorAlert
+        description={
+          trials.length === EMPTY
+            ? "The trial history could not be loaded."
+            : "The latest trial history could not be loaded. Showing the last available records."
+        }
         error={error}
-        fallbackDescription="The trial history could not be loaded."
-        title="Trial history unavailable"
+        title={
+          trials.length === EMPTY ? "Trial history unavailable" : "Trial history may be out of date"
+        }
       />
     )}
-    {error === null && isPending ? <Skeleton className="h-24 w-full" /> : null}
+    {error === null && isPending && trials.length === EMPTY ? (
+      <Skeleton className="h-24 w-full" />
+    ) : null}
     {error === null && !isPending && trials.length === EMPTY ? (
       <EmptyState
+        appearance="dashed"
         description="Trial records will appear here as the simulation progresses."
         icon={<IconHistory />}
         title="No trials available"
-        variant="search"
+        tone="neutral"
       />
     ) : null}
-    {error === null && !isPending && trials.length > EMPTY ? (
+    {trials.length > EMPTY ? (
       <div className="max-h-[32rem] overflow-auto">
         <Table>
           <TableHeader>

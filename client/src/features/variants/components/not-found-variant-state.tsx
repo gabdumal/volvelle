@@ -1,15 +1,15 @@
 import { Link } from "@tanstack/react-router";
 
 import { DEFINITION_OF_VARIANT } from "@/features/variants/definition-of-variant";
-import { PageForNotFoundEntity } from "@/shared/components/feedback/not-found/page-for-not-found-entity";
+import { NotFoundEntityState } from "@/shared/components/feedback/states/not-found-entity-state";
 
-interface PropsOfPageForNotFoundVariant {
+interface PropsOfNotFoundVariantState {
   idOfProject: string;
   idOfPrototype: string;
 }
 
-const PageForNotFoundVariant = ({ idOfProject, idOfPrototype }: PropsOfPageForNotFoundVariant) => (
-  <PageForNotFoundEntity
+const NotFoundVariantState = ({ idOfProject, idOfPrototype }: PropsOfNotFoundVariantState) => (
+  <NotFoundEntityState
     linkToList={
       <Link
         params={{ idOfProject, idOfPrototype }}
@@ -22,5 +22,5 @@ const PageForNotFoundVariant = ({ idOfProject, idOfPrototype }: PropsOfPageForNo
   />
 );
 
-export { PageForNotFoundVariant };
-export type { PropsOfPageForNotFoundVariant };
+export { NotFoundVariantState };
+export type { PropsOfNotFoundVariantState };

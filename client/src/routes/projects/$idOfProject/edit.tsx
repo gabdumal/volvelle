@@ -6,7 +6,7 @@ import { queriesOfProject } from "@/features/projects/api/queries-of-project";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
 import { PageForProjectEditing } from "@/features/projects/pages/page-for-project-editing";
 import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
+import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 const ComponentForRouteToEditProject = () => {
@@ -21,7 +21,7 @@ const ComponentForErrorOnRouteToEditProject = ({ error }: ErrorComponentProps) =
   const { idOfProject } = RouteOfProject.useParams();
 
   return (
-    <PageForErrorOnRouteOfEntity
+    <ErrorComponentOfEntity
       definitionOfEntity={DEFINITION_OF_PROJECT}
       error={error}
       idOfRoute="/projects/$idOfProject/edit"

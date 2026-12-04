@@ -32,9 +32,14 @@ const useSimulationQueueViewModel = () => {
 
   const retryQueue = async (): Promise<void> => {
     await Promise.all([
-      queueStatusQuery.refetch(),
-      queueQuery.refetch(),
-      ...(idOfActiveSimulation === null ? [] : [activeSimulationQuery.refetch()]),
+      queueStatusQuery.refetch({ throwOnError: true }),
+      queueQuery.refetch({ throwOnError: true }),
+      ...(idOfActiveSimulation === null
+        ? []
+        : [
+            activeSimulationQuery.refetch({ throwOnError: true }),
+            activeSimulationSummaryQuery.refetch({ throwOnError: true }),
+          ]),
     ]);
   };
 
@@ -44,14 +49,15 @@ const useSimulationQueueViewModel = () => {
     countOfQueuedSimulations:
       queueQuery.data?.length ?? queueStatusQuery.data?.countOfQueuedSimulations ?? EMPTY,
     error: queueStatusQuery.error ?? queueQuery.error ?? activeSimulationQuery.error,
+    errorOfActiveSimulationSummary: activeSimulationSummaryQuery.error,
+    hasQueueStatusData: typeof queueStatusQuery.data !== "undefined",
     hasQueuedSimulations: queuedSimulations.length > EMPTY,
+    hasQueuedSimulationsData: typeof queueQuery.data !== "undefined",
     idOfActiveSimulation,
     isActiveSimulationPending: activeSimulationQuery.isPending && idOfActiveSimulation !== null,
-    isActiveSimulationSummaryError: activeSimulationSummaryQuery.isError,
     isActiveSimulationSummaryPending: activeSimulationSummaryQuery.isPending,
-    isQueuePending: queueStatusQuery.isPending || queueQuery.isPending,
-    isQueueStatusSuccess: queueStatusQuery.isSuccess,
-    isQueuedSimulationsSuccess: queueQuery.isSuccess,
+    isQueueStatusPending: queueStatusQuery.isPending,
+    isQueuedSimulationsPending: queueQuery.isPending,
     percentageOfWorkerPoolInUse: percentageOfTotal(countOfLeasedWorkers, workerPoolCapacity),
     queuedSimulations,
     retryQueue,

@@ -7,9 +7,10 @@ import {
 } from "@tanstack/react-router";
 
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
+import { NotFoundSimulationState } from "@/features/simulations/components/not-found-simulation-state";
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
-import { PageForNotFoundSimulation } from "@/features/simulations/pages/page-for-not-found-simulation";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
+import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 const ID_OF_ROUTE_FOR_SIMULATION =
@@ -21,11 +22,13 @@ const ComponentForNotFoundSimulation = () => {
   });
 
   return (
-    <PageForNotFoundSimulation
-      idOfProject={idOfProject}
-      idOfPrototype={idOfPrototype}
-      idOfVariant={idOfVariant}
-    />
+    <PageWithCenteredContent>
+      <NotFoundSimulationState
+        idOfProject={idOfProject}
+        idOfPrototype={idOfPrototype}
+        idOfVariant={idOfVariant}
+      />
+    </PageWithCenteredContent>
   );
 };
 
@@ -33,7 +36,7 @@ const ComponentForErrorOnRouteOfSimulation = ({ error }: ErrorComponentProps) =>
   const { idOfSimulation } = useParams({ from: ID_OF_ROUTE_FOR_SIMULATION });
 
   return (
-    <PageForErrorOnRouteOfEntity
+    <ErrorComponentOfEntity
       definitionOfEntity={DEFINITION_OF_SIMULATION}
       error={error}
       idOfRoute={ID_OF_ROUTE_FOR_SIMULATION}

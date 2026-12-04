@@ -8,22 +8,25 @@ import {
 
 import { queriesOfProject } from "@/features/projects/api/queries-of-project";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
-import { PageForNotFoundEntity } from "@/shared/components/feedback/not-found/page-for-not-found-entity";
+import { NotFoundEntityState } from "@/shared/components/feedback/states/not-found-entity-state";
+import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
-const PageForNotFoundProject = () => (
-  <PageForNotFoundEntity
-    linkToList={<Link to="/projects" />}
-    namesOfEntity={DEFINITION_OF_PROJECT.names}
-  />
+const ComponentForNotFoundProject = () => (
+  <PageWithCenteredContent>
+    <NotFoundEntityState
+      linkToList={<Link to="/projects" />}
+      namesOfEntity={DEFINITION_OF_PROJECT.names}
+    />
+  </PageWithCenteredContent>
 );
 
 const ComponentForErrorOnRouteOfProject = ({ error }: ErrorComponentProps) => {
   const { idOfProject } = useParams({ from: "/projects/$idOfProject" });
 
   return (
-    <PageForErrorOnRouteOfEntity
+    <ErrorComponentOfEntity
       definitionOfEntity={DEFINITION_OF_PROJECT}
       error={error}
       idOfRoute="/projects/$idOfProject"
@@ -50,7 +53,7 @@ const Route = createFileRoute("/projects/$idOfProject")({
   },
   // The child project page filters prototypes client-side; its search term does not affect this query.
   loaderDeps: () => ({}),
-  notFoundComponent: PageForNotFoundProject,
+  notFoundComponent: ComponentForNotFoundProject,
 });
 
 export { Route };

@@ -4,6 +4,10 @@ import { useState } from "react";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import {
+  addErrorNotification,
+  addSuccessNotification,
+} from "@/shared/components/feedback/notifications/add-notification";
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -15,7 +19,6 @@ import {
   AlertDialogTrigger,
 } from "@/shared/components/ui/alert-dialog";
 import { Button } from "@/shared/components/ui/button";
-import { toast } from "@/shared/components/ui/toast";
 import { getMessageOfError } from "@/shared/lib/errors";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
@@ -43,44 +46,40 @@ const DialogForEntityDeletion = ({
     try {
       await deleteRecord();
     } catch (error) {
-      toast.add({
+      addErrorNotification({
         description: getMessageOfError(
           error,
           `An unexpected error occurred while deleting the ${namesOfEntity.singular}. Please try again.`,
         ),
         title: `Unable to delete the ${namesOfEntity.singular}`,
-        type: "error",
       });
       return;
     }
 
     setIsOpen(false);
-    toast.add({
+    addSuccessNotification({
       description: `The ${namesOfEntity.singular} has been deleted successfully.`,
       title: `${capitalizeFirst(namesOfEntity.singular)} deleted`,
-      type: "success",
     });
 
     try {
       await onSuccess();
     } catch {
-      toast.add({
+      addErrorNotification({
         description: `The ${namesOfEntity.singular} was deleted, but navigation failed. Please return to the ${namesOfEntity.plural} list.`,
         title: "Navigation failed",
-        type: "error",
       });
     }
   };
 
   const handleDeleteClick = (): void => {
     handleDelete().catch((error: unknown) => {
-      toast.add({
+      addErrorNotification({
         description: getMessageOfError(
           error,
           `An unexpected error occurred while deleting the ${namesOfEntity.singular}.`,
         ),
         title: `Unable to delete the ${namesOfEntity.singular}`,
-        type: "error",
       });
     });
   };

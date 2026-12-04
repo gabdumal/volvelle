@@ -7,9 +7,10 @@ import {
 } from "@tanstack/react-router";
 
 import { queriesOfVariant } from "@/features/variants/api/queries-of-variant";
+import { NotFoundVariantState } from "@/features/variants/components/not-found-variant-state";
 import { DEFINITION_OF_VARIANT } from "@/features/variants/definition-of-variant";
-import { PageForNotFoundVariant } from "@/features/variants/pages/page-for-not-found-variant";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
+import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 const ID_OF_ROUTE_FOR_VARIANT =
@@ -17,14 +18,19 @@ const ID_OF_ROUTE_FOR_VARIANT =
 
 const ComponentForNotFoundVariant = () => {
   const { idOfProject, idOfPrototype } = useParams({ from: ID_OF_ROUTE_FOR_VARIANT });
-  return <PageForNotFoundVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />;
+
+  return (
+    <PageWithCenteredContent>
+      <NotFoundVariantState idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
+    </PageWithCenteredContent>
+  );
 };
 
-const PageForErrorOnRouteOfVariant = ({ error }: ErrorComponentProps) => {
+const ComponentForErrorOnRouteOfVariant = ({ error }: ErrorComponentProps) => {
   const { idOfPrototype } = useParams({ from: ID_OF_ROUTE_FOR_VARIANT });
 
   return (
-    <PageForErrorOnRouteOfEntity
+    <ErrorComponentOfEntity
       definitionOfEntity={DEFINITION_OF_VARIANT}
       error={error}
       idOfRoute={ID_OF_ROUTE_FOR_VARIANT}
@@ -38,7 +44,7 @@ const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
 )({
   component: Outlet,
-  errorComponent: PageForErrorOnRouteOfVariant,
+  errorComponent: ComponentForErrorOnRouteOfVariant,
   loader: async ({ abortController, context, params, preload }) => {
     const catalogue = await loadEntityWithDevelopmentState({
       abortController,

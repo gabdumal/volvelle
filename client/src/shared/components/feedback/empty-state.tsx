@@ -1,5 +1,7 @@
 import type { PropsWithChildren, ReactNode } from "react";
 
+import { cn } from "cn";
+
 import {
   Empty,
   EmptyContent,
@@ -9,47 +11,52 @@ import {
   EmptyTitle,
 } from "@/shared/components/ui/empty";
 
-const VARIANTS_OF_EMPTY_STATE = {
+const APPEARANCES_OF_EMPTY_STATE = {
+  dashed: "border border-dashed",
+  plain: "",
+} as const;
+
+const TONES_OF_EMPTY_STATE = {
   danger: {
     media: "bg-destructive/10 text-destructive",
     root: "border border-destructive/20",
     title: "text-destructive",
   },
-  dashed: {
-    media: "bg-primary/10 text-primary",
-    root: "border border-dashed",
+  neutral: {
+    media: "",
+    root: "",
     title: "",
   },
-  search: {
-    media: "",
-    root: "border border-dashed",
+  primary: {
+    media: "bg-primary/10 text-primary",
+    root: "",
     title: "",
   },
 } as const;
 
-type VariantOfEmptyState = keyof typeof VARIANTS_OF_EMPTY_STATE;
+type AppearanceOfEmptyState = keyof typeof APPEARANCES_OF_EMPTY_STATE;
+type ToneOfEmptyState = keyof typeof TONES_OF_EMPTY_STATE;
 
 interface PropsOfEmptyState extends PropsWithChildren {
-  action?: ReactNode;
+  appearance?: AppearanceOfEmptyState;
   description?: ReactNode;
   icon: ReactNode;
   title: ReactNode;
-  variant?: VariantOfEmptyState;
+  tone?: ToneOfEmptyState;
 }
 
 const EmptyState = ({
-  action,
+  appearance = "dashed",
   children,
   description,
   icon,
   title,
-  variant = "dashed",
+  tone = "primary",
 }: PropsOfEmptyState) => {
-  const styles = VARIANTS_OF_EMPTY_STATE[variant];
-  const content = children ?? action;
+  const styles = TONES_OF_EMPTY_STATE[tone];
 
   return (
-    <Empty className={styles.root}>
+    <Empty className={cn(APPEARANCES_OF_EMPTY_STATE[appearance], styles.root)}>
       <EmptyHeader>
         <EmptyMedia className={styles.media} variant="icon">
           {icon}
@@ -59,10 +66,10 @@ const EmptyState = ({
           <EmptyDescription>{description}</EmptyDescription>
         )}
       </EmptyHeader>
-      {typeof content === "undefined" ? null : <EmptyContent>{content}</EmptyContent>}
+      {typeof children === "undefined" ? null : <EmptyContent>{children}</EmptyContent>}
     </Empty>
   );
 };
 
 export { EmptyState };
-export type { VariantOfEmptyState, PropsOfEmptyState };
+export type { AppearanceOfEmptyState, ToneOfEmptyState, PropsOfEmptyState };

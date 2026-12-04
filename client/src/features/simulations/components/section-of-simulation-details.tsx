@@ -7,7 +7,7 @@ import { SectionOfSimulationResults } from "@/features/simulations/components/de
 import { SectionOfTrialHistoryOfSimulation } from "@/features/simulations/components/details/section-of-trial-history-of-simulation";
 import { SectionOfTrialProgressOfSimulation } from "@/features/simulations/components/details/section-of-trial-progress-of-simulation";
 import { useSimulationDetails } from "@/features/simulations/hooks/use-simulation-details";
-import { AlertForError } from "@/shared/components/feedback/alert-for-error";
+import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { Section } from "@/shared/components/layout/section";
 import { ItemOfListOfDescriptions } from "@/shared/components/resources/list-of-descriptions";
 import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
@@ -55,18 +55,18 @@ const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDe
       </SectionOfResourceDetails>
 
       {mutationError === null ? null : (
-        <AlertForError
+        <ErrorAlert
+          description="The requested simulation action could not be completed."
           error={mutationError}
-          fallbackDescription="The requested simulation action could not be completed."
           title="Action failed"
         />
       )}
 
       {typeof simulation.messageOfFailure === "string" &&
       simulation.messageOfFailure.length > EMPTY ? (
-        <AlertForError
+        <ErrorAlert
+          description="The simulation terminated with an error."
           error={simulation.messageOfFailure}
-          fallbackDescription="The simulation terminated with an error."
           title="Simulation failure"
         />
       ) : null}

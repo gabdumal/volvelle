@@ -1,20 +1,24 @@
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
-import { toast } from "@/shared/components/ui/toast";
+import {
+  addErrorNotification,
+  addSuccessNotification,
+  addWarningNotification,
+} from "@/shared/components/feedback/notifications/add-notification";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
 type ModeOfFormForEntity = "create" | "edit";
 
-interface PropsOfMessageOfFormForEntity {
+interface PropsOfNotificationOfFormForEntity {
   mode: ModeOfFormForEntity;
   namesOfEntity: NamesOfEntity;
 }
 
-interface PropsOfSuccessMessageOfFormForEntity extends PropsOfMessageOfFormForEntity {
+interface PropsOfSuccessNotificationOfFormForEntity extends PropsOfNotificationOfFormForEntity {
   nameOfRecord: string;
 }
 
-interface PropsOfErrorMessageOfFormForEntity extends PropsOfMessageOfFormForEntity {
+interface PropsOfErrorNotificationOfFormForEntity extends PropsOfNotificationOfFormForEntity {
   description: string;
 }
 
@@ -23,51 +27,48 @@ const ACTIONS_OF_FORM_FOR_ENTITY = {
   edit: { infinitive: "update", past: "updated" },
 } as const;
 
-const addSuccessToastOfFormForEntity = ({
+const addSuccessNotificationOfFormForEntity = ({
   mode,
   nameOfRecord,
   namesOfEntity,
-}: PropsOfSuccessMessageOfFormForEntity): void => {
+}: PropsOfSuccessNotificationOfFormForEntity): void => {
   const action = ACTIONS_OF_FORM_FOR_ENTITY[mode].past;
 
-  toast.add({
+  addSuccessNotification({
     description: `“${nameOfRecord}” has been ${action} successfully.`,
     title: `${capitalizeFirst(namesOfEntity.singular)} ${action}`,
-    type: "success",
   });
 };
 
-const addErrorToastOfFormForEntity = ({
+const addErrorNotificationOfFormForEntity = ({
   description,
   mode,
   namesOfEntity,
-}: PropsOfErrorMessageOfFormForEntity): void => {
+}: PropsOfErrorNotificationOfFormForEntity): void => {
   const action = ACTIONS_OF_FORM_FOR_ENTITY[mode].infinitive;
 
-  toast.add({
+  addErrorNotification({
     description,
     title: `${capitalizeFirst(namesOfEntity.singular)} ${action} failed`,
-    type: "error",
   });
 };
 
-const addNavigationErrorToastOfFormForEntity = ({
+const addNavigationErrorNotificationOfFormForEntity = ({
   mode,
   nameOfRecord,
   namesOfEntity,
-}: PropsOfSuccessMessageOfFormForEntity): void => {
+}: PropsOfSuccessNotificationOfFormForEntity): void => {
   const action = ACTIONS_OF_FORM_FOR_ENTITY[mode].past;
 
-  toast.add({
+  addWarningNotification({
     description: `“${nameOfRecord}” has been ${action} successfully, but we couldn't open its page. You can open it later from the ${namesOfEntity.plural} list.`,
     title: `${capitalizeFirst(namesOfEntity.singular)} ${action}, but its page could not be opened`,
-    type: "warning",
   });
 };
 
 export {
-  addErrorToastOfFormForEntity,
-  addNavigationErrorToastOfFormForEntity,
-  addSuccessToastOfFormForEntity,
+  addErrorNotificationOfFormForEntity,
+  addNavigationErrorNotificationOfFormForEntity,
+  addSuccessNotificationOfFormForEntity,
 };
 export type { ModeOfFormForEntity };

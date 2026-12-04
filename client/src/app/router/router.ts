@@ -1,16 +1,16 @@
 import { createRouter } from "@tanstack/react-router";
 
 import { queryClient } from "@/app/query/query-client";
+import { ErrorRoute } from "@/app/router/components/error-route";
+import { NotFoundRoute } from "@/app/router/components/not-found-route";
+import { PendingRoute } from "@/app/router/components/pending-route";
 import { routeTree } from "@/routeTree.gen";
-import { PageForUnknownError } from "@/shared/components/feedback/error/page-for-unknown-error";
-import { PageForPending } from "@/shared/components/feedback/loading/page-for-pending";
-import { PageForNotFound } from "@/shared/components/feedback/not-found/page-for-not-found";
 
 const router = createRouter({
   context: { queryClient },
-  defaultErrorComponent: PageForUnknownError,
-  defaultNotFoundComponent: PageForNotFound,
-  defaultPendingComponent: PageForPending,
+  defaultErrorComponent: ErrorRoute,
+  defaultNotFoundComponent: NotFoundRoute,
+  defaultPendingComponent: PendingRoute,
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,
   defaultViewTransition: {

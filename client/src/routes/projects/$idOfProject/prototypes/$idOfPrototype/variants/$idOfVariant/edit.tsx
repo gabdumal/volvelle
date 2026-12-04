@@ -3,12 +3,13 @@ import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-route
 import { createAncestorsOfVariant } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
 import { queriesOfVariant } from "@/features/variants/api/queries-of-variant";
+import { NotFoundVariantState } from "@/features/variants/components/not-found-variant-state";
 import { DEFINITION_OF_VARIANT } from "@/features/variants/definition-of-variant";
-import { PageForNotFoundVariant } from "@/features/variants/pages/page-for-not-found-variant";
 import { PageForVariantEditing } from "@/features/variants/pages/page-for-variant-editing";
 import { labelOfVariant } from "@/features/variants/utilities-of-variant";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
+import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 const ID_OF_ROUTE_FOR_VARIANT_EDIT =
@@ -16,7 +17,11 @@ const ID_OF_ROUTE_FOR_VARIANT_EDIT =
 
 const ComponentForNotFoundVariant = () => {
   const { idOfProject, idOfPrototype } = RouteOfVariant.useParams();
-  return <PageForNotFoundVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />;
+  return (
+    <PageWithCenteredContent>
+      <NotFoundVariantState idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
+    </PageWithCenteredContent>
+  );
 };
 
 const ComponentForRouteToEditVariant = () => {
@@ -28,7 +33,11 @@ const ComponentForRouteToEditVariant = () => {
   });
 
   if (typeof variant === "undefined") {
-    return <PageForNotFoundVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />;
+    return (
+      <PageWithCenteredContent>
+        <NotFoundVariantState idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
+      </PageWithCenteredContent>
+    );
   }
 
   return (
@@ -47,7 +56,7 @@ const ComponentForErrorOnRouteToEditVariant = ({ error }: ErrorComponentProps) =
   const { idOfPrototype } = RouteOfVariant.useParams();
 
   return (
-    <PageForErrorOnRouteOfEntity
+    <ErrorComponentOfEntity
       definitionOfEntity={DEFINITION_OF_VARIANT}
       error={error}
       idOfRoute={ID_OF_ROUTE_FOR_VARIANT_EDIT}

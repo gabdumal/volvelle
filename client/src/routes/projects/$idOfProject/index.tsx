@@ -18,10 +18,10 @@ import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototy
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
 import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
 import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
+import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
   SCHEMA_OF_SEARCH_OF_COLLECTION,
@@ -76,7 +76,7 @@ const ComponentForErrorOnRouteToDetailProject = ({ error }: ErrorComponentProps)
   const { idOfProject } = RouteOfProject.useParams();
 
   return (
-    <PageForErrorOnRouteOfEntity
+    <ErrorComponentOfEntity
       definitionOfEntity={DEFINITION_OF_PROTOTYPE}
       error={error}
       idOfRoute="/projects/$idOfProject/"

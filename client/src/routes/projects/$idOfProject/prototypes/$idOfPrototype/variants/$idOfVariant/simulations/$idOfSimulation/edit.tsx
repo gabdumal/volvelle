@@ -4,12 +4,13 @@ import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-route
 import { createAncestorsOfVariant } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
+import { NotFoundSimulationState } from "@/features/simulations/components/not-found-simulation-state";
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
-import { PageForNotFoundSimulation } from "@/features/simulations/pages/page-for-not-found-simulation";
 import { PageForSimulationEditing } from "@/features/simulations/pages/page-for-simulation-editing";
 import { labelOfVariant } from "@/features/variants/utilities-of-variant";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
+import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 const ID_OF_ROUTE_FOR_SIMULATION_EDIT =
@@ -19,11 +20,13 @@ const ComponentForNotFoundSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfSimulation.useParams();
 
   return (
-    <PageForNotFoundSimulation
-      idOfProject={idOfProject}
-      idOfPrototype={idOfPrototype}
-      idOfVariant={idOfVariant}
-    />
+    <PageWithCenteredContent>
+      <NotFoundSimulationState
+        idOfProject={idOfProject}
+        idOfPrototype={idOfPrototype}
+        idOfVariant={idOfVariant}
+      />
+    </PageWithCenteredContent>
   );
 };
 
@@ -57,7 +60,7 @@ const ComponentForErrorOnRouteToEditSimulation = ({ error }: ErrorComponentProps
   const { idOfSimulation } = RouteOfSimulation.useParams();
 
   return (
-    <PageForErrorOnRouteOfEntity
+    <ErrorComponentOfEntity
       definitionOfEntity={DEFINITION_OF_SIMULATION}
       error={error}
       idOfRoute={ID_OF_ROUTE_FOR_SIMULATION_EDIT}

@@ -3,7 +3,7 @@ import type { StateOfVariantActivationDraft } from "@/features/variants/hooks/us
 import { useUpdateActivationMutationOfVariant } from "@/features/variants/api/mutations-of-variant";
 import { TableOfVariants } from "@/features/variants/components/table-of-variants";
 import { StickyFooterOfDataTable } from "@/shared/components/collections/data-table/layout/sticky-footer-of-data-table";
-import { AlertForError } from "@/shared/components/feedback/alert-for-error";
+import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 
@@ -64,9 +64,9 @@ const PanelForVariantManagement = ({
       footer={
         <>
           {mutation.error === null ? null : (
-            <AlertForError
+            <ErrorAlert
+              description="The variant activation changes could not be saved."
               error={mutation.error}
-              fallbackDescription="The variant activation changes could not be saved."
               title="Could not apply changes"
             />
           )}

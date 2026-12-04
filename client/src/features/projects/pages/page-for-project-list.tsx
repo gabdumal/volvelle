@@ -1,11 +1,13 @@
 import { IconPlus } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import type { DtoOfSummaryOfProject } from "@/shared/api/generated/projects/commands";
-
+import { queriesOfProject } from "@/features/projects/api/queries-of-project";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
 import { TableOfProjects } from "@/features/projects/tables/table-of-projects";
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
+import { ErrorAlert } from "@/shared/components/feedback/error-alert";
+import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
 import { capitalizeFirst } from "@/shared/lib/strings";
@@ -16,38 +18,61 @@ const DESCRIPTION_OF_EMPTY_PROJECT_LIST =
 
 interface PropsOfPageForProjectList {
   onSearchChange: (value: string) => void;
-  projects: DtoOfSummaryOfProject[];
   queryOfSearch: string;
 }
 
-const PageForProjectList = ({
-  onSearchChange,
-  projects,
-  queryOfSearch,
-}: PropsOfPageForProjectList) => (
-  <Page
-    actions={
-      <Button nativeButton={false} render={<Link to="/projects/create" />} size="sm">
-        <IconPlus aria-hidden="true" />
-        New project
-      </Button>
-    }
-    title={capitalizeFirst(DEFINITION_OF_PROJECT.names.plural)}
-    width="full"
-  >
-    {projects.length === EMPTY ? (
-      <EmptyStateForCollection
-        description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
-        nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
-      />
-    ) : (
-      <TableOfProjects
-        data={projects}
-        onSearchChange={onSearchChange}
-        valueOfSearch={queryOfSearch}
-      />
-    )}
-  </Page>
-);
+const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForProjectList) => {
+  const queryOfProjects = useQuery(queriesOfProject.list());
+  const projects = queryOfProjects.data ?? [];
+
+  const retryLoadingProjects = async (): Promise<void> => {
+    await queryOfProjects.refetch({ throwOnError: true });
+  };
+
+  return (
+    <Page
+      actions={
+        <Button nativeButton={false} render={<Link to="/projects/create" />} size="sm">
+          <IconPlus aria-hidden="true" />
+          New project
+        </Button>
+      }
+      title={capitalizeFirst(DEFINITION_OF_PROJECT.names.plural)}
+      width="full"
+    >
+      {queryOfProjects.isError && typeof queryOfProjects.data === "undefined" ? (
+        <DataLoadingErrorState
+          description="It was not possible to load your projects. Check the application status and try again."
+          error={queryOfProjects.error}
+          onRetry={retryLoadingProjects}
+          title="Projects could not be loaded"
+        />
+      ) : (
+        <>
+          {queryOfProjects.isError ? (
+            <ErrorAlert
+              description="Projects could not be refreshed. Previously loaded information is still shown."
+              error={queryOfProjects.error}
+              title="Projects refresh failed"
+            />
+          ) : null}
+          {queryOfProjects.data?.length === EMPTY ? (
+            <EmptyStateForCollection
+              description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
+              nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
+            />
+          ) : (
+            <TableOfProjects
+              data={projects}
+              isLoading={queryOfProjects.isPending}
+              onSearchChange={onSearchChange}
+              valueOfSearch={queryOfSearch}
+            />
+          )}
+        </>
+      )}
+    </Page>
+  );
+};
 export { PageForProjectList };
 export type { PropsOfPageForProjectList };

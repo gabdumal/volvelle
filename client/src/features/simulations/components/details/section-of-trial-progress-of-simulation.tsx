@@ -1,7 +1,7 @@
 import type { DtoOfSummaryOfSimulation } from "@/shared/api/generated/simulations/commands";
 
 import { ProgressOfSimulation } from "@/features/simulations/components/progress-of-simulation";
-import { AlertForError } from "@/shared/components/feedback/alert-for-error";
+import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { Section } from "@/shared/components/layout/section";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 
@@ -20,9 +20,9 @@ const ContentOfTrialProgress = ({
 }: PropsOfSectionOfTrialProgressOfSimulation) => {
   if (typeof summary === "undefined" && error !== null) {
     return (
-      <AlertForError
+      <ErrorAlert
+        description="The simulation results could not be loaded."
         error={error}
-        fallbackDescription="The simulation results could not be loaded."
         title="Results unavailable"
       />
     );
@@ -45,9 +45,9 @@ const ContentOfTrialProgress = ({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {error === null ? null : (
-        <AlertForError
+        <ErrorAlert
+          description="The latest simulation results could not be loaded. Showing the last available results."
           error={error}
-          fallbackDescription="The latest simulation results could not be loaded. Showing the last available results."
           title="Results may be out of date"
         />
       )}

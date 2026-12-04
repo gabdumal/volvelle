@@ -116,10 +116,11 @@ const SectionOfSimulationConfiguration = ({
           </>
         ) : (
           <EmptyState
+            appearance="plain"
             description="The saved player-to-agent assignments could not be read."
             icon={<IconUsers />}
             title="Assignments unavailable"
-            variant="danger"
+            tone="danger"
           />
         )}
       </div>

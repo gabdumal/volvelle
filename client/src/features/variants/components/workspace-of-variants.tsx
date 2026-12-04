@@ -4,7 +4,7 @@ import { PanelForVariantManagement } from "@/features/variants/components/panel-
 import { TableOfActiveVariants } from "@/features/variants/components/table-of-active-variants";
 import { useVariantActivationDraft } from "@/features/variants/hooks/use-variant-activation-draft";
 import { useStateOfVariantWorkspace } from "@/features/variants/state/state-of-variant-workspace";
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
+import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 
@@ -35,20 +35,17 @@ const WorkspaceOfVariants = ({
   return (
     <div className="grid min-w-0 gap-4">
       {refreshError === null ? null : (
-        <Alert
-          className="flex flex-wrap items-center justify-between gap-3 pr-4"
-          variant="destructive"
-        >
-          <div className="min-w-0">
-            <AlertTitle>Could not refresh the variant catalogue</AlertTitle>
-            <AlertDescription>Showing the last available catalogue.</AlertDescription>
-          </div>
-          <AlertAction className="static shrink-0">
+        <ErrorAlert
+          actions={
             <Button onClick={onRetry} size="sm" variant="outline">
               Try again
             </Button>
-          </AlertAction>
-        </Alert>
+          }
+          className="flex flex-wrap items-center justify-between gap-3 pr-4"
+          description="Showing the last available catalogue."
+          error={refreshError}
+          title="Could not refresh the variant catalogue"
+        />
       )}
       <Tabs
         className="w-full min-w-0"

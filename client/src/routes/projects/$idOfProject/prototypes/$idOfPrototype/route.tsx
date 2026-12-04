@@ -10,25 +10,28 @@ import { z } from "zod";
 import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
 import { ProviderOfVariantWorkspaceState } from "@/features/variants/state/state-of-variant-workspace";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
-import { PageForNotFoundEntity } from "@/shared/components/feedback/not-found/page-for-not-found-entity";
+import { NotFoundEntityState } from "@/shared/components/feedback/states/not-found-entity-state";
+import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 const SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL = z.object({
   tab: z.enum(["overview", "variants"]).optional().catch("overview"),
 });
 
-const PageForNotFoundPrototype = () => {
+const ComponentForNotFoundPrototype = () => {
   const { idOfProject } = useParams({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype",
   });
 
   return (
-    <PageForNotFoundEntity
-      linkToList={<Link params={{ idOfProject }} to="/projects/$idOfProject" />}
-      namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
-      returnToLabel="project"
-    />
+    <PageWithCenteredContent>
+      <NotFoundEntityState
+        linkToList={<Link params={{ idOfProject }} to="/projects/$idOfProject" />}
+        namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
+        returnToLabel="project"
+      />
+    </PageWithCenteredContent>
   );
 };
 
@@ -38,7 +41,7 @@ const ComponentForErrorOnRouteOfPrototype = ({ error }: ErrorComponentProps) => 
   });
 
   return (
-    <PageForErrorOnRouteOfEntity
+    <ErrorComponentOfEntity
       definitionOfEntity={DEFINITION_OF_PROTOTYPE}
       error={error}
       idOfRoute="/projects/$idOfProject/prototypes/$idOfPrototype"
@@ -75,7 +78,7 @@ const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype"
 
     return null;
   },
-  notFoundComponent: PageForNotFoundPrototype,
+  notFoundComponent: ComponentForNotFoundPrototype,
   validateSearch: SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL,
 });
 

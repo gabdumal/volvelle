@@ -7,15 +7,22 @@ import { DataTableOfEntities } from "@/shared/components/collections/data-table-
 
 interface PropsOfTableOfProjects {
   data: DtoOfSummaryOfProject[];
+  isLoading?: boolean;
   onSearchChange: (value: string) => void;
   valueOfSearch: string;
 }
 
-const TableOfProjects = ({ data, onSearchChange, valueOfSearch }: PropsOfTableOfProjects) => (
+const TableOfProjects = ({
+  data,
+  isLoading,
+  onSearchChange,
+  valueOfSearch,
+}: PropsOfTableOfProjects) => (
   <DataTableOfEntities
     columns={columnsOfProject}
     data={data}
     getRowId={(project) => project.id}
+    isLoading={isLoading}
     namesOfEntity={DEFINITION_OF_PROJECT.names}
     onSearchChange={onSearchChange}
     rowForMobile={MobileRowOfProject}

@@ -2,30 +2,44 @@ import { IconAlertCircle, IconRefresh } from "@tabler/icons-react";
 import { useTransition } from "react";
 
 import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { ErrorDetails } from "@/shared/components/feedback/error-details";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Button } from "@/shared/components/ui/button";
 
-interface PropsOfEmptyStateForDataLoadingError {
+interface PropsOfDataLoadingErrorState {
   description: string;
+  error: unknown;
   onRetry: () => Promise<void>;
   title: string;
 }
 
-const EmptyStateForDataLoadingError = ({
+const DataLoadingErrorState = ({
   description,
+  error,
   onRetry,
   title,
-}: PropsOfEmptyStateForDataLoadingError) => {
+}: PropsOfDataLoadingErrorState) => {
   const [isPending, startTransition] = useTransition();
 
   const handleRetry = (): void => {
     startTransition(async () => {
-      await onRetry();
+      try {
+        await onRetry();
+      } catch {
+        // Keep the loading-error state visible so the user can retry again.
+      }
     });
   };
 
   return (
-    <EmptyState description={description} icon={<IconAlertCircle />} title={title} variant="danger">
+    <EmptyState
+      appearance="plain"
+      description={description}
+      icon={<IconAlertCircle />}
+      title={title}
+      tone="danger"
+    >
+      <ErrorDetails error={error} />
       <ContainerOfButtons>
         <Button
           aria-busy={isPending}
@@ -42,5 +56,5 @@ const EmptyStateForDataLoadingError = ({
   );
 };
 
-export { EmptyStateForDataLoadingError };
-export type { PropsOfEmptyStateForDataLoadingError };
+export { DataLoadingErrorState };
+export type { PropsOfDataLoadingErrorState };

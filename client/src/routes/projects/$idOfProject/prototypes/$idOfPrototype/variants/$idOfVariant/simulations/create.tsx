@@ -10,13 +10,11 @@ import { useVariantRouteContext } from "@/app/composition/use-variant-route-cont
 import { isAgentDiscoveryErrorOfSimulation } from "@/features/simulations/api/api-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
 import { PageForSimulationCreation } from "@/features/simulations/pages/page-for-simulation-creation";
-import { PageForUnavailableAgents } from "@/features/simulations/pages/page-for-unavailable-agents";
-import { PageForNotFoundVariant } from "@/features/variants/pages/page-for-not-found-variant";
+import { NotFoundVariantState } from "@/features/variants/components/not-found-variant-state";
 import { labelOfVariant } from "@/features/variants/utilities-of-variant";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
-import { EmptyStateForDataLoadingError } from "@/shared/components/feedback/loading/empty-state-for-data-loading-error";
+import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
-import { EMPTY } from "@/shared/lib/utils";
 import { loadQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 const ID_OF_ROUTE_FOR_SIMULATION_CREATION =
@@ -28,21 +26,18 @@ const ComponentForErrorOnRouteToCreateSimulation = ({ error }: ErrorComponentPro
 
   return (
     <PageWithCenteredContent>
-      <div>
-        <EmptyStateForDataLoadingError
-          description={
-            isAgentDiscoveryError
-              ? "The compatible agents could not be loaded. Check the Ludii runtime and try again."
-              : "The simulation creation page could not be loaded. Check the application status and try again."
-          }
-          onRetry={async () => {
-            await router.invalidate();
-          }}
-          title={
-            isAgentDiscoveryError ? "Agent discovery failed" : "Simulation creation unavailable"
-          }
-        />
-      </div>
+      <DataLoadingErrorState
+        description={
+          isAgentDiscoveryError
+            ? "The compatible agents could not be loaded. Check the Ludii runtime and try again."
+            : "The simulation creation page could not be loaded. Check the application status and try again."
+        }
+        error={error}
+        onRetry={async () => {
+          await router.invalidate();
+        }}
+        title={isAgentDiscoveryError ? "Agent discovery failed" : "Simulation creation unavailable"}
+      />
     </PageWithCenteredContent>
   );
 };
@@ -57,7 +52,11 @@ const ComponentForRouteToCreateSimulation = () => {
   });
 
   if (typeof variant === "undefined") {
-    return <PageForNotFoundVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />;
+    return (
+      <PageWithCenteredContent>
+        <NotFoundVariantState idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
+      </PageWithCenteredContent>
+    );
   }
 
   if (agentDiscovery === null) {
@@ -68,17 +67,6 @@ const ComponentForRouteToCreateSimulation = () => {
     id: variant.id,
     label: labelOfVariant(variant),
   });
-
-  if (agentDiscovery.registeredAgentNames.length === EMPTY) {
-    return (
-      <PageForUnavailableAgents
-        ancestors={ancestors}
-        idOfProject={idOfProject}
-        idOfPrototype={idOfPrototype}
-        idOfVariant={idOfVariant}
-      />
-    );
-  }
 
   return (
     <PageForSimulationCreation

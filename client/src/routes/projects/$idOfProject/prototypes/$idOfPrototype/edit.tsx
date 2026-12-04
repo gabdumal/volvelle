@@ -7,7 +7,7 @@ import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototy
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
 import { PageForPrototypeEditing } from "@/features/prototypes/pages/page-for-prototype-editing";
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
-import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
+import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 const ComponentForRouteToEditPrototype = () => {
@@ -29,7 +29,7 @@ const ComponentForErrorOnRouteToEditPrototype = ({ error }: ErrorComponentProps)
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
 
   return (
-    <PageForErrorOnRouteOfEntity
+    <ErrorComponentOfEntity
       definitionOfEntity={DEFINITION_OF_PROTOTYPE}
       error={error}
       idOfRoute="/projects/$idOfProject/prototypes/$idOfPrototype/edit"

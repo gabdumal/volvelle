@@ -5,7 +5,8 @@ import { Link } from "@tanstack/react-router";
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
 import { TableOfSimulationsForVariant } from "@/features/simulations/tables/table-of-simulations-for-variant";
 import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
-import { EmptyStateForDataLoadingError } from "@/shared/components/feedback/loading/empty-state-for-data-loading-error";
+import { ErrorAlert } from "@/shared/components/feedback/error-alert";
+import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
 
@@ -45,23 +46,31 @@ const SectionOfSimulationsForVariant = ({
       {simulationsQuery.isPending ? (
         <SkeletonOfDataTable countOfColumns={4} responsiveMode="mobile-cards" />
       ) : null}
-      {simulationsQuery.isError ? (
-        <EmptyStateForDataLoadingError
+      {simulationsQuery.isError && typeof simulationsQuery.data === "undefined" ? (
+        <DataLoadingErrorState
           description="The simulations for this variant could not be loaded."
+          error={simulationsQuery.error}
           onRetry={async () => {
-            await simulationsQuery.refetch();
+            await simulationsQuery.refetch({ throwOnError: true });
           }}
           title="Simulations could not be loaded"
         />
       ) : null}
-      {simulationsQuery.isSuccess ? (
+      {simulationsQuery.isError && typeof simulationsQuery.data !== "undefined" ? (
+        <ErrorAlert
+          description="The latest simulations could not be loaded. Showing the last available list."
+          error={simulationsQuery.error}
+          title="Simulation list may be out of date"
+        />
+      ) : null}
+      {typeof simulationsQuery.data === "undefined" ? null : (
         <TableOfSimulationsForVariant
           idOfProject={idOfProject}
           idOfPrototype={idOfPrototype}
           idOfVariant={idOfVariant}
           simulations={simulationsQuery.data}
         />
-      ) : null}
+      )}
     </Section>
   );
 };

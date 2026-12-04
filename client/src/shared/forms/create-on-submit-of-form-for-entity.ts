@@ -8,10 +8,10 @@ import {
 } from "@/shared/forms/errors-from-server-fields";
 import {
   type ModeOfFormForEntity,
-  addErrorToastOfFormForEntity,
-  addNavigationErrorToastOfFormForEntity,
-  addSuccessToastOfFormForEntity,
-} from "@/shared/forms/messages-of-form-for-entity";
+  addErrorNotificationOfFormForEntity,
+  addNavigationErrorNotificationOfFormForEntity,
+  addSuccessNotificationOfFormForEntity,
+} from "@/shared/forms/notifications-of-form-for-entity";
 import { getMessageOfError } from "@/shared/lib/errors";
 
 interface PropsOfCreateOnSubmitOfFormForEntity<
@@ -65,7 +65,7 @@ const submitEntityOfFormForEntity = async <
       }
     }
 
-    addErrorToastOfFormForEntity({
+    addErrorNotificationOfFormForEntity({
       description: getMessageOfError(error, "An unexpected error occurred. Please try again."),
       mode: props.mode,
       namesOfEntity: props.namesOfEntity,
@@ -92,7 +92,7 @@ const createOnSubmitOfFormForEntity =
     try {
       await props.onSuccess(entity);
     } catch {
-      addNavigationErrorToastOfFormForEntity({
+      addNavigationErrorNotificationOfFormForEntity({
         mode: props.mode,
         nameOfRecord,
         namesOfEntity: props.namesOfEntity,
@@ -100,7 +100,7 @@ const createOnSubmitOfFormForEntity =
       return;
     }
 
-    addSuccessToastOfFormForEntity({
+    addSuccessNotificationOfFormForEntity({
       mode: props.mode,
       nameOfRecord,
       namesOfEntity: props.namesOfEntity,

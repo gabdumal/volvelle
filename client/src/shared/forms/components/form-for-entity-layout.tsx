@@ -1,10 +1,10 @@
 import type { PropsWithChildren, SubmitEvent } from "react";
 
-import type { ModeOfFormForEntity } from "@/shared/forms/messages-of-form-for-entity";
+import type { ModeOfFormForEntity } from "@/shared/forms/notifications-of-form-for-entity";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
+import { addErrorNotification } from "@/shared/components/feedback/notifications/add-notification";
 import { Field, FieldGroup } from "@/shared/components/ui/field";
-import { toast } from "@/shared/components/ui/toast";
 import { ActionsOfForm } from "@/shared/forms/components/actions-of-form";
 import { FormSubmissionStatus } from "@/shared/forms/components/form-submission-status";
 import { handleSubmitOfForm } from "@/shared/forms/handle-submit-of-form";
@@ -42,13 +42,12 @@ const FormForEntityLayout = ({
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
     handleSubmitOfForm({ event, submit: onSubmit }).catch((error: unknown) => {
-      toast.add({
+      addErrorNotification({
         description: getMessageOfError(
           error,
           "An unexpected error occurred while submitting the form. Please try again.",
         ),
         title: "Form submission failed",
-        type: "error",
       });
     });
   };
