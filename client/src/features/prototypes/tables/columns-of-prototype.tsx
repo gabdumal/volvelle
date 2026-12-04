@@ -6,6 +6,7 @@ import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-pro
 import { createColumnsOfEntity } from "@/shared/components/collections/data-table/columns/create-columns-of-entity";
 
 const columnsOfPrototype = createColumnsOfEntity<DtoOfSummaryOfPrototype>({
+  getSearchableText: (prototype) => `${prototype.name} ${prototype.notes}`,
   namesOfEntity: DEFINITION_OF_PROTOTYPE.names,
   renderNameLink: (prototype) => (
     <Link

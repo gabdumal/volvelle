@@ -50,17 +50,12 @@ const createColumnsOfVariant = ({
 
   const columnForName = helperOfColumns.accessor((variant) => labelOfVariant(variant), {
     cell: ({ row }) => (
-      <div className="min-w-0">
-        <LinkToVariant
-          idOfProject={idOfProject}
-          idOfPrototype={idOfPrototype}
-          idOfVariant={row.original.id}
-          name={labelOfVariant(row.original)}
-        />
-        {row.original.notes.length > LENGTH_OF_EMPTY_COLLECTION ? (
-          <p className="max-w-xs truncate text-xs text-muted-foreground">{row.original.notes}</p>
-        ) : null}
-      </div>
+      <LinkToVariant
+        idOfProject={idOfProject}
+        idOfPrototype={idOfPrototype}
+        idOfVariant={row.original.id}
+        name={labelOfVariant(row.original)}
+      />
     ),
     header: ({ column }) => (
       <HeaderForSortableColumn

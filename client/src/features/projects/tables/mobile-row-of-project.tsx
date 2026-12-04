@@ -11,7 +11,6 @@ interface PropsOfMobileRowOfProject {
 const MobileRowOfProject = ({ record: project }: PropsOfMobileRowOfProject) => (
   <MobileRowOfResource
     name={project.name}
-    notes={project.notes}
     render={<Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />}
   />
 );

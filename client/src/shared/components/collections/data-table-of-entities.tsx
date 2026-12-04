@@ -4,15 +4,13 @@ import type { ComponentType } from "react";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
-import {
-  DataTable,
-  PaginationOfDataTable,
-  ToolbarOfDataTable,
-  ViewOfDataTable,
-} from "@/shared/components/collections/data-table";
+import { PaginationOfDataTable } from "@/shared/components/collections/data-table/controls/pagination-of-data-table";
+import { ToolbarOfDataTable } from "@/shared/components/collections/data-table/controls/toolbar-of-data-table";
+import { DataTable } from "@/shared/components/collections/data-table/core/data-table";
+import { ViewOfDataTable } from "@/shared/components/collections/data-table/views/view-of-data-table";
 import { EmptyStateForSearchResults } from "@/shared/components/collections/empty-state-for-search-results";
 
-interface PropsOfDataTableOfEntities<TData extends RowData & { name: string; notes: string }> {
+interface PropsOfDataTableOfEntities<TData extends RowData> {
   columns: ColumnDef<FeaturesOfDataTable, TData>[];
   data: TData[];
   getRowId: (record: TData) => string;
@@ -22,7 +20,7 @@ interface PropsOfDataTableOfEntities<TData extends RowData & { name: string; not
   valueOfSearch: string;
 }
 
-const DataTableOfEntities = <TData extends RowData & { name: string; notes: string }>({
+const DataTableOfEntities = <TData extends RowData>({
   columns,
   data,
   getRowId,

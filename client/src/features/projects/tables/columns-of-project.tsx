@@ -6,6 +6,7 @@ import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project
 import { createColumnsOfEntity } from "@/shared/components/collections/data-table/columns/create-columns-of-entity";
 
 const columnsOfProject = createColumnsOfEntity<DtoOfSummaryOfProject>({
+  getSearchableText: (project) => `${project.name} ${project.notes}`,
   namesOfEntity: DEFINITION_OF_PROJECT.names,
   renderNameLink: (project) => (
     <Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />

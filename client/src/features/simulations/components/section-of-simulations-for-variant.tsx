@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
 import { TableOfSimulationsForVariant } from "@/features/simulations/tables/table-of-simulations-for-variant";
-import { SkeletonOfDataTable } from "@/shared/components/collections/data-table";
+import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
 import { EmptyStateForDataLoadingError } from "@/shared/components/feedback/loading/empty-state-for-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";

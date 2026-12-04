@@ -11,7 +11,6 @@ interface PropsOfMobileRowOfPrototype {
 const MobileRowOfPrototype = ({ record: prototype }: PropsOfMobileRowOfPrototype) => (
   <MobileRowOfResource
     name={prototype.name}
-    notes={prototype.notes}
     render={
       <Link
         params={{ idOfProject: prototype.idOfProject, idOfPrototype: prototype.id }}

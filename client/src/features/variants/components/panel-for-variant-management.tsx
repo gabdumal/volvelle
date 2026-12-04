@@ -2,7 +2,7 @@ import type { StateOfVariantActivationDraft } from "@/features/variants/hooks/us
 
 import { useUpdateActivationMutationOfVariant } from "@/features/variants/api/mutations-of-variant";
 import { TableOfVariants } from "@/features/variants/components/table-of-variants";
-import { StickyFooterOfDataTable } from "@/shared/components/collections/data-table";
+import { StickyFooterOfDataTable } from "@/shared/components/collections/data-table/layout/sticky-footer-of-data-table";
 import { AlertForError } from "@/shared/components/feedback/alert-for-error";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";

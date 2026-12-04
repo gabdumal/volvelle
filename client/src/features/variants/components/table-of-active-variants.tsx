@@ -1,7 +1,7 @@
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
 import { TableOfVariants } from "@/features/variants/components/table-of-variants";
-import { ResultsOfDataTable } from "@/shared/components/collections/data-table";
+import { ResultsOfDataTable } from "@/shared/components/collections/data-table/controls/results-of-data-table";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfTableOfActiveVariants {

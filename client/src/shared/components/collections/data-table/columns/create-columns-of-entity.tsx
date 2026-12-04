@@ -7,20 +7,20 @@ import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
-import { NotesOfEntity } from "@/shared/components/collections/notes-of-entity";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
 interface SummaryRecordOfEntity {
   name: string;
-  notes: string;
 }
 
 interface OptionsOfColumnsOfEntity<TData extends SummaryRecordOfEntity> {
+  getSearchableText: (record: TData) => string;
   namesOfEntity: NamesOfEntity;
   renderNameLink: (record: TData) => ReactElement;
 }
 
 const createColumnsOfEntity = <TData extends SummaryRecordOfEntity>({
+  getSearchableText,
   namesOfEntity,
   renderNameLink,
 }: OptionsOfColumnsOfEntity<TData>) => {
@@ -47,13 +47,7 @@ const createColumnsOfEntity = <TData extends SummaryRecordOfEntity>({
       id: "name",
       sortFn: "text",
     }),
-    helperOfColumns.accessor((record) => record.notes, {
-      cell: ({ row }) => <NotesOfEntity notes={row.original.notes} variant="cell" />,
-      enableSorting: false,
-      header: "Notes",
-      id: "notes",
-    }),
-    helperOfColumns.accessor((record) => `${record.name} ${record.notes}`, {
+    helperOfColumns.accessor((record) => getSearchableText(record), {
       cell: () => null,
       enableSorting: false,
       filterFn: "includesString",
