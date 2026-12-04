@@ -5,6 +5,5 @@ import com.gabdumal.volvelle.transport.ludii.ServiceOfLudiiAgents
 
 /** Production RPC methods exposed by the long-lived Ludii sidecar. */
 interface ServiceOfVolvelle :
-    ServiceOfPing,
     ServiceOfGame,
     ServiceOfLudiiAgents

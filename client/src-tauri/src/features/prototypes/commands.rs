@@ -3,7 +3,7 @@ use tauri::State;
 use crate::{
     app::state::StateOfApp,
     integrations::ludii::RuntimeOfLudii,
-    shared::domain::ids::{IdOfProject, IdOfPrototype},
+    shared::domain::ids::{IdOfProject, IdOfPrototype, parse_typed_id},
 };
 
 use super::{
@@ -105,13 +105,11 @@ pub async fn delete_prototype_of_project(
 }
 
 fn parse_id_of_project(id: &str) -> Result<IdOfProject, CommandErrorOfPrototype> {
-    id.parse::<IdOfProject>()
-        .map_err(|_| CommandErrorOfPrototype::invalid_id_of_project())
+    parse_typed_id(id, CommandErrorOfPrototype::invalid_id_of_project)
 }
 
 fn parse_id_of_prototype(id: &str) -> Result<IdOfPrototype, CommandErrorOfPrototype> {
-    id.parse::<IdOfPrototype>()
-        .map_err(|_| CommandErrorOfPrototype::invalid_id_of_prototype())
+    parse_typed_id(id, CommandErrorOfPrototype::invalid_id_of_prototype)
 }
 
 #[cfg(test)]

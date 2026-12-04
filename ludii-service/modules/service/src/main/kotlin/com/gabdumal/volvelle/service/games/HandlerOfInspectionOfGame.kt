@@ -5,6 +5,7 @@ import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfLudiiOperation
 import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfSourceMaterialization
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.executeLudiiOperation
+import com.gabdumal.volvelle.service.validation.requireContentOfSource
 import com.gabdumal.volvelle.transport.games.dto.DtoOfInspectionOfGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
@@ -15,12 +16,8 @@ class HandlerOfInspectionOfGame(
     private val loader: LoaderOfLudiiGame,
     private val inspector: InspectorOfLudiiGame,
 ) {
-    fun inspect(request: RequestToInspectGame): DtoOfInspectionOfGame = inspectSource(contentOfValidatedSource(request))
-
-    private fun contentOfValidatedSource(request: RequestToInspectGame): String =
-        request.contentOfSource
-            ?.takeIf(String::isNotBlank)
-            ?: throw errorOfInvalidRequest("contentOfSource is required and must contain a .lud description.")
+    fun inspect(request: RequestToInspectGame): DtoOfInspectionOfGame =
+        inspectSource(requireContentOfSource(request.contentOfSource))
 
     private fun inspectSource(contentOfSource: String): DtoOfInspectionOfGame =
         try {
@@ -44,11 +41,6 @@ class HandlerOfInspectionOfGame(
                 cause = exception,
             )
         }
-
-    private fun errorOfInvalidRequest(message: String) =
-        ResponseErrorException(
-            ResponseError(ResponseErrorCode.InvalidParams, message, mapOf("code" to "INVALID_REQUEST")),
-        )
 
     private fun errorFromService(
         code: String,

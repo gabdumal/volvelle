@@ -2,4 +2,4 @@
 
 
 /* Constants */
-export const ERROR_CODES_OF_PROJECT = {"invalidIdOfProject":"INVALID_ID_OF_PROJECT","nameIsDuplicate":"NAME_IS_DUPLICATE","nameIsRequired":"NAME_IS_REQUIRED","nameIsTooLong":"NAME_IS_TOO_LONG","notesAreTooLong":"NOTES_ARE_TOO_LONG","projectNotFound":"PROJECT_NOT_FOUND","storageError":"STORAGE_ERROR","simulationCoordinatorError":"SIMULATION_COORDINATOR_ERROR"} as const;
+export const ERROR_CODES_OF_PROJECT = {"invalidIdOfProject":"INVALID_ID_OF_PROJECT","nameIsDuplicate":"NAME_IS_DUPLICATE","nameIsRequired":"NAME_IS_REQUIRED","nameIsTooLong":"NAME_IS_TOO_LONG","notesAreTooLong":"NOTES_ARE_TOO_LONG","projectNotFound":"PROJECT_NOT_FOUND","simulationCoordinatorError":"SIMULATION_COORDINATOR_ERROR","storageError":"STORAGE_ERROR"} as const;

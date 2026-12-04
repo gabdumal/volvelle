@@ -81,12 +81,11 @@ pub trait ServiceForLudiiTrialExecution: Send + Sync {
     ) -> Result<ResponseOfLudiiTrialExecution, String>;
 }
 
-/// A pooled worker adds health checking and process termination to the one-trial
-/// service contract. The pool owns process reuse; the coordinator can retire a
-/// broken process without exposing Volvelle's lifecycle state machine to Kotlin.
+/// A pooled worker adds local process-liveness inspection and process termination
+/// to the one-trial service contract. No health-check RPC is exposed to Kotlin.
 pub trait WorkerOfLudiiTrialExecution: ServiceForLudiiTrialExecution {
-    /// Confirms that the process and its JSON-RPC connection are still responsive.
-    fn ping(&self) -> Result<(), String>;
+    /// Returns whether the process event stream still considers the child alive.
+    fn is_alive(&self) -> bool;
     /// Terminates the process. This is idempotent and may be called during shutdown.
     fn shutdown(&self);
 }

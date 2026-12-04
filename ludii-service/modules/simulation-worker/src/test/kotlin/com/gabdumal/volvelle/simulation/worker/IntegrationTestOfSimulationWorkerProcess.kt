@@ -58,19 +58,10 @@ class IntegrationTestOfSimulationWorkerProcess :
                     .start()
 
             try {
-                val pingResponse =
-                    exchangeWithWorker(
-                        worker,
-                        id = 1,
-                        method = "ping",
-                        parameters = null,
-                    )
-                pingResponse shouldContain "\"result\":\"pong\""
-
                 val trialResponse =
                     exchangeWithWorker(
                         worker,
-                        id = 2,
+                        id = 1,
                         method = "simulation.executeTrial",
                         parameters =
                             """
@@ -138,26 +129,17 @@ class IntegrationTestOfSimulationWorkerProcess :
                 trialResponse shouldNotContain "\"finalPlayerToAgent\""
                 trialResponse shouldNotContain "\"turnsByPlayer\""
 
-                // The same process must remain healthy and execute another independent
+                // The same process must execute another independent
                 // trial without retaining the previous trial's mutable Ludii state.
                 val subsequentTrialResponse =
                     exchangeWithWorker(
                         worker,
-                        id = 3,
+                        id = 2,
                         method = "simulation.executeTrial",
                         parameters = trialRequest(fixture, "000000000003"),
                     )
                 subsequentTrialResponse shouldContain "\"status\":\"completed\""
                 subsequentTrialResponse shouldContain "\"serializedMoves\""
-
-                val subsequentPingResponse =
-                    exchangeWithWorker(
-                        worker,
-                        id = 4,
-                        method = "ping",
-                        parameters = null,
-                    )
-                subsequentPingResponse shouldContain "\"result\":\"pong\""
             } finally {
                 worker.outputStream.close()
                 if (!worker.waitFor(5, TimeUnit.SECONDS)) {

@@ -82,9 +82,4 @@ const useDeleteMutationOfPrototype = () => {
   });
 };
 
-export {
-  mutationsOfPrototype,
-  useCreateMutationOfPrototype,
-  useDeleteMutationOfPrototype,
-  useUpdateMutationOfPrototype,
-};
+export { useCreateMutationOfPrototype, useDeleteMutationOfPrototype, useUpdateMutationOfPrototype };

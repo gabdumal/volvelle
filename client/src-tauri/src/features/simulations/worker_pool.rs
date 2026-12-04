@@ -7,7 +7,6 @@ use std::{
     collections::HashMap,
     env,
     sync::{Arc, Mutex},
-    time::Duration,
 };
 
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -18,8 +17,6 @@ pub const NAME_OF_WORKER_COUNT_ENVIRONMENT_VARIABLE: &str = "VOLVELLE_SIMULATION
 pub const DEFAULT_COUNT_OF_WORKERS: usize = 2;
 pub const MINIMUM_COUNT_OF_WORKERS: usize = 1;
 pub const MAXIMUM_COUNT_OF_WORKERS: usize = 8;
-const TIMEOUT_OF_WORKER_HEALTH_CHECK: Duration = Duration::from_secs(5);
-const TIMEOUT_OF_WORKER_STARTUP_HEALTH_CHECK: Duration = Duration::from_secs(30);
 
 type Worker = Arc<dyn WorkerOfLudiiTrialExecution>;
 pub type FactoryOfLudiiTrialWorker =
@@ -50,7 +47,7 @@ struct EntryOfWorker {
     worker: Worker,
 }
 
-/// Exclusive access to one worker. Dropping a healthy lease returns its worker to
+/// Exclusive access to one worker. Dropping a reusable lease returns its worker to
 /// the pool. Retiring a lease shuts down and removes that worker permanently.
 pub struct LeaseOfLudiiSimulationWorker {
     pool: Arc<InnerOfWorkerPool>,
@@ -73,10 +70,9 @@ impl PoolOfLudiiSimulationWorkers {
         }
     }
 
-    /// Acquires an existing healthy worker or lazily creates a new process.
-    /// A worker that fails its health check is retired and replaced before the
-    /// lease is returned. The worker factory and health check run off the async
-    /// runtime's core threads.
+    /// Acquires an existing live worker or lazily creates a new process.
+    /// A worker whose process has exited is retired and replaced before the
+    /// lease is returned. Liveness is read locally; no liveness RPC is sent.
     pub async fn acquire(&self) -> Result<LeaseOfLudiiSimulationWorker, String> {
         let permit = Arc::clone(&self.inner.permits)
             .acquire_owned()
@@ -97,18 +93,15 @@ impl PoolOfLudiiSimulationWorkers {
             };
 
             if let Some(entry) = available_worker {
-                if let Err(error) =
-                    check_worker_health(Arc::clone(&entry.worker), TIMEOUT_OF_WORKER_HEALTH_CHECK)
-                        .await
-                {
-                    tracing::warn!(worker_id = %entry.id, %error, "Retiring an unhealthy Ludii simulation worker");
+                if let Err(error) = check_worker_liveness(&entry.worker) {
+                    tracing::warn!(worker_id = %entry.id, %error, "Retiring a Ludii simulation worker whose process exited");
                     self.remove_and_shutdown_worker(entry);
-                    // A dead or unresponsive process must never be handed out again.
+                    // A process that has exited must never be handed out again.
                     // Continue with a fresh worker while retaining this pool permit.
                     continue;
                 }
 
-                // Shutdown may race with the health check after the worker was
+                // Shutdown may race with the liveness check after the worker was
                 // removed from the available list. Do not hand out a process that
                 // shutdown_all() has already removed and terminated.
                 let state = match self.inner.state.lock() {
@@ -143,13 +136,10 @@ impl PoolOfLudiiSimulationWorkers {
             let worker = tokio::task::spawn_blocking(move || factory())
                 .await
                 .map_err(|error| format!("The Ludii worker startup task failed: {error}"))??;
-            if let Err(error) =
-                check_worker_health(Arc::clone(&worker), TIMEOUT_OF_WORKER_STARTUP_HEALTH_CHECK)
-                    .await
-            {
+            if let Err(error) = check_worker_liveness(&worker) {
                 worker.shutdown();
                 return Err(format!(
-                    "The newly started Ludii worker did not pass its health check: {error}"
+                    "The newly started Ludii worker is not alive: {error}"
                 ));
             }
 
@@ -232,16 +222,11 @@ impl PoolOfLudiiSimulationWorkers {
     }
 }
 
-async fn check_worker_health(worker: Worker, timeout: Duration) -> Result<(), String> {
-    let health_check = tokio::task::spawn_blocking(move || worker.ping());
-    match tokio::time::timeout(timeout, health_check).await {
-        Ok(Ok(Ok(()))) => Ok(()),
-        Ok(Ok(Err(error))) => Err(error),
-        Ok(Err(error)) => Err(format!("The health-check task failed: {error}")),
-        Err(_) => Err(format!(
-            "The health check timed out after {} seconds.",
-            timeout.as_secs()
-        )),
+fn check_worker_liveness(worker: &Worker) -> Result<(), String> {
+    if worker.is_alive() {
+        Ok(())
+    } else {
+        Err("The worker process has exited or its event stream has closed.".to_owned())
     }
 }
 
@@ -289,7 +274,7 @@ impl Drop for LeaseOfLudiiSimulationWorker {
                         id: self.id.clone(),
                         worker: Arc::clone(&worker),
                     });
-                    tracing::debug!(worker_id = %self.id, "Returned a healthy Ludii simulation worker to the pool");
+                    tracing::debug!(worker_id = %self.id, "Returned a live Ludii simulation worker to the pool");
                     false
                 } else {
                     state.workers.remove(&self.id);
@@ -341,9 +326,12 @@ fn parse_worker_count(value: Option<&str>) -> Result<usize, ()> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+    use std::{
+        sync::{
+            Arc,
+            atomic::{AtomicBool, AtomicUsize, Ordering},
+        },
+        time::Duration,
     };
 
     use super::*;
@@ -352,16 +340,16 @@ mod tests {
     };
 
     struct WorkerForPoolTest {
-        is_healthy: AtomicBool,
-        count_of_pings: AtomicUsize,
+        is_alive: AtomicBool,
+        count_of_liveness_checks: AtomicUsize,
         count_of_shutdown_calls: AtomicUsize,
     }
 
     impl WorkerForPoolTest {
         fn new() -> Self {
             Self {
-                is_healthy: AtomicBool::new(true),
-                count_of_pings: AtomicUsize::new(0),
+                is_alive: AtomicBool::new(true),
+                count_of_liveness_checks: AtomicUsize::new(0),
                 count_of_shutdown_calls: AtomicUsize::new(0),
             }
         }
@@ -377,17 +365,14 @@ mod tests {
     }
 
     impl WorkerOfLudiiTrialExecution for WorkerForPoolTest {
-        fn ping(&self) -> Result<(), String> {
-            self.count_of_pings.fetch_add(1, Ordering::SeqCst);
-            self.is_healthy
-                .load(Ordering::SeqCst)
-                .then_some(())
-                .ok_or_else(|| "worker is unhealthy".to_owned())
+        fn is_alive(&self) -> bool {
+            self.count_of_liveness_checks.fetch_add(1, Ordering::SeqCst);
+            self.is_alive.load(Ordering::SeqCst)
         }
 
         fn shutdown(&self) {
             self.count_of_shutdown_calls.fetch_add(1, Ordering::SeqCst);
-            self.is_healthy.store(false, Ordering::SeqCst);
+            self.is_alive.store(false, Ordering::SeqCst);
         }
     }
 
@@ -421,7 +406,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn workers_start_lazily_and_healthy_workers_are_reused() {
+    async fn workers_start_lazily_and_live_workers_are_reused() {
         let (pool, count_of_creations, workers) = pool_with_factory(2);
         assert_eq!(count_of_creations.load(Ordering::SeqCst), 0);
 
@@ -440,7 +425,7 @@ mod tests {
         drop(lease);
         assert_eq!(
             workers.lock().unwrap()[0]
-                .count_of_pings
+                .count_of_liveness_checks
                 .load(Ordering::SeqCst),
             2
         );
@@ -520,13 +505,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_failed_health_check_retires_the_process_and_creates_a_replacement() {
+    async fn a_failed_liveness_check_retires_the_process_and_creates_a_replacement() {
         let (pool, count_of_creations, workers) = pool_with_factory(1);
         let first_lease = pool.acquire().await.unwrap();
         let first_id = first_lease.id().to_owned();
         drop(first_lease);
         workers.lock().unwrap()[0]
-            .is_healthy
+            .is_alive
             .store(false, Ordering::SeqCst);
 
         let replacement = pool.acquire().await.unwrap();
@@ -653,8 +638,8 @@ mod tests {
         assert_ne!(first.id(), second.id());
         assert_eq!(count_of_creations.load(Ordering::SeqCst), 2);
         pool.shutdown_all();
-        assert!(first_worker.ping().is_err());
-        assert!(second_worker.ping().is_err());
+        assert!(!first_worker.is_alive());
+        assert!(!second_worker.is_alive());
         assert!(pool.acquire().await.is_err());
         let workers = workers.lock().unwrap();
         assert_eq!(workers.len(), 2);

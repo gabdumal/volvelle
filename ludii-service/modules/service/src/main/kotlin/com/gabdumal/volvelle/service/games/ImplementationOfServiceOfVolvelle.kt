@@ -1,6 +1,5 @@
 package com.gabdumal.volvelle.service.games
 
-import com.gabdumal.volvelle.transport.ServiceOfPing
 import com.gabdumal.volvelle.transport.ServiceOfVolvelle
 import com.gabdumal.volvelle.transport.games.ServiceOfGame
 import com.gabdumal.volvelle.transport.games.dto.DtoOfCompilationOfGame
@@ -16,12 +15,9 @@ import java.util.concurrent.CompletableFuture
 
 /** Composes the production RPC contracts without putting service dependencies in :transport. */
 class ImplementationOfServiceOfVolvelle(
-    private val serviceOfPing: ServiceOfPing,
     private val serviceOfGame: ServiceOfGame,
     private val serviceOfLudiiAgents: ServiceOfLudiiAgents,
 ) : ServiceOfVolvelle {
-    override fun ping(): CompletableFuture<String> = serviceOfPing.ping()
-
     override fun inspectGame(request: RequestToInspectGame): CompletableFuture<DtoOfInspectionOfGame> =
         serviceOfGame.inspectGame(request)
 

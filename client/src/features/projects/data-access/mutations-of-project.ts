@@ -77,9 +77,4 @@ const useDeleteMutationOfProject = () => {
   });
 };
 
-export {
-  mutationsOfProject,
-  useCreateMutationOfProject,
-  useDeleteMutationOfProject,
-  useUpdateMutationOfProject,
-};
+export { useCreateMutationOfProject, useDeleteMutationOfProject, useUpdateMutationOfProject };

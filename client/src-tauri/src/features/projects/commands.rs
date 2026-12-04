@@ -1,8 +1,9 @@
 use tauri::State;
 
 use crate::{
-    app::state::StateOfApp, features::simulations::coordinator::CoordinatorOfSimulations,
-    shared::domain::ids::IdOfProject,
+    app::state::StateOfApp,
+    features::simulations::coordinator::CoordinatorOfSimulations,
+    shared::domain::ids::{IdOfProject, parse_typed_id},
 };
 
 use super::{
@@ -90,6 +91,5 @@ pub async fn delete_project(
 }
 
 fn parse_id_of_project(id: &str) -> Result<IdOfProject, CommandErrorOfProject> {
-    id.parse::<IdOfProject>()
-        .map_err(|_| CommandErrorOfProject::invalid_id_of_project())
+    parse_typed_id(id, CommandErrorOfProject::invalid_id_of_project)
 }

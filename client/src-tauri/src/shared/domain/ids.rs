@@ -1,3 +1,14 @@
+use std::str::FromStr;
+
+/// Parses a typed entity identifier while letting the owning feature choose its
+/// public command error. The UUID/newtype parsing policy remains centralized.
+pub(crate) fn parse_typed_id<T, E>(value: &str, invalid_id: impl FnOnce() -> E) -> Result<T, E>
+where
+    T: FromStr,
+{
+    value.parse::<T>().map_err(|_| invalid_id())
+}
+
 use newtype_uuid_macros::impl_typed_uuid_kinds;
 
 impl_typed_uuid_kinds! {

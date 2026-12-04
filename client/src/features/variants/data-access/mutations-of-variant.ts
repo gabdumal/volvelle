@@ -58,8 +58,4 @@ const useUpdateAnnotationsMutationOfVariant = () => {
   });
 };
 
-export {
-  mutationsOfVariant,
-  useUpdateActivationMutationOfVariant,
-  useUpdateAnnotationsMutationOfVariant,
-};
+export { useUpdateActivationMutationOfVariant, useUpdateAnnotationsMutationOfVariant };

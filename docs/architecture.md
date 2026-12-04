@@ -351,7 +351,6 @@ A game may itself change player-to-agent mappings during play (for example, thro
 
 The sidecar is a separate, lazy-started JVM process. Its production JSON-RPC operations include:
 
-- `ping`
 - `game.inspect`
 - `game.compile`
 - `ludii.agentsForGame`
@@ -368,7 +367,7 @@ The Rust commands that perform synchronous JSON-RPC waits run through Tauri's bl
 
 ### 8.2 Trial worker
 
-The simulation worker is a separate JVM application. It exposes `ping` and `simulation.executeTrial`, receives one trial request, materializes/loads the source and effective options, creates fresh game/context/agent state, executes the trial, and returns one structured result. It does not own the queue, lifecycle, persistence, or aggregation.
+The simulation worker is a separate JVM application. It exposes `simulation.executeTrial`, receives one trial request, materializes/loads the source and effective options, creates fresh game/context/agent state, executes the trial, and returns one structured result. Rust observes child-process events for local liveness checks; no health-check RPC is exposed. The worker does not own the queue, lifecycle, persistence, or aggregation.
 
 The worker enforces the requested maximum-turns-per-player limit in its execution loop. It supplies the configured per-agent timing/iteration/depth/leniency values through the Ludii APIs used by the executor. A turn-cap hit produces a `truncated` trial with no winner/ranking for that unfinished trial.
 

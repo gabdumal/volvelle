@@ -1,0 +1,329 @@
+use super::*;
+use crate::{
+    features::variants::model::MetadataOfGame,
+    shared::domain::ids::{IdOfSimulation, IdOfVariant},
+};
+
+fn attributes(
+    game_seedability: SeedabilityOfRandomSource,
+    agent_seedability: SeedabilityOfRandomSource,
+) -> AttributesOfSimulation {
+    AttributesOfSimulation {
+        name: "Tournament".to_owned(),
+        notes: String::new(),
+        variant: SnapshotOfVariant {
+            id: IdOfVariant::new_v4(),
+            content_of_source: "(game \"test\")".to_owned(),
+            fingerprint_of_source_content: fingerprint_of_ludii_source("(game \"test\")"),
+            fingerprint: "variant-fingerprint".to_owned(),
+            options_in_effect: vec!["Board Size/3x3".to_owned()],
+            metadata_of_game: MetadataOfGame {
+                name: Some("Tic-Tac-Toe".to_owned()),
+                count_of_players: Some(2),
+                count_of_board_sites: Some(9),
+            },
+        },
+        count_of_trials_requested: 10,
+        max_turns_per_player: Some(100),
+        assignments: (1..=2)
+            .map(|number_of_player| AssignmentOfAgentToPlayer {
+                number_of_player,
+                slot_of_agent: number_of_player,
+                registered_agent_name: format!("Agent {number_of_player}"),
+                configuration: ConfigurationOfAgent::default(),
+                assessment_of_randomness: AssessmentOfRandomSource {
+                    seedability: agent_seedability,
+                    details: if agent_seedability == SeedabilityOfRandomSource::Guaranteed {
+                        vec![]
+                    } else {
+                        vec!["Agent randomness is not fully controlled".to_owned()]
+                    },
+                },
+            })
+            .collect(),
+        assessment_of_game_randomness: AssessmentOfRandomSource {
+            seedability: game_seedability,
+            details: if game_seedability == SeedabilityOfRandomSource::Guaranteed {
+                vec![]
+            } else {
+                vec!["Game contains an unseedable random source".to_owned()]
+            },
+        },
+        version_of_ludii: "1.3.14".to_owned(),
+        version_of_java: "25.0.5".to_owned(),
+    }
+}
+
+#[test]
+fn updating_annotations_preserves_the_immutable_execution_configuration() {
+    let mut simulation = Simulation::build(attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    ))
+    .unwrap();
+    let original_configuration = simulation.configuration().clone();
+    let original_fingerprint = simulation.fingerprint_of_configuration().clone();
+
+    simulation
+        .update_annotations("Renamed simulation".to_owned(), "Updated notes".to_owned())
+        .unwrap();
+
+    assert_eq!(simulation.name().as_ref(), "Renamed simulation");
+    assert_eq!(simulation.notes().as_ref(), "Updated notes");
+    assert_eq!(simulation.configuration(), &original_configuration);
+    assert_eq!(
+        simulation.fingerprint_of_configuration(),
+        &original_fingerprint
+    );
+}
+
+#[test]
+fn invalid_annotation_update_does_not_partially_modify_the_simulation() {
+    let mut simulation = Simulation::build(attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    ))
+    .unwrap();
+    let original = simulation.clone();
+
+    assert!(
+        simulation
+            .update_annotations("   ".to_owned(), "Updated notes".to_owned())
+            .is_err()
+    );
+    assert_eq!(simulation, original);
+}
+
+#[test]
+fn derives_stable_independent_trial_seeds_without_using_entity_identifiers() {
+    assert_eq!(
+        derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Game),
+        -3_370_389_678_513_401_167,
+    );
+    assert_eq!(
+        derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Playout),
+        -5_699_985_167_364_840_940,
+    );
+    assert_eq!(
+        derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Agent { slot_of_agent: 1 }),
+        -134_759_589_929_262_118,
+    );
+    assert_ne!(
+        derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Agent { slot_of_agent: 1 }),
+        derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Agent { slot_of_agent: 2 }),
+    );
+    assert_ne!(
+        derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Game),
+        derive_seed_of_trial(42, 2, PurposeOfTrialSeed::Game),
+    );
+}
+
+#[test]
+fn cancelled_trial_can_be_persisted_without_a_result_after_worker_termination() {
+    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1).unwrap();
+    trial.start().unwrap();
+    trial.cancel(None).unwrap();
+    assert_eq!(trial.status(), StatusOfTrial::Cancelled);
+    assert_eq!(
+        trial.termination_reason(),
+        Some(TerminationReasonOfTrial::ForceCancelled)
+    );
+    assert!(trial.result().is_none());
+    assert!(trial.status().is_terminal());
+}
+
+#[test]
+fn skipped_trials_are_terminal_but_not_completed() {
+    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1).unwrap();
+    trial
+        .skip(TerminationReasonOfTrial::SimulationStopped)
+        .unwrap();
+    assert!(trial.status().is_terminal());
+    assert_eq!(trial.status(), StatusOfTrial::Skipped);
+}
+
+#[test]
+fn each_simulation_gets_an_independent_master_seed_and_keeps_seedability_diagnostics() {
+    let attributes = attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::NotGuaranteed,
+    );
+    let first = Simulation::build(attributes.clone()).unwrap();
+    let second = Simulation::build(attributes).unwrap();
+
+    assert_ne!(
+        first.configuration().master_seed,
+        second.configuration().master_seed
+    );
+    assert_eq!(
+        first.configuration().assignments[0]
+            .assessment_of_randomness
+            .seedability,
+        SeedabilityOfRandomSource::NotGuaranteed,
+    );
+    assert_eq!(
+        first
+            .configuration()
+            .assessment_of_game_randomness
+            .seedability,
+        SeedabilityOfRandomSource::Guaranteed,
+    );
+}
+
+#[test]
+fn configuration_identity_uses_game_content_not_the_variant_database_id() {
+    let first_attributes = attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    );
+    let mut second_attributes = first_attributes.clone();
+    second_attributes.variant.id = IdOfVariant::new_v4();
+    let first = Simulation::build(first_attributes).unwrap();
+    let second = Simulation::build(second_attributes).unwrap();
+    assert_eq!(
+        first.fingerprint_of_configuration(),
+        second.fingerprint_of_configuration()
+    );
+}
+
+#[test]
+fn configuration_identity_does_not_depend_on_effective_option_order() {
+    let first_attributes = attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    );
+    let mut first_attributes = first_attributes;
+    first_attributes.variant.options_in_effect =
+        vec!["Board Size/3x3".to_owned(), "Rules/Standard".to_owned()];
+    let mut second_attributes = first_attributes.clone();
+    second_attributes.variant.options_in_effect.reverse();
+    let first = Simulation::build(first_attributes).unwrap();
+    let second = Simulation::build(second_attributes).unwrap();
+    assert_eq!(
+        first.fingerprint_of_configuration(),
+        second.fingerprint_of_configuration(),
+    );
+}
+
+#[test]
+fn fingerprint_excludes_master_seed_but_includes_the_effective_variant_and_agent_configuration() {
+    let first = Simulation::build(attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    ))
+    .unwrap();
+    let second = Simulation::build(attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    ))
+    .unwrap();
+    assert_eq!(
+        first.fingerprint_of_configuration(),
+        second.fingerprint_of_configuration()
+    );
+}
+
+#[test]
+fn a_stop_finishes_the_active_trial_cooperatively_before_becoming_stopped() {
+    let mut simulation = Simulation::build(attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    ))
+    .unwrap();
+    simulation
+        .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
+        .unwrap();
+    simulation
+        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestStop, None)
+        .unwrap();
+    assert_eq!(simulation.status(), StatusOfSimulation::Stopping);
+    simulation
+        .apply_lifecycle_event(EventOfSimulationLifecycle::FinishStop, None)
+        .unwrap();
+    assert_eq!(simulation.status(), StatusOfSimulation::Stopped);
+}
+
+#[test]
+fn cancellation_has_an_explicit_intermediate_state_for_forceful_termination() {
+    let mut simulation = Simulation::build(attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    ))
+    .unwrap();
+    simulation
+        .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
+        .unwrap();
+    simulation
+        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestCancel, None)
+        .unwrap();
+    assert_eq!(simulation.status(), StatusOfSimulation::Cancelling);
+    simulation
+        .apply_lifecycle_event(EventOfSimulationLifecycle::FinishCancel, None)
+        .unwrap();
+    assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
+}
+
+#[test]
+fn explicit_stop_and_cancel_intents_cannot_be_overridden_by_failure() {
+    let attributes = attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    );
+
+    let mut stopping = Simulation::build(attributes.clone()).unwrap();
+    stopping
+        .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
+        .unwrap();
+    stopping
+        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestStop, None)
+        .unwrap();
+    assert!(
+        stopping
+            .apply_lifecycle_event(
+                EventOfSimulationLifecycle::Fail,
+                Some("late failure".to_owned()),
+            )
+            .is_err()
+    );
+    assert_eq!(stopping.status(), StatusOfSimulation::Stopping);
+
+    let mut cancelling = Simulation::build(attributes).unwrap();
+    cancelling
+        .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
+        .unwrap();
+    cancelling
+        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestCancel, None)
+        .unwrap();
+    assert!(
+        cancelling
+            .apply_lifecycle_event(
+                EventOfSimulationLifecycle::Fail,
+                Some("late failure".to_owned()),
+            )
+            .is_err()
+    );
+    assert_eq!(cancelling.status(), StatusOfSimulation::Cancelling);
+}
+
+#[test]
+fn a_trial_cannot_be_counted_as_completed_when_it_reaches_the_turn_cap() {
+    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1).unwrap();
+    trial.start().unwrap();
+    let result = ResultOfTrial {
+        termination_reason: TerminationReasonOfTrial::MaxTurnLimitReached,
+        number_of_winning_player: None,
+        ranking: vec![],
+        end_type: None,
+        count_of_setup_moves: 0,
+        count_of_playout_moves: 99,
+        mappings_of_players_to_agents_at_initialization: vec![],
+        mappings_of_players_to_agents_at_completion: vec![],
+        timings_of_agents: vec![],
+        turns_of_players: vec![],
+        duration_in_milliseconds: 1200,
+        version_of_move_serialization: VERSION_OF_LUDII_TRIAL_SERIALIZATION,
+        serialized_moves: vec![],
+    };
+    trial.truncate(result).unwrap();
+    assert_eq!(trial.status(), StatusOfTrial::Truncated);
+}

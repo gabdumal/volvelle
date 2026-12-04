@@ -3,7 +3,6 @@ package com.gabdumal.volvelle.sidecar
 import com.gabdumal.volvelle.service.games.HandlerOfCompilationOfGame
 import com.gabdumal.volvelle.service.games.HandlerOfInspectionOfGame
 import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfGame
-import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfPing
 import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfVolvelle
 import com.gabdumal.volvelle.service.ludii.agents.ImplementationOfServiceOfLudiiAgents
 import com.gabdumal.volvelle.service.ludii.agents.InspectorOfLudiiAgents
@@ -48,7 +47,6 @@ class ApplicationOfSidecar {
 
             val serviceOfVolvelle =
                 ImplementationOfServiceOfVolvelle(
-                    ImplementationOfServiceOfPing(),
                     serviceOfGame,
                     serviceOfAgents,
                 )

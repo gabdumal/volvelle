@@ -9,7 +9,6 @@ class TestOfRegistrationOfServiceOfVolvelle :
         test("the production sidecar exposes only its supported RPC methods") {
             ServiceEndpoints.getSupportedMethods(ImplementationOfServiceOfVolvelle::class.java).keys shouldBe
                 setOf(
-                    "ping",
                     "game.inspect",
                     "game.compile",
                     "ludii.agentsForGame",

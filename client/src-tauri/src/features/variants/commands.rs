@@ -2,7 +2,7 @@ use tauri::State;
 
 use crate::{
     app::state::StateOfApp,
-    shared::domain::ids::{IdOfPrototype, IdOfVariant},
+    shared::domain::ids::{IdOfPrototype, IdOfVariant, parse_typed_id},
 };
 
 use super::{
@@ -77,13 +77,11 @@ pub async fn update_annotations_of_variant(
 }
 
 fn parse_id_of_prototype(id: &str) -> Result<IdOfPrototype, CommandErrorOfVariant> {
-    id.parse::<IdOfPrototype>()
-        .map_err(|_| CommandErrorOfVariant::invalid_id_of_prototype())
+    parse_typed_id(id, CommandErrorOfVariant::invalid_id_of_prototype)
 }
 
 fn parse_id_of_variant(id: &str) -> Result<IdOfVariant, CommandErrorOfVariant> {
-    id.parse::<IdOfVariant>()
-        .map_err(|_| CommandErrorOfVariant::invalid_id_of_variant())
+    parse_typed_id(id, CommandErrorOfVariant::invalid_id_of_variant)
 }
 
 #[cfg(test)]

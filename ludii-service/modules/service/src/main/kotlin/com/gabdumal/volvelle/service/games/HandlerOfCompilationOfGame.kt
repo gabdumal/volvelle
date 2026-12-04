@@ -5,12 +5,11 @@ import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfLudiiOperation
 import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfSourceMaterialization
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.executeLudiiOperation
+import com.gabdumal.volvelle.service.validation.invalidRequest
+import com.gabdumal.volvelle.service.validation.requireContentOfSource
 import com.gabdumal.volvelle.transport.games.dto.DtoOfCompilationOfGame
 import com.gabdumal.volvelle.transport.games.dto.DtoOfDiagnosticOfGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
-import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
-import org.eclipse.lsp4j.jsonrpc.messages.ResponseError
-import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import java.io.File
 
 /** A bad candidate is returned as a normal compilation result; it never kills the sidecar. */
@@ -21,10 +20,7 @@ class HandlerOfCompilationOfGame(
     fun compile(request: RequestToCompileGame): DtoOfCompilationOfGame = compileValidated(validateRequest(request))
 
     private fun validateRequest(request: RequestToCompileGame): RequestOfValidatedCompilation {
-        val contentOfSource =
-            request.contentOfSource
-                ?.takeIf(String::isNotBlank)
-                ?: throw errorOfInvalidRequest("contentOfSource is required and must contain a .lud description.")
+        val contentOfSource = requireContentOfSource(request.contentOfSource)
         val optionsOfRequest = request.settingsOfOptions.orEmpty().toList()
         val validationErrors =
             buildList {
@@ -37,7 +33,7 @@ class HandlerOfCompilationOfGame(
             }
 
         if (validationErrors.isNotEmpty()) {
-            throw errorOfInvalidRequest(validationErrors.joinToString(" "))
+            throw invalidRequest(validationErrors.joinToString(" "))
         }
 
         return RequestOfValidatedCompilation(contentOfSource, optionsOfRequest)
@@ -112,11 +108,6 @@ class HandlerOfCompilationOfGame(
                 ),
             ),
     )
-
-    private fun errorOfInvalidRequest(message: String) =
-        ResponseErrorException(
-            ResponseError(ResponseErrorCode.InvalidParams, message, mapOf("code" to "INVALID_REQUEST")),
-        )
 
     private fun logCompilationFailure(
         settingsOfOptions: List<String>,

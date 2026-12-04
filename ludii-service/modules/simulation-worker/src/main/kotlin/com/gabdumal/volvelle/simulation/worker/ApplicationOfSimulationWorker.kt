@@ -1,6 +1,5 @@
 package com.gabdumal.volvelle.simulation.worker
 
-import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfPing
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.service.simulations.ExecutorOfLudiiTrial
 import com.gabdumal.volvelle.service.simulations.ImplementationOfServiceOfLudiiSimulation
@@ -27,10 +26,7 @@ class ApplicationOfSimulationWorker {
             val loader = LoaderOfLudiiGame()
             val simulationService = ImplementationOfServiceOfLudiiSimulation(ExecutorOfLudiiTrial(loader), executor)
             val workerService =
-                ImplementationOfServiceOfSimulationWorker(
-                    ImplementationOfServiceOfPing(),
-                    simulationService,
-                )
+                ImplementationOfServiceOfSimulationWorker(simulationService)
             ServerOfRpc.start(workerService)
         } finally {
             executor.shutdownNow()

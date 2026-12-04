@@ -11,7 +11,10 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     process::Command as ProcessCommand,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -254,6 +257,7 @@ impl ServiceForLudiiGame for RuntimeOfLudii {
 pub struct StateOfLudiiService {
     peer_of_rpc: Peer,
     process_of_ludii_service: SharedProcessOfLudiiService,
+    is_process_alive: Arc<AtomicBool>,
 }
 
 type SharedProcessOfLudiiService = Arc<Mutex<Option<CommandChild>>>;
@@ -306,6 +310,7 @@ impl StateOfLudiiService {
             .map_err(|error| format!("Could not start LudiiService with Java: {error}"))?;
 
         let shared_process_of_ludii_service = Arc::new(Mutex::new(Some(process_of_ludii_service)));
+        let is_process_alive = Arc::new(AtomicBool::new(true));
 
         let writer_of_rpc_message = Framed::new(
             StdinOfLudiiServiceProcess {
@@ -320,6 +325,7 @@ impl StateOfLudiiService {
         let peer_of_rpc = endpoint_of_rpc.peer();
         let process_of_ludii_service_for_event_reader =
             Arc::clone(&shared_process_of_ludii_service);
+        let is_process_alive_for_event_reader = Arc::clone(&is_process_alive);
 
         tauri::async_runtime::spawn(async move {
             let mut endpoint_of_rpc = endpoint_of_rpc;
@@ -359,6 +365,8 @@ impl StateOfLudiiService {
                 }
             }
 
+            is_process_alive_for_event_reader.store(false, Ordering::Release);
+
             if should_terminate_ludii_service {
                 endpoint_of_rpc.close();
                 stop_ludii_service_process(&process_of_ludii_service_for_event_reader);
@@ -370,10 +378,16 @@ impl StateOfLudiiService {
         Ok(Self {
             peer_of_rpc,
             process_of_ludii_service: shared_process_of_ludii_service,
+            is_process_alive,
         })
     }
 
+    fn is_alive(&self) -> bool {
+        self.is_process_alive.load(Ordering::Acquire)
+    }
+
     fn shutdown(&self) {
+        self.is_process_alive.store(false, Ordering::Release);
         stop_ludii_service_process(&self.process_of_ludii_service);
     }
 }
@@ -388,14 +402,10 @@ impl ServiceForLudiiTrialExecution for RuntimeOfLudii {
 }
 
 impl WorkerOfLudiiTrialExecution for RuntimeOfLudii {
-    fn ping(&self) -> Result<(), String> {
-        let response: String = self.request_typed("ping", &())?;
-        if response == "pong" {
-            Ok(())
-        } else {
-            Err(format!(
-                "The Ludii worker returned an unexpected health-check response: {response}"
-            ))
+    fn is_alive(&self) -> bool {
+        match self {
+            Self::Running(state) => state.is_alive(),
+            Self::Lazy { .. } => false,
         }
     }
 

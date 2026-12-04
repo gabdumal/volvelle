@@ -9,3 +9,6 @@ pub mod persistence;
 pub mod rules;
 pub mod validation;
 pub mod worker_pool;
+
+#[cfg(test)]
+pub(crate) mod test_support;

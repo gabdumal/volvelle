@@ -1,0 +1,303 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+use super::{ErrorOfSimulation, fingerprint_of_ludii_source};
+use crate::features::variants::model::MetadataOfGame;
+use crate::shared::domain::ids::IdOfVariant;
+
+pub const VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT: i64 = 4;
+pub const DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT: &[u8] = b"volvelle-ludii-source-v1\0";
+pub const DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT: &[u8] =
+    b"volvelle-simulation-configuration-v4\0";
+pub const VERSION_OF_TRIAL_SEED_DERIVATION: u32 = 1;
+pub const DOMAIN_SEPARATOR_OF_TRIAL_SEED: &[u8] = b"volvelle-trial-seed-v1\0";
+pub const VERSION_OF_LUDII_TRIAL_SERIALIZATION: u32 = 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SeedabilityOfRandomSource {
+    Guaranteed,
+    NotGuaranteed,
+    Unverified,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssessmentOfRandomSource {
+    pub seedability: SeedabilityOfRandomSource,
+    #[serde(default)]
+    pub details: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConfigurationOfAgent {
+    pub max_seconds_per_move: Option<f64>,
+    pub max_iterations_per_move: Option<u32>,
+    pub max_search_depth_per_move: Option<u32>,
+    pub leniency: Option<f64>,
+    #[serde(default = "empty_object")]
+    pub parameters: Value,
+}
+
+impl Default for ConfigurationOfAgent {
+    fn default() -> Self {
+        Self {
+            max_seconds_per_move: None,
+            max_iterations_per_move: None,
+            max_search_depth_per_move: None,
+            leniency: None,
+            parameters: empty_object(),
+        }
+    }
+}
+
+fn empty_object() -> Value {
+    Value::Object(Default::default())
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssignmentOfAgentToPlayer {
+    /// Player position this agent controls at trial initialization.
+    pub number_of_player: u32,
+    /// Stable agent identity within the trial; it does not change when players swap.
+    pub slot_of_agent: u32,
+    pub registered_agent_name: String,
+    pub configuration: ConfigurationOfAgent,
+    pub assessment_of_randomness: AssessmentOfRandomSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SnapshotOfVariant {
+    pub id: IdOfVariant,
+    /// Immutable source text captured at simulation creation; later prototype changes cannot affect execution.
+    pub content_of_source: String,
+    pub fingerprint_of_source_content: String,
+    pub fingerprint: String,
+    pub options_in_effect: Vec<String>,
+    pub metadata_of_game: MetadataOfGame,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConfigurationOfSimulation {
+    pub variant: SnapshotOfVariant,
+    pub count_of_trials_requested: u32,
+    /// OS-generated master seed. Never supplied or selected by the frontend.
+    pub master_seed: i64,
+    pub max_turns_per_player: Option<u32>,
+    pub assignments: Vec<AssignmentOfAgentToPlayer>,
+    pub assessment_of_game_randomness: AssessmentOfRandomSource,
+    pub version_of_ludii: String,
+    pub version_of_java: String,
+    pub version_of_trial_seed_derivation: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FingerprintOfSimulationConfiguration(pub String);
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AttributesOfSimulation {
+    pub name: String,
+    pub notes: String,
+    pub variant: SnapshotOfVariant,
+    pub count_of_trials_requested: u32,
+    pub max_turns_per_player: Option<u32>,
+    pub assignments: Vec<AssignmentOfAgentToPlayer>,
+    pub assessment_of_game_randomness: AssessmentOfRandomSource,
+    pub version_of_ludii: String,
+    pub version_of_java: String,
+}
+
+pub(super) fn validate_attributes(
+    attributes: &AttributesOfSimulation,
+) -> Result<(), ErrorOfSimulation> {
+    if attributes.count_of_trials_requested == 0 {
+        return Err(ErrorOfSimulation::InvalidRequestedTrialCount);
+    }
+    if attributes.max_turns_per_player == Some(0) {
+        return Err(ErrorOfSimulation::InvalidMaximumTurnLimit);
+    }
+    if attributes.version_of_ludii.trim().is_empty() || attributes.version_of_java.trim().is_empty()
+    {
+        return Err(ErrorOfSimulation::MissingRuntimeVersion);
+    }
+    validate_variant_snapshot(&attributes.variant)?;
+    validate_assignments(
+        &attributes.assignments,
+        attributes.variant.metadata_of_game.count_of_players,
+    )?;
+    for reason in &attributes.assessment_of_game_randomness.details {
+        if reason.trim().is_empty() {
+            return Err(ErrorOfSimulation::InvalidRandomnessAssessment);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_configuration(
+    configuration: &ConfigurationOfSimulation,
+) -> Result<(), ErrorOfSimulation> {
+    let attributes = AttributesOfSimulation {
+        variant: configuration.variant.clone(),
+        count_of_trials_requested: configuration.count_of_trials_requested,
+        max_turns_per_player: configuration.max_turns_per_player,
+        assignments: configuration.assignments.clone(),
+        assessment_of_game_randomness: configuration.assessment_of_game_randomness.clone(),
+        version_of_ludii: configuration.version_of_ludii.clone(),
+        version_of_java: configuration.version_of_java.clone(),
+        name: "Simulation".to_owned(),
+        notes: String::new(),
+    };
+    validate_attributes(&attributes)
+}
+
+fn validate_variant_snapshot(variant: &SnapshotOfVariant) -> Result<(), ErrorOfSimulation> {
+    if variant.content_of_source.trim().is_empty()
+        || variant.fingerprint.trim().is_empty()
+        || variant.fingerprint_of_source_content.trim().is_empty()
+        || fingerprint_of_ludii_source(&variant.content_of_source)
+            != variant.fingerprint_of_source_content
+    {
+        return Err(ErrorOfSimulation::InvalidVariantSnapshot);
+    }
+    if variant
+        .metadata_of_game
+        .count_of_players
+        .unwrap_or_default()
+        <= 0
+    {
+        return Err(ErrorOfSimulation::InvalidPlayerCount);
+    }
+    if variant
+        .options_in_effect
+        .iter()
+        .any(|option| option.trim().is_empty())
+    {
+        return Err(ErrorOfSimulation::InvalidVariantSnapshot);
+    }
+    Ok(())
+}
+
+fn validate_assignments(
+    assignments: &[AssignmentOfAgentToPlayer],
+    count_of_players: Option<i32>,
+) -> Result<(), ErrorOfSimulation> {
+    let Some(count_of_players) = count_of_players.filter(|count| *count > 0) else {
+        return Err(ErrorOfSimulation::InvalidPlayerCount);
+    };
+    if assignments.len() != count_of_players as usize {
+        return Err(ErrorOfSimulation::IncompleteAgentAssignments);
+    }
+    let mut players = assignments
+        .iter()
+        .map(|assignment| assignment.number_of_player)
+        .collect::<Vec<_>>();
+    players.sort_unstable();
+    if players != (1..=count_of_players as u32).collect::<Vec<_>>() {
+        return Err(ErrorOfSimulation::InvalidAgentAssignments);
+    }
+    for assignment in assignments {
+        if assignment.slot_of_agent != assignment.number_of_player {
+            return Err(ErrorOfSimulation::InvalidAgentAssignments);
+        }
+        if assignment.registered_agent_name.trim().is_empty() {
+            return Err(ErrorOfSimulation::InvalidAgentName);
+        }
+        if let Some(seconds) = assignment.configuration.max_seconds_per_move
+            && (!seconds.is_finite() || seconds <= 0.0)
+        {
+            return Err(ErrorOfSimulation::InvalidAgentLimit);
+        }
+        if assignment.configuration.max_iterations_per_move == Some(0)
+            || assignment.configuration.max_search_depth_per_move == Some(0)
+        {
+            return Err(ErrorOfSimulation::InvalidAgentLimit);
+        }
+        if assignment
+            .configuration
+            .leniency
+            .is_some_and(|value| !value.is_finite())
+        {
+            return Err(ErrorOfSimulation::InvalidAgentLimit);
+        }
+        if !assignment.configuration.parameters.is_object() {
+            return Err(ErrorOfSimulation::AgentParametersMustBeObject);
+        }
+        if assignment
+            .configuration
+            .parameters
+            .as_object()
+            .is_some_and(|parameters| !parameters.is_empty())
+        {
+            return Err(ErrorOfSimulation::AgentParametersNotSupported);
+        }
+        if assignment
+            .assessment_of_randomness
+            .details
+            .iter()
+            .any(|detail| detail.trim().is_empty())
+        {
+            return Err(ErrorOfSimulation::InvalidRandomnessAssessment);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn fingerprint_of_configuration(
+    configuration: &ConfigurationOfSimulation,
+) -> Result<FingerprintOfSimulationConfiguration, ErrorOfSimulation> {
+    let mut payload = serde_json::to_value(configuration)?;
+    if let Some(object) = payload.as_object_mut() {
+        object.remove("masterSeed");
+        if let Some(variant) = object.get_mut("variant").and_then(Value::as_object_mut) {
+            // Variant IDs are database identities. The source and effective configuration
+            // fingerprints identify the game data, even across duplicate imports.
+            variant.remove("id");
+            if let Some(options) = variant
+                .get_mut("optionsInEffect")
+                .and_then(Value::as_array_mut)
+            {
+                options.sort_by_key(|option| option.as_str().unwrap_or_default().to_owned());
+            }
+        }
+        object.remove("assessmentOfGameRandomness");
+        if let Some(assignments) = object.get_mut("assignments").and_then(Value::as_array_mut) {
+            for assignment in assignments {
+                if let Some(assignment) = assignment.as_object_mut() {
+                    assignment.remove("assessmentOfRandomness");
+                }
+            }
+        }
+    }
+    let canonical = canonicalize_json(payload);
+    let bytes = serde_json::to_vec(&canonical)?;
+    let mut digest = Sha256::new();
+    digest.update(DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT);
+    digest.update(VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT.to_be_bytes());
+    digest.update(bytes);
+    let digest = digest.finalize();
+    Ok(FingerprintOfSimulationConfiguration(format!("{digest:x}")))
+}
+
+fn canonicalize_json(value: Value) -> Value {
+    match value {
+        Value::Array(values) => Value::Array(values.into_iter().map(canonicalize_json).collect()),
+        Value::Object(object) => {
+            let mut entries = object.into_iter().collect::<Vec<_>>();
+            entries.sort_by(|left, right| left.0.cmp(&right.0));
+            let canonical = entries
+                .into_iter()
+                .map(|(key, value)| (key, canonicalize_json(value)))
+                .collect::<BTreeMap<_, _>>();
+            Value::Object(canonical.into_iter().collect())
+        }
+        scalar => scalar,
+    }
+}

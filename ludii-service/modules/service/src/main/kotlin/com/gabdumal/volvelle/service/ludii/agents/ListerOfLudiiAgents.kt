@@ -4,6 +4,7 @@ import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfLudiiOperation
 import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfSourceMaterialization
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.executeLudiiOperation
+import com.gabdumal.volvelle.service.validation.requireContentOfSource
 import com.gabdumal.volvelle.transport.ludii.dto.DtoOfLudiiAgentsForGame
 import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
 import utils.AIRegistry
@@ -19,7 +20,7 @@ class ListerOfLudiiAgents(
     private val discoveriesByFingerprint = ConcurrentHashMap<String, DtoOfLudiiAgentsForGame>()
 
     fun list(request: RequestToInspectLudiiAgents): DtoOfLudiiAgentsForGame {
-        val source = requireContentOfSource(request)
+        val source = requireContentOfSource(request.contentOfSource)
         val fingerprint = fingerprintOf(source, request.settingsOfOptions)
         discoveriesByFingerprint[fingerprint]?.let { cached ->
             logDiscoveryCacheHit(cached.nameOfGame)
@@ -121,14 +122,6 @@ class ListerOfLudiiAgents(
             )
             throw failure
         }
-    }
-
-    private fun requireContentOfSource(request: RequestToInspectLudiiAgents): String {
-        val source = request.contentOfSource
-        require(!source.isNullOrBlank()) {
-            "contentOfSource is required and must contain a .lud description."
-        }
-        return source
     }
 
     private fun fingerprintOf(

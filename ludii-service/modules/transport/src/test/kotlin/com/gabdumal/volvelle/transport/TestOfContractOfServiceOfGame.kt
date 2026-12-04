@@ -20,7 +20,7 @@ class TestOfContractOfServiceOfGame :
     FunSpec({
         test("LSP4J registers the exact dotted wire method names") {
             ServiceEndpoints.getSupportedMethods(ServiceOfVolvelle::class.java).keys shouldContainAll
-                listOf("ping", "game.inspect", "game.compile")
+                listOf("game.inspect", "game.compile")
         }
 
         test("sidecar DTOs serialize noun-first camelCase field names") {
