@@ -1,5 +1,11 @@
-import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import {
+  type ErrorComponentProps,
+  createFileRoute,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 
+import { isAgentDiscoveryErrorOfSimulation } from "@/features/simulations/api/api-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
 import { FormOfSimulation } from "@/features/simulations/forms/form-of-simulation";
 import { PageForNotFoundVariant } from "@/features/variants/components/page-for-not-found-variant";
@@ -13,18 +19,25 @@ import { applyStateOfDevelopmentRouteForNavigation } from "@/shared/router/state
 const ID_OF_ROUTE_FOR_SIMULATION_CREATION =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create" as const;
 
-const ComponentForErrorOnRouteToCreateSimulation = () => {
+const ComponentForErrorOnRouteToCreateSimulation = ({ error }: ErrorComponentProps) => {
   const router = useRouter();
+  const isAgentDiscoveryError = isAgentDiscoveryErrorOfSimulation(error);
 
   return (
     <PageWithCenteredContent>
       <div>
         <EmptyStateForDataLoadingError
-          description="The compatible agents could not be loaded. Check the Ludii runtime and try again."
+          description={
+            isAgentDiscoveryError
+              ? "The compatible agents could not be loaded. Check the Ludii runtime and try again."
+              : "The simulation creation page could not be loaded. Check the application status and try again."
+          }
           onRetry={async () => {
             await router.invalidate();
           }}
-          title="Agent discovery failed"
+          title={
+            isAgentDiscoveryError ? "Agent discovery failed" : "Simulation creation unavailable"
+          }
         />
       </div>
     </PageWithCenteredContent>

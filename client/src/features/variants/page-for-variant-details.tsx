@@ -52,7 +52,6 @@ const PageForVariantDetails = ({ project, prototype, variant }: PropsOfPageForVa
           prototype={prototype}
         />
       }
-      subtitle="Variant details, compiled configuration, and Ludii provenance."
       title={labelOfVariantForPage}
       width="full"
     >

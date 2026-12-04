@@ -189,9 +189,12 @@ Only delete the local database when intentionally discarding local development d
 
 - Keep domain-specific logic in its feature. Promote code to `shared/` only when it has multiple real consumers or is a stable cross-feature primitive.
 - Feature API/query/mutation modules own frontend server-state access; Rust owns authoritative validation, lifecycle, scheduling, persistence, and execution policy.
-- Use the shared entity-form infrastructure (`useFormForEntity`, `form.FormOfEntity`, `PageForEntityFormLayout`, shared fields and actions) for standard create/edit behavior. Keep domain-specific discovery or pre-form states in the feature, composing the shared layout instead of duplicating native form and action behavior.
+- Use the shared entity-form infrastructure (`useFormForEntity`, `form.PageForEntityForm`, `PageForEntityFormLayout`, shared fields and actions) for standard create/edit behavior. Keep domain-specific discovery and pre-form states in the feature and route boundary. The shared layout owns the single outer `FieldGroup`; feature forms should compose semantic `FieldSet`/`FieldLegend` groups without adding redundant nested groups.
 - Reuse the shared DataTable engine for sorting, filtering, pagination, and responsive row presentation.
 - Prefer small composed components over components with many feature flags. Avoid abstractions that only hide a few unrelated lines.
+- Keep `client/src/shared/components/ui/` close to its upstream shadcn implementations. Do not customize or refactor those primitive files for application-specific needs; compose them from feature/shared application components instead.
+- Keep route-level required data loading in TanStack Router loaders. Use TanStack Query for cache ownership and secondary data dependencies; do not render a duplicate form just to represent a loading state.
+- Record approved frontend cleanup and decomposition work in the repository-root [Frontend refactoring plan](../FRONTEND_REFACTORING_PLAN.md). Update its phase status and progress log in the same patch as each completed refactoring step.
 - Rust entities use `build(attributes)` for new values and `reconstitute(id, attributes)` for persisted identity. Keep constructor attributes in named structs rather than long positional argument lists.
 
 ### Contracts and persistence

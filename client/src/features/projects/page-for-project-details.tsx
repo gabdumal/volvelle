@@ -106,7 +106,6 @@ const PageForProjectDetails = ({
             </Button>
           </ContainerOfButtons>
         }
-        subtitle="Ludii descriptions and their generated game variants."
         title="Prototypes"
       >
         <Suspense fallback={<SkeletonOfDataTable />}>

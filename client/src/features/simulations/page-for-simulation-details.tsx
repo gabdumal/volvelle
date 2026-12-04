@@ -77,7 +77,6 @@ const PageForSimulationDetails = ({
           variant={variant}
         />
       }
-      subtitle="Trial execution and results."
       title={simulation.name}
       width="full"
     >

@@ -39,7 +39,6 @@ const SectionOfSimulationsForVariant = ({
           New simulation
         </Button>
       }
-      subtitle="Independent runs created from this game variant."
       title="Simulations"
       variant="data-table"
     >

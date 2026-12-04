@@ -111,17 +111,24 @@ The TanStack Router route tree is generated from `client/src/routes/`. The home 
 
 Simulation routes are nested under the owning variant so the project/prototype/variant context remains available for breadcrumbs and navigation. The `simulations/route.tsx` file provides the nested route outlet; `create.tsx`, `$idOfSimulation/index.tsx`, and `$idOfSimulation/edit.tsx` implement the create, detail, and edit pages. A simulation detail/edit route validates that the simulation belongs to the variant named by the URL.
 
+### Frontend boundaries and refactoring
+
+The frontend keeps its feature-oriented structure: `app/` owns application setup, `routes/` owns URL and route orchestration, `features/` owns domain behavior, and `shared/` owns stable cross-feature infrastructure. Feature-specific preferences, file handling, view-model state, and domain presentation should remain in their owning feature unless multiple real consumers justify promotion to `shared/`.
+
+`client/src/shared/components/ui/` is intentionally kept close to upstream shadcn components. Application refactoring should compose these primitives from outside that directory rather than modifying, renaming, reformatting, or deleting the primitives themselves. The approved incremental frontend refactoring roadmap, current phase status, and progress log are maintained in the repository-root [Frontend refactoring plan](../FRONTEND_REFACTORING_PLAN.md).
+
 ### Shared form architecture
 
 Project, prototype, variant, and simulation creation/edit forms use the same layered form infrastructure. Feature forms supply their schema, defaults, fields, mutation, entity names, and success/cancel navigation; shared components own the repeated form experience:
 
 - `useFormForEntity` creates a TanStack Form instance and connects validation, mutation submission, server-field errors, and success behavior.
-- `form.FormOfEntity` is the standard feature-facing composition for create/edit forms. It renders the common page header, breadcrumbs, fields, actions, and submission status.
+- `form.PageForEntityForm` is the standard feature-facing composition for create/edit forms. It renders the common page header, breadcrumbs, fields, actions, and submission status.
 - `PageForEntityForm` adapts TanStack Form state (including dirty/submitting state) to the layout.
 - `PageForEntityFormLayout` is the presentation boundary. It owns the native HTML `<form>`, `FieldGroup`, bottom-aligned Cancel/submit actions, and accessible submission status. It can also be composed directly when a form instance does not exist yet.
+- Feature forms compose semantic `FieldSet`/`FieldLegend` groups. The shared form layout provides the one outer `FieldGroup`; feature forms should not add redundant nested groups.
 - Shared field components standardize labels, control state, validation messages, and accessibility.
 
-Simulation creation has a specialized pre-form lifecycle because compatible agents must be discovered before player-assignment fields can be initialized. Loading, discovery-error, and no-compatible-agent states compose `PageForEntityFormLayout` with submission disabled and cancellation available. Once discovery succeeds, the actual form uses `useFormForEntity` and `form.FormOfEntity`, just like the other entity forms. Create/edit forms do not add a second header-level submit action; the shared form layout owns the actions at the bottom of the field group.
+Simulation creation loads compatible agents in the TanStack Router route loader through `loadQueryOfRoute`. The route's pending UI owns loading, and its error boundary handles discovery failures. `FormOfSimulation` consumes the prefetched result with `useSuspenseQuery`; the no-compatible-agent case is a regular page rather than a second form or a loading-form variant. Selected-agent configuration inspection remains a secondary query inside the form because it depends on the user's player assignments. Create/edit forms do not add a second header-level submit action; the shared form layout owns the actions at the bottom of the field group.
 
 ### Simulation UI surfaces
 

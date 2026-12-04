@@ -10,7 +10,7 @@ The home route (`/`) is the global simulation queue. It shows the active simulat
 
 The application supports project, prototype, and variant workflows; simulation creation with player-to-agent assignments; simulation details and trial results; lifecycle actions; editing simulation name and notes; and deletion of a simulation together with its trial history. A simulation's execution configuration is immutable after creation. The application does not offer a seed or reproducibility setting and does not promise deterministic replay.
 
-See [Architecture](docs/architecture.md) for the current system boundaries, persistence rules, execution lifecycle, route structure, and known limitations. See the [Development guide](docs/development.md) for prerequisites, run/build commands, tests, migrations, and generated bindings.
+See [Architecture](docs/architecture.md) for the current system boundaries, persistence rules, execution lifecycle, route structure, and known limitations. See the [Development guide](docs/development.md) for prerequisites, run/build commands, tests, migrations, and generated bindings. The approved frontend cleanup and decomposition work is tracked incrementally in [Frontend refactoring plan](FRONTEND_REFACTORING_PLAN.md).
 
 ## Repository layout
 
@@ -18,6 +18,7 @@ See [Architecture](docs/architecture.md) for the current system boundaries, pers
 client/          React/TypeScript frontend, Tauri application, Rust domain and SQLite migrations
 ludii-service/   Kotlin/JVM transport, Ludii integration, sidecar, worker and diagnostics modules
 docs/            Project architecture and development documentation
+FRONTEND_REFACTORING_PLAN.md  Approved frontend refactoring roadmap and progress log
 ```
 
 The local dependency `ludii-service/modules/service/libs/Ludii-1.3.14.jar` is excluded from source archives. Restore it before building or testing the Kotlin service. See the [Development guide](docs/development.md).

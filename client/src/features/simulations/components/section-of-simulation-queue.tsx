@@ -67,10 +67,11 @@ const SectionOfSimulationQueue = () => {
   }
 
   return (
-    <Section
-      subtitle="Simulations execute in FIFO order. Only one simulation runs at a time; its trials use the available worker pool."
-      title="Simulation queue"
-    >
+    <Section title="Simulation queue">
+      <p className="text-sm text-muted-foreground">
+        Simulations execute in FIFO order. One simulation runs at a time, while its trials use the
+        available worker pool.
+      </p>
       {queueStatusQuery.isPending || queueQuery.isPending ? (
         <p className="text-sm text-muted-foreground">Loading queue…</p>
       ) : null}

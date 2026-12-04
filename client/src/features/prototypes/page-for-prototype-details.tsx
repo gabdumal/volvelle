@@ -176,7 +176,6 @@ const PageForPrototypeDetails = ({
         />
       }
       breadcrumbs={<BreadcrumbsOfPrototype current={prototype.name} project={project} />}
-      subtitle="Prototype's description and its variants."
       title={prototype.name}
       width="full"
     >
@@ -188,10 +187,7 @@ const PageForPrototypeDetails = ({
         <TabsContent className="pt-3" value="overview">
           <div className="flex min-w-0 flex-col gap-4">
             <SectionOfResourceDetails notes={prototype.notes} />
-            <Section
-              subtitle="Description of the rules on this prototype."
-              title="Ludii description"
-            >
+            <Section title="Ludii description">
               <CodeBlock size="sm">
                 <CodeBlockHeader>
                   <CodeBlockTitle title={prototype.nameOfSourceFile}>

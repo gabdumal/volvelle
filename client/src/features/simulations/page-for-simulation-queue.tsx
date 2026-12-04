@@ -2,11 +2,7 @@ import { SectionOfSimulationQueue } from "@/features/simulations/components/sect
 import { Page } from "@/shared/components/layout/page";
 
 const PageForSimulationQueue = () => (
-  <Page
-    subtitle="Monitor the global FIFO execution queue, active workers, and simulation progress."
-    title="Simulations"
-    width="full"
-  >
+  <Page title="Simulations" width="full">
     <SectionOfSimulationQueue />
   </Page>
 );

@@ -56,10 +56,9 @@ const FormOfSimulationAnnotations = ({
         mode="edit"
         namesOfEntity={DEFINITION_OF_SIMULATION.names}
         onCancel={onCancel}
-        subtitle="Update the simulation's name and notes. Its execution configuration and trial history are immutable."
       >
         <FieldSetOfForm
-          description="Update the simulation's name and optional notes."
+          description="Update the simulation's name and notes. Its execution configuration and trial history remain unchanged."
           title="Definitions"
         >
           <form.AppField name="name">

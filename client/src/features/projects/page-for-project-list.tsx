@@ -50,7 +50,6 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
         New project
       </Button>
     }
-    subtitle="Your game design workspaces."
     title={capitalizeFirst(DEFINITION_OF_PROJECT.names.plural)}
     width="full"
   >
