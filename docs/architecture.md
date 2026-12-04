@@ -130,6 +130,8 @@ Project, prototype, variant, and simulation creation/edit forms use the same lay
 
 `loadEntityOfRoute` loads and returns the typed entity data while preserving feature-specific load-error and Router not-found classification. Parent/child route loaders should validate relationships against that returned data rather than immediately querying the same cache entry again. Variant child pages use `useContextOfVariant` to consume the shared project/prototype/catalogue context.
 
+Prototype-specific behavior stays inside `features/prototypes/`. `FieldForLudiiDescriptionFile` owns `.lud` file selection, asynchronous reading, clear/error state, and stale-read protection. Prototype detail composition is split between overview, Ludii-description, and variants content components. Source download belongs to the Ludii-description component, while catalogue fetching and retry belong to the variants component. `usePrototypeTabPreference` synchronizes the prototype's selected tab: URL search is authoritative, and local storage is only the initial fallback when the URL has no tab.
+
 Simulation creation loads compatible agents in the TanStack Router route loader through `loadQueryOfRoute`. The route's pending UI owns loading, and its error boundary handles discovery failures. `FormOfSimulation` consumes the prefetched result with `useSuspenseQuery`; the no-compatible-agent case is a regular page rather than a second form or a loading-form variant. Selected-agent configuration inspection remains a secondary query inside the form because it depends on the user's player assignments. Create/edit forms do not add a second header-level submit action; the shared form layout owns the actions at the bottom of the field group.
 
 ### Simulation UI surfaces

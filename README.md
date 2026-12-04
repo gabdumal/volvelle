@@ -10,7 +10,7 @@ The home route (`/`) is the global simulation queue. It shows the active simulat
 
 The application supports project, prototype, and variant workflows; simulation creation with player-to-agent assignments; simulation details and trial results; lifecycle actions; editing simulation name and notes; and deletion of a simulation together with its trial history. A simulation's execution configuration is immutable after creation. The application does not offer a seed or reproducibility setting and does not promise deterministic replay.
 
-See [Architecture](docs/architecture.md) for the current system boundaries, persistence rules, execution lifecycle, route structure, and known limitations. See the [Development guide](docs/development.md) for prerequisites, run/build commands, tests, migrations, and generated bindings. The approved frontend cleanup and decomposition work is tracked incrementally in [Frontend refactoring plan](FRONTEND_REFACTORING_PLAN.md); Phase 1 (dead-code/consistency cleanup) and Phase 2 (shared form and route-loading abstractions) are implemented, with full environment checks pending.
+See [Architecture](docs/architecture.md) for the current system boundaries, persistence rules, execution lifecycle, route structure, and known limitations. See the [Development guide](docs/development.md) for prerequisites, run/build commands, tests, migrations, and generated bindings. The approved frontend cleanup and decomposition work is tracked incrementally in [Frontend refactoring plan](FRONTEND_REFACTORING_PLAN.md); Phases 1–3 (dead-code/consistency cleanup, shared form and route-loading abstractions, and Prototype decomposition) are implemented, with full environment checks pending.
 
 ## Repository layout
 

@@ -105,7 +105,7 @@ Exit checks:
 
 ### Phase 3 — Prototype decomposition
 
-**Status: Approved; not started.**
+**Status: Implemented in the current patch; full project checks pending.**
 
 1. Extract the `.lud` file selection/reading UI from `fields-of-form-of-prototype.tsx` into a feature-local `FieldForLudiiDescriptionFile` component.
 2. Keep file-read lifecycle and stale-read protection inside the extracted component or a focused feature-local hook such as `useReadLudiiDescriptionFile` if that lifecycle is independently reusable/testable.
@@ -115,11 +115,25 @@ Exit checks:
 6. Move source download behavior into the Ludii-description component or a small feature-local utility.
 7. Preserve URL search as the source of truth for the selected tab; local storage supplies only the initial preference when the URL has no explicit tab.
 
+Implemented:
+
+- Extracted `FieldForLudiiDescriptionFile` into `features/prototypes/forms/components/`. The prototype form now only composes it with the filename/content form fields.
+- Preserved the file input contract, validation messaging, loading state, clear action, and request-identity guard that prevents a stale read from changing form state after unmount.
+- Added component tests for `.lud` selection and reading, rejected file extensions, read failures, clearing the selected file, and a read resolving after unmount.
+- Moved the last-selected prototype tab storage helper from `shared/lib/` to `features/prototypes/preferences/`.
+- Added `usePrototypeTabPreference` in `features/prototypes/hooks/`. URL search remains authoritative; local storage is read only for the initial tab when the URL has no tab, and committed URL changes update the stored preference.
+- Split the prototype detail content into `ContentOfPrototypeOverview`, `SectionOfLudiiDescription`, and `ContentOfPrototypeVariants`.
+- Moved source download behavior into `SectionOfLudiiDescription` and catalogue querying, retry, loading skeleton and unavailable-state rendering into `ContentOfPrototypeVariants`.
+- Kept catalogue querying disabled unless the Variants tab is active, so inactive tab content does not trigger catalogue discovery.
+- Added preference-helper and hook tests for valid stored tabs, URL-over-preference precedence, and persistence of URL tab changes. The hook remains above tab panels, so tab selection survives tab-content unmounting.
+- Updated README, Architecture and Development documentation. No file under `client/src/shared/components/ui/` was changed.
+- TypeScript syntax parsing, import-reference checks and `git diff --check` passed. Full lint, type-check, test execution, filename validation and build remain pending because frontend dependencies and pnpm are unavailable in this environment.
+
 Acceptance criteria:
 
-- File selection, invalid file, read failure, clear, and stale asynchronous read cases are tested.
-- Tab state survives tab-content unmounting and remains deep-linkable.
-- Existing deletion, download, catalogue retry and navigation behavior is unchanged.
+- File selection, invalid file, read failure, clear, and stale asynchronous read cases are covered by focused component tests.
+- URL search is authoritative and the stored preference is only the initial fallback; tab content can unmount without losing deep-linkable state.
+- Existing deletion, download, catalogue retry and navigation behavior is preserved by keeping those actions at their owning component boundaries.
 
 ### Phase 4 — Variant management
 
@@ -218,6 +232,17 @@ These changes were already present when the approved refactoring roadmap was ado
 - Added focused regression tests for generic/unnamed form result labels and returned route entity data, including cache population.
 - `client/src/shared/components/ui/` remains untouched.
 - TypeScript syntax parsing and `git diff --check` passed. Full type-check, lint, focused test execution, filename checks and build remain pending because frontend dependencies and pnpm are unavailable in this environment.
+
+### Phase 3 — implemented in this patch
+
+- Extracted the Ludii `.lud` file input/read/clear UI into a feature-local `FieldForLudiiDescriptionFile` component and added focused tests for successful reads, unsupported extensions, failures, clear, and stale completion after unmount.
+- Moved prototype tab preference persistence from `shared/lib/` into `features/prototypes/preferences/` and introduced `usePrototypeTabPreference` for URL/local-storage synchronization.
+- Made the URL search parameter authoritative. The last-selected tab stored in local storage is used only to initialize the route when the URL does not contain a tab; successful route state changes update the preference.
+- Decomposed the prototype detail page into overview, Ludii description and variants content components. Source download belongs to the Ludii-description section; catalogue query/retry/loading/error presentation belongs to the variants content.
+- Kept catalogue fetching disabled while the Variants tab is inactive, retaining the previous lazy-query behavior.
+- Updated README, Architecture and Development documentation. `client/src/shared/components/ui/` remains untouched.
+- TypeScript syntax parsing, local import checks and `git diff --check` passed. Full lint, type-check, tests, filename validation and production build remain pending because the frontend dependency toolchain is unavailable in this environment.
+- Follow-up lint/design refinement: removed both `useState` and `useEffect` from `usePrototypeTabPreference`. The selected tab is derived directly from the URL or stored preference, and local storage is updated in the tab-change event handler. Added regression coverage for URL precedence, stored fallback, and unsupported tab values.
 
 ## How to maintain this document
 

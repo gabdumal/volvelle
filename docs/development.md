@@ -196,6 +196,8 @@ Only delete the local database when intentionally discarding local development d
 - Prefer small composed components over components with many feature flags. Avoid abstractions that only hide a few unrelated lines.
 - Keep `client/src/shared/components/ui/` close to its upstream shadcn implementations. Do not customize or refactor those primitive files for application-specific needs; compose them from feature/shared application components instead.
 - Keep route-level required data loading in TanStack Router loaders. Use TanStack Query for cache ownership and secondary data dependencies; do not render a duplicate form just to represent a loading state.
+- Keep prototype-specific preferences, `.lud` file handling and prototype detail content inside `features/prototypes/`. The prototype tab URL search parameter is authoritative; local storage only seeds the initial tab when the URL omits it.
+- Keep asynchronous file-read identity/cancellation protection with the feature-local file input component or a feature-local hook. Test successful reads, unsupported file types, read failures, clear behavior and stale completion after unmount.
 - Record approved frontend cleanup and decomposition work in the repository-root [Frontend refactoring plan](../FRONTEND_REFACTORING_PLAN.md). Update its phase status and progress log in the same patch as each completed refactoring step.
 - Rust entities use `build(attributes)` for new values and `reconstitute(id, attributes)` for persisted identity. Keep constructor attributes in named structs rather than long positional argument lists.
 
