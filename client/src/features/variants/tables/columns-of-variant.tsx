@@ -134,7 +134,7 @@ const createColumnsOfVariant = ({
         cell: ({ row }) => {
           const id = `include-${row.original.id}`;
           return (
-            <Field className="w-auto justify-end" orientation="horizontal">
+            <Field className="w-full justify-end pr-3" orientation="horizontal">
               <FieldLabel className="sr-only" htmlFor={id}>
                 Include {labelOfVariant(row.original)}
               </FieldLabel>

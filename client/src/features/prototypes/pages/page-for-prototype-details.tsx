@@ -67,15 +67,15 @@ const PageForPrototypeDetails = ({
       title={prototype.name}
       width="full"
     >
-      <Tabs className="min-w-0" onValueChange={handleTabChange} value={selectedTab}>
+      <Tabs className="w-full min-w-0" onValueChange={handleTabChange} value={selectedTab}>
         <TabsList className="max-w-full overflow-x-auto">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="variants">Variants</TabsTrigger>
         </TabsList>
-        <TabsContent className="pt-3" value="overview">
+        <TabsContent className="w-full min-w-0 pt-3" value="overview">
           <ContentOfPrototypeOverview prototype={prototype} />
         </TabsContent>
-        <TabsContent className="pt-3" value="variants">
+        <TabsContent className="w-full min-w-0 pt-3" value="variants">
           {renderVariantsContent(selectedTab === "variants")}
         </TabsContent>
       </Tabs>
