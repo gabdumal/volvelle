@@ -58,7 +58,21 @@ A variant configuration fingerprint is a versioned SHA-256 digest of sorted, len
 
 Simulation editing changes only `name` and `notes`. Assignments, variant snapshot, agent settings, trial count, turn cap, master seed, fingerprints, and trial history cannot be changed through the edit form.
 
-Deleting a simulation is a domain operation, not a direct row removal. The coordinator requests cancellation when necessary and waits for worker control to be released. SQLite permits deletion only after the simulation is terminal (`completed`, `stopped`, `cancelled`, or `failed`). The simulation's trial history is then removed by the parent foreign-key cascade; standalone trial deletion is prohibited.
+Deleting a simulation is a domain operation, not a direct row removal. The coordinator requests cancellation when necessary and waits until the simulation is terminal and its worker-control entry has been released. SQLite permits deletion only after the simulation is terminal (`completed`, `stopped`, `cancelled`, or `failed`). The simulation's trial history is then removed by the parent foreign-key cascade; standalone trial deletion is prohibited.
+
+### Project deletion
+
+Deleting a project must also remove every descendant prototype, variant catalogue, variant, simulation, and trial record. This is coordinated because `simulations.id_of_variant` deliberately uses `ON DELETE RESTRICT`: a project cannot be deleted while a descendant simulation still exists.
+
+The project command performs a bounded cancellation/deletion sequence:
+
+1. List all simulations reachable through the project's prototypes and variants.
+2. Ask the global simulation coordinator to cancel each simulation that is not already terminal, and wait until each simulation's worker-control entry is released.
+3. Begin an immediate SQLite write transaction, confirm that the project still exists, and recheck that no descendant simulation is non-terminal. This second check protects against a simulation created concurrently with the cancellation pass.
+4. Delete the now-terminal simulation rows explicitly. Each simulation's trial history is removed by its `ON DELETE CASCADE` relationship.
+5. Delete the project. The existing foreign-key cascades remove its prototypes, variant catalogues, variants, activation records, provenance, and diagnostics.
+
+The command retries the cancellation/deletion sequence up to three times if the transactional recheck detects a newly created non-terminal simulation. If new simulations continue to appear, deletion fails with a coordination error rather than bypassing the worker or foreign-key protections. The persistence transaction contains no worker execution and remains short; worker shutdown happens before it begins.
 
 ## 3. Persistence and database invariants
 
@@ -85,6 +99,8 @@ Important database guarantees:
 - A trial number is unique within its simulation, and a running trial has one worker owner.
 - Simulation execution configuration is immutable after creation.
 - Simulation deletion requires a terminal status; trial history is deleted only as part of its parent simulation's deletion.
+- Project deletion cannot bypass simulation lifecycle coordination: descendant simulations must be terminal and have released worker controls before their rows are deleted.
+- Project deletion rechecks descendant simulation states under an immediate SQLite write transaction before removing terminal simulation history and the project hierarchy.
 
 Use short, atomic write transactions for lease changes, trial claims, finalization, and deletion. Never hold a SQLite transaction while a Kotlin worker executes a trial.
 
@@ -133,18 +149,18 @@ Shared UI follows the same responsibility-first rule. `shared/components/` group
 
 #### Import boundaries
 
-The production dependency direction is enforced by `client/scripts/check-architecture.mjs` and runs as part of `pnpm check`:
+The dependency direction is an architectural convention reviewed when changing module ownership and imports; the repository does not use a custom architecture-check script. Keep these boundaries explicit in code review:
 
 - `shared/` must not import from `app/`, `routes/`, or `features/`.
-- A feature may import its own modules and `shared/`, but must not import another feature, `app/`, or `routes/`.
-- Cross-feature composition belongs in `app/composition/`; other `app/` modules must not import features.
-- Feature `model/` modules remain framework-independent and must not depend on that feature's `data-access/`, UI layers, or React/TanStack React packages.
-- Feature `data-access/` modules must not depend on pages, forms, tables, views, or React orchestration. A feature data adapter may use its own `development/` mock implementation.
-- Import from the defining file rather than a directory barrel. The architecture check rejects imports that resolve to a directory with an `index.ts` or `index.tsx` entry point.
+- A feature may import its own modules and `shared/`, but should not import another feature, `app/`, or `routes/`.
+- Cross-feature composition belongs in `app/composition/`; other `app/` modules should not become a path for feature-to-feature dependencies.
+- Feature `model/` modules remain framework-independent and should not depend on that feature's `data-access/`, UI layers, or React/TanStack React packages.
+- Feature `data-access/` modules should not depend on pages, forms, tables, views, or React orchestration. A feature data adapter may use its own `development/` mock implementation.
+- Import from the defining file rather than a directory barrel. Avoid adding `index.ts`/`index.tsx` files solely to shorten imports.
 
-Unit tests may import the feature or entity definition needed to exercise a shared classifier; production modules remain subject to the stricter dependency rules.
+Unit tests may import the feature or entity definition needed to exercise a shared classifier; production module dependencies should still follow the boundaries above.
 
-`client/src/shared/components/ui/` is intentionally kept close to upstream shadcn components. Application refactoring should compose these primitives from outside that directory rather than modifying, renaming, reformatting, or deleting the primitives themselves. The approved incremental frontend refactoring roadmap, current phase status, and progress log are maintained in the repository-root [Frontend refactoring plan](../FRONTEND_REFACTORING_PLAN.md).
+`client/src/shared/components/ui/` is intentionally kept close to upstream shadcn components. Application refactoring should compose these primitives from outside that directory rather than modifying, renaming, reformatting, or deleting the primitives themselves.
 
 ### Page and form composition
 
@@ -173,6 +189,27 @@ The shared form infrastructure follows the same separation:
 
 Avoid page-like wrappers that only forward props to `Page`. Compose `Page` directly unless a wrapper adds a real layout or domain behavior (for example, `PageWithCenteredContent`).
 
+#### Collection and table composition
+
+The shared collection table has two application-facing layers over the TanStack Table engine:
+
+- `DataTableOfRecords<TData>` is the generic record-table composition. It accepts a record type, column definitions, a stable `getRowId`, loading/skeleton configuration, search and filter controls, sorting, pagination, responsive presentation, and optional toolbar/results/empty-state renderers. Use it for tabular records that are not Volvelle entities, such as simulation trial history.
+- `DataTableOfEntities<TData>` is the convenience layer for entity collections. It adds entity-aware search labeling and empty-search feedback, requires the entity collection's search controls, and uses the mobile-card row presentation. It delegates the actual table behavior and layout to `DataTableOfRecords`.
+
+Feature-specific column definitions and filters belong in the feature's `tables/` folder. Use the generic record table rather than making a non-entity record pretend to have an entity name, notes, or a mobile resource-card representation. The lower-level `data-table/` modules own the TanStack engine, controls, columns helpers, responsive view, and skeleton.
+
+Use a semantic description list (`<dl>` with `<dt>` terms and `<dd>` values) for descriptive name/value information such as resource details, configuration fields, and aggregate metrics. `ListOfDescriptions` provides the shared semantics and typography; the consumer defines its own grid columns and responsive layout. Use a real table when the data represents repeated records with comparable fields, such as player assignments, player results, or trial history. Do not model a record collection as a description list.
+
+#### Feedback and query states
+
+Feedback states are content components, not page components. `PendingState`, `NotFoundRouteState`, `NotFoundEntityState`, `UnexpectedErrorState`, and `DataLoadingErrorState` communicate a state without choosing the surrounding page layout. The thin adapters in `app/router/components/` compose route-level pending, not-found, and unexpected-error states with `PageWithCenteredContent`. Feature sections may render the same reusable states inside an existing page.
+
+Use `EmptyState` for an empty result or unavailable content, and `ErrorAlert` for an inline error or stale-data warning. Notification helpers in `shared/components/feedback/notifications/` standardize toast presentation; call them from the action or mutation flow that knows whether the operation succeeded or failed. Do not move notifications into effects that infer success from unrelated UI state.
+
+`DialogForResourceDeletion` closes before showing an error notification when deletion fails, so the user can see the toast. On success it closes, displays success feedback, and then runs the caller's navigation callback. A navigation failure after a successful delete is reported separately; it does not imply that deletion failed.
+
+Use `stateOfQuery` from `shared/query/state-of-query.ts` to distinguish initial loading, initial failure, usable data (including a refresh error), and idle/disabled queries. Render a skeleton for initial loading; render a retryable loading-error state when no data exists; preserve and show cached data with an inline warning if a background refresh fails. Keep these decisions in the owning page or section rather than hiding them in a universal query renderer.
+
 `loadEntityOfRoute` loads and returns the typed entity data while preserving feature-specific load-error and Router not-found classification. Parent/child route loaders should validate relationships against that returned data rather than immediately querying the same cache entry again. Variant child routes use `useVariantRouteContext` to compose the shared project/prototype/catalogue context needed for page breadcrumbs and navigation.
 
 Prototype-specific behavior stays inside `features/prototypes/`. `FieldForLudiiDescriptionFile` owns `.lud` file selection, asynchronous reading, clear/error state, and stale-read protection. Prototype detail composition is split between overview, Ludii-description, and variants content components. Source download belongs to the Ludii-description component, while catalogue fetching and retry belong to the variants component. `usePrototypeTabPreference` synchronizes the prototype's selected tab: URL search is authoritative, and local storage is only the initial fallback when the URL has no tab.
@@ -184,11 +221,14 @@ Simulation creation loads compatible agents in the TanStack Router route loader 
 ### Simulation UI surfaces
 
 - The home route shows the active simulation, FIFO waiting queue, queue positions, and worker-pool occupancy/capacity.
-- Variant details show the simulations belonging to that variant in the shared DataTable system.
-- Simulation details use the simulation name as the page title and expose standard Edit/Delete actions. Details include notes and creation time, status/lifecycle actions, trial progress, configuration/player assignments, aggregate results, and trial history.
-- Simulation editing exposes only name and notes. Deletion cancels active execution as needed, waits for worker release, and removes the simulation with its trial history.
+- Project collection loading is owned by `PageForProjectList`, not duplicated in its route loader. The page header and New Project action remain visible while `TableOfProjects` displays its initial skeleton. This is the intended pattern when collection loading should not block the screen chrome.
+- Project details compose the project description list with the prototype collection; Prototype details compose overview/source content with the variant workspace; Variant details show configuration and simulations belonging to that variant in the shared DataTable system.
+- Simulation details use the simulation name as the page title and expose standard Edit/Delete actions. The detail composition contains Status and lifecycle actions, resource notes/creation time, Trial progress, Configuration, Player assignments, Results, and Trial history.
+- Descriptive name/value data uses `ListOfDescriptions` (`<dl>`, `<dt>`, `<dd>`). Trial progress status counts and configuration properties use that pattern. Aggregate result metrics use a description list; the per-player results are a table. Player assignments are one table row per Ludii player position, so their height does not grow as a vertical stack when games have many players.
+- Trial history uses `DataTableOfRecords<DtoOfTrial>`, not `DataTableOfEntities`: trials are records, not named resource entities. The table supports text search across trial number/status/winner/duration/details, a status filter, trial-number sorting (descending initially), client-side pagination (20 rows per page), filtered-result counts, a horizontal-scroll layout, and a table skeleton during initial loading. A failed refresh keeps the last loaded records visible with an inline warning. The current trial query loads the trial collection as a whole; pagination is client-side, not server-side.
+- Simulation editing exposes only name and notes. Deleting a simulation cancels active execution as needed, waits for worker control to be released, and removes its trial history. Deleting a Project coordinates the same cancellation/release process for all nested simulations before removing simulation history and the project hierarchy.
 - `useSimulationQueueViewModel` owns the queue/status, active-simulation and active-progress queries plus worker-utilization and error-precedence derivation. `useSimulationDetails` owns summary/trial queries, lifecycle mutations and final refresh after the simulation leaves an active state. Summary and trial history therefore do not remain behind the terminal simulation status.
-- Global queue and queue-status polling intentionally remain at one-second intervals even while the queue is idle. The queue can be modified by another window or process, and those changes do not invalidate this window's local React Query cache. Active simulation detail, summary, trial-history and variant lists continue polling only while their simulation is active.
+- Global queue and queue-status polling intentionally remain at one-second intervals even while the queue is idle. The queue can be modified by another window or process, and those changes do not invalidate this window's local React Query cache. Active simulation detail, summary, trial-history and variant lists continue polling only while their simulation is active. A not-found simulation response stops the corresponding background polling rather than generating repeated requests for a deleted record.
 
 ## 5. Simulation scheduling and execution
 
@@ -388,19 +428,33 @@ The home route is the simulation queue. There is no separate Overview/analytics 
 
 ```text
 client/src/routes/                            TanStack file-based routes (generated route tree)
-client/src/app/                               Application setup and cross-feature composition
-client/src/features/<feature>/data-access/   Feature API adapters, queries, mutations and response schemas
+client/src/app/composition/                   Cross-feature and route-level feature composition
+client/src/app/query/                         Application QueryClient configuration
+client/src/app/router/                        Router configuration and route fallback adapters
+client/src/features/<feature>/data-access/    Feature API adapters, queries, mutations and response schemas
 client/src/features/<feature>/model/          Domain definitions, constants and pure utilities
-client/src/features/<feature>/pages/          Route-screen compositions
-client/src/features/<feature>/forms/          Feature forms, fields and form schemas
-client/src/features/<feature>/tables/         Feature-specific collection presentation
-client/src/features/<feature>/views/          Feature-specific presentation compositions and states
+client/src/features/<feature>/pages/          Complete route-screen compositions
+client/src/features/<feature>/forms/          Feature forms, with fields/ and schemas/ subfolders
+client/src/features/<feature>/tables/         Feature-specific columns, tables, filters and mobile rows
+client/src/features/<feature>/views/          Feature presentation compositions and content states
+client/src/shared/api/                        Tauri command execution, generated bindings and validation
+client/src/shared/components/collections/     Generic record/entity tables and collection presentation
+client/src/shared/components/feedback/        Empty/error/loading states, alerts and notification helpers
+client/src/shared/components/layout/          Page, section, heading and layout primitives
+client/src/shared/components/resources/       Resource breadcrumbs, details, descriptions and deletion
+client/src/shared/components/ui/              Upstream-oriented shadcn primitives; compose, do not customize
+client/src/shared/development/                 Development overrides shared by query and route infrastructure
 client/src/shared/forms/                      Shared form hooks, fields, controls, layout and validation
-client/src/shared/components/                 Shared collections, feedback, layout, navigation, resources and UI primitives
+client/src/shared/hooks/                      Generic application hooks
+client/src/shared/lib/                        Domain-independent utilities and helpers
 client/src/shared/providers/                  Application-level context providers
+client/src/shared/query/                      Query keys/operations, development query state and query-state model
+client/src/shared/router/                     Shared route loading, error classification and collection search
+client/src-tauri/src/app/                     Rust/Tauri state and application setup
 client/src-tauri/src/features/                Rust domain models, operations, persistence and Tauri commands
-client/src-tauri/src/integrations/             Kotlin process supervision and JSON-RPC adapters
 client/src-tauri/src/infrastructure/           SQLite initialization and logging
+client/src-tauri/src/integrations/             Kotlin process supervision and JSON-RPC adapters
+client/src-tauri/src/shared/                  Shared Rust domain and infrastructure helpers
 client/src-tauri/migrations/                  Ordered SQLx migrations 001–004
 ludii-service/modules/transport/               Production JSON-RPC contracts and DTOs
 ludii-service/modules/service/                 Production Ludii adapters, agent services and trial executor

@@ -70,10 +70,14 @@ pnpm test
 pnpm build
 ```
 
-- `pnpm check` runs Vite Plus checks and the filename rules in `config/oxlint.filename.config.ts`.
-- `pnpm check:fix` runs Vite Plus with automatic fixes, then checks filenames.
+- `pnpm check` runs Vite Plus checks, then the filename rules in `config/oxlint.filename.config.ts`.
+- `pnpm check:fix` runs Vite Plus with automatic fixes, then checks filenames. Fix any remaining issues reported by the command; automatic fixes do not guarantee that every lint or type error can be resolved.
+- `pnpm check:filenames` runs the filename rules separately.
 - `pnpm test` runs the Vite Plus test runner.
+- `pnpm test:watch` runs the Vite Plus test runner in watch mode.
 - `pnpm build` runs the non-formatting/non-linting Vite Plus checks and builds the frontend.
+
+The frontend checks do not include a custom dependency-graph/architecture checker. Feature and shared-module boundaries described below are project conventions and should be reviewed when moving files or adding imports.
 
 ### Rust and Tauri
 
@@ -169,9 +173,11 @@ The application database is `volvelle.sqlite3` in Tauri's platform-specific appl
 3. `003_simulations.sql` — simulation snapshots, trials, FIFO queue ordering, execution lease, worker ownership, and lifecycle constraints.
 4. `004_simulation_deletion.sql` — terminal-state deletion guard and cascading deletion of a simulation's trial history, while preventing standalone trial deletion.
 
-Treat committed/applied migrations as immutable. Schema changes should be added as a new forward migration (for example, `005_description_of_change.sql`), with corresponding persistence, constraint, and migration tests. Do not edit `003_simulations.sql` to make a later change fit the current schema.
+Treat committed/applied migrations as immutable. Schema changes should be added as a new forward migration (for example, `005_description_of_change.sql`), with corresponding persistence, constraint, and migration tests. Do not edit an earlier migration to make a later change fit the current schema.
 
-The database uses SQLite foreign keys and WAL mode. The connection pool configures a busy timeout and disables `trusted_schema` for every connection. Keep write transactions short, especially for queue/lease changes and trial claims. Never hold a SQLite transaction while a Kotlin worker executes a trial.
+The database uses SQLite foreign keys and WAL mode. The connection pool configures a busy timeout and disables `trusted_schema` for every connection. Keep write transactions short, especially for queue/lease changes, trial claims, and deletion. Never hold a SQLite transaction while a Kotlin worker executes a trial.
+
+Project deletion has an additional lifecycle requirement. The Rust command asks the simulation coordinator to cancel all simulations nested under the project and waits for worker-control release before persistence deletes anything. Persistence then obtains an immediate write transaction and rechecks that no descendant simulation is non-terminal. Terminal simulation rows are deleted first because their variant foreign key is `ON DELETE RESTRICT`; each row's trial history cascades. The project is deleted only after that check, allowing existing foreign keys to cascade through prototypes and variant catalogues. The command retries this sequence a bounded number of times if a new simulation races with deletion. Do not replace this coordination with a direct project-row delete or a blanket cascade that bypasses worker shutdown.
 
 Only delete the local database when intentionally discarding local development data or recovering from an incompatible development state. Close the application first; deleting the database permanently removes local projects, prototypes, variants, simulations, and trial history. Normal schema evolution must use migrations, not database resets.
 
@@ -194,20 +200,63 @@ Only delete the local database when intentionally discarding local development d
 - Variant activation drafts belong to `features/variants/hooks/use-variant-activation-draft.ts`. Keep the `ProviderOfVariantWorkspaceState` above the Prototype tab outlet: moving draft state into the management panel or tab content would discard changes when that content unmounts. The hook owns derived counts/update requests and the individual, filtered-bulk, discard, and saved-catalogue transitions; the panel owns the mutation lifecycle and feedback.
 - Keep `TableOfVariants` specific to variant behavior. Stable origin/status filter choices stay inside the table; use the filtered-activation callback for Include/Hide filtered, the static footer slot for post-table management feedback/actions, and the results renderer only when a view has a genuinely different summary.
 - `loadEntityOfRoute` returns the successfully loaded entity data. Use that return value for route relationship validation rather than immediately querying the same key again. Project and Prototype parent routes may explicitly return `null` when they intentionally do not expose loader data.
-- Reuse the shared DataTable engine for sorting, filtering, pagination, and responsive row presentation.
+- Use the shared DataTable engine rather than building feature-specific sorting, filtering, pagination, or responsive table mechanics. See [Collection, detail and feedback presentation](#collection-detail-and-feedback-presentation) for the generic record/entity layers and their intended uses.
+- Use description lists for name/value metadata and data tables for repeated records with comparable fields; see [Collection, detail and feedback presentation](#collection-detail-and-feedback-presentation).
 - Prefer small composed components over components with many feature flags. Avoid abstractions that only hide a few unrelated lines. Keep feature folders responsibility-oriented (`data-access/`, `model/`, `forms/`, `pages/`, `tables/`, and `views/`) rather than collecting unrelated React components in generic `components/` folders. Keep imports direct to their defining modules instead of adding barrel `index.ts` files for convenience.
-- Use `stateOfQuery` from `shared/query/state-of-query.ts` to interpret query lifecycle consistently. `loading` means the initial request is active; `error` means no data is available; `data` means usable data exists and may also carry a refresh error; `idle` means the query is not currently fetching and has no data. Keep skeleton, retry, stale-data warning, and empty-result decisions in the owning page or section.
+- Use `stateOfQuery` from `shared/query/state-of-query.ts` to interpret query lifecycle consistently. `loading` means the initial request is active; `error` means no data is available; `data` means usable data exists and may also carry a refresh error; `idle` means the query is not currently fetching and has no data. Keep skeleton, retry, stale-data warning, and empty-result decisions in the owning page or section. Preserve usable cached data after a background refresh error.
 - Keep React components named for their role: `PageFor...` for route screens, `FormOf...` for form composition, `TableOf...` for feature collection tables, `SectionOf...` for page sections, `...State` for content states, and `SkeletonOf...` for layout-specific placeholders. Keep hook names `use...`, prop interfaces `PropsOf...`, and source filenames kebab-case. Avoid vague `Wrapper`, `Base`, or `Container` names unless the component actually provides that structural contract.
 - Keep only meaningful wrappers. Feature-configured tables, route adapters, and reusable layout compositions are valid boundaries; components that only forward props or duplicate a one-use inner render component should be inlined.
-- Run `pnpm check:architecture` when changing imports or folder ownership. It is also included in `pnpm check` and `pnpm check:fix` alongside lint/type checks and filename validation.
 - Keep `client/src/shared/components/ui/` close to its upstream shadcn implementations. Do not customize or refactor those primitive files for application-specific needs; compose them from feature/shared application components instead.
 - Keep route-level required data loading in TanStack Router loaders. Use TanStack Query for cache ownership and secondary data dependencies; do not render a duplicate form just to represent a loading state.
+- Decide where collection queries belong based on the loading experience. If the page header/actions should remain visible while a collection loads, query from the page/section and render the collection's DataTable skeleton locally. Do not load the same query in both the route loader and the page. Keep route loaders for required route entities, ancestor/child relationship validation, and discovery data required before the form can be mounted.
 - Keep prototype-specific preferences, `.lud` file handling and prototype detail content inside `features/prototypes/`. The prototype tab URL search parameter is authoritative; local storage only seeds the initial tab when the URL omits it.
 - Keep simulation orchestration inside `features/simulations/hooks/`: `useAgentConfigurationsForAssignments` owns selected-agent inspection by player position; `useSimulationQueueViewModel` owns queue query/view-model state; and `useSimulationDetails` owns summary/trial polling, lifecycle mutations, and the final refresh after terminal transition. The simulation-create route loader returns required compatible-agent discovery data, and its route component renders the no-compatible-agent page before mounting the form.
 - Keep the global queue and queue-status queries polling every second while idle. This is deliberate cross-window/process freshness: a different application window or process can enqueue or advance simulations without invalidating this window's local React Query cache.
 - Keep asynchronous file-read identity/cancellation protection with the feature-local file input component or a feature-local hook. Test successful reads, unsupported file types, read failures, clear behavior and stale completion after unmount.
-- Record approved frontend cleanup and decomposition work in the repository-root [Frontend refactoring plan](../FRONTEND_REFACTORING_PLAN.md). Update its phase status and progress log in the same patch as each completed refactoring step.
 - Rust entities use `build(attributes)` for new values and `reconstitute(id, attributes)` for persisted identity. Keep constructor attributes in named structs rather than long positional argument lists.
+
+### Collection, detail and feedback presentation
+
+#### Data tables and collection search
+
+Use `DataTableOfRecords<TData>` for a general record collection and `DataTableOfEntities<TData>` when the collection has entity-specific behavior such as resource naming, resource links, search-result feedback, and mobile resource rows.
+
+`DataTableOfRecords` is the generic composition over the TanStack Table engine. It accepts typed columns, data, a stable `getRowId`, loading/skeleton configuration, search and filter controls, sorting, pagination, responsive mode, and optional toolbar/results/empty-state renderers. It does not require records to have entity fields such as `name` or `notes`.
+
+`DataTableOfEntities` is the entity-oriented convenience layer. It adds entity-aware search labeling and empty-search feedback, and uses a mobile resource-row presentation. It delegates table mechanics and layout to `DataTableOfRecords`. Feature-specific columns, filters, and mobile rows belong in the feature's `tables/` folder.
+
+The Project and Prototype tables intentionally do not display notes, but their search accessors include notes so users can still find a resource by note text. Do not reintroduce a visible Notes column or notes in mobile collection cards unless product behavior changes deliberately.
+
+Trial history uses `DataTableOfRecords` because a trial is a record, not a named resource entity. Its current pagination is client-side over the fetched trial collection. The table has text search, a status filter, descending trial-number initial sort, page size 20, horizontal scrolling, filtered-result counts, and a table skeleton during initial loading.
+
+#### Description lists and detail tables
+
+Use semantic `<dl>`, `<dt>`, and `<dd>` markup for descriptive name/value information such as resource metadata, configuration properties, progress counts, and aggregate metrics. `ListOfDescriptions` standardizes the semantic markup and term/value typography, but it does not choose the number of grid columns. Each consuming view sets its own responsive column layout through `className`.
+
+Use a real table for repeated records that share comparable fields. Simulation player assignments have one row per Ludii player position; player results have one row per player; trial history has one row per trial. Do not represent such collections as a description list. Use tabular numerals and align numeric table values consistently.
+
+#### Loading, empty and error feedback
+
+Feedback components describe content state; they do not own page layout. `PendingState`, `NotFoundRouteState`, `NotFoundEntityState`, `UnexpectedErrorState`, and `DataLoadingErrorState` can be rendered inside a page or section. Route adapters in `app/router/components/` compose route-level pending, not-found, and unexpected-error states with `PageWithCenteredContent`.
+
+Use `EmptyState` for empty or unavailable content and `ErrorAlert` for inline errors or stale-data warnings. Initial loading should use a skeleton that matches the content layout. A failed background refresh should normally retain usable cached data and show an inline warning rather than replacing the section with a full error state.
+
+Use `stateOfQuery` from `shared/query/state-of-query.ts` to distinguish initial loading, initial failure, usable data (including a refresh error), and idle/disabled queries. Keep skeleton, retry, stale-data warning, and empty-result decisions in the owning page or section; do not hide TanStack Query cache semantics inside a universal renderer.
+
+#### Notifications and deletion dialogs
+
+Trigger toast notifications from the event/mutation flow that knows the operation result, using the helpers in `shared/components/feedback/notifications/`. Do not infer notifications in effects.
+
+`DialogForResourceDeletion` closes before showing an error toast on failure, so the user can see the notification. On success it closes, shows success feedback, and then runs the caller's navigation callback. A navigation failure after a successful delete is reported separately; it does not imply that deletion failed.
+
+#### Simulation detail presentation
+
+Keep Simulation detail presentation semantically consistent:
+- The Status section presents the lifecycle badge, state description, and only the actions available for the current lifecycle state. Stop and Force stop require confirmation; force cancellation can terminate a worker and may leave the active trial without a partial trace. Keep the state descriptions and allowed actions aligned with the Rust lifecycle model.
+- Trial progress status counts and Configuration properties use `ListOfDescriptions`.
+- Player assignments use a table with one row per player, not a vertical stack of player property groups.
+- Results use a description list for aggregate metrics and a table for player results.
+- Trial history uses the generic record DataTable described above and preserves the last available records with an inline warning if a background refresh fails.
 
 ### Contracts and persistence
 
