@@ -21,17 +21,15 @@ interface PropsOfSectionOfSimulationDetails {
 const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDetails) => {
   const {
     errorOfMutation: mutationError,
-    errorOfSummary,
-    errorOfTrials,
     handleForceStop,
     handlePause,
     handleResume,
     handleStop,
     isPendingMutation,
-    isSummaryPending,
-    isTrialsPending,
-    summary,
-    trials,
+    retrySummary,
+    retryTrials,
+    stateOfSummary,
+    stateOfTrials,
   } = useSimulationDetails(simulation);
   const configuration = parseConfigurationOfSimulation(simulation.configurationJson);
 
@@ -75,24 +73,19 @@ const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDe
 
       <SectionOfTrialProgressOfSimulation
         countOfTrialsRequested={simulation.countOfTrialsRequested}
-        error={errorOfSummary}
-        isPending={isSummaryPending}
-        summary={summary}
+        onRetry={retrySummary}
+        stateOfSummary={stateOfSummary}
       />
       <Separator />
       <SectionOfSimulationConfiguration configuration={configuration} simulation={simulation} />
-      {typeof summary === "undefined" ? null : (
+      {stateOfSummary.kind === "data" ? (
         <>
           <Separator />
-          <SectionOfSimulationResults summary={summary} />
+          <SectionOfSimulationResults summary={stateOfSummary.data} />
         </>
-      )}
+      ) : null}
       <Separator />
-      <SectionOfTrialHistoryOfSimulation
-        error={errorOfTrials}
-        isPending={isTrialsPending}
-        trials={trials}
-      />
+      <SectionOfTrialHistoryOfSimulation onRetry={retryTrials} stateOfTrials={stateOfTrials} />
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import type { OverridesOfQueryState } from "@/app/development/types-of-query-state-overrides";
+import type { OverridesOfQueryState } from "@/shared/development/types-of-query-state-overrides";
 
 // Set a resource query to pending to hold it before its API call, or null for normal behavior.
 // Use a fresh Query cache when testing a query that may already have successful cached data.

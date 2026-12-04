@@ -2,7 +2,7 @@ import type {
   IdOfDevelopmentQuery,
   OverridesOfQueryState,
   StateOfDevelopmentQuery,
-} from "@/app/development/types-of-query-state-overrides";
+} from "@/shared/development/types-of-query-state-overrides";
 
 const loadLocalOverridesOfQueryState = (): OverridesOfQueryState | null => {
   if (!import.meta.env.DEV) {

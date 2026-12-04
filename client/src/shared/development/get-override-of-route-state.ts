@@ -1,7 +1,7 @@
 import type {
   OverridesOfRouteState,
   StateOfDevelopmentRoute,
-} from "@/app/development/types-of-route-state-overrides";
+} from "@/shared/development/types-of-route-state-overrides";
 
 import {
   type IdOfNavigableRoute,

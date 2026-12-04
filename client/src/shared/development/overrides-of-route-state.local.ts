@@ -1,4 +1,4 @@
-import type { OverridesOfRouteState } from "@/app/development/types-of-route-state-overrides";
+import type { OverridesOfRouteState } from "@/shared/development/types-of-route-state-overrides";
 
 // Add one entry for each navigable route. Trailing-slash aliases share a canonical route ID.
 // Use null for normal behavior, or pending, not-loaded, not-found, or error to test route states.

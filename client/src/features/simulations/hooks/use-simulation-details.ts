@@ -9,6 +9,7 @@ import {
   queriesOfSimulation,
   shouldPollSimulation,
 } from "@/features/simulations/data-access/queries-of-simulation";
+import { stateOfQuery } from "@/shared/query/state-of-query";
 
 interface StateOfPolling {
   idOfSimulation: string;
@@ -58,10 +59,15 @@ const useSimulationDetails = (simulation: DtoOfSimulation) => {
     previousStateOfPolling.current = { idOfSimulation: simulation.id, isPolling };
   }, [isPolling, queryClient, simulation.id]);
 
+  const retrySummary = async (): Promise<void> => {
+    await summaryQuery.refetch({ throwOnError: true });
+  };
+  const retryTrials = async (): Promise<void> => {
+    await trialsQuery.refetch({ throwOnError: true });
+  };
+
   return {
     errorOfMutation,
-    errorOfSummary: summaryQuery.isError ? summaryQuery.error : null,
-    errorOfTrials: trialsQuery.isError ? trialsQuery.error : null,
     handleForceStop: () => {
       forceStopMutation.mutate();
     },
@@ -75,10 +81,10 @@ const useSimulationDetails = (simulation: DtoOfSimulation) => {
       stopMutation.mutate();
     },
     isPendingMutation,
-    isSummaryPending: summaryQuery.isPending,
-    isTrialsPending: trialsQuery.isPending,
-    summary: summaryQuery.data,
-    trials: trialsQuery.data ?? [],
+    retrySummary,
+    retryTrials,
+    stateOfSummary: stateOfQuery(summaryQuery),
+    stateOfTrials: stateOfQuery(trialsQuery),
   };
 };
 

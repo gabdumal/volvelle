@@ -4,6 +4,7 @@ import { queriesOfVariant } from "@/features/variants/data-access/queries-of-var
 import { WorkspaceOfVariants } from "@/features/variants/views/workspace-of-variants";
 import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
+import { stateOfQuery } from "@/shared/query/state-of-query";
 
 interface PropsOfContentOfPrototypeVariants {
   idOfProject: string;
@@ -23,6 +24,8 @@ const ContentOfPrototypeVariants = ({
     retry: false,
   });
 
+  const stateOfCatalogue = stateOfQuery(queryOfCatalogue);
+
   const retryCatalogue = async (): Promise<void> => {
     await queryOfCatalogue.refetch({ throwOnError: true });
   };
@@ -37,7 +40,7 @@ const ContentOfPrototypeVariants = ({
     return null;
   }
 
-  if (queryOfCatalogue.isPending) {
+  if (stateOfCatalogue.kind === "loading") {
     return (
       <SkeletonOfDataTable
         countOfColumns={3}
@@ -47,25 +50,29 @@ const ContentOfPrototypeVariants = ({
     );
   }
 
-  if (typeof queryOfCatalogue.data === "undefined") {
+  if (stateOfCatalogue.kind === "error") {
     return (
       <DataLoadingErrorState
         description="The variant catalogue could not be loaded. Check the application status and try again."
-        error={queryOfCatalogue.error}
+        error={stateOfCatalogue.error}
         onRetry={retryCatalogue}
         title="Could not load variants"
       />
     );
   }
 
+  if (stateOfCatalogue.kind !== "data") {
+    return null;
+  }
+
   return (
     <WorkspaceOfVariants
-      catalogue={queryOfCatalogue.data}
+      catalogue={stateOfCatalogue.data}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
-      key={queryOfCatalogue.data.idOfPrototype}
+      key={stateOfCatalogue.data.idOfPrototype}
       onRetry={handleRetryCatalogue}
-      refreshError={queryOfCatalogue.error}
+      refreshError={stateOfCatalogue.error}
     />
   );
 };

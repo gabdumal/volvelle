@@ -9,6 +9,7 @@ import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
+import { stateOfQuery } from "@/shared/query/state-of-query";
 
 interface PropsOfSectionOfSimulationsForVariant {
   idOfProject: string;
@@ -22,6 +23,7 @@ const SectionOfSimulationsForVariant = ({
   idOfVariant,
 }: PropsOfSectionOfSimulationsForVariant) => {
   const simulationsQuery = useQuery(queriesOfSimulation.listOfVariant(idOfVariant));
+  const stateOfSimulations = stateOfQuery(simulationsQuery);
 
   return (
     <Section
@@ -43,34 +45,36 @@ const SectionOfSimulationsForVariant = ({
       title="Simulations"
       variant="data-table"
     >
-      {simulationsQuery.isPending ? (
+      {stateOfSimulations.kind === "loading" ? (
         <SkeletonOfDataTable countOfColumns={4} responsiveMode="mobile-cards" />
       ) : null}
-      {simulationsQuery.isError && typeof simulationsQuery.data === "undefined" ? (
+      {stateOfSimulations.kind === "error" ? (
         <DataLoadingErrorState
           description="The simulations for this variant could not be loaded."
-          error={simulationsQuery.error}
+          error={stateOfSimulations.error}
           onRetry={async () => {
             await simulationsQuery.refetch({ throwOnError: true });
           }}
           title="Simulations could not be loaded"
         />
       ) : null}
-      {simulationsQuery.isError && typeof simulationsQuery.data !== "undefined" ? (
-        <ErrorAlert
-          description="The latest simulations could not be loaded. Showing the last available list."
-          error={simulationsQuery.error}
-          title="Simulation list may be out of date"
-        />
+      {stateOfSimulations.kind === "data" ? (
+        <>
+          {stateOfSimulations.error === null ? null : (
+            <ErrorAlert
+              description="The latest simulations could not be loaded. Showing the last available list."
+              error={stateOfSimulations.error}
+              title="Simulation list may be out of date"
+            />
+          )}
+          <TableOfSimulationsForVariant
+            idOfProject={idOfProject}
+            idOfPrototype={idOfPrototype}
+            idOfVariant={idOfVariant}
+            simulations={stateOfSimulations.data}
+          />
+        </>
       ) : null}
-      {typeof simulationsQuery.data === "undefined" ? null : (
-        <TableOfSimulationsForVariant
-          idOfProject={idOfProject}
-          idOfPrototype={idOfPrototype}
-          idOfVariant={idOfVariant}
-          simulations={simulationsQuery.data}
-        />
-      )}
     </Section>
   );
 };

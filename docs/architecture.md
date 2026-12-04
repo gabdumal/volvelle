@@ -129,13 +129,30 @@ Feature folders describe responsibility rather than generic implementation techn
 
 Create a folder only when it has real contents. Not every feature needs every folder, and a component should not be placed in a generic `components/` folder merely because it is a React component.
 
-Shared UI follows the same responsibility-first rule. `shared/components/` groups reusable visual composition by domain (`collections/`, `feedback/`, `layout/`, `navigation/`, and `resources/`); `shared/providers/` owns application context providers; `shared/forms/` separates generic `fields/`, `controls/`, and `layout/`; and `shared/api/`, `shared/query/`, `shared/router/`, `shared/hooks/`, and `shared/lib/` retain their infrastructure boundaries. Prefer importing directly from the defining module rather than introducing barrel `index.ts` files for convenience.
+Shared UI follows the same responsibility-first rule. `shared/components/` groups reusable visual composition by domain (`collections/`, `feedback/`, `layout/`, `navigation/`, and `resources/`); `shared/providers/` owns application context providers; `shared/forms/` separates generic `fields/`, `controls/`, and `layout/`; and `shared/api/`, `shared/development/`, `shared/query/`, `shared/router/`, `shared/hooks/`, and `shared/lib/` retain their infrastructure boundaries. Development overrides used by both query and route infrastructure live in `shared/development/`, so lower-level shared modules never depend upward on `app/`. Prefer importing directly from the defining module rather than introducing barrel `index.ts` files for convenience.
+
+#### Import boundaries
+
+The production dependency direction is enforced by `client/scripts/check-architecture.mjs` and runs as part of `pnpm check`:
+
+- `shared/` must not import from `app/`, `routes/`, or `features/`.
+- A feature may import its own modules and `shared/`, but must not import another feature, `app/`, or `routes/`.
+- Cross-feature composition belongs in `app/composition/`; other `app/` modules must not import features.
+- Feature `model/` modules remain framework-independent and must not depend on that feature's `data-access/`, UI layers, or React/TanStack React packages.
+- Feature `data-access/` modules must not depend on pages, forms, tables, views, or React orchestration. A feature data adapter may use its own `development/` mock implementation.
+- Import from the defining file rather than a directory barrel. The architecture check rejects imports that resolve to a directory with an `index.ts` or `index.tsx` entry point.
+
+Unit tests may import the feature or entity definition needed to exercise a shared classifier; production modules remain subject to the stricter dependency rules.
 
 `client/src/shared/components/ui/` is intentionally kept close to upstream shadcn components. Application refactoring should compose these primitives from outside that directory rather than modifying, renaming, reformatting, or deleting the primitives themselves. The approved incremental frontend refactoring roadmap, current phase status, and progress log are maintained in the repository-root [Frontend refactoring plan](../FRONTEND_REFACTORING_PLAN.md).
 
 ### Page and form composition
 
 A route page is the screen-level composition boundary. It owns the page header, breadcrumb hierarchy, page width, route-specific context, and the arrangement of page content. A feature form owns form state, validation, fields, and submission UI; it does not render or impersonate a page.
+
+Use the query-state model from `shared/query/state-of-query.ts` when a section or page renders query results. It distinguishes initial loading, initial failure, usable data (including stale data after a failed refresh), and idle/disabled queries. Rendering remains local to the owning composition: use skeletons for initial loading, retryable loading-error feedback when no data exists, and an inline warning while preserving existing data after a refresh error. Do not introduce a universal render-prop query component that hides these decisions or TanStack Query's cache semantics.
+
+Keep wrappers only when they provide a stable semantic contract or meaningful adaptation (for example, a feature-configured table, a route fallback adapter, or a centered page layout). Remove wrappers that only forward props or split a single component's conditional content without adding a reusable responsibility. Prefer composing sections and states directly when there is only one consumer and no meaningful boundary.
 
 Create/edit pages therefore compose an explicit `Page` around a feature form:
 

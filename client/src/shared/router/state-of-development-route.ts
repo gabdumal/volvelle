@@ -1,10 +1,10 @@
 import { notFound } from "@tanstack/react-router";
 
-import type { StateOfDevelopmentRoute } from "@/app/development/types-of-route-state-overrides";
+import type { StateOfDevelopmentRoute } from "@/shared/development/types-of-route-state-overrides";
 import type { IdOfNavigableRoute } from "@/shared/router/ids-of-routes";
 
-import { getOverrideOfRouteState } from "@/app/development/get-override-of-route-state";
 import { ErrorFromCommandTransport } from "@/shared/api/error-from-command-transport";
+import { getOverrideOfRouteState } from "@/shared/development/get-override-of-route-state";
 
 interface PropsOfApplyStateOfDevelopmentRoute {
   abortController: AbortController;

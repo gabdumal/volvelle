@@ -1,9 +1,9 @@
 import type {
   IdOfDevelopmentQuery,
   StateOfDevelopmentQuery,
-} from "@/app/development/types-of-query-state-overrides";
+} from "@/shared/development/types-of-query-state-overrides";
 
-import { getOverrideOfQueryState } from "@/app/development/get-override-of-query-state";
+import { getOverrideOfQueryState } from "@/shared/development/get-override-of-query-state";
 
 interface PropsOfApplyStateOfDevelopmentQuery {
   idOfQuery: IdOfDevelopmentQuery;

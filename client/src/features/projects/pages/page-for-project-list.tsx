@@ -12,6 +12,7 @@ import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
 import { capitalizeFirst } from "@/shared/lib/strings";
 import { EMPTY } from "@/shared/lib/utils";
+import { stateOfQuery } from "@/shared/query/state-of-query";
 
 const DESCRIPTION_OF_EMPTY_PROJECT_LIST =
   "Projects keep your game ideas, prototypes, and experiments organized in one place.";
@@ -23,7 +24,7 @@ interface PropsOfPageForProjectList {
 
 const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForProjectList) => {
   const queryOfProjects = useQuery(queriesOfProject.list());
-  const projects = queryOfProjects.data ?? [];
+  const stateOfProjects = stateOfQuery(queryOfProjects);
 
   const retryLoadingProjects = async (): Promise<void> => {
     await queryOfProjects.refetch({ throwOnError: true });
@@ -40,37 +41,45 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
       title={capitalizeFirst(DEFINITION_OF_PROJECT.names.plural)}
       width="full"
     >
-      {queryOfProjects.isError && typeof queryOfProjects.data === "undefined" ? (
+      {stateOfProjects.kind === "loading" ? (
+        <TableOfProjects
+          data={[]}
+          isLoading
+          onSearchChange={onSearchChange}
+          valueOfSearch={queryOfSearch}
+        />
+      ) : null}
+      {stateOfProjects.kind === "error" ? (
         <DataLoadingErrorState
           description="It was not possible to load your projects. Check the application status and try again."
-          error={queryOfProjects.error}
+          error={stateOfProjects.error}
           onRetry={retryLoadingProjects}
           title="Projects could not be loaded"
         />
-      ) : (
+      ) : null}
+      {stateOfProjects.kind === "data" ? (
         <>
-          {queryOfProjects.isError ? (
+          {stateOfProjects.error === null ? null : (
             <ErrorAlert
               description="Projects could not be refreshed. Previously loaded information is still shown."
-              error={queryOfProjects.error}
+              error={stateOfProjects.error}
               title="Projects refresh failed"
             />
-          ) : null}
-          {queryOfProjects.data?.length === EMPTY ? (
+          )}
+          {stateOfProjects.data.length === EMPTY ? (
             <EmptyStateForCollection
               description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
               nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
             />
           ) : (
             <TableOfProjects
-              data={projects}
-              isLoading={queryOfProjects.isPending}
+              data={stateOfProjects.data}
               onSearchChange={onSearchChange}
               valueOfSearch={queryOfSearch}
             />
           )}
         </>
-      )}
+      ) : null}
     </Page>
   );
 };
