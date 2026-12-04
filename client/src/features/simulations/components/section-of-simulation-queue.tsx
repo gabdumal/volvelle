@@ -1,65 +1,44 @@
 import { IconActivity } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { isLoadErrorOfSimulation } from "@/features/simulations/api/api-of-simulation";
-import {
-  queriesOfSimulation,
-  shouldPollSimulation,
-} from "@/features/simulations/api/queries-of-simulation";
 import { BlockOfTrialProgressOfSimulation } from "@/features/simulations/components/block-of-trial-progress-of-simulation";
 import { CardForSimulation } from "@/features/simulations/components/card-for-simulation";
-import {
-  DECIMAL_PLACES_FOR_PERCENTAGE,
-  percentageOfTotal,
-} from "@/features/simulations/utilities-of-simulation";
+import { useSimulationQueueViewModel } from "@/features/simulations/hooks/use-simulation-queue-view-model";
+import { DECIMAL_PLACES_FOR_PERCENTAGE } from "@/features/simulations/utilities-of-simulation";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { EmptyStateForDataLoadingError } from "@/shared/components/feedback/loading/empty-state-for-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
 import { Card, CardContent } from "@/shared/components/ui/card";
 import { Progress } from "@/shared/components/ui/progress";
-import { EMPTY } from "@/shared/lib/utils";
 
 const SectionOfSimulationQueue = () => {
-  const queueStatusQuery = useQuery(queriesOfSimulation.queueStatus());
-  const queueQuery = useQuery(queriesOfSimulation.queue());
-  const idOfActiveSimulation = queueStatusQuery.data?.idOfActiveSimulation ?? null;
-  const activeSimulationQuery = useQuery({
-    ...queriesOfSimulation.detail(idOfActiveSimulation ?? ""),
-    enabled: idOfActiveSimulation !== null,
-  });
-
-  const activeSimulation = activeSimulationQuery.data;
-  const activeSimulationSummaryQuery = useQuery({
-    ...queriesOfSimulation.summary(
-      idOfActiveSimulation ?? "",
-      shouldPollSimulation(activeSimulation ?? null),
-    ),
-    enabled: idOfActiveSimulation !== null && typeof activeSimulation !== "undefined",
-  });
-  const summaryOfActiveSimulation = activeSimulationSummaryQuery.data;
-  const queuedSimulations = queueQuery.data ?? [];
-  const hasQueuedSimulations = queuedSimulations.length > EMPTY;
-  const error = queueStatusQuery.error ?? queueQuery.error ?? activeSimulationQuery.error;
-  const workerPoolCapacity = queueStatusQuery.data?.workerPoolCapacity ?? EMPTY;
-  const countOfLeasedWorkers = Math.min(
-    queueStatusQuery.data?.countOfLeasedWorkers ?? EMPTY,
+  const {
+    activeSimulation,
+    countOfLeasedWorkers,
+    countOfQueuedSimulations,
+    error,
+    hasQueuedSimulations,
+    idOfActiveSimulation,
+    isActiveSimulationPending,
+    isActiveSimulationSummaryError,
+    isActiveSimulationSummaryPending,
+    isQueuedSimulationsSuccess,
+    isQueuePending,
+    isQueueStatusSuccess,
+    percentageOfWorkerPoolInUse,
+    queuedSimulations,
+    retryQueue,
+    summaryOfActiveSimulation,
     workerPoolCapacity,
-  );
-  const percentageOfWorkerPoolInUse = percentageOfTotal(countOfLeasedWorkers, workerPoolCapacity);
+  } = useSimulationQueueViewModel();
 
   if (error !== null && isLoadErrorOfSimulation(error)) {
     return (
       <Section title="Simulation queue">
         <EmptyStateForDataLoadingError
           description="The simulation queue could not be loaded. Check the application status and try again."
-          onRetry={async () => {
-            await Promise.all([
-              queueStatusQuery.refetch(),
-              queueQuery.refetch(),
-              ...(idOfActiveSimulation === null ? [] : [activeSimulationQuery.refetch()]),
-            ]);
-          }}
+          onRetry={retryQueue}
           title="Simulation queue could not be loaded"
         />
       </Section>
@@ -72,10 +51,8 @@ const SectionOfSimulationQueue = () => {
         Simulations execute in FIFO order. One simulation runs at a time, while its trials use the
         available worker pool.
       </p>
-      {queueStatusQuery.isPending || queueQuery.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading queue…</p>
-      ) : null}
-      {queueStatusQuery.isSuccess ? (
+      {isQueuePending ? <p className="text-sm text-muted-foreground">Loading queue…</p> : null}
+      {isQueueStatusSuccess ? (
         <Card size="sm">
           <CardContent className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-3 text-sm">
@@ -95,7 +72,7 @@ const SectionOfSimulationQueue = () => {
           </CardContent>
         </Card>
       ) : null}
-      {activeSimulationQuery.isPending && idOfActiveSimulation !== null ? (
+      {isActiveSimulationPending ? (
         <p className="text-sm text-muted-foreground">Loading active simulation…</p>
       ) : null}
       {typeof activeSimulation === "undefined" ? null : (
@@ -110,15 +87,15 @@ const SectionOfSimulationQueue = () => {
               summary={summaryOfActiveSimulation}
             />
           )}
-          {activeSimulationSummaryQuery.isPending ? (
+          {isActiveSimulationSummaryPending ? (
             <p className="text-xs text-muted-foreground">Loading trial progress…</p>
           ) : null}
-          {activeSimulationSummaryQuery.isError ? (
+          {isActiveSimulationSummaryError ? (
             <p className="text-xs text-muted-foreground">Trial progress is unavailable.</p>
           ) : null}
         </CardForSimulation>
       )}
-      {queueStatusQuery.isSuccess && idOfActiveSimulation === null ? (
+      {isQueueStatusSuccess && idOfActiveSimulation === null ? (
         <EmptyState
           description="The execution slot is available. A queued simulation will start when one is waiting."
           icon={<IconActivity />}
@@ -130,8 +107,7 @@ const SectionOfSimulationQueue = () => {
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-medium">Waiting queue</h3>
         <span className="text-xs text-muted-foreground tabular-nums">
-          {queueQuery.data?.length ?? queueStatusQuery.data?.countOfQueuedSimulations ?? EMPTY}{" "}
-          queued
+          {countOfQueuedSimulations} queued
         </span>
       </div>
       {hasQueuedSimulations ? (
@@ -150,7 +126,7 @@ const SectionOfSimulationQueue = () => {
           ))}
         </div>
       ) : null}
-      {queueQuery.isSuccess && !hasQueuedSimulations ? (
+      {isQueuedSimulationsSuccess && !hasQueuedSimulations ? (
         <EmptyState
           description="New simulations are automatically added here and start when the execution slot becomes available."
           icon={<IconActivity />}

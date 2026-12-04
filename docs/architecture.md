@@ -134,7 +134,7 @@ Prototype-specific behavior stays inside `features/prototypes/`. `FieldForLudiiD
 
 Variant activation management stays inside `features/variants/`. `useVariantActivationDraft` derives the draft table rows, included/hidden counts, and changed activation updates from the workspace provider. It exposes focused individual/bulk update, discard, and successful-save operations. The provider is mounted by the Prototype parent route above its tab content, so staged activation and the selected Included/Manage view survive the Prototype Overview/Variants content unmounting. `PanelForVariantManagement` owns mutation feedback and sticky actions; `TableOfVariants` owns variant filters and filtered bulk controls. A failed save leaves the staged activation map intact, while a successful save installs the returned catalogue state as the new baseline.
 
-Simulation creation loads compatible agents in the TanStack Router route loader through `loadQueryOfRoute`. The route's pending UI owns loading, and its error boundary handles discovery failures. `FormOfSimulation` consumes the prefetched result with `useSuspenseQuery`; the no-compatible-agent case is a regular page rather than a second form or a loading-form variant. Selected-agent configuration inspection remains a secondary query inside the form because it depends on the user's player assignments. Create/edit forms do not add a second header-level submit action; the shared form layout owns the actions at the bottom of the field group.
+Simulation creation loads compatible agents in the TanStack Router route loader through `loadQueryOfRoute` and returns the discovery result as loader data. The route's pending UI owns loading, and its error boundary handles discovery failures. The route renders `PageForUnavailableAgents` when discovery succeeds but finds no compatible agents; `FormOfSimulation` receives the already-loaded player count and agent names and owns only form composition and submission. `useAgentConfigurationsForAssignments` keeps selected agent names keyed by Ludii player position, deduplicates them for inspection, and skips inspection while no player has selected an agent. Create/edit forms do not add a second header-level submit action; the shared form layout owns the actions at the bottom of the field group.
 
 ### Simulation UI surfaces
 
@@ -142,7 +142,8 @@ Simulation creation loads compatible agents in the TanStack Router route loader 
 - Variant details show the simulations belonging to that variant in the shared DataTable system.
 - Simulation details use the simulation name as the page title and expose standard Edit/Delete actions. Details include notes and creation time, status/lifecycle actions, trial progress, configuration/player assignments, aggregate results, and trial history.
 - Simulation editing exposes only name and notes. Deletion cancels active execution as needed, waits for worker release, and removes the simulation with its trial history.
-- React Query owns API caching and polling. Summary and trial history receive a final refresh when a simulation leaves an active state so their last committed state is not left behind the simulation status.
+- `useSimulationQueueViewModel` owns the queue/status, active-simulation and active-progress queries plus worker-utilization and error-precedence derivation. `useSimulationDetails` owns summary/trial queries, lifecycle mutations and final refresh after the simulation leaves an active state. Summary and trial history therefore do not remain behind the terminal simulation status.
+- Global queue and queue-status polling intentionally remain at one-second intervals even while the queue is idle. The queue can be modified by another window or process, and those changes do not invalidate this window's local React Query cache. Active simulation detail, summary, trial-history and variant lists continue polling only while their simulation is active.
 
 ## 5. Simulation scheduling and execution
 
@@ -345,7 +346,7 @@ client/src/routes/                            TanStack file-based routes (genera
 client/src/features/projects/                 Project API, forms, pages, tables
 client/src/features/prototypes/               Prototype API, forms, pages, tables
 client/src/features/variants/                 Variant catalogue, workspace, forms, tables
-client/src/features/simulations/              Agent discovery UI, creation/edit forms, queue, detail, results, trials
+client/src/features/simulations/              Agent discovery hooks, creation/edit forms, queue/detail view models, results, trials
 client/src/shared/forms/                      Shared entity form hooks, layout, fields, actions and errors
 client/src/shared/components/                 Shared layout, navigation, resources, feedback and UI primitives
 client/src-tauri/src/features/                Rust domain models, operations, persistence and Tauri commands

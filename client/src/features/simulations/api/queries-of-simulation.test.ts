@@ -2,7 +2,12 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
-import { shouldPollSimulation } from "@/features/simulations/api/queries-of-simulation";
+import {
+  MILLISECONDS_OF_QUEUE_REFRESH,
+  queriesOfSimulation,
+  shouldPollSimulation,
+} from "@/features/simulations/api/queries-of-simulation";
+import { MILLISECONDS_PER_SECOND } from "@/shared/lib/time";
 
 const createSimulationWithStatus = (status: string): DtoOfSimulation =>
   ({
@@ -26,6 +31,12 @@ describe("Simulation query polling", () => {
     for (const status of ["queued", "running", "pausing", "stopping", "cancelling"]) {
       expect(shouldPollSimulation(createSimulationWithStatus(status))).toBe(true);
     }
+  });
+
+  it("keeps queue polling responsive while idle to detect work from other processes", () => {
+    expect(queriesOfSimulation.queue().refetchInterval).toBe(MILLISECONDS_OF_QUEUE_REFRESH);
+    expect(queriesOfSimulation.queueStatus().refetchInterval).toBe(MILLISECONDS_OF_QUEUE_REFRESH);
+    expect(MILLISECONDS_OF_QUEUE_REFRESH).toBe(MILLISECONDS_PER_SECOND);
   });
 
   it("stops polling paused and terminal simulations", () => {

@@ -1,18 +1,22 @@
 import {
   type ErrorComponentProps,
   createFileRoute,
+  useLoaderData,
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
 
 import { isAgentDiscoveryErrorOfSimulation } from "@/features/simulations/api/api-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
+import { PageForUnavailableAgents } from "@/features/simulations/components/page-for-unavailable-agents";
 import { FormOfSimulation } from "@/features/simulations/forms/form-of-simulation";
 import { PageForNotFoundVariant } from "@/features/variants/components/page-for-not-found-variant";
 import { useContextOfVariant } from "@/features/variants/hooks/use-context-of-variant";
+import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { EmptyStateForDataLoadingError } from "@/shared/components/feedback/loading/empty-state-for-data-loading-error";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import { EMPTY } from "@/shared/lib/utils";
 import { loadQueryOfRoute } from "@/shared/router/loading-of-resource";
 import { applyStateOfDevelopmentRouteForNavigation } from "@/shared/router/state-of-development-route";
 
@@ -46,6 +50,7 @@ const ComponentForErrorOnRouteToCreateSimulation = ({ error }: ErrorComponentPro
 
 const ComponentForRouteToCreateSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
+  const agentDiscovery = useLoaderData({ from: ID_OF_ROUTE_FOR_SIMULATION_CREATION });
   const navigate = useNavigate();
   const { project, prototype, variant } = useContextOfVariant({
     idOfProject,
@@ -57,12 +62,32 @@ const ComponentForRouteToCreateSimulation = () => {
     return <PageForNotFoundVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />;
   }
 
+  if (agentDiscovery === null) {
+    return null;
+  }
+
   const handleCancel = async (): Promise<void> => {
     await navigate({
       params: { idOfProject, idOfPrototype, idOfVariant },
       to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
     });
   };
+
+  if (agentDiscovery.registeredAgentNames.length === EMPTY) {
+    return (
+      <PageForUnavailableAgents
+        breadcrumbs={
+          <BreadcrumbsOfVariant
+            current="Create simulation"
+            project={project}
+            prototype={prototype}
+            variant={variant}
+          />
+        }
+        onCancel={handleCancel}
+      />
+    );
+  }
 
   const handleCreated = async (idOfSimulation: string): Promise<void> => {
     await navigate({
@@ -73,11 +98,14 @@ const ComponentForRouteToCreateSimulation = () => {
 
   return (
     <FormOfSimulation
+      countOfPlayers={agentDiscovery.countOfPlayers}
       idOfVariant={idOfVariant}
+      key={idOfVariant}
       onCancel={handleCancel}
       onCreated={handleCreated}
       project={project}
       prototype={prototype}
+      registeredAgentNames={agentDiscovery.registeredAgentNames}
       variant={variant}
     />
   );
@@ -99,12 +127,10 @@ const Route = createFileRoute(
       return null;
     }
 
-    await loadQueryOfRoute({
+    return await loadQueryOfRoute({
       optionsOfQuery: queriesOfSimulation.agentsForVariant(params.idOfVariant),
       queryClient: context.queryClient,
     });
-
-    return null;
   },
 });
 

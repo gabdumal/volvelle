@@ -1,19 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
-
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
-import { useLifecycleMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
-import {
-  queriesOfSimulation,
-  shouldPollSimulation,
-} from "@/features/simulations/api/queries-of-simulation";
 import { parseConfigurationOfSimulation } from "@/features/simulations/api/schemas-of-simulation";
 import { ActionsOfSimulationLifecycle } from "@/features/simulations/components/details/actions-of-simulation-lifecycle";
 import { SectionOfSimulationConfiguration } from "@/features/simulations/components/details/section-of-simulation-configuration";
 import { SectionOfSimulationResults } from "@/features/simulations/components/details/section-of-simulation-results";
 import { SectionOfTrialHistoryOfSimulation } from "@/features/simulations/components/details/section-of-trial-history-of-simulation";
 import { SectionOfTrialProgressOfSimulation } from "@/features/simulations/components/details/section-of-trial-progress-of-simulation";
+import { useSimulationDetails } from "@/features/simulations/hooks/use-simulation-details";
 import { AlertForError } from "@/shared/components/feedback/alert-for-error";
 import { Section } from "@/shared/components/layout/section";
 import { ItemOfListOfDescriptions } from "@/shared/components/resources/list-of-descriptions";
@@ -26,40 +19,20 @@ interface PropsOfSectionOfSimulationDetails {
 }
 
 const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDetails) => {
-  const isPolling = shouldPollSimulation(simulation);
-  const summaryQuery = useQuery({
-    ...queriesOfSimulation.summary(simulation.id, isPolling),
-  });
-  const trialsQuery = useQuery({
-    ...queriesOfSimulation.trials(simulation.id, isPolling),
-  });
-  const pauseMutation = useLifecycleMutationOfSimulation("pause", simulation.id);
-  const resumeMutation = useLifecycleMutationOfSimulation("resume", simulation.id);
-  const stopMutation = useLifecycleMutationOfSimulation("stop", simulation.id);
-  const forceStopMutation = useLifecycleMutationOfSimulation("cancel", simulation.id);
-  const wasPollingRef = useRef(isPolling);
-  const isPendingMutation =
-    pauseMutation.isPending ||
-    resumeMutation.isPending ||
-    stopMutation.isPending ||
-    forceStopMutation.isPending;
-  const mutationError =
-    pauseMutation.error ?? resumeMutation.error ?? stopMutation.error ?? forceStopMutation.error;
-
-  useEffect(() => {
-    // Summary and trial polling can stop on different ticks.
-    // Refresh both after the simulation leaves an active state.
-    if (wasPollingRef.current && !isPolling) {
-      Promise.all([summaryQuery.refetch(), trialsQuery.refetch()]).catch(() => {
-        // The queries retain their own error states if the final refresh fails.
-      });
-    }
-
-    wasPollingRef.current = isPolling;
-  }, [isPolling, summaryQuery, trialsQuery]);
-
-  const summary = summaryQuery.data;
-  const trials = trialsQuery.data ?? [];
+  const {
+    errorOfMutation: mutationError,
+    errorOfSummary,
+    errorOfTrials,
+    handleForceStop,
+    handlePause,
+    handleResume,
+    handleStop,
+    isPendingMutation,
+    isSummaryPending,
+    isTrialsPending,
+    summary,
+    trials,
+  } = useSimulationDetails(simulation);
   const configuration = parseConfigurationOfSimulation(simulation.configurationJson);
 
   return (
@@ -67,18 +40,10 @@ const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDe
       <Section title="Status">
         <ActionsOfSimulationLifecycle
           isPending={isPendingMutation}
-          onForceStop={() => {
-            forceStopMutation.mutate();
-          }}
-          onPause={() => {
-            pauseMutation.mutate();
-          }}
-          onResume={() => {
-            resumeMutation.mutate();
-          }}
-          onStop={() => {
-            stopMutation.mutate();
-          }}
+          onForceStop={handleForceStop}
+          onPause={handlePause}
+          onResume={handleResume}
+          onStop={handleStop}
           simulation={simulation}
         />
       </Section>
@@ -110,8 +75,8 @@ const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDe
 
       <SectionOfTrialProgressOfSimulation
         countOfTrialsRequested={simulation.countOfTrialsRequested}
-        error={summaryQuery.isError ? summaryQuery.error : null}
-        isPending={summaryQuery.isPending}
+        error={errorOfSummary}
+        isPending={isSummaryPending}
         summary={summary}
       />
       <Separator />
@@ -124,8 +89,8 @@ const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDe
       )}
       <Separator />
       <SectionOfTrialHistoryOfSimulation
-        error={trialsQuery.isError ? trialsQuery.error : null}
-        isPending={trialsQuery.isPending}
+        error={errorOfTrials}
+        isPending={isTrialsPending}
         trials={trials}
       />
     </div>

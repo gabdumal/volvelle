@@ -6,6 +6,8 @@ import { apiOfSimulation } from "@/features/simulations/api/api-of-simulation";
 import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from "@/shared/lib/time";
 
 const MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH = MILLISECONDS_PER_SECOND;
+// The queue is shared with other windows and processes; keep idle polling responsive to their work.
+const MILLISECONDS_OF_QUEUE_REFRESH = MILLISECONDS_PER_SECOND;
 const MINUTES_OF_AGENT_DISCOVERY_STALE_TIME = 5;
 
 const STATUS_OF_ACTIVE_SIMULATION = new Set([
@@ -76,13 +78,13 @@ const queriesOfSimulation = {
     queryOptions({
       queryFn: async () => await apiOfSimulation.listQueued(),
       queryKey: keysOfSimulation.queue(),
-      refetchInterval: MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH,
+      refetchInterval: MILLISECONDS_OF_QUEUE_REFRESH,
     }),
   queueStatus: () =>
     queryOptions({
       queryFn: async () => await apiOfSimulation.getQueueStatus(),
       queryKey: keysOfSimulation.queueStatus(),
-      refetchInterval: MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH,
+      refetchInterval: MILLISECONDS_OF_QUEUE_REFRESH,
     }),
   summary: (idOfSimulation: string, isPolling = false) =>
     queryOptions({
@@ -98,4 +100,9 @@ const queriesOfSimulation = {
     }),
 };
 
-export { keysOfSimulation, queriesOfSimulation, shouldPollSimulation };
+export {
+  keysOfSimulation,
+  MILLISECONDS_OF_QUEUE_REFRESH,
+  queriesOfSimulation,
+  shouldPollSimulation,
+};
