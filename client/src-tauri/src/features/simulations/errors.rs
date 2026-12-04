@@ -2,11 +2,16 @@ use serde::Serialize;
 use specta::Type;
 use thiserror::Error;
 
-use super::{names::NAMES_OF_SIMULATION, operations::ErrorOfSimulationOperation};
+use super::{
+    names::NAMES_OF_SIMULATION, operations::ErrorOfSimulationOperation,
+    persistence::ErrorOfSimulationPersistence,
+};
 
 use crate::{
     features::variants::names::NAMES_OF_VARIANT,
-    shared::messages::{message_of_invalid_identifier, message_of_storage_error},
+    shared::messages::{
+        message_of_entity_was_not_found, message_of_invalid_identifier, message_of_storage_error,
+    },
 };
 
 #[derive(Debug, Error)]
@@ -32,6 +37,7 @@ pub enum ErrorOfSimulationCommand {
 pub struct ErrorCodesOfSimulation {
     pub invalid_id_of_variant: &'static str,
     pub invalid_id_of_simulation: &'static str,
+    pub simulation_not_found: &'static str,
     pub invalid_request: &'static str,
     pub ludii_runtime_unavailable: &'static str,
     pub agent_not_compatible: &'static str,
@@ -44,6 +50,7 @@ pub struct ErrorCodesOfSimulation {
 pub const ERROR_CODES_OF_SIMULATION: ErrorCodesOfSimulation = ErrorCodesOfSimulation {
     invalid_id_of_variant: "INVALID_ID_OF_VARIANT",
     invalid_id_of_simulation: "INVALID_ID_OF_SIMULATION",
+    simulation_not_found: "SIMULATION_NOT_FOUND",
     invalid_request: "INVALID_REQUEST",
     ludii_runtime_unavailable: "LUDII_RUNTIME_UNAVAILABLE",
     agent_not_compatible: "AGENT_NOT_COMPATIBLE",
@@ -85,6 +92,12 @@ impl From<ErrorOfSimulationCommand> for CommandErrorOfSimulation {
                 ErrorOfSimulationOperation::AgentNotCompatible(name) => (
                     ERROR_CODES_OF_SIMULATION.agent_not_compatible,
                     format!("The selected agent '{name}' is not available for this variant."),
+                ),
+                ErrorOfSimulationOperation::Persistence(
+                    ErrorOfSimulationPersistence::SimulationNotFound,
+                ) => (
+                    ERROR_CODES_OF_SIMULATION.simulation_not_found,
+                    message_of_entity_was_not_found(NAMES_OF_SIMULATION),
                 ),
                 ErrorOfSimulationOperation::Persistence(error) => {
                     tracing::error!(%error, "Simulation persistence operation failed");

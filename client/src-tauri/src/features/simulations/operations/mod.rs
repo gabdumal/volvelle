@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use sqlx::SqlitePool;
 use thiserror::Error;
 
-use crate::shared::domain::ids::{IdOfSimulation, IdOfVariant};
+use crate::shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfVariant};
 
 use super::{
     model::{
@@ -175,6 +175,13 @@ pub async fn list_simulations_of_variant(
     id_of_variant: IdOfVariant,
 ) -> Result<Vec<Simulation>, ErrorOfSimulationOperation> {
     Ok(persistence::list_simulations_of_variant(database, id_of_variant).await?)
+}
+
+pub async fn list_ids_of_simulations_of_project(
+    database: &SqlitePool,
+    id_of_project: IdOfProject,
+) -> Result<Vec<IdOfSimulation>, ErrorOfSimulationOperation> {
+    Ok(persistence::list_ids_of_simulations_of_project(database, id_of_project).await?)
 }
 
 #[derive(Debug, Clone, PartialEq)]

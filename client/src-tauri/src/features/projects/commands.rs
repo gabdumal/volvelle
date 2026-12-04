@@ -1,10 +1,13 @@
 use tauri::State;
 
-use crate::{app::state::StateOfApp, shared::domain::ids::IdOfProject};
+use crate::{
+    app::state::StateOfApp, features::simulations::coordinator::CoordinatorOfSimulations,
+    shared::domain::ids::IdOfProject,
+};
 
 use super::{
     dto::{CreateRequestOfProject, DtoOfProject, DtoOfSummaryOfProject, UpdateRequestOfProject},
-    errors::CommandErrorOfProject,
+    errors::{CommandErrorOfProject, ErrorOfProject},
     operations,
 };
 
@@ -61,12 +64,29 @@ pub async fn update_project(
 #[specta::specta]
 pub async fn delete_project(
     state: State<'_, StateOfApp>,
+    coordinator: State<'_, CoordinatorOfSimulations>,
     id: String,
 ) -> Result<(), CommandErrorOfProject> {
+    const MAXIMUM_ATTEMPTS_TO_DELETE_PROJECT: usize = 3;
+
     let id_of_project = parse_id_of_project(&id)?;
-    operations::delete_project(&state.database, id_of_project)
-        .await
-        .map_err(Into::into)
+
+    for _ in 0..MAXIMUM_ATTEMPTS_TO_DELETE_PROJECT {
+        coordinator
+            .cancel_and_wait_for_simulations_of_project(id_of_project)
+            .await
+            .map_err(CommandErrorOfProject::simulation_coordinator_failure)?;
+
+        match operations::delete_project(&state.database, id_of_project).await {
+            Ok(()) => return Ok(()),
+            Err(ErrorOfProject::SimulationsRequireCancellation) => continue,
+            Err(error) => return Err(error.into()),
+        }
+    }
+
+    Err(CommandErrorOfProject::simulation_coordinator_failure(
+        "New simulations continued to appear while the project was being deleted.",
+    ))
 }
 
 fn parse_id_of_project(id: &str) -> Result<IdOfProject, CommandErrorOfProject> {

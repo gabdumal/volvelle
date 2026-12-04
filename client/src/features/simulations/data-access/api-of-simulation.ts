@@ -147,7 +147,8 @@ const isAgentDiscoveryErrorOfSimulation = (error: unknown): boolean =>
 
 const isNotFoundErrorOfSimulation = (error: unknown): boolean =>
   error instanceof ErrorFromSimulationApi &&
-  error.code === ERROR_CODES_OF_SIMULATION.invalidIdOfSimulation;
+  (error.code === ERROR_CODES_OF_SIMULATION.invalidIdOfSimulation ||
+    error.code === ERROR_CODES_OF_SIMULATION.simulationNotFound);
 
 const isLoadErrorOfSimulation = isCommandLoadError;
 

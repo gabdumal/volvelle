@@ -47,10 +47,16 @@ describe("Simulation API error classification", () => {
     ).toBe(true);
     expect(
       isNotFoundErrorOfSimulation(
+        createErrorFromSimulationApi(ERROR_CODES_OF_SIMULATION.simulationNotFound),
+      ),
+    ).toBe(true);
+    expect(
+      isNotFoundErrorOfSimulation(
         createErrorFromSimulationApi(ERROR_CODES_OF_SIMULATION.simulationStorageError),
       ),
     ).toBe(false);
     expect(isNotFoundErrorOfSimulation(new TypeError("Unexpected failure"))).toBe(false);
+    expect(isNotFoundErrorOfSimulation(null)).toBe(false);
   });
 
   it("recognizes transport, command, and response-validation failures", () => {

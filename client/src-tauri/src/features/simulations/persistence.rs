@@ -3,7 +3,7 @@ use thiserror::Error;
 
 use crate::{
     features::variants::model::MetadataOfGame,
-    shared::domain::ids::{IdOfSimulation, IdOfTrial, IdOfVariant},
+    shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfTrial, IdOfVariant},
 };
 
 use super::model::{
@@ -234,6 +234,33 @@ pub async fn delete_simulation(
 
     transaction.commit().await?;
     Ok(())
+}
+
+pub async fn list_ids_of_simulations_of_project(
+    database: &SqlitePool,
+    id_of_project: IdOfProject,
+) -> Result<Vec<IdOfSimulation>, ErrorOfSimulationPersistence> {
+    let ids = sqlx::query_scalar::<_, String>(
+        "SELECT simulations.id \
+         FROM simulations \
+         INNER JOIN variants_of_prototype ON variants_of_prototype.id = simulations.id_of_variant \
+         INNER JOIN prototypes ON prototypes.id = variants_of_prototype.id_of_prototype \
+         WHERE prototypes.id_of_project = ? \
+         ORDER BY simulations.created_at, simulations.id",
+    )
+    .bind(id_of_project.to_string())
+    .fetch_all(database)
+    .await?;
+
+    ids.into_iter()
+        .map(|id| {
+            id.parse::<IdOfSimulation>().map_err(|error| {
+                ErrorOfSimulationPersistence::InvalidStoredData(format!(
+                    "invalid simulation identifier while listing project descendants: {error}"
+                ))
+            })
+        })
+        .collect()
 }
 
 pub async fn list_simulations_of_variant(

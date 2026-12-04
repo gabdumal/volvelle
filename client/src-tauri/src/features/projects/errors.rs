@@ -25,6 +25,8 @@ pub enum ErrorOfProject {
     DuplicateName,
     #[error("Project was not found.")]
     ProjectNotFound,
+    #[error("The project contains simulations that must be cancelled before deletion.")]
+    SimulationsRequireCancellation,
     #[error("Stored project data is invalid: {0}")]
     InvalidStoredData(String),
     #[error("Project storage operation failed: {0}")]
@@ -63,6 +65,7 @@ pub struct ErrorCodesOfProject {
     pub name_is_duplicate: &'static str,
     pub notes_are_too_long: &'static str,
     pub storage_error: &'static str,
+    pub simulation_coordinator_error: &'static str,
 }
 
 pub const ERROR_CODES_OF_PROJECT: ErrorCodesOfProject = ErrorCodesOfProject {
@@ -73,6 +76,7 @@ pub const ERROR_CODES_OF_PROJECT: ErrorCodesOfProject = ErrorCodesOfProject {
     name_is_duplicate: "NAME_IS_DUPLICATE",
     notes_are_too_long: "NOTES_ARE_TOO_LONG",
     storage_error: "STORAGE_ERROR",
+    simulation_coordinator_error: "SIMULATION_COORDINATOR_ERROR",
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -88,6 +92,18 @@ impl CommandErrorOfProject {
         Self {
             code: ERROR_CODES_OF_PROJECT.invalid_id_of_project.to_owned(),
             message: message_of_invalid_identifier(NAMES_OF_PROJECT),
+            field: None,
+        }
+    }
+
+    pub fn simulation_coordinator_failure(reason: impl std::fmt::Display) -> Self {
+        tracing::error!(%reason, "Could not stop simulations before deleting project");
+        Self {
+            code: ERROR_CODES_OF_PROJECT
+                .simulation_coordinator_error
+                .to_owned(),
+            message: "One or more simulations could not be stopped. The project was not deleted."
+                .to_owned(),
             field: None,
         }
     }
@@ -119,6 +135,11 @@ impl From<ErrorOfProject> for CommandErrorOfProject {
             ErrorOfProject::ProjectNotFound => (
                 ERROR_CODES_OF_PROJECT.project_not_found,
                 message_of_entity_was_not_found(NAMES_OF_PROJECT),
+                None,
+            ),
+            ErrorOfProject::SimulationsRequireCancellation => (
+                ERROR_CODES_OF_PROJECT.simulation_coordinator_error,
+                "One or more simulations must be stopped before deleting this project.".to_owned(),
                 None,
             ),
             ErrorOfProject::InvalidStoredData(reason) => {
@@ -156,5 +177,9 @@ mod tests {
         let error_codes = serde_json::to_value(ERROR_CODES_OF_PROJECT).unwrap();
         assert_eq!(error_codes["nameIsRequired"], "NAME_IS_REQUIRED");
         assert_eq!(error_codes["storageError"], "STORAGE_ERROR");
+        assert_eq!(
+            error_codes["simulationCoordinatorError"],
+            "SIMULATION_COORDINATOR_ERROR"
+        );
     }
 }

@@ -2,7 +2,10 @@ import { queryOptions } from "@tanstack/react-query";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
-import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
+import {
+  apiOfSimulation,
+  isNotFoundErrorOfSimulation,
+} from "@/features/simulations/data-access/api-of-simulation";
 import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from "@/shared/lib/time";
 
 const MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH = MILLISECONDS_PER_SECOND;
@@ -61,6 +64,7 @@ const queriesOfSimulation = {
       queryFn: async () => await apiOfSimulation.get(idOfSimulation),
       queryKey: keysOfSimulation.detail(idOfSimulation),
       refetchInterval: (query) =>
+        !isNotFoundErrorOfSimulation(query.state.error) &&
         shouldPollSimulation(query.state.data ?? null)
           ? MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH
           : false,
@@ -70,6 +74,7 @@ const queriesOfSimulation = {
       queryFn: async () => await apiOfSimulation.listOfVariant(idOfVariant),
       queryKey: keysOfSimulation.listOfVariant(idOfVariant),
       refetchInterval: (query) =>
+        !isNotFoundErrorOfSimulation(query.state.error) &&
         query.state.data?.some((simulation) => shouldPollSimulation(simulation)) === true
           ? MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH
           : false,
@@ -78,7 +83,8 @@ const queriesOfSimulation = {
     queryOptions({
       queryFn: async () => await apiOfSimulation.listQueued(),
       queryKey: keysOfSimulation.queue(),
-      refetchInterval: MILLISECONDS_OF_QUEUE_REFRESH,
+      refetchInterval: (query) =>
+        isNotFoundErrorOfSimulation(query.state.error) ? false : MILLISECONDS_OF_QUEUE_REFRESH,
     }),
   queueStatus: () =>
     queryOptions({
@@ -90,13 +96,19 @@ const queriesOfSimulation = {
     queryOptions({
       queryFn: async () => await apiOfSimulation.getSummary(idOfSimulation),
       queryKey: keysOfSimulation.summary(idOfSimulation),
-      refetchInterval: isPolling ? MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH : false,
+      refetchInterval: (query) =>
+        isPolling && !isNotFoundErrorOfSimulation(query.state.error)
+          ? MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH
+          : false,
     }),
   trials: (idOfSimulation: string, isPolling = false) =>
     queryOptions({
       queryFn: async () => await apiOfSimulation.listTrials(idOfSimulation),
       queryKey: keysOfSimulation.trials(idOfSimulation),
-      refetchInterval: isPolling ? MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH : false,
+      refetchInterval: (query) =>
+        isPolling && !isNotFoundErrorOfSimulation(query.state.error)
+          ? MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH
+          : false,
     }),
 };
 

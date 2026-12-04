@@ -19,7 +19,7 @@ use crate::{
             WorkerOfLudiiTrialExecution, execute_ludii_trial_on_blocking_pool,
         },
     },
-    shared::domain::ids::IdOfSimulation,
+    shared::domain::ids::{IdOfProject, IdOfSimulation},
 };
 
 use super::{
@@ -28,6 +28,7 @@ use super::{
         PurposeOfTrialSeed, StatusOfSimulation, StatusOfTrial, Trial, derive_seed_of_trial,
     },
     operations::{self, ErrorOfSimulationOperation},
+    persistence::ErrorOfSimulationPersistence,
     worker_pool::{
         FactoryOfLudiiTrialWorker, PoolOfLudiiSimulationWorkers, worker_count_from_environment,
     },
@@ -294,9 +295,18 @@ impl CoordinatorOfSimulations {
     /// released their control entry. Deletion must never race a live trial worker.
     pub async fn cancel_and_wait_for_completion(&self, id: IdOfSimulation) -> Result<(), String> {
         loop {
-            let simulation = operations::get_simulation(&self.database, id)
-                .await
-                .map_err(message_of_operation)?;
+            let simulation = match operations::get_simulation(&self.database, id).await {
+                Ok(simulation) => simulation,
+                Err(ErrorOfSimulationOperation::Persistence(
+                    ErrorOfSimulationPersistence::SimulationNotFound,
+                )) => {
+                    self.signal_if_present(id, DirectiveOfSimulationWorker::Cancel, true)
+                        .await?;
+                    self.notify_queue_changed();
+                    break;
+                }
+                Err(error) => return Err(message_of_operation(error)),
+            };
 
             match simulation.status() {
                 StatusOfSimulation::Queued
@@ -306,9 +316,22 @@ impl CoordinatorOfSimulations {
                 | StatusOfSimulation::Stopping => {
                     let status_before_transition = simulation.status();
                     if let Err(message) = self.cancel(id).await {
-                        let latest = operations::get_simulation(&self.database, id)
-                            .await
-                            .map_err(message_of_operation)?;
+                        let latest = match operations::get_simulation(&self.database, id).await {
+                            Ok(simulation) => simulation,
+                            Err(ErrorOfSimulationOperation::Persistence(
+                                ErrorOfSimulationPersistence::SimulationNotFound,
+                            )) => {
+                                self.signal_if_present(
+                                    id,
+                                    DirectiveOfSimulationWorker::Cancel,
+                                    true,
+                                )
+                                .await?;
+                                self.notify_queue_changed();
+                                break;
+                            }
+                            Err(error) => return Err(message_of_operation(error)),
+                        };
                         if latest.status() == status_before_transition {
                             return Err(message);
                         }
@@ -337,17 +360,44 @@ impl CoordinatorOfSimulations {
             tokio::pin!(notification);
             notification.as_mut().enable();
 
-            let simulation = operations::get_simulation(&self.database, id)
-                .await
-                .map_err(message_of_operation)?;
+            let simulation = match operations::get_simulation(&self.database, id).await {
+                Ok(simulation) => Some(simulation),
+                Err(ErrorOfSimulationOperation::Persistence(
+                    ErrorOfSimulationPersistence::SimulationNotFound,
+                )) => None,
+                Err(error) => return Err(message_of_operation(error)),
+            };
             let has_control = self.controls.lock().await.contains_key(&id.to_string());
+            let is_ready_for_deletion = match simulation.as_ref() {
+                Some(simulation) => simulation.status().is_terminal() && !has_control,
+                None => !has_control,
+            };
 
-            if simulation.status().is_terminal() && !has_control {
+            if is_ready_for_deletion {
                 return Ok(());
             }
 
             notification.await;
         }
+    }
+
+    /// Cancels every simulation belonging to a project and waits until all
+    /// associated worker controls have been released before project persistence
+    /// removes the simulations and their parent resources.
+    pub async fn cancel_and_wait_for_simulations_of_project(
+        &self,
+        id_of_project: IdOfProject,
+    ) -> Result<(), String> {
+        let ids = operations::list_ids_of_simulations_of_project(&self.database, id_of_project)
+            .await
+            .map_err(message_of_operation)?;
+
+        for id_of_simulation in ids {
+            self.cancel_and_wait_for_completion(id_of_simulation)
+                .await?;
+        }
+
+        Ok(())
     }
 
     /// A JVM worker cannot survive application restart. Recover interrupted active
@@ -1140,7 +1190,7 @@ mod tests {
             ResponseOfLudiiTrialExecution, ServiceForLudiiTrialExecution,
             WorkerOfLudiiTrialExecution,
         },
-        shared::domain::ids::{IdOfPrototype, IdOfSimulation, IdOfVariant},
+        shared::domain::ids::{IdOfProject, IdOfPrototype, IdOfSimulation, IdOfVariant},
     };
 
     use super::{
@@ -1376,13 +1426,13 @@ mod tests {
         let id_of_variant = IdOfVariant::new_v4();
 
         sqlx::query(
-            "INSERT INTO projects (id, name, key_of_name, notes) VALUES ('project-1', 'Project', 'project', '')",
+            "INSERT INTO projects (id, name, key_of_name, notes) VALUES ('00000000-0000-4000-8000-000000000001', 'Project', 'project', '')",
         )
         .execute(&database)
         .await
         .unwrap();
         sqlx::query(
-            "INSERT INTO prototypes (id, id_of_project, name, key_of_name, notes, name_of_source_file, content) VALUES (?, 'project-1', 'Prototype', 'prototype', '', 'game.lud', '(game \"test\")')",
+            "INSERT INTO prototypes (id, id_of_project, name, key_of_name, notes, name_of_source_file, content) VALUES (?, '00000000-0000-4000-8000-000000000001', 'Prototype', 'prototype', '', 'game.lud', '(game \"test\")')",
         )
         .bind(&id_of_prototype)
         .execute(&database)
@@ -1508,6 +1558,91 @@ mod tests {
 
         wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
         assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn cancels_and_waits_for_every_simulation_nested_under_a_project() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_project = "00000000-0000-4000-8000-000000000001"
+            .parse::<IdOfProject>()
+            .unwrap();
+        let first = create_queued_simulation(&database, id_of_variant).await;
+        let second = create_queued_simulation(&database, id_of_variant).await;
+        let worker = Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::Complete,
+        ));
+        let coordinator = coordinator_with_worker(database.clone(), worker);
+
+        coordinator
+            .cancel_and_wait_for_simulations_of_project(id_of_project)
+            .await
+            .unwrap();
+
+        for id_of_simulation in [first, second] {
+            let simulation = operations::get_simulation(&database, id_of_simulation)
+                .await
+                .unwrap();
+            assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
+        }
+        assert!(
+            operations::list_queued_simulations(&database)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn signals_and_waits_for_control_release_when_simulation_was_already_deleted() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+        operations::transition_simulation(
+            &database,
+            id_of_simulation,
+            EventOfSimulationLifecycle::RequestCancel,
+            None,
+        )
+        .await
+        .unwrap();
+        operations::delete_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
+
+        let coordinator = coordinator_with_worker(
+            database,
+            Arc::new(WorkerForCoordinatorTest::new(
+                BehaviorOfTestWorker::Complete,
+            )),
+        );
+        let (sender, mut receiver) = watch::channel(DirectiveOfSimulationWorker::Continue);
+        coordinator.controls.lock().await.insert(
+            id_of_simulation.to_string(),
+            ControlOfSimulationWorker {
+                sender,
+                workers: HashMap::new(),
+            },
+        );
+
+        let coordinator_for_removal = coordinator.clone();
+        let task_of_removal = tokio::spawn(async move {
+            receiver.changed().await.unwrap();
+            coordinator_for_removal
+                .remove_control(id_of_simulation)
+                .await;
+        });
+
+        coordinator
+            .cancel_and_wait_for_completion(id_of_simulation)
+            .await
+            .unwrap();
+        task_of_removal.await.unwrap();
+        assert!(
+            !coordinator
+                .controls
+                .lock()
+                .await
+                .contains_key(&id_of_simulation.to_string())
+        );
     }
 
     #[tokio::test]
