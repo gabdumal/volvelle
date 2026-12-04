@@ -3,21 +3,16 @@ import { z } from "zod";
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
-import { countGraphemes } from "@/shared/lib/strings";
+import { createSchemaOfEntityNotes } from "@/shared/forms/schemas/schema-of-entity-notes";
+import { createSchemaOfTextWithMaxGraphemes } from "@/shared/forms/schemas/schema-of-text-with-max-graphemes";
 
 const SCHEMA_OF_FORM_OF_VARIANT_ANNOTATIONS = z.object({
-  name: z
-    .string()
-    .refine(
-      (value) => countGraphemes(value.trim()) <= RULES_OF_VARIANT.name.maxGraphemes,
-      `The name cannot exceed ${RULES_OF_VARIANT.name.maxGraphemes} graphemes.`,
-    ),
-  notes: z
-    .string()
-    .refine(
-      (value) => countGraphemes(value) <= RULES_OF_VARIANT.notes.maxGraphemes,
-      `Notes must be ${RULES_OF_VARIANT.notes.maxGraphemes} graphemes or fewer.`,
-    ),
+  name: createSchemaOfTextWithMaxGraphemes({
+    maxGraphemes: RULES_OF_VARIANT.name.maxGraphemes,
+    message: `The name cannot exceed ${RULES_OF_VARIANT.name.maxGraphemes} graphemes.`,
+    normalize: (value) => value.trim(),
+  }),
+  notes: createSchemaOfEntityNotes(RULES_OF_VARIANT.notes.maxGraphemes),
 });
 
 type ValuesOfFormOfVariantAnnotations = z.output<typeof SCHEMA_OF_FORM_OF_VARIANT_ANNOTATIONS>;

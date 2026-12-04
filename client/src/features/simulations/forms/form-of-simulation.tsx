@@ -1,9 +1,6 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
-import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
-import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
 import { useCreateMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
@@ -19,7 +16,6 @@ import {
   createRequestOfSimulation,
 } from "@/features/simulations/forms/schema-of-form-of-simulation";
 import { useAgentConfigurationsForAssignments } from "@/features/simulations/hooks/use-agent-configurations-for-assignments";
-import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
 import { Alert, AlertDescription } from "@/shared/components/ui/alert";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 
@@ -32,25 +28,21 @@ const InformationAboutSimulationQueue = () => (
 );
 
 interface PropsOfFormOfSimulation {
+  breadcrumbs: ReactNode;
   countOfPlayers: number;
   idOfVariant: string;
   onCancel: () => Promise<unknown>;
   onCreated: (idOfSimulation: string) => Promise<void>;
-  project: DtoOfProject;
-  prototype: DtoOfPrototype;
   registeredAgentNames: readonly string[];
-  variant: DtoOfVariant;
 }
 
 const FormOfSimulation = ({
+  breadcrumbs,
   countOfPlayers,
   idOfVariant,
   onCancel,
   onCreated,
-  project,
-  prototype,
   registeredAgentNames,
-  variant,
 }: PropsOfFormOfSimulation) => {
   const idOfPlayerAssignments = useId();
   const mutation = useCreateMutationOfSimulation();
@@ -79,14 +71,7 @@ const FormOfSimulation = ({
   return (
     <form.AppForm>
       <form.PageForEntityForm
-        breadcrumbs={
-          <BreadcrumbsOfVariant
-            current="Create simulation"
-            project={project}
-            prototype={prototype}
-            variant={variant}
-          />
-        }
+        breadcrumbs={breadcrumbs}
         mode="create"
         namesOfEntity={DEFINITION_OF_SIMULATION.names}
         onCancel={onCancel}

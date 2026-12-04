@@ -4,16 +4,11 @@ import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
 import { RULES_OF_PROJECT } from "@/shared/api/generated/projects/rules";
 import { createSchemaOfEntityName } from "@/shared/forms/schemas/schema-of-entity-name";
-import { countGraphemes } from "@/shared/lib/strings";
+import { createSchemaOfEntityNotes } from "@/shared/forms/schemas/schema-of-entity-notes";
 
 const SCHEMA_OF_FORM_OF_PROJECT = z.object({
   name: createSchemaOfEntityName("project", RULES_OF_PROJECT.name),
-  notes: z
-    .string()
-    .refine(
-      (value) => countGraphemes(value) <= RULES_OF_PROJECT.notes.maxGraphemes,
-      `Notes must be ${RULES_OF_PROJECT.notes.maxGraphemes} graphemes or fewer.`,
-    ),
+  notes: createSchemaOfEntityNotes(RULES_OF_PROJECT.notes.maxGraphemes),
 });
 
 type ValuesOfFormOfProject = z.output<typeof SCHEMA_OF_FORM_OF_PROJECT>;

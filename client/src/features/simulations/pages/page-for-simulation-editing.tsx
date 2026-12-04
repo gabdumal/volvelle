@@ -1,25 +1,25 @@
+import type { ReactNode } from "react";
+
 import { useNavigate } from "@tanstack/react-router";
 
-import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
-import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
 import { FormOfSimulationAnnotations } from "@/features/simulations/forms/form-of-simulation-annotations";
-import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
 
 interface PropsOfPageForSimulationEditing {
-  project: DtoOfProject;
-  prototype: DtoOfPrototype;
+  breadcrumbs: ReactNode;
+  idOfProject: string;
+  idOfPrototype: string;
+  idOfVariant: string;
   simulation: DtoOfSimulation;
-  variant: DtoOfVariant;
 }
 
 const PageForSimulationEditing = ({
-  project,
-  prototype,
+  breadcrumbs,
+  idOfProject,
+  idOfPrototype,
+  idOfVariant,
   simulation,
-  variant,
 }: PropsOfPageForSimulationEditing) => {
   const navigate = useNavigate({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit",
@@ -28,10 +28,10 @@ const PageForSimulationEditing = ({
   const navigateToSimulationDetails = async (): Promise<void> => {
     await navigate({
       params: {
-        idOfProject: project.id,
-        idOfPrototype: prototype.id,
+        idOfProject,
+        idOfPrototype,
         idOfSimulation: simulation.id,
-        idOfVariant: variant.id,
+        idOfVariant,
       },
       to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
     });
@@ -39,14 +39,7 @@ const PageForSimulationEditing = ({
 
   return (
     <FormOfSimulationAnnotations
-      breadcrumbs={
-        <BreadcrumbsOfVariant
-          current="Edit simulation"
-          project={project}
-          prototype={prototype}
-          variant={variant}
-        />
-      }
+      breadcrumbs={breadcrumbs}
       key={simulation.id}
       onCancel={navigateToSimulationDetails}
       onSuccess={navigateToSimulationDetails}

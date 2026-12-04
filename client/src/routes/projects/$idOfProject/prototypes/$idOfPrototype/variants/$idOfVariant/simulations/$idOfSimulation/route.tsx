@@ -7,11 +7,10 @@ import {
 } from "@tanstack/react-router";
 
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
-import { PageForNotFoundSimulation } from "@/features/simulations/components/page-for-not-found-simulation";
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
+import { PageForNotFoundSimulation } from "@/features/simulations/pages/page-for-not-found-simulation";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
-import { loadEntityOfRoute } from "@/shared/router/loading-of-resource";
-import { applyStateOfDevelopmentRouteForNavigation } from "@/shared/router/state-of-development-route";
+import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 const ID_OF_ROUTE_FOR_SIMULATION =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation" as const;
@@ -50,24 +49,18 @@ const Route = createFileRoute(
   component: Outlet,
   errorComponent: ComponentForErrorOnRouteOfSimulation,
   loader: async ({ abortController, context, params, preload }) => {
-    const wasDevelopmentPendingCancelled = await applyStateOfDevelopmentRouteForNavigation({
+    const simulation = await loadEntityWithDevelopmentState({
       abortController,
-      idOfRoute: ID_OF_ROUTE_FOR_SIMULATION,
-      preload,
-    });
-
-    if (wasDevelopmentPendingCancelled) {
-      return null;
-    }
-
-    const optionsOfQuery = queriesOfSimulation.detail(params.idOfSimulation);
-
-    const simulation = await loadEntityOfRoute({
       definitionOfEntity: DEFINITION_OF_SIMULATION,
       idOfRoute: ID_OF_ROUTE_FOR_SIMULATION,
-      optionsOfQuery,
+      optionsOfQuery: queriesOfSimulation.detail(params.idOfSimulation),
+      preload,
       queryClient: context.queryClient,
     });
+
+    if (simulation === null) {
+      return null;
+    }
     if (simulation.idOfVariant !== params.idOfVariant) {
       throw notFound({ routeId: ID_OF_ROUTE_FOR_SIMULATION });
     }

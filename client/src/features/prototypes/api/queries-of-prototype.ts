@@ -1,9 +1,7 @@
-import { queryOptions } from "@tanstack/react-query";
-
 import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
 
 import { apiOfPrototype } from "@/features/prototypes/api/api-of-prototype";
-import { waitForStateOfDevelopmentQuery } from "@/shared/query/state-of-development-query";
+import { createEntityQueries } from "@/shared/query/create-entity-queries";
 
 const keysOfPrototype = {
   all: ["prototypes"] as const,
@@ -13,23 +11,12 @@ const keysOfPrototype = {
     ["prototypes", "list", idOfProject] as const,
 };
 
-const queriesOfPrototype = {
-  detail: (idOfProject: DtoOfPrototype["idOfProject"], idOfPrototype: DtoOfPrototype["id"]) =>
-    queryOptions({
-      queryFn: async () => {
-        await waitForStateOfDevelopmentQuery("prototypes:detail");
-        return await apiOfPrototype.get(idOfProject, idOfPrototype);
-      },
-      queryKey: keysOfPrototype.detail(idOfProject, idOfPrototype),
-    }),
-  list: (idOfProject: DtoOfPrototype["idOfProject"]) =>
-    queryOptions({
-      queryFn: async () => {
-        await waitForStateOfDevelopmentQuery("prototypes:list");
-        return await apiOfPrototype.list(idOfProject);
-      },
-      queryKey: keysOfPrototype.list(idOfProject),
-    }),
-};
+const queriesOfPrototype = createEntityQueries({
+  getDetail: apiOfPrototype.get,
+  getDetailQueryKey: keysOfPrototype.detail,
+  getList: apiOfPrototype.list,
+  getListQueryKey: keysOfPrototype.list,
+  resourceName: "prototypes",
+});
 
 export { keysOfPrototype, queriesOfPrototype };

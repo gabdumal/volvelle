@@ -1,8 +1,14 @@
+import type { ZodType } from "zod";
+
 import type { ErrorFromTauriCommand, ResultOfCommand } from "@/shared/api/types-of-command-api";
 
 import { ErrorForInvalidCommandResponse } from "@/shared/api/error-for-invalid-command-response";
 import { ErrorFromCommandApi } from "@/shared/api/error-from-command-api";
 import { ErrorFromCommandTransport } from "@/shared/api/error-from-command-transport";
+import {
+  ErrorForInvalidApiResponse,
+  validateApiResponse,
+} from "@/shared/api/validation-of-api-response";
 
 const isErrorFromTauriCommand = (error: unknown): error is ErrorFromTauriCommand => {
   if (typeof error !== "object" || error === null) {
@@ -57,11 +63,40 @@ const executeCommand = async <TData, TError extends ErrorFromTauriCommand>({
   return unwrapResultOfCommand(result, createError);
 };
 
+interface PropsOfExecuteValidatedCommand<
+  TData,
+  TError extends ErrorFromTauriCommand,
+> extends PropsOfExecuteCommand<TData, TError> {
+  nameOfResource: string;
+  schema: ZodType<TData>;
+}
+
+/** Binds domain error adaptation and response validation into one API boundary. */
+const createValidatedCommandExecutor =
+  <TError extends ErrorFromTauriCommand>(createError: (error: TError) => Error) =>
+  async <TData>({
+    command,
+    commandName,
+    nameOfResource,
+    schema,
+  }: Omit<PropsOfExecuteValidatedCommand<TData, TError>, "createError">): Promise<TData> => {
+    const response = await executeCommand({ command, commandName, createError });
+    return validateApiResponse(schema, response, nameOfResource);
+  };
+
+const isCommandLoadError = (error: unknown): boolean =>
+  error instanceof ErrorFromCommandApi ||
+  error instanceof ErrorFromCommandTransport ||
+  error instanceof ErrorForInvalidApiResponse ||
+  error instanceof ErrorForInvalidCommandResponse;
+
 export {
   ErrorFromCommandApi,
   ErrorFromCommandTransport,
   ErrorForInvalidCommandResponse,
   executeCommand,
+  createValidatedCommandExecutor,
+  isCommandLoadError,
   isErrorFromTauriCommand,
   unwrapResultOfCommand,
 };

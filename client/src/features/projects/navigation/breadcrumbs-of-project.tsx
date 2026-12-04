@@ -1,11 +1,7 @@
-import { Link } from "@tanstack/react-router";
-
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
-import {
-  type AncestorOfResource,
-  BreadcrumbsOfResource,
-} from "@/shared/components/resources/breadcrumbs-of-resource";
+import { createAncestorsOfProject } from "@/shared/components/resources/ancestors-of-resource-hierarchy";
+import { BreadcrumbsOfResource } from "@/shared/components/resources/breadcrumbs-of-resource";
 
 interface PropsOfBreadcrumbsOfProject {
   current: string;
@@ -13,17 +9,7 @@ interface PropsOfBreadcrumbsOfProject {
 }
 
 const BreadcrumbsOfProject = ({ current, project }: PropsOfBreadcrumbsOfProject) => {
-  const ancestors: AncestorOfResource[] = [
-    { id: "projects", label: "Projects", render: <Link to="/projects" /> },
-  ];
-
-  if (project) {
-    ancestors.push({
-      id: `project-${project.id}`,
-      label: project.name,
-      render: <Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />,
-    });
-  }
+  const ancestors = createAncestorsOfProject(project);
 
   return <BreadcrumbsOfResource ancestors={ancestors} current={current} />;
 };

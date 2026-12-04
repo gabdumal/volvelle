@@ -10,7 +10,7 @@ import {
 } from "@/features/simulations/constants-of-simulation";
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
 import { createSchemaOfEntityName } from "@/shared/forms/schemas/schema-of-entity-name";
-import { countGraphemes } from "@/shared/lib/strings";
+import { createSchemaOfEntityNotes } from "@/shared/forms/schemas/schema-of-entity-notes";
 import { AT_LEAST_ONE, EMPTY } from "@/shared/lib/utils";
 
 const isPositiveU32Input = (value: string): boolean => {
@@ -64,12 +64,7 @@ const SCHEMA_OF_FORM_OF_SIMULATION = z.object({
   countOfTrialsRequested: SCHEMA_OF_REQUIRED_POSITIVE_U32_INPUT,
   maxTurnsPerPlayer: SCHEMA_OF_OPTIONAL_POSITIVE_U32_INPUT,
   name: createSchemaOfEntityName("simulation", RULES_OF_SIMULATION.name),
-  notes: z
-    .string()
-    .refine(
-      (value) => countGraphemes(value) <= RULES_OF_SIMULATION.notes.maxGraphemes,
-      `Notes must be ${RULES_OF_SIMULATION.notes.maxGraphemes} graphemes or fewer.`,
-    ),
+  notes: createSchemaOfEntityNotes(RULES_OF_SIMULATION.notes.maxGraphemes),
 });
 
 type ValuesOfFormOfSimulation = z.input<typeof SCHEMA_OF_FORM_OF_SIMULATION>;

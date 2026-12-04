@@ -6,7 +6,11 @@ import type {
 } from "@/shared/api/generated/variants/commands";
 
 import { apiOfVariant } from "@/features/variants/api/api-of-variant";
-import { keysOfVariant, queriesOfVariant } from "@/features/variants/api/queries-of-variant";
+import { keysOfVariant } from "@/features/variants/api/queries-of-variant";
+import {
+  invalidateQueriesInQueryCache,
+  synchronizeQueryInQueryCache,
+} from "@/shared/query/operations-of-query-cache";
 
 const mutationsOfVariant = {
   updateActivation: () =>
@@ -29,13 +33,14 @@ const useUpdateActivationMutationOfVariant = () => {
   return useMutation({
     ...mutationsOfVariant.updateActivation(),
     onSuccess: async (catalogue) => {
-      queryClient.setQueryData(
-        queriesOfVariant.catalogue(catalogue.idOfPrototype).queryKey,
-        catalogue,
-      );
-      await queryClient.invalidateQueries({
+      synchronizeQueryInQueryCache({
+        data: catalogue,
+        queryClient,
         queryKey: keysOfVariant.catalogue(catalogue.idOfPrototype),
       });
+      await invalidateQueriesInQueryCache(queryClient, [
+        keysOfVariant.catalogue(catalogue.idOfPrototype),
+      ]);
     },
   });
 };
@@ -46,9 +51,9 @@ const useUpdateAnnotationsMutationOfVariant = () => {
   return useMutation({
     ...mutationsOfVariant.updateAnnotations(),
     onSuccess: async (variant) => {
-      await queryClient.invalidateQueries({
-        queryKey: keysOfVariant.catalogue(variant.idOfPrototype),
-      });
+      await invalidateQueriesInQueryCache(queryClient, [
+        keysOfVariant.catalogue(variant.idOfPrototype),
+      ]);
     },
   });
 };

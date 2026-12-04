@@ -4,17 +4,18 @@ import { queriesOfProject } from "@/features/projects/api/queries-of-project";
 import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
 import { queriesOfVariant } from "@/features/variants/api/queries-of-variant";
 
-interface PropsOfUseContextOfVariant {
+interface PropsOfUseVariantRouteContext {
   idOfProject: string;
   idOfPrototype: string;
   idOfVariant: string;
 }
 
-const useContextOfVariant = ({
+/** Composes the project/prototype/variant context required by nested variant routes. */
+const useVariantRouteContext = ({
   idOfProject,
   idOfPrototype,
   idOfVariant,
-}: PropsOfUseContextOfVariant) => {
+}: PropsOfUseVariantRouteContext) => {
   const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const { data: prototype } = useSuspenseQuery(
     queriesOfPrototype.detail(idOfProject, idOfPrototype),
@@ -25,4 +26,4 @@ const useContextOfVariant = ({
   return { project, prototype, variant };
 };
 
-export { useContextOfVariant };
+export { useVariantRouteContext };

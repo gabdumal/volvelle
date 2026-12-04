@@ -13,7 +13,7 @@ import {
 import {
   invalidateEntityInQueryCache,
   removeEntityFromQueryCache,
-} from "@/shared/query/cache-of-entity-queries";
+} from "@/shared/query/operations-of-query-cache";
 
 interface RequestOfDeletePrototype {
   idOfProject: DtoOfPrototype["idOfProject"];

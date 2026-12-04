@@ -1,9 +1,7 @@
-import { queryOptions } from "@tanstack/react-query";
-
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
 import { apiOfProject } from "@/features/projects/api/api-of-project";
-import { waitForStateOfDevelopmentQuery } from "@/shared/query/state-of-development-query";
+import { createEntityQueries } from "@/shared/query/create-entity-queries";
 
 const keysOfProject = {
   all: ["projects"] as const,
@@ -11,23 +9,12 @@ const keysOfProject = {
   list: () => ["projects", "list"] as const,
 };
 
-const queriesOfProject = {
-  detail: (id: DtoOfProject["id"]) =>
-    queryOptions({
-      queryFn: async () => {
-        await waitForStateOfDevelopmentQuery("projects:detail");
-        return await apiOfProject.get(id);
-      },
-      queryKey: keysOfProject.detail(id),
-    }),
-  list: () =>
-    queryOptions({
-      queryFn: async () => {
-        await waitForStateOfDevelopmentQuery("projects:list");
-        return await apiOfProject.list();
-      },
-      queryKey: keysOfProject.list(),
-    }),
-};
+const queriesOfProject = createEntityQueries({
+  getDetail: apiOfProject.get,
+  getDetailQueryKey: keysOfProject.detail,
+  getList: apiOfProject.list,
+  getListQueryKey: keysOfProject.list,
+  resourceName: "projects",
+});
 
 export { keysOfProject, queriesOfProject };

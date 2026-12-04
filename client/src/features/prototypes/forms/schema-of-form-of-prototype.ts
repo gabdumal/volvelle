@@ -4,17 +4,17 @@ import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands"
 
 import { RULES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/rules";
 import { createSchemaOfEntityName } from "@/shared/forms/schemas/schema-of-entity-name";
-import { countGraphemes } from "@/shared/lib/strings";
+import { createSchemaOfEntityNotes } from "@/shared/forms/schemas/schema-of-entity-notes";
+import { createSchemaOfTextWithMaxGraphemes } from "@/shared/forms/schemas/schema-of-text-with-max-graphemes";
 import { AT_LEAST_ONE, EMPTY } from "@/shared/lib/utils";
 
-const schemaOfSourceFileName = z
-  .string()
+const schemaOfSourceFileName = createSchemaOfTextWithMaxGraphemes({
+  maxGraphemes: RULES_OF_PROTOTYPE.nameOfSourceFile.maxGraphemes,
+  message: `The Ludii source filename cannot exceed ${RULES_OF_PROTOTYPE.nameOfSourceFile.maxGraphemes} graphemes.`,
+  normalize: (value) => value.trim(),
+})
   .trim()
-  .min(AT_LEAST_ONE, "A Ludii source filename is required.")
-  .refine(
-    (value) => countGraphemes(value) <= RULES_OF_PROTOTYPE.nameOfSourceFile.maxGraphemes,
-    `The Ludii source filename cannot exceed ${RULES_OF_PROTOTYPE.nameOfSourceFile.maxGraphemes} graphemes.`,
-  );
+  .min(AT_LEAST_ONE, "A Ludii source filename is required.");
 
 const SCHEMA_OF_FORM_OF_PROTOTYPE = z.object({
   content: z
@@ -22,12 +22,7 @@ const SCHEMA_OF_FORM_OF_PROTOTYPE = z.object({
     .refine((value) => value.trim().length > EMPTY, "A Ludii description is required."),
   name: createSchemaOfEntityName("prototype", RULES_OF_PROTOTYPE.name),
   nameOfSourceFile: schemaOfSourceFileName,
-  notes: z
-    .string()
-    .refine(
-      (value) => countGraphemes(value) <= RULES_OF_PROTOTYPE.notes.maxGraphemes,
-      `Notes must be ${RULES_OF_PROTOTYPE.notes.maxGraphemes} graphemes or fewer.`,
-    ),
+  notes: createSchemaOfEntityNotes(RULES_OF_PROTOTYPE.notes.maxGraphemes),
 });
 
 type ValuesOfFormOfPrototype = z.output<typeof SCHEMA_OF_FORM_OF_PROTOTYPE>;

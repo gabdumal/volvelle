@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
+
 import { useNavigate } from "@tanstack/react-router";
 
-import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 import type {
   DtoOfPrototype,
   DtoOfSummaryOfPrototype,
@@ -9,20 +10,24 @@ import type {
 import { useUpdateMutationOfPrototype } from "@/features/prototypes/api/mutations-of-prototype";
 import { FormOfPrototype } from "@/features/prototypes/forms/form-of-prototype";
 import { getValuesOfFormOfPrototype } from "@/features/prototypes/forms/schema-of-form-of-prototype";
-import { BreadcrumbsOfPrototype } from "@/features/prototypes/navigation/breadcrumbs-of-prototype";
 
 interface PropsOfPageForPrototypeEditing {
-  project: DtoOfProject;
+  breadcrumbs: ReactNode;
+  idOfProject: string;
   prototype: DtoOfPrototype;
 }
 
-const PageForPrototypeEditing = ({ project, prototype }: PropsOfPageForPrototypeEditing) => {
+const PageForPrototypeEditing = ({
+  breadcrumbs,
+  idOfProject,
+  prototype,
+}: PropsOfPageForPrototypeEditing) => {
   const mutation = useUpdateMutationOfPrototype();
   const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype/edit" });
 
   const submit = async (values: ReturnType<typeof getValuesOfFormOfPrototype>) =>
     await mutation.mutateAsync({
-      idOfProject: project.id,
+      idOfProject,
       idOfPrototype: prototype.id,
       name: values.name.trim(),
       nameOfSourceFile: values.nameOfSourceFile,
@@ -42,15 +47,13 @@ const PageForPrototypeEditing = ({ project, prototype }: PropsOfPageForPrototype
 
   return (
     <FormOfPrototype
-      breadcrumbs={
-        <BreadcrumbsOfPrototype current="Edit prototype" project={project} prototype={prototype} />
-      }
+      breadcrumbs={breadcrumbs}
       defaultValues={getValuesOfFormOfPrototype(prototype)}
       key={prototype.id}
       mode="edit"
       onCancel={async () => {
         await navigate({
-          params: { idOfProject: project.id, idOfPrototype: prototype.id },
+          params: { idOfProject, idOfPrototype: prototype.id },
           search: (previous) => previous,
           to: "/projects/$idOfProject/prototypes/$idOfPrototype",
         });

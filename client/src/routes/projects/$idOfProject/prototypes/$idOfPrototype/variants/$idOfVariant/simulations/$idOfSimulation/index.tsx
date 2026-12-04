@@ -1,15 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { PageForSimulationDetails } from "@/features/simulations/page-for-simulation-details";
-import { PageForNotFoundVariant } from "@/features/variants/components/page-for-not-found-variant";
-import { useContextOfVariant } from "@/features/variants/hooks/use-context-of-variant";
+import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
+import { PageForSimulationDetails } from "@/features/simulations/pages/page-for-simulation-details";
+import { PageForNotFoundVariant } from "@/features/variants/pages/page-for-not-found-variant";
+import { labelOfVariant } from "@/features/variants/utilities-of-variant";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
+import { createAncestorsOfVariant } from "@/shared/components/resources/ancestors-of-resource-hierarchy";
 
 const ComponentForRouteToDetailSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const { idOfSimulation } = RouteOfSimulation.useParams();
-  const { project, prototype, variant } = useContextOfVariant({
+  const { project, prototype, variant } = useVariantRouteContext({
     idOfProject,
     idOfPrototype,
     idOfVariant,
@@ -21,10 +23,14 @@ const ComponentForRouteToDetailSimulation = () => {
 
   return (
     <PageForSimulationDetails
+      ancestors={createAncestorsOfVariant(project, prototype, {
+        id: variant.id,
+        label: labelOfVariant(variant),
+      })}
+      idOfProject={idOfProject}
+      idOfPrototype={idOfPrototype}
       idOfSimulation={idOfSimulation}
-      project={project}
-      prototype={prototype}
-      variant={variant}
+      idOfVariant={idOfVariant}
     />
   );
 };

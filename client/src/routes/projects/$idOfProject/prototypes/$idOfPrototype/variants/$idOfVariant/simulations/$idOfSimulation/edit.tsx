@@ -1,11 +1,12 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-router";
 
+import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
-import { PageForNotFoundSimulation } from "@/features/simulations/components/page-for-not-found-simulation";
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
-import { PageForSimulationEditing } from "@/features/simulations/page-for-simulation-editing";
-import { useContextOfVariant } from "@/features/variants/hooks/use-context-of-variant";
+import { PageForNotFoundSimulation } from "@/features/simulations/pages/page-for-not-found-simulation";
+import { PageForSimulationEditing } from "@/features/simulations/pages/page-for-simulation-editing";
+import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
@@ -28,7 +29,7 @@ const ComponentForNotFoundSimulation = () => {
 const ComponentForRouteToEditSimulation = () => {
   const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = RouteOfSimulation.useParams();
   const { data: simulation } = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
-  const { project, prototype, variant } = useContextOfVariant({
+  const { project, prototype, variant } = useVariantRouteContext({
     idOfProject,
     idOfPrototype,
     idOfVariant,
@@ -40,10 +41,18 @@ const ComponentForRouteToEditSimulation = () => {
 
   return (
     <PageForSimulationEditing
-      project={project}
-      prototype={prototype}
+      breadcrumbs={
+        <BreadcrumbsOfVariant
+          current="Edit simulation"
+          project={project}
+          prototype={prototype}
+          variant={variant}
+        />
+      }
+      idOfProject={idOfProject}
+      idOfPrototype={idOfPrototype}
+      idOfVariant={idOfVariant}
       simulation={simulation}
-      variant={variant}
     />
   );
 };

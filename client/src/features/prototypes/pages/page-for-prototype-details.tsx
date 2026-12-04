@@ -1,33 +1,39 @@
+import type { ReactNode } from "react";
+
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import type { TabOfPrototype } from "@/features/prototypes/preferences/preference-for-prototype-tab";
 
-import { queriesOfProject } from "@/features/projects/api/queries-of-project";
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/api/mutations-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
 import { ContentOfPrototypeOverview } from "@/features/prototypes/components/content-of-prototype-overview";
-import { ContentOfPrototypeVariants } from "@/features/prototypes/components/content-of-prototype-variants";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
 import { usePrototypeTabPreference } from "@/features/prototypes/hooks/use-prototype-tab-preference";
-import { BreadcrumbsOfPrototype } from "@/features/prototypes/navigation/breadcrumbs-of-prototype";
-import { Page } from "@/shared/components/layout/page";
 import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
+import {
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
+import { PageForResourceDetails } from "@/shared/components/resources/page-for-resource-details";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 
 interface PropsOfPageForPrototypeDetails {
+  ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
+  renderVariantsContent: (isActive: boolean) => ReactNode;
   tab?: TabOfPrototype;
 }
 
 const PageForPrototypeDetails = ({
+  ancestors,
   idOfProject,
   idOfPrototype,
+  renderVariantsContent,
   tab,
 }: PropsOfPageForPrototypeDetails) => {
   const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype" });
-  const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const { data: prototype } = useSuspenseQuery(
     queriesOfPrototype.detail(idOfProject, idOfPrototype),
   );
@@ -44,7 +50,7 @@ const PageForPrototypeDetails = ({
   };
 
   return (
-    <Page
+    <PageForResourceDetails
       actions={
         <ActionsForResourceDetail
           deleteRecord={deleteRecord}
@@ -61,9 +67,8 @@ const PageForPrototypeDetails = ({
           onSuccess={handleDeleteSuccess}
         />
       }
-      breadcrumbs={<BreadcrumbsOfPrototype current={prototype.name} project={project} />}
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current={prototype.name} />}
       title={prototype.name}
-      width="full"
     >
       <Tabs className="min-w-0" onValueChange={handleTabChange} value={selectedTab}>
         <TabsList className="max-w-full overflow-x-auto">
@@ -74,14 +79,10 @@ const PageForPrototypeDetails = ({
           <ContentOfPrototypeOverview prototype={prototype} />
         </TabsContent>
         <TabsContent className="pt-3" value="variants">
-          <ContentOfPrototypeVariants
-            idOfProject={idOfProject}
-            idOfPrototype={idOfPrototype}
-            isActive={selectedTab === "variants"}
-          />
+          {renderVariantsContent(selectedTab === "variants")}
         </TabsContent>
       </Tabs>
-    </Page>
+    </PageForResourceDetails>
   );
 };
 

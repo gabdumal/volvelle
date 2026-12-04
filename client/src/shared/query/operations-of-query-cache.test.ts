@@ -5,7 +5,7 @@ import {
   invalidateEntityInQueryCache,
   removeEntityFromQueryCache,
   synchronizeEntityInQueryCache,
-} from "@/shared/query/cache-of-entity-queries";
+} from "@/shared/query/operations-of-query-cache";
 
 const KEY_OF_DETAIL_QUERY = ["resources", "detail", "resource-1"] as const;
 const KEY_OF_LIST_QUERY = ["resources", "list"] as const;

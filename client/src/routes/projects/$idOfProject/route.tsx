@@ -10,8 +10,7 @@ import { queriesOfProject } from "@/features/projects/api/queries-of-project";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
 import { PageForNotFoundEntity } from "@/shared/components/feedback/not-found/page-for-not-found-entity";
-import { loadEntityOfRoute } from "@/shared/router/loading-of-resource";
-import { applyStateOfDevelopmentRouteForNavigation } from "@/shared/router/state-of-development-route";
+import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 const PageForNotFoundProject = () => (
   <PageForNotFoundEntity
@@ -38,20 +37,12 @@ const Route = createFileRoute("/projects/$idOfProject")({
   component: Outlet,
   errorComponent: ComponentForErrorOnRouteOfProject,
   loader: async ({ abortController, context, params, preload }) => {
-    const wasDevelopmentPendingCancelled = await applyStateOfDevelopmentRouteForNavigation({
+    await loadEntityWithDevelopmentState({
       abortController,
-      idOfRoute: "/projects/$idOfProject",
-      preload,
-    });
-
-    if (wasDevelopmentPendingCancelled) {
-      return null;
-    }
-
-    await loadEntityOfRoute({
       definitionOfEntity: DEFINITION_OF_PROJECT,
       idOfRoute: "/projects/$idOfProject",
       optionsOfQuery: queriesOfProject.detail(params.idOfProject),
+      preload,
       queryClient: context.queryClient,
     });
 

@@ -1,18 +1,26 @@
+import { IconPlus } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   type ErrorComponentProps,
+  Link,
   createFileRoute,
   stripSearchParams,
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
+import { Suspense } from "react";
 
+import { ContentOfProjectPrototypes } from "@/app/composition/content-of-project-prototypes";
 import { queriesOfProject } from "@/features/projects/api/queries-of-project";
-import { PageForProjectDetails } from "@/features/projects/page-for-project-details";
+import { PageForProjectDetails } from "@/features/projects/pages/page-for-project-details";
 import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
 import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
+import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
+import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
+import { Section } from "@/shared/components/layout/section";
+import { Button } from "@/shared/components/ui/button";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
   SCHEMA_OF_SEARCH_OF_COLLECTION,
@@ -33,11 +41,33 @@ const ComponentForRouteToDetailProject = () => {
   });
 
   return (
-    <PageForProjectDetails
-      onSearchChange={handleSearchChange}
-      project={project}
-      queryOfSearch={termOfSearch}
-    />
+    <PageForProjectDetails project={project}>
+      <Section
+        actions={
+          <ContainerOfButtons>
+            <Button
+              nativeButton={false}
+              render={
+                <Link params={{ idOfProject }} to="/projects/$idOfProject/prototypes/create" />
+              }
+              size="sm"
+            >
+              <IconPlus aria-hidden="true" />
+              New prototype
+            </Button>
+          </ContainerOfButtons>
+        }
+        title="Prototypes"
+      >
+        <Suspense fallback={<SkeletonOfDataTable />}>
+          <ContentOfProjectPrototypes
+            idOfProject={idOfProject}
+            onSearchChange={handleSearchChange}
+            queryOfSearch={termOfSearch}
+          />
+        </Suspense>
+      </Section>
+    </PageForProjectDetails>
   );
 };
 

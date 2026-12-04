@@ -7,7 +7,7 @@ import { keysOfProject, queriesOfProject } from "@/features/projects/api/queries
 import {
   removeEntityFromQueryCache,
   synchronizeEntityInQueryCache,
-} from "@/shared/query/cache-of-entity-queries";
+} from "@/shared/query/operations-of-query-cache";
 
 const mutationsOfProject = {
   create: () =>

@@ -3,7 +3,7 @@ import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-route
 
 import { queriesOfProject } from "@/features/projects/api/queries-of-project";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
-import { PageForProjectEditing } from "@/features/projects/page-for-project-editing";
+import { PageForProjectEditing } from "@/features/projects/pages/page-for-project-editing";
 import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";

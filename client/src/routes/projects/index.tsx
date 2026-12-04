@@ -8,15 +8,14 @@ import {
 
 import { queriesOfProject } from "@/features/projects/api/queries-of-project";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
-import { PageForProjectList } from "@/features/projects/page-for-project-list";
+import { PageForProjectList } from "@/features/projects/pages/page-for-project-list";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
-import { startQueryOfRoute } from "@/shared/router/loading-of-resource";
+import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
   SCHEMA_OF_SEARCH_OF_COLLECTION,
   createHandlerForChangingCollectionSearch,
 } from "@/shared/router/search-for-collection";
-import { applyStateOfDevelopmentRouteForNavigation } from "@/shared/router/state-of-development-route";
 
 const ComponentForErrorOnRouteOfProjects = ({ error }: ErrorComponentProps) => (
   <PageForErrorOnRouteOfEntity
@@ -52,23 +51,14 @@ const Route = createFileRoute("/projects/")({
   },
   // Search filtering is client-side, so changing searchTerm must not reload the list query.
   loaderDeps: () => ({}),
-  loader: async ({ abortController, context, preload }) => {
-    const wasDevelopmentPendingCancelled = await applyStateOfDevelopmentRouteForNavigation({
+  loader: async ({ abortController, context, preload }) =>
+    await startQueryWithDevelopmentState({
       abortController,
-      preload,
       idOfRoute: "/projects",
-    });
-
-    if (wasDevelopmentPendingCancelled) {
-      return null;
-    }
-
-    startQueryOfRoute({
-      queryClient: context.queryClient,
       optionsOfQuery: queriesOfProject.list(),
-    });
-    return null;
-  },
+      preload,
+      queryClient: context.queryClient,
+    }),
 });
 /* oxlint-enable sort-keys */
 

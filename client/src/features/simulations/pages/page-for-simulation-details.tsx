@@ -1,23 +1,23 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
-import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
-import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
-
 import { useDeleteMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
 import { SectionOfSimulationDetails } from "@/features/simulations/components/section-of-simulation-details";
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
-import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
-import { Page } from "@/shared/components/layout/page";
 import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
+import {
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
+import { PageForResourceDetails } from "@/shared/components/resources/page-for-resource-details";
 
 interface PropsOfPageForSimulationDetails {
+  ancestors: readonly AncestorOfResource[];
+  idOfProject: string;
+  idOfPrototype: string;
   idOfSimulation: string;
-  project: DtoOfProject;
-  prototype: DtoOfPrototype;
-  variant: DtoOfVariant;
+  idOfVariant: string;
 }
 
 const DESCRIPTION_OF_SIMULATION_DELETION =
@@ -25,29 +25,30 @@ const DESCRIPTION_OF_SIMULATION_DELETION =
   "This action cannot be undone.";
 
 const PageForSimulationDetails = ({
+  ancestors,
+  idOfProject,
+  idOfPrototype,
   idOfSimulation,
-  project,
-  prototype,
-  variant,
+  idOfVariant,
 }: PropsOfPageForSimulationDetails) => {
   const { data: simulation } = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
   const deleteMutation = useDeleteMutationOfSimulation();
   const navigate = useNavigate();
   const deleteRecord = async () =>
-    await deleteMutation.mutateAsync({ idOfSimulation, idOfVariant: variant.id });
+    await deleteMutation.mutateAsync({ idOfSimulation, idOfVariant });
   const handleDeleteSuccess = async () => {
     await navigate({
       params: {
-        idOfProject: project.id,
-        idOfPrototype: prototype.id,
-        idOfVariant: variant.id,
+        idOfProject,
+        idOfPrototype,
+        idOfVariant,
       },
       to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
     });
   };
 
   return (
-    <Page
+    <PageForResourceDetails
       actions={
         <ActionsForResourceDetail
           deleteRecord={deleteRecord}
@@ -55,10 +56,10 @@ const PageForSimulationDetails = ({
           editLink={
             <Link
               params={{
-                idOfProject: project.id,
-                idOfPrototype: prototype.id,
+                idOfProject,
+                idOfPrototype,
                 idOfSimulation,
-                idOfVariant: variant.id,
+                idOfVariant,
               }}
               to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit"
             />
@@ -69,19 +70,11 @@ const PageForSimulationDetails = ({
           onSuccess={handleDeleteSuccess}
         />
       }
-      breadcrumbs={
-        <BreadcrumbsOfVariant
-          current={simulation.name}
-          project={project}
-          prototype={prototype}
-          variant={variant}
-        />
-      }
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current={simulation.name} />}
       title={simulation.name}
-      width="full"
     >
       <SectionOfSimulationDetails simulation={simulation} />
-    </Page>
+    </PageForResourceDetails>
   );
 };
 

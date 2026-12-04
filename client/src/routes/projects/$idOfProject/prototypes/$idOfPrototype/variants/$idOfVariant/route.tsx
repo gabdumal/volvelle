@@ -7,11 +7,10 @@ import {
 } from "@tanstack/react-router";
 
 import { queriesOfVariant } from "@/features/variants/api/queries-of-variant";
-import { PageForNotFoundVariant } from "@/features/variants/components/page-for-not-found-variant";
 import { DEFINITION_OF_VARIANT } from "@/features/variants/definition-of-variant";
+import { PageForNotFoundVariant } from "@/features/variants/pages/page-for-not-found-variant";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
-import { loadEntityOfRoute } from "@/shared/router/loading-of-resource";
-import { applyStateOfDevelopmentRouteForNavigation } from "@/shared/router/state-of-development-route";
+import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 const ID_OF_ROUTE_FOR_VARIANT =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant" as const;
@@ -41,24 +40,18 @@ const Route = createFileRoute(
   component: Outlet,
   errorComponent: PageForErrorOnRouteOfVariant,
   loader: async ({ abortController, context, params, preload }) => {
-    const wasDevelopmentPendingCancelled = await applyStateOfDevelopmentRouteForNavigation({
+    const catalogue = await loadEntityWithDevelopmentState({
       abortController,
-      idOfRoute: ID_OF_ROUTE_FOR_VARIANT,
-      preload,
-    });
-
-    if (wasDevelopmentPendingCancelled) {
-      return null;
-    }
-
-    const optionsOfQuery = queriesOfVariant.catalogue(params.idOfPrototype);
-
-    const catalogue = await loadEntityOfRoute({
       definitionOfEntity: DEFINITION_OF_VARIANT,
       idOfRoute: ID_OF_ROUTE_FOR_VARIANT,
-      optionsOfQuery,
+      optionsOfQuery: queriesOfVariant.catalogue(params.idOfPrototype),
+      preload,
       queryClient: context.queryClient,
     });
+
+    if (catalogue === null) {
+      return null;
+    }
     if (!catalogue.variants.some((variant) => variant.id === params.idOfVariant)) {
       throw notFound({ routeId: ID_OF_ROUTE_FOR_VARIANT });
     }

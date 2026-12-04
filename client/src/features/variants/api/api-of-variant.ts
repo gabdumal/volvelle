@@ -8,10 +8,9 @@ import {
   updateMockAnnotationsOfVariant,
 } from "@/features/variants/mocks/mock-of-variant";
 import {
-  ErrorForInvalidCommandResponse,
   ErrorFromCommandApi,
-  ErrorFromCommandTransport,
-  executeCommand,
+  createValidatedCommandExecutor,
+  isCommandLoadError,
 } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfVariant,
@@ -22,10 +21,7 @@ import {
   commands,
 } from "@/shared/api/generated/variants/commands";
 import { ERROR_CODES_OF_VARIANT } from "@/shared/api/generated/variants/errors";
-import {
-  ErrorForInvalidApiResponse,
-  validateApiResponse,
-} from "@/shared/api/validation-of-api-response";
+import { validateApiResponse } from "@/shared/api/validation-of-api-response";
 
 const USE_MOCK_VARIANT_DATA =
   import.meta.env.MODE === "development" && import.meta.env.VITE_VARIANTS_DATA_SOURCE === "mock";
@@ -35,6 +31,10 @@ class ErrorFromVariantApi extends ErrorFromCommandApi<CommandErrorOfVariant> {
     super(error, "ErrorFromVariantApi");
   }
 }
+
+const executeVariantCommand = createValidatedCommandExecutor<CommandErrorOfVariant>(
+  (error) => new ErrorFromVariantApi(error),
+);
 
 const unwrapMockResult = <TData>(
   result: { data: TData; status: "ok" } | { error: CommandErrorOfVariant; status: "error" },
@@ -48,41 +48,56 @@ const unwrapMockResult = <TData>(
 
 const apiOfVariant = {
   getCatalogue: async (idOfPrototype: string): Promise<DtoOfCatalogueOfVariants> => {
-    const response = USE_MOCK_VARIANT_DATA
-      ? getMockCatalogueOfVariant(idOfPrototype)
-      : await executeCommand({
-          command: async () => await commands.getCatalogueOfPrototype(idOfPrototype),
-          commandName: "load variants for this prototype",
-          createError: (error) => new ErrorFromVariantApi(error),
-        });
+    if (USE_MOCK_VARIANT_DATA) {
+      return validateApiResponse(
+        SCHEMA_OF_CATALOGUE_OF_VARIANTS,
+        getMockCatalogueOfVariant(idOfPrototype),
+        "variant catalogue",
+      );
+    }
 
-    return validateApiResponse(SCHEMA_OF_CATALOGUE_OF_VARIANTS, response, "variant catalogue");
+    return await executeVariantCommand({
+      command: async () => await commands.getCatalogueOfPrototype(idOfPrototype),
+      commandName: "load variants for this prototype",
+      nameOfResource: "variant catalogue",
+      schema: SCHEMA_OF_CATALOGUE_OF_VARIANTS,
+    });
   },
   updateActivation: async (
     request: RequestToUpdateActivationOfVariants,
   ): Promise<DtoOfCatalogueOfVariants> => {
-    const response = USE_MOCK_VARIANT_DATA
-      ? unwrapMockResult(updateMockActivationOfVariant(request))
-      : await executeCommand({
-          command: async () => await commands.updateActivationOfVariants(request),
-          commandName: "update variant selection",
-          createError: (error) => new ErrorFromVariantApi(error),
-        });
+    if (USE_MOCK_VARIANT_DATA) {
+      return validateApiResponse(
+        SCHEMA_OF_CATALOGUE_OF_VARIANTS,
+        unwrapMockResult(updateMockActivationOfVariant(request)),
+        "variant catalogue",
+      );
+    }
 
-    return validateApiResponse(SCHEMA_OF_CATALOGUE_OF_VARIANTS, response, "variant catalogue");
+    return await executeVariantCommand({
+      command: async () => await commands.updateActivationOfVariants(request),
+      commandName: "update variant selection",
+      nameOfResource: "variant catalogue",
+      schema: SCHEMA_OF_CATALOGUE_OF_VARIANTS,
+    });
   },
   updateAnnotations: async (
     request: RequestToUpdateAnnotationsOfVariant,
   ): Promise<DtoOfVariant> => {
-    const response = USE_MOCK_VARIANT_DATA
-      ? unwrapMockResult(updateMockAnnotationsOfVariant(request))
-      : await executeCommand({
-          command: async () => await commands.updateAnnotationsOfVariant(request),
-          commandName: "update variant details",
-          createError: (error) => new ErrorFromVariantApi(error),
-        });
+    if (USE_MOCK_VARIANT_DATA) {
+      return validateApiResponse(
+        SCHEMA_OF_VARIANT,
+        unwrapMockResult(updateMockAnnotationsOfVariant(request)),
+        "variant",
+      );
+    }
 
-    return validateApiResponse(SCHEMA_OF_VARIANT, response, "variant");
+    return await executeVariantCommand({
+      command: async () => await commands.updateAnnotationsOfVariant(request),
+      commandName: "update variant details",
+      nameOfResource: "variant",
+      schema: SCHEMA_OF_VARIANT,
+    });
   },
 };
 
@@ -91,10 +106,6 @@ const isNotFoundErrorOfVariant = (error: unknown): boolean =>
   (error.code === ERROR_CODES_OF_VARIANT.catalogueOfVariantsNotFound ||
     error.code === ERROR_CODES_OF_VARIANT.variantNotFound);
 
-const isLoadErrorOfVariant = (error: unknown): boolean =>
-  error instanceof ErrorFromVariantApi ||
-  error instanceof ErrorFromCommandTransport ||
-  error instanceof ErrorForInvalidApiResponse ||
-  error instanceof ErrorForInvalidCommandResponse;
+const isLoadErrorOfVariant = isCommandLoadError;
 
 export { ErrorFromVariantApi, apiOfVariant, isLoadErrorOfVariant, isNotFoundErrorOfVariant };

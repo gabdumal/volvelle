@@ -5,10 +5,9 @@ import {
   SCHEMA_OF_SUMMARY_OF_PROTOTYPE,
 } from "@/features/prototypes/api/schemas-of-prototype";
 import {
-  ErrorForInvalidCommandResponse,
   ErrorFromCommandApi,
-  ErrorFromCommandTransport,
-  executeCommand,
+  createValidatedCommandExecutor,
+  isCommandLoadError,
 } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfPrototype,
@@ -19,10 +18,6 @@ import {
   commands,
 } from "@/shared/api/generated/prototypes/commands";
 import { ERROR_CODES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/errors";
-import {
-  ErrorForInvalidApiResponse,
-  validateApiResponse,
-} from "@/shared/api/validation-of-api-response";
 
 class ErrorFromPrototypeApi extends ErrorFromCommandApi<CommandErrorOfPrototype> {
   public constructor(error: CommandErrorOfPrototype) {
@@ -30,58 +25,52 @@ class ErrorFromPrototypeApi extends ErrorFromCommandApi<CommandErrorOfPrototype>
   }
 }
 
+const executePrototypeCommand = createValidatedCommandExecutor<CommandErrorOfPrototype>(
+  (error) => new ErrorFromPrototypeApi(error),
+);
+
 const apiOfPrototype = {
-  create: async (request: CreateRequestOfPrototype): Promise<DtoOfSummaryOfPrototype> => {
-    const response = await executeCommand({
+  create: async (request: CreateRequestOfPrototype): Promise<DtoOfSummaryOfPrototype> =>
+    await executePrototypeCommand({
       command: async () => await commands.createPrototypeForProject(request),
       commandName: "create that prototype",
-      createError: (error) => new ErrorFromPrototypeApi(error),
-    });
-
-    return validateApiResponse(SCHEMA_OF_SUMMARY_OF_PROTOTYPE, response, "prototype");
-  },
+      nameOfResource: "prototype",
+      schema: SCHEMA_OF_SUMMARY_OF_PROTOTYPE,
+    }),
   delete: async (
     idOfProject: DtoOfPrototype["idOfProject"],
     idOfPrototype: DtoOfPrototype["id"],
-  ): Promise<null> => {
-    const response = await executeCommand({
+  ): Promise<null> =>
+    await executePrototypeCommand({
       command: async () => await commands.deletePrototypeOfProject(idOfProject, idOfPrototype),
       commandName: "delete that prototype",
-      createError: (error) => new ErrorFromPrototypeApi(error),
-    });
-
-    return validateApiResponse(SCHEMA_OF_DELETE_PROTOTYPE_RESPONSE, response, "prototype deletion");
-  },
+      nameOfResource: "prototype deletion",
+      schema: SCHEMA_OF_DELETE_PROTOTYPE_RESPONSE,
+    }),
   get: async (
     idOfProject: DtoOfPrototype["idOfProject"],
     idOfPrototype: DtoOfPrototype["id"],
-  ): Promise<DtoOfPrototype> => {
-    const response = await executeCommand({
+  ): Promise<DtoOfPrototype> =>
+    await executePrototypeCommand({
       command: async () => await commands.getPrototypeOfProject(idOfProject, idOfPrototype),
       commandName: "load that prototype",
-      createError: (error) => new ErrorFromPrototypeApi(error),
-    });
-
-    return validateApiResponse(SCHEMA_OF_PROTOTYPE, response, "prototype");
-  },
-  list: async (idOfProject: DtoOfPrototype["idOfProject"]): Promise<DtoOfSummaryOfPrototype[]> => {
-    const response = await executeCommand({
+      nameOfResource: "prototype",
+      schema: SCHEMA_OF_PROTOTYPE,
+    }),
+  list: async (idOfProject: DtoOfPrototype["idOfProject"]): Promise<DtoOfSummaryOfPrototype[]> =>
+    await executePrototypeCommand({
       command: async () => await commands.listPrototypesOfProject(idOfProject),
       commandName: "load prototypes",
-      createError: (error) => new ErrorFromPrototypeApi(error),
-    });
-
-    return validateApiResponse(SCHEMA_OF_PROTOTYPE_LIST, response, "prototype list");
-  },
-  update: async (request: UpdateRequestOfPrototype): Promise<DtoOfSummaryOfPrototype> => {
-    const response = await executeCommand({
+      nameOfResource: "prototype list",
+      schema: SCHEMA_OF_PROTOTYPE_LIST,
+    }),
+  update: async (request: UpdateRequestOfPrototype): Promise<DtoOfSummaryOfPrototype> =>
+    await executePrototypeCommand({
       command: async () => await commands.updatePrototypeOfProject(request),
       commandName: "update that prototype",
-      createError: (error) => new ErrorFromPrototypeApi(error),
-    });
-
-    return validateApiResponse(SCHEMA_OF_SUMMARY_OF_PROTOTYPE, response, "prototype");
-  },
+      nameOfResource: "prototype",
+      schema: SCHEMA_OF_SUMMARY_OF_PROTOTYPE,
+    }),
 };
 
 const isNotFoundErrorOfPrototype = (error: unknown): boolean =>
@@ -91,11 +80,7 @@ const isNotFoundErrorOfPrototype = (error: unknown): boolean =>
     error.code === ERROR_CODES_OF_PROTOTYPE.projectNotFound ||
     error.code === ERROR_CODES_OF_PROTOTYPE.invalidIdOfProject);
 
-const isLoadErrorOfPrototype = (error: unknown): boolean =>
-  error instanceof ErrorFromPrototypeApi ||
-  error instanceof ErrorFromCommandTransport ||
-  error instanceof ErrorForInvalidApiResponse ||
-  error instanceof ErrorForInvalidCommandResponse;
+const isLoadErrorOfPrototype = isCommandLoadError;
 
 export {
   ErrorFromPrototypeApi,

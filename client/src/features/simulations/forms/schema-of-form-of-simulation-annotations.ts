@@ -4,16 +4,11 @@ import type { DtoOfSimulation } from "@/shared/api/generated/simulations/command
 
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
 import { createSchemaOfEntityName } from "@/shared/forms/schemas/schema-of-entity-name";
-import { countGraphemes } from "@/shared/lib/strings";
+import { createSchemaOfEntityNotes } from "@/shared/forms/schemas/schema-of-entity-notes";
 
 const SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS = z.object({
   name: createSchemaOfEntityName("simulation", RULES_OF_SIMULATION.name),
-  notes: z
-    .string()
-    .refine(
-      (value) => countGraphemes(value) <= RULES_OF_SIMULATION.notes.maxGraphemes,
-      `Notes must be ${RULES_OF_SIMULATION.notes.maxGraphemes} graphemes or fewer.`,
-    ),
+  notes: createSchemaOfEntityNotes(RULES_OF_SIMULATION.notes.maxGraphemes),
 });
 
 type ValuesOfFormOfSimulationAnnotations = z.output<

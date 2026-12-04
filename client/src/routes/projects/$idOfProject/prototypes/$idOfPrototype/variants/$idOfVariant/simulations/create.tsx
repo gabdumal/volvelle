@@ -6,19 +6,18 @@ import {
   useRouter,
 } from "@tanstack/react-router";
 
+import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
 import { isAgentDiscoveryErrorOfSimulation } from "@/features/simulations/api/api-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
-import { PageForUnavailableAgents } from "@/features/simulations/components/page-for-unavailable-agents";
 import { FormOfSimulation } from "@/features/simulations/forms/form-of-simulation";
-import { PageForNotFoundVariant } from "@/features/variants/components/page-for-not-found-variant";
-import { useContextOfVariant } from "@/features/variants/hooks/use-context-of-variant";
+import { PageForUnavailableAgents } from "@/features/simulations/pages/page-for-unavailable-agents";
 import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
+import { PageForNotFoundVariant } from "@/features/variants/pages/page-for-not-found-variant";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { EmptyStateForDataLoadingError } from "@/shared/components/feedback/loading/empty-state-for-data-loading-error";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { EMPTY } from "@/shared/lib/utils";
-import { loadQueryOfRoute } from "@/shared/router/loading-of-resource";
-import { applyStateOfDevelopmentRouteForNavigation } from "@/shared/router/state-of-development-route";
+import { loadQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 const ID_OF_ROUTE_FOR_SIMULATION_CREATION =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create" as const;
@@ -52,7 +51,7 @@ const ComponentForRouteToCreateSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const agentDiscovery = useLoaderData({ from: ID_OF_ROUTE_FOR_SIMULATION_CREATION });
   const navigate = useNavigate();
-  const { project, prototype, variant } = useContextOfVariant({
+  const { project, prototype, variant } = useVariantRouteContext({
     idOfProject,
     idOfPrototype,
     idOfVariant,
@@ -98,15 +97,20 @@ const ComponentForRouteToCreateSimulation = () => {
 
   return (
     <FormOfSimulation
+      breadcrumbs={
+        <BreadcrumbsOfVariant
+          current="Create simulation"
+          project={project}
+          prototype={prototype}
+          variant={variant}
+        />
+      }
       countOfPlayers={agentDiscovery.countOfPlayers}
       idOfVariant={idOfVariant}
       key={idOfVariant}
       onCancel={handleCancel}
       onCreated={handleCreated}
-      project={project}
-      prototype={prototype}
       registeredAgentNames={agentDiscovery.registeredAgentNames}
-      variant={variant}
     />
   );
 };
@@ -116,22 +120,14 @@ const Route = createFileRoute(
 )({
   component: ComponentForRouteToCreateSimulation,
   errorComponent: ComponentForErrorOnRouteToCreateSimulation,
-  loader: async ({ abortController, context, params, preload }) => {
-    const wasDevelopmentPendingCancelled = await applyStateOfDevelopmentRouteForNavigation({
+  loader: async ({ abortController, context, params, preload }) =>
+    await loadQueryWithDevelopmentState({
       abortController,
       idOfRoute: ID_OF_ROUTE_FOR_SIMULATION_CREATION,
-      preload,
-    });
-
-    if (wasDevelopmentPendingCancelled) {
-      return null;
-    }
-
-    return await loadQueryOfRoute({
       optionsOfQuery: queriesOfSimulation.agentsForVariant(params.idOfVariant),
+      preload,
       queryClient: context.queryClient,
-    });
-  },
+    }),
 });
 
 export { Route };

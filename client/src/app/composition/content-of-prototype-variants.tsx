@@ -13,6 +13,7 @@ interface PropsOfContentOfPrototypeVariants {
   isActive: boolean;
 }
 
+/** Application-level composition of Prototype navigation and the Variants workspace. */
 const ContentOfPrototypeVariants = ({
   idOfProject,
   idOfPrototype,

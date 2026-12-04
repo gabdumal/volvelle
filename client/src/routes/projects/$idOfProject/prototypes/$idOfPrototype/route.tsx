@@ -12,8 +12,7 @@ import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-pro
 import { ProviderOfVariantWorkspaceState } from "@/features/variants/state/state-of-variant-workspace";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
 import { PageForNotFoundEntity } from "@/shared/components/feedback/not-found/page-for-not-found-entity";
-import { loadEntityOfRoute } from "@/shared/router/loading-of-resource";
-import { applyStateOfDevelopmentRouteForNavigation } from "@/shared/router/state-of-development-route";
+import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 const SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL = z.object({
   tab: z.enum(["overview", "variants"]).optional().catch("overview"),
@@ -65,20 +64,12 @@ const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype"
   component: ComponentForRouteOfPrototype,
   errorComponent: ComponentForErrorOnRouteOfPrototype,
   loader: async ({ abortController, context, params, preload }) => {
-    const wasDevelopmentPendingCancelled = await applyStateOfDevelopmentRouteForNavigation({
+    await loadEntityWithDevelopmentState({
       abortController,
-      idOfRoute: "/projects/$idOfProject/prototypes/$idOfPrototype",
-      preload,
-    });
-
-    if (wasDevelopmentPendingCancelled) {
-      return null;
-    }
-
-    await loadEntityOfRoute({
       definitionOfEntity: DEFINITION_OF_PROTOTYPE,
       idOfRoute: "/projects/$idOfProject/prototypes/$idOfPrototype",
       optionsOfQuery: queriesOfPrototype.detail(params.idOfProject, params.idOfPrototype),
+      preload,
       queryClient: context.queryClient,
     });
 
