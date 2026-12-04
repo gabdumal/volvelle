@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import { useNavigate } from "@tanstack/react-router";
 
 import type {
@@ -10,24 +8,24 @@ import type {
 import { useUpdateMutationOfPrototype } from "@/features/prototypes/api/mutations-of-prototype";
 import { FormOfPrototype } from "@/features/prototypes/forms/form-of-prototype";
 import { getValuesOfFormOfPrototype } from "@/features/prototypes/forms/schema-of-form-of-prototype";
+import { Page } from "@/shared/components/layout/page";
+import {
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
 
 interface PropsOfPageForPrototypeEditing {
-  breadcrumbs: ReactNode;
-  idOfProject: string;
+  ancestors: readonly AncestorOfResource[];
   prototype: DtoOfPrototype;
 }
 
-const PageForPrototypeEditing = ({
-  breadcrumbs,
-  idOfProject,
-  prototype,
-}: PropsOfPageForPrototypeEditing) => {
+const PageForPrototypeEditing = ({ ancestors, prototype }: PropsOfPageForPrototypeEditing) => {
   const mutation = useUpdateMutationOfPrototype();
   const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype/edit" });
 
   const submit = async (values: ReturnType<typeof getValuesOfFormOfPrototype>) =>
     await mutation.mutateAsync({
-      idOfProject,
+      idOfProject: prototype.idOfProject,
       idOfPrototype: prototype.id,
       name: values.name.trim(),
       nameOfSourceFile: values.nameOfSourceFile,
@@ -46,21 +44,25 @@ const PageForPrototypeEditing = ({
   };
 
   return (
-    <FormOfPrototype
-      breadcrumbs={breadcrumbs}
-      defaultValues={getValuesOfFormOfPrototype(prototype)}
-      key={prototype.id}
-      mode="edit"
-      onCancel={async () => {
-        await navigate({
-          params: { idOfProject, idOfPrototype: prototype.id },
-          search: (previous) => previous,
-          to: "/projects/$idOfProject/prototypes/$idOfPrototype",
-        });
-      }}
-      onSuccess={handleSuccess}
-      submit={submit}
-    />
+    <Page
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Edit prototype" />}
+      title="Edit prototype"
+    >
+      <FormOfPrototype
+        defaultValues={getValuesOfFormOfPrototype(prototype)}
+        key={prototype.id}
+        mode="edit"
+        onCancel={async () => {
+          await navigate({
+            params: { idOfProject: prototype.idOfProject, idOfPrototype: prototype.id },
+            search: (previous) => previous,
+            to: "/projects/$idOfProject/prototypes/$idOfPrototype",
+          });
+        }}
+        onSuccess={handleSuccess}
+        submit={submit}
+      />
+    </Page>
   );
 };
 

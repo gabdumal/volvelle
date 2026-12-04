@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vite-plus/test";
 
 import { FieldSetOfForm } from "@/shared/forms/components/field-set-of-form";
-import { PageForEntityFormLayout } from "@/shared/forms/components/page-for-entity-form-layout";
+import { FormForEntityLayout } from "@/shared/forms/components/form-for-entity-layout";
 
 const NAMES_OF_ENTITY = {
   indefiniteArticle: "a",
@@ -10,10 +10,10 @@ const NAMES_OF_ENTITY = {
   singular: "project",
 } as const;
 
-describe("PageForEntityFormLayout", () => {
+describe("FormForEntityLayout", () => {
   it("wraps form fields and actions in a FieldGroup", () => {
     const markup = renderToStaticMarkup(
-      <PageForEntityFormLayout
+      <FormForEntityLayout
         isSubmitting={false}
         mode="create"
         namesOfEntity={NAMES_OF_ENTITY}
@@ -27,7 +27,7 @@ describe("PageForEntityFormLayout", () => {
         <FieldSetOfForm title="Definitions">
           <input aria-label="Name" />
         </FieldSetOfForm>
-      </PageForEntityFormLayout>,
+      </FormForEntityLayout>,
     );
     const markupOfForm = markup.slice(markup.indexOf("<form"), markup.indexOf("</form>"));
 

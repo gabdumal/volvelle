@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-router";
 
+import { createAncestorsOfProject } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { queriesOfProject } from "@/features/projects/api/queries-of-project";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
 import { PageForProjectEditing } from "@/features/projects/pages/page-for-project-editing";
@@ -12,7 +13,7 @@ const ComponentForRouteToEditProject = () => {
   const { idOfProject } = RouteOfProject.useParams();
   const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
 
-  return <PageForProjectEditing project={project} />;
+  return <PageForProjectEditing ancestors={createAncestorsOfProject(project)} project={project} />;
 };
 
 // Keep retry local to the route whose loader failed.

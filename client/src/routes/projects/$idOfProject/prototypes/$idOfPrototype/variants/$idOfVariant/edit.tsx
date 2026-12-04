@@ -1,11 +1,12 @@
 import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-router";
 
+import { createAncestorsOfVariant } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
 import { queriesOfVariant } from "@/features/variants/api/queries-of-variant";
 import { DEFINITION_OF_VARIANT } from "@/features/variants/definition-of-variant";
-import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
 import { PageForNotFoundVariant } from "@/features/variants/pages/page-for-not-found-variant";
 import { PageForVariantEditing } from "@/features/variants/pages/page-for-variant-editing";
+import { labelOfVariant } from "@/features/variants/utilities-of-variant";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
@@ -32,16 +33,11 @@ const ComponentForRouteToEditVariant = () => {
 
   return (
     <PageForVariantEditing
-      breadcrumbs={
-        <BreadcrumbsOfVariant
-          current="Edit variant"
-          project={project}
-          prototype={prototype}
-          variant={variant}
-        />
-      }
+      ancestors={createAncestorsOfVariant(project, prototype, {
+        id: variant.id,
+        label: labelOfVariant(variant),
+      })}
       idOfProject={idOfProject}
-      idOfPrototype={idOfPrototype}
       variant={variant}
     />
   );

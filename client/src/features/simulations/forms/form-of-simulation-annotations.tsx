@@ -1,58 +1,47 @@
-import type { ReactNode } from "react";
-
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
-import { useUpdateAnnotationsMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
 import {
   FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS,
   type FieldOfFormOfSimulationAnnotations,
   SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS,
   type ValuesOfFormOfSimulationAnnotations,
-  getValuesOfFormOfSimulationAnnotations,
 } from "@/features/simulations/forms/schema-of-form-of-simulation-annotations";
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
 import { FieldSetOfForm } from "@/shared/forms/components/field-set-of-form";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 
 interface PropsOfFormOfSimulationAnnotations {
-  breadcrumbs?: ReactNode;
+  defaultValues: ValuesOfFormOfSimulationAnnotations;
   onCancel: () => Promise<unknown>;
   onSuccess: (simulation: DtoOfSimulation) => Promise<unknown>;
-  simulation: DtoOfSimulation;
+  submit: (values: ValuesOfFormOfSimulationAnnotations) => Promise<DtoOfSimulation>;
 }
 
 const FormOfSimulationAnnotations = ({
-  breadcrumbs,
+  defaultValues,
   onCancel,
   onSuccess,
-  simulation,
+  submit,
 }: PropsOfFormOfSimulationAnnotations) => {
-  const mutation = useUpdateAnnotationsMutationOfSimulation();
   const form = useFormForEntity<
     ValuesOfFormOfSimulationAnnotations,
     DtoOfSimulation,
     FieldOfFormOfSimulationAnnotations
   >({
     allowedFields: FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS,
-    defaultValues: getValuesOfFormOfSimulationAnnotations(simulation),
+    defaultValues,
     getNameOfRecord: (updatedSimulation) => updatedSimulation.name,
     mode: "edit",
     namesOfEntity: DEFINITION_OF_SIMULATION.names,
     onSuccess,
-    submit: async (values) =>
-      await mutation.mutateAsync({
-        id: simulation.id,
-        name: values.name.trim(),
-        notes: values.notes,
-      }),
+    submit,
     validator: SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS,
   });
 
   return (
     <form.AppForm>
-      <form.PageForEntityForm
-        breadcrumbs={breadcrumbs}
+      <form.FormForEntity
         mode="edit"
         namesOfEntity={DEFINITION_OF_SIMULATION.names}
         onCancel={onCancel}
@@ -77,7 +66,7 @@ const FormOfSimulationAnnotations = ({
             )}
           </form.AppField>
         </FieldSetOfForm>
-      </form.PageForEntityForm>
+      </form.FormForEntity>
     </form.AppForm>
   );
 };

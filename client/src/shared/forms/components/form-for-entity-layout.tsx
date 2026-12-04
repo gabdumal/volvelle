@@ -1,9 +1,8 @@
-import type { PropsWithChildren, ReactNode, SubmitEvent } from "react";
+import type { PropsWithChildren, SubmitEvent } from "react";
 
 import type { ModeOfFormForEntity } from "@/shared/forms/messages-of-form-for-entity";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
-import { Page, type PropsOfPage } from "@/shared/components/layout/page";
 import { Field, FieldGroup } from "@/shared/components/ui/field";
 import { toast } from "@/shared/components/ui/toast";
 import { ActionsOfForm } from "@/shared/forms/components/actions-of-form";
@@ -11,8 +10,7 @@ import { FormSubmissionStatus } from "@/shared/forms/components/form-submission-
 import { handleSubmitOfForm } from "@/shared/forms/handle-submit-of-form";
 import { getMessageOfError } from "@/shared/lib/errors";
 
-interface PropsOfPageForEntityFormLayout extends PropsWithChildren {
-  breadcrumbs?: ReactNode;
+interface PropsOfFormForEntityLayout extends PropsWithChildren {
   isBusy?: boolean;
   isSubmitDisabled?: boolean;
   isSubmitting: boolean;
@@ -22,12 +20,9 @@ interface PropsOfPageForEntityFormLayout extends PropsWithChildren {
   namesOfEntity: NamesOfEntity;
   onCancel: () => Promise<unknown>;
   onSubmit: () => Promise<unknown>;
-  subtitle?: string;
-  width?: PropsOfPage["width"];
 }
 
-const PageForEntityFormLayout = ({
-  breadcrumbs,
+const FormForEntityLayout = ({
   children,
   isBusy = false,
   isSubmitDisabled = false,
@@ -38,9 +33,7 @@ const PageForEntityFormLayout = ({
   namesOfEntity,
   onCancel,
   onSubmit,
-  subtitle,
-  width,
-}: PropsOfPageForEntityFormLayout) => {
+}: PropsOfFormForEntityLayout) => {
   const label = labelOfSubmit ?? (mode === "create" ? "Create" : "Save");
   const labelWhileSubmittingResolved =
     labelWhileSubmitting ?? (mode === "create" ? "Creating..." : "Saving...");
@@ -60,10 +53,8 @@ const PageForEntityFormLayout = ({
     });
   };
 
-  const title = `${mode === "create" ? "Create" : "Edit"} ${namesOfEntity.singular}`;
-
   return (
-    <Page breadcrumbs={breadcrumbs} subtitle={subtitle} title={title} width={width}>
+    <>
       <form aria-busy={isBusy || isSubmitting} className="w-full" onSubmit={handleSubmit}>
         <FieldGroup>
           {children}
@@ -79,9 +70,9 @@ const PageForEntityFormLayout = ({
         </FieldGroup>
       </form>
       <FormSubmissionStatus isSubmitting={isSubmitting} message={messageOfSubmission} />
-    </Page>
+    </>
   );
 };
 
-export { PageForEntityFormLayout };
-export type { PropsOfPageForEntityFormLayout };
+export { FormForEntityLayout };
+export type { PropsOfFormForEntityLayout };

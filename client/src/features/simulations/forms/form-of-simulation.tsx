@@ -1,8 +1,7 @@
-import { type ReactNode, useId } from "react";
+import { useId } from "react";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
-import { useCreateMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
 import {
   FIELDS_OF_FORM_OF_SIMULATION,
@@ -12,8 +11,6 @@ import {
 import {
   SCHEMA_OF_FORM_OF_SIMULATION,
   type ValuesOfFormOfSimulation,
-  createDefaultValuesOfFormOfSimulation,
-  createRequestOfSimulation,
 } from "@/features/simulations/forms/schema-of-form-of-simulation";
 import { useAgentConfigurationsForAssignments } from "@/features/simulations/hooks/use-agent-configurations-for-assignments";
 import { Alert, AlertDescription } from "@/shared/components/ui/alert";
@@ -28,24 +25,23 @@ const InformationAboutSimulationQueue = () => (
 );
 
 interface PropsOfFormOfSimulation {
-  breadcrumbs: ReactNode;
-  countOfPlayers: number;
+  defaultValues: ValuesOfFormOfSimulation;
   idOfVariant: string;
   onCancel: () => Promise<unknown>;
-  onCreated: (idOfSimulation: string) => Promise<void>;
+  onSuccess: (simulation: DtoOfSimulation) => Promise<unknown>;
   registeredAgentNames: readonly string[];
+  submit: (values: ValuesOfFormOfSimulation) => Promise<DtoOfSimulation>;
 }
 
 const FormOfSimulation = ({
-  breadcrumbs,
-  countOfPlayers,
+  defaultValues,
   idOfVariant,
   onCancel,
-  onCreated,
+  onSuccess,
   registeredAgentNames,
+  submit,
 }: PropsOfFormOfSimulation) => {
   const idOfPlayerAssignments = useId();
-  const mutation = useCreateMutationOfSimulation();
   const {
     agentConfigurations,
     errorOfAgentConfigurations,
@@ -55,23 +51,19 @@ const FormOfSimulation = ({
   const form = useFormForEntity<ValuesOfFormOfSimulation, DtoOfSimulation, FieldOfFormOfSimulation>(
     {
       allowedFields: FIELDS_OF_FORM_OF_SIMULATION,
-      defaultValues: createDefaultValuesOfFormOfSimulation(countOfPlayers),
+      defaultValues,
       getNameOfRecord: (simulation) => simulation.name,
       mode: "create",
       namesOfEntity: DEFINITION_OF_SIMULATION.names,
-      onSuccess: async (simulation) => {
-        await onCreated(simulation.id);
-      },
-      submit: async (values) =>
-        await mutation.mutateAsync(createRequestOfSimulation(idOfVariant, values)),
+      onSuccess,
+      submit,
       validator: SCHEMA_OF_FORM_OF_SIMULATION,
     },
   );
 
   return (
     <form.AppForm>
-      <form.PageForEntityForm
-        breadcrumbs={breadcrumbs}
+      <form.FormForEntity
         mode="create"
         namesOfEntity={DEFINITION_OF_SIMULATION.names}
         onCancel={onCancel}
@@ -86,7 +78,7 @@ const FormOfSimulation = ({
           registeredNamesOfAgentsBeingInspected={registeredNamesOfAgentsBeingInspected}
         />
         <InformationAboutSimulationQueue />
-      </form.PageForEntityForm>
+      </form.FormForEntity>
     </form.AppForm>
   );
 };

@@ -1,11 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { createAncestorsOfVariant } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
 import { SectionOfSimulationsForVariant } from "@/features/simulations/components/section-of-simulations-for-variant";
-import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
 import { PageForNotFoundVariant } from "@/features/variants/pages/page-for-not-found-variant";
 import { PageForVariantDetails } from "@/features/variants/pages/page-for-variant-details";
-import { labelOfVariant } from "@/features/variants/utilities-of-variant";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 
 const ComponentForRouteToDetailVariant = () => {
@@ -22,15 +21,8 @@ const ComponentForRouteToDetailVariant = () => {
 
   return (
     <PageForVariantDetails
-      breadcrumbs={
-        <BreadcrumbsOfVariant
-          current={labelOfVariant(variant)}
-          project={project}
-          prototype={prototype}
-        />
-      }
+      ancestors={createAncestorsOfVariant(project, prototype)}
       idOfProject={idOfProject}
-      idOfPrototype={idOfPrototype}
       variant={variant}
     >
       <SectionOfSimulationsForVariant

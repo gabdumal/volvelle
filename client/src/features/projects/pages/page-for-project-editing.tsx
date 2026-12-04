@@ -5,13 +5,18 @@ import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 import { useUpdateMutationOfProject } from "@/features/projects/api/mutations-of-project";
 import { FormOfProject } from "@/features/projects/forms/form-of-project";
 import { getValuesOfFormOfProject } from "@/features/projects/forms/schema-of-form-of-project";
-import { BreadcrumbsOfProject } from "@/features/projects/navigation/breadcrumbs-of-project";
+import { Page } from "@/shared/components/layout/page";
+import {
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
 
 interface PropsOfPageForProjectEditing {
+  ancestors: readonly AncestorOfResource[];
   project: DtoOfProject;
 }
 
-const PageForProjectEditing = ({ project }: PropsOfPageForProjectEditing) => {
+const PageForProjectEditing = ({ ancestors, project }: PropsOfPageForProjectEditing) => {
   const mutation = useUpdateMutationOfProject();
   const navigate = useNavigate();
 
@@ -23,20 +28,24 @@ const PageForProjectEditing = ({ project }: PropsOfPageForProjectEditing) => {
   };
 
   return (
-    <FormOfProject
-      breadcrumbs={<BreadcrumbsOfProject current="Edit project" project={project} />}
-      defaultValues={getValuesOfFormOfProject(project)}
-      key={project.id}
-      mode="edit"
-      onCancel={async () => {
-        await navigate({
-          params: { idOfProject: project.id },
-          to: "/projects/$idOfProject",
-        });
-      }}
-      onSuccess={handleSuccess}
-      submit={submit}
-    />
+    <Page
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Edit project" />}
+      title="Edit project"
+    >
+      <FormOfProject
+        defaultValues={getValuesOfFormOfProject(project)}
+        key={project.id}
+        mode="edit"
+        onCancel={async () => {
+          await navigate({
+            params: { idOfProject: project.id },
+            to: "/projects/$idOfProject",
+          });
+        }}
+        onSuccess={handleSuccess}
+        submit={submit}
+      />
+    </Page>
   );
 };
 

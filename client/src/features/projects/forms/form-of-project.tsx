@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
 import { ErrorFromProjectApi } from "@/features/projects/api/api-of-project";
@@ -16,23 +14,19 @@ import {
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 
 interface PropsOfFormOfProject {
-  breadcrumbs?: ReactNode;
   defaultValues: ValuesOfFormOfProject;
   mode: "create" | "edit";
   onCancel: () => Promise<unknown>;
   onSuccess: (project: DtoOfProject) => Promise<unknown>;
   submit: (values: ValuesOfFormOfProject) => Promise<DtoOfProject>;
-  subtitle?: string;
 }
 
 const FormOfProject = ({
-  breadcrumbs,
   defaultValues,
   mode,
   onCancel,
   onSuccess,
   submit,
-  subtitle,
 }: PropsOfFormOfProject) => {
   const form = useFormForEntity<ValuesOfFormOfProject, DtoOfProject, FieldOfFormOfProject>({
     allowedFields: FIELDS_OF_FORM_OF_PROJECT,
@@ -51,15 +45,13 @@ const FormOfProject = ({
 
   return (
     <form.AppForm>
-      <form.PageForEntityForm
-        breadcrumbs={breadcrumbs}
+      <form.FormForEntity
         mode={mode}
         namesOfEntity={DEFINITION_OF_PROJECT.names}
         onCancel={onCancel}
-        subtitle={subtitle}
       >
         <FieldsOfFormOfProject form={form} />
-      </form.PageForEntityForm>
+      </form.FormForEntity>
     </form.AppForm>
   );
 };

@@ -5,9 +5,17 @@ import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 import { useCreateMutationOfProject } from "@/features/projects/api/mutations-of-project";
 import { FormOfProject } from "@/features/projects/forms/form-of-project";
 import { DEFAULT_VALUES_OF_FORM_OF_PROJECT } from "@/features/projects/forms/schema-of-form-of-project";
-import { BreadcrumbsOfProject } from "@/features/projects/navigation/breadcrumbs-of-project";
+import { Page } from "@/shared/components/layout/page";
+import {
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
 
-const PageForProjectCreation = () => {
+interface PropsOfPageForProjectCreation {
+  ancestors: readonly AncestorOfResource[];
+}
+
+const PageForProjectCreation = ({ ancestors }: PropsOfPageForProjectCreation) => {
   const mutation = useCreateMutationOfProject();
   const navigate = useNavigate();
 
@@ -19,17 +27,22 @@ const PageForProjectCreation = () => {
   };
 
   return (
-    <FormOfProject
-      breadcrumbs={<BreadcrumbsOfProject current="Create project" />}
-      defaultValues={DEFAULT_VALUES_OF_FORM_OF_PROJECT}
-      mode="create"
-      onCancel={async () => {
-        await navigate({ to: "/projects" });
-      }}
-      onSuccess={handleSuccess}
-      submit={submit}
-    />
+    <Page
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Create project" />}
+      title="Create project"
+    >
+      <FormOfProject
+        defaultValues={DEFAULT_VALUES_OF_FORM_OF_PROJECT}
+        mode="create"
+        onCancel={async () => {
+          await navigate({ to: "/projects" });
+        }}
+        onSuccess={handleSuccess}
+        submit={submit}
+      />
+    </Page>
   );
 };
 
 export { PageForProjectCreation };
+export type { PropsOfPageForProjectCreation };

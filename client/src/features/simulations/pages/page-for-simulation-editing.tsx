@@ -1,29 +1,43 @@
-import type { ReactNode } from "react";
-
 import { useNavigate } from "@tanstack/react-router";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
+import { useUpdateAnnotationsMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
 import { FormOfSimulationAnnotations } from "@/features/simulations/forms/form-of-simulation-annotations";
+import {
+  type ValuesOfFormOfSimulationAnnotations,
+  getValuesOfFormOfSimulationAnnotations,
+} from "@/features/simulations/forms/schema-of-form-of-simulation-annotations";
+import { Page } from "@/shared/components/layout/page";
+import {
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
 
 interface PropsOfPageForSimulationEditing {
-  breadcrumbs: ReactNode;
+  ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
-  idOfVariant: string;
   simulation: DtoOfSimulation;
 }
 
 const PageForSimulationEditing = ({
-  breadcrumbs,
+  ancestors,
   idOfProject,
   idOfPrototype,
-  idOfVariant,
   simulation,
 }: PropsOfPageForSimulationEditing) => {
+  const mutation = useUpdateAnnotationsMutationOfSimulation();
   const navigate = useNavigate({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit",
   });
+
+  const submit = async (values: ValuesOfFormOfSimulationAnnotations) =>
+    await mutation.mutateAsync({
+      id: simulation.id,
+      name: values.name.trim(),
+      notes: values.notes,
+    });
 
   const navigateToSimulationDetails = async (): Promise<void> => {
     await navigate({
@@ -31,20 +45,25 @@ const PageForSimulationEditing = ({
         idOfProject,
         idOfPrototype,
         idOfSimulation: simulation.id,
-        idOfVariant,
+        idOfVariant: simulation.idOfVariant,
       },
       to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
     });
   };
 
   return (
-    <FormOfSimulationAnnotations
-      breadcrumbs={breadcrumbs}
-      key={simulation.id}
-      onCancel={navigateToSimulationDetails}
-      onSuccess={navigateToSimulationDetails}
-      simulation={simulation}
-    />
+    <Page
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Edit simulation" />}
+      title="Edit simulation"
+    >
+      <FormOfSimulationAnnotations
+        defaultValues={getValuesOfFormOfSimulationAnnotations(simulation)}
+        key={simulation.id}
+        onCancel={navigateToSimulationDetails}
+        onSuccess={navigateToSimulationDetails}
+        submit={submit}
+      />
+    </Page>
   );
 };
 

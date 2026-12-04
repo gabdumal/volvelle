@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { Suspense } from "react";
 
+import { createAncestorsOfProject } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { ContentOfProjectPrototypes } from "@/app/composition/content-of-project-prototypes";
 import { queriesOfProject } from "@/features/projects/api/queries-of-project";
 import { PageForProjectDetails } from "@/features/projects/pages/page-for-project-details";
@@ -41,7 +42,7 @@ const ComponentForRouteToDetailProject = () => {
   });
 
   return (
-    <PageForProjectDetails project={project}>
+    <PageForProjectDetails ancestors={createAncestorsOfProject()} project={project}>
       <Section
         actions={
           <ContainerOfButtons>

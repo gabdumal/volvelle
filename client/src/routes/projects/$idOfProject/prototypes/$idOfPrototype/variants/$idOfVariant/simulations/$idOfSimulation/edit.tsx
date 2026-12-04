@@ -1,12 +1,13 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-router";
 
+import { createAncestorsOfVariant } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
 import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
 import { PageForNotFoundSimulation } from "@/features/simulations/pages/page-for-not-found-simulation";
 import { PageForSimulationEditing } from "@/features/simulations/pages/page-for-simulation-editing";
-import { BreadcrumbsOfVariant } from "@/features/variants/navigation/breadcrumbs-of-variant";
+import { labelOfVariant } from "@/features/variants/utilities-of-variant";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { PageForErrorOnRouteOfEntity } from "@/shared/components/feedback/error/page-for-error-on-route-of-entity";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
@@ -41,17 +42,12 @@ const ComponentForRouteToEditSimulation = () => {
 
   return (
     <PageForSimulationEditing
-      breadcrumbs={
-        <BreadcrumbsOfVariant
-          current="Edit simulation"
-          project={project}
-          prototype={prototype}
-          variant={variant}
-        />
-      }
+      ancestors={createAncestorsOfVariant(project, prototype, {
+        id: variant.id,
+        label: labelOfVariant(variant),
+      })}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
-      idOfVariant={idOfVariant}
       simulation={simulation}
     />
   );

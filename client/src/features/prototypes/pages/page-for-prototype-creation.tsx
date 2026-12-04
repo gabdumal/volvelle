@@ -1,22 +1,25 @@
-import type { ReactNode } from "react";
-
 import { useNavigate } from "@tanstack/react-router";
 
-import type { ValuesOfFormOfPrototype } from "@/features/prototypes/forms/schema-of-form-of-prototype";
 import type { DtoOfSummaryOfPrototype } from "@/shared/api/generated/prototypes/commands";
 
 import { useCreateMutationOfPrototype } from "@/features/prototypes/api/mutations-of-prototype";
 import { FormOfPrototype } from "@/features/prototypes/forms/form-of-prototype";
+import {
+  DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE,
+  type ValuesOfFormOfPrototype,
+} from "@/features/prototypes/forms/schema-of-form-of-prototype";
+import { Page } from "@/shared/components/layout/page";
+import {
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
 
 interface PropsOfPageForPrototypeCreation {
-  breadcrumbs: ReactNode;
+  ancestors: readonly AncestorOfResource[];
   idOfProject: string;
 }
 
-const PageForPrototypeCreation = ({
-  breadcrumbs,
-  idOfProject,
-}: PropsOfPageForPrototypeCreation) => {
+const PageForPrototypeCreation = ({ ancestors, idOfProject }: PropsOfPageForPrototypeCreation) => {
   const mutation = useCreateMutationOfPrototype();
   const navigate = useNavigate();
 
@@ -31,17 +34,23 @@ const PageForPrototypeCreation = ({
   };
 
   return (
-    <FormOfPrototype
-      breadcrumbs={breadcrumbs}
-      onCancel={async () => {
-        await navigate({
-          params: { idOfProject },
-          to: "/projects/$idOfProject",
-        });
-      }}
-      onSuccess={handleSuccess}
-      submit={submit}
-    />
+    <Page
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Create prototype" />}
+      title="Create prototype"
+    >
+      <FormOfPrototype
+        defaultValues={DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE}
+        mode="create"
+        onCancel={async () => {
+          await navigate({
+            params: { idOfProject },
+            to: "/projects/$idOfProject",
+          });
+        }}
+        onSuccess={handleSuccess}
+        submit={submit}
+      />
+    </Page>
   );
 };
 

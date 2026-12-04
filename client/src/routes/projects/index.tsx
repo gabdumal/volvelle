@@ -1,3 +1,4 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   type ErrorComponentProps,
   createFileRoute,
@@ -28,6 +29,7 @@ const ComponentForErrorOnRouteOfProjects = ({ error }: ErrorComponentProps) => (
 );
 
 const ComponentForRouteToListProjects = () => {
+  const { data: projects } = useSuspenseQuery(queriesOfProject.list());
   const { searchTerm: termOfSearch } = useSearch({ from: "/projects/" });
   const navigate = useNavigate({ from: "/projects/" });
 
@@ -38,7 +40,13 @@ const ComponentForRouteToListProjects = () => {
     });
   });
 
-  return <PageForProjectList onSearchChange={handleSearchChange} queryOfSearch={termOfSearch} />;
+  return (
+    <PageForProjectList
+      onSearchChange={handleSearchChange}
+      projects={projects}
+      queryOfSearch={termOfSearch}
+    />
+  );
 };
 
 /* oxlint-disable sort-keys */

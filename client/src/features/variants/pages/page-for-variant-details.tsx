@@ -1,4 +1,4 @@
-import type { PropsWithChildren, ReactNode } from "react";
+import type { PropsWithChildren } from "react";
 
 import { IconPencil } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
@@ -7,28 +7,30 @@ import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
 import { SectionOfVariantConfiguration } from "@/features/variants/components/section-of-variant-configuration";
 import { labelOfVariant } from "@/features/variants/utilities-of-variant";
-import { PageForResourceDetails } from "@/shared/components/resources/page-for-resource-details";
+import { Page } from "@/shared/components/layout/page";
+import {
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
 import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
 import { Button } from "@/shared/components/ui/button";
 
 interface PropsOfPageForVariantDetails extends PropsWithChildren {
-  breadcrumbs: ReactNode;
+  ancestors: readonly AncestorOfResource[];
   idOfProject: string;
-  idOfPrototype: string;
   variant: DtoOfVariant;
 }
 
 const PageForVariantDetails = ({
-  breadcrumbs,
+  ancestors,
   children,
   idOfProject,
-  idOfPrototype,
   variant,
 }: PropsOfPageForVariantDetails) => {
   const labelOfVariantForPage = labelOfVariant(variant);
 
   return (
-    <PageForResourceDetails
+    <Page
       actions={
         <Button
           nativeButton={false}
@@ -36,7 +38,7 @@ const PageForVariantDetails = ({
             <Link
               params={{
                 idOfProject,
-                idOfPrototype,
+                idOfPrototype: variant.idOfPrototype,
                 idOfVariant: variant.id,
               }}
               search={(previous) => ({ ...previous, tab: "variants" })}
@@ -50,13 +52,14 @@ const PageForVariantDetails = ({
           Edit
         </Button>
       }
-      breadcrumbs={breadcrumbs}
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current={labelOfVariantForPage} />}
       title={labelOfVariantForPage}
+      width="full"
     >
       <SectionOfResourceDetails notes={variant.notes} />
       <SectionOfVariantConfiguration variant={variant} />
       {children}
-    </PageForResourceDetails>
+    </Page>
   );
 };
 

@@ -1,42 +1,38 @@
 import type { ReactNode } from "react";
 
-import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import type { TabOfPrototype } from "@/features/prototypes/preferences/preference-for-prototype-tab";
+import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
 
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/api/mutations-of-prototype";
-import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
 import { ContentOfPrototypeOverview } from "@/features/prototypes/components/content-of-prototype-overview";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
 import { usePrototypeTabPreference } from "@/features/prototypes/hooks/use-prototype-tab-preference";
+import { Page } from "@/shared/components/layout/page";
 import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
-import { PageForResourceDetails } from "@/shared/components/resources/page-for-resource-details";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 
 interface PropsOfPageForPrototypeDetails {
   ancestors: readonly AncestorOfResource[];
-  idOfProject: string;
-  idOfPrototype: string;
+  prototype: DtoOfPrototype;
   renderVariantsContent: (isActive: boolean) => ReactNode;
   tab?: TabOfPrototype;
 }
 
 const PageForPrototypeDetails = ({
   ancestors,
-  idOfProject,
-  idOfPrototype,
+  prototype,
   renderVariantsContent,
   tab,
 }: PropsOfPageForPrototypeDetails) => {
+  const { idOfProject } = prototype;
+  const idOfPrototype = prototype.id;
   const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype" });
-  const { data: prototype } = useSuspenseQuery(
-    queriesOfPrototype.detail(idOfProject, idOfPrototype),
-  );
   const deleteMutation = useDeleteMutationOfPrototype();
   const { handleTabChange, selectedTab } = usePrototypeTabPreference(tab);
 
@@ -50,7 +46,7 @@ const PageForPrototypeDetails = ({
   };
 
   return (
-    <PageForResourceDetails
+    <Page
       actions={
         <ActionsForResourceDetail
           deleteRecord={deleteRecord}
@@ -69,6 +65,7 @@ const PageForPrototypeDetails = ({
       }
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current={prototype.name} />}
       title={prototype.name}
+      width="full"
     >
       <Tabs className="min-w-0" onValueChange={handleTabChange} value={selectedTab}>
         <TabsList className="max-w-full overflow-x-auto">
@@ -82,7 +79,7 @@ const PageForPrototypeDetails = ({
           {renderVariantsContent(selectedTab === "variants")}
         </TabsContent>
       </Tabs>
-    </PageForResourceDetails>
+    </Page>
   );
 };
 

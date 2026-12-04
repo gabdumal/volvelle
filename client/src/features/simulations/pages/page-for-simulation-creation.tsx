@@ -1,0 +1,80 @@
+import { useNavigate } from "@tanstack/react-router";
+
+import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+
+import { useCreateMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
+import { FormOfSimulation } from "@/features/simulations/forms/form-of-simulation";
+import {
+  type ValuesOfFormOfSimulation,
+  createDefaultValuesOfFormOfSimulation,
+  createRequestOfSimulation,
+} from "@/features/simulations/forms/schema-of-form-of-simulation";
+import { Page } from "@/shared/components/layout/page";
+import {
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
+
+interface PropsOfPageForSimulationCreation {
+  ancestors: readonly AncestorOfResource[];
+  countOfPlayers: number;
+  idOfProject: string;
+  idOfPrototype: string;
+  idOfVariant: string;
+  registeredAgentNames: readonly string[];
+}
+
+const PageForSimulationCreation = ({
+  ancestors,
+  countOfPlayers,
+  idOfProject,
+  idOfPrototype,
+  idOfVariant,
+  registeredAgentNames,
+}: PropsOfPageForSimulationCreation) => {
+  const mutation = useCreateMutationOfSimulation();
+  const navigate = useNavigate({
+    from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create",
+  });
+
+  const submit = async (values: ValuesOfFormOfSimulation) =>
+    await mutation.mutateAsync(createRequestOfSimulation(idOfVariant, values));
+
+  const navigateToVariantDetails = async (): Promise<void> => {
+    await navigate({
+      params: { idOfProject, idOfPrototype, idOfVariant },
+      to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
+    });
+  };
+
+  const handleSuccess = async (simulation: DtoOfSimulation): Promise<void> => {
+    await navigate({
+      params: {
+        idOfProject,
+        idOfPrototype,
+        idOfSimulation: simulation.id,
+        idOfVariant,
+      },
+      to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
+    });
+  };
+
+  return (
+    <Page
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Create simulation" />}
+      title="Create simulation"
+    >
+      <FormOfSimulation
+        defaultValues={createDefaultValuesOfFormOfSimulation(countOfPlayers)}
+        idOfVariant={idOfVariant}
+        onCancel={navigateToVariantDetails}
+        onSuccess={handleSuccess}
+        registeredAgentNames={registeredAgentNames}
+        submit={submit}
+      />
+    </Page>
+  );
+};
+
+export { PageForSimulationCreation };
+export type { PropsOfPageForSimulationCreation };

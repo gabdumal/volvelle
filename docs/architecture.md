@@ -117,24 +117,36 @@ The frontend keeps its feature-oriented structure: `app/` owns application setup
 
 `client/src/shared/components/ui/` is intentionally kept close to upstream shadcn components. Application refactoring should compose these primitives from outside that directory rather than modifying, renaming, reformatting, or deleting the primitives themselves. The approved incremental frontend refactoring roadmap, current phase status, and progress log are maintained in the repository-root [Frontend refactoring plan](../FRONTEND_REFACTORING_PLAN.md).
 
-### Shared form architecture
+### Page and form composition
 
-Project, prototype, variant, and simulation creation/edit forms use the same layered form infrastructure. Feature forms supply their schema, defaults, fields, mutation, entity names, and success/cancel navigation; shared components own the repeated form experience:
+A route page is the screen-level composition boundary. It owns the page header, breadcrumb hierarchy, page width, route-specific context, and the arrangement of page content. A feature form owns form state, validation, fields, and submission UI; it does not render or impersonate a page.
 
-- `useFormForEntity` creates a TanStack Form instance and connects validation, mutation submission, optional server-field errors, and success behavior. Each feature supplies `getNameOfRecord` so the shared submission flow can display a useful label even when an entity has no required `name` field (for example, an unnamed variant).
-- `form.PageForEntityForm` is the standard feature-facing composition for create/edit forms. It renders the common page header, breadcrumbs, fields, actions, and submission status.
-- `PageForEntityForm` adapts TanStack Form state (including dirty/submitting state) to the layout.
-- `PageForEntityFormLayout` is the presentation boundary. It owns the native HTML `<form>`, `FieldGroup`, bottom-aligned Cancel/submit actions, and accessible submission status. It can also be composed directly when a form instance does not exist yet.
+Create/edit pages therefore compose an explicit `Page` around a feature form:
+
+```tsx
+<Page breadcrumbs={breadcrumbs} title="Edit project">
+  <FormOfProject ... />
+</Page>
+```
+
+The shared form infrastructure follows the same separation:
+
+- `useFormForEntity` creates a TanStack Form instance and connects validation, submission, optional server-field errors, and success behavior. Each feature supplies `getNameOfRecord` so the shared submission flow can display a useful label even when an entity has no required `name` field (for example, an unnamed variant).
+- `form.FormForEntity` adapts TanStack Form state (including dirty/submitting state) and renders the native HTML `<form>`, fields, Cancel/submit actions, and accessible submission status. It deliberately does not render a `Page`, heading, or breadcrumbs.
+- `FormForEntityLayout` is the presentation boundary for that form. The page layout is owned by `Page` in the corresponding `PageFor...` component.
 - Feature forms compose semantic `FieldSet`/`FieldLegend` groups. The shared form layout provides the one outer `FieldGroup`; feature forms should not add redundant nested groups.
 - Shared field components standardize labels, control state, validation messages, and accessibility.
+- Page components receive the data required to render their screen from the route component. Routes own parameter extraction, query loading, relationship validation, and breadcrumb construction; pages own screen composition, page-level actions, and feature-specific navigation behavior.
 
-`loadEntityOfRoute` loads and returns the typed entity data while preserving feature-specific load-error and Router not-found classification. Parent/child route loaders should validate relationships against that returned data rather than immediately querying the same cache entry again. Variant child pages use `useContextOfVariant` to consume the shared project/prototype/catalogue context.
+Avoid page-like wrappers that only forward props to `Page`. Compose `Page` directly unless a wrapper adds a real layout or domain behavior (for example, `PageWithCenteredContent`).
+
+`loadEntityOfRoute` loads and returns the typed entity data while preserving feature-specific load-error and Router not-found classification. Parent/child route loaders should validate relationships against that returned data rather than immediately querying the same cache entry again. Variant child routes use `useVariantRouteContext` to compose the shared project/prototype/catalogue context needed for page breadcrumbs and navigation.
 
 Prototype-specific behavior stays inside `features/prototypes/`. `FieldForLudiiDescriptionFile` owns `.lud` file selection, asynchronous reading, clear/error state, and stale-read protection. Prototype detail composition is split between overview, Ludii-description, and variants content components. Source download belongs to the Ludii-description component, while catalogue fetching and retry belong to the variants component. `usePrototypeTabPreference` synchronizes the prototype's selected tab: URL search is authoritative, and local storage is only the initial fallback when the URL has no tab.
 
 Variant activation management stays inside `features/variants/`. `useVariantActivationDraft` derives the draft table rows, included/hidden counts, and changed activation updates from the workspace provider. It exposes focused individual/bulk update, discard, and successful-save operations. The provider is mounted by the Prototype parent route above its tab content, so staged activation and the selected Included/Manage view survive the Prototype Overview/Variants content unmounting. `PanelForVariantManagement` owns mutation feedback and sticky actions; `TableOfVariants` owns variant filters and filtered bulk controls. A failed save leaves the staged activation map intact, while a successful save installs the returned catalogue state as the new baseline.
 
-Simulation creation loads compatible agents in the TanStack Router route loader through `loadQueryOfRoute` and returns the discovery result as loader data. The route's pending UI owns loading, and its error boundary handles discovery failures. The route renders `PageForUnavailableAgents` when discovery succeeds but finds no compatible agents; `FormOfSimulation` receives the already-loaded player count and agent names and owns only form composition and submission. `useAgentConfigurationsForAssignments` keeps selected agent names keyed by Ludii player position, deduplicates them for inspection, and skips inspection while no player has selected an agent. Create/edit forms do not add a second header-level submit action; the shared form layout owns the actions at the bottom of the field group.
+Simulation creation loads compatible agents in the TanStack Router route loader through `loadQueryWithDevelopmentState` and returns the discovery result as loader data. The route's pending UI owns loading, and its error boundary handles discovery failures. The route renders `PageForUnavailableAgents` when discovery succeeds but finds no compatible agents; `PageForSimulationCreation` composes the already-loaded player count and agent names with the create mutation and navigation; `FormOfSimulation` owns form state, agent-assignment fields, validation, and form presentation. `useAgentConfigurationsForAssignments` keeps selected agent names keyed by Ludii player position, deduplicates them for inspection, and skips inspection while no player has selected an agent. Create/edit forms do not add a second header-level submit action; the shared form layout owns the actions at the bottom of the field group.
 
 ### Simulation UI surfaces
 

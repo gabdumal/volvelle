@@ -1,12 +1,10 @@
 import { IconPlus } from "@tabler/icons-react";
-import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Suspense } from "react";
 
-import { queriesOfProject } from "@/features/projects/api/queries-of-project";
+import type { DtoOfSummaryOfProject } from "@/shared/api/generated/projects/commands";
+
 import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
 import { TableOfProjects } from "@/features/projects/tables/table-of-projects";
-import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
@@ -18,31 +16,15 @@ const DESCRIPTION_OF_EMPTY_PROJECT_LIST =
 
 interface PropsOfPageForProjectList {
   onSearchChange: (value: string) => void;
+  projects: DtoOfSummaryOfProject[];
   queryOfSearch: string;
 }
 
-const ContentOfProjects = ({ onSearchChange, queryOfSearch }: PropsOfPageForProjectList) => {
-  const { data: projects } = useSuspenseQuery(queriesOfProject.list());
-
-  if (projects.length === EMPTY) {
-    return (
-      <EmptyStateForCollection
-        description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
-        nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
-      />
-    );
-  }
-
-  return (
-    <TableOfProjects
-      data={projects}
-      onSearchChange={onSearchChange}
-      valueOfSearch={queryOfSearch}
-    />
-  );
-};
-
-const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForProjectList) => (
+const PageForProjectList = ({
+  onSearchChange,
+  projects,
+  queryOfSearch,
+}: PropsOfPageForProjectList) => (
   <Page
     actions={
       <Button nativeButton={false} render={<Link to="/projects/create" />} size="sm">
@@ -53,11 +35,19 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
     title={capitalizeFirst(DEFINITION_OF_PROJECT.names.plural)}
     width="full"
   >
-    <Suspense fallback={<SkeletonOfDataTable />}>
-      <ContentOfProjects onSearchChange={onSearchChange} queryOfSearch={queryOfSearch} />
-    </Suspense>
+    {projects.length === EMPTY ? (
+      <EmptyStateForCollection
+        description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
+        nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
+      />
+    ) : (
+      <TableOfProjects
+        data={projects}
+        onSearchChange={onSearchChange}
+        valueOfSearch={queryOfSearch}
+      />
+    )}
   </Page>
 );
-
 export { PageForProjectList };
 export type { PropsOfPageForProjectList };

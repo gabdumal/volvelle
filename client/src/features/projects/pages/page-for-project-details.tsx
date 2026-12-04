@@ -6,16 +6,20 @@ import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
 import { useDeleteMutationOfProject } from "@/features/projects/api/mutations-of-project";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
-import { BreadcrumbsOfProject } from "@/features/projects/navigation/breadcrumbs-of-project";
+import { Page } from "@/shared/components/layout/page";
 import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
-import { PageForResourceDetails } from "@/shared/components/resources/page-for-resource-details";
+import {
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
 import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
 
 interface PropsOfPageForProjectDetails extends PropsWithChildren {
+  ancestors: readonly AncestorOfResource[];
   project: DtoOfProject;
 }
 
-const PageForProjectDetails = ({ children, project }: PropsOfPageForProjectDetails) => {
+const PageForProjectDetails = ({ ancestors, children, project }: PropsOfPageForProjectDetails) => {
   const deleteMutation = useDeleteMutationOfProject();
   const navigate = useNavigate();
 
@@ -25,7 +29,7 @@ const PageForProjectDetails = ({ children, project }: PropsOfPageForProjectDetai
   };
 
   return (
-    <PageForResourceDetails
+    <Page
       actions={
         <ActionsForResourceDetail
           deleteRecord={deleteRecord}
@@ -36,12 +40,13 @@ const PageForProjectDetails = ({ children, project }: PropsOfPageForProjectDetai
           onSuccess={handleDeleteSuccess}
         />
       }
-      breadcrumbs={<BreadcrumbsOfProject current={project.name} />}
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current={project.name} />}
       title={project.name}
+      width="full"
     >
       <SectionOfResourceDetails notes={project.notes} />
       {children}
-    </PageForResourceDetails>
+    </Page>
   );
 };
 
