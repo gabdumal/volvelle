@@ -3,12 +3,12 @@ import type { ReactElement } from "react";
 import { IconPencil } from "@tabler/icons-react";
 
 import {
-  DialogForEntityDeletion,
-  type PropsOfDialogForEntityDeletion,
-} from "@/shared/components/details/dialog-for-entity-deletion";
+  DialogForResourceDeletion,
+  type PropsOfDialogForResourceDeletion,
+} from "@/shared/components/resources/dialog-for-resource-deletion";
 import { Button } from "@/shared/components/ui/button";
 
-interface PropsOfActionsForResourceDetail extends PropsOfDialogForEntityDeletion {
+interface PropsOfActionsForResourceDetail extends PropsOfDialogForResourceDeletion {
   editLink: ReactElement;
 }
 
@@ -21,7 +21,7 @@ const ActionsForResourceDetail = ({
       <IconPencil aria-hidden="true" />
       Edit
     </Button>
-    <DialogForEntityDeletion {...deleteProps} />
+    <DialogForResourceDeletion {...deleteProps} />
   </>
 );
 

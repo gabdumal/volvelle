@@ -3,8 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { createAncestorsOfPrototype } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { ContentOfPrototypeVariants } from "@/app/composition/content-of-prototype-variants";
-import { queriesOfProject } from "@/features/projects/api/queries-of-project";
-import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
+import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
+import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { PageForPrototypeDetails } from "@/features/prototypes/pages/page-for-prototype-details";
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 

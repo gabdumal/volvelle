@@ -5,8 +5,8 @@ import { Link } from "@tanstack/react-router";
 
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
-import { SectionOfVariantConfiguration } from "@/features/variants/components/section-of-variant-configuration";
-import { labelOfVariant } from "@/features/variants/utilities-of-variant";
+import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
+import { SectionOfVariantConfiguration } from "@/features/variants/views/section-of-variant-configuration";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,

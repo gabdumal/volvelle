@@ -4,11 +4,6 @@ import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 
 import {
-  BadgesOfOptionsOfVariant,
-  BadgesOfOriginsOfVariant,
-} from "@/features/variants/components/display-of-variants";
-import { LinkToVariant } from "@/features/variants/components/link-to-variant";
-import {
   type FilterForOriginOfVariant,
   type FilterForStatusOfVariant,
   hasOptionInEffect,
@@ -17,7 +12,12 @@ import {
   labelOfOriginOfVariant,
   labelOfVariant,
   searchableTextOfVariant,
-} from "@/features/variants/utilities-of-variant";
+} from "@/features/variants/model/utilities-of-variant";
+import {
+  BadgesOfOptionsOfVariant,
+  BadgesOfOriginsOfVariant,
+} from "@/features/variants/views/display-of-variants";
+import { LinkToVariant } from "@/features/variants/views/link-to-variant";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
 import { Checkbox } from "@/shared/components/ui/checkbox";
 import { Field, FieldLabel } from "@/shared/components/ui/field";

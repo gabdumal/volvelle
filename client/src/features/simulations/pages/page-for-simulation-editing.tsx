@@ -2,12 +2,12 @@ import { useNavigate } from "@tanstack/react-router";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
-import { useUpdateAnnotationsMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
+import { useUpdateAnnotationsMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import { FormOfSimulationAnnotations } from "@/features/simulations/forms/form-of-simulation-annotations";
 import {
   type ValuesOfFormOfSimulationAnnotations,
   getValuesOfFormOfSimulationAnnotations,
-} from "@/features/simulations/forms/schema-of-form-of-simulation-annotations";
+} from "@/features/simulations/forms/schemas/schema-of-form-of-simulation-annotations";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,

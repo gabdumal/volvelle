@@ -2,8 +2,8 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-router";
 
 import { createAncestorsOfProject } from "@/app/composition/ancestors-of-resource-hierarchy";
-import { queriesOfProject } from "@/features/projects/api/queries-of-project";
-import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
+import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { PageForProjectEditing } from "@/features/projects/pages/page-for-project-editing";
 import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";

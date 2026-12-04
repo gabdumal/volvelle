@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import type { DtoOfLudiiRegisteredAgent } from "@/shared/api/generated/simulations/commands";
 
-import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
+import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { getMessageOfError } from "@/shared/lib/errors";
 import { EMPTY } from "@/shared/lib/utils";
 

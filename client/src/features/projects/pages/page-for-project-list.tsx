@@ -2,8 +2,8 @@ import { IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { queriesOfProject } from "@/features/projects/api/queries-of-project";
-import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
+import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { TableOfProjects } from "@/features/projects/tables/table-of-projects";
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { ErrorAlert } from "@/shared/components/feedback/error-alert";

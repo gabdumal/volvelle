@@ -113,7 +113,23 @@ Simulation routes are nested under the owning variant so the project/prototype/v
 
 ### Frontend boundaries and refactoring
 
-The frontend keeps its feature-oriented structure: `app/` owns application setup, `routes/` owns URL and route orchestration, `features/` owns domain behavior, and `shared/` owns stable cross-feature infrastructure. Feature-specific preferences, file handling, view-model state, and domain presentation should remain in their owning feature unless multiple real consumers justify promotion to `shared/`.
+The frontend keeps its feature-oriented structure: `app/` owns application setup and cross-feature composition, `routes/` owns URL and route orchestration, `features/` owns domain behavior, and `shared/` owns stable cross-feature infrastructure. Feature-specific preferences, file handling, view-model state, and domain presentation should remain in their owning feature unless multiple real consumers justify promotion to `shared/`.
+
+#### Folder semantics
+
+Feature folders describe responsibility rather than generic implementation technology:
+
+- `data-access/` owns feature API adapters, TanStack Query definitions, mutations, and runtime schemas for backend responses. Keep these modules together because they form the feature's frontend data-access boundary.
+- `model/` contains domain definitions, constants, options, and pure utilities. It must not depend on React, routes, or backend execution.
+- `pages/` contains complete route-screen compositions. Pages own page layout and compose feature views, forms, and tables.
+- `forms/` contains feature form compositions. Put reusable form-specific fields in `fields/` and Zod form schemas in `schemas/`; keep the form composition at the `forms/` root.
+- `tables/` contains feature-specific collection presentation: table components, columns, and mobile rows.
+- `views/` contains feature-specific presentation compositions that are not full pages, forms, or tables. Use focused subfolders such as `details/` or `states/` only when they group related components.
+- `hooks/`, `preferences/`, `state/`, and `development/` retain their distinct meanings: React behavior, user preferences, shared feature state, and development-only fixtures/adapters.
+
+Create a folder only when it has real contents. Not every feature needs every folder, and a component should not be placed in a generic `components/` folder merely because it is a React component.
+
+Shared UI follows the same responsibility-first rule. `shared/components/` groups reusable visual composition by domain (`collections/`, `feedback/`, `layout/`, `navigation/`, and `resources/`); `shared/providers/` owns application context providers; `shared/forms/` separates generic `fields/`, `controls/`, and `layout/`; and `shared/api/`, `shared/query/`, `shared/router/`, `shared/hooks/`, and `shared/lib/` retain their infrastructure boundaries. Prefer importing directly from the defining module rather than introducing barrel `index.ts` files for convenience.
 
 `client/src/shared/components/ui/` is intentionally kept close to upstream shadcn components. Application refactoring should compose these primitives from outside that directory rather than modifying, renaming, reformatting, or deleting the primitives themselves. The approved incremental frontend refactoring roadmap, current phase status, and progress log are maintained in the repository-root [Frontend refactoring plan](../FRONTEND_REFACTORING_PLAN.md).
 
@@ -146,7 +162,7 @@ Prototype-specific behavior stays inside `features/prototypes/`. `FieldForLudiiD
 
 Variant activation management stays inside `features/variants/`. `useVariantActivationDraft` derives the draft table rows, included/hidden counts, and changed activation updates from the workspace provider. It exposes focused individual/bulk update, discard, and successful-save operations. The provider is mounted by the Prototype parent route above its tab content, so staged activation and the selected Included/Manage view survive the Prototype Overview/Variants content unmounting. `PanelForVariantManagement` owns mutation feedback and sticky actions; `TableOfVariants` owns variant filters and filtered bulk controls. A failed save leaves the staged activation map intact, while a successful save installs the returned catalogue state as the new baseline.
 
-Simulation creation loads compatible agents in the TanStack Router route loader through `loadQueryWithDevelopmentState` and returns the discovery result as loader data. The route's pending UI owns loading, and its error boundary handles discovery failures. The route renders `PageForUnavailableAgents` when discovery succeeds but finds no compatible agents; `PageForSimulationCreation` composes the already-loaded player count and agent names with the create mutation and navigation; `FormOfSimulation` owns form state, agent-assignment fields, validation, and form presentation. `useAgentConfigurationsForAssignments` keeps selected agent names keyed by Ludii player position, deduplicates them for inspection, and skips inspection while no player has selected an agent. Create/edit forms do not add a second header-level submit action; the shared form layout owns the actions at the bottom of the field group.
+Simulation creation loads compatible agents in the TanStack Router route loader through `loadQueryWithDevelopmentState` and returns the discovery result as loader data. The route's pending UI owns loading, and its error boundary handles discovery failures. The route renders `UnavailableAgentsState` inside the simulation creation page when discovery succeeds but finds no compatible agents; `PageForSimulationCreation` composes the already-loaded player count and agent names with the create mutation and navigation; `FormOfSimulation` owns form state, agent-assignment fields, validation, and form presentation. `useAgentConfigurationsForAssignments` keeps selected agent names keyed by Ludii player position, deduplicates them for inspection, and skips inspection while no player has selected an agent. Create/edit forms do not add a second header-level submit action; the shared form layout owns the actions at the bottom of the field group.
 
 ### Simulation UI surfaces
 
@@ -355,12 +371,16 @@ The home route is the simulation queue. There is no separate Overview/analytics 
 
 ```text
 client/src/routes/                            TanStack file-based routes (generated route tree)
-client/src/features/projects/                 Project API, forms, pages, tables
-client/src/features/prototypes/               Prototype API, forms, pages, tables
-client/src/features/variants/                 Variant catalogue, workspace, forms, tables
-client/src/features/simulations/              Agent discovery hooks, creation/edit forms, queue/detail view models, results, trials
-client/src/shared/forms/                      Shared entity form hooks, layout, fields, actions and errors
-client/src/shared/components/                 Shared layout, navigation, resources, feedback and UI primitives
+client/src/app/                               Application setup and cross-feature composition
+client/src/features/<feature>/data-access/   Feature API adapters, queries, mutations and response schemas
+client/src/features/<feature>/model/          Domain definitions, constants and pure utilities
+client/src/features/<feature>/pages/          Route-screen compositions
+client/src/features/<feature>/forms/          Feature forms, fields and form schemas
+client/src/features/<feature>/tables/         Feature-specific collection presentation
+client/src/features/<feature>/views/          Feature-specific presentation compositions and states
+client/src/shared/forms/                      Shared form hooks, fields, controls, layout and validation
+client/src/shared/components/                 Shared collections, feedback, layout, navigation, resources and UI primitives
+client/src/shared/providers/                  Application-level context providers
 client/src-tauri/src/features/                Rust domain models, operations, persistence and Tauri commands
 client/src-tauri/src/integrations/             Kotlin process supervision and JSON-RPC adapters
 client/src-tauri/src/infrastructure/           SQLite initialization and logging

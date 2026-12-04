@@ -2,12 +2,12 @@ import { useNavigate } from "@tanstack/react-router";
 
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
-import { useUpdateAnnotationsMutationOfVariant } from "@/features/variants/api/mutations-of-variant";
+import { useUpdateAnnotationsMutationOfVariant } from "@/features/variants/data-access/mutations-of-variant";
 import { FormOfVariantAnnotations } from "@/features/variants/forms/form-of-variant-annotations";
 import {
   type ValuesOfFormOfVariantAnnotations,
   getValuesOfFormOfVariantAnnotations,
-} from "@/features/variants/forms/schema-of-form-of-variant-annotations";
+} from "@/features/variants/forms/schemas/schema-of-form-of-variant-annotations";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,

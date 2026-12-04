@@ -1,4 +1,4 @@
-import { SectionOfSimulationQueue } from "@/features/simulations/components/section-of-simulation-queue";
+import { SectionOfSimulationQueue } from "@/features/simulations/views/section-of-simulation-queue";
 import { Page } from "@/shared/components/layout/page";
 
 const PageForSimulationQueue = () => (

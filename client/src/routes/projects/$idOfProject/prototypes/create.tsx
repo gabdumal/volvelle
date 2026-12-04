@@ -2,7 +2,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { createAncestorsOfPrototype } from "@/app/composition/ancestors-of-resource-hierarchy";
-import { queriesOfProject } from "@/features/projects/api/queries-of-project";
+import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { PageForPrototypeCreation } from "@/features/prototypes/pages/page-for-prototype-creation";
 import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";

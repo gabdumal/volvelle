@@ -2,9 +2,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
-import { useDeleteMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
-import { SectionOfSimulationDetails } from "@/features/simulations/components/section-of-simulation-details";
-import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
+import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
+import { useDeleteMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
+import { SectionOfSimulationDetails } from "@/features/simulations/views/section-of-simulation-details";
 import { Page } from "@/shared/components/layout/page";
 import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
 import {

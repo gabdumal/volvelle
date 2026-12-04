@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 
-import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
-import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
+import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
+import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { TableOfPrototypes } from "@/features/prototypes/tables/table-of-prototypes";
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { EMPTY } from "@/shared/lib/utils";

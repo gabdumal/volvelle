@@ -3,11 +3,11 @@ import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-route
 
 import { createAncestorsOfVariant } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
-import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
-import { NotFoundSimulationState } from "@/features/simulations/components/not-found-simulation-state";
-import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
+import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
+import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { PageForSimulationEditing } from "@/features/simulations/pages/page-for-simulation-editing";
-import { labelOfVariant } from "@/features/variants/utilities-of-variant";
+import { NotFoundSimulationState } from "@/features/simulations/views/states/not-found-simulation-state";
+import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";

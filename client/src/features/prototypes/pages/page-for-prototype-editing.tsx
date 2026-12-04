@@ -5,9 +5,9 @@ import type {
   DtoOfSummaryOfPrototype,
 } from "@/shared/api/generated/prototypes/commands";
 
-import { useUpdateMutationOfPrototype } from "@/features/prototypes/api/mutations-of-prototype";
+import { useUpdateMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
 import { FormOfPrototype } from "@/features/prototypes/forms/form-of-prototype";
-import { getValuesOfFormOfPrototype } from "@/features/prototypes/forms/schema-of-form-of-prototype";
+import { getValuesOfFormOfPrototype } from "@/features/prototypes/forms/schemas/schema-of-form-of-prototype";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,

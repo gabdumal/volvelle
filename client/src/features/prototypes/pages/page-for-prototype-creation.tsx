@@ -2,12 +2,12 @@ import { useNavigate } from "@tanstack/react-router";
 
 import type { DtoOfSummaryOfPrototype } from "@/shared/api/generated/prototypes/commands";
 
-import { useCreateMutationOfPrototype } from "@/features/prototypes/api/mutations-of-prototype";
+import { useCreateMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
 import { FormOfPrototype } from "@/features/prototypes/forms/form-of-prototype";
 import {
   DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE,
   type ValuesOfFormOfPrototype,
-} from "@/features/prototypes/forms/schema-of-form-of-prototype";
+} from "@/features/prototypes/forms/schemas/schema-of-form-of-prototype";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,

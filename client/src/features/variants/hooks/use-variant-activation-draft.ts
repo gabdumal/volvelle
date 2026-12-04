@@ -6,13 +6,13 @@ import type {
 } from "@/shared/api/generated/variants/commands";
 
 import {
+  countActivationStates,
+  createActivationUpdates,
+} from "@/features/variants/model/utilities-of-variant";
+import {
   type ActivationByIdOfVariant,
   useStateOfVariantWorkspace,
 } from "@/features/variants/state/state-of-variant-workspace";
-import {
-  countActivationStates,
-  createActivationUpdates,
-} from "@/features/variants/utilities-of-variant";
 
 interface PropsOfUseVariantActivationDraft {
   variants: readonly DtoOfVariant[];

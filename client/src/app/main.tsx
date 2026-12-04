@@ -12,9 +12,9 @@ import { setupDevInvoke } from "tauri-plugin-dev-invoke-api";
 
 import { queryClient } from "@/app/query/query-client";
 import { router } from "@/app/router/router";
-import { ProviderForTheme } from "@/shared/components/provider-for-theme";
 import { Toaster } from "@/shared/components/ui/toast";
 import { TooltipProvider } from "@/shared/components/ui/tooltip";
+import { ProviderForTheme } from "@/shared/providers/provider-for-theme";
 
 const mountApplication = async () => {
   if (import.meta.env.DEV) {

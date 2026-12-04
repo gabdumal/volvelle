@@ -7,8 +7,8 @@ import {
 } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
-import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
+import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
+import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { ProviderOfVariantWorkspaceState } from "@/features/variants/state/state-of-variant-workspace";
 import { NotFoundEntityState } from "@/shared/components/feedback/states/not-found-entity-state";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";

@@ -4,7 +4,7 @@ import { createColumnHelper } from "@tanstack/react-table";
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 
-import { BadgeForSimulationStatus } from "@/features/simulations/components/badge-for-simulation-status";
+import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for-simulation-status";
 import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
 

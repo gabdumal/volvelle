@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { queriesOfVariant } from "@/features/variants/api/queries-of-variant";
-import { WorkspaceOfVariants } from "@/features/variants/components/workspace-of-variants";
+import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
+import { WorkspaceOfVariants } from "@/features/variants/views/workspace-of-variants";
 import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 

@@ -3,12 +3,12 @@ import { useEffect, useRef } from "react";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
-import { useLifecycleMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
+import { useLifecycleMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import {
   keysOfSimulation,
   queriesOfSimulation,
   shouldPollSimulation,
-} from "@/features/simulations/api/queries-of-simulation";
+} from "@/features/simulations/data-access/queries-of-simulation";
 
 interface StateOfPolling {
   idOfSimulation: string;

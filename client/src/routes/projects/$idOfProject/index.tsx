@@ -12,10 +12,10 @@ import { Suspense } from "react";
 
 import { createAncestorsOfProject } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { ContentOfProjectPrototypes } from "@/app/composition/content-of-project-prototypes";
-import { queriesOfProject } from "@/features/projects/api/queries-of-project";
+import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { PageForProjectDetails } from "@/features/projects/pages/page-for-project-details";
-import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
-import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
+import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
+import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
 import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";

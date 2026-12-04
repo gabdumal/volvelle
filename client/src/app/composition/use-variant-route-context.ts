@@ -1,8 +1,8 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 
-import { queriesOfProject } from "@/features/projects/api/queries-of-project";
-import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
-import { queriesOfVariant } from "@/features/variants/api/queries-of-variant";
+import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
+import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
+import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
 
 interface PropsOfUseVariantRouteContext {
   idOfProject: string;

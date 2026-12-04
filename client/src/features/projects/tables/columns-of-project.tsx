@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { DtoOfSummaryOfProject } from "@/shared/api/generated/projects/commands";
 
-import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { createColumnsOfEntity } from "@/shared/components/collections/data-table/columns/create-columns-of-entity";
 
 const columnsOfProject = createColumnsOfEntity<DtoOfSummaryOfProject>({

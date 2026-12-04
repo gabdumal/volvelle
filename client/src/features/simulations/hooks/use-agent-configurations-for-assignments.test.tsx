@@ -4,9 +4,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { apiOfSimulation } from "@/features/simulations/api/api-of-simulation";
-import { PLAYER_NUMBER_OFFSET } from "@/features/simulations/constants-of-simulation";
+import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { useAgentConfigurationsForAssignments } from "@/features/simulations/hooks/use-agent-configurations-for-assignments";
+import { PLAYER_NUMBER_OFFSET } from "@/features/simulations/model/constants-of-simulation";
 import { AT_LEAST_ONE } from "@/shared/lib/utils";
 
 const ID_OF_VARIANT = "variant-1";

@@ -7,11 +7,11 @@ import {
 
 import { createAncestorsOfVariant } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
-import { isAgentDiscoveryErrorOfSimulation } from "@/features/simulations/api/api-of-simulation";
-import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
+import { isAgentDiscoveryErrorOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
+import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { PageForSimulationCreation } from "@/features/simulations/pages/page-for-simulation-creation";
-import { NotFoundVariantState } from "@/features/variants/components/not-found-variant-state";
-import { labelOfVariant } from "@/features/variants/utilities-of-variant";
+import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
+import { NotFoundVariantState } from "@/features/variants/views/states/not-found-variant-state";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";

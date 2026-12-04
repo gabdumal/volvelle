@@ -5,10 +5,10 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import type { TabOfPrototype } from "@/features/prototypes/preferences/preference-for-prototype-tab";
 import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
 
-import { useDeleteMutationOfPrototype } from "@/features/prototypes/api/mutations-of-prototype";
-import { ContentOfPrototypeOverview } from "@/features/prototypes/components/content-of-prototype-overview";
-import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
+import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
+import { useDeleteMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
 import { usePrototypeTabPreference } from "@/features/prototypes/hooks/use-prototype-tab-preference";
+import { ContentOfPrototypeOverview } from "@/features/prototypes/views/content-of-prototype-overview";
 import { Page } from "@/shared/components/layout/page";
 import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
 import {

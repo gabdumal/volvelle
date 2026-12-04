@@ -6,8 +6,8 @@ import {
   useParams,
 } from "@tanstack/react-router";
 
-import { queriesOfProject } from "@/features/projects/api/queries-of-project";
-import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
+import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { NotFoundEntityState } from "@/shared/components/feedback/states/not-found-entity-state";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";

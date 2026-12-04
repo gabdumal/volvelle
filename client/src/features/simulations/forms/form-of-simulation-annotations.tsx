@@ -1,14 +1,14 @@
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
-import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
+import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
 import {
   FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS,
   type FieldOfFormOfSimulationAnnotations,
   SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS,
   type ValuesOfFormOfSimulationAnnotations,
-} from "@/features/simulations/forms/schema-of-form-of-simulation-annotations";
+} from "@/features/simulations/forms/schemas/schema-of-form-of-simulation-annotations";
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
-import { FieldSetOfForm } from "@/shared/forms/components/field-set-of-form";
+import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 
 interface PropsOfFormOfSimulationAnnotations {

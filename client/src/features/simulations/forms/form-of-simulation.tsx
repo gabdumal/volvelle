@@ -2,16 +2,16 @@ import { useId } from "react";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
-import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
+import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
 import {
   FIELDS_OF_FORM_OF_SIMULATION,
   type FieldOfFormOfSimulation,
   FieldsOfFormOfSimulation,
-} from "@/features/simulations/forms/fields-of-form-of-simulation";
+} from "@/features/simulations/forms/fields/fields-of-form-of-simulation";
 import {
   SCHEMA_OF_FORM_OF_SIMULATION,
   type ValuesOfFormOfSimulation,
-} from "@/features/simulations/forms/schema-of-form-of-simulation";
+} from "@/features/simulations/forms/schemas/schema-of-form-of-simulation";
 import { useAgentConfigurationsForAssignments } from "@/features/simulations/hooks/use-agent-configurations-for-assignments";
 import { Alert, AlertDescription } from "@/shared/components/ui/alert";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";

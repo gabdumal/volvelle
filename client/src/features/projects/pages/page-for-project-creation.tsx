@@ -2,9 +2,9 @@ import { useNavigate } from "@tanstack/react-router";
 
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
-import { useCreateMutationOfProject } from "@/features/projects/api/mutations-of-project";
+import { useCreateMutationOfProject } from "@/features/projects/data-access/mutations-of-project";
 import { FormOfProject } from "@/features/projects/forms/form-of-project";
-import { DEFAULT_VALUES_OF_FORM_OF_PROJECT } from "@/features/projects/forms/schema-of-form-of-project";
+import { DEFAULT_VALUES_OF_FORM_OF_PROJECT } from "@/features/projects/forms/schemas/schema-of-form-of-project";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,

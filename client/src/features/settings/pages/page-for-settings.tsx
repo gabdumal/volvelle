@@ -1,6 +1,5 @@
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
-import { type Theme, isTheme, useTheme } from "@/shared/components/provider-for-theme";
 import {
   Field,
   FieldContent,
@@ -12,6 +11,7 @@ import {
   FieldTitle,
 } from "@/shared/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
+import { type Theme, isTheme, useTheme } from "@/shared/providers/provider-for-theme";
 
 const OptionForTheme = ({
   descriptionOfOption,

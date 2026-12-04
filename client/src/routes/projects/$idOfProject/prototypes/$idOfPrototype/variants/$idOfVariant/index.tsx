@@ -2,9 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { createAncestorsOfVariant } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
-import { SectionOfSimulationsForVariant } from "@/features/simulations/components/section-of-simulations-for-variant";
-import { NotFoundVariantState } from "@/features/variants/components/not-found-variant-state";
+import { SectionOfSimulationsForVariant } from "@/features/simulations/views/section-of-simulations-for-variant";
 import { PageForVariantDetails } from "@/features/variants/pages/page-for-variant-details";
+import { NotFoundVariantState } from "@/features/variants/views/states/not-found-variant-state";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 

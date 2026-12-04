@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { apiOfSimulation } from "@/features/simulations/api/api-of-simulation";
+import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { useSimulationQueueViewModel } from "@/features/simulations/hooks/use-simulation-queue-view-model";
 import { AT_LEAST_ONE, PERCENTAGE_SCALE } from "@/shared/lib/utils";
 

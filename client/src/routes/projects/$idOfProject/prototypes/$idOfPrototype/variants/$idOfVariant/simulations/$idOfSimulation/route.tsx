@@ -6,9 +6,9 @@ import {
   useParams,
 } from "@tanstack/react-router";
 
-import { queriesOfSimulation } from "@/features/simulations/api/queries-of-simulation";
-import { NotFoundSimulationState } from "@/features/simulations/components/not-found-simulation-state";
-import { DEFINITION_OF_SIMULATION } from "@/features/simulations/definition-of-simulation";
+import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
+import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
+import { NotFoundSimulationState } from "@/features/simulations/views/states/not-found-simulation-state";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";

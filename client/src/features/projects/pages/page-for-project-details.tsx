@@ -4,8 +4,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
 
-import { useDeleteMutationOfProject } from "@/features/projects/api/mutations-of-project";
-import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
+import { useDeleteMutationOfProject } from "@/features/projects/data-access/mutations-of-project";
 import { Page } from "@/shared/components/layout/page";
 import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
 import {

@@ -6,9 +6,9 @@ import {
   useParams,
 } from "@tanstack/react-router";
 
-import { queriesOfVariant } from "@/features/variants/api/queries-of-variant";
-import { NotFoundVariantState } from "@/features/variants/components/not-found-variant-state";
-import { DEFINITION_OF_VARIANT } from "@/features/variants/definition-of-variant";
+import { DEFINITION_OF_VARIANT } from "@/features/variants/data-access/definition-of-variant";
+import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
+import { NotFoundVariantState } from "@/features/variants/views/states/not-found-variant-state";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";

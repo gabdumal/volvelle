@@ -2,11 +2,11 @@ import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-route
 
 import { createAncestorsOfVariant } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
-import { queriesOfVariant } from "@/features/variants/api/queries-of-variant";
-import { NotFoundVariantState } from "@/features/variants/components/not-found-variant-state";
-import { DEFINITION_OF_VARIANT } from "@/features/variants/definition-of-variant";
+import { DEFINITION_OF_VARIANT } from "@/features/variants/data-access/definition-of-variant";
+import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
+import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { PageForVariantEditing } from "@/features/variants/pages/page-for-variant-editing";
-import { labelOfVariant } from "@/features/variants/utilities-of-variant";
+import { NotFoundVariantState } from "@/features/variants/views/states/not-found-variant-state";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";

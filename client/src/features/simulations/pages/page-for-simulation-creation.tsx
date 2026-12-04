@@ -2,14 +2,14 @@ import { useNavigate } from "@tanstack/react-router";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
-import { useCreateMutationOfSimulation } from "@/features/simulations/api/mutations-of-simulation";
-import { UnavailableAgentsState } from "@/features/simulations/components/unavailable-agents-state";
+import { useCreateMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import { FormOfSimulation } from "@/features/simulations/forms/form-of-simulation";
 import {
   type ValuesOfFormOfSimulation,
   createDefaultValuesOfFormOfSimulation,
   createRequestOfSimulation,
-} from "@/features/simulations/forms/schema-of-form-of-simulation";
+} from "@/features/simulations/forms/schemas/schema-of-form-of-simulation";
+import { UnavailableAgentsState } from "@/features/simulations/views/states/unavailable-agents-state";
 import { addErrorNotification } from "@/shared/components/feedback/notifications/add-notification";
 import { Page } from "@/shared/components/layout/page";
 import {

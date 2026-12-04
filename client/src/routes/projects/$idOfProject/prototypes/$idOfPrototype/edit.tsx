@@ -2,9 +2,9 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { type ErrorComponentProps, createFileRoute } from "@tanstack/react-router";
 
 import { createAncestorsOfPrototype } from "@/app/composition/ancestors-of-resource-hierarchy";
-import { queriesOfProject } from "@/features/projects/api/queries-of-project";
-import { queriesOfPrototype } from "@/features/prototypes/api/queries-of-prototype";
-import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/definition-of-prototype";
+import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
+import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
+import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { PageForPrototypeEditing } from "@/features/prototypes/pages/page-for-prototype-editing";
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";

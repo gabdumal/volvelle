@@ -1,6 +1,6 @@
 import type { DtoOfSummaryOfProject } from "@/shared/api/generated/projects/commands";
 
-import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { columnsOfProject } from "@/features/projects/tables/columns-of-project";
 import { MobileRowOfProject } from "@/features/projects/tables/mobile-row-of-project";
 import { DataTableOfEntities } from "@/shared/components/collections/data-table-of-entities";

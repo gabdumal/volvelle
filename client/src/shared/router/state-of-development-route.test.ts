@@ -1,7 +1,7 @@
 import { isNotFound } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";
 
-import { DEFINITION_OF_PROJECT } from "@/features/projects/definition-of-project";
+import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { ErrorFromCommandTransport } from "@/shared/api/error-from-command-transport";
 import { classifyErrorOfEntityLoad } from "@/shared/lib/entity";
 import {

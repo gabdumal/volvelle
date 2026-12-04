@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import {
   queriesOfSimulation,
   shouldPollSimulation,
-} from "@/features/simulations/api/queries-of-simulation";
-import { percentageOfTotal } from "@/features/simulations/utilities-of-simulation";
+} from "@/features/simulations/data-access/queries-of-simulation";
+import { percentageOfTotal } from "@/features/simulations/model/utilities-of-simulation";
 import { EMPTY } from "@/shared/lib/utils";
 
 const useSimulationQueueViewModel = () => {
