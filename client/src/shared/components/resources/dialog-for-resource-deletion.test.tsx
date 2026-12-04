@@ -35,8 +35,12 @@ describe("DialogForResourceDeletion", () => {
   it("closes the dialog before showing a notification when deletion fails", async () => {
     const user = userEvent.setup();
     const toastAdd = vi.spyOn(toast, "add");
-    const deleteRecord = vi.fn(() => Promise.reject(new Error("Foreign key constraint failed")));
-    const onSuccess = vi.fn(() => Promise.resolve());
+    const deleteRecord = vi.fn(
+      async () => await Promise.reject(new Error("Foreign key constraint failed")),
+    );
+    const onSuccess = vi.fn(async () => {
+      await Promise.resolve();
+    });
 
     renderDeletionDialog(deleteRecord, onSuccess);
 

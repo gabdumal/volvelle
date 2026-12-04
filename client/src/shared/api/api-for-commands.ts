@@ -98,6 +98,5 @@ export {
   createValidatedCommandExecutor,
   isCommandLoadError,
   isErrorFromTauriCommand,
-  unwrapResultOfCommand,
 };
 export type { ResultOfCommand, ErrorFromTauriCommand };
