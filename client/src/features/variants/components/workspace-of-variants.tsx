@@ -1,16 +1,9 @@
-import { type Dispatch, type SetStateAction, useMemo } from "react";
-
-import type {
-  DtoOfCatalogueOfVariants,
-  DtoOfVariant,
-} from "@/shared/api/generated/variants/commands";
+import type { DtoOfCatalogueOfVariants } from "@/shared/api/generated/variants/commands";
 
 import { PanelForVariantManagement } from "@/features/variants/components/panel-for-variant-management";
 import { TableOfActiveVariants } from "@/features/variants/components/table-of-active-variants";
-import {
-  type ActivationByIdOfVariant,
-  useStateOfVariantWorkspace,
-} from "@/features/variants/state/state-of-variant-workspace";
+import { useVariantActivationDraft } from "@/features/variants/hooks/use-variant-activation-draft";
+import { useStateOfVariantWorkspace } from "@/features/variants/state/state-of-variant-workspace";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
 import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
@@ -23,11 +16,6 @@ interface PropsOfWorkspaceOfVariants {
   refreshError: Error | null;
 }
 
-const createActivationStateOfVariants = (
-  variants: readonly DtoOfVariant[],
-): Partial<Record<string, boolean>> =>
-  Object.fromEntries(variants.map((variant) => [variant.id, variant.isActive]));
-
 const WorkspaceOfVariants = ({
   catalogue,
   idOfProject,
@@ -35,41 +23,13 @@ const WorkspaceOfVariants = ({
   onRetry,
   refreshError,
 }: PropsOfWorkspaceOfVariants) => {
-  const {
-    activationByIdOfVariant: activationByIdOfStagedVariants,
-    setActivationByIdOfVariant: setActivationByIdOfStagedVariants,
-    setViewOfVariantWorkspace,
-    viewOfVariantWorkspace,
-  } = useStateOfVariantWorkspace();
-  const activationByIdOfInitialVariants = useMemo(
-    () => createActivationStateOfVariants(catalogue.variants),
-    [catalogue.variants],
-  );
-  const activationByIdOfVariant = activationByIdOfStagedVariants ?? activationByIdOfInitialVariants;
-
-  const handleActivationByIdChange: Dispatch<SetStateAction<ActivationByIdOfVariant>> = (
-    action,
-  ) => {
-    setActivationByIdOfStagedVariants((current) => {
-      const previous = current ?? activationByIdOfInitialVariants;
-      return typeof action === "function" ? action(previous) : action;
-    });
-  };
+  const draft = useVariantActivationDraft({ variants: catalogue.variants });
+  const { setViewOfVariantWorkspace, viewOfVariantWorkspace } = useStateOfVariantWorkspace();
 
   const handleViewChange = (value: string): void => {
     if (value === "included" || value === "manage") {
       setViewOfVariantWorkspace(value);
     }
-  };
-
-  const handleCancelManagement = (): void => {
-    setActivationByIdOfStagedVariants(null);
-    setViewOfVariantWorkspace("included");
-  };
-
-  const handleActivationSaved = (savedCatalogue: DtoOfCatalogueOfVariants): void => {
-    setActivationByIdOfStagedVariants(createActivationStateOfVariants(savedCatalogue.variants));
-    setViewOfVariantWorkspace("included");
   };
 
   return (
@@ -109,13 +69,9 @@ const WorkspaceOfVariants = ({
         </TabsContent>
         <TabsContent className="w-full min-w-0 pt-3" value="manage">
           <PanelForVariantManagement
-            activationByIdOfVariant={activationByIdOfVariant}
+            draft={draft}
             idOfProject={idOfProject}
             idOfPrototype={idOfPrototype}
-            onActivationByIdChange={handleActivationByIdChange}
-            onCancel={handleCancelManagement}
-            onSuccess={handleActivationSaved}
-            variants={catalogue.variants}
           />
         </TabsContent>
       </Tabs>

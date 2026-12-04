@@ -1,13 +1,17 @@
 import { type ReactNode, useMemo } from "react";
 
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
-import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
 
+import {
+  OPTIONS_OF_ORIGIN_FILTER,
+  OPTIONS_OF_STATUS_FILTER,
+} from "@/features/variants/options-of-variant-filter";
 import {
   type IncludeColumnOfVariant,
   createColumnsOfVariant,
 } from "@/features/variants/tables/columns-of-variant";
 import {
+  ActionsOfDataTable,
   ButtonToClearFiltersOfDataTable,
   DataTable,
   FiltersOfDataTable,
@@ -18,24 +22,26 @@ import {
   ViewOfDataTable,
 } from "@/shared/components/collections/data-table";
 import { Section } from "@/shared/components/layout/section";
+import { Button } from "@/shared/components/ui/button";
 
 interface PropsOfTableOfVariants {
   actionsOfSection?: ReactNode;
   description: string;
+  footer?: ReactNode;
   idOfProject: string;
   idOfPrototype: string;
   include?: IncludeColumnOfVariant;
-  labelOfOptionFilter?: string;
   messageOfEmptyState: string;
-  optionsOfOriginFilter: readonly OptionOfSelectWithLabel[];
-  optionsOfStatusFilter?: readonly OptionOfSelectWithLabel[];
-  renderActionsOfTable?: (variantsAfterFiltering: readonly DtoOfVariant[]) => ReactNode;
-  renderAfterTable?: () => ReactNode;
+  onBulkActivationChange?: (
+    variantsAfterFiltering: readonly DtoOfVariant[],
+    isActive: boolean,
+  ) => void;
   renderResults?: (countOfFilteredVariants: number) => ReactNode;
-  showStatusFilter?: boolean;
   title: string;
   variants: readonly DtoOfVariant[];
 }
+
+const LENGTH_OF_EMPTY_COLLECTION = 0;
 
 const CLASS_OF_TABLE_COLUMN: Readonly<Record<string, string>> = {
   include: "w-28 text-right",
@@ -47,17 +53,13 @@ const CLASS_OF_TABLE_COLUMN: Readonly<Record<string, string>> = {
 const TableOfVariants = ({
   actionsOfSection,
   description,
+  footer,
   idOfProject,
   idOfPrototype,
   include,
-  labelOfOptionFilter = "Filter by option in effect",
   messageOfEmptyState,
-  optionsOfOriginFilter,
-  optionsOfStatusFilter,
-  renderActionsOfTable,
-  renderAfterTable,
+  onBulkActivationChange,
   renderResults,
-  showStatusFilter = false,
   title,
   variants,
 }: PropsOfTableOfVariants) => {
@@ -100,27 +102,29 @@ const TableOfVariants = ({
             .getFilteredRowModel()
             .rows.map((row) => row.original);
           const countOfFilteredVariants = variantsAfterFiltering.length;
+          const areBulkActionsDisabled =
+            countOfFilteredVariants === LENGTH_OF_EMPTY_COLLECTION || include?.disabled === true;
 
           return (
             <>
               <ToolbarOfDataTable labelForSearch="Search variants" table={table}>
                 <FiltersOfDataTable>
-                  {showStatusFilter && optionsOfStatusFilter ? (
+                  {include ? (
                     <SelectForDataTableFilter
                       ariaLabel="Filter by inclusion status"
                       idOfColumn="filterForStatusOfVariant"
-                      options={optionsOfStatusFilter}
+                      options={OPTIONS_OF_STATUS_FILTER}
                       table={table}
                     />
                   ) : null}
                   <SelectForDataTableFilter
                     ariaLabel="Filter by origin"
                     idOfColumn="filterForOriginOfVariant"
-                    options={optionsOfOriginFilter}
+                    options={OPTIONS_OF_ORIGIN_FILTER}
                     table={table}
                   />
                   <SelectForDataTableFilter
-                    ariaLabel={labelOfOptionFilter}
+                    ariaLabel="Filter by option in effect"
                     idOfColumn="filterForOptionsInEffectOfVariant"
                     options={optionsOfOptionFilter}
                     table={table}
@@ -129,7 +133,30 @@ const TableOfVariants = ({
                 </FiltersOfDataTable>
               </ToolbarOfDataTable>
 
-              {renderActionsOfTable ? renderActionsOfTable(variantsAfterFiltering) : null}
+              {include && onBulkActivationChange ? (
+                <ActionsOfDataTable>
+                  <Button
+                    disabled={areBulkActionsDisabled}
+                    onClick={() => {
+                      onBulkActivationChange(variantsAfterFiltering, true);
+                    }}
+                    size="sm"
+                    variant="outline"
+                  >
+                    Include filtered
+                  </Button>
+                  <Button
+                    disabled={areBulkActionsDisabled}
+                    onClick={() => {
+                      onBulkActivationChange(variantsAfterFiltering, false);
+                    }}
+                    size="sm"
+                    variant="outline"
+                  >
+                    Hide filtered
+                  </Button>
+                </ActionsOfDataTable>
+              ) : null}
               {renderResults ? (
                 renderResults(countOfFilteredVariants)
               ) : (
@@ -152,7 +179,7 @@ const TableOfVariants = ({
                 table={table}
               />
               <PaginationOfDataTable table={table} />
-              {renderAfterTable ? renderAfterTable() : null}
+              {footer}
             </>
           );
         }}

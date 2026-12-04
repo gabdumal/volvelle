@@ -137,20 +137,32 @@ Acceptance criteria:
 
 ### Phase 4 — Variant management
 
-**Status: Approved; not started.**
+**Status: Implemented in the current patch; full project checks pending.**
 
 1. Extract `useVariantActivationDraft` from `components/panel-for-variant-management.tsx`.
-2. Move staged activation state, derived counts, bulk include/hide, discard and save-list derivation into the hook.
-3. Keep the panel focused on composition: table, mutation errors, and sticky save/discard actions.
-4. Simplify `TableOfVariants` render customization. Review `renderActionsOfTable`, `renderAfterTable`, `renderResults`, and other configuration props; retain only extension points with real independent consumers.
-5. Preserve workspace state above tab content so staged changes survive Overview/Variants tab switching.
+2. Move staged activation state derivation, activation counts, changed-update derivation, individual/bulk staging, discard, and saved-catalogue synchronization into the hook.
+3. Keep `PanelForVariantManagement` focused on the mutation lifecycle, error display, table composition, and sticky save/discard actions.
+4. Simplify `TableOfVariants` configuration: move stable origin/status filter options into the feature table, derive the status filter from management-only inclusion controls, replace the post-table render callback with a static `footer` slot, and replace the bespoke table-actions render callback with a focused filtered-activation callback.
+5. Preserve the workspace provider above tab content so staged activation and workspace-view state survive Prototype Overview/Variants tab unmounting.
 
-Acceptance criteria:
+Implemented:
 
-- Draft edits survive tab switches.
-- Bulk actions operate on filtered rows only when intended.
-- Discard restores the canonical activation state.
-- Save applies only changed activation values and handles mutation failure without losing the draft.
+- Added `features/variants/hooks/use-variant-activation-draft.ts`. It derives the staged activation map from the prototype-scoped workspace provider, decorates table variants, derives included/hidden counts and only-changed update requests, and exposes individual/bulk changes, discard, and saved-catalogue synchronization.
+- `WorkspaceOfVariants` now owns one draft hook instance and passes its model to `PanelForVariantManagement`. The provider remains in the Prototype parent route, above the nested tab content, so draft state survives tab switches and remounts.
+- `PanelForVariantManagement` no longer owns activation-map state, derived counts, bulk-update loops, or update-list calculations. It retains only mutation handling, error presentation, and sticky actions. Failed saves do not call the saved-catalogue synchronizer, so the staged draft remains intact.
+- `TableOfVariants` now owns its stable origin/status filter choices. The inclusion column determines whether the management-only status filter is shown. Bulk include/hide buttons are composed internally from `onBulkActivationChange` and receive the filtered row set from TanStack Table; they are disabled when no filtered variants are available or the activation column is pending.
+- Replaced `renderActionsOfTable` with the focused `onBulkActivationChange` callback. Replaced `renderAfterTable` with a static `footer` node. Retained `renderResults` because the Included table has a distinct count summary, and retained `actionsOfSection` for the management count badges.
+- Removed now-redundant filter-option and label props from `TableOfVariants` and its two consumers.
+- Added hook tests for initial counts, single changes, filtered bulk changes, discard, saved-catalogue synchronization, and staged-draft persistence when workspace content unmounts and remounts.
+- Kept `client/src/shared/components/ui/` unchanged.
+
+Exit checks:
+
+- Draft edits survive workspace content unmount/remount because activation state remains in the provider above the prototype tab outlet.
+- Bulk actions receive the complete filtered row set (not just the current page) and modify only those variants.
+- Discard clears staged changes and returns the workspace to Included, falling back to the current catalogue activation state.
+- A successful save installs the saved catalogue activation state as the new baseline and returns to Included. A failed save leaves the staged map untouched and keeps the panel error visible.
+- TypeScript/TSX syntax parsing and `git diff --check` pass. Full lint, type-check, hook test execution, filename checks and production build remain pending because pnpm and frontend dependencies are unavailable in this environment.
 
 ### Phase 5 — Simulation decomposition
 
@@ -243,6 +255,16 @@ These changes were already present when the approved refactoring roadmap was ado
 - Updated README, Architecture and Development documentation. `client/src/shared/components/ui/` remains untouched.
 - TypeScript syntax parsing, local import checks and `git diff --check` passed. Full lint, type-check, tests, filename validation and production build remain pending because the frontend dependency toolchain is unavailable in this environment.
 - Follow-up lint/design refinement: removed both `useState` and `useEffect` from `usePrototypeTabPreference`. The selected tab is derived directly from the URL or stored preference, and local storage is updated in the tab-change event handler. Added regression coverage for URL precedence, stored fallback, and unsupported tab values.
+
+### Phase 4 — implemented in this patch
+
+- Extracted `useVariantActivationDraft` into `features/variants/hooks/`; the hook now derives staged variants, counts, changed updates, individual/bulk edits, discard, and successful-save synchronization from the existing prototype-scoped workspace provider.
+- `WorkspaceOfVariants` composes the hook with Included/Manage tabs. The provider remains above route tab content, preserving draft and view state when the Prototype Overview/Variants content unmounts.
+- Simplified `PanelForVariantManagement` to mutation lifecycle, error feedback, table configuration, and sticky save/discard actions. A rejected save does not replace or clear staged state.
+- Simplified `TableOfVariants`: stable origin/status choices are internal, status filtering follows the inclusion-control column, filtered bulk include/hide behavior is a focused callback, and the former render-after-table callback is now a static footer slot. The custom Included results renderer remains because it reports included/hidden/generated counts.
+- Added tests for initial derivation, individual updates, filtered bulk updates, discard, save synchronization, and persistence across workspace-content unmount/remount.
+- Updated README, Architecture and Development documentation. No file under `client/src/shared/components/ui/` was changed.
+- TypeScript/TSX syntax parsing and `git diff --check` passed. Full lint, type-check, tests, filename validation and production build remain pending because pnpm and frontend dependencies are unavailable in this environment.
 
 ## How to maintain this document
 
