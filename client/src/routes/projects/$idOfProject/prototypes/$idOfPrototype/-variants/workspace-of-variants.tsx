@@ -1,9 +1,7 @@
-import { type ReactNode, useMemo } from "react";
+import { IconEyeOff } from "@tabler/icons-react";
+import { type ReactElement, type ReactNode, useMemo } from "react";
 
-import type {
-  DtoOfCatalogueOfVariants,
-  DtoOfVariant,
-} from "@/shared/api/generated/variants/commands";
+import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
 
 import { useUpdateActivationMutationOfVariant } from "@/features/variants/data-access/mutations-of-variant";
@@ -23,12 +21,15 @@ import { ToolbarOfDataTable } from "@/shared/components/collections/data-table/c
 import { DataTable } from "@/shared/components/collections/data-table/core/data-table";
 import { StickyFooterOfDataTable } from "@/shared/components/collections/data-table/layout/sticky-footer-of-data-table";
 import { ViewOfDataTable } from "@/shared/components/collections/data-table/views/view-of-data-table";
+import { EmptyStateForFilters } from "@/shared/components/collections/empty-state-for-filters";
+import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { Section } from "@/shared/components/layout/section";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
-import { EMPTY } from "@/shared/lib/utils";
+
+type VariantsForWorkspace = readonly [DtoOfVariant, ...DtoOfVariant[]];
 
 const LENGTH_OF_EMPTY_COLLECTION = 0;
 const COUNT_FOR_SINGULAR_CHANGE_LABEL = 1;
@@ -49,11 +50,11 @@ const OPTIONS_OF_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
 interface PropsOfTableOfVariants {
   actionsOfSection?: ReactNode;
   description: string;
+  emptyStateWhenNoData?: ReactElement;
   footer?: ReactNode;
   idOfProject: string;
   idOfPrototype: string;
   include?: IncludeColumnOfVariant;
-  messageOfEmptyState: string;
   onBulkActivationChange?: (
     variantsAfterFiltering: readonly DtoOfVariant[],
     isActive: boolean,
@@ -73,11 +74,11 @@ const CLASS_OF_TABLE_COLUMN: Readonly<Record<string, string>> = {
 const TableOfVariants = ({
   actionsOfSection,
   description,
+  emptyStateWhenNoData,
   footer,
   idOfProject,
   idOfPrototype,
   include,
-  messageOfEmptyState,
   onBulkActivationChange,
   renderResults,
   title,
@@ -190,9 +191,12 @@ const TableOfVariants = ({
                 ariaLabelOfTable={`${title} variants`}
                 classNameOfColumn={(idOfColumn) => CLASS_OF_TABLE_COLUMN[idOfColumn] ?? ""}
                 emptyState={
-                  <p className="py-8 text-center text-sm text-muted-foreground">
-                    {messageOfEmptyState}
-                  </p>
+                  variants.length === LENGTH_OF_EMPTY_COLLECTION &&
+                  typeof emptyStateWhenNoData !== "undefined" ? (
+                    emptyStateWhenNoData
+                  ) : (
+                    <EmptyStateForFilters nameOfEntity="variants" />
+                  )
                 }
                 minimumWidthOfTable="min-w-96"
                 responsiveMode="horizontal-scroll"
@@ -215,6 +219,30 @@ interface PropsOfTableOfActiveVariants {
   variants: readonly DtoOfVariant[];
 }
 
+const EmptyStateOfIncludedVariants = () => {
+  const { setViewOfVariantWorkspace } = useStateOfVariantWorkspace();
+
+  return (
+    <EmptyState
+      appearance="dashed"
+      description="All generated variants are hidden. Include some on the “Manage” tab."
+      icon={<IconEyeOff />}
+      title="No variants included"
+      tone="neutral"
+    >
+      <Button
+        onClick={() => {
+          setViewOfVariantWorkspace("manage");
+        }}
+        size="sm"
+        variant="outline"
+      >
+        Manage variants
+      </Button>
+    </EmptyState>
+  );
+};
+
 const TableOfActiveVariants = ({
   countOfTotalVariants,
   idOfProject,
@@ -222,18 +250,13 @@ const TableOfActiveVariants = ({
   variants,
 }: PropsOfTableOfActiveVariants) => {
   const countOfHiddenVariants = countOfTotalVariants - variants.length;
-  const messageOfEmptyState =
-    variants.length === EMPTY
-      ? "No variants are currently included. Use the “manage variants” tab " +
-        "to include a configuration."
-      : "No included variants match these filters.";
 
   return (
     <TableOfVariants
       description="Recommended variants."
+      emptyStateWhenNoData={<EmptyStateOfIncludedVariants />}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
-      messageOfEmptyState={messageOfEmptyState}
       renderResults={(countOfFilteredVariants) => (
         <div className="flex flex-wrap items-center gap-2">
           <ResultsOfDataTable
@@ -343,7 +366,6 @@ const PanelForVariantManagement = ({
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
       include={{ disabled: mutation.isPending, onChange: handleActivationChange }}
-      messageOfEmptyState="No variants match these filters."
       onBulkActivationChange={handleBulkActivationChange}
       title="Manage variants"
       variants={draft.variantsWithActivation}
@@ -352,17 +374,17 @@ const PanelForVariantManagement = ({
 };
 
 interface PropsOfWorkspaceOfVariants {
-  catalogue: DtoOfCatalogueOfVariants;
   idOfProject: string;
   idOfPrototype: string;
+  variants: VariantsForWorkspace;
 }
 
 const WorkspaceOfVariants = ({
-  catalogue,
   idOfProject,
   idOfPrototype,
+  variants,
 }: PropsOfWorkspaceOfVariants) => {
-  const draft = useVariantActivationDraft({ variants: catalogue.variants });
+  const draft = useVariantActivationDraft({ variants });
   const { setViewOfVariantWorkspace, viewOfVariantWorkspace } = useStateOfVariantWorkspace();
 
   const handleViewChange = (value: string): void => {
@@ -380,26 +402,29 @@ const WorkspaceOfVariants = ({
       >
         <TabsList className="max-w-full overflow-x-auto">
           <TabsTrigger value="included">Included</TabsTrigger>
-          <TabsTrigger value="manage">Manage variants</TabsTrigger>
+          <TabsTrigger value="manage">Manage</TabsTrigger>
         </TabsList>
-        <TabsContent className="w-full min-w-0 pt-3" value="included">
-          <TableOfActiveVariants
-            countOfTotalVariants={catalogue.variants.length}
-            idOfProject={idOfProject}
-            idOfPrototype={idOfPrototype}
-            variants={catalogue.variants.filter((variant) => variant.isActive)}
-          />
-        </TabsContent>
-        <TabsContent className="w-full min-w-0 pt-3" value="manage">
-          <PanelForVariantManagement
-            draft={draft}
-            idOfProject={idOfProject}
-            idOfPrototype={idOfPrototype}
-          />
-        </TabsContent>
+        <div className="pt-1">
+          <TabsContent className="w-full min-w-0" value="included">
+            <TableOfActiveVariants
+              countOfTotalVariants={variants.length}
+              idOfProject={idOfProject}
+              idOfPrototype={idOfPrototype}
+              variants={variants.filter((variant) => variant.isActive)}
+            />
+          </TabsContent>
+          <TabsContent className="w-full min-w-0" value="manage">
+            <PanelForVariantManagement
+              draft={draft}
+              idOfProject={idOfProject}
+              idOfPrototype={idOfPrototype}
+            />
+          </TabsContent>
+        </div>
       </Tabs>
     </div>
   );
 };
 
 export { WorkspaceOfVariants };
+export type { VariantsForWorkspace };

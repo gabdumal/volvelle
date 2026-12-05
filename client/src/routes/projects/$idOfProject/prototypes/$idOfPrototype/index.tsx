@@ -1,5 +1,5 @@
 import { IconDownload } from "@tabler/icons-react";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import type { TabOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/-preference-for-prototype-tab";
@@ -9,13 +9,10 @@ import { queriesOfProject } from "@/features/projects/data-access/queries-of-pro
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
-import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
 import { usePrototypeTabPreference } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/-use-prototype-tab-preference";
-import { WorkspaceOfVariants } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/workspace-of-variants";
+import { SectionOfVariantsForPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/section-of-variants-for-prototype";
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
-import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
-import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
 import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
@@ -34,7 +31,6 @@ import {
   CodeBlockTitle,
 } from "@/shared/components/ui/code-block";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
-import { stateOfQuery } from "@/shared/query/state-of-query";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 
 const TIMEOUT_TO_DOWNLOAD = 1_000;
@@ -101,70 +97,6 @@ const ContentOfPrototypeOverview = ({ prototype }: { prototype: DtoOfPrototype }
   </div>
 );
 
-const ContentOfPrototypeVariants = ({
-  idOfProject,
-  idOfPrototype,
-  isActive,
-}: {
-  idOfProject: string;
-  idOfPrototype: string;
-  isActive: boolean;
-}) => {
-  const queryOfCatalogue = useQuery({
-    ...queriesOfVariant.catalogue(idOfPrototype),
-    enabled: isActive,
-    retry: false,
-  });
-  const stateOfCatalogue = stateOfQuery(queryOfCatalogue);
-  const retryCatalogue = async (): Promise<void> => {
-    await queryOfCatalogue.refetch({ throwOnError: true });
-  };
-  if (!isActive) {
-    return null;
-  }
-
-  return (() => {
-    switch (stateOfCatalogue.kind) {
-      case "loading":
-        return (
-          <SkeletonOfDataTable
-            countOfColumns={3}
-            countOfFilters={2}
-            responsiveMode="horizontal-scroll"
-          />
-        );
-
-      case "error":
-        return (
-          <DataLoadingErrorState
-            description="The variant catalogue could not be loaded. Check the application status and try again."
-            error={stateOfCatalogue.error}
-            onRetry={retryCatalogue}
-            title="Could not load variants"
-          />
-        );
-
-      case "data":
-        return (
-          <WorkspaceOfVariants
-            catalogue={stateOfCatalogue.data}
-            idOfProject={idOfProject}
-            idOfPrototype={idOfPrototype}
-            key={stateOfCatalogue.data.idOfPrototype}
-          />
-        );
-
-      case "idle":
-        return null;
-
-      default: {
-        const unhandledState: never = stateOfCatalogue;
-        throw new Error("Unsupported query state.", { cause: unhandledState });
-      }
-    }
-  })();
-};
-
 const PageForPrototypeDetails = ({ ancestors, prototype, tab }: PropsOfPageForPrototypeDetails) => {
   const { id: idOfPrototype, idOfProject } = prototype;
   const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype" });
@@ -206,16 +138,18 @@ const PageForPrototypeDetails = ({ ancestors, prototype, tab }: PropsOfPageForPr
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="variants">Variants</TabsTrigger>
         </TabsList>
-        <TabsContent className="w-full min-w-0 pt-3" value="overview">
-          <ContentOfPrototypeOverview prototype={prototype} />
-        </TabsContent>
-        <TabsContent className="w-full min-w-0 pt-3" value="variants">
-          <ContentOfPrototypeVariants
-            idOfProject={idOfProject}
-            idOfPrototype={idOfPrototype}
-            isActive={selectedTab === "variants"}
-          />
-        </TabsContent>
+        <div className="pt-3">
+          <TabsContent className="w-full min-w-0" value="overview">
+            <ContentOfPrototypeOverview prototype={prototype} />
+          </TabsContent>
+          <TabsContent className="w-full min-w-0" value="variants">
+            <SectionOfVariantsForPrototype
+              idOfProject={idOfProject}
+              idOfPrototype={idOfPrototype}
+              isActive={selectedTab === "variants"}
+            />
+          </TabsContent>
+        </div>
       </Tabs>
     </Page>
   );

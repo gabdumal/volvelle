@@ -31,6 +31,7 @@ import {
 } from "@/shared/development/registry-of-development-queries";
 import { REGISTRY_OF_DEVELOPMENT_ROUTES } from "@/shared/development/registry-of-development-routes";
 import { validateDevelopmentScenarios } from "@/shared/development/validate-development-scenarios";
+import { EMPTY } from "@/shared/lib/utils";
 
 const NEGATIVE_DELAY_IN_MILLISECONDS = -1;
 
@@ -113,11 +114,11 @@ describe("development scenario validation", () => {
     ] as const;
 
     for (const id of idsOfSimulationScenarios) {
-      const queries = scenarios[id].queries;
+      const { queries } = scenarios[id];
 
-      expect(queries?.["projects:detail"]).toEqual({ data: PROJECT, state: "success" });
-      expect(queries?.["prototypes:detail"]).toEqual({ data: PROTOTYPE, state: "success" });
-      expect(queries?.["variants:catalogue"]).toEqual({
+      expect(queries["projects:detail"]).toEqual({ data: PROJECT, state: "success" });
+      expect(queries["prototypes:detail"]).toEqual({ data: PROTOTYPE, state: "success" });
+      expect(queries["variants:catalogue"]).toEqual({
         data: CATALOGUE_OF_VARIANTS,
         state: "success",
       });
@@ -189,6 +190,29 @@ describe("development scenario validation", () => {
     expect(new Set(TRIALS_OF_QUEUED_SIMULATION.map((trial) => trial.idOfSimulation))).toEqual(
       new Set([QUEUED_SIMULATION.id]),
     );
+  });
+
+  it("models an empty catalogue as failed variant generation", () => {
+    const { data } =
+      CONFIGURATION_OF_DEVELOPMENT_SCENARIOS.scenarios["variants:empty"].queries[
+        "variants:catalogue"
+      ];
+
+    expect(data.variants).toEqual([]);
+    expect(data.countOfFailedCandidates).toBeGreaterThan(EMPTY);
+    expect(data.diagnostics).toContainEqual(expect.objectContaining({ severity: "error" }));
+  });
+
+  it("provides parent resource data for prototype variant scenarios", () => {
+    const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
+    const idsOfPrototypeVariantScenarios = ["variants:empty", "variants:populated"] as const;
+
+    for (const id of idsOfPrototypeVariantScenarios) {
+      const { queries } = scenarios[id];
+
+      expect(queries["projects:detail"]).toEqual({ data: PROJECT, state: "success" });
+      expect(queries["prototypes:detail"]).toEqual({ data: PROTOTYPE, state: "success" });
+    }
   });
 
   it("rejects an active scenario that is not registered", () => {

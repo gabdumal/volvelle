@@ -23,7 +23,6 @@
   hyphens: auto;
 
   /* Font rendering*/
-  font-size: 1.125rem;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -79,6 +78,22 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+}
+
+@theme {
+  --text-xs: 0.84375rem;
+  --text-sm: 0.984375rem;
+  --text-base: 1.125rem;
+  --text-lg: 1.265625rem;
+  --text-xl: 1.40625rem;
+  --text-2xl: 1.6875rem;
+  --text-3xl: 2.109375rem;
+  --text-4xl: 2.53125rem;
+  --text-5xl: 3.375rem;
+  --text-6xl: 4.21875rem;
+  --text-7xl: 5.0625rem;
+  --text-8xl: 6.75rem;
+  --text-9xl: 9rem;
 }
 
 :root {
@@ -160,6 +175,7 @@
   }
 
   body {
+    font-size: 1.125rem;
     @apply font-sans;
     @apply bg-background text-foreground;
     @apply h-dvh w-dvw overflow-hidden;

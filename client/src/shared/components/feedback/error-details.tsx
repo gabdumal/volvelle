@@ -26,7 +26,7 @@ const ErrorDetails = ({ error }: PropsOfErrorDetails) => {
     <Collapsible className="w-full">
       <CollapsibleTrigger
         render={
-          <Button className="w-full" size="sm" variant="outline">
+          <Button className="w-full" size="sm" variant="ghost">
             Technical details
             <IconChevronDown />
           </Button>

@@ -242,7 +242,10 @@ const SCENARIOS = {
     },
   },
   "prototypes:empty": {
-    queries: { "prototypes:list": { data: EMPTY_PROTOTYPES, state: "success" } },
+    queries: {
+      ...OVERRIDES_OF_PROJECT_DETAIL,
+      "prototypes:list": { data: EMPTY_PROTOTYPES, state: "success" },
+    },
   },
   "prototypes:populated": {
     queries: {
@@ -410,15 +413,21 @@ const SCENARIOS = {
     },
   },
   "variants:empty": {
-    queries: { "variants:catalogue": { data: EMPTY_CATALOGUE_OF_VARIANTS, state: "success" } },
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_DETAILS,
+      "variants:catalogue": { data: EMPTY_CATALOGUE_OF_VARIANTS, state: "success" },
+    },
   },
   "variants:populated": {
-    queries: { "variants:catalogue": { data: CATALOGUE_OF_VARIANTS, state: "success" } },
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_DETAILS,
+      "variants:catalogue": { data: CATALOGUE_OF_VARIANTS, state: "success" },
+    },
   },
 } satisfies Record<string, ScenarioOfDevelopment>;
 
 const CONFIGURATION_OF_DEVELOPMENT_SCENARIOS = {
-  activeScenario: "variants:empty",
+  activeScenario: "normal",
   scenarios: SCENARIOS,
 } satisfies ConfigurationOfDevelopmentScenarios<typeof SCENARIOS>;
 

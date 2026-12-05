@@ -43,11 +43,21 @@ const CATALOGUE_OF_VARIANTS = {
   variants: [VARIANT, ALTERNATIVE_VARIANT],
 } satisfies DtoOfCatalogueOfVariants;
 
+// Defensive UI fixture: a failed generation result, not a persisted production prototype.
 const EMPTY_CATALOGUE_OF_VARIANTS = {
-  countOfCandidates: 0,
-  countOfFailedCandidates: 0,
+  countOfCandidates: 1,
+  countOfFailedCandidates: 1,
   countOfSuccessfulCandidates: 0,
-  diagnostics: [],
+  diagnostics: [
+    {
+      code: "GAME_COMPILATION_FAILED",
+      details: null,
+      message: "Ludii could not compile the requested configuration.",
+      optionsOfRequest: [],
+      origins: [{ kind: "defaultGame" }],
+      severity: "error",
+    },
+  ],
   idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
   variants: [],
 } satisfies DtoOfCatalogueOfVariants;

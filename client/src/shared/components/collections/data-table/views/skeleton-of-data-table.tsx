@@ -74,7 +74,7 @@ const SkeletonOfDataTable = ({
           <Table
             className={
               minimumWidthOfTable ??
-              (responsiveMode === "horizontal-scroll" ? "min-w-232" : "w-full")
+              (responsiveMode === "horizontal-scroll" ? "min-w-96" : "w-full")
             }
           >
             <TableHeader>
