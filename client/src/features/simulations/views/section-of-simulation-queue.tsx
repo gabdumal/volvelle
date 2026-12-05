@@ -1,5 +1,4 @@
 import { IconActivity } from "@tabler/icons-react";
-import { Link } from "@tanstack/react-router";
 
 import { useSimulationQueueViewModel } from "@/features/simulations/hooks/use-simulation-queue-view-model";
 import { DECIMAL_PLACES_FOR_PERCENTAGE } from "@/features/simulations/model/utilities-of-simulation";
@@ -8,7 +7,6 @@ import { CardForSimulation } from "@/features/simulations/views/card-for-simulat
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
-import { Section } from "@/shared/components/layout/section";
 import { Card, CardContent } from "@/shared/components/ui/card";
 import { Progress } from "@/shared/components/ui/progress";
 import { Skeleton } from "@/shared/components/ui/skeleton";
@@ -86,23 +84,17 @@ const SectionOfSimulationQueue = () => {
 
   if (hasInitialErrorsForBothQueueQueries) {
     return (
-      <Section title="Simulation queue">
-        <DataLoadingErrorState
-          description="The simulation queue could not be loaded. Check the application status and try again."
-          error={errorOfQueueStatus}
-          onRetry={retryQueue}
-          title="Simulation queue could not be loaded"
-        />
-      </Section>
+      <DataLoadingErrorState
+        description="The simulation queue could not be loaded. Check the application status and try again."
+        error={errorOfQueueStatus}
+        onRetry={retryQueue}
+        title="Simulation queue could not be loaded"
+      />
     );
   }
 
   return (
-    <Section title="Simulation queue">
-      <p className="text-sm text-muted-foreground">
-        Simulations execute in FIFO order. One simulation runs at a time, while its trials use the
-        available worker pool.
-      </p>
+    <>
       {errorOfQueueStatus === null ? null : (
         <ErrorAlert
           description={
@@ -162,6 +154,7 @@ const SectionOfSimulationQueue = () => {
           <Skeleton className="h-3 w-1/3" />
         </div>
       ) : null}
+
       <SimulationQueryErrorFeedback
         description="The active simulation details could not be loaded. Queue status and waiting simulations remain available."
         error={errorOfActiveSimulation}
@@ -171,6 +164,7 @@ const SectionOfSimulationQueue = () => {
         staleTitle="Active simulation may be out of date"
         title="Active simulation unavailable"
       />
+
       {typeof activeSimulation === "undefined" ? null : (
         <CardForSimulation
           description={activeSimulation.id}
@@ -201,6 +195,7 @@ const SectionOfSimulationQueue = () => {
           />
         </CardForSimulation>
       )}
+
       {hasQueueStatusData && idOfActiveSimulation === null ? (
         <EmptyState
           appearance="dashed"
@@ -217,6 +212,7 @@ const SectionOfSimulationQueue = () => {
           {countOfQueuedSimulations} queued
         </span>
       </div>
+
       {isQueuedSimulationsPending ? (
         <div aria-busy="true" className="grid gap-2">
           {PLACEHOLDERS_OF_SIMULATION_QUEUE.map((placeholder) => (
@@ -231,6 +227,7 @@ const SectionOfSimulationQueue = () => {
           ))}
         </div>
       ) : null}
+
       {hasQueuedSimulations ? (
         <div className="flex flex-col gap-2">
           {queuedSimulations.map((entry) => (
@@ -247,6 +244,7 @@ const SectionOfSimulationQueue = () => {
           ))}
         </div>
       ) : null}
+
       {hasQueuedSimulationsData && !hasQueuedSimulations ? (
         <EmptyState
           description="New simulations are automatically added here and start when the execution slot becomes available."
@@ -254,14 +252,7 @@ const SectionOfSimulationQueue = () => {
           title="The waiting queue is empty"
         />
       ) : null}
-      <p className="text-xs text-muted-foreground">
-        Queue status refreshes automatically.{" "}
-        <Link className="underline underline-offset-4" to="/projects">
-          Choose a variant
-        </Link>{" "}
-        to create another simulation.
-      </p>
-    </Section>
+    </>
   );
 };
 
