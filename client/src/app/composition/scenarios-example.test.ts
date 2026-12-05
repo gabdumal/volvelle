@@ -24,6 +24,7 @@ import {
   VARIANT,
 } from "@/features/variants/development/fixtures-of-variant";
 import { REGISTRY_OF_DEVELOPMENT_QUERIES } from "@/shared/development/registry-of-development-queries";
+import { REGISTRY_OF_DEVELOPMENT_ROUTES } from "@/shared/development/registry-of-development-routes";
 import { validateDevelopmentScenarios } from "@/shared/development/validate-development-scenarios";
 
 const NEGATIVE_DELAY_IN_MILLISECONDS = -1;
@@ -48,6 +49,26 @@ describe("development scenario validation", () => {
     expect(idsOfPendingQueries).toEqual(idsOfRegisteredQueries);
     expect(idsOfErrorQueries).toEqual(idsOfRegisteredQueries);
     expect(idsOfSuccessfulQueries).toEqual(idsOfRegisteredQueries);
+  });
+
+  it("provides a full-route scenario for every supported route state", () => {
+    const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
+    const idsOfRegisteredRoutes = Object.keys(REGISTRY_OF_DEVELOPMENT_ROUTES).sort();
+    const scenariosOfEveryRouteState = [
+      { id: "routes:all-errors", state: "error" },
+      { id: "routes:all-not-found", state: "not-found" },
+      { id: "routes:all-not-loaded", state: "not-loaded" },
+      { id: "routes:all-pending", state: "pending" },
+    ] as const;
+
+    for (const { id, state } of scenariosOfEveryRouteState) {
+      const overridesOfRoutes = scenarios[id].routes;
+
+      expect(Object.keys(overridesOfRoutes).sort()).toEqual(idsOfRegisteredRoutes);
+      expect(Object.values(overridesOfRoutes).every((override) => override.state === state)).toBe(
+        true,
+      );
+    }
   });
 
   it("keeps the shared fixture relationships coherent across features", () => {

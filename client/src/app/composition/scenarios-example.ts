@@ -1,5 +1,10 @@
 import type {
+  IdOfDevelopmentRoute,
+  StateOfDevelopmentRoute,
+} from "@/shared/development/registry-of-development-routes";
+import type {
   ConfigurationOfDevelopmentScenarios,
+  OverrideOfDevelopmentRoute,
   OverridesOfEveryDevelopmentQuery,
   ScenarioOfDevelopment,
 } from "@/shared/development/types-of-development-scenarios";
@@ -29,6 +34,7 @@ import {
   SIMULATIONS,
   SIMULATIONS_WITH_COMPLETED,
   SIMULATIONS_WITH_QUEUED,
+  SIMULATION_QUEUE_STATUS,
   SIMULATION_QUEUE_STATUS_ACTIVE,
   SIMULATION_QUEUE_STATUS_IDLE,
   SIMULATION_QUEUE_STATUS_WITH_WAITING,
@@ -97,6 +103,39 @@ const OVERRIDES_OF_ALL_QUERIES_SUCCESS = {
   "variants:catalogue": { data: CATALOGUE_OF_VARIANTS, state: "success" },
 } satisfies OverridesOfEveryDevelopmentQuery;
 
+const createOverridesOfEveryRoute = (
+  state: StateOfDevelopmentRoute,
+): Record<IdOfDevelopmentRoute, OverrideOfDevelopmentRoute> => ({
+  "/": { state },
+  "/projects": { state },
+  "/projects/$idOfProject": { state },
+  "/projects/$idOfProject/edit": { state },
+  "/projects/$idOfProject/prototypes/$idOfPrototype": { state },
+  "/projects/$idOfProject/prototypes/$idOfPrototype/edit": { state },
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant": { state },
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit": { state },
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations": { state },
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation":
+    {
+      state,
+    },
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit":
+    {
+      state,
+    },
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create": {
+    state,
+  },
+  "/projects/$idOfProject/prototypes/create": { state },
+  "/projects/create": { state },
+  "/settings": { state },
+});
+
+const OVERRIDES_OF_ALL_ROUTES_ERROR = createOverridesOfEveryRoute("error");
+const OVERRIDES_OF_ALL_ROUTES_NOT_FOUND = createOverridesOfEveryRoute("not-found");
+const OVERRIDES_OF_ALL_ROUTES_NOT_LOADED = createOverridesOfEveryRoute("not-loaded");
+const OVERRIDES_OF_ALL_ROUTES_PENDING = createOverridesOfEveryRoute("pending");
+
 const SCENARIOS = {
   normal: {},
   "projects:empty": {
@@ -129,6 +168,85 @@ const SCENARIOS = {
       "simulations:trials": { data: TRIALS, state: "success" },
     },
   },
+  "queue:active-detail-error": {
+    queries: {
+      "simulations:detail": {
+        error: { message: "The active simulation is unavailable in this development scenario." },
+        state: "error",
+      },
+      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
+      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
+    },
+  },
+  "queue:active-detail-pending": {
+    queries: {
+      "simulations:detail": { state: "pending" },
+      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
+      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
+    },
+  },
+  "queue:active-detail-stale": {
+    queries: {
+      "simulations:detail": {
+        error: { message: "Active simulation refresh failed in this development scenario." },
+        state: "error",
+      },
+      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
+      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
+      "simulations:summary": { data: SUMMARY_OF_SIMULATION, state: "success" },
+    },
+  },
+  "queue:active-summary-error": {
+    queries: {
+      "simulations:detail": { data: SIMULATION, state: "success" },
+      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
+      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
+      "simulations:summary": {
+        error: { message: "Trial progress is unavailable in this development scenario." },
+        state: "error",
+      },
+    },
+  },
+  "queue:active-summary-pending": {
+    queries: {
+      "simulations:detail": { data: SIMULATION, state: "success" },
+      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
+      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
+      "simulations:summary": { state: "pending" },
+    },
+  },
+  "queue:active-summary-stale": {
+    queries: {
+      "simulations:detail": { data: SIMULATION, state: "success" },
+      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
+      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
+      "simulations:summary": {
+        error: { message: "Trial progress refresh failed in this development scenario." },
+        state: "error",
+      },
+    },
+  },
+  "queue:active-with-waiting": {
+    queries: {
+      "simulations:detail": { data: SIMULATION, state: "success" },
+      "simulations:queue": { data: QUEUED_SIMULATIONS, state: "success" },
+      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS, state: "success" },
+      "simulations:summary": { data: SUMMARY_OF_SIMULATION, state: "success" },
+      "simulations:trials": { data: TRIALS, state: "success" },
+    },
+  },
+  "queue:both-errors": {
+    queries: {
+      "simulations:queue": {
+        error: { message: "The waiting queue is unavailable in this development scenario." },
+        state: "error",
+      },
+      "simulations:queue-status": {
+        error: { message: "The queue status is unavailable in this development scenario." },
+        state: "error",
+      },
+    },
+  },
   "queue:idle": {
     queries: {
       "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
@@ -143,11 +261,22 @@ const SCENARIOS = {
   },
   "queue:status-error": {
     queries: {
-      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
+      "simulations:queue": { data: QUEUED_SIMULATIONS, state: "success" },
       "simulations:queue-status": {
         error: { message: "The simulation queue status is unavailable." },
         state: "error",
       },
+    },
+  },
+  "queue:status-stale": {
+    queries: {
+      "simulations:detail": { data: SIMULATION, state: "success" },
+      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
+      "simulations:queue-status": {
+        error: { message: "Queue status refresh failed in this development scenario." },
+        state: "error",
+      },
+      "simulations:summary": { data: SUMMARY_OF_SIMULATION, state: "success" },
     },
   },
   "queue:waiting": {
@@ -159,6 +288,28 @@ const SCENARIOS = {
       "simulations:trials": { data: TRIALS_OF_QUEUED_SIMULATION, state: "success" },
     },
   },
+  "queue:waiting-error": {
+    queries: {
+      "simulations:queue": {
+        error: { message: "The waiting queue is unavailable in this development scenario." },
+        state: "error",
+      },
+      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_WITH_WAITING, state: "success" },
+    },
+  },
+  "queue:waiting-stale": {
+    queries: {
+      "simulations:queue": {
+        error: { message: "Waiting queue refresh failed in this development scenario." },
+        state: "error",
+      },
+      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_WITH_WAITING, state: "success" },
+    },
+  },
+  "routes:all-errors": { routes: OVERRIDES_OF_ALL_ROUTES_ERROR },
+  "routes:all-not-found": { routes: OVERRIDES_OF_ALL_ROUTES_NOT_FOUND },
+  "routes:all-not-loaded": { routes: OVERRIDES_OF_ALL_ROUTES_NOT_LOADED },
+  "routes:all-pending": { routes: OVERRIDES_OF_ALL_ROUTES_PENDING },
   "settings:pending": {
     routes: { "/settings": { state: "pending" } },
   },
