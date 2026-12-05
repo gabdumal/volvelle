@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
-import { ProviderOfVariantWorkspaceState } from "@/features/variants/state/state-of-variant-workspace";
+import { ProviderOfVariantWorkspaceState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/state-of-variant-workspace";
 import { NotFoundEntityState } from "@/shared/components/feedback/states/not-found-entity-state";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";

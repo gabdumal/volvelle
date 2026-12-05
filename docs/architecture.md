@@ -125,25 +125,27 @@ The TanStack Router route tree is generated from `client/src/routes/`. The home 
 | `/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit` | Edit simulation name and notes |
 | `/settings` | Application settings |
 
-Simulation routes are nested under the owning variant so the project/prototype/variant context remains available for breadcrumbs and navigation. The `simulations/route.tsx` file provides the nested route outlet; `create.tsx`, `$idOfSimulation/index.tsx`, and `$idOfSimulation/edit.tsx` implement the create, detail, and edit pages. A simulation detail/edit route validates that the simulation belongs to the variant named by the URL.
+Simulation routes are nested under the owning variant so the project/prototype/variant context remains available for breadcrumbs and navigation. The `simulations/route.tsx` file provides the nested route outlet; `simulations/create/route.tsx`, `simulations/$idOfSimulation/index.tsx`, and `simulations/$idOfSimulation/edit/route.tsx` implement the create, detail, and edit pages. A simulation detail/edit route validates that the simulation belongs to the variant named by the URL.
 
 ### Frontend boundaries and refactoring
 
-The frontend keeps its feature-oriented structure: `app/` owns application setup and cross-feature composition, `routes/` owns URL and route orchestration, `features/` owns domain behavior, and `shared/` owns stable cross-feature infrastructure. Feature-specific preferences, file handling, view-model state, and domain presentation should remain in their owning feature unless multiple real consumers justify promotion to `shared/`.
+The frontend is **route-first for UI composition, feature-first for domain behavior, and shared-first for generic infrastructure**. `routes/` owns each screen and the components that exist to render that screen. `features/` owns domain models, data access, validation, mutations, and reusable domain workflows. `shared/` owns stable application-wide primitives and infrastructure. `app/` owns application startup and genuinely cross-route composition, not individual page content.
 
 #### Folder semantics
 
-Feature folders describe responsibility rather than generic implementation technology:
+The route tree is also the primary UI ownership tree:
 
-- `data-access/` owns feature API adapters, TanStack Query definitions, mutations, and runtime schemas for backend responses. Keep these modules together because they form the feature's frontend data-access boundary.
-- `model/` contains domain definitions, constants, options, and pure utilities. It must not depend on React, routes, or backend execution.
-- `pages/` contains complete route-screen compositions. Pages own page layout and compose feature views, forms, and tables.
-- `forms/` contains feature form compositions. Put reusable form-specific fields in `fields/` and Zod form schemas in `schemas/`; keep the form composition at the `forms/` root.
-- `tables/` contains feature-specific collection presentation: table components, columns, and mobile rows.
-- `views/` contains feature-specific presentation compositions that are not full pages, forms, or tables. Use focused subfolders such as `details/` or `states/` only when they group related components.
-- `hooks/`, `preferences/`, `state/`, and `development/` retain their distinct meanings: React behavior, user preferences, shared feature state, and development-only fixtures/adapters.
+- Every URL segment is represented by a directory, and the route definition lives inside that directory. Use `route.tsx` for the directory route and `index.tsx` for its index child. For example, `/projects/create` is `routes/projects/create/route.tsx`, `/projects/$idOfProject/edit` is `routes/projects/$idOfProject/edit/route.tsx`, and `/projects/$idOfProject` is the index child `routes/projects/$idOfProject/index.tsx` under its parent `route.tsx`.
+- The root queue is organized in the pathless `(simulation-queue)/` route group. Parentheses are organizational only and do not add a URL segment. The route definition is `routes/(simulation-queue)/index.tsx`.
+- A route file owns URL parameters/search, loaders, route-level validation, and the page component registered with TanStack Router. Define the page and its small local components directly in that route file; only extract substantial or independently meaningful implementations into colocated `-` files/directories.
+- Route-specific components, tables, columns, filters, mobile rows, and forms live beside their owning route. Components used only within one page should normally be defined in that page module, kept unexported, and split into more files only when they have a meaningful independent responsibility or make the page module materially harder to navigate.
+- For larger route implementations, use files or subdirectories beginning with `-` (for example, `-details/` or `-create/`). TanStack Router excludes these from route generation, so they provide colocation without creating URLs. Put cross-page helpers under the nearest common route's `-shared/` directory when their consumers belong to the same route subtree.
+- `features/<feature>/data-access/` owns feature API adapters, TanStack Query definitions, mutations, and runtime schemas for backend responses.
+- `features/<feature>/model/` contains domain definitions, constants, options, and pure utilities. It must not depend on React, routes, or backend execution.
+- Feature `forms/` directories should contain domain form schemas and other non-route form rules. Actual form UI and single-route fields belong beside their route. If a form UI is intentionally shared by several routes, place it under their nearest common route directory.
+- Feature `hooks/`, `state/`, and `development/` are reserved for domain workflows/state and feature-owned development fixtures/adapters. Route-specific UI hooks and view models belong beside their route.
 
-Create a folder only when it has real contents. Not every feature needs every folder, and a component should not be placed in a generic `components/` folder merely because it is a React component.
+Create a folder only when it has real contents. Do not recreate `pages/`, `tables/`, or `views/` under features as generic UI buckets. A component should not be moved to `shared/` merely because it is technically reusable; it must have multiple real consumers or be a stable cross-feature primitive.
 
 Shared UI follows the same responsibility-first rule. `shared/components/` groups reusable visual composition by domain (`collections/`, `feedback/`, `layout/`, `navigation/`, and `resources/`); `shared/providers/` owns application context providers; `shared/forms/` separates generic `fields/`, `controls/`, and `layout/`; and `shared/api/`, `shared/development/`, `shared/query/`, `shared/router/`, `shared/hooks/`, and `shared/lib/` retain their infrastructure boundaries. One scenario runtime in `shared/development/` serves both route and query adapters. The tracked scenario catalogue and feature-owned fixture composition stay in `app/composition/`, so lower-level shared modules never depend upward on `app/` or on feature modules. See the [Development guide](development.md#frontend-development-override-scenarios) for scenario selection, supported states, and fixture workflows. Prefer importing directly from the defining module rather than introducing barrel `index.ts` files for convenience.
 
@@ -152,10 +154,11 @@ Shared UI follows the same responsibility-first rule. `shared/components/` group
 The dependency direction is an architectural convention reviewed when changing module ownership and imports; the repository does not use a custom architecture-check script. Keep these boundaries explicit in code review:
 
 - `shared/` must not import from `app/`, `routes/`, or `features/`.
-- A feature may import its own modules and `shared/`, but should not import another feature, `app/`, or `routes/`.
-- Cross-feature composition belongs in `app/composition/`; other `app/` modules should not become a path for feature-to-feature dependencies.
+- Routes may import from `features/` and `shared/`; features must never import route modules. A feature should not know which route renders it.
+- A feature may import its own modules and `shared/`, but should not import another feature or `app/`.
+- `app/composition/` is reserved for genuinely cross-route/cross-feature composition. Page-specific composition belongs beside its route, not in `app/`.
 - Feature `model/` modules remain framework-independent and should not depend on that feature's `data-access/`, UI layers, or React/TanStack React packages.
-- Feature `data-access/` modules should not depend on pages, forms, tables, views, or React orchestration. A feature data adapter may use its own `development/` mock implementation.
+- Feature `data-access/` modules should not depend on routes, page components, or UI orchestration. A feature data adapter may use its own `development/` mock implementation.
 - Import from the defining file rather than a directory barrel. Avoid adding `index.ts`/`index.tsx` files solely to shorten imports.
 
 Unit tests may import the feature or entity definition needed to exercise a shared classifier; production module dependencies should still follow the boundaries above.
@@ -164,7 +167,7 @@ Unit tests may import the feature or entity definition needed to exercise a shar
 
 ### Page and form composition
 
-A route page is the screen-level composition boundary. It owns the page header, breadcrumb hierarchy, page width, route-specific context, and the arrangement of page content. A feature form owns form state, validation, fields, and submission UI; it does not render or impersonate a page.
+A route page is the screen-level composition boundary. It owns the page header, breadcrumb hierarchy, page width, route-specific context, and the arrangement of page content. The route file should be the first place a developer looks when editing a screen; keep its page component there, or in a colocated `-` file when the implementation is large. A feature/domain form owns form state, validation, fields, and submission UI; it does not render or impersonate a page.
 
 Use the query-state model from `shared/query/state-of-query.ts` when a section or page renders query results. It distinguishes initial loading, initial failure, usable data (including stale data after a failed refresh), and idle/disabled queries. Rendering remains local to the owning composition: use skeletons for initial loading, retryable loading-error feedback when no data exists, and an inline warning while preserving existing data after a refresh error. Do not introduce a universal render-prop query component that hides these decisions or TanStack Query's cache semantics.
 
@@ -182,12 +185,12 @@ The shared form infrastructure follows the same separation:
 
 - `useFormForEntity` creates a TanStack Form instance and connects validation, submission, optional server-field errors, and success behavior. Each feature supplies `getNameOfRecord` so the shared submission flow can display a useful label even when an entity has no required `name` field (for example, an unnamed variant).
 - `form.FormForEntity` adapts TanStack Form state (including dirty/submitting state) and renders the native HTML `<form>`, fields, Cancel/submit actions, and accessible submission status. It deliberately does not render a `Page`, heading, or breadcrumbs.
-- `FormForEntityLayout` is the presentation boundary for that form. The page layout is owned by `Page` in the corresponding `PageFor...` component.
+- `FormForEntityLayout` is the presentation boundary for that form. The route definition owns the `Page` composition; small page-local components remain private declarations in the route module.
 - Feature forms compose semantic `FieldSet`/`FieldLegend` groups. The shared form layout provides the one outer `FieldGroup`; feature forms should not add redundant nested groups.
 - Shared field components standardize labels, control state, validation messages, and accessibility.
-- Page components receive the data required to render their screen from the route component. Routes own parameter extraction, query loading, relationship validation, and breadcrumb construction; pages own screen composition, page-level actions, and feature-specific navigation behavior.
+- A route owns parameter extraction, search state, query loading, relationship validation, and navigation. Its page component owns the screen composition, `Page` layout, page-level actions, and breadcrumbs. Keep route-specific subcomponents in the same file as unexported declarations when they are only used there; colocate a separate `-` module only for a substantial or independently meaningful implementation.
 
-Avoid page-like wrappers that only forward props to `Page`. Compose `Page` directly unless a wrapper adds a real layout or domain behavior (for example, `PageWithCenteredContent`). Every feature `PageFor...` is the main layout for its route screen; it composes zero or more semantic `Section` components as needed. Route-level loading, not-found, and error adapters also use `Page` through `PageWithCenteredContent` rather than introducing a second page layout system.
+Avoid page-like wrappers that only forward props to `Page`. Compose `Page` directly unless a wrapper adds a real layout or domain behavior (for example, `PageWithCenteredContent`). Every screen uses the shared `Page` as its main layout. `Section` is used only for a genuine semantic/content section within a page. A simple page does not need an arbitrary `Section` wrapper: its own `Page` heading, breadcrumbs, and content already provide the structure. Do not introduce another page-layout system. Route-level loading, not-found, and error adapters also use `Page` through `PageWithCenteredContent`.
 
 #### Route and data-loading policy
 
@@ -209,7 +212,7 @@ The shared collection table has two application-facing layers over the TanStack 
 - `DataTableOfRecords<TData>` is the generic record-table composition. It accepts a record type, column definitions, a stable `getRowId`, loading/skeleton configuration, search and filter controls, sorting, pagination, responsive presentation, and optional toolbar/results/empty-state renderers. Use it for tabular records that are not Volvelle entities, such as simulation trial history.
 - `DataTableOfEntities<TData>` is the convenience layer for entity collections. It adds entity-aware search labeling and empty-search feedback, requires the entity collection's search controls, and uses the mobile-card row presentation. It delegates the actual table behavior and layout to `DataTableOfRecords`.
 
-Feature-specific column definitions and filters belong in the feature's `tables/` folder. Use the generic record table rather than making a non-entity record pretend to have an entity name, notes, or a mobile resource-card representation. The lower-level `data-table/` modules own the TanStack engine, controls, columns helpers, responsive view, and skeleton.
+Page-specific column definitions, filters, mobile rows, and table compositions belong beside the route/page that renders them. Keep them private in the page module when they have one consumer. If a table presentation is genuinely shared by several routes in the same resource subtree, place it under their nearest common route's `-shared/` directory. Generic table mechanics remain in `shared/components/collections/data-table/`; feature data-access and domain models do not own route-specific table UI. Use the generic record table rather than making a non-entity record pretend to have an entity name, notes, or a mobile resource-card representation.
 
 Use a semantic description list (`<dl>` with `<dt>` terms and `<dd>` values) for descriptive name/value information such as resource details, configuration fields, and aggregate metrics. `ListOfDescriptions` provides the shared semantics and typography; the consumer defines its own grid columns and responsive layout. Use a real table when the data represents repeated records with comparable fields, such as player assignments, player results, or trial history. Do not model a record collection as a description list.
 
@@ -225,22 +228,22 @@ Use `stateOfQuery` from `shared/query/state-of-query.ts` to distinguish initial 
 
 `loadEntityOfRoute` loads and returns the typed entity data while preserving feature-specific load-error and Router not-found classification. Parent/child route loaders should validate relationships against that returned data rather than immediately querying the same cache entry again. Variant child routes use `useVariantRouteContext` to compose the shared project/prototype/catalogue context needed for page breadcrumbs and navigation.
 
-Prototype-specific behavior stays inside `features/prototypes/`. `FieldForLudiiDescriptionFile` owns `.lud` file selection, asynchronous reading, clear/error state, and stale-read protection. Prototype detail composition is split between overview, Ludii-description, and variants content components. Source download belongs to the Ludii-description component, while catalogue fetching and retry belong to the variants component. `usePrototypeTabPreference` synchronizes the prototype's selected tab: URL search is authoritative, and local storage is only the initial fallback when the URL has no tab.
+Prototype domain definitions, API access, and response schemas stay inside `features/prototypes/`. Prototype-specific UI such as `.lud` file selection, asynchronous reading, clear/error state, prototype tabs, source download, and the overview/variants content belongs beside the Prototype routes. `usePrototypeTabPreference` is route-local because it coordinates the Prototype detail screen: URL search is authoritative, and local storage is only the initial fallback when the URL has no tab.
 
-Variant activation management stays inside `features/variants/`. `useVariantActivationDraft` derives the draft table rows, included/hidden counts, and changed activation updates from the workspace provider. It exposes focused individual/bulk update, discard, and successful-save operations. The provider is mounted by the Prototype parent route above its tab content, so staged activation and the selected Included/Manage view survive the Prototype Overview/Variants content unmounting. `PanelForVariantManagement` owns mutation feedback and sticky actions; `TableOfVariants` owns variant filters and filtered bulk controls. A failed save leaves the staged activation map intact, while a successful save installs the returned catalogue state as the new baseline.
+Variant activation domain calculations and persistence-facing behavior stay inside `features/variants/`; route-specific draft state and the `ProviderOfVariantWorkspaceState` live beside the Prototype Variants workspace in `routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/`. The provider is mounted by the Prototype parent route above its tab content, so staged activation and the selected Included/Manage view survive the Prototype Overview/Variants content unmounting. The route-local workspace owns its panel, table, columns, filters, mutation feedback, and sticky actions. A failed save leaves the staged activation map intact, while a successful save installs the returned catalogue state as the new baseline.
 
-Simulation creation loads compatible agents in the TanStack Router route loader through `loadQueryWithDevelopmentState` and returns the discovery result as loader data. The route's pending UI owns loading, and its error boundary handles discovery failures. The route renders `UnavailableAgentsState` inside the simulation creation page when discovery succeeds but finds no compatible agents; `PageForSimulationCreation` composes the already-loaded player count and agent names with the create mutation and navigation; `FormOfSimulation` owns form state, agent-assignment fields, validation, and form presentation. `useAgentConfigurationsForAssignments` keeps selected agent names keyed by Ludii player position, deduplicates them for inspection, and skips inspection while no player has selected an agent. Create/edit forms do not add a second header-level submit action; the shared form layout owns the actions at the bottom of the field group.
+Simulation creation loads compatible agents in the TanStack Router route loader through `loadQueryWithDevelopmentState` and returns the discovery result as loader data. The route's pending UI owns loading, and its error boundary handles discovery failures. The route-local creation page renders `UnavailableAgentsState` when discovery succeeds but finds no compatible agents, and composes the loaded player count/agent names with the create mutation and navigation. The route-local `FormOfSimulation` owns form state, local assignment field components, validation, and form presentation. Its colocated `useAgentConfigurationsForAssignments` hook keeps selected agent names keyed by Ludii player position, deduplicates them for inspection, and skips inspection while no player has selected an agent. Create/edit forms do not add a second header-level submit action; the shared form layout owns the actions at the bottom of the field group.
 
 ### Simulation UI surfaces
 
 - The home route shows the active simulation, FIFO waiting queue, queue positions, and worker-pool occupancy/capacity.
-- The home route and collection routes start their first visible queries from Router loaders without awaiting the results. `PageForSimulationQueue`, `PageForProjectList`, project details, and variant details render their `Page` shell immediately; their sections observe the same TanStack Query cache and own initial skeletons, retryable failures, stale-data warnings, and empty states.
+- The home route and collection routes start their first visible queries from Router loaders without awaiting the results. The route-owned Pages for the queue, project list, project details, and variant details render their `Page` shell immediately; their route-local sections observe the same TanStack Query cache and own initial skeletons, retryable failures, stale-data warnings, and empty states.
 - Project details compose the project description list with the prototype collection; Prototype details compose overview/source content with the variant workspace; Variant details show configuration and simulations belonging to that variant in the shared DataTable system.
 - Simulation details use the simulation name as the page title and expose standard Edit/Delete actions. The detail composition contains Status and lifecycle actions, resource notes/creation time, Trial progress, Configuration, Player assignments, Results, and Trial history.
 - Descriptive name/value data uses `ListOfDescriptions` (`<dl>`, `<dt>`, `<dd>`). Trial progress status counts and configuration properties use that pattern. Aggregate result metrics use a description list; the per-player results are a table. Player assignments are one table row per Ludii player position, so their height does not grow as a vertical stack when games have many players.
 - Trial history uses `DataTableOfRecords<DtoOfTrial>`, not `DataTableOfEntities`: trials are records, not named resource entities. The table supports text search across trial number/status/winner/duration/details, a status filter, trial-number sorting (descending initially), client-side pagination (20 rows per page), filtered-result counts, a horizontal-scroll layout, and a table skeleton during initial loading. A failed refresh keeps the last loaded records visible with an inline warning. The current trial query loads the trial collection as a whole; pagination is client-side, not server-side.
 - Simulation editing exposes only name and notes. Deleting a simulation cancels active execution as needed, waits for worker control to be released, and removes its trial history. Deleting a Project coordinates the same cancellation/release process for all nested simulations before removing simulation history and the project hierarchy.
-- `useSimulationQueueViewModel` owns the queue/status, active-simulation and active-progress queries plus worker-utilization derivation. It exposes independent errors for queue status, waiting simulations, active simulation details, and active progress so one failed query does not hide another query's failure or usable data. `useSimulationDetails` owns summary/trial queries, lifecycle mutations and final refresh after the simulation leaves an active state. Summary and trial history therefore do not remain behind the terminal simulation status.
+- `useSimulationQueueViewModel` lives beside the home queue page and owns queue/status, active-simulation and active-progress queries plus worker-utilization derivation. It exposes independent errors for queue status, waiting simulations, active simulation details, and active progress so one failed query does not hide another query's failure or usable data. `useSimulationDetails` lives beside the simulation detail sections and owns summary/trial queries, lifecycle mutations and final refresh after the simulation leaves an active state. Summary and trial history therefore do not remain behind the terminal simulation status.
 - Global queue and queue-status polling intentionally remain at one-second intervals even while the queue is idle. The queue can be modified by another window or process, and those changes do not invalidate this window's local React Query cache. Active simulation detail, summary, trial-history and variant lists continue polling only while their simulation is active. A not-found simulation response stops the corresponding background polling rather than generating repeated requests for a deleted record.
 
 ## 5. Simulation scheduling and execution
@@ -439,17 +442,19 @@ The home route is the simulation queue. There is no separate Overview/analytics 
 ## 11. Code map
 
 ```text
-client/src/routes/                            TanStack file-based routes (generated route tree)
-client/src/app/composition/                   Cross-feature and route-level feature composition
+client/src/routes/                            Directory-based TanStack routes and route-owned page composition
+client/src/routes/**/route.tsx                 Directory route definitions
+client/src/routes/**/index.tsx                 Index route definitions
+client/src/routes/**/-*/                      Colocated route-private components, hooks and helpers
+client/src/routes/**/-*.test.*                 Route-local tests excluded from route generation
+client/src/app/composition/                   Development scenario composition and initialization
 client/src/app/query/                         Application QueryClient configuration
 client/src/app/router/                        Router configuration and route fallback adapters
 client/src/features/<feature>/data-access/    Feature API adapters, queries, mutations and response schemas
 client/src/features/<feature>/development/    Typed fixtures used by local development scenarios
 client/src/features/<feature>/model/          Domain definitions, constants and pure utilities
-client/src/features/<feature>/pages/          Complete route-screen compositions
-client/src/features/<feature>/forms/          Feature forms, with fields/ and schemas/ subfolders
-client/src/features/<feature>/tables/         Feature-specific columns, tables, filters and mobile rows
-client/src/features/<feature>/views/          Feature presentation compositions and content states
+client/src/features/<feature>/forms/schemas/  Domain form schemas and normalization
+client/src/features/<feature>/views/          Feature-level UI reused by multiple routes
 client/src/shared/api/                        Tauri command execution, generated bindings and validation
 client/src/shared/components/collections/     Generic record/entity tables and collection presentation
 client/src/shared/components/feedback/        Empty/error/loading states, alerts and notification helpers

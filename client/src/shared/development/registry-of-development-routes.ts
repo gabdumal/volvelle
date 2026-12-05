@@ -7,7 +7,7 @@ const STATES_OF_DEVELOPMENT_ROUTE = ["error", "not-found", "not-loaded", "pendin
 type StateOfDevelopmentRoute = (typeof STATES_OF_DEVELOPMENT_ROUTE)[number];
 
 const REGISTRY_OF_DEVELOPMENT_ROUTES = {
-  "/": "Simulations queue",
+  "/(simulation-queue)": "Simulations queue",
   "/projects": "Projects",
   "/projects/$idOfProject": "Project details",
   "/projects/$idOfProject/edit": "Edit project",

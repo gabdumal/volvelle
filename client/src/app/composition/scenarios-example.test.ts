@@ -126,7 +126,7 @@ describe("development scenario validation", () => {
           scenarios: {
             normal: {
               queries: { "simulations:queue": null },
-              routes: { "/": null },
+              routes: { "/(simulation-queue)": null },
             },
           },
         },
@@ -142,13 +142,13 @@ describe("development scenario validation", () => {
           activeScenario: "invalid-route-state",
           scenarios: {
             "invalid-route-state": {
-              routes: { "/": { state: "unknown" } },
+              routes: { "/(simulation-queue)": { state: "unknown" } },
             },
           },
         },
         SCHEMAS_OF_DEVELOPMENT_QUERIES,
       ),
-    ).toThrow("scenarios.invalid-route-state.routes./:");
+    ).toThrow("scenarios.invalid-route-state.routes./(simulation-queue):");
   });
 
   it("rejects malformed query override states", () => {

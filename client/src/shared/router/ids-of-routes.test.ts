@@ -13,8 +13,8 @@ describe("canonical route IDs", () => {
     expect(normalizeIdOfNavigableRoute("/projects/$idOfProject/")).toBe("/projects/$idOfProject");
   });
 
-  it("preserves the root route", () => {
-    expect(normalizeIdOfNavigableRoute("/")).toBe("/");
+  it("normalizes the pathless root route group ID", () => {
+    expect(normalizeIdOfNavigableRoute("/(simulation-queue)/")).toBe("/(simulation-queue)");
   });
 
   it("leaves routes without trailing-slash aliases unchanged", () => {

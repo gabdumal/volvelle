@@ -1,16 +1,94 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import { createAncestorsOfVariant } from "@/app/composition/ancestors-of-resource-hierarchy";
-import { useVariantRouteContext } from "@/app/composition/use-variant-route-context";
+import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+
+import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
+import { useDeleteMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
-import { PageForSimulationDetails } from "@/features/simulations/pages/page-for-simulation-details";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
-import { NotFoundVariantState } from "@/features/variants/views/states/not-found-variant-state";
+import { NotFoundVariantState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/not-found-variant-state";
+import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
+import { SectionOfSimulationDetails } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-details";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
+import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
+import { Page } from "@/shared/components/layout/page";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
+import {
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+
+interface PropsOfPageForSimulationDetails {
+  ancestors: readonly AncestorOfResource[];
+  idOfProject: string;
+  idOfPrototype: string;
+  simulation: DtoOfSimulation;
+}
+
+const DESCRIPTION_OF_SIMULATION_DELETION =
+  "Deleting this simulation cancels any active execution and permanently removes its trial history. " +
+  "This action cannot be undone.";
+
+const PageForSimulationDetails = ({
+  ancestors,
+  idOfProject,
+  idOfPrototype,
+  simulation,
+}: PropsOfPageForSimulationDetails) => {
+  const deleteMutation = useDeleteMutationOfSimulation();
+  const { idOfVariant } = simulation;
+  const navigate = useNavigate();
+  const deleteRecord = async () =>
+    await deleteMutation.mutateAsync({
+      idOfSimulation: simulation.id,
+      idOfVariant: simulation.idOfVariant,
+    });
+  const handleDeleteSuccess = async () => {
+    await navigate({
+      params: {
+        idOfProject,
+        idOfPrototype,
+        idOfVariant,
+      },
+      to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
+    });
+  };
+
+  return (
+    <Page
+      actions={
+        <ActionsForResourceDetail
+          deleteRecord={deleteRecord}
+          descriptionOfDeletion={DESCRIPTION_OF_SIMULATION_DELETION}
+          editLink={
+            <Link
+              params={{
+                idOfProject,
+                idOfPrototype,
+                idOfSimulation: simulation.id,
+                idOfVariant: simulation.idOfVariant,
+              }}
+              to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit"
+            />
+          }
+          isDeleting={deleteMutation.isPending}
+          nameOfRecord={simulation.name}
+          namesOfEntity={DEFINITION_OF_SIMULATION.names}
+          onSuccess={handleDeleteSuccess}
+        />
+      }
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current={simulation.name} />}
+      title={simulation.name}
+      width="full"
+    >
+      <SectionOfSimulationDetails simulation={simulation} />
+    </Page>
+  );
+};
 
 const ComponentForRouteToDetailSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();

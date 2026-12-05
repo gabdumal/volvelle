@@ -138,7 +138,8 @@ const reactRules = {
   "react/jsx-props-no-spread-multi": "error",
   "react/jsx-props-no-spreading": "off",
   "react/no-array-index-key": "error",
-  "react/no-multi-comp": ["warn", { ignoreStateless: true }],
+  // Route modules intentionally colocate small, private components used by one screen.
+  "react/no-multi-comp": "off",
   "react/no-namespace": "error",
   "react/no-object-type-as-default-prop": "error",
   "react/no-set-state": "off",

@@ -1,0 +1,212 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { type ErrorComponentProps, createFileRoute, useNavigate } from "@tanstack/react-router";
+
+import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+
+import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
+import { useUpdateAnnotationsMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
+import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
+import {
+  FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS,
+  type FieldOfFormOfSimulationAnnotations,
+  SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS,
+  type ValuesOfFormOfSimulationAnnotations,
+  getValuesOfFormOfSimulationAnnotations,
+} from "@/features/simulations/forms/schemas/schema-of-form-of-simulation-annotations";
+import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
+import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
+import { NotFoundSimulationState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-shared/not-found-simulation-state";
+import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
+import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
+import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
+import { Page } from "@/shared/components/layout/page";
+import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import {
+  type AncestorOfResource,
+  BreadcrumbsOfResource,
+} from "@/shared/components/resources/breadcrumbs-of-resource";
+import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
+import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
+import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
+import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
+
+interface PropsOfFormOfSimulationAnnotations {
+  defaultValues: ValuesOfFormOfSimulationAnnotations;
+  onCancel: () => Promise<unknown>;
+  onSuccess: (simulation: DtoOfSimulation) => Promise<unknown>;
+  submit: (values: ValuesOfFormOfSimulationAnnotations) => Promise<DtoOfSimulation>;
+}
+
+const FormOfSimulationAnnotations = ({
+  defaultValues,
+  onCancel,
+  onSuccess,
+  submit,
+}: PropsOfFormOfSimulationAnnotations) => {
+  const form = useFormForEntity<
+    ValuesOfFormOfSimulationAnnotations,
+    DtoOfSimulation,
+    FieldOfFormOfSimulationAnnotations
+  >({
+    allowedFields: FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS,
+    defaultValues,
+    getNameOfRecord: (updatedSimulation) => updatedSimulation.name,
+    mode: "edit",
+    namesOfEntity: DEFINITION_OF_SIMULATION.names,
+    onSuccess,
+    submit,
+    validator: SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS,
+  });
+
+  return (
+    <form.AppForm>
+      <form.FormForEntity
+        mode="edit"
+        namesOfEntity={DEFINITION_OF_SIMULATION.names}
+        onCancel={onCancel}
+      >
+        <FieldSetOfForm title="Definitions">
+          <form.AppField name="name">
+            {(field) => (
+              <field.FieldForText
+                label="Simulation name"
+                maxGraphemes={RULES_OF_SIMULATION.name.maxGraphemes}
+                required
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="notes">
+            {(field) => (
+              <field.FieldForTextarea
+                label="Notes"
+                maxGraphemes={RULES_OF_SIMULATION.notes.maxGraphemes}
+                placeholder="Add context about this simulation…"
+              />
+            )}
+          </form.AppField>
+        </FieldSetOfForm>
+      </form.FormForEntity>
+    </form.AppForm>
+  );
+};
+
+interface PropsOfPageForSimulationEditing {
+  ancestors: readonly AncestorOfResource[];
+  idOfProject: string;
+  idOfPrototype: string;
+  simulation: DtoOfSimulation;
+}
+
+const PageForSimulationEditing = ({
+  ancestors,
+  idOfProject,
+  idOfPrototype,
+  simulation,
+}: PropsOfPageForSimulationEditing) => {
+  const mutation = useUpdateAnnotationsMutationOfSimulation();
+  const navigate = useNavigate({
+    from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit",
+  });
+
+  const submit = async (values: ValuesOfFormOfSimulationAnnotations) =>
+    await mutation.mutateAsync({
+      id: simulation.id,
+      name: values.name.trim(),
+      notes: values.notes,
+    });
+
+  const navigateToSimulationDetails = async (): Promise<void> => {
+    await navigate({
+      params: {
+        idOfProject,
+        idOfPrototype,
+        idOfSimulation: simulation.id,
+        idOfVariant: simulation.idOfVariant,
+      },
+      to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
+    });
+  };
+
+  return (
+    <Page
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Edit simulation" />}
+      title="Edit simulation"
+    >
+      <FormOfSimulationAnnotations
+        defaultValues={getValuesOfFormOfSimulationAnnotations(simulation)}
+        key={simulation.id}
+        onCancel={navigateToSimulationDetails}
+        onSuccess={navigateToSimulationDetails}
+        submit={submit}
+      />
+    </Page>
+  );
+};
+
+const ID_OF_ROUTE_FOR_SIMULATION_EDIT =
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit" as const;
+
+const ComponentForNotFoundSimulation = () => {
+  const { idOfProject, idOfPrototype, idOfVariant } = RouteOfSimulation.useParams();
+
+  return (
+    <PageWithCenteredContent>
+      <NotFoundSimulationState
+        idOfProject={idOfProject}
+        idOfPrototype={idOfPrototype}
+        idOfVariant={idOfVariant}
+      />
+    </PageWithCenteredContent>
+  );
+};
+
+const ComponentForRouteToEditSimulation = () => {
+  const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = RouteOfSimulation.useParams();
+  const { data: simulation } = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
+  const { project, prototype, variant } = useVariantRouteContext({
+    idOfProject,
+    idOfPrototype,
+    idOfVariant,
+  });
+
+  if (typeof variant === "undefined" || simulation.idOfVariant !== idOfVariant) {
+    return <ComponentForNotFoundSimulation />;
+  }
+
+  return (
+    <PageForSimulationEditing
+      ancestors={createAncestorsOfVariant(project, prototype, {
+        id: variant.id,
+        label: labelOfVariant(variant),
+      })}
+      idOfProject={idOfProject}
+      idOfPrototype={idOfPrototype}
+      simulation={simulation}
+    />
+  );
+};
+
+const ComponentForErrorOnRouteToEditSimulation = ({ error }: ErrorComponentProps) => {
+  const { idOfSimulation } = RouteOfSimulation.useParams();
+
+  return (
+    <ErrorComponentOfEntity
+      definitionOfEntity={DEFINITION_OF_SIMULATION}
+      error={error}
+      idOfRoute={ID_OF_ROUTE_FOR_SIMULATION_EDIT}
+      nameOfEntity={DEFINITION_OF_SIMULATION.names.singular}
+      optionsOfQuery={queriesOfSimulation.detail(idOfSimulation)}
+    />
+  );
+};
+
+const Route = createFileRoute(
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit",
+)({
+  component: ComponentForRouteToEditSimulation,
+  errorComponent: ComponentForErrorOnRouteToEditSimulation,
+  loader: loaderForStateOfDevelopmentRoute(ID_OF_ROUTE_FOR_SIMULATION_EDIT),
+  notFoundComponent: ComponentForNotFoundSimulation,
+});
+
+export { Route };
