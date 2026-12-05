@@ -10,15 +10,17 @@ interface PropsOfNotFoundVariantState {
 
 const NotFoundVariantState = ({ idOfProject, idOfPrototype }: PropsOfNotFoundVariantState) => (
   <NotFoundEntityState
-    linkToList={
-      <Link
-        params={{ idOfProject, idOfPrototype }}
-        search={(previous) => ({ ...previous, tab: "variants" })}
-        to="/projects/$idOfProject/prototypes/$idOfPrototype"
-      />
-    }
     namesOfEntity={DEFINITION_OF_VARIANT.names}
-    returnToLabel="prototype"
+    returnToParent={{
+      nameOfParent: "prototype",
+      renderLinkToParent: (
+        <Link
+          params={{ idOfProject, idOfPrototype }}
+          search={(previous) => ({ ...previous, tab: "variants" })}
+          to="/projects/$idOfProject/prototypes/$idOfPrototype"
+        />
+      ),
+    }}
   />
 );
 

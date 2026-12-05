@@ -3,6 +3,10 @@ import { useTransition } from "react";
 
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { ErrorDetails } from "@/shared/components/feedback/error-details";
+import {
+  type PropsOfReturnToParentAction,
+  ReturnToParentAction,
+} from "@/shared/components/feedback/states/return-to-parent-action";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Button } from "@/shared/components/ui/button";
 
@@ -10,6 +14,7 @@ interface PropsOfDataLoadingErrorState {
   description: string;
   error: unknown;
   onRetry: () => Promise<void>;
+  returnToParent?: PropsOfReturnToParentAction;
   title: string;
 }
 
@@ -17,6 +22,7 @@ const DataLoadingErrorState = ({
   description,
   error,
   onRetry,
+  returnToParent,
   title,
 }: PropsOfDataLoadingErrorState) => {
   const [isPending, startTransition] = useTransition();
@@ -41,6 +47,7 @@ const DataLoadingErrorState = ({
     >
       <ErrorDetails error={error} />
       <ContainerOfButtons>
+        {returnToParent ? <ReturnToParentAction {...returnToParent} /> : null}
         <Button
           aria-busy={isPending}
           disabled={isPending}

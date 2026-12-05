@@ -1,6 +1,7 @@
 import { IconAlertCircle } from "@tabler/icons-react";
 import {
   type ErrorComponentProps,
+  Link,
   createFileRoute,
   useLoaderData,
   useNavigate,
@@ -26,6 +27,7 @@ import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { addErrorNotification } from "@/shared/components/feedback/notifications/add-notification";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
+import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Page } from "@/shared/components/layout/page";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import {
@@ -103,20 +105,18 @@ const PageForSimulationCreation = ({
 
   return (
     <Page
-      {...(areAgentsUnavailable
-        ? {
-            actions: (
-              <Button onClick={handleBackToVariant} type="button" variant="outline">
-                Back to variant
-              </Button>
-            ),
-          }
-        : {})}
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Create simulation" />}
       title="Create simulation"
     >
       {areAgentsUnavailable ? (
-        <UnavailableAgentsState />
+        <div className="flex grow flex-col gap-7">
+          <UnavailableAgentsState />
+          <ContainerOfButtons className="justify-end">
+            <Button onClick={handleBackToVariant} type="button" variant="outline">
+              Cancel
+            </Button>
+          </ContainerOfButtons>
+        </div>
       ) : (
         <FormOfSimulation
           defaultValues={createDefaultValuesOfFormOfSimulation(countOfPlayers)}
@@ -136,6 +136,7 @@ const ID_OF_ROUTE_FOR_SIMULATION_CREATION =
 
 const ComponentForErrorOnRouteToCreateSimulation = ({ error }: ErrorComponentProps) => {
   const router = useRouter();
+  const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const isAgentDiscoveryError = isAgentDiscoveryErrorOfSimulation(error);
 
   return (
@@ -149,6 +150,16 @@ const ComponentForErrorOnRouteToCreateSimulation = ({ error }: ErrorComponentPro
         error={error}
         onRetry={async () => {
           await router.invalidate();
+        }}
+        returnToParent={{
+          nameOfParent: "variant",
+          renderLinkToParent: (
+            <Link
+              params={{ idOfProject, idOfPrototype, idOfVariant }}
+              search={(previous) => ({ ...previous, tab: "variants" })}
+              to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant"
+            />
+          ),
         }}
         title={isAgentDiscoveryError ? "Agent discovery failed" : "Simulation creation unavailable"}
       />

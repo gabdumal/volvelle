@@ -1,5 +1,10 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { type ErrorComponentProps, createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+  type ErrorComponentProps,
+  Link,
+  createFileRoute,
+  useNavigate,
+} from "@tanstack/react-router";
 
 import type {
   DtoOfPrototype,
@@ -102,6 +107,16 @@ const ComponentForErrorOnRouteToEditPrototype = ({ error }: ErrorComponentProps)
       idOfRoute="/projects/$idOfProject/prototypes/$idOfPrototype/edit"
       nameOfEntity={DEFINITION_OF_PROTOTYPE.names.singular}
       optionsOfQuery={queriesOfPrototype.detail(idOfProject, idOfPrototype)}
+      returnToParent={{
+        nameOfParent: "prototype",
+        renderLinkToParent: (
+          <Link
+            params={{ idOfProject, idOfPrototype }}
+            search={(previous) => previous}
+            to="/projects/$idOfProject/prototypes/$idOfPrototype"
+          />
+        ),
+      }}
     />
   );
 };

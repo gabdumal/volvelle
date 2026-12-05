@@ -1,4 +1,9 @@
-import { type ErrorComponentProps, createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+  type ErrorComponentProps,
+  Link,
+  createFileRoute,
+  useNavigate,
+} from "@tanstack/react-router";
 
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
@@ -189,7 +194,7 @@ const ComponentForRouteToEditVariant = () => {
 };
 
 const ComponentForErrorOnRouteToEditVariant = ({ error }: ErrorComponentProps) => {
-  const { idOfPrototype } = RouteOfVariant.useParams();
+  const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
 
   return (
     <ErrorComponentOfEntity
@@ -198,6 +203,16 @@ const ComponentForErrorOnRouteToEditVariant = ({ error }: ErrorComponentProps) =
       idOfRoute={ID_OF_ROUTE_FOR_VARIANT_EDIT}
       nameOfEntity={DEFINITION_OF_VARIANT.names.singular}
       optionsOfQuery={queriesOfVariant.catalogue(idOfPrototype)}
+      returnToParent={{
+        nameOfParent: "variant",
+        renderLinkToParent: (
+          <Link
+            params={{ idOfProject, idOfPrototype, idOfVariant }}
+            search={(previous) => ({ ...previous, tab: "variants" })}
+            to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant"
+          />
+        ),
+      }}
     />
   );
 };

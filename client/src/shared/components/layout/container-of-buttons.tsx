@@ -7,7 +7,7 @@ interface PropsOfContainerOfButtons extends PropsWithChildren {
 }
 
 const ContainerOfButtons = ({ children, className }: PropsOfContainerOfButtons) => (
-  <div className={cn("flex grow flex-wrap gap-1 *:grow *:basis-39 @md/page:grow-0", className)}>
+  <div className={cn("flex flex-wrap gap-1 *:grow *:basis-39 @md/page:grow-0", className)}>
     {children}
   </div>
 );

@@ -15,14 +15,17 @@ const NotFoundSimulationState = ({
   idOfVariant,
 }: PropsOfNotFoundSimulationState) => (
   <NotFoundEntityState
-    linkToList={
-      <Link
-        params={{ idOfProject, idOfPrototype, idOfVariant }}
-        to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant"
-      />
-    }
     namesOfEntity={DEFINITION_OF_SIMULATION.names}
-    returnToLabel="variant"
+    returnToParent={{
+      nameOfParent: "variant",
+      renderLinkToParent: (
+        <Link
+          params={{ idOfProject, idOfPrototype, idOfVariant }}
+          search={(previous) => ({ ...previous, tab: "variants" })}
+          to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant"
+        />
+      ),
+    }}
   />
 );
 

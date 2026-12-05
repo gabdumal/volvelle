@@ -1,5 +1,10 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { type ErrorComponentProps, createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+  type ErrorComponentProps,
+  Link,
+  createFileRoute,
+  useNavigate,
+} from "@tanstack/react-router";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
@@ -190,7 +195,7 @@ const ComponentForRouteToEditSimulation = () => {
 };
 
 const ComponentForErrorOnRouteToEditSimulation = ({ error }: ErrorComponentProps) => {
-  const { idOfSimulation } = RouteOfSimulation.useParams();
+  const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = RouteOfSimulation.useParams();
 
   return (
     <ErrorComponentOfEntity
@@ -199,6 +204,16 @@ const ComponentForErrorOnRouteToEditSimulation = ({ error }: ErrorComponentProps
       idOfRoute={ID_OF_ROUTE_FOR_SIMULATION_EDIT}
       nameOfEntity={DEFINITION_OF_SIMULATION.names.singular}
       optionsOfQuery={queriesOfSimulation.detail(idOfSimulation)}
+      returnToParent={{
+        nameOfParent: "simulation",
+        renderLinkToParent: (
+          <Link
+            params={{ idOfProject, idOfPrototype, idOfSimulation, idOfVariant }}
+            search={(previous) => ({ ...previous, tab: "variants" })}
+            to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation"
+          />
+        ),
+      }}
     />
   );
 };

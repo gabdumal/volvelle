@@ -1,5 +1,6 @@
 import {
   type ErrorComponentProps,
+  Link,
   Outlet,
   createFileRoute,
   notFound,
@@ -27,7 +28,7 @@ const ComponentForNotFoundVariant = () => {
 };
 
 const ComponentForErrorOnRouteOfVariant = ({ error }: ErrorComponentProps) => {
-  const { idOfPrototype } = useParams({ from: ID_OF_ROUTE_FOR_VARIANT });
+  const { idOfProject, idOfPrototype } = useParams({ from: ID_OF_ROUTE_FOR_VARIANT });
 
   return (
     <ErrorComponentOfEntity
@@ -36,6 +37,16 @@ const ComponentForErrorOnRouteOfVariant = ({ error }: ErrorComponentProps) => {
       idOfRoute={ID_OF_ROUTE_FOR_VARIANT}
       nameOfEntity={DEFINITION_OF_VARIANT.names.singular}
       optionsOfQuery={queriesOfVariant.catalogue(idOfPrototype)}
+      returnToParent={{
+        nameOfParent: "prototype",
+        renderLinkToParent: (
+          <Link
+            params={{ idOfProject, idOfPrototype }}
+            search={(previous) => ({ ...previous, tab: "variants" })}
+            to="/projects/$idOfProject/prototypes/$idOfPrototype"
+          />
+        ),
+      }}
     />
   );
 };

@@ -16,8 +16,8 @@ import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entit
 const ComponentForNotFoundProject = () => (
   <PageWithCenteredContent>
     <NotFoundEntityState
-      linkToList={<Link to="/projects" />}
       namesOfEntity={DEFINITION_OF_PROJECT.names}
+      returnToParent={{ nameOfParent: "projects", renderLinkToParent: <Link to="/projects" /> }}
     />
   </PageWithCenteredContent>
 );
@@ -32,6 +32,7 @@ const ComponentForErrorOnRouteOfProject = ({ error }: ErrorComponentProps) => {
       idOfRoute="/projects/$idOfProject"
       nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
       optionsOfQuery={queriesOfProject.detail(idOfProject)}
+      returnToParent={{ nameOfParent: "projects", renderLinkToParent: <Link to="/projects" /> }}
     />
   );
 };

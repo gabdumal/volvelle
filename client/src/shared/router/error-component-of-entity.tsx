@@ -1,5 +1,6 @@
 import type { QueryKey } from "@tanstack/react-query";
 
+import type { PropsOfReturnToParentAction } from "@/shared/components/feedback/states/return-to-parent-action";
 import type {
   IdOfRouteOfApplication,
   OptionsOfRouteQuery,
@@ -18,6 +19,7 @@ interface PropsOfErrorComponentOfEntity<TData, TQueryKey extends QueryKey> {
   idOfRoute: IdOfRouteOfApplication;
   nameOfEntity: string;
   optionsOfQuery: OptionsOfRouteQuery<TData, TQueryKey>;
+  returnToParent: PropsOfReturnToParentAction;
 }
 
 const ErrorComponentOfEntity = <TData, TQueryKey extends QueryKey>({
@@ -26,6 +28,7 @@ const ErrorComponentOfEntity = <TData, TQueryKey extends QueryKey>({
   idOfRoute,
   nameOfEntity,
   optionsOfQuery,
+  returnToParent,
 }: PropsOfErrorComponentOfEntity<TData, TQueryKey>) => {
   const onRetry = useRetryOfRouteOfEntity({
     definitionOfEntity,
@@ -42,6 +45,7 @@ const ErrorComponentOfEntity = <TData, TQueryKey extends QueryKey>({
           description={`It was not possible to load your ${nameOfEntity}. Check the application status and try again.`}
           error={error}
           onRetry={onRetry}
+          returnToParent={returnToParent}
           title={`${capitalizeFirst(nameOfEntity)} could not be loaded`}
         />
       </PageWithCenteredContent>
@@ -50,7 +54,7 @@ const ErrorComponentOfEntity = <TData, TQueryKey extends QueryKey>({
 
   return (
     <PageWithCenteredContent>
-      <UnexpectedErrorState error={error} />
+      <UnexpectedErrorState error={error} returnToParent={returnToParent} />
     </PageWithCenteredContent>
   );
 };

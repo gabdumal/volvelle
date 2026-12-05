@@ -27,9 +27,11 @@ const ComponentForNotFoundPrototype = () => {
   return (
     <PageWithCenteredContent>
       <NotFoundEntityState
-        linkToList={<Link params={{ idOfProject }} to="/projects/$idOfProject" />}
         namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
-        returnToLabel="project"
+        returnToParent={{
+          nameOfParent: "project",
+          renderLinkToParent: <Link params={{ idOfProject }} to="/projects/$idOfProject" />,
+        }}
       />
     </PageWithCenteredContent>
   );
@@ -47,6 +49,10 @@ const ComponentForErrorOnRouteOfPrototype = ({ error }: ErrorComponentProps) => 
       idOfRoute="/projects/$idOfProject/prototypes/$idOfPrototype"
       nameOfEntity={DEFINITION_OF_PROTOTYPE.names.singular}
       optionsOfQuery={queriesOfPrototype.detail(idOfProject, idOfPrototype)}
+      returnToParent={{
+        nameOfParent: "project",
+        renderLinkToParent: <Link params={{ idOfProject }} to="/projects/$idOfProject" />,
+      }}
     />
   );
 };

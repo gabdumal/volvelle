@@ -1,5 +1,6 @@
 import {
   type ErrorComponentProps,
+  Link,
   Outlet,
   createFileRoute,
   notFound,
@@ -33,7 +34,9 @@ const ComponentForNotFoundSimulation = () => {
 };
 
 const ComponentForErrorOnRouteOfSimulation = ({ error }: ErrorComponentProps) => {
-  const { idOfSimulation } = useParams({ from: ID_OF_ROUTE_FOR_SIMULATION });
+  const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = useParams({
+    from: ID_OF_ROUTE_FOR_SIMULATION,
+  });
 
   return (
     <ErrorComponentOfEntity
@@ -42,6 +45,16 @@ const ComponentForErrorOnRouteOfSimulation = ({ error }: ErrorComponentProps) =>
       idOfRoute={ID_OF_ROUTE_FOR_SIMULATION}
       nameOfEntity={DEFINITION_OF_SIMULATION.names.singular}
       optionsOfQuery={queriesOfSimulation.detail(idOfSimulation)}
+      returnToParent={{
+        nameOfParent: "variant",
+        renderLinkToParent: (
+          <Link
+            params={{ idOfProject, idOfPrototype, idOfVariant }}
+            search={(previous) => ({ ...previous, tab: "variants" })}
+            to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant"
+          />
+        ),
+      }}
     />
   );
 };

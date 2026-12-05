@@ -158,6 +158,7 @@ const ComponentForErrorOnRouteOfProjects = ({ error }: ErrorComponentProps) => (
     idOfRoute="/projects/"
     nameOfEntity={DEFINITION_OF_PROJECT.names.plural}
     optionsOfQuery={queriesOfProject.list()}
+    returnToParent={{ nameOfParent: "overview", renderLinkToParent: <Link to="/" /> }}
   />
 );
 
