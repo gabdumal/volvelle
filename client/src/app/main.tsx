@@ -18,6 +18,9 @@ import { ProviderForTheme } from "@/shared/providers/provider-for-theme";
 
 const mountApplication = async () => {
   if (import.meta.env.DEV) {
+    const { initializeDevelopmentOverrides } =
+      await import("@/app/composition/initialize-development-overrides");
+    initializeDevelopmentOverrides();
     await setupDevInvoke();
   }
 

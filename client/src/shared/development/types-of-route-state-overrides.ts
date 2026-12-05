@@ -1,7 +1,8 @@
-import type { IdOfNavigableRouteWithoutTrailingSlash } from "@/shared/router/ids-of-routes";
+import type {
+  IdOfDevelopmentRoute,
+  StateOfDevelopmentRoute,
+} from "@/shared/development/registry-of-development-routes";
 
-type StateOfDevelopmentRoute = "pending" | "not-loaded" | "not-found" | "error";
-type IdOfDevelopmentRoute = IdOfNavigableRouteWithoutTrailingSlash;
 type OverridesOfRouteState = Record<IdOfDevelopmentRoute, StateOfDevelopmentRoute | null>;
 
 export type { StateOfDevelopmentRoute, IdOfDevelopmentRoute, OverridesOfRouteState };

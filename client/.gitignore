@@ -36,3 +36,6 @@ README.secret/
 
 # Cache
 .tanstack/
+
+# Local development scenario selection and fixtures
+/src/app/composition/scenarios.local.ts

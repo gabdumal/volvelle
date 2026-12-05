@@ -79,6 +79,20 @@ pnpm build
 
 The frontend checks do not include a custom dependency-graph/architecture checker. Feature and shared-module boundaries described below are project conventions and should be reviewed when moving files or adding imports.
 
+### Frontend development override scenarios
+
+The unified development override configuration is initialized only in development builds. It selects the active named scenario from `src/app/composition/scenarios.local.ts` when that local file exists; otherwise it uses the tracked reference configuration in `src/shared/development/scenarios.example.ts` (whose active scenario is `normal`). The local file is ignored by Git. Create one from the reference with:
+
+```sh
+cp src/shared/development/scenarios.example.ts src/app/composition/scenarios.local.ts
+```
+
+Then edit `activeScenario` and the `scenarios` entries in the local copy.
+
+At startup, the configuration is validated before the application mounts. Validation checks that the selected scenario exists, route and query identifiers belong to their exhaustive registries, state definitions are valid, response delays are non-negative integers, and successful query fixtures match the Zod response schema for the corresponding query. Invalid configuration fails fast with a path-specific error rather than silently falling back to normal behavior. Production builds do not load or validate local scenarios and use a disabled override runtime.
+
+The unified runtime and configuration are being introduced in stages. Until the route and query adapters are migrated, the current route/query execution helpers continue to read their existing local override files; the unified runtime is initialized and validated but does not yet intercept those operations.
+
 ### Rust and Tauri
 
 Run from `client/src-tauri/`:
