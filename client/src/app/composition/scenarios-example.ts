@@ -427,7 +427,7 @@ const SCENARIOS = {
 } satisfies Record<string, ScenarioOfDevelopment>;
 
 const CONFIGURATION_OF_DEVELOPMENT_SCENARIOS = {
-  activeScenario: "simulations:completed-detail",
+  activeScenario: "normal",
   scenarios: SCENARIOS,
 } satisfies ConfigurationOfDevelopmentScenarios<typeof SCENARIOS>;
 

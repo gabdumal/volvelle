@@ -8,7 +8,7 @@ describe("ReturnToParentAction", () => {
     const markup = renderToStaticMarkup(
       <ReturnToParentAction
         nameOfParent="prototype"
-        renderLinkToParent={<a href="/projects/example/prototypes/example">Parent</a>}
+        renderLinkToParent={<a href="/projects/example/prototypes/example" />}
       />,
     );
 

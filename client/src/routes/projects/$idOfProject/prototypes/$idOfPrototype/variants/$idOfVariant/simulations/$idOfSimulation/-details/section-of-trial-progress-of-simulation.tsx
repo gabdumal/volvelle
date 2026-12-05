@@ -3,8 +3,8 @@ import type { StateOfQuery } from "@/shared/query/state-of-query";
 
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
+import { PendingState } from "@/shared/components/feedback/states/pending-state";
 import { Section } from "@/shared/components/layout/section";
-import { Skeleton } from "@/shared/components/ui/skeleton";
 
 interface PropsOfSectionOfTrialProgressOfSimulation {
   countOfTrialsRequested: number;
@@ -30,13 +30,7 @@ const SectionOfTrialProgressOfSimulation = ({
         );
 
       case "loading":
-        return (
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-2 w-full" />
-            <Skeleton className="h-4 w-32" />
-          </div>
-        );
+        return <PendingState variant="empty" />;
 
       case "idle":
         return <p className="text-sm text-muted-foreground">Trial progress is unavailable.</p>;
