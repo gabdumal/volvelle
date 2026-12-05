@@ -1,51 +1,51 @@
 import { type QueryKey, queryOptions } from "@tanstack/react-query";
 
-import { waitForStateOfDevelopmentQuery } from "@/shared/query/state-of-development-query";
+import type {
+  DataOfDevelopmentQuery,
+  IdOfDevelopmentQuery,
+} from "@/shared/development/registry-of-development-queries";
 
-type DevelopmentQueryResource = "projects" | "prototypes";
+import { queryFunctionWithDevelopmentState } from "@/shared/query/development/query-function-with-development-state";
 
 interface PropsOfCreateEntityQueries<
   TDetailArgs extends unknown[],
   TListArgs extends unknown[],
-  TDetail,
-  TList,
-  TResourceName extends DevelopmentQueryResource,
+  TIdOfDetailQuery extends IdOfDevelopmentQuery,
+  TIdOfListQuery extends IdOfDevelopmentQuery,
 > {
-  getDetail: (...args: TDetailArgs) => Promise<TDetail>;
+  getDetail: (...args: TDetailArgs) => Promise<NoInfer<DataOfDevelopmentQuery<TIdOfDetailQuery>>>;
   getDetailQueryKey: (...args: TDetailArgs) => QueryKey;
-  getList: (...args: TListArgs) => Promise<TList>;
+  getList: (...args: TListArgs) => Promise<NoInfer<DataOfDevelopmentQuery<TIdOfListQuery>>>;
   getListQueryKey: (...args: TListArgs) => QueryKey;
-  resourceName: TResourceName;
+  idOfDetailQuery: TIdOfDetailQuery;
+  idOfListQuery: TIdOfListQuery;
 }
 
 /** Creates the consistent detail/list query pair used by ordinary named resources. */
 const createEntityQueries = <
   TDetailArgs extends unknown[],
   TListArgs extends unknown[],
-  TDetail,
-  TList,
-  TResourceName extends DevelopmentQueryResource,
+  TIdOfDetailQuery extends IdOfDevelopmentQuery,
+  TIdOfListQuery extends IdOfDevelopmentQuery,
 >({
   getDetail,
   getDetailQueryKey,
   getList,
   getListQueryKey,
-  resourceName,
-}: PropsOfCreateEntityQueries<TDetailArgs, TListArgs, TDetail, TList, TResourceName>) => ({
+  idOfDetailQuery,
+  idOfListQuery,
+}: PropsOfCreateEntityQueries<TDetailArgs, TListArgs, TIdOfDetailQuery, TIdOfListQuery>) => ({
   detail: (...args: TDetailArgs) =>
-    queryOptions({
-      queryFn: async () => {
-        await waitForStateOfDevelopmentQuery(`${resourceName}:detail`);
-        return await getDetail(...args);
-      },
+    queryOptions<DataOfDevelopmentQuery<TIdOfDetailQuery>>({
+      queryFn: queryFunctionWithDevelopmentState(
+        idOfDetailQuery,
+        async () => await getDetail(...args),
+      ),
       queryKey: getDetailQueryKey(...args),
     }),
   list: (...args: TListArgs) =>
-    queryOptions({
-      queryFn: async () => {
-        await waitForStateOfDevelopmentQuery(`${resourceName}:list`);
-        return await getList(...args);
-      },
+    queryOptions<DataOfDevelopmentQuery<TIdOfListQuery>>({
+      queryFn: queryFunctionWithDevelopmentState(idOfListQuery, async () => await getList(...args)),
       queryKey: getListQueryKey(...args),
     }),
 });

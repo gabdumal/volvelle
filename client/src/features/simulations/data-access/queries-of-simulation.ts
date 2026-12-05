@@ -1,12 +1,14 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { DataOfDevelopmentQuery } from "@/shared/development/registry-of-development-queries";
 
 import {
   apiOfSimulation,
   isNotFoundErrorOfSimulation,
 } from "@/features/simulations/data-access/api-of-simulation";
 import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from "@/shared/lib/time";
+import { queryFunctionWithDevelopmentState } from "@/shared/query/development/query-function-with-development-state";
 
 const MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH = MILLISECONDS_PER_SECOND;
 // The queue is shared with other windows and processes; keep idle polling responsive to their work.
@@ -24,6 +26,9 @@ const STATUS_OF_ACTIVE_SIMULATION = new Set([
 const shouldPollSimulation = (simulation: DtoOfSimulation | null): boolean =>
   simulation !== null && STATUS_OF_ACTIVE_SIMULATION.has(simulation.status);
 
+const getRefetchIntervalOfQueue = (error: unknown): number | false =>
+  isNotFoundErrorOfSimulation(error) ? false : MILLISECONDS_OF_QUEUE_REFRESH;
+
 const keysOfSimulation = {
   agentsForVariant: (idOfVariant: string) =>
     ["simulations", "agents-for-variant", idOfVariant] as const,
@@ -40,17 +45,23 @@ const keysOfSimulation = {
 
 const queriesOfSimulation = {
   agentsForVariant: (idOfVariant: string) =>
-    queryOptions({
-      queryFn: async () => await apiOfSimulation.listLudiiAgentsForVariant(idOfVariant),
+    queryOptions<DataOfDevelopmentQuery<"simulations:agents-for-variant">>({
+      queryFn: queryFunctionWithDevelopmentState(
+        "simulations:agents-for-variant",
+        async () => await apiOfSimulation.listLudiiAgentsForVariant(idOfVariant),
+      ),
       queryKey: keysOfSimulation.agentsForVariant(idOfVariant),
       staleTime:
         MINUTES_OF_AGENT_DISCOVERY_STALE_TIME * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND,
     }),
   configurationsOfAgentsForVariant: (idOfVariant: string, registeredNames: readonly string[]) => {
     const uniqueRegisteredNames = [...new Set(registeredNames)].sort();
-    return queryOptions({
-      queryFn: async () =>
-        await apiOfSimulation.inspectLudiiAgentsForVariant(idOfVariant, uniqueRegisteredNames),
+    return queryOptions<DataOfDevelopmentQuery<"simulations:agent-configurations">>({
+      queryFn: queryFunctionWithDevelopmentState(
+        "simulations:agent-configurations",
+        async () =>
+          await apiOfSimulation.inspectLudiiAgentsForVariant(idOfVariant, uniqueRegisteredNames),
+      ),
       queryKey: keysOfSimulation.configurationsOfAgentsForVariant(
         idOfVariant,
         uniqueRegisteredNames,
@@ -60,8 +71,11 @@ const queriesOfSimulation = {
     });
   },
   detail: (idOfSimulation: string) =>
-    queryOptions({
-      queryFn: async () => await apiOfSimulation.get(idOfSimulation),
+    queryOptions<DataOfDevelopmentQuery<"simulations:detail">>({
+      queryFn: queryFunctionWithDevelopmentState(
+        "simulations:detail",
+        async () => await apiOfSimulation.get(idOfSimulation),
+      ),
       queryKey: keysOfSimulation.detail(idOfSimulation),
       refetchInterval: (query) =>
         !isNotFoundErrorOfSimulation(query.state.error) &&
@@ -70,8 +84,11 @@ const queriesOfSimulation = {
           : false,
     }),
   listOfVariant: (idOfVariant: string) =>
-    queryOptions({
-      queryFn: async () => await apiOfSimulation.listOfVariant(idOfVariant),
+    queryOptions<DataOfDevelopmentQuery<"simulations:list-of-variant">>({
+      queryFn: queryFunctionWithDevelopmentState(
+        "simulations:list-of-variant",
+        async () => await apiOfSimulation.listOfVariant(idOfVariant),
+      ),
       queryKey: keysOfSimulation.listOfVariant(idOfVariant),
       refetchInterval: (query) =>
         !isNotFoundErrorOfSimulation(query.state.error) &&
@@ -80,21 +97,29 @@ const queriesOfSimulation = {
           : false,
     }),
   queue: () =>
-    queryOptions({
-      queryFn: async () => await apiOfSimulation.listQueued(),
+    queryOptions<DataOfDevelopmentQuery<"simulations:queue">>({
+      queryFn: queryFunctionWithDevelopmentState(
+        "simulations:queue",
+        async () => await apiOfSimulation.listQueued(),
+      ),
       queryKey: keysOfSimulation.queue(),
-      refetchInterval: (query) =>
-        isNotFoundErrorOfSimulation(query.state.error) ? false : MILLISECONDS_OF_QUEUE_REFRESH,
+      refetchInterval: (query) => getRefetchIntervalOfQueue(query.state.error),
     }),
   queueStatus: () =>
-    queryOptions({
-      queryFn: async () => await apiOfSimulation.getQueueStatus(),
+    queryOptions<DataOfDevelopmentQuery<"simulations:queue-status">>({
+      queryFn: queryFunctionWithDevelopmentState(
+        "simulations:queue-status",
+        async () => await apiOfSimulation.getQueueStatus(),
+      ),
       queryKey: keysOfSimulation.queueStatus(),
       refetchInterval: MILLISECONDS_OF_QUEUE_REFRESH,
     }),
   summary: (idOfSimulation: string, isPolling = false) =>
-    queryOptions({
-      queryFn: async () => await apiOfSimulation.getSummary(idOfSimulation),
+    queryOptions<DataOfDevelopmentQuery<"simulations:summary">>({
+      queryFn: queryFunctionWithDevelopmentState(
+        "simulations:summary",
+        async () => await apiOfSimulation.getSummary(idOfSimulation),
+      ),
       queryKey: keysOfSimulation.summary(idOfSimulation),
       refetchInterval: (query) =>
         isPolling && !isNotFoundErrorOfSimulation(query.state.error)
@@ -102,8 +127,11 @@ const queriesOfSimulation = {
           : false,
     }),
   trials: (idOfSimulation: string, isPolling = false) =>
-    queryOptions({
-      queryFn: async () => await apiOfSimulation.listTrials(idOfSimulation),
+    queryOptions<DataOfDevelopmentQuery<"simulations:trials">>({
+      queryFn: queryFunctionWithDevelopmentState(
+        "simulations:trials",
+        async () => await apiOfSimulation.listTrials(idOfSimulation),
+      ),
       queryKey: keysOfSimulation.trials(idOfSimulation),
       refetchInterval: (query) =>
         isPolling && !isNotFoundErrorOfSimulation(query.state.error)
@@ -113,6 +141,7 @@ const queriesOfSimulation = {
 };
 
 export {
+  getRefetchIntervalOfQueue,
   keysOfSimulation,
   MILLISECONDS_OF_QUEUE_REFRESH,
   queriesOfSimulation,

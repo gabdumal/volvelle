@@ -1,6 +1,6 @@
+import CONFIGURATION_OF_DEVELOPMENT_SCENARIOS from "@/app/composition/scenarios-example";
 import { SCHEMAS_OF_DEVELOPMENT_QUERIES } from "@/app/composition/schemas-of-development-queries";
 import { initializeDevelopmentOverrides as initializeRuntime } from "@/shared/development/runtime-of-development-overrides";
-import CONFIGURATION_OF_DEVELOPMENT_SCENARIOS from "@/shared/development/scenarios.example";
 
 const loadLocalConfigurationOfDevelopmentScenarios = (): unknown => {
   const localConfigurationModules = import.meta.glob<unknown>("./scenarios.local.ts", {

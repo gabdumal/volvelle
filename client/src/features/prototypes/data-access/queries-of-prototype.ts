@@ -16,7 +16,8 @@ const queriesOfPrototype = createEntityQueries({
   getDetailQueryKey: keysOfPrototype.detail,
   getList: apiOfPrototype.list,
   getListQueryKey: keysOfPrototype.list,
-  resourceName: "prototypes",
+  idOfDetailQuery: "prototypes:detail",
+  idOfListQuery: "prototypes:list",
 });
 
 export { keysOfPrototype, queriesOfPrototype };

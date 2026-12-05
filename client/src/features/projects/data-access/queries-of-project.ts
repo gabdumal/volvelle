@@ -14,7 +14,8 @@ const queriesOfProject = createEntityQueries({
   getDetailQueryKey: keysOfProject.detail,
   getList: apiOfProject.list,
   getListQueryKey: keysOfProject.list,
-  resourceName: "projects",
+  idOfDetailQuery: "projects:detail",
+  idOfListQuery: "projects:list",
 });
 
 export { keysOfProject, queriesOfProject };

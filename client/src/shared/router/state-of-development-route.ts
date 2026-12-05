@@ -1,10 +1,15 @@
 import { notFound } from "@tanstack/react-router";
 
-import type { StateOfDevelopmentRoute } from "@/shared/development/types-of-route-state-overrides";
-import type { IdOfNavigableRoute } from "@/shared/router/ids-of-routes";
-
 import { ErrorFromCommandTransport } from "@/shared/api/error-from-command-transport";
-import { getOverrideOfRouteState } from "@/shared/development/get-override-of-route-state";
+import {
+  type StateOfDevelopmentRoute,
+  isIdOfDevelopmentRoute,
+} from "@/shared/development/registry-of-development-routes";
+import { getRuntimeOfDevelopmentOverrides } from "@/shared/development/runtime-of-development-overrides";
+import {
+  type IdOfNavigableRoute,
+  normalizeIdOfNavigableRoute,
+} from "@/shared/router/ids-of-routes";
 
 interface PropsOfApplyStateOfDevelopmentRoute {
   abortController: AbortController;
@@ -98,14 +103,21 @@ const applyStateOfDevelopmentRouteForNavigation = async ({
   idOfRoute,
   preload,
 }: PropsOfApplyStateOfDevelopmentRouteForNavigation): Promise<boolean> => {
-  if (!import.meta.env.DEV || preload) {
+  if (preload) {
     return false;
+  }
+
+  const idOfCanonicalRoute = normalizeIdOfNavigableRoute(idOfRoute);
+
+  if (!isIdOfDevelopmentRoute(idOfCanonicalRoute)) {
+    throw new Error(`The route identifier "${idOfCanonicalRoute}" is not registered.`);
   }
 
   return await applyStateOfDevelopmentRoute({
     abortController,
     idOfRoute,
-    stateOfRoute: getOverrideOfRouteState(idOfRoute),
+    stateOfRoute:
+      getRuntimeOfDevelopmentOverrides().getOverrideOfRoute(idOfCanonicalRoute)?.state ?? null,
   });
 };
 

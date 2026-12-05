@@ -5,16 +5,18 @@ import { parseConfigurationOfSimulation } from "@/features/simulations/data-acce
 import { SectionOfSimulationPlayerAssignments } from "@/features/simulations/views/details/section-of-simulation-player-assignments";
 
 const COUNT_OF_DEFAULT_VALUES = 4;
+const MAX_SECONDS_PER_MOVE = 1.5;
+const LENIENCY = 0.25;
 
 const configuration = parseConfigurationOfSimulation(
   JSON.stringify({
     assignments: [
       {
         configuration: {
-          leniency: 0.25,
+          leniency: LENIENCY,
           maxIterationsPerMove: 42,
           maxSearchDepthPerMove: 7,
-          maxSecondsPerMove: 1.5,
+          maxSecondsPerMove: MAX_SECONDS_PER_MOVE,
         },
         numberOfPlayer: 1,
         registeredAgentName: "Alpha-Beta",
@@ -52,10 +54,10 @@ describe("SectionOfSimulationPlayerAssignments", () => {
     expect(markup).toContain("Player 2");
     expect(markup).toContain("Alpha-Beta");
     expect(markup).toContain("Random");
-    expect(markup).toContain("1.5 s");
+    expect(markup).toContain(`${MAX_SECONDS_PER_MOVE.toLocaleString()} s`);
     expect(markup).toContain("42");
     expect(markup).toContain("7");
-    expect(markup).toContain("0.25");
+    expect(markup).toContain(LENIENCY.toLocaleString());
     expect(markup.match(/>Default<\/td>/gu)).toHaveLength(COUNT_OF_DEFAULT_VALUES);
   });
 });

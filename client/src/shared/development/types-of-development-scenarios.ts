@@ -42,6 +42,12 @@ type OverridesOfDevelopmentQueries = {
   > | null;
 };
 
+type OverridesOfEveryDevelopmentQuery = {
+  [TIdOfQuery in IdOfDevelopmentQuery]: OverrideOfDevelopmentQuery<
+    DataOfDevelopmentQuery<TIdOfQuery>
+  >;
+};
+
 interface ScenarioOfDevelopment {
   queries?: OverridesOfDevelopmentQueries;
   routes?: OverridesOfDevelopmentRoutes;
@@ -66,6 +72,7 @@ export type {
   OverrideOfDevelopmentQuery,
   OverrideOfDevelopmentRoute,
   OverridesOfDevelopmentQueries,
+  OverridesOfEveryDevelopmentQuery,
   OverridesOfDevelopmentRoutes,
   ScenarioOfDevelopment,
   SchemasOfDevelopmentQueries,

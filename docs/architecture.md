@@ -444,6 +444,7 @@ client/src/app/composition/                   Cross-feature and route-level feat
 client/src/app/query/                         Application QueryClient configuration
 client/src/app/router/                        Router configuration and route fallback adapters
 client/src/features/<feature>/data-access/    Feature API adapters, queries, mutations and response schemas
+client/src/features/<feature>/development/    Typed fixtures used by local development scenarios
 client/src/features/<feature>/model/          Domain definitions, constants and pure utilities
 client/src/features/<feature>/pages/          Complete route-screen compositions
 client/src/features/<feature>/forms/          Feature forms, with fields/ and schemas/ subfolders
@@ -455,12 +456,13 @@ client/src/shared/components/feedback/        Empty/error/loading states, alerts
 client/src/shared/components/layout/          Page, section, heading and layout primitives
 client/src/shared/components/resources/       Resource breadcrumbs, details, descriptions and deletion
 client/src/shared/components/ui/              Upstream-oriented shadcn primitives; compose, do not customize
-client/src/shared/development/                 Development overrides shared by query and route infrastructure
+client/src/shared/development/                 Development override runtime, route/query registries, fixture IDs, and shared scenario types
+client/src/app/composition/scenarios-example.ts Tracked development scenario catalogue composed from feature fixtures
 client/src/shared/forms/                      Shared form hooks, fields, controls, layout and validation
 client/src/shared/hooks/                      Generic application hooks
 client/src/shared/lib/                        Domain-independent utilities and helpers
 client/src/shared/providers/                  Application-level context providers
-client/src/shared/query/                      Query keys/operations, development query state and query-state model
+client/src/shared/query/                      Query keys/operations and cancellation-aware development query adapters
 client/src/shared/router/                     Shared route loading, error classification and collection search
 client/src-tauri/src/app/                     Rust/Tauri state and application setup
 client/src-tauri/src/features/                Rust domain models, operations, persistence and Tauri commands

@@ -4,6 +4,7 @@ import type { DtoOfSimulation } from "@/shared/api/generated/simulations/command
 
 import {
   MILLISECONDS_OF_QUEUE_REFRESH,
+  getRefetchIntervalOfQueue,
   queriesOfSimulation,
   shouldPollSimulation,
 } from "@/features/simulations/data-access/queries-of-simulation";
@@ -34,7 +35,8 @@ describe("Simulation query polling", () => {
   });
 
   it("keeps queue polling responsive while idle to detect work from other processes", () => {
-    expect(queriesOfSimulation.queue().refetchInterval).toBe(MILLISECONDS_OF_QUEUE_REFRESH);
+    expect(queriesOfSimulation.queue().refetchInterval).toBeTypeOf("function");
+    expect(getRefetchIntervalOfQueue(null)).toBe(MILLISECONDS_OF_QUEUE_REFRESH);
     expect(queriesOfSimulation.queueStatus().refetchInterval).toBe(MILLISECONDS_OF_QUEUE_REFRESH);
     expect(MILLISECONDS_OF_QUEUE_REFRESH).toBe(MILLISECONDS_PER_SECOND);
   });

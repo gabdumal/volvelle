@@ -1,8 +1,10 @@
 import { isNotFound } from "@tanstack/react-router";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 
+import { SCHEMAS_OF_DEVELOPMENT_QUERIES } from "@/app/composition/schemas-of-development-queries";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { ErrorFromCommandTransport } from "@/shared/api/error-from-command-transport";
+import { initializeDevelopmentOverrides } from "@/shared/development/runtime-of-development-overrides";
 import { classifyErrorOfEntityLoad } from "@/shared/lib/entity";
 import {
   applyStateOfDevelopmentRoute,
@@ -11,6 +13,29 @@ import {
 } from "@/shared/router/state-of-development-route";
 
 const ID_OF_ROUTE_FOR_PROJECT_DETAIL = "/projects/$idOfProject" as const;
+
+afterEach(() => {
+  initializeDevelopmentOverrides({
+    configuration: null,
+    isDevelopment: false,
+    schemasOfQueries: SCHEMAS_OF_DEVELOPMENT_QUERIES,
+  });
+});
+
+const initializeRouteScenario = (state: "pending" | "not-loaded" | "not-found" | "error"): void => {
+  initializeDevelopmentOverrides({
+    configuration: {
+      activeScenario: "route-test",
+      scenarios: {
+        "route-test": {
+          routes: { [ID_OF_ROUTE_FOR_PROJECT_DETAIL]: { state } },
+        },
+      },
+    },
+    isDevelopment: true,
+    schemasOfQueries: SCHEMAS_OF_DEVELOPMENT_QUERIES,
+  });
+};
 
 describe("development route state overrides", () => {
   it("does nothing for the normal null state", async () => {
@@ -88,6 +113,7 @@ describe("development route state overrides", () => {
   });
 
   it("does not apply configured states during speculative preloads", async () => {
+    initializeRouteScenario("pending");
     const abortController = new AbortController();
     const wasPendingCancelled = await applyStateOfDevelopmentRouteForNavigation({
       abortController,
@@ -96,6 +122,32 @@ describe("development route state overrides", () => {
     });
 
     expect(wasPendingCancelled).toBe(false);
+  });
+
+  it("reads the active scenario route override during foreground navigation", async () => {
+    initializeRouteScenario("not-found");
+
+    const error = await applyStateOfDevelopmentRouteForNavigation({
+      abortController: new AbortController(),
+      idOfRoute: ID_OF_ROUTE_FOR_PROJECT_DETAIL,
+      preload: false,
+    }).catch((cause: unknown) => cause);
+
+    expect(isNotFound(error)).toBe(true);
+  });
+
+  it("keeps a scenario-pending route pending until the Router cancels navigation", async () => {
+    initializeRouteScenario("pending");
+    const abortController = new AbortController();
+    const pendingNavigation = applyStateOfDevelopmentRouteForNavigation({
+      abortController,
+      idOfRoute: ID_OF_ROUTE_FOR_PROJECT_DETAIL,
+      preload: false,
+    });
+
+    await expect(Promise.race([pendingNavigation, Promise.resolve(false)])).resolves.toBe(false);
+    abortController.abort();
+    await expect(pendingNavigation).resolves.toBe(true);
   });
 
   it("resolves when Router aborts a pending loader", async () => {

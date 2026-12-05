@@ -1,0 +1,440 @@
+import type {
+  DtoOfLudiiAgentsForGame,
+  DtoOfLudiiRegisteredAgent,
+  DtoOfQueuedSimulation,
+  DtoOfSimulation,
+  DtoOfSimulationQueueStatus,
+  DtoOfSummaryOfSimulation,
+  DtoOfTrial,
+} from "@/shared/api/generated/simulations/commands";
+
+import { IDS_OF_DEVELOPMENT_FIXTURES } from "@/shared/development/ids-of-development-fixtures";
+
+const DATE_OF_FIXTURE = "2026-01-15T12:00:00.000Z";
+const VERSION_OF_LUDII = "1.3.14";
+const VERSION_OF_JAVA = "25";
+const WORKER_POOL_CAPACITY = 2;
+const COUNT_OF_TRIALS_OF_RUNNING_SIMULATION = 5;
+const COUNT_OF_TRIALS_OF_COMPLETED_SIMULATION = 1;
+
+const createConfigurationJsonOfSimulation = (countOfTrialsRequested: number): string =>
+  JSON.stringify({
+    assignments: [
+      {
+        configuration: {
+          leniency: null,
+          maxIterationsPerMove: 1000,
+          maxSearchDepthPerMove: null,
+          maxSecondsPerMove: 2,
+        },
+        numberOfPlayer: 1,
+        registeredAgentName: "Random",
+      },
+      {
+        configuration: {
+          leniency: null,
+          maxIterationsPerMove: 1000,
+          maxSearchDepthPerMove: null,
+          maxSecondsPerMove: 2,
+        },
+        numberOfPlayer: 2,
+        registeredAgentName: "UCT",
+      },
+    ],
+    countOfTrialsRequested,
+    maxTurnsPerPlayer: 200,
+    variant: {
+      metadataOfGame: { name: "Adugo" },
+      optionsInEffect: ["End Rules: Capture all the dogs"],
+    },
+    versionOfJava: VERSION_OF_JAVA,
+    versionOfLudii: VERSION_OF_LUDII,
+  });
+
+const SIMULATION = {
+  configurationJson: createConfigurationJsonOfSimulation(COUNT_OF_TRIALS_OF_RUNNING_SIMULATION),
+  countOfTrialsRequested: COUNT_OF_TRIALS_OF_RUNNING_SIMULATION,
+  createdAt: DATE_OF_FIXTURE,
+  fingerprintOfConfiguration: "development:simulation-running",
+  finishedAt: null,
+  id: IDS_OF_DEVELOPMENT_FIXTURES.simulation,
+  idOfVariant: IDS_OF_DEVELOPMENT_FIXTURES.variant,
+  messageOfFailure: null,
+  name: "Adugo — Random vs UCT",
+  notes: "A running simulation fixture.",
+  startedAt: DATE_OF_FIXTURE,
+  status: "running",
+  updatedAt: DATE_OF_FIXTURE,
+} satisfies DtoOfSimulation;
+
+const COMPLETED_SIMULATION = {
+  ...SIMULATION,
+  configurationJson: createConfigurationJsonOfSimulation(COUNT_OF_TRIALS_OF_COMPLETED_SIMULATION),
+  countOfTrialsRequested: COUNT_OF_TRIALS_OF_COMPLETED_SIMULATION,
+  fingerprintOfConfiguration: "development:simulation-completed",
+  finishedAt: DATE_OF_FIXTURE,
+  id: IDS_OF_DEVELOPMENT_FIXTURES.simulationCompleted,
+  name: "Adugo — completed baseline",
+  notes: "A completed simulation fixture.",
+  status: "completed",
+} satisfies DtoOfSimulation;
+
+const QUEUED_SIMULATION = {
+  ...SIMULATION,
+  fingerprintOfConfiguration: "development:simulation-queued",
+  id: IDS_OF_DEVELOPMENT_FIXTURES.simulationQueued,
+  name: "Adugo — queued baseline",
+  notes: "A queued simulation fixture.",
+  startedAt: null,
+  status: "queued",
+} satisfies DtoOfSimulation;
+
+const SIMULATIONS = [SIMULATION] satisfies DtoOfSimulation[];
+const SIMULATIONS_WITH_COMPLETED = [COMPLETED_SIMULATION] satisfies DtoOfSimulation[];
+const SIMULATIONS_WITH_QUEUED = [QUEUED_SIMULATION] satisfies DtoOfSimulation[];
+const EMPTY_SIMULATIONS: DtoOfSimulation[] = [];
+
+const QUEUED_SIMULATIONS = [
+  { queuePosition: 1, simulation: QUEUED_SIMULATION },
+] satisfies DtoOfQueuedSimulation[];
+const EMPTY_QUEUED_SIMULATIONS: DtoOfQueuedSimulation[] = [];
+
+const SIMULATION_QUEUE_STATUS = {
+  countOfLeasedWorkers: 1,
+  countOfQueuedSimulations: QUEUED_SIMULATIONS.length,
+  idOfActiveSimulation: SIMULATION.id,
+  workerPoolCapacity: WORKER_POOL_CAPACITY,
+} satisfies DtoOfSimulationQueueStatus;
+
+const SIMULATION_QUEUE_STATUS_ACTIVE = {
+  countOfLeasedWorkers: 1,
+  countOfQueuedSimulations: 0,
+  idOfActiveSimulation: SIMULATION.id,
+  workerPoolCapacity: WORKER_POOL_CAPACITY,
+} satisfies DtoOfSimulationQueueStatus;
+
+const SIMULATION_QUEUE_STATUS_IDLE = {
+  countOfLeasedWorkers: 0,
+  countOfQueuedSimulations: 0,
+  idOfActiveSimulation: null,
+  workerPoolCapacity: WORKER_POOL_CAPACITY,
+} satisfies DtoOfSimulationQueueStatus;
+
+const SIMULATION_QUEUE_STATUS_WITH_WAITING = {
+  countOfLeasedWorkers: 0,
+  countOfQueuedSimulations: QUEUED_SIMULATIONS.length,
+  idOfActiveSimulation: null,
+  workerPoolCapacity: WORKER_POOL_CAPACITY,
+} satisfies DtoOfSimulationQueueStatus;
+
+const SUMMARY_OF_SIMULATION = {
+  averageCountOfMoves: 24.5,
+  averageDurationInMilliseconds: 1250,
+  countOfCancelledTrials: 0,
+  countOfCompletedTrials: 1,
+  countOfFailedTrials: 0,
+  countOfPendingTrials: 3,
+  countOfRunningTrials: 1,
+  countOfSkippedTrials: 0,
+  countOfTrialsRequested: SIMULATION.countOfTrialsRequested,
+  countOfTrialsWithoutUniqueWinner: 0,
+  countOfTruncatedTrials: 0,
+  players: [
+    {
+      averageRank: 1.5,
+      countOfCompletedTrials: 1,
+      countOfFirstPlaces: 0,
+      countOfWins: 0,
+      numberOfPlayer: 1,
+    },
+    {
+      averageRank: 1.5,
+      countOfCompletedTrials: 1,
+      countOfFirstPlaces: 1,
+      countOfWins: 1,
+      numberOfPlayer: 2,
+    },
+  ],
+} satisfies DtoOfSummaryOfSimulation;
+
+const SUMMARY_OF_QUEUED_SIMULATION = {
+  averageCountOfMoves: null,
+  averageDurationInMilliseconds: null,
+  countOfCancelledTrials: 0,
+  countOfCompletedTrials: 0,
+  countOfFailedTrials: 0,
+  countOfPendingTrials: QUEUED_SIMULATION.countOfTrialsRequested,
+  countOfRunningTrials: 0,
+  countOfSkippedTrials: 0,
+  countOfTrialsRequested: QUEUED_SIMULATION.countOfTrialsRequested,
+  countOfTrialsWithoutUniqueWinner: 0,
+  countOfTruncatedTrials: 0,
+  players: [],
+} satisfies DtoOfSummaryOfSimulation;
+
+const SUMMARY_OF_COMPLETED_SIMULATION = {
+  averageCountOfMoves: 18,
+  averageDurationInMilliseconds: 950,
+  countOfCancelledTrials: 0,
+  countOfCompletedTrials: 1,
+  countOfFailedTrials: 0,
+  countOfPendingTrials: 0,
+  countOfRunningTrials: 0,
+  countOfSkippedTrials: 0,
+  countOfTrialsRequested: COMPLETED_SIMULATION.countOfTrialsRequested,
+  countOfTrialsWithoutUniqueWinner: 0,
+  countOfTruncatedTrials: 0,
+  players: [
+    {
+      averageRank: 1,
+      countOfCompletedTrials: 1,
+      countOfFirstPlaces: 1,
+      countOfWins: 1,
+      numberOfPlayer: 1,
+    },
+    {
+      averageRank: 2,
+      countOfCompletedTrials: 1,
+      countOfFirstPlaces: 0,
+      countOfWins: 0,
+      numberOfPlayer: 2,
+    },
+  ],
+} satisfies DtoOfSummaryOfSimulation;
+
+const TRIALS = [
+  {
+    createdAt: DATE_OF_FIXTURE,
+    finishedAt: DATE_OF_FIXTURE,
+    id: IDS_OF_DEVELOPMENT_FIXTURES.trialCompleted,
+    idOfSimulation: SIMULATION.id,
+    messageOfFailure: null,
+    number: 1,
+    resultJson: JSON.stringify({
+      countOfPlayoutMoves: 22,
+      countOfSetupMoves: 1,
+      durationInMilliseconds: 1250,
+      endType: "normal",
+      numberOfWinningPlayer: 2,
+      ranking: [
+        { numberOfPlayer: 1, rank: 2 },
+        { numberOfPlayer: 2, rank: 1 },
+      ],
+      terminationReason: "The game ended normally.",
+    }),
+    startedAt: DATE_OF_FIXTURE,
+    status: "completed",
+    terminationReason: "The game ended normally.",
+  },
+  {
+    createdAt: DATE_OF_FIXTURE,
+    finishedAt: null,
+    id: IDS_OF_DEVELOPMENT_FIXTURES.trialRunning,
+    idOfSimulation: SIMULATION.id,
+    messageOfFailure: null,
+    number: 2,
+    resultJson: null,
+    startedAt: DATE_OF_FIXTURE,
+    status: "running",
+    terminationReason: null,
+  },
+  {
+    createdAt: DATE_OF_FIXTURE,
+    finishedAt: null,
+    id: IDS_OF_DEVELOPMENT_FIXTURES.trialPending,
+    idOfSimulation: SIMULATION.id,
+    messageOfFailure: null,
+    number: 3,
+    resultJson: null,
+    startedAt: null,
+    status: "pending",
+    terminationReason: null,
+  },
+  {
+    createdAt: DATE_OF_FIXTURE,
+    finishedAt: null,
+    id: IDS_OF_DEVELOPMENT_FIXTURES.trialPendingFourth,
+    idOfSimulation: SIMULATION.id,
+    messageOfFailure: null,
+    number: 4,
+    resultJson: null,
+    startedAt: null,
+    status: "pending",
+    terminationReason: null,
+  },
+  {
+    createdAt: DATE_OF_FIXTURE,
+    finishedAt: null,
+    id: IDS_OF_DEVELOPMENT_FIXTURES.trialPendingFifth,
+    idOfSimulation: SIMULATION.id,
+    messageOfFailure: null,
+    number: 5,
+    resultJson: null,
+    startedAt: null,
+    status: "pending",
+    terminationReason: null,
+  },
+] satisfies DtoOfTrial[];
+
+const TRIALS_OF_QUEUED_SIMULATION = [
+  {
+    createdAt: DATE_OF_FIXTURE,
+    finishedAt: null,
+    id: IDS_OF_DEVELOPMENT_FIXTURES.trialQueuedFirst,
+    idOfSimulation: QUEUED_SIMULATION.id,
+    messageOfFailure: null,
+    number: 1,
+    resultJson: null,
+    startedAt: null,
+    status: "pending",
+    terminationReason: null,
+  },
+  {
+    createdAt: DATE_OF_FIXTURE,
+    finishedAt: null,
+    id: IDS_OF_DEVELOPMENT_FIXTURES.trialQueuedSecond,
+    idOfSimulation: QUEUED_SIMULATION.id,
+    messageOfFailure: null,
+    number: 2,
+    resultJson: null,
+    startedAt: null,
+    status: "pending",
+    terminationReason: null,
+  },
+  {
+    createdAt: DATE_OF_FIXTURE,
+    finishedAt: null,
+    id: IDS_OF_DEVELOPMENT_FIXTURES.trialQueuedThird,
+    idOfSimulation: QUEUED_SIMULATION.id,
+    messageOfFailure: null,
+    number: 3,
+    resultJson: null,
+    startedAt: null,
+    status: "pending",
+    terminationReason: null,
+  },
+  {
+    createdAt: DATE_OF_FIXTURE,
+    finishedAt: null,
+    id: IDS_OF_DEVELOPMENT_FIXTURES.trialQueuedFourth,
+    idOfSimulation: QUEUED_SIMULATION.id,
+    messageOfFailure: null,
+    number: 4,
+    resultJson: null,
+    startedAt: null,
+    status: "pending",
+    terminationReason: null,
+  },
+  {
+    createdAt: DATE_OF_FIXTURE,
+    finishedAt: null,
+    id: IDS_OF_DEVELOPMENT_FIXTURES.trialQueuedFifth,
+    idOfSimulation: QUEUED_SIMULATION.id,
+    messageOfFailure: null,
+    number: 5,
+    resultJson: null,
+    startedAt: null,
+    status: "pending",
+    terminationReason: null,
+  },
+] satisfies DtoOfTrial[];
+
+const COMPLETED_TRIALS = [
+  {
+    createdAt: DATE_OF_FIXTURE,
+    finishedAt: DATE_OF_FIXTURE,
+    id: IDS_OF_DEVELOPMENT_FIXTURES.trialCompletedForCompletedSimulation,
+    idOfSimulation: COMPLETED_SIMULATION.id,
+    messageOfFailure: null,
+    number: 1,
+    resultJson: JSON.stringify({
+      countOfPlayoutMoves: 18,
+      countOfSetupMoves: 1,
+      durationInMilliseconds: 950,
+      endType: "normal",
+      numberOfWinningPlayer: 1,
+      ranking: [
+        { numberOfPlayer: 1, rank: 1 },
+        { numberOfPlayer: 2, rank: 2 },
+      ],
+      terminationReason: "The game ended normally.",
+    }),
+    startedAt: DATE_OF_FIXTURE,
+    status: "completed",
+    terminationReason: "The game ended normally.",
+  },
+] satisfies DtoOfTrial[];
+
+const REGISTERED_AGENTS = [
+  {
+    className: "other.AI.RandomAI",
+    defaultLeniency: null,
+    defaultMaxIterationsPerMove: null,
+    defaultMaxSearchDepthPerMove: null,
+    defaultMaxSecondsPerMove: null,
+    error: null,
+    friendlyName: "Random",
+    registeredName: "Random",
+    seedability: "GUARANTEED",
+    seedabilityDetails: "The agent uses its supplied random seed.",
+  },
+  {
+    className: "other.AI.UCT",
+    defaultLeniency: null,
+    defaultMaxIterationsPerMove: 1000,
+    defaultMaxSearchDepthPerMove: null,
+    defaultMaxSecondsPerMove: 2,
+    error: null,
+    friendlyName: "UCT",
+    registeredName: "UCT",
+    seedability: "GUARANTEED",
+    seedabilityDetails: "The agent uses its supplied random seed.",
+  },
+] satisfies DtoOfLudiiRegisteredAgent[];
+
+const EMPTY_REGISTERED_AGENTS: DtoOfLudiiRegisteredAgent[] = [];
+
+const AGENTS_FOR_VARIANT = {
+  countOfPlayers: 2,
+  gameRandomnessSeedability: "GUARANTEED",
+  gameRandomnessSeedabilityDetails: "The game does not use unseeded randomness.",
+  isAlternating: true,
+  isSimultaneous: false,
+  isStochastic: false,
+  javaVersion: VERSION_OF_JAVA,
+  nameOfGame: "Adugo",
+  notes: [],
+  registeredAgentNames: REGISTERED_AGENTS.map((agent) => agent.registeredName),
+  version: VERSION_OF_LUDII,
+} satisfies DtoOfLudiiAgentsForGame;
+
+const AGENTS_FOR_VARIANT_WITHOUT_REGISTERED_AGENTS = {
+  ...AGENTS_FOR_VARIANT,
+  registeredAgentNames: [],
+} satisfies DtoOfLudiiAgentsForGame;
+
+export {
+  AGENTS_FOR_VARIANT,
+  AGENTS_FOR_VARIANT_WITHOUT_REGISTERED_AGENTS,
+  COMPLETED_SIMULATION,
+  COMPLETED_TRIALS,
+  EMPTY_QUEUED_SIMULATIONS,
+  EMPTY_REGISTERED_AGENTS,
+  EMPTY_SIMULATIONS,
+  QUEUED_SIMULATIONS,
+  QUEUED_SIMULATION,
+  REGISTERED_AGENTS,
+  SIMULATION,
+  SIMULATION_QUEUE_STATUS,
+  SIMULATION_QUEUE_STATUS_ACTIVE,
+  SIMULATION_QUEUE_STATUS_IDLE,
+  SIMULATION_QUEUE_STATUS_WITH_WAITING,
+  SIMULATIONS,
+  SIMULATIONS_WITH_COMPLETED,
+  SIMULATIONS_WITH_QUEUED,
+  SUMMARY_OF_COMPLETED_SIMULATION,
+  SUMMARY_OF_QUEUED_SIMULATION,
+  SUMMARY_OF_SIMULATION,
+  TRIALS,
+  TRIALS_OF_QUEUED_SIMULATION,
+};

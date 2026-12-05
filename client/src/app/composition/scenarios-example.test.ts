@@ -1,7 +1,29 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import CONFIGURATION_OF_DEVELOPMENT_SCENARIOS from "@/app/composition/scenarios-example";
 import { SCHEMAS_OF_DEVELOPMENT_QUERIES } from "@/app/composition/schemas-of-development-queries";
-import CONFIGURATION_OF_DEVELOPMENT_SCENARIOS from "@/shared/development/scenarios.example";
+import { PROJECT } from "@/features/projects/development/fixtures-of-project";
+import { PROTOTYPE } from "@/features/prototypes/development/fixtures-of-prototype";
+import {
+  COMPLETED_SIMULATION,
+  COMPLETED_TRIALS,
+  EMPTY_QUEUED_SIMULATIONS,
+  QUEUED_SIMULATION,
+  QUEUED_SIMULATIONS,
+  SIMULATION,
+  SIMULATION_QUEUE_STATUS,
+  SIMULATION_QUEUE_STATUS_ACTIVE,
+  SUMMARY_OF_COMPLETED_SIMULATION,
+  SUMMARY_OF_QUEUED_SIMULATION,
+  SUMMARY_OF_SIMULATION,
+  TRIALS,
+  TRIALS_OF_QUEUED_SIMULATION,
+} from "@/features/simulations/development/fixtures-of-simulation";
+import {
+  CATALOGUE_OF_VARIANTS,
+  VARIANT,
+} from "@/features/variants/development/fixtures-of-variant";
+import { REGISTRY_OF_DEVELOPMENT_QUERIES } from "@/shared/development/registry-of-development-queries";
 import { validateDevelopmentScenarios } from "@/shared/development/validate-development-scenarios";
 
 const NEGATIVE_DELAY_IN_MILLISECONDS = -1;
@@ -14,6 +36,53 @@ describe("development scenario validation", () => {
         SCHEMAS_OF_DEVELOPMENT_QUERIES,
       ),
     ).not.toThrow();
+  });
+
+  it("covers every registered query in the global pending, error, and success scenarios", () => {
+    const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
+    const idsOfRegisteredQueries = Object.keys(REGISTRY_OF_DEVELOPMENT_QUERIES).sort();
+    const idsOfPendingQueries = Object.keys(scenarios["queries:all-pending"].queries).sort();
+    const idsOfErrorQueries = Object.keys(scenarios["queries:all-errors"].queries).sort();
+    const idsOfSuccessfulQueries = Object.keys(scenarios["queries:all-success"].queries).sort();
+
+    expect(idsOfPendingQueries).toEqual(idsOfRegisteredQueries);
+    expect(idsOfErrorQueries).toEqual(idsOfRegisteredQueries);
+    expect(idsOfSuccessfulQueries).toEqual(idsOfRegisteredQueries);
+  });
+
+  it("keeps the shared fixture relationships coherent across features", () => {
+    expect(PROTOTYPE.idOfProject).toBe(PROJECT.id);
+    expect(CATALOGUE_OF_VARIANTS.idOfPrototype).toBe(PROTOTYPE.id);
+    expect(VARIANT.idOfPrototype).toBe(PROTOTYPE.id);
+    expect(SIMULATION.idOfVariant).toBe(VARIANT.id);
+    expect(SIMULATION_QUEUE_STATUS.idOfActiveSimulation).toBe(SIMULATION.id);
+    expect(SIMULATION_QUEUE_STATUS.countOfQueuedSimulations).toBe(QUEUED_SIMULATIONS.length);
+    expect(SIMULATION_QUEUE_STATUS_ACTIVE.countOfQueuedSimulations).toBe(
+      EMPTY_QUEUED_SIMULATIONS.length,
+    );
+    expect(SIMULATION_QUEUE_STATUS_ACTIVE.idOfActiveSimulation).toBe(SIMULATION.id);
+    expect(QUEUED_SIMULATIONS.every((entry) => entry.simulation.status === "queued")).toBe(true);
+    expect(new Set(TRIALS.map((trial) => trial.idOfSimulation))).toEqual(new Set([SIMULATION.id]));
+    expect(TRIALS.length).toBe(SUMMARY_OF_SIMULATION.countOfTrialsRequested);
+    expect(TRIALS.filter((trial) => trial.status === "completed").length).toBe(
+      SUMMARY_OF_SIMULATION.countOfCompletedTrials,
+    );
+    expect(TRIALS.filter((trial) => trial.status === "running").length).toBe(
+      SUMMARY_OF_SIMULATION.countOfRunningTrials,
+    );
+    expect(TRIALS.filter((trial) => trial.status === "pending").length).toBe(
+      SUMMARY_OF_SIMULATION.countOfPendingTrials,
+    );
+    expect(COMPLETED_TRIALS.length).toBe(SUMMARY_OF_COMPLETED_SIMULATION.countOfTrialsRequested);
+    expect(new Set(COMPLETED_TRIALS.map((trial) => trial.idOfSimulation))).toEqual(
+      new Set([COMPLETED_SIMULATION.id]),
+    );
+    expect(TRIALS_OF_QUEUED_SIMULATION.length).toBe(
+      SUMMARY_OF_QUEUED_SIMULATION.countOfTrialsRequested,
+    );
+    expect(new Set(TRIALS_OF_QUEUED_SIMULATION.map((trial) => trial.idOfSimulation))).toEqual(
+      new Set([QUEUED_SIMULATION.id]),
+    );
   });
 
   it("rejects an active scenario that is not registered", () => {
