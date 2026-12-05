@@ -20,6 +20,7 @@ import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
+import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 interface PropsOfPageForSimulationDetails {
@@ -93,12 +94,14 @@ const PageForSimulationDetails = ({
 const ComponentForRouteToDetailSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const { idOfSimulation } = RouteOfSimulation.useParams();
-  const { data: simulation } = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
+  const queryOfSimulation = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
   const { project, prototype, variant } = useVariantRouteContext({
     idOfProject,
     idOfPrototype,
     idOfVariant,
   });
+  throwIfQueryHasError(queryOfSimulation);
+  const { data: simulation } = queryOfSimulation;
 
   if (typeof variant === "undefined") {
     return (

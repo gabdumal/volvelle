@@ -35,6 +35,7 @@ import {
 } from "@/shared/components/ui/code-block";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import { stateOfQuery } from "@/shared/query/state-of-query";
+import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 
 const TIMEOUT_TO_DOWNLOAD = 1_000;
 
@@ -118,12 +119,6 @@ const ContentOfPrototypeVariants = ({
   const retryCatalogue = async (): Promise<void> => {
     await queryOfCatalogue.refetch({ throwOnError: true });
   };
-  const handleRetryCatalogue = (): void => {
-    retryCatalogue().catch(() => {
-      // Keep the cached catalogue visible while its refresh warning is displayed.
-    });
-  };
-
   if (!isActive) {
     return null;
   }
@@ -156,8 +151,6 @@ const ContentOfPrototypeVariants = ({
             idOfProject={idOfProject}
             idOfPrototype={idOfPrototype}
             key={stateOfCatalogue.data.idOfPrototype}
-            onRetry={handleRetryCatalogue}
-            refreshError={stateOfCatalogue.error}
           />
         );
 
@@ -231,10 +224,12 @@ const PageForPrototypeDetails = ({ ancestors, prototype, tab }: PropsOfPageForPr
 const ComponentForRouteToDetailPrototype = () => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
   const { tab } = RouteOfPrototype.useSearch();
-  const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
-  const { data: prototype } = useSuspenseQuery(
-    queriesOfPrototype.detail(idOfProject, idOfPrototype),
-  );
+  const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
+  const queryOfPrototype = useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
+  throwIfQueryHasError(queryOfProject);
+  throwIfQueryHasError(queryOfPrototype);
+  const { data: project } = queryOfProject;
+  const { data: prototype } = queryOfPrototype;
 
   return (
     <PageForPrototypeDetails

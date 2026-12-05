@@ -37,8 +37,6 @@ const TRIALS_WITH_ALL_STATUSES = STATUSES_OF_TRIAL.map((status, index) => ({
 
 const STATE_OF_TRIALS: StateOfQuery<DtoOfTrial[]> = {
   data: TRIALS_WITH_ALL_STATUSES,
-  error: null,
-  isRefreshing: false,
   kind: "data",
 };
 

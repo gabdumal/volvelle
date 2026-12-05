@@ -5,6 +5,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
+import { keysOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { PLAYER_NUMBER_OFFSET } from "@/features/simulations/model/constants-of-simulation";
 import { useAgentConfigurationsForAssignments } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create/-components/use-agent-configurations-for-assignments";
 import { AT_LEAST_ONE } from "@/shared/lib/utils";
@@ -51,6 +52,36 @@ describe("useAgentConfigurationsForAssignments", () => {
     expect(result.current.agentConfigurations).toEqual([]);
     expect(result.current.registeredNamesOfAgentsBeingInspected).toEqual([]);
     expect(inspectAgents).not.toHaveBeenCalled();
+  });
+
+  it("does not use cached agent configurations after an inspection fails", async () => {
+    const registeredNames = ["Agent A"];
+    const keyOfAgentConfigurations = keysOfSimulation.configurationsOfAgentsForVariant(
+      ID_OF_VARIANT,
+      registeredNames,
+    );
+    queryClient.setQueryData(keyOfAgentConfigurations, [createAgent("Agent A")]);
+    await queryClient.invalidateQueries({
+      exact: true,
+      queryKey: keyOfAgentConfigurations,
+      refetchType: "none",
+    });
+    vi.spyOn(apiOfSimulation, "inspectLudiiAgentsForVariant").mockRejectedValue(
+      new Error("Agent inspection failed."),
+    );
+    const { result } = renderHook(() => useAgentConfigurationsForAssignments(ID_OF_VARIANT), {
+      wrapper,
+    });
+
+    act(() => {
+      result.current.handleAgentSelected(NUMBER_OF_FIRST_PLAYER, "Agent A");
+    });
+
+    await waitFor(() => {
+      expect(result.current.errorOfAgentConfigurations).toBe("Agent inspection failed.");
+    });
+
+    expect(result.current.agentConfigurations).toEqual([]);
   });
 
   it("keeps each player's selection distinct while inspecting duplicate agents only once", async () => {

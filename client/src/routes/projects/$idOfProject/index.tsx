@@ -23,7 +23,6 @@ import { createColumnsOfEntity } from "@/shared/components/collections/data-tabl
 import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Page } from "@/shared/components/layout/page";
@@ -37,6 +36,7 @@ import { SectionOfResourceDetails } from "@/shared/components/resources/section-
 import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
 import { stateOfQuery } from "@/shared/query/state-of-query";
+import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
@@ -122,28 +122,17 @@ const ContentOfProjectPrototypes = ({
         );
 
       case "data":
-        return (
-          <>
-            {stateOfPrototypes.error === null ? null : (
-              <ErrorAlert
-                description="The prototype list could not be refreshed. Previously loaded information is still shown."
-                error={stateOfPrototypes.error}
-                title="Prototype list may be out of date"
-              />
-            )}
-            {stateOfPrototypes.data.length === EMPTY ? (
-              <EmptyStateForCollection
-                description="Add a Ludii description to start exploring the rule configurations for this game."
-                nameOfEntity={DEFINITION_OF_PROTOTYPE.names.singular}
-              />
-            ) : (
-              <TableOfPrototypes
-                data={stateOfPrototypes.data}
-                onSearchChange={onSearchChange}
-                valueOfSearch={queryOfSearch}
-              />
-            )}
-          </>
+        return stateOfPrototypes.data.length === EMPTY ? (
+          <EmptyStateForCollection
+            description="Add a Ludii description to start exploring the rule configurations for this game."
+            nameOfEntity={DEFINITION_OF_PROTOTYPE.names.singular}
+          />
+        ) : (
+          <TableOfPrototypes
+            data={stateOfPrototypes.data}
+            onSearchChange={onSearchChange}
+            valueOfSearch={queryOfSearch}
+          />
         );
 
       case "idle":
@@ -221,7 +210,9 @@ const ComponentForRouteToDetailProject = () => {
   const { idOfProject } = RouteOfProject.useParams();
   const { searchTerm: termOfSearch } = useSearch({ from: "/projects/$idOfProject/" });
   const navigate = useNavigate({ from: "/projects/$idOfProject/" });
-  const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
+  const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
+  throwIfQueryHasError(queryOfProject);
+  const { data: project } = queryOfProject;
 
   const handleSearchChange = createHandlerForChangingCollectionSearch(async (termOfSearch) => {
     await navigate({

@@ -44,35 +44,20 @@ describe("development scenario validation", () => {
     ).not.toThrow();
   });
 
-  it("provides query scenarios for initial loading, initial errors, and refresh errors", () => {
+  it("provides query scenarios for initial loading and errors", () => {
     const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
     const scenariosById: Record<keyof typeof scenarios, ScenarioOfDevelopment> = scenarios;
     const scenariosOfQueryStates: {
-      expectedState: "pending" | "error" | "error-with-data";
+      expectedState: "pending" | "error";
       id: keyof typeof scenarios;
       idOfQuery: IdOfDevelopmentQuery;
     }[] = [
       { expectedState: "pending", id: "projects:loading", idOfQuery: "projects:list" },
       { expectedState: "error", id: "projects:error", idOfQuery: "projects:list" },
-      {
-        expectedState: "error-with-data",
-        id: "projects:refresh-error",
-        idOfQuery: "projects:list",
-      },
       { expectedState: "pending", id: "prototypes:loading", idOfQuery: "prototypes:list" },
       { expectedState: "error", id: "prototypes:error", idOfQuery: "prototypes:list" },
-      {
-        expectedState: "error-with-data",
-        id: "prototypes:refresh-error",
-        idOfQuery: "prototypes:list",
-      },
       { expectedState: "pending", id: "variants:loading", idOfQuery: "variants:catalogue" },
       { expectedState: "error", id: "variants:error", idOfQuery: "variants:catalogue" },
-      {
-        expectedState: "error-with-data",
-        id: "variants:refresh-error",
-        idOfQuery: "variants:catalogue",
-      },
       {
         expectedState: "pending",
         id: "simulations:variant-history-loading",
@@ -81,11 +66,6 @@ describe("development scenario validation", () => {
       {
         expectedState: "error",
         id: "simulations:variant-history-error",
-        idOfQuery: "simulations:list-of-variant",
-      },
-      {
-        expectedState: "error-with-data",
-        id: "simulations:variant-history-refresh-error",
         idOfQuery: "simulations:list-of-variant",
       },
       {
@@ -99,11 +79,6 @@ describe("development scenario validation", () => {
         idOfQuery: "simulations:summary",
       },
       {
-        expectedState: "error-with-data",
-        id: "simulations:summary-refresh-error",
-        idOfQuery: "simulations:summary",
-      },
-      {
         expectedState: "pending",
         id: "simulations:trials-loading",
         idOfQuery: "simulations:trials",
@@ -113,15 +88,39 @@ describe("development scenario validation", () => {
         id: "simulations:trials-error",
         idOfQuery: "simulations:trials",
       },
-      {
-        expectedState: "error-with-data",
-        id: "simulations:trials-refresh-error",
-        idOfQuery: "simulations:trials",
-      },
     ];
 
     for (const { expectedState, id, idOfQuery } of scenariosOfQueryStates) {
       expect(scenariosById[id].queries?.[idOfQuery]?.state).toBe(expectedState);
+    }
+  });
+
+  it("provides ancestor fixtures for nested simulation scenarios", () => {
+    const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
+    const idsOfSimulationScenarios = [
+      "simulations:agent-discovery",
+      "simulations:agent-discovery-empty",
+      "simulations:completed-detail",
+      "simulations:queued-before-dispatch",
+      "simulations:summary-error",
+      "simulations:summary-loading",
+      "simulations:trials-error",
+      "simulations:trials-loading",
+      "simulations:variant-history",
+      "simulations:variant-history-empty",
+      "simulations:variant-history-error",
+      "simulations:variant-history-loading",
+    ] as const;
+
+    for (const id of idsOfSimulationScenarios) {
+      const queries = scenarios[id].queries;
+
+      expect(queries?.["projects:detail"]).toEqual({ data: PROJECT, state: "success" });
+      expect(queries?.["prototypes:detail"]).toEqual({ data: PROTOTYPE, state: "success" });
+      expect(queries?.["variants:catalogue"]).toEqual({
+        data: CATALOGUE_OF_VARIANTS,
+        state: "success",
+      });
     }
   });
 

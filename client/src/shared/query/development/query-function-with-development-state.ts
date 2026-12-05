@@ -75,7 +75,6 @@ const waitForQueryOverrideDelay = async (delayMs: number, signal: AbortSignal): 
 const executeQueryOverride = async <TData>(
   override: OverrideOfDevelopmentQuery<TData>,
   signal: AbortSignal,
-  setQueryData: (data: TData) => void,
 ): Promise<TData> => {
   switch (override.state) {
     case "pending":
@@ -86,14 +85,6 @@ const executeQueryOverride = async <TData>(
         await waitForQueryOverrideDelay(override.delayMs, signal);
       }
       throwIfQueryWasAborted(signal);
-      throw new Error(override.error.message);
-
-    case "error-with-data":
-      if (typeof override.delayMs === "number") {
-        await waitForQueryOverrideDelay(override.delayMs, signal);
-      }
-      throwIfQueryWasAborted(signal);
-      setQueryData(override.data);
       throw new Error(override.error.message);
 
     case "success":
@@ -118,7 +109,7 @@ const queryFunctionWithDevelopmentState =
     idOfQuery: TIdOfQuery,
     executeQuery: () => Promise<NoInfer<DataOfDevelopmentQuery<TIdOfQuery>>>,
   ): QueryFunction<DataOfDevelopmentQuery<TIdOfQuery>> =>
-  async ({ client, queryKey, signal }) => {
+  async ({ signal }) => {
     const override: OverrideOfDevelopmentQuery<DataOfDevelopmentQuery<TIdOfQuery>> | null =
       getRuntimeOfDevelopmentOverrides().getOverrideOfQuery(idOfQuery);
 
@@ -127,9 +118,7 @@ const queryFunctionWithDevelopmentState =
       return await executeQuery();
     }
 
-    return await executeQueryOverride(override, signal, (data) => {
-      client.setQueryData(queryKey, (cachedData) => cachedData ?? data);
-    });
+    return await executeQueryOverride(override, signal);
   };
 
 export { queryFunctionWithDevelopmentState };

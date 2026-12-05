@@ -20,7 +20,6 @@ import { ViewOfDataTable } from "@/shared/components/collections/data-table/view
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { EmptyStateForSearchResults } from "@/shared/components/collections/empty-state-for-search-results";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
@@ -271,21 +270,12 @@ const SectionOfSimulationsForVariant = ({
 
       case "data":
         return (
-          <>
-            {stateOfSimulations.error === null ? null : (
-              <ErrorAlert
-                description="The latest simulations could not be loaded. Showing the last available list."
-                error={stateOfSimulations.error}
-                title="Simulation list may be out of date"
-              />
-            )}
-            <TableOfSimulationsForVariant
-              idOfProject={idOfProject}
-              idOfPrototype={idOfPrototype}
-              idOfVariant={idOfVariant}
-              simulations={stateOfSimulations.data}
-            />
-          </>
+          <TableOfSimulationsForVariant
+            idOfProject={idOfProject}
+            idOfPrototype={idOfPrototype}
+            idOfVariant={idOfVariant}
+            simulations={stateOfSimulations.data}
+          />
         );
 
       case "idle":

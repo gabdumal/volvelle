@@ -280,61 +280,53 @@ describe("SectionOfSimulationQueue", () => {
     expect(screen.queryByText("Trial progress")).not.toBeInTheDocument();
   });
 
-  it("preserves cached queue status after a failed background refresh", async () => {
-    await renderQueueScenario("queue:status-stale", {
+  it("does not display cached queue status after a failed refresh", async () => {
+    await renderQueueScenario("queue:status-error", {
       seed: (queryClient) => {
         queryClient.setQueryData(keysOfSimulation.queueStatus(), SIMULATION_QUEUE_STATUS_ACTIVE);
       },
     });
 
     expect(await screen.findByText("Queue status unavailable")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Queue status could not be refreshed. The last available status is still shown.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Worker-pool utilization")).toBeInTheDocument();
-    expect(screen.getByText(SIMULATION.name)).toBeInTheDocument();
+    expect(screen.queryByText("Worker-pool utilization")).not.toBeInTheDocument();
+    expect(screen.queryByText(SIMULATION.name)).not.toBeInTheDocument();
   });
 
-  it("preserves cached waiting simulations after a failed background refresh", async () => {
-    await renderQueueScenario("queue:waiting-stale", {
+  it("does not display cached waiting simulations after a failed refresh", async () => {
+    await renderQueueScenario("queue:waiting-error", {
       seed: (queryClient) => {
         queryClient.setQueryData(keysOfSimulation.queue(), QUEUED_SIMULATIONS);
       },
     });
 
     expect(await screen.findByText("Waiting queue unavailable")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "The waiting queue could not be refreshed. The last available list is still shown.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText(QUEUED_SIMULATION.name)).toBeInTheDocument();
+    expect(screen.queryByText(QUEUED_SIMULATION.name)).not.toBeInTheDocument();
+    expect(screen.getByText("Worker-pool utilization")).toBeInTheDocument();
+    expect(screen.getByText("1 queued")).toBeInTheDocument();
   });
 
-  it("preserves cached active-simulation details after a failed background refresh", async () => {
-    await renderQueueScenario("queue:active-detail-stale", {
+  it("does not display cached active-simulation details after a failed refresh", async () => {
+    await renderQueueScenario("queue:active-detail-error", {
       seed: (queryClient) => {
         queryClient.setQueryData(keysOfSimulation.detail(SIMULATION.id), SIMULATION);
       },
     });
 
-    expect(await screen.findByText("Active simulation may be out of date")).toBeInTheDocument();
-    expect(screen.getByText(SIMULATION.name)).toBeInTheDocument();
-    expect(screen.getByText("Trial progress")).toBeInTheDocument();
+    expect(await screen.findByText("Active simulation unavailable")).toBeInTheDocument();
+    expect(screen.queryByText(SIMULATION.name)).not.toBeInTheDocument();
+    expect(screen.queryByText("Trial progress")).not.toBeInTheDocument();
   });
 
-  it("preserves cached trial progress after a failed background refresh", async () => {
-    await renderQueueScenario("queue:active-summary-stale", {
+  it("does not display cached trial progress after a failed refresh", async () => {
+    await renderQueueScenario("queue:active-summary-error", {
       seed: (queryClient) => {
         queryClient.setQueryData(keysOfSimulation.summary(SIMULATION.id), SUMMARY_OF_SIMULATION);
       },
     });
 
-    expect(await screen.findByText("Trial progress may be out of date")).toBeInTheDocument();
+    expect(await screen.findByText("Trial progress unavailable")).toBeInTheDocument();
     expect(screen.getByText(SIMULATION.name)).toBeInTheDocument();
-    expect(screen.getByText("Trial progress")).toBeInTheDocument();
+    expect(screen.queryByText("Trial progress")).not.toBeInTheDocument();
   });
 
   it("does not render an active simulation when queue status says the slot is idle", async () => {

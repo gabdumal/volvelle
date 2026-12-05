@@ -17,6 +17,7 @@ import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
+import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 interface PropsOfPageForPrototypeCreation {
@@ -61,7 +62,9 @@ const PageForPrototypeCreation = ({ ancestors, idOfProject }: PropsOfPageForProt
 
 const ComponentForRouteToCreatePrototype = () => {
   const { idOfProject } = RouteOfProject.useParams();
-  const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
+  const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
+  throwIfQueryHasError(queryOfProject);
+  const { data: project } = queryOfProject;
   return (
     <PageForPrototypeCreation
       ancestors={createAncestorsOfPrototype(project)}

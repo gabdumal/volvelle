@@ -1,7 +1,6 @@
 interface QueryResultForState<TData> {
-  data: TData | undefined;
+  data?: TData;
   error: Error | null;
-  isFetching: boolean;
   isLoading: boolean;
 }
 
@@ -16,8 +15,6 @@ type StateOfQuery<TData> =
     }
   | {
       data: TData;
-      error: Error | null;
-      isRefreshing: boolean;
       kind: "data";
     }
   | {
@@ -25,22 +22,18 @@ type StateOfQuery<TData> =
       kind: "idle";
     };
 
+/** Maps query state to UI state, treating failures as errors even when cached data remains. */
 const stateOfQuery = <TData>(query: QueryResultForState<TData>): StateOfQuery<TData> => {
-  if (typeof query.data !== "undefined") {
-    return {
-      data: query.data,
-      error: query.error,
-      isRefreshing: query.isFetching,
-      kind: "data",
-    };
-  }
-
   if (query.error !== null) {
     return { error: query.error, kind: "error" };
   }
 
   if (query.isLoading) {
     return { error: null, kind: "loading" };
+  }
+
+  if (typeof query.data !== "undefined") {
+    return { data: query.data, kind: "data" };
   }
 
   return { error: null, kind: "idle" };

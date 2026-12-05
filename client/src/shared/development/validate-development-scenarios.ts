@@ -47,14 +47,6 @@ const SCHEMA_OF_DEVELOPMENT_QUERY_OVERRIDE = z.discriminatedUnion("state", [
     .object({
       data: z.json(),
       delayMs: SCHEMA_OF_DELAY_IN_MILLISECONDS.optional(),
-      error: SCHEMA_OF_DEVELOPMENT_QUERY_ERROR,
-      state: z.literal("error-with-data"),
-    })
-    .strict(),
-  z
-    .object({
-      data: z.json(),
-      delayMs: SCHEMA_OF_DELAY_IN_MILLISECONDS.optional(),
       state: z.literal("success"),
     })
     .strict(),
@@ -164,7 +156,7 @@ const validateQueryOverride = ({
     pathOfOverride,
   );
 
-  if (parsedOverride.state === "success" || parsedOverride.state === "error-with-data") {
+  if (parsedOverride.state === "success") {
     validateQueryData({
       data: parsedOverride.data,
       idOfQuery,

@@ -15,6 +15,7 @@ import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
+import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
@@ -58,7 +59,9 @@ const PageForProjectEditing = ({ ancestors, project }: PropsOfPageForProjectEdit
 
 const ComponentForRouteToEditProject = () => {
   const { idOfProject } = RouteOfProject.useParams();
-  const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
+  const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
+  throwIfQueryHasError(queryOfProject);
+  const { data: project } = queryOfProject;
 
   return <PageForProjectEditing ancestors={createAncestorsOfProject(project)} project={project} />;
 };

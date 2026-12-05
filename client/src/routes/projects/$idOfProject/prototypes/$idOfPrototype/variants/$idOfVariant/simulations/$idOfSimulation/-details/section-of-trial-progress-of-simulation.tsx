@@ -2,7 +2,6 @@ import type { DtoOfSummaryOfSimulation } from "@/shared/api/generated/simulation
 import type { StateOfQuery } from "@/shared/query/state-of-query";
 
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { Section } from "@/shared/components/layout/section";
 import { Skeleton } from "@/shared/components/ui/skeleton";
@@ -44,19 +43,10 @@ const SectionOfTrialProgressOfSimulation = ({
 
       case "data":
         return (
-          <div className="flex min-w-0 flex-col gap-3">
-            {stateOfSummary.error === null ? null : (
-              <ErrorAlert
-                description="The latest simulation results could not be loaded. Showing the last available results."
-                error={stateOfSummary.error}
-                title="Results may be out of date"
-              />
-            )}
-            <ProgressOfSimulation
-              countOfTrialsRequested={countOfTrialsRequested}
-              summary={stateOfSummary.data}
-            />
-          </div>
+          <ProgressOfSimulation
+            countOfTrialsRequested={countOfTrialsRequested}
+            summary={stateOfSummary.data}
+          />
         );
 
       default: {

@@ -40,7 +40,8 @@ const useAgentConfigurationsForAssignments = (
   };
 
   return {
-    agentConfigurations: agentConfigurationsQuery.data ?? [],
+    agentConfigurations:
+      agentConfigurationsQuery.error === null ? (agentConfigurationsQuery.data ?? []) : [],
     errorOfAgentConfigurations: agentConfigurationsQuery.isError
       ? getMessageOfError(agentConfigurationsQuery.error, "Agent configuration is unavailable.")
       : null,

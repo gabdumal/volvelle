@@ -10,23 +10,32 @@ import { EMPTY } from "@/shared/lib/utils";
 const useSimulationQueueViewModel = () => {
   const queueStatusQuery = useQuery(queriesOfSimulation.queueStatus());
   const queueQuery = useQuery(queriesOfSimulation.queue());
-  const idOfActiveSimulation = queueStatusQuery.data?.idOfActiveSimulation ?? null;
+  const queueStatus = queueStatusQuery.error === null ? (queueStatusQuery.data ?? null) : null;
+  const hasQueueStatusData = queueStatus !== null;
+  const idOfActiveSimulation = queueStatus?.idOfActiveSimulation ?? null;
   const activeSimulationQuery = useQuery({
     ...queriesOfSimulation.detail(idOfActiveSimulation ?? ""),
     enabled: idOfActiveSimulation !== null,
   });
-  const activeSimulation = activeSimulationQuery.data;
+  const activeSimulation =
+    activeSimulationQuery.error === null ? (activeSimulationQuery.data ?? null) : null;
   const activeSimulationSummaryQuery = useQuery({
     ...queriesOfSimulation.summary(
       idOfActiveSimulation ?? "",
       shouldPollSimulation(activeSimulation ?? null),
     ),
-    enabled: idOfActiveSimulation !== null && typeof activeSimulation !== "undefined",
+    enabled: idOfActiveSimulation !== null && activeSimulation !== null,
   });
-  const queuedSimulations = queueQuery.data ?? [];
-  const workerPoolCapacity = queueStatusQuery.data?.workerPoolCapacity ?? EMPTY;
+  const summaryOfActiveSimulation =
+    activeSimulationSummaryQuery.error === null
+      ? (activeSimulationSummaryQuery.data ?? null)
+      : null;
+  const queuedSimulations = queueQuery.error === null ? (queueQuery.data ?? []) : [];
+  const hasQueuedSimulationsData =
+    queueQuery.error === null && typeof queueQuery.data !== "undefined";
+  const workerPoolCapacity = queueStatus?.workerPoolCapacity ?? EMPTY;
   const countOfLeasedWorkers = Math.min(
-    queueStatusQuery.data?.countOfLeasedWorkers ?? EMPTY,
+    queueStatus?.countOfLeasedWorkers ?? EMPTY,
     workerPoolCapacity,
   );
 
@@ -53,18 +62,20 @@ const useSimulationQueueViewModel = () => {
   return {
     activeSimulation,
     countOfLeasedWorkers,
-    countOfQueuedSimulations:
-      queueQuery.data?.length ?? queueStatusQuery.data?.countOfQueuedSimulations ?? EMPTY,
+    countOfQueuedSimulations: hasQueuedSimulationsData
+      ? queuedSimulations.length
+      : (queueStatus?.countOfQueuedSimulations ?? EMPTY),
     errorOfActiveSimulation: activeSimulationQuery.error,
     errorOfActiveSimulationSummary: activeSimulationSummaryQuery.error,
     errorOfQueueStatus: queueStatusQuery.error,
     errorOfQueuedSimulations: queueQuery.error,
-    hasQueueStatusData: typeof queueStatusQuery.data !== "undefined",
+    hasQueueStatusData,
     hasQueuedSimulations: queuedSimulations.length > EMPTY,
-    hasQueuedSimulationsData: typeof queueQuery.data !== "undefined",
+    hasQueuedSimulationsData,
     idOfActiveSimulation,
     isActiveSimulationPending: activeSimulationQuery.isPending && idOfActiveSimulation !== null,
-    isActiveSimulationSummaryPending: activeSimulationSummaryQuery.isPending,
+    isActiveSimulationSummaryPending:
+      activeSimulationSummaryQuery.isPending && activeSimulation !== null,
     isQueueStatusPending: queueStatusQuery.isPending,
     isQueuedSimulationsPending: queueQuery.isPending,
     percentageOfWorkerPoolInUse: percentageOfTotal(countOfLeasedWorkers, workerPoolCapacity),
@@ -72,7 +83,7 @@ const useSimulationQueueViewModel = () => {
     retryActiveSimulation,
     retryActiveSimulationSummary,
     retryQueue,
-    summaryOfActiveSimulation: activeSimulationSummaryQuery.data,
+    summaryOfActiveSimulation,
     workerPoolCapacity,
   };
 };

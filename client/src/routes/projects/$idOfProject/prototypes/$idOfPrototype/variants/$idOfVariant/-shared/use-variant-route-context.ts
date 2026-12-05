@@ -3,6 +3,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
+import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 
 interface PropsOfUseVariantRouteContext {
   idOfProject: string;
@@ -16,11 +17,15 @@ const useVariantRouteContext = ({
   idOfPrototype,
   idOfVariant,
 }: PropsOfUseVariantRouteContext) => {
-  const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
-  const { data: prototype } = useSuspenseQuery(
-    queriesOfPrototype.detail(idOfProject, idOfPrototype),
-  );
-  const { data: catalogue } = useSuspenseQuery(queriesOfVariant.catalogue(idOfPrototype));
+  const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
+  const queryOfPrototype = useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
+  const queryOfCatalogue = useSuspenseQuery(queriesOfVariant.catalogue(idOfPrototype));
+  throwIfQueryHasError(queryOfProject);
+  throwIfQueryHasError(queryOfPrototype);
+  throwIfQueryHasError(queryOfCatalogue);
+  const { data: project } = queryOfProject;
+  const { data: prototype } = queryOfPrototype;
+  const { data: catalogue } = queryOfCatalogue;
   const variant = catalogue.variants.find((candidate) => candidate.id === idOfVariant);
 
   return { project, prototype, variant };

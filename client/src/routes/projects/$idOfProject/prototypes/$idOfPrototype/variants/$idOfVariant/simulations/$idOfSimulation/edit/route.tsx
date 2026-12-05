@@ -27,6 +27,7 @@ import {
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
+import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
@@ -162,12 +163,14 @@ const ComponentForNotFoundSimulation = () => {
 
 const ComponentForRouteToEditSimulation = () => {
   const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = RouteOfSimulation.useParams();
-  const { data: simulation } = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
+  const queryOfSimulation = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
   const { project, prototype, variant } = useVariantRouteContext({
     idOfProject,
     idOfPrototype,
     idOfVariant,
   });
+  throwIfQueryHasError(queryOfSimulation);
+  const { data: simulation } = queryOfSimulation;
 
   if (typeof variant === "undefined" || simulation.idOfVariant !== idOfVariant) {
     return <ComponentForNotFoundSimulation />;

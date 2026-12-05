@@ -355,16 +355,12 @@ interface PropsOfWorkspaceOfVariants {
   catalogue: DtoOfCatalogueOfVariants;
   idOfProject: string;
   idOfPrototype: string;
-  onRetry: () => void;
-  refreshError: Error | null;
 }
 
 const WorkspaceOfVariants = ({
   catalogue,
   idOfProject,
   idOfPrototype,
-  onRetry,
-  refreshError,
 }: PropsOfWorkspaceOfVariants) => {
   const draft = useVariantActivationDraft({ variants: catalogue.variants });
   const { setViewOfVariantWorkspace, viewOfVariantWorkspace } = useStateOfVariantWorkspace();
@@ -377,19 +373,6 @@ const WorkspaceOfVariants = ({
 
   return (
     <div className="grid min-w-0 gap-4">
-      {refreshError === null ? null : (
-        <ErrorAlert
-          actions={
-            <Button onClick={onRetry} size="sm" variant="outline">
-              Try again
-            </Button>
-          }
-          className="flex flex-wrap items-center justify-between gap-3 pr-4"
-          description="Showing the last available catalogue."
-          error={refreshError}
-          title="Could not refresh the variant catalogue"
-        />
-      )}
       <Tabs
         className="w-full min-w-0"
         onValueChange={handleViewChange}

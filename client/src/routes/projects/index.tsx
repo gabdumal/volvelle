@@ -17,7 +17,6 @@ import { DataTableOfEntities } from "@/shared/components/collections/data-table-
 import { createColumnsOfEntity } from "@/shared/components/collections/data-table/columns/create-columns-of-entity";
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
@@ -100,37 +99,30 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
 
       case "error":
         return (
-          <DataLoadingErrorState
-            description="It was not possible to load your projects. Check the application status and try again."
-            error={stateOfProjects.error}
-            onRetry={retryLoadingProjects}
-            title="Projects could not be loaded"
-          />
+          <div>
+            <DataLoadingErrorState
+              description="It was not possible to load your projects. Check the application status and try again."
+              error={stateOfProjects.error}
+              onRetry={retryLoadingProjects}
+              title="Projects could not be loaded"
+            />
+          </div>
         );
 
       case "data":
-        return (
-          <>
-            {stateOfProjects.error === null ? null : (
-              <ErrorAlert
-                description="Projects could not be refreshed. Previously loaded information is still shown."
-                error={stateOfProjects.error}
-                title="Projects refresh failed"
-              />
-            )}
-            {stateOfProjects.data.length === EMPTY ? (
-              <EmptyStateForCollection
-                description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
-                nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
-              />
-            ) : (
-              <TableOfProjects
-                data={stateOfProjects.data}
-                onSearchChange={onSearchChange}
-                valueOfSearch={queryOfSearch}
-              />
-            )}
-          </>
+        return stateOfProjects.data.length === EMPTY ? (
+          <div>
+            <EmptyStateForCollection
+              description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
+              nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
+            />
+          </div>
+        ) : (
+          <TableOfProjects
+            data={stateOfProjects.data}
+            onSearchChange={onSearchChange}
+            valueOfSearch={queryOfSearch}
+          />
         );
 
       case "idle":

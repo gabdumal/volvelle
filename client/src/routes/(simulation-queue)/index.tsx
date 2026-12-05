@@ -14,7 +14,6 @@ import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
 import { useSimulationQueueViewModel } from "@/routes/(simulation-queue)/-use-simulation-queue-view-model";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { HeadingBlock } from "@/shared/components/layout/heading-block";
 import { Page } from "@/shared/components/layout/page";
@@ -89,39 +88,24 @@ const PLACEHOLDERS_OF_SIMULATION_QUEUE = ["first", "second"] as const;
 interface PropsOfSimulationQueryErrorFeedback {
   description: string;
   error: Error | null;
-  hasData: boolean;
   onRetry: () => Promise<void>;
-  staleDescription: string;
-  staleTitle: string;
   title: string;
 }
 
 const SimulationQueryErrorFeedback = ({
   description,
   error,
-  hasData,
   onRetry,
-  staleDescription,
-  staleTitle,
   title,
-}: PropsOfSimulationQueryErrorFeedback) => {
-  if (error === null) {
-    return null;
-  }
-
-  if (!hasData) {
-    return (
-      <DataLoadingErrorState
-        description={description}
-        error={error}
-        onRetry={onRetry}
-        title={title}
-      />
-    );
-  }
-
-  return <ErrorAlert description={staleDescription} error={error} title={staleTitle} />;
-};
+}: PropsOfSimulationQueryErrorFeedback) =>
+  error === null ? null : (
+    <DataLoadingErrorState
+      description={description}
+      error={error}
+      onRetry={onRetry}
+      title={title}
+    />
+  );
 
 const SectionOfSimulationQueue = () => {
   const {
@@ -169,24 +153,18 @@ const SectionOfSimulationQueue = () => {
   return (
     <>
       {errorOfQueueStatus === null ? null : (
-        <ErrorAlert
-          description={
-            hasQueueStatusData
-              ? "Queue status could not be refreshed. The last available status is still shown."
-              : "Queue status is unavailable. Other queue information may still be shown."
-          }
+        <DataLoadingErrorState
+          description="Queue status could not be loaded. Check the application status and try again."
           error={errorOfQueueStatus}
+          onRetry={retryQueue}
           title="Queue status unavailable"
         />
       )}
       {errorOfQueuedSimulations === null ? null : (
-        <ErrorAlert
-          description={
-            hasQueuedSimulationsData
-              ? "The waiting queue could not be refreshed. The last available list is still shown."
-              : "The waiting queue could not be loaded."
-          }
+        <DataLoadingErrorState
+          description="The waiting queue could not be loaded. Check the application status and try again."
           error={errorOfQueuedSimulations}
+          onRetry={retryQueue}
           title="Waiting queue unavailable"
         />
       )}
@@ -231,20 +209,17 @@ const SectionOfSimulationQueue = () => {
       <SimulationQueryErrorFeedback
         description="The active simulation details could not be loaded. Queue status and waiting simulations remain available."
         error={errorOfActiveSimulation}
-        hasData={typeof activeSimulation !== "undefined"}
         onRetry={retryActiveSimulation}
-        staleDescription="The active simulation details could not be refreshed. The last available details are still shown."
-        staleTitle="Active simulation may be out of date"
         title="Active simulation unavailable"
       />
 
-      {typeof activeSimulation === "undefined" ? null : (
+      {activeSimulation === null ? null : (
         <CardForSimulation
           description={activeSimulation.id}
           heading="Active simulation"
           simulation={activeSimulation}
         >
-          {typeof summaryOfActiveSimulation === "undefined" ? null : (
+          {summaryOfActiveSimulation === null ? null : (
             <BlockOfTrialProgressOfSimulation
               countOfTrialsRequested={activeSimulation.countOfTrialsRequested}
               summary={summaryOfActiveSimulation}
@@ -260,10 +235,7 @@ const SectionOfSimulationQueue = () => {
           <SimulationQueryErrorFeedback
             description="Trial progress for the active simulation could not be loaded."
             error={errorOfActiveSimulationSummary}
-            hasData={typeof summaryOfActiveSimulation !== "undefined"}
             onRetry={retryActiveSimulationSummary}
-            staleDescription="Trial progress could not be refreshed. The last available results are still shown."
-            staleTitle="Trial progress may be out of date"
             title="Trial progress unavailable"
           />
         </CardForSimulation>
@@ -344,7 +316,7 @@ const Route = createFileRoute("/(simulation-queue)/")({
   component: PageForSimulationQueue,
   loader: async ({ abortController, context, preload }) => {
     // Render the page shell immediately; the queue sections observe these queries and
-    // render their own loading, stale-data, and error states as the results arrive.
+    // render their own loading, error, and empty states as the results arrive.
     await Promise.all([
       startQueryWithDevelopmentState({
         abortController,

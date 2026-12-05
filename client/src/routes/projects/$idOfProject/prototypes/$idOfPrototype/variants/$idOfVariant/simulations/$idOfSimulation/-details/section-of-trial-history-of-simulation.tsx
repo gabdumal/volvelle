@@ -14,7 +14,6 @@ import { FiltersOfDataTable } from "@/shared/components/collections/data-table/c
 import { ResultsOfDataTable } from "@/shared/components/collections/data-table/controls/results-of-data-table";
 import { SelectForDataTableFilter } from "@/shared/components/collections/data-table/controls/select-for-data-table-filter";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { Section } from "@/shared/components/layout/section";
 import { Badge } from "@/shared/components/ui/badge";
@@ -242,13 +241,6 @@ const SectionOfTrialHistoryOfSimulation = ({
       case "data":
         return (
           <div className="flex min-w-0 flex-col gap-3">
-            {stateOfTrials.error === null ? null : (
-              <ErrorAlert
-                description="The latest trial history could not be loaded. Showing the last available records."
-                error={stateOfTrials.error}
-                title="Trial history may be out of date"
-              />
-            )}
             {stateOfTrials.data.length === EMPTY ? (
               <EmptyState
                 appearance="dashed"
