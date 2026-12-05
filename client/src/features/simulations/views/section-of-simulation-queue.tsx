@@ -1,7 +1,6 @@
 import { IconActivity } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
-import { isLoadErrorOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { useSimulationQueueViewModel } from "@/features/simulations/hooks/use-simulation-queue-view-model";
 import { DECIMAL_PLACES_FOR_PERCENTAGE } from "@/features/simulations/model/utilities-of-simulation";
 import { BlockOfTrialProgressOfSimulation } from "@/features/simulations/views/block-of-trial-progress-of-simulation";
@@ -16,13 +15,52 @@ import { Skeleton } from "@/shared/components/ui/skeleton";
 
 const PLACEHOLDERS_OF_SIMULATION_QUEUE = ["first", "second"] as const;
 
+interface PropsOfSimulationQueryErrorFeedback {
+  description: string;
+  error: Error | null;
+  hasData: boolean;
+  onRetry: () => Promise<void>;
+  staleDescription: string;
+  staleTitle: string;
+  title: string;
+}
+
+const SimulationQueryErrorFeedback = ({
+  description,
+  error,
+  hasData,
+  onRetry,
+  staleDescription,
+  staleTitle,
+  title,
+}: PropsOfSimulationQueryErrorFeedback) => {
+  if (error === null) {
+    return null;
+  }
+
+  if (!hasData) {
+    return (
+      <DataLoadingErrorState
+        description={description}
+        error={error}
+        onRetry={onRetry}
+        title={title}
+      />
+    );
+  }
+
+  return <ErrorAlert description={staleDescription} error={error} title={staleTitle} />;
+};
+
 const SectionOfSimulationQueue = () => {
   const {
     activeSimulation,
     countOfLeasedWorkers,
     countOfQueuedSimulations,
-    error,
+    errorOfActiveSimulation,
     errorOfActiveSimulationSummary,
+    errorOfQueuedSimulations,
+    errorOfQueueStatus,
     hasQueuedSimulations,
     hasQueuedSimulationsData,
     hasQueueStatusData,
@@ -33,20 +71,25 @@ const SectionOfSimulationQueue = () => {
     isQueueStatusPending,
     percentageOfWorkerPoolInUse,
     queuedSimulations,
+    retryActiveSimulation,
+    retryActiveSimulationSummary,
     retryQueue,
     summaryOfActiveSimulation,
     workerPoolCapacity,
   } = useSimulationQueueViewModel();
 
-  const hasQueueData = hasQueueStatusData || hasQueuedSimulationsData;
-  const hasQueueLoadError = error !== null && isLoadErrorOfSimulation(error);
+  const hasInitialErrorsForBothQueueQueries =
+    !hasQueueStatusData &&
+    errorOfQueueStatus !== null &&
+    !hasQueuedSimulationsData &&
+    errorOfQueuedSimulations !== null;
 
-  if (hasQueueLoadError && !hasQueueData) {
+  if (hasInitialErrorsForBothQueueQueries) {
     return (
       <Section title="Simulation queue">
         <DataLoadingErrorState
           description="The simulation queue could not be loaded. Check the application status and try again."
-          error={error}
+          error={errorOfQueueStatus}
           onRetry={retryQueue}
           title="Simulation queue could not be loaded"
         />
@@ -60,13 +103,28 @@ const SectionOfSimulationQueue = () => {
         Simulations execute in FIFO order. One simulation runs at a time, while its trials use the
         available worker pool.
       </p>
-      {hasQueueLoadError ? (
+      {errorOfQueueStatus === null ? null : (
         <ErrorAlert
-          description="The queue could not be refreshed. Previously loaded information is still shown."
-          error={error}
-          title="Queue refresh failed"
+          description={
+            hasQueueStatusData
+              ? "Queue status could not be refreshed. The last available status is still shown."
+              : "Queue status is unavailable. Other queue information may still be shown."
+          }
+          error={errorOfQueueStatus}
+          title="Queue status unavailable"
         />
-      ) : null}
+      )}
+      {errorOfQueuedSimulations === null ? null : (
+        <ErrorAlert
+          description={
+            hasQueuedSimulationsData
+              ? "The waiting queue could not be refreshed. The last available list is still shown."
+              : "The waiting queue could not be loaded."
+          }
+          error={errorOfQueuedSimulations}
+          title="Waiting queue unavailable"
+        />
+      )}
       {isQueueStatusPending ? (
         <div aria-busy="true" className="flex flex-col gap-2 rounded-lg border p-4">
           <Skeleton className="h-4 w-40" />
@@ -104,6 +162,15 @@ const SectionOfSimulationQueue = () => {
           <Skeleton className="h-3 w-1/3" />
         </div>
       ) : null}
+      <SimulationQueryErrorFeedback
+        description="The active simulation details could not be loaded. Queue status and waiting simulations remain available."
+        error={errorOfActiveSimulation}
+        hasData={typeof activeSimulation !== "undefined"}
+        onRetry={retryActiveSimulation}
+        staleDescription="The active simulation details could not be refreshed. The last available details are still shown."
+        staleTitle="Active simulation may be out of date"
+        title="Active simulation unavailable"
+      />
       {typeof activeSimulation === "undefined" ? null : (
         <CardForSimulation
           description={activeSimulation.id}
@@ -123,13 +190,15 @@ const SectionOfSimulationQueue = () => {
               <Skeleton className="h-3 w-28" />
             </div>
           ) : null}
-          {errorOfActiveSimulationSummary === null ? null : (
-            <ErrorAlert
-              description="Trial progress could not be refreshed. Showing the last available results when possible."
-              error={errorOfActiveSimulationSummary}
-              title="Trial progress unavailable"
-            />
-          )}
+          <SimulationQueryErrorFeedback
+            description="Trial progress for the active simulation could not be loaded."
+            error={errorOfActiveSimulationSummary}
+            hasData={typeof summaryOfActiveSimulation !== "undefined"}
+            onRetry={retryActiveSimulationSummary}
+            staleDescription="Trial progress could not be refreshed. The last available results are still shown."
+            staleTitle="Trial progress may be out of date"
+            title="Trial progress unavailable"
+          />
         </CardForSimulation>
       )}
       {hasQueueStatusData && idOfActiveSimulation === null ? (

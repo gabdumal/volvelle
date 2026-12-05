@@ -10,6 +10,7 @@ import { NotFoundVariantState } from "@/features/variants/views/states/not-found
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 const ComponentForRouteToDetailSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
@@ -46,6 +47,30 @@ const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/",
 )({
   component: ComponentForRouteToDetailSimulation,
+  loader: async ({ abortController, context, params, preload }) => {
+    // Simulation metadata is required to render the page; summary and trial history are not.
+    // Start those section queries without delaying the page shell.
+    await Promise.all([
+      startQueryWithDevelopmentState({
+        abortController,
+        idOfRoute:
+          "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
+        optionsOfQuery: queriesOfSimulation.summary(params.idOfSimulation),
+        preload,
+        queryClient: context.queryClient,
+      }),
+      startQueryWithDevelopmentState({
+        abortController,
+        idOfRoute:
+          "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
+        optionsOfQuery: queriesOfSimulation.trials(params.idOfSimulation),
+        preload,
+        queryClient: context.queryClient,
+      }),
+    ]);
+    return null;
+  },
+  loaderDeps: () => ({}),
 });
 
 export { Route };

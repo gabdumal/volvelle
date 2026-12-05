@@ -1,27 +1,23 @@
 import { IconPlus } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import {
-  type ErrorComponentProps,
   Link,
   createFileRoute,
   stripSearchParams,
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
-import { Suspense } from "react";
 
 import { createAncestorsOfProject } from "@/app/composition/ancestors-of-resource-hierarchy";
 import { ContentOfProjectPrototypes } from "@/app/composition/content-of-project-prototypes";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { PageForProjectDetails } from "@/features/projects/pages/page-for-project-details";
-import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
-import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
-import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
+import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
   SCHEMA_OF_SEARCH_OF_COLLECTION,
@@ -60,39 +56,34 @@ const ComponentForRouteToDetailProject = () => {
         }
         title="Prototypes"
       >
-        <Suspense fallback={<SkeletonOfDataTable />}>
-          <ContentOfProjectPrototypes
-            idOfProject={idOfProject}
-            onSearchChange={handleSearchChange}
-            queryOfSearch={termOfSearch}
-          />
-        </Suspense>
+        <ContentOfProjectPrototypes
+          idOfProject={idOfProject}
+          onSearchChange={handleSearchChange}
+          queryOfSearch={termOfSearch}
+        />
       </Section>
     </PageForProjectDetails>
-  );
-};
-
-const ComponentForErrorOnRouteToDetailProject = ({ error }: ErrorComponentProps) => {
-  const { idOfProject } = RouteOfProject.useParams();
-
-  return (
-    <ErrorComponentOfEntity
-      definitionOfEntity={DEFINITION_OF_PROTOTYPE}
-      error={error}
-      idOfRoute="/projects/$idOfProject/"
-      nameOfEntity={DEFINITION_OF_PROTOTYPE.names.plural}
-      optionsOfQuery={queriesOfPrototype.list(idOfProject)}
-    />
   );
 };
 
 /* oxlint-disable sort-keys */
 const Route = createFileRoute("/projects/$idOfProject/")({
   component: ComponentForRouteToDetailProject,
-  errorComponent: ComponentForErrorOnRouteToDetailProject,
   validateSearch: SCHEMA_OF_SEARCH_OF_COLLECTION,
   search: {
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_COLLECTION)],
+  },
+  // Search filtering is client-side; the prototype collection does not depend on it.
+  loaderDeps: () => ({}),
+  loader: async ({ abortController, context, params, preload }) => {
+    await startQueryWithDevelopmentState({
+      abortController,
+      idOfRoute: "/projects/$idOfProject",
+      optionsOfQuery: queriesOfPrototype.list(params.idOfProject),
+      preload,
+      queryClient: context.queryClient,
+    });
+    return null;
   },
 });
 /* oxlint-enable sort-keys */

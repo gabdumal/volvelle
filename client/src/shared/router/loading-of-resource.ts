@@ -33,7 +33,8 @@ const loadQueryOfRoute = async <TData, TQueryKey extends QueryKey>({
 const startQueryOfRoute = <TData, TQueryKey extends QueryKey>(
   props: PropsOfLoadQueryOfRoute<TData, TQueryKey>,
 ): void => {
-  // Cached failures are forwarded by the observing Suspense query to the route error boundary.
+  // Keep failures in the query cache so the observing useQuery or useSuspenseQuery
+  // can present the appropriate local or route-level feedback.
   loadQueryOfRoute(props).catch(() => null);
 };
 

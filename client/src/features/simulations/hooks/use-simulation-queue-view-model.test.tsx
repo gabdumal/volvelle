@@ -91,4 +91,23 @@ describe("useSimulationQueueViewModel", () => {
     expect(result.current.queuedSimulations).toEqual(queuedSimulations);
     expect(result.current.countOfQueuedSimulations).toBe(AT_LEAST_ONE);
   });
+
+  it("keeps queue-status and waiting-queue failures independent", async () => {
+    const errorOfQueueStatus = new Error("Queue status unavailable.");
+    const errorOfQueuedSimulations = new Error("Waiting queue unavailable.");
+
+    vi.spyOn(apiOfSimulation, "getQueueStatus").mockRejectedValue(errorOfQueueStatus);
+    vi.spyOn(apiOfSimulation, "listQueued").mockRejectedValue(errorOfQueuedSimulations);
+
+    const { result } = renderHook(() => useSimulationQueueViewModel(), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.errorOfQueueStatus).toBe(errorOfQueueStatus);
+      expect(result.current.errorOfQueuedSimulations).toBe(errorOfQueuedSimulations);
+    });
+
+    expect(result.current.hasQueueStatusData).toBe(false);
+    expect(result.current.hasQueuedSimulationsData).toBe(false);
+    expect(result.current.errorOfActiveSimulation).toBeNull();
+  });
 });

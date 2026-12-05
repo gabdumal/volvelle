@@ -30,6 +30,13 @@ const useSimulationQueueViewModel = () => {
     workerPoolCapacity,
   );
 
+  const retryActiveSimulation = async (): Promise<void> => {
+    await activeSimulationQuery.refetch({ throwOnError: true });
+  };
+  const retryActiveSimulationSummary = async (): Promise<void> => {
+    await activeSimulationSummaryQuery.refetch({ throwOnError: true });
+  };
+
   const retryQueue = async (): Promise<void> => {
     await Promise.all([
       queueStatusQuery.refetch({ throwOnError: true }),
@@ -48,8 +55,10 @@ const useSimulationQueueViewModel = () => {
     countOfLeasedWorkers,
     countOfQueuedSimulations:
       queueQuery.data?.length ?? queueStatusQuery.data?.countOfQueuedSimulations ?? EMPTY,
-    error: queueStatusQuery.error ?? queueQuery.error ?? activeSimulationQuery.error,
+    errorOfActiveSimulation: activeSimulationQuery.error,
     errorOfActiveSimulationSummary: activeSimulationSummaryQuery.error,
+    errorOfQueueStatus: queueStatusQuery.error,
+    errorOfQueuedSimulations: queueQuery.error,
     hasQueueStatusData: typeof queueStatusQuery.data !== "undefined",
     hasQueuedSimulations: queuedSimulations.length > EMPTY,
     hasQueuedSimulationsData: typeof queueQuery.data !== "undefined",
@@ -60,6 +69,8 @@ const useSimulationQueueViewModel = () => {
     isQueuedSimulationsPending: queueQuery.isPending,
     percentageOfWorkerPoolInUse: percentageOfTotal(countOfLeasedWorkers, workerPoolCapacity),
     queuedSimulations,
+    retryActiveSimulation,
+    retryActiveSimulationSummary,
     retryQueue,
     summaryOfActiveSimulation: activeSimulationSummaryQuery.data,
     workerPoolCapacity,
