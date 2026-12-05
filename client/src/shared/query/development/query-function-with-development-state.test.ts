@@ -88,6 +88,80 @@ describe("query function with development state", () => {
     expect(executeQuery).not.toHaveBeenCalled();
   });
 
+  it("retains the configured data when a development refresh fails", async () => {
+    const queryClient = createQueryClient();
+    const executeQuery = vi.fn(async () => await Promise.resolve([]));
+    const data = [{ id: "project", name: "Previously loaded project", notes: "Cached data." }];
+    initializeScenario({
+      "projects:list": {
+        data,
+        error: { message: "Simulated refresh failure." },
+        state: "error-with-data",
+      },
+    });
+
+    await expect(
+      queryClient.query({
+        queryFn: queryFunctionWithDevelopmentState("projects:list", executeQuery),
+        queryKey: QUERY_KEY,
+      }),
+    ).rejects.toThrow("Simulated refresh failure.");
+
+    expect(queryClient.getQueryData(QUERY_KEY)).toEqual(data);
+    expect(queryClient.getQueryState(QUERY_KEY)?.status).toBe("error");
+    expect(executeQuery).not.toHaveBeenCalled();
+  });
+
+  it("rejects refresh-error fixtures that do not match the query response schema", () => {
+    expect(() =>
+      initializeDevelopmentOverrides({
+        configuration: {
+          activeScenario: "invalid-refresh-error",
+          scenarios: {
+            "invalid-refresh-error": {
+              queries: {
+                "projects:list": {
+                  data: [{ id: "project", name: 42, notes: "Invalid fixture." }],
+                  error: { message: "Simulated refresh failure." },
+                  state: "error-with-data",
+                },
+              },
+            },
+          },
+        },
+        isDevelopment: true,
+        schemasOfQueries: SCHEMAS_OF_DEVELOPMENT_QUERIES,
+      }),
+    ).toThrow("scenarios.invalid-refresh-error.queries.projects:list.data:");
+  });
+
+  it("preserves previously cached data when a development refresh fails", async () => {
+    const queryClient = createQueryClient();
+    const cachedData = [{ id: "cached-project", name: "Cached project", notes: "Existing data." }];
+    const fallbackData = [{ id: "fixture-project", name: "Fixture project", notes: "Fallback." }];
+    queryClient.setQueryData(QUERY_KEY, cachedData);
+    initializeScenario({
+      "projects:list": {
+        data: fallbackData,
+        error: { message: "Simulated refresh failure." },
+        state: "error-with-data",
+      },
+    });
+
+    await expect(
+      queryClient.query({
+        queryFn: queryFunctionWithDevelopmentState(
+          "projects:list",
+          async () => await Promise.resolve([]),
+        ),
+        queryKey: QUERY_KEY,
+      }),
+    ).rejects.toThrow("Simulated refresh failure.");
+
+    expect(queryClient.getQueryData(QUERY_KEY)).toEqual(cachedData);
+    expect(queryClient.getQueryState(QUERY_KEY)?.status).toBe("error");
+  });
+
   it("keeps a pending query pending until TanStack Query cancels it", async () => {
     const executeQuery = vi.fn(async () => await Promise.resolve([]));
     const queryClient = createQueryClient();

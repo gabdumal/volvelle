@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import type { ScenarioOfDevelopment } from "@/shared/development/types-of-development-scenarios";
+
 import CONFIGURATION_OF_DEVELOPMENT_SCENARIOS from "@/app/composition/scenarios-example";
 import { SCHEMAS_OF_DEVELOPMENT_QUERIES } from "@/app/composition/schemas-of-development-queries";
 import { PROJECT } from "@/features/projects/development/fixtures-of-project";
@@ -23,20 +25,104 @@ import {
   CATALOGUE_OF_VARIANTS,
   VARIANT,
 } from "@/features/variants/development/fixtures-of-variant";
-import { REGISTRY_OF_DEVELOPMENT_QUERIES } from "@/shared/development/registry-of-development-queries";
+import {
+  type IdOfDevelopmentQuery,
+  REGISTRY_OF_DEVELOPMENT_QUERIES,
+} from "@/shared/development/registry-of-development-queries";
 import { REGISTRY_OF_DEVELOPMENT_ROUTES } from "@/shared/development/registry-of-development-routes";
 import { validateDevelopmentScenarios } from "@/shared/development/validate-development-scenarios";
 
 const NEGATIVE_DELAY_IN_MILLISECONDS = -1;
 
 describe("development scenario validation", () => {
-  it("accepts the example configuration and validates successful query fixtures", () => {
+  it("accepts the example configuration and validates query fixtures", () => {
     expect(() =>
       validateDevelopmentScenarios(
         CONFIGURATION_OF_DEVELOPMENT_SCENARIOS,
         SCHEMAS_OF_DEVELOPMENT_QUERIES,
       ),
     ).not.toThrow();
+  });
+
+  it("provides query scenarios for initial loading, initial errors, and refresh errors", () => {
+    const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
+    const scenariosById: Record<keyof typeof scenarios, ScenarioOfDevelopment> = scenarios;
+    const scenariosOfQueryStates: {
+      expectedState: "pending" | "error" | "error-with-data";
+      id: keyof typeof scenarios;
+      idOfQuery: IdOfDevelopmentQuery;
+    }[] = [
+      { expectedState: "pending", id: "projects:loading", idOfQuery: "projects:list" },
+      { expectedState: "error", id: "projects:error", idOfQuery: "projects:list" },
+      {
+        expectedState: "error-with-data",
+        id: "projects:refresh-error",
+        idOfQuery: "projects:list",
+      },
+      { expectedState: "pending", id: "prototypes:loading", idOfQuery: "prototypes:list" },
+      { expectedState: "error", id: "prototypes:error", idOfQuery: "prototypes:list" },
+      {
+        expectedState: "error-with-data",
+        id: "prototypes:refresh-error",
+        idOfQuery: "prototypes:list",
+      },
+      { expectedState: "pending", id: "variants:loading", idOfQuery: "variants:catalogue" },
+      { expectedState: "error", id: "variants:error", idOfQuery: "variants:catalogue" },
+      {
+        expectedState: "error-with-data",
+        id: "variants:refresh-error",
+        idOfQuery: "variants:catalogue",
+      },
+      {
+        expectedState: "pending",
+        id: "simulations:variant-history-loading",
+        idOfQuery: "simulations:list-of-variant",
+      },
+      {
+        expectedState: "error",
+        id: "simulations:variant-history-error",
+        idOfQuery: "simulations:list-of-variant",
+      },
+      {
+        expectedState: "error-with-data",
+        id: "simulations:variant-history-refresh-error",
+        idOfQuery: "simulations:list-of-variant",
+      },
+      {
+        expectedState: "pending",
+        id: "simulations:summary-loading",
+        idOfQuery: "simulations:summary",
+      },
+      {
+        expectedState: "error",
+        id: "simulations:summary-error",
+        idOfQuery: "simulations:summary",
+      },
+      {
+        expectedState: "error-with-data",
+        id: "simulations:summary-refresh-error",
+        idOfQuery: "simulations:summary",
+      },
+      {
+        expectedState: "pending",
+        id: "simulations:trials-loading",
+        idOfQuery: "simulations:trials",
+      },
+      {
+        expectedState: "error",
+        id: "simulations:trials-error",
+        idOfQuery: "simulations:trials",
+      },
+      {
+        expectedState: "error-with-data",
+        id: "simulations:trials-refresh-error",
+        idOfQuery: "simulations:trials",
+      },
+    ];
+
+    for (const { expectedState, id, idOfQuery } of scenariosOfQueryStates) {
+      expect(scenariosById[id].queries?.[idOfQuery]?.state).toBe(expectedState);
+    }
   });
 
   it("covers every registered query in the global pending, error, and success scenarios", () => {

@@ -106,46 +106,57 @@ const ContentOfProjectPrototypes = ({
     await queryOfPrototypes.refetch({ throwOnError: true });
   };
 
-  if (stateOfPrototypes.kind === "loading") {
-    return <SkeletonOfDataTable />;
-  }
-  if (stateOfPrototypes.kind === "error") {
-    return (
-      <DataLoadingErrorState
-        description="The prototypes for this project could not be loaded. Check the application status and try again."
-        error={stateOfPrototypes.error}
-        onRetry={retryLoadingPrototypes}
-        title="Prototypes could not be loaded"
-      />
-    );
-  }
-  if (stateOfPrototypes.kind !== "data") {
-    return null;
-  }
+  const contentOfPrototypes = (() => {
+    switch (stateOfPrototypes.kind) {
+      case "loading":
+        return <SkeletonOfDataTable />;
 
-  return (
-    <>
-      {stateOfPrototypes.error === null ? null : (
-        <ErrorAlert
-          description="The prototype list could not be refreshed. Previously loaded information is still shown."
-          error={stateOfPrototypes.error}
-          title="Prototype list may be out of date"
-        />
-      )}
-      {stateOfPrototypes.data.length === EMPTY ? (
-        <EmptyStateForCollection
-          description="Add a Ludii description to start exploring the rule configurations for this game."
-          nameOfEntity={DEFINITION_OF_PROTOTYPE.names.singular}
-        />
-      ) : (
-        <TableOfPrototypes
-          data={stateOfPrototypes.data}
-          onSearchChange={onSearchChange}
-          valueOfSearch={queryOfSearch}
-        />
-      )}
-    </>
-  );
+      case "error":
+        return (
+          <DataLoadingErrorState
+            description="The prototypes for this project could not be loaded. Check the application status and try again."
+            error={stateOfPrototypes.error}
+            onRetry={retryLoadingPrototypes}
+            title="Prototypes could not be loaded"
+          />
+        );
+
+      case "data":
+        return (
+          <>
+            {stateOfPrototypes.error === null ? null : (
+              <ErrorAlert
+                description="The prototype list could not be refreshed. Previously loaded information is still shown."
+                error={stateOfPrototypes.error}
+                title="Prototype list may be out of date"
+              />
+            )}
+            {stateOfPrototypes.data.length === EMPTY ? (
+              <EmptyStateForCollection
+                description="Add a Ludii description to start exploring the rule configurations for this game."
+                nameOfEntity={DEFINITION_OF_PROTOTYPE.names.singular}
+              />
+            ) : (
+              <TableOfPrototypes
+                data={stateOfPrototypes.data}
+                onSearchChange={onSearchChange}
+                valueOfSearch={queryOfSearch}
+              />
+            )}
+          </>
+        );
+
+      case "idle":
+        return null;
+
+      default: {
+        const unhandledState: never = stateOfPrototypes;
+        throw new Error("Unsupported query state.", { cause: unhandledState });
+      }
+    }
+  })();
+
+  return contentOfPrototypes;
 };
 
 const PageForProjectDetails = ({

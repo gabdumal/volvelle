@@ -17,42 +17,62 @@ const SectionOfTrialProgressOfSimulation = ({
   countOfTrialsRequested,
   onRetry,
   stateOfSummary,
-}: PropsOfSectionOfTrialProgressOfSimulation) => (
-  <Section headingLevel="h2" title="Trial progress">
-    {stateOfSummary.kind === "error" ? (
-      <DataLoadingErrorState
-        description="The simulation results could not be loaded."
-        error={stateOfSummary.error}
-        onRetry={onRetry}
-        title="Results unavailable"
-      />
-    ) : null}
-    {stateOfSummary.kind === "loading" ? (
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-2 w-full" />
-        <Skeleton className="h-4 w-32" />
-      </div>
-    ) : null}
-    {stateOfSummary.kind === "idle" ? (
-      <p className="text-sm text-muted-foreground">Trial progress is unavailable.</p>
-    ) : null}
-    {stateOfSummary.kind === "data" ? (
-      <div className="flex min-w-0 flex-col gap-3">
-        {stateOfSummary.error === null ? null : (
-          <ErrorAlert
-            description="The latest simulation results could not be loaded. Showing the last available results."
+}: PropsOfSectionOfTrialProgressOfSimulation) => {
+  const contentOfSummary = (() => {
+    switch (stateOfSummary.kind) {
+      case "error":
+        return (
+          <DataLoadingErrorState
+            description="The simulation results could not be loaded."
             error={stateOfSummary.error}
-            title="Results may be out of date"
+            onRetry={onRetry}
+            title="Results unavailable"
           />
-        )}
-        <ProgressOfSimulation
-          countOfTrialsRequested={countOfTrialsRequested}
-          summary={stateOfSummary.data}
-        />
-      </div>
-    ) : null}
-  </Section>
-);
+        );
+
+      case "loading":
+        return (
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-2 w-full" />
+            <Skeleton className="h-4 w-32" />
+          </div>
+        );
+
+      case "idle":
+        return <p className="text-sm text-muted-foreground">Trial progress is unavailable.</p>;
+
+      case "data":
+        return (
+          <div className="flex min-w-0 flex-col gap-3">
+            {stateOfSummary.error === null ? null : (
+              <ErrorAlert
+                description="The latest simulation results could not be loaded. Showing the last available results."
+                error={stateOfSummary.error}
+                title="Results may be out of date"
+              />
+            )}
+            <ProgressOfSimulation
+              countOfTrialsRequested={countOfTrialsRequested}
+              summary={stateOfSummary.data}
+            />
+          </div>
+        );
+
+      default: {
+        const unhandledState: never = stateOfSummary;
+        throw new Error("Unsupported query state.", {
+          cause: unhandledState,
+        });
+      }
+    }
+  })();
+
+  return (
+    <Section headingLevel="h2" title="Trial progress">
+      {contentOfSummary}
+    </Section>
+  );
+};
 
 export { SectionOfTrialProgressOfSimulation };

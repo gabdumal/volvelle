@@ -108,9 +108,24 @@ const SectionOfSimulationDetails = ({ simulation }: PropsOfSectionOfSimulationDe
         countOfTrialsRequested={simulation.countOfTrialsRequested}
       />
       <SectionOfSimulationPlayerAssignments configuration={configuration} />
-      {stateOfSummary.kind === "data" ? (
-        <SectionOfSimulationResults summary={stateOfSummary.data} />
-      ) : null}
+      {(() => {
+        switch (stateOfSummary.kind) {
+          case "loading":
+          case "error":
+          case "idle":
+            return null;
+
+          case "data":
+            return <SectionOfSimulationResults summary={stateOfSummary.data} />;
+
+          default: {
+            const unhandledState: never = stateOfSummary;
+            throw new Error("Unsupported query state.", {
+              cause: unhandledState,
+            });
+          }
+        }
+      })()}
       <SectionOfTrialHistoryOfSimulation onRetry={retryTrials} stateOfTrials={stateOfTrials} />
     </div>
   );

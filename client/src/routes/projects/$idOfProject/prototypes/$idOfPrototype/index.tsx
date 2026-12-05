@@ -127,39 +127,49 @@ const ContentOfPrototypeVariants = ({
   if (!isActive) {
     return null;
   }
-  if (stateOfCatalogue.kind === "loading") {
-    return (
-      <SkeletonOfDataTable
-        countOfColumns={3}
-        countOfFilters={2}
-        responsiveMode="horizontal-scroll"
-      />
-    );
-  }
-  if (stateOfCatalogue.kind === "error") {
-    return (
-      <DataLoadingErrorState
-        description="The variant catalogue could not be loaded. Check the application status and try again."
-        error={stateOfCatalogue.error}
-        onRetry={retryCatalogue}
-        title="Could not load variants"
-      />
-    );
-  }
-  if (stateOfCatalogue.kind !== "data") {
-    return null;
-  }
 
-  return (
-    <WorkspaceOfVariants
-      catalogue={stateOfCatalogue.data}
-      idOfProject={idOfProject}
-      idOfPrototype={idOfPrototype}
-      key={stateOfCatalogue.data.idOfPrototype}
-      onRetry={handleRetryCatalogue}
-      refreshError={stateOfCatalogue.error}
-    />
-  );
+  return (() => {
+    switch (stateOfCatalogue.kind) {
+      case "loading":
+        return (
+          <SkeletonOfDataTable
+            countOfColumns={3}
+            countOfFilters={2}
+            responsiveMode="horizontal-scroll"
+          />
+        );
+
+      case "error":
+        return (
+          <DataLoadingErrorState
+            description="The variant catalogue could not be loaded. Check the application status and try again."
+            error={stateOfCatalogue.error}
+            onRetry={retryCatalogue}
+            title="Could not load variants"
+          />
+        );
+
+      case "data":
+        return (
+          <WorkspaceOfVariants
+            catalogue={stateOfCatalogue.data}
+            idOfProject={idOfProject}
+            idOfPrototype={idOfPrototype}
+            key={stateOfCatalogue.data.idOfPrototype}
+            onRetry={handleRetryCatalogue}
+            refreshError={stateOfCatalogue.error}
+          />
+        );
+
+      case "idle":
+        return null;
+
+      default: {
+        const unhandledState: never = stateOfCatalogue;
+        throw new Error("Unsupported query state.", { cause: unhandledState });
+      }
+    }
+  })();
 };
 
 const PageForPrototypeDetails = ({ ancestors, prototype, tab }: PropsOfPageForPrototypeDetails) => {

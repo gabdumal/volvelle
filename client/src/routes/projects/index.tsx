@@ -86,6 +86,63 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
     await queryOfProjects.refetch({ throwOnError: true });
   };
 
+  const contentOfProjects = (() => {
+    switch (stateOfProjects.kind) {
+      case "loading":
+        return (
+          <TableOfProjects
+            data={[]}
+            isLoading
+            onSearchChange={onSearchChange}
+            valueOfSearch={queryOfSearch}
+          />
+        );
+
+      case "error":
+        return (
+          <DataLoadingErrorState
+            description="It was not possible to load your projects. Check the application status and try again."
+            error={stateOfProjects.error}
+            onRetry={retryLoadingProjects}
+            title="Projects could not be loaded"
+          />
+        );
+
+      case "data":
+        return (
+          <>
+            {stateOfProjects.error === null ? null : (
+              <ErrorAlert
+                description="Projects could not be refreshed. Previously loaded information is still shown."
+                error={stateOfProjects.error}
+                title="Projects refresh failed"
+              />
+            )}
+            {stateOfProjects.data.length === EMPTY ? (
+              <EmptyStateForCollection
+                description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
+                nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
+              />
+            ) : (
+              <TableOfProjects
+                data={stateOfProjects.data}
+                onSearchChange={onSearchChange}
+                valueOfSearch={queryOfSearch}
+              />
+            )}
+          </>
+        );
+
+      case "idle":
+        return null;
+
+      default: {
+        const unhandledState: never = stateOfProjects;
+        throw new Error("Unsupported query state.", { cause: unhandledState });
+      }
+    }
+  })();
+
   return (
     <Page
       actions={
@@ -97,45 +154,7 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
       title={capitalizeFirst(DEFINITION_OF_PROJECT.names.plural)}
       width="full"
     >
-      {stateOfProjects.kind === "loading" ? (
-        <TableOfProjects
-          data={[]}
-          isLoading
-          onSearchChange={onSearchChange}
-          valueOfSearch={queryOfSearch}
-        />
-      ) : null}
-      {stateOfProjects.kind === "error" ? (
-        <DataLoadingErrorState
-          description="It was not possible to load your projects. Check the application status and try again."
-          error={stateOfProjects.error}
-          onRetry={retryLoadingProjects}
-          title="Projects could not be loaded"
-        />
-      ) : null}
-      {stateOfProjects.kind === "data" ? (
-        <>
-          {stateOfProjects.error === null ? null : (
-            <ErrorAlert
-              description="Projects could not be refreshed. Previously loaded information is still shown."
-              error={stateOfProjects.error}
-              title="Projects refresh failed"
-            />
-          )}
-          {stateOfProjects.data.length === EMPTY ? (
-            <EmptyStateForCollection
-              description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
-              nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
-            />
-          ) : (
-            <TableOfProjects
-              data={stateOfProjects.data}
-              onSearchChange={onSearchChange}
-              valueOfSearch={queryOfSearch}
-            />
-          )}
-        </>
-      ) : null}
+      {contentOfProjects}
     </Page>
   );
 };

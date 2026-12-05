@@ -252,6 +252,52 @@ const SectionOfSimulationsForVariant = ({
   const simulationsQuery = useQuery(queriesOfSimulation.listOfVariant(idOfVariant));
   const stateOfSimulations = stateOfQuery(simulationsQuery);
 
+  const contentOfSimulations = (() => {
+    switch (stateOfSimulations.kind) {
+      case "loading":
+        return <SkeletonOfDataTable countOfColumns={4} responsiveMode="mobile-cards" />;
+
+      case "error":
+        return (
+          <DataLoadingErrorState
+            description="The simulations for this variant could not be loaded."
+            error={stateOfSimulations.error}
+            onRetry={async () => {
+              await simulationsQuery.refetch({ throwOnError: true });
+            }}
+            title="Simulations could not be loaded"
+          />
+        );
+
+      case "data":
+        return (
+          <>
+            {stateOfSimulations.error === null ? null : (
+              <ErrorAlert
+                description="The latest simulations could not be loaded. Showing the last available list."
+                error={stateOfSimulations.error}
+                title="Simulation list may be out of date"
+              />
+            )}
+            <TableOfSimulationsForVariant
+              idOfProject={idOfProject}
+              idOfPrototype={idOfPrototype}
+              idOfVariant={idOfVariant}
+              simulations={stateOfSimulations.data}
+            />
+          </>
+        );
+
+      case "idle":
+        return null;
+
+      default: {
+        const unhandledState: never = stateOfSimulations;
+        throw new Error("Unsupported query state.", { cause: unhandledState });
+      }
+    }
+  })();
+
   return (
     <Section
       actions={
@@ -272,36 +318,7 @@ const SectionOfSimulationsForVariant = ({
       title="Simulations"
       variant="data-table"
     >
-      {stateOfSimulations.kind === "loading" ? (
-        <SkeletonOfDataTable countOfColumns={4} responsiveMode="mobile-cards" />
-      ) : null}
-      {stateOfSimulations.kind === "error" ? (
-        <DataLoadingErrorState
-          description="The simulations for this variant could not be loaded."
-          error={stateOfSimulations.error}
-          onRetry={async () => {
-            await simulationsQuery.refetch({ throwOnError: true });
-          }}
-          title="Simulations could not be loaded"
-        />
-      ) : null}
-      {stateOfSimulations.kind === "data" ? (
-        <>
-          {stateOfSimulations.error === null ? null : (
-            <ErrorAlert
-              description="The latest simulations could not be loaded. Showing the last available list."
-              error={stateOfSimulations.error}
-              title="Simulation list may be out of date"
-            />
-          )}
-          <TableOfSimulationsForVariant
-            idOfProject={idOfProject}
-            idOfPrototype={idOfPrototype}
-            idOfVariant={idOfVariant}
-            simulations={stateOfSimulations.data}
-          />
-        </>
-      ) : null}
+      {contentOfSimulations}
     </Section>
   );
 };

@@ -1,7 +1,6 @@
 import { IconCompass, IconHome } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
-import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 
@@ -33,12 +32,10 @@ const NotFoundRouteState = () => (
   <>
     <Illustration />
     <Message />
-    <ContainerOfButtons>
-      <Button nativeButton={false} render={<Link to="/" />}>
-        <IconHome className="size-4" />
-        Return to overview
-      </Button>
-    </ContainerOfButtons>
+    <Button nativeButton={false} render={<Link to="/" />}>
+      <IconHome className="size-4" />
+      Return to overview
+    </Button>
   </>
 );
 

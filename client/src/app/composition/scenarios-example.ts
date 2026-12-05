@@ -5,6 +5,7 @@ import type {
 import type {
   ConfigurationOfDevelopmentScenarios,
   OverrideOfDevelopmentRoute,
+  OverridesOfDevelopmentQueries,
   OverridesOfEveryDevelopmentQuery,
   ScenarioOfDevelopment,
 } from "@/shared/development/types-of-development-scenarios";
@@ -54,6 +55,32 @@ const OVERRIDE_OF_ERROR_QUERY = {
   error: { message: "The query failed in this development scenario." },
   state: "error",
 } as const;
+
+const createOverrideOfQueryWithRefreshError = <TData>(data: TData) =>
+  ({
+    data,
+    error: { message: "The query could not be refreshed in this development scenario." },
+    state: "error-with-data",
+  }) as const;
+
+const OVERRIDES_OF_PROJECT_DETAIL = {
+  "projects:detail": { data: PROJECT, state: "success" },
+} satisfies OverridesOfDevelopmentQueries;
+
+const OVERRIDES_OF_PROTOTYPE_DETAILS = {
+  ...OVERRIDES_OF_PROJECT_DETAIL,
+  "prototypes:detail": { data: PROTOTYPE, state: "success" },
+} satisfies OverridesOfDevelopmentQueries;
+
+const OVERRIDES_OF_VARIANT_DETAILS = {
+  ...OVERRIDES_OF_PROTOTYPE_DETAILS,
+  "variants:catalogue": { data: CATALOGUE_OF_VARIANTS, state: "success" },
+} satisfies OverridesOfDevelopmentQueries;
+
+const OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS = {
+  ...OVERRIDES_OF_VARIANT_DETAILS,
+  "simulations:detail": { data: COMPLETED_SIMULATION, state: "success" },
+} satisfies OverridesOfDevelopmentQueries;
 
 const OVERRIDES_OF_ALL_QUERIES_PENDING = {
   "projects:detail": OVERRIDE_OF_PENDING_QUERY,
@@ -136,8 +163,119 @@ const OVERRIDES_OF_ALL_ROUTES_NOT_FOUND = createOverridesOfEveryRoute("not-found
 const OVERRIDES_OF_ALL_ROUTES_NOT_LOADED = createOverridesOfEveryRoute("not-loaded");
 const OVERRIDES_OF_ALL_ROUTES_PENDING = createOverridesOfEveryRoute("pending");
 
+const SCENARIOS_OF_QUERY_STATES = {
+  "projects:error": {
+    queries: { "projects:list": OVERRIDE_OF_ERROR_QUERY },
+  },
+  "projects:loading": {
+    queries: { "projects:list": OVERRIDE_OF_PENDING_QUERY },
+  },
+  "projects:refresh-error": {
+    queries: { "projects:list": createOverrideOfQueryWithRefreshError(PROJECTS) },
+  },
+  "prototypes:error": {
+    queries: {
+      ...OVERRIDES_OF_PROJECT_DETAIL,
+      "prototypes:list": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "prototypes:loading": {
+    queries: {
+      ...OVERRIDES_OF_PROJECT_DETAIL,
+      "prototypes:list": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "prototypes:refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_PROJECT_DETAIL,
+      "prototypes:list": createOverrideOfQueryWithRefreshError(PROTOTYPES),
+    },
+  },
+  "simulations:summary-error": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:summary": OVERRIDE_OF_ERROR_QUERY,
+      "simulations:trials": { data: COMPLETED_TRIALS, state: "success" },
+    },
+  },
+  "simulations:summary-loading": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:summary": OVERRIDE_OF_PENDING_QUERY,
+      "simulations:trials": { data: COMPLETED_TRIALS, state: "success" },
+    },
+  },
+  "simulations:summary-refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:summary": createOverrideOfQueryWithRefreshError(SUMMARY_OF_COMPLETED_SIMULATION),
+      "simulations:trials": { data: COMPLETED_TRIALS, state: "success" },
+    },
+  },
+  "simulations:trials-error": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:summary": { data: SUMMARY_OF_COMPLETED_SIMULATION, state: "success" },
+      "simulations:trials": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "simulations:trials-loading": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:summary": { data: SUMMARY_OF_COMPLETED_SIMULATION, state: "success" },
+      "simulations:trials": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "simulations:trials-refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:summary": { data: SUMMARY_OF_COMPLETED_SIMULATION, state: "success" },
+      "simulations:trials": createOverrideOfQueryWithRefreshError(COMPLETED_TRIALS),
+    },
+  },
+  "simulations:variant-history-error": {
+    queries: {
+      ...OVERRIDES_OF_VARIANT_DETAILS,
+      "simulations:list-of-variant": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "simulations:variant-history-loading": {
+    queries: {
+      ...OVERRIDES_OF_VARIANT_DETAILS,
+      "simulations:list-of-variant": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "simulations:variant-history-refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_VARIANT_DETAILS,
+      "simulations:list-of-variant": createOverrideOfQueryWithRefreshError(
+        SIMULATIONS_WITH_COMPLETED,
+      ),
+    },
+  },
+  "variants:error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_DETAILS,
+      "variants:catalogue": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "variants:loading": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_DETAILS,
+      "variants:catalogue": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "variants:refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_DETAILS,
+      "variants:catalogue": createOverrideOfQueryWithRefreshError(CATALOGUE_OF_VARIANTS),
+    },
+  },
+} satisfies Record<string, ScenarioOfDevelopment>;
+
 const SCENARIOS = {
   normal: {},
+  ...SCENARIOS_OF_QUERY_STATES,
   "projects:empty": {
     queries: { "projects:list": { data: EMPTY_PROJECTS, state: "success" } },
   },

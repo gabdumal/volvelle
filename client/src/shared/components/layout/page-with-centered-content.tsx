@@ -9,7 +9,7 @@ const PageWithCenteredContent = ({ children, ...props }: PropsOfPageWithCentered
     <div
       className={cn(
         "flex grow flex-col items-center justify-center gap-3 text-center",
-        "@2xl/page:pb-17",
+        "@2xl/page:pb-13",
       )}
     >
       {children}

@@ -27,6 +27,12 @@ type OverrideOfDevelopmentQuery<TData> =
       delayMs?: number;
     }
   | {
+      state: "error-with-data";
+      data: TData;
+      error: ConfigurationOfDevelopmentQueryError;
+      delayMs?: number;
+    }
+  | {
       state: "success";
       data: TData;
       delayMs?: number;

@@ -47,6 +47,14 @@ const SCHEMA_OF_DEVELOPMENT_QUERY_OVERRIDE = z.discriminatedUnion("state", [
     .object({
       data: z.json(),
       delayMs: SCHEMA_OF_DELAY_IN_MILLISECONDS.optional(),
+      error: SCHEMA_OF_DEVELOPMENT_QUERY_ERROR,
+      state: z.literal("error-with-data"),
+    })
+    .strict(),
+  z
+    .object({
+      data: z.json(),
+      delayMs: SCHEMA_OF_DELAY_IN_MILLISECONDS.optional(),
       state: z.literal("success"),
     })
     .strict(),
@@ -113,19 +121,19 @@ const validateRouteOverride = (pathOfOverride: string, override: unknown): void 
   parseWithDevelopmentError(SCHEMA_OF_DEVELOPMENT_ROUTE_OVERRIDE, override, pathOfOverride);
 };
 
-interface ParametersOfValidatingSuccessQueryData {
+interface ParametersOfValidatingQueryData {
   data: unknown;
   idOfQuery: IdOfDevelopmentQuery;
   pathOfOverride: string;
   schemasOfQueries: SchemasOfDevelopmentQueries;
 }
 
-const validateSuccessQueryData = ({
+const validateQueryData = ({
   data,
   idOfQuery,
   pathOfOverride,
   schemasOfQueries,
-}: ParametersOfValidatingSuccessQueryData): void => {
+}: ParametersOfValidatingQueryData): void => {
   parseWithDevelopmentError(schemasOfQueries[idOfQuery], data, `${pathOfOverride}.data`);
 };
 
@@ -156,8 +164,8 @@ const validateQueryOverride = ({
     pathOfOverride,
   );
 
-  if (parsedOverride.state === "success") {
-    validateSuccessQueryData({
+  if (parsedOverride.state === "success" || parsedOverride.state === "error-with-data") {
+    validateQueryData({
       data: parsedOverride.data,
       idOfQuery,
       pathOfOverride,
