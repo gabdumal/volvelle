@@ -239,9 +239,6 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
-      tauri-plugin-dev-invoke-api:
-        specifier: ^0.3.1
-        version: 0.3.1(@tauri-apps/api@2.13.0)
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0
@@ -315,6 +312,9 @@ importers:
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
+      tauri-plugin-dev-invoke-api:
+        specifier: ^0.3.1
+        version: 0.3.1(@tauri-apps/api@2.13.0)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

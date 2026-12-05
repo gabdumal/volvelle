@@ -5,10 +5,12 @@ import type { OverridesOfDevelopmentQueries } from "@/shared/development/types-o
 
 import { SCHEMAS_OF_DEVELOPMENT_QUERIES } from "@/app/composition/schemas-of-development-queries";
 import { initializeDevelopmentOverrides } from "@/shared/development/runtime-of-development-overrides";
-import { queryFunctionWithDevelopmentState } from "@/shared/query/development/query-function-with-development-state";
+import { queryFunctionWithDevelopmentState } from "@/shared/query/query-function-with-development-state";
 
 const DELAY_OF_FIXTURE_RESPONSE = 1_000;
 const COUNT_OF_ACTIVE_TIMERS_AFTER_ABORT = 0;
+const INTERVAL_WHEN_WAITING_FOR_FIXTURE_TIMER = 10;
+const MAXIMUM_WAIT_FOR_FIXTURE_TIMER = 500;
 const COUNT_OF_ACTIVE_TIMERS_DURING_DELAY = 1;
 const COUNT_OF_QUERY_CLIENTS_BEFORE_TEST = 0;
 const QUERY_KEY = ["test", "query"] as const;
@@ -35,6 +37,7 @@ const initializeScenario = (queries: OverridesOfDevelopmentQueries): void => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   initializeDevelopmentOverrides({
     configuration: null,
     isDevelopment: false,
@@ -57,6 +60,27 @@ describe("query function with development state", () => {
         queryKey: QUERY_KEY,
       }),
     ).resolves.toEqual([]);
+    expect(executeQuery).toHaveBeenCalledOnce();
+  });
+
+  it("ignores configured scenarios outside development builds", async () => {
+    vi.stubEnv("DEV", false);
+    const executeQuery = vi.fn(
+      async () => await Promise.resolve([{ id: "real-project", name: "Real project", notes: "" }]),
+    );
+    initializeScenario({
+      "projects:list": {
+        data: [{ id: "scenario-project", name: "Scenario", notes: "" }],
+        state: "success",
+      },
+    });
+
+    await expect(
+      createQueryClient().query({
+        queryFn: queryFunctionWithDevelopmentState("projects:list", executeQuery),
+        queryKey: QUERY_KEY,
+      }),
+    ).resolves.toEqual([{ id: "real-project", name: "Real project", notes: "" }]);
     expect(executeQuery).toHaveBeenCalledOnce();
   });
 
@@ -145,8 +169,17 @@ describe("query function with development state", () => {
       queryKey: QUERY_KEY,
     });
 
-    expect(vi.getTimerCount()).toBe(COUNT_OF_ACTIVE_TIMERS_DURING_DELAY);
     const expectCancellation = expect(delayedQuery).rejects.toBeDefined();
+    // The development override engine is dynamically imported before its delay is scheduled.
+    await vi.waitFor(
+      () => {
+        expect(vi.getTimerCount()).toBe(COUNT_OF_ACTIVE_TIMERS_DURING_DELAY);
+      },
+      {
+        interval: INTERVAL_WHEN_WAITING_FOR_FIXTURE_TIMER,
+        timeout: MAXIMUM_WAIT_FOR_FIXTURE_TIMER,
+      },
+    );
     await queryClient.cancelQueries({ queryKey: QUERY_KEY });
     await expectCancellation;
     expect(vi.getTimerCount()).toBe(COUNT_OF_ACTIVE_TIMERS_AFTER_ABORT);

@@ -9,7 +9,6 @@ import {
   loadQueryOfRoute,
   startQueryOfRoute,
 } from "@/shared/router/loading-of-resource";
-import { applyStateOfDevelopmentRouteForNavigation } from "@/shared/router/state-of-development-route";
 
 interface PropsOfQueryWithDevelopmentState<TData, TQueryKey extends QueryKey> {
   abortController: AbortController;
@@ -26,72 +25,47 @@ interface PropsOfLoadEntityWithDevelopmentState<
   definitionOfEntity: DefinitionOfEntity;
 }
 
-const executeAfterDevelopmentState = async <TData>(
-  {
-    abortController,
-    idOfRoute,
-    preload,
-  }: Pick<
-    PropsOfQueryWithDevelopmentState<unknown, QueryKey>,
-    "abortController" | "idOfRoute" | "preload"
-  >,
-  execute: () => Promise<TData> | TData,
+const loadQueryWithDevelopmentState = async <TData, TQueryKey extends QueryKey>(
+  props: PropsOfQueryWithDevelopmentState<TData, TQueryKey>,
 ): Promise<TData | null> => {
-  const wasDevelopmentPendingCancelled = await applyStateOfDevelopmentRouteForNavigation({
-    abortController,
-    idOfRoute,
-    preload,
-  });
+  if (!import.meta.env.DEV) {
+    return await loadQueryOfRoute(props);
+  }
 
-  if (wasDevelopmentPendingCancelled) {
+  const { loadQueryWithDevelopmentStateInDevelopment } =
+    await import("@/shared/router/loading-of-entity-with-development-state.dev");
+
+  return await loadQueryWithDevelopmentStateInDevelopment(props);
+};
+
+const startQueryWithDevelopmentState = async <TData, TQueryKey extends QueryKey>(
+  props: PropsOfQueryWithDevelopmentState<TData, TQueryKey>,
+): Promise<null> => {
+  if (!import.meta.env.DEV) {
+    startQueryOfRoute(props);
     return null;
   }
 
-  return await execute();
+  const { startQueryWithDevelopmentStateInDevelopment } =
+    await import("@/shared/router/loading-of-entity-with-development-state.dev");
+
+  return await startQueryWithDevelopmentStateInDevelopment(props);
 };
 
-/** Executes a route query only after applying the foreground navigation development override. */
-const loadQueryWithDevelopmentState = async <TData, TQueryKey extends QueryKey>(
-  props: PropsOfQueryWithDevelopmentState<TData, TQueryKey>,
-): Promise<TData | null> =>
-  await executeAfterDevelopmentState(
-    props,
-    async () =>
-      await loadQueryOfRoute({
-        optionsOfQuery: props.optionsOfQuery,
-        queryClient: props.queryClient,
-      }),
-  );
+const loadEntityWithDevelopmentState = async <TData, TQueryKey extends QueryKey>(
+  props: PropsOfLoadEntityWithDevelopmentState<TData, TQueryKey>,
+): Promise<TData | null> => {
+  if (!import.meta.env.DEV) {
+    return await loadEntityOfRoute(props);
+  }
 
-/** Starts a non-blocking route query after applying the development override. */
-const startQueryWithDevelopmentState = async <TData, TQueryKey extends QueryKey>(
-  props: PropsOfQueryWithDevelopmentState<TData, TQueryKey>,
-): Promise<null> =>
-  await executeAfterDevelopmentState(props, () => {
-    startQueryOfRoute({ optionsOfQuery: props.optionsOfQuery, queryClient: props.queryClient });
-    return null;
-  });
+  const { loadEntityWithDevelopmentStateInDevelopment } =
+    await import("@/shared/router/loading-of-entity-with-development-state.dev");
 
-/** Applies the local development route override before loading a route's resource. */
-const loadEntityWithDevelopmentState = async <TData, TQueryKey extends QueryKey>({
-  abortController,
-  definitionOfEntity,
-  idOfRoute,
-  optionsOfQuery,
-  preload,
-  queryClient,
-}: PropsOfLoadEntityWithDevelopmentState<TData, TQueryKey>): Promise<TData | null> =>
-  await executeAfterDevelopmentState(
-    { abortController, idOfRoute, preload },
-    async () =>
-      await loadEntityOfRoute({
-        definitionOfEntity,
-        idOfRoute,
-        optionsOfQuery,
-        queryClient,
-      }),
-  );
+  return await loadEntityWithDevelopmentStateInDevelopment(props);
+};
 
+export type { PropsOfLoadEntityWithDevelopmentState, PropsOfQueryWithDevelopmentState };
 export {
   loadEntityWithDevelopmentState,
   loadQueryWithDevelopmentState,

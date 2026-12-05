@@ -1,20 +1,24 @@
+import { QueryClient } from "@tanstack/react-query";
 import { isNotFound } from "@tanstack/react-router";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { SCHEMAS_OF_DEVELOPMENT_QUERIES } from "@/app/composition/schemas-of-development-queries";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { ErrorFromCommandTransport } from "@/shared/api/error-from-command-transport";
 import { initializeDevelopmentOverrides } from "@/shared/development/runtime-of-development-overrides";
 import { classifyErrorOfEntityLoad } from "@/shared/lib/entity";
+import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 import {
   applyStateOfDevelopmentRoute,
   applyStateOfDevelopmentRouteForNavigation,
   waitForRouteAbort,
-} from "@/shared/router/state-of-development-route";
+} from "@/shared/router/state-of-development-route.dev";
 
 const ID_OF_ROUTE_FOR_PROJECT_DETAIL = "/projects/$idOfProject" as const;
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   initializeDevelopmentOverrides({
     configuration: null,
     isDevelopment: false,
@@ -38,6 +42,52 @@ const initializeRouteScenario = (state: "pending" | "not-loaded" | "not-found" |
 };
 
 describe("development route state overrides", () => {
+  it("loads the real entity instead of a scenario route state outside development builds", async () => {
+    vi.stubEnv("DEV", false);
+    initializeRouteScenario("pending");
+
+    const queryClient = new QueryClient();
+    const project = { id: "real-project", name: "Real project", notes: "" };
+    const executeQuery = vi.fn(async () => await Promise.resolve(project));
+
+    await expect(
+      loadEntityWithDevelopmentState({
+        abortController: new AbortController(),
+        definitionOfEntity: DEFINITION_OF_PROJECT,
+        idOfRoute: ID_OF_ROUTE_FOR_PROJECT_DETAIL,
+        optionsOfQuery: { queryFn: executeQuery, queryKey: ["projects", "detail"] },
+        preload: false,
+        queryClient,
+      }),
+    ).resolves.toEqual(project);
+
+    expect(executeQuery).toHaveBeenCalledOnce();
+    queryClient.clear();
+  });
+
+  it("does not apply configured route states outside development builds", async () => {
+    vi.stubEnv("DEV", false);
+    initializeRouteScenario("pending");
+
+    await expect(
+      loaderForStateOfDevelopmentRoute(ID_OF_ROUTE_FOR_PROJECT_DETAIL)({
+        abortController: new AbortController(),
+        preload: false,
+      }),
+    ).resolves.toBeNull();
+  });
+
+  it("applies route scenarios through the guarded loader in development builds", async () => {
+    initializeRouteScenario("not-found");
+
+    const error = await loaderForStateOfDevelopmentRoute(ID_OF_ROUTE_FOR_PROJECT_DETAIL)({
+      abortController: new AbortController(),
+      preload: false,
+    }).catch((cause: unknown) => cause);
+
+    expect(isNotFound(error)).toBe(true);
+  });
+
   it("does nothing for the normal null state", async () => {
     const wasPendingCancelled = await applyStateOfDevelopmentRoute({
       abortController: new AbortController(),

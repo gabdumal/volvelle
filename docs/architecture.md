@@ -147,7 +147,7 @@ The route tree is also the primary UI ownership tree:
 
 Create a folder only when it has real contents. Do not recreate `pages/`, `tables/`, or `views/` under features as generic UI buckets. A component should not be moved to `shared/` merely because it is technically reusable; it must have multiple real consumers or be a stable cross-feature primitive.
 
-Shared UI follows the same responsibility-first rule. `shared/components/` groups reusable visual composition by domain (`collections/`, `feedback/`, `layout/`, `navigation/`, and `resources/`); `shared/providers/` owns application context providers; `shared/forms/` separates generic `fields/`, `controls/`, and `layout/`; and `shared/api/`, `shared/development/`, `shared/query/`, `shared/router/`, `shared/hooks/`, and `shared/lib/` retain their infrastructure boundaries. One scenario runtime in `shared/development/` serves both route and query adapters. The tracked scenario catalogue and feature-owned fixture composition stay in `app/composition/`, so lower-level shared modules never depend upward on `app/` or on feature modules. See the [Development guide](development.md#frontend-development-override-scenarios) for scenario selection, supported states, and fixture workflows. Prefer importing directly from the defining module rather than introducing barrel `index.ts` files for convenience.
+Shared UI follows the same responsibility-first rule. `shared/components/` groups reusable visual composition by domain (`collections/`, `feedback/`, `layout/`, `navigation/`, and `resources/`); `shared/providers/` owns application context providers; `shared/forms/` separates generic `fields/`, `controls/`, and `layout/`; and `shared/api/`, `shared/development/`, `shared/query/`, `shared/router/`, `shared/hooks/`, and `shared/lib/` retain their infrastructure boundaries. One scenario runtime in `shared/development/` serves both route and query adapters in development. The adapters load their scenario implementations only behind Vite's compile-time development flag; the production build asserts that scenario/runtime/fixture modules are absent. The tracked scenario catalogue and feature-owned fixture composition stay in `app/composition/`, so lower-level shared modules never depend upward on `app/` or on feature modules. See the [Development guide](development.md#frontend-development-override-scenarios) for scenario selection, supported states, and fixture workflows. Prefer importing directly from the defining module rather than introducing barrel `index.ts` files for convenience.
 
 #### Import boundaries
 
@@ -470,8 +470,8 @@ client/src/shared/forms/                      Shared form hooks, fields, control
 client/src/shared/hooks/                      Generic application hooks
 client/src/shared/lib/                        Domain-independent utilities and helpers
 client/src/shared/providers/                  Application-level context providers
-client/src/shared/query/                      Query keys/operations and cancellation-aware scenario query adapter
-client/src/shared/router/                     Shared route loading, route scenario adapter, error classification and collection search
+client/src/shared/query/                      Query keys/operations and production-safe, development-only scenario query adapter
+client/src/shared/router/                     Shared route loading and development-only scenario adapter, error classification and collection search
 client/src-tauri/src/app/                     Rust/Tauri state and application setup
 client/src-tauri/src/features/                Rust domain models, operations, persistence and Tauri commands
 client/src-tauri/src/infrastructure/           SQLite initialization and logging

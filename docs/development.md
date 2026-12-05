@@ -89,7 +89,11 @@ The tracked reference catalogue is `client/src/app/composition/scenarios-example
 cp client/src/app/composition/scenarios-example.ts client/src/app/composition/scenarios.local.ts
 ```
 
-Edit `activeScenario` in the local copy. `client/.gitignore` excludes this file. The local file is a complete replacement for the reference configuration, not an overlay: retain the fixture imports and scenario entries you want to use. When the local file is absent, the application uses the tracked reference catalogue. The initializer is dynamically imported only in development builds; production starts with the disabled runtime and does not load the scenario catalogue or local file.
+Edit `activeScenario` in the local copy. `client/.gitignore` excludes this file. The local file is a complete replacement for the reference configuration, not an overlay: retain the fixture imports and scenario entries you want to use. When the local file is absent, the application uses the tracked reference catalogue.
+
+Scenario initialization, local configuration loading, and devtools are dynamically imported only when `import.meta.env.DEV` is true. The route and query adapters also put their scenario implementation behind that compile-time flag: production route loaders call the normal resource loaders, and production query functions execute their real query functions directly. Scenario registry/runtime modules and feature fixtures are therefore not reachable from the production application entry point. Production does not register extra testing URLs; the route scenario registry only names ordinary application route IDs.
+
+The Vite production build includes an assertion plugin that inspects emitted chunk modules and fails the build if scenario composition/runtime modules, feature development fixtures, development route/query adapters, the dev-invoke API, or TanStack devtools appear in the bundle. The Rust Tauri setup likewise registers the dev-invoke plugin only with `cfg(debug_assertions)`. This is the regression guard for the production isolation requirement; do not remove it when refactoring the development scenario system.
 
 #### Route scenarios
 
@@ -126,13 +130,13 @@ Query states are `pending`, `error`, and `success`. Pending overrides wait until
 
 `SectionOfSimulationQueue` has rendered-component tests using the real QueryClient and active scenario runtime. They cover loading skeletons, empty states, active/queued combinations, independent failures, retry behavior, and error precedence when a failed query has cached data. The scenario and fixture relationship checks live in `client/src/app/composition/scenarios-example.test.ts`.
 
-At startup, all scenarios in the selected configuration are validated before the application mounts. Validation checks the active scenario, registered route/query identifiers, allowed states, non-negative integer response delays, non-empty error messages, and successful query fixtures against the Zod schema for their query family. Invalid configurations fail fast with path-specific errors; they do not silently fall back to normal behavior.
+During development startup, all scenarios in the selected configuration are validated before the application mounts. Validation checks the active scenario, registered route/query identifiers, allowed states, non-negative integer response delays, non-empty error messages, and successful query fixtures against the Zod schema for their query family. Invalid configurations fail fast with path-specific errors; they do not silently fall back to normal behavior.
 
 Feature-owned fixtures live under each feature's `development/` directory. Their cross-feature composition belongs in `client/src/app/composition/scenarios-example.ts`; shared runtime code must not import feature modules. The common reference fixture IDs are `development-project`, `development-prototype`, `development-variant`, and `development-simulation`. Use these IDs in URLs when testing detail routes against the reference fixtures.
 
 The variants feature also has a separate `VITE_VARIANTS_DATA_SOURCE=mock` development data source. It is not part of the route/query scenario runtime and remains responsible for the variant mock workflow; do not use it as a second mechanism for query loading/error states.
 
-The shared route and query execution adapters both read the same initialized scenario runtime. Pending route and query operations respect their respective cancellation signals. There are no separate route/query local override configurations.
+In development, the shared route and query execution adapters read the same initialized scenario runtime. Pending route and query operations respect their respective cancellation signals. In production, compile-time guards select the ordinary route/query execution paths and exclude the scenario implementation from the bundle. There are no separate route/query local override configurations.
 
 ### Rust and Tauri
 

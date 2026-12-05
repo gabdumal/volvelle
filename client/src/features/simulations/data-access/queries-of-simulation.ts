@@ -8,7 +8,7 @@ import {
   isNotFoundErrorOfSimulation,
 } from "@/features/simulations/data-access/api-of-simulation";
 import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from "@/shared/lib/time";
-import { queryFunctionWithDevelopmentState } from "@/shared/query/development/query-function-with-development-state";
+import { queryFunctionWithDevelopmentState } from "@/shared/query/query-function-with-development-state";
 
 const MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH = MILLISECONDS_PER_SECOND;
 // The queue is shared with other windows and processes; keep idle polling responsive to their work.

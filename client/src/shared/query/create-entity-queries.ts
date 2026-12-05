@@ -5,7 +5,7 @@ import type {
   IdOfDevelopmentQuery,
 } from "@/shared/development/registry-of-development-queries";
 
-import { queryFunctionWithDevelopmentState } from "@/shared/query/development/query-function-with-development-state";
+import { queryFunctionWithDevelopmentState } from "@/shared/query/query-function-with-development-state";
 
 interface PropsOfCreateEntityQueries<
   TDetailArgs extends unknown[],

@@ -1,5 +1,3 @@
-import type { QueryFunction } from "@tanstack/react-query";
-
 import type {
   DataOfDevelopmentQuery,
   IdOfDevelopmentQuery,
@@ -7,6 +5,12 @@ import type {
 import type { OverrideOfDevelopmentQuery } from "@/shared/development/types-of-development-scenarios";
 
 import { getRuntimeOfDevelopmentOverrides } from "@/shared/development/runtime-of-development-overrides";
+
+interface PropsOfExecuteQueryWithDevelopmentState<TIdOfQuery extends IdOfDevelopmentQuery> {
+  executeQuery: () => Promise<NoInfer<DataOfDevelopmentQuery<TIdOfQuery>>>;
+  idOfQuery: TIdOfQuery;
+  signal: AbortSignal;
+}
 
 const createErrorOfAbortedQuery = (signal: AbortSignal): Error => {
   const reason: unknown = signal.reason;
@@ -103,22 +107,22 @@ const executeQueryOverride = async <TData>(
   }
 };
 
-/** Wraps a query function with its active scenario override and consumes TanStack Query's signal. */
-const queryFunctionWithDevelopmentState =
-  <TIdOfQuery extends IdOfDevelopmentQuery>(
-    idOfQuery: TIdOfQuery,
-    executeQuery: () => Promise<NoInfer<DataOfDevelopmentQuery<TIdOfQuery>>>,
-  ): QueryFunction<DataOfDevelopmentQuery<TIdOfQuery>> =>
-  async ({ signal }) => {
-    const override: OverrideOfDevelopmentQuery<DataOfDevelopmentQuery<TIdOfQuery>> | null =
-      getRuntimeOfDevelopmentOverrides().getOverrideOfQuery(idOfQuery);
+const executeQueryWithDevelopmentState = async <TIdOfQuery extends IdOfDevelopmentQuery>({
+  executeQuery,
+  idOfQuery,
+  signal,
+}: PropsOfExecuteQueryWithDevelopmentState<TIdOfQuery>): Promise<
+  DataOfDevelopmentQuery<TIdOfQuery>
+> => {
+  const override: OverrideOfDevelopmentQuery<DataOfDevelopmentQuery<TIdOfQuery>> | null =
+    getRuntimeOfDevelopmentOverrides().getOverrideOfQuery(idOfQuery);
 
-    if (override === null) {
-      throwIfQueryWasAborted(signal);
-      return await executeQuery();
-    }
+  if (override === null) {
+    throwIfQueryWasAborted(signal);
+    return await executeQuery();
+  }
 
-    return await executeQueryOverride(override, signal);
-  };
+  return await executeQueryOverride(override, signal);
+};
 
-export { queryFunctionWithDevelopmentState };
+export { executeQueryWithDevelopmentState };
