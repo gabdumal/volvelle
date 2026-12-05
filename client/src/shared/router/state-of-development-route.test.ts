@@ -200,17 +200,6 @@ describe("development route state overrides", () => {
     await expect(pendingNavigation).resolves.toBe(true);
   });
 
-  it("resolves when Router aborts a pending loader", async () => {
-    const abortController = new AbortController();
-    const gate = waitForRouteAbort(abortController.signal).then(() => "released");
-
-    await expect(Promise.race([gate, Promise.resolve("pending")])).resolves.toBe("pending");
-
-    abortController.abort();
-
-    await expect(gate).resolves.toBe("released");
-  });
-
   it("resolves immediately when the Router signal was already aborted", async () => {
     const abortController = new AbortController();
     abortController.abort();

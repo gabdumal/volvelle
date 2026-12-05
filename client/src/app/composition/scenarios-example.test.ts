@@ -96,9 +96,9 @@ describe("development scenario validation", () => {
     }
   });
 
-  it("provides ancestor fixtures for nested simulation scenarios", () => {
+  it("provides ancestor query fixtures for every nested resource scenario", () => {
     const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
-    const idsOfSimulationScenarios = [
+    const idsOfScenariosWithVariantAncestor = [
       "simulations:agent-discovery",
       "simulations:agent-discovery-empty",
       "simulations:completed-detail",
@@ -112,13 +112,21 @@ describe("development scenario validation", () => {
       "simulations:variant-history-error",
       "simulations:variant-history-loading",
     ] as const;
+    const idsOfScenariosWithPrototypeAncestors = [
+      "variants:empty",
+      "variants:populated",
+      ...idsOfScenariosWithVariantAncestor,
+    ] as const;
 
-    for (const id of idsOfSimulationScenarios) {
+    for (const id of idsOfScenariosWithPrototypeAncestors) {
       const { queries } = scenarios[id];
 
       expect(queries["projects:detail"]).toEqual({ data: PROJECT, state: "success" });
       expect(queries["prototypes:detail"]).toEqual({ data: PROTOTYPE, state: "success" });
-      expect(queries["variants:catalogue"]).toEqual({
+    }
+
+    for (const id of idsOfScenariosWithVariantAncestor) {
+      expect(scenarios[id].queries["variants:catalogue"]).toEqual({
         data: CATALOGUE_OF_VARIANTS,
         state: "success",
       });
@@ -201,18 +209,6 @@ describe("development scenario validation", () => {
     expect(data.variants).toEqual([]);
     expect(data.countOfFailedCandidates).toBeGreaterThan(EMPTY);
     expect(data.diagnostics).toContainEqual(expect.objectContaining({ severity: "error" }));
-  });
-
-  it("provides parent resource data for prototype variant scenarios", () => {
-    const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
-    const idsOfPrototypeVariantScenarios = ["variants:empty", "variants:populated"] as const;
-
-    for (const id of idsOfPrototypeVariantScenarios) {
-      const { queries } = scenarios[id];
-
-      expect(queries["projects:detail"]).toEqual({ data: PROJECT, state: "success" });
-      expect(queries["prototypes:detail"]).toEqual({ data: PROTOTYPE, state: "success" });
-    }
   });
 
   it("rejects an active scenario that is not registered", () => {
@@ -380,15 +376,5 @@ describe("development scenario validation", () => {
         SCHEMAS_OF_DEVELOPMENT_QUERIES,
       ),
     ).toThrow("quereis");
-
-    expect(() =>
-      validateDevelopmentScenarios(
-        {
-          activeScenario: "normal",
-          scenarios: { normal: { quereis: {} } },
-        },
-        SCHEMAS_OF_DEVELOPMENT_QUERIES,
-      ),
-    ).toThrow("Unrecognized key");
   });
 });

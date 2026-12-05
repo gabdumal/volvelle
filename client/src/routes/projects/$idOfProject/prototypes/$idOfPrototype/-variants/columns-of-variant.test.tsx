@@ -1,11 +1,8 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { createColumnsOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/columns-of-variant";
 
-const onChangeOfActivation = (idOfVariant: string, isIncluded: boolean): void => {
-  expect(idOfVariant).toBeTruthy();
-  expect(typeof isIncluded).toBe("boolean");
-};
+const onChangeOfActivation = vi.fn<(idOfVariant: string, isIncluded: boolean) => void>();
 
 describe("Variant table columns", () => {
   it("uses the same three display columns in both tabs", () => {
