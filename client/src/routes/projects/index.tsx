@@ -15,14 +15,12 @@ import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definitio
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { DataTableOfEntities } from "@/shared/components/collections/data-table-of-entities";
 import { createColumnsOfEntity } from "@/shared/components/collections/data-table/columns/create-columns-of-entity";
-import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
 import { capitalizeFirst } from "@/shared/lib/strings";
-import { EMPTY } from "@/shared/lib/utils";
 import { stateOfQuery } from "@/shared/query/state-of-query";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
@@ -69,6 +67,7 @@ const TableOfProjects = ({
   <DataTableOfEntities
     columns={columnsOfProject}
     data={data}
+    descriptionOfEmptyCollection={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
     getRowId={(project) => project.id}
     isLoading={isLoading}
     namesOfEntity={DEFINITION_OF_PROJECT.names}
@@ -100,14 +99,12 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
 
       case "error":
         return (
-          <div>
-            <DataLoadingErrorState
-              description="It was not possible to load your projects. Check the application status and try again."
-              error={stateOfProjects.error}
-              onRetry={retryLoadingProjects}
-              title="Projects could not be loaded"
-            />
-          </div>
+          <DataLoadingErrorState
+            description="It was not possible to load your projects. Check the application status and try again."
+            error={stateOfProjects.error}
+            onRetry={retryLoadingProjects}
+            title="Projects could not be loaded"
+          />
         );
 
       case "data":
@@ -120,18 +117,12 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
                 onRetry={retryLoadingProjects}
               />
             )}
-            {stateOfProjects.data.length === EMPTY ? (
-              <EmptyStateForCollection
-                description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
-                nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
-              />
-            ) : (
-              <TableOfProjects
-                data={stateOfProjects.data}
-                onSearchChange={onSearchChange}
-                valueOfSearch={queryOfSearch}
-              />
-            )}
+
+            <TableOfProjects
+              data={stateOfProjects.data}
+              onSearchChange={onSearchChange}
+              valueOfSearch={queryOfSearch}
+            />
           </div>
         );
 
@@ -150,7 +141,7 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
       actions={
         <Button nativeButton={false} render={<Link to="/projects/create" />} size="sm">
           <IconPlus aria-hidden="true" />
-          New project
+          Create project
         </Button>
       }
       title={capitalizeFirst(DEFINITION_OF_PROJECT.names.plural)}
@@ -160,17 +151,6 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
     </Page>
   );
 };
-
-const ComponentForErrorOnRouteOfProjects = ({ error }: ErrorComponentProps) => (
-  <ErrorComponentOfEntity
-    definitionOfEntity={DEFINITION_OF_PROJECT}
-    error={error}
-    idOfRoute="/projects/"
-    nameOfEntity={DEFINITION_OF_PROJECT.names.plural}
-    optionsOfQuery={queriesOfProject.list()}
-    returnToParent={{ nameOfParent: "overview", renderLinkToParent: <Link to="/" /> }}
-  />
-);
 
 const ComponentForRouteToListProjects = () => {
   const { searchTerm: termOfSearch } = useSearch({ from: "/projects/" });
@@ -185,6 +165,17 @@ const ComponentForRouteToListProjects = () => {
 
   return <PageForProjectList onSearchChange={handleSearchChange} queryOfSearch={termOfSearch} />;
 };
+
+const ComponentForErrorOnRouteOfProjects = ({ error }: ErrorComponentProps) => (
+  <ErrorComponentOfEntity
+    definitionOfEntity={DEFINITION_OF_PROJECT}
+    error={error}
+    idOfRoute="/projects/"
+    nameOfEntity={DEFINITION_OF_PROJECT.names.plural}
+    optionsOfQuery={queriesOfProject.list()}
+    returnToParent={{ nameOfParent: "overview", renderLinkToParent: <Link to="/" /> }}
+  />
+);
 
 /* oxlint-disable sort-keys */
 const Route = createFileRoute("/projects/")({

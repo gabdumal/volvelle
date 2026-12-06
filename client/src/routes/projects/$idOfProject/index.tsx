@@ -20,8 +20,6 @@ import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
 import { createAncestorsOfProject } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { DataTableOfEntities } from "@/shared/components/collections/data-table-of-entities";
 import { createColumnsOfEntity } from "@/shared/components/collections/data-table/columns/create-columns-of-entity";
-import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
-import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
@@ -35,7 +33,6 @@ import {
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
 import { Button } from "@/shared/components/ui/button";
-import { EMPTY } from "@/shared/lib/utils";
 import { stateOfQuery } from "@/shared/query/state-of-query";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
@@ -54,6 +51,9 @@ interface PropsOfPageForProjectDetails {
   queryOfSearch: string;
   refreshErrorOfProject: Error | null;
 }
+
+const DESCRIPTION_OF_EMPTY_PROTOTYPE_LIST =
+  "Add a Ludii description to start exploring the rule configurations for this game.";
 
 const columnsOfPrototype = createColumnsOfEntity<DtoOfSummaryOfPrototype>({
   getSearchableText: (prototype) => `${prototype.name} ${prototype.notes}`,
@@ -80,18 +80,22 @@ const MobileRowOfPrototype = ({ record: prototype }: { record: DtoOfSummaryOfPro
 
 const TableOfPrototypes = ({
   data,
+  isLoading,
   onSearchChange,
   valueOfSearch,
 }: {
   data: DtoOfSummaryOfPrototype[];
+  isLoading?: boolean;
   onSearchChange: (value: string) => void;
   valueOfSearch: string;
 }) => (
   <DataTableOfEntities
     columns={columnsOfPrototype}
     data={data}
+    descriptionOfEmptyCollection={DESCRIPTION_OF_EMPTY_PROTOTYPE_LIST}
     getRowId={(prototype) => prototype.id}
     headingLevel="h3"
+    isLoading={isLoading}
     namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
     onSearchChange={onSearchChange}
     rowForMobile={MobileRowOfPrototype}
@@ -113,7 +117,14 @@ const ContentOfProjectPrototypes = ({
   const contentOfPrototypes = (() => {
     switch (stateOfPrototypes.kind) {
       case "loading":
-        return <SkeletonOfDataTable />;
+        return (
+          <TableOfPrototypes
+            data={[]}
+            isLoading
+            onSearchChange={onSearchChange}
+            valueOfSearch={queryOfSearch}
+          />
+        );
 
       case "error":
         return (
@@ -136,19 +147,11 @@ const ContentOfProjectPrototypes = ({
                 onRetry={retryLoadingPrototypes}
               />
             )}
-            {stateOfPrototypes.data.length === EMPTY ? (
-              <EmptyStateForCollection
-                description="Add a Ludii description to start exploring the rule configurations for this game."
-                headingLevel="h3"
-                nameOfEntity={DEFINITION_OF_PROTOTYPE.names.singular}
-              />
-            ) : (
-              <TableOfPrototypes
-                data={stateOfPrototypes.data}
-                onSearchChange={onSearchChange}
-                valueOfSearch={queryOfSearch}
-              />
-            )}
+            <TableOfPrototypes
+              data={stateOfPrototypes.data}
+              onSearchChange={onSearchChange}
+              valueOfSearch={queryOfSearch}
+            />
           </div>
         );
 
@@ -217,7 +220,7 @@ const PageForProjectDetails = ({
               size="sm"
             >
               <IconPlus aria-hidden="true" />
-              New prototype
+              Create prototype
             </Button>
           </ContainerOfButtons>
         }

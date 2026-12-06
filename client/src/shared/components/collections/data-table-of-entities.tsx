@@ -6,11 +6,14 @@ import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import { DataTableOfRecords } from "@/shared/components/collections/data-table-of-records";
+import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { EmptyStateForSearchResults } from "@/shared/components/collections/empty-state-for-search-results";
+import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfDataTableOfEntities<TData extends RowData> {
   columns: ColumnDef<FeaturesOfDataTable, TData>[];
   data: TData[];
+  descriptionOfEmptyCollection?: string;
   getRowId: (record: TData) => string;
   headingLevel?: HeadingLevelOfSection;
   isLoading?: boolean;
@@ -23,6 +26,7 @@ interface PropsOfDataTableOfEntities<TData extends RowData> {
 const DataTableOfEntities = <TData extends RowData>({
   columns,
   data,
+  descriptionOfEmptyCollection,
   getRowId,
   headingLevel,
   isLoading = false,
@@ -41,13 +45,21 @@ const DataTableOfEntities = <TData extends RowData>({
     labelForSearch={`Search ${namesOfEntity.plural}`}
     mobileSort={{ idOfColumn: "name", label: "Name" }}
     onSearchChange={onSearchChange}
-    renderEmptyState={(_table, queryOfSearch) => (
-      <EmptyStateForSearchResults
-        headingLevel={headingLevel}
-        nameOfEntity={namesOfEntity.plural}
-        queryOfSearch={queryOfSearch}
-      />
-    )}
+    renderEmptyState={(_table, queryOfSearch) =>
+      data.length === EMPTY ? (
+        <EmptyStateForCollection
+          description={descriptionOfEmptyCollection}
+          headingLevel={headingLevel}
+          nameOfEntity={namesOfEntity.singular}
+        />
+      ) : (
+        <EmptyStateForSearchResults
+          headingLevel={headingLevel}
+          nameOfEntity={namesOfEntity.plural}
+          queryOfSearch={queryOfSearch}
+        />
+      )
+    }
     responsiveMode="mobile-cards"
     rowForMobile={rowForMobile}
     valueOfSearch={valueOfSearch}

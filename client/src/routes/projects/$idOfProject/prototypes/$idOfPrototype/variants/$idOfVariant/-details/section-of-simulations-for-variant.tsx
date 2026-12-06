@@ -319,7 +319,7 @@ const SectionOfSimulationsForVariant = ({
           size="sm"
         >
           <IconPlus aria-hidden="true" />
-          New simulation
+          Create simulation
         </Button>
       }
       title="Simulations"

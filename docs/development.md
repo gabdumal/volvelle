@@ -73,6 +73,7 @@ pnpm build
 - `pnpm check` runs Vite Plus checks, then the filename rules in `config/oxlint.filename.config.ts`.
 - `pnpm check:fix` runs Vite Plus with automatic fixes, then checks filenames. Fix any remaining issues reported by the command; automatic fixes do not guarantee that every lint or type error can be resolved.
 - `pnpm check:filenames` runs the filename rules separately.
+- The Oxlint configuration treats `no-undefined` as an error. For an intentionally unused `void` callback in a test, give the mock its explicit callback signature (for example, `vi.fn<(value: string) => void>()`). An untyped `vi.fn()` may infer a value-returning mock and fail the TypeScript `strict-void-return` check when passed to a `void` callback.
 - `pnpm test` runs the Vite Plus test runner.
 - `pnpm test:watch` runs the Vite Plus test runner in watch mode.
 - `pnpm build` runs the non-formatting/non-linting Vite Plus checks and builds the frontend.
