@@ -8,14 +8,14 @@ import { useDeleteMutationOfSimulation } from "@/features/simulations/data-acces
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { parseConfigurationOfSimulation } from "@/features/simulations/data-access/schemas-of-simulation";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
-import { NotFoundVariantState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/not-found-variant-state";
+import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/state-of-missing-variant";
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { SectionOfSimulationConfiguration } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-configuration";
 import { SectionOfSimulationPlayerAssignments } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-player-assignments";
 import { SectionOfSimulationStatus } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-status";
 import { SectionOfSimulationSummary } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-summary";
-import { SectionOfTrialHistoryOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-trial-history-of-simulation";
+import { SectionOfSimulationTrialHistory } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-trial-history";
 import { useSimulationDetails } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/use-simulation-details";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
@@ -28,7 +28,7 @@ import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
-import { ItemOfListOfDescriptions } from "@/shared/components/resources/list-of-descriptions";
+import { EntryOfDescriptionList } from "@/shared/components/resources/list-of-description-entries";
 import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
 import { EMPTY } from "@/shared/lib/utils";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
@@ -143,11 +143,11 @@ const PageForSimulationDetails = ({
       ) : null}
 
       <SectionOfResourceDetails notes={simulation.notes}>
-        <ItemOfListOfDescriptions term="Created">
+        <EntryOfDescriptionList term="Created">
           <time dateTime={simulation.createdAt}>
             {new Date(simulation.createdAt).toLocaleString()}
           </time>
-        </ItemOfListOfDescriptions>
+        </EntryOfDescriptionList>
       </SectionOfResourceDetails>
 
       <SectionOfSimulationSummary
@@ -162,12 +162,12 @@ const PageForSimulationDetails = ({
       />
 
       <SectionOfSimulationPlayerAssignments configuration={configuration} />
-      <SectionOfTrialHistoryOfSimulation onRetry={retryTrials} stateOfTrials={stateOfTrials} />
+      <SectionOfSimulationTrialHistory onRetry={retryTrials} stateOfTrials={stateOfTrials} />
     </Page>
   );
 };
 
-const ComponentForRouteToDetailSimulation = () => {
+const RouteViewForSimulationDetails = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const { idOfSimulation } = RouteOfSimulation.useParams();
   const queryOfSimulation = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
@@ -190,7 +190,7 @@ const ComponentForRouteToDetailSimulation = () => {
   if (typeof variant === "undefined") {
     return (
       <PageWithCenteredContent>
-        <NotFoundVariantState idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
+        <StateOfMissingVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
       </PageWithCenteredContent>
     );
   }
@@ -213,7 +213,7 @@ const ComponentForRouteToDetailSimulation = () => {
 const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/",
 )({
-  component: ComponentForRouteToDetailSimulation,
+  component: RouteViewForSimulationDetails,
   loader: async ({ abortController, context, params, preload }) => {
     // Simulation metadata is required to render the page; summary and trial history are not.
     // Start those section queries without delaying the page shell.

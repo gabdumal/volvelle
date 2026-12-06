@@ -6,7 +6,7 @@ import type { NamesOfEntity } from "@/shared/lib/entity";
 import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { Field, FieldGroup } from "@/shared/components/ui/field";
 import { ActionsOfForm } from "@/shared/forms/controls/actions-of-form";
-import { FormSubmissionStatus } from "@/shared/forms/controls/form-submission-status";
+import { StatusOfFormSubmission } from "@/shared/forms/controls/status-of-form-submission";
 import { handleSubmitOfForm } from "@/shared/forms/handle-submit-of-form";
 
 interface PropsOfFormForEntityLayout extends PropsWithChildren {
@@ -91,7 +91,7 @@ const FormForEntityLayout = ({
           </Field>
         </FieldGroup>
       </form>
-      <FormSubmissionStatus isSubmitting={isSubmitting} message={messageOfSubmission} />
+      <StatusOfFormSubmission isSubmitting={isSubmitting} message={messageOfSubmission} />
     </>
   );
 };

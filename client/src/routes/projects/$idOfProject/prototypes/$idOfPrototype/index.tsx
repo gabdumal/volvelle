@@ -11,7 +11,7 @@ import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/defin
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { usePrototypeTabPreference } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/-use-prototype-tab-preference";
-import { ContentOfPrototypeVariants } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/content-of-prototype-variants";
+import { VariantCatalogueOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/variant-catalogue-of-prototype";
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
@@ -91,7 +91,7 @@ const SectionOfLudiiDescription = ({
   );
 };
 
-const ContentOfPrototypeOverview = ({ prototype }: { prototype: DtoOfPrototype }) => (
+const OverviewOfPrototype = ({ prototype }: { prototype: DtoOfPrototype }) => (
   <div className="flex min-w-0 flex-col gap-4">
     <SectionOfResourceDetails notes={prototype.notes} />
     <SectionOfLudiiDescription
@@ -158,10 +158,10 @@ const PageForPrototypeDetails = ({
         </TabsList>
         <div className="pt-3">
           <TabsContent className="w-full min-w-0" value="overview">
-            <ContentOfPrototypeOverview prototype={prototype} />
+            <OverviewOfPrototype prototype={prototype} />
           </TabsContent>
           <TabsContent className="w-full min-w-0" value="variants">
-            <ContentOfPrototypeVariants
+            <VariantCatalogueOfPrototype
               idOfProject={idOfProject}
               idOfPrototype={idOfPrototype}
               isActive={selectedTab === "variants"}
@@ -173,7 +173,7 @@ const PageForPrototypeDetails = ({
   );
 };
 
-const ComponentForRouteToDetailPrototype = () => {
+const RouteViewForPrototypeDetails = () => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
   const { tab } = RouteOfPrototype.useSearch();
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
@@ -208,7 +208,7 @@ const ComponentForRouteToDetailPrototype = () => {
 };
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype/")({
-  component: ComponentForRouteToDetailPrototype,
+  component: RouteViewForPrototypeDetails,
 });
 
 export { Route };

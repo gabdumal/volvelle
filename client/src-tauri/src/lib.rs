@@ -61,7 +61,7 @@ mod binding_tests {
             );
         }
 
-        assert!(project_commands.contains("DtoOfSummaryOfProject"));
+        assert!(project_commands.contains("DtoOfProjectSummary"));
 
         let prototype_commands =
             fs::read_to_string(directory.path().join("prototypes/commands.ts")).unwrap();
@@ -78,7 +78,7 @@ mod binding_tests {
             );
         }
 
-        assert!(prototype_commands.contains("DtoOfSummaryOfPrototype"));
+        assert!(prototype_commands.contains("DtoOfPrototypeSummary"));
         assert!(prototype_commands.contains("nameOfSourceFile"));
 
         let variant_commands =
@@ -93,7 +93,7 @@ mod binding_tests {
                 "missing generated command {command}"
             );
         }
-        assert!(variant_commands.contains("DtoOfCatalogueOfVariants"));
+        assert!(variant_commands.contains("DtoOfVariantCatalogue"));
         assert!(variant_commands.contains("optionsInEffect"));
         assert!(variant_commands.contains("optionsOfRequest: string[]"));
         assert!(!variant_commands.contains("effectiveOptions"));
@@ -149,7 +149,7 @@ mod binding_tests {
         }
         assert!(simulation_commands.contains("status: StatusOfSimulation"));
         assert!(simulation_commands.contains("DtoOfTrial"));
-        assert!(simulation_commands.contains("DtoOfSummaryOfSimulation"));
+        assert!(simulation_commands.contains("DtoOfSimulationSummary"));
         assert!(simulation_commands.contains("DtoOfLudiiAgentsForGame"));
         assert!(simulation_commands.contains("DtoOfLudiiRegisteredAgent"));
 
@@ -191,8 +191,8 @@ mod binding_tests {
         assert!(prototype_errors.contains("noVariantsCompiled"));
 
         let all_generated_types = walkdir_contents(directory.path());
-        assert!(all_generated_types.contains("DtoOfSummaryOfProject"));
-        assert!(all_generated_types.contains("DtoOfSummaryOfPrototype"));
+        assert!(all_generated_types.contains("DtoOfProjectSummary"));
+        assert!(all_generated_types.contains("DtoOfPrototypeSummary"));
         assert!(all_generated_types.contains("NAME_IS_REQUIRED"));
         assert!(all_generated_types.contains("NAME_IS_TOO_LONG"));
         assert!(all_generated_types.contains("NAME_IS_DUPLICATE"));

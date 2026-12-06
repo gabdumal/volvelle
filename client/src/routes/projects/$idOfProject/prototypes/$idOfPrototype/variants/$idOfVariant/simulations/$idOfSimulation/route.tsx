@@ -9,7 +9,7 @@ import {
 
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
-import { NotFoundSimulationState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-shared/not-found-simulation-state";
+import { StateOfMissingSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-shared/state-of-missing-simulation";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
@@ -17,14 +17,14 @@ import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entit
 const ID_OF_ROUTE_FOR_SIMULATION =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation" as const;
 
-const ComponentForNotFoundSimulation = () => {
+const StateOfMissingSimulationRoute = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = useParams({
     from: ID_OF_ROUTE_FOR_SIMULATION,
   });
 
   return (
     <PageWithCenteredContent>
-      <NotFoundSimulationState
+      <StateOfMissingSimulation
         idOfProject={idOfProject}
         idOfPrototype={idOfPrototype}
         idOfVariant={idOfVariant}
@@ -33,7 +33,7 @@ const ComponentForNotFoundSimulation = () => {
   );
 };
 
-const ComponentForErrorOnRouteOfSimulation = ({ error }: ErrorComponentProps) => {
+const ErrorStateForSimulationRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = useParams({
     from: ID_OF_ROUTE_FOR_SIMULATION,
   });
@@ -63,7 +63,7 @@ const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
 )({
   component: Outlet,
-  errorComponent: ComponentForErrorOnRouteOfSimulation,
+  errorComponent: ErrorStateForSimulationRoute,
   loader: async ({ abortController, context, params, preload }) => {
     const simulation = await loadEntityWithDevelopmentState({
       abortController,
@@ -83,7 +83,7 @@ const Route = createFileRoute(
 
     return null;
   },
-  notFoundComponent: ComponentForNotFoundSimulation,
+  notFoundComponent: StateOfMissingSimulationRoute,
 });
 
 export { Route };

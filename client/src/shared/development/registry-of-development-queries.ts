@@ -1,7 +1,7 @@
-import type { DtoOfProject, DtoOfSummaryOfProject } from "@/shared/api/generated/projects/commands";
+import type { DtoOfProject, DtoOfProjectSummary } from "@/shared/api/generated/projects/commands";
 import type {
   DtoOfPrototype,
-  DtoOfSummaryOfPrototype,
+  DtoOfPrototypeSummary,
 } from "@/shared/api/generated/prototypes/commands";
 import type {
   DtoOfLudiiAgentsForGame,
@@ -9,26 +9,26 @@ import type {
   DtoOfQueuedSimulation,
   DtoOfSimulation,
   DtoOfSimulationQueueStatus,
-  DtoOfSummaryOfSimulation,
+  DtoOfSimulationSummary,
   DtoOfTrial,
 } from "@/shared/api/generated/simulations/commands";
-import type { DtoOfCatalogueOfVariants } from "@/shared/api/generated/variants/commands";
+import type { DtoOfVariantCatalogue } from "@/shared/api/generated/variants/commands";
 
 /** The response data type associated with every query that can be overridden. */
 interface DataByIdOfDevelopmentQuery {
   "projects:detail": DtoOfProject;
-  "projects:list": DtoOfSummaryOfProject[];
+  "projects:list": DtoOfProjectSummary[];
   "prototypes:detail": DtoOfPrototype;
-  "prototypes:list": DtoOfSummaryOfPrototype[];
+  "prototypes:list": DtoOfPrototypeSummary[];
   "simulations:agent-configurations": DtoOfLudiiRegisteredAgent[];
   "simulations:agents-for-variant": DtoOfLudiiAgentsForGame;
   "simulations:detail": DtoOfSimulation;
   "simulations:list-of-variant": DtoOfSimulation[];
   "simulations:queue": DtoOfQueuedSimulation[];
   "simulations:queue-status": DtoOfSimulationQueueStatus;
-  "simulations:summary": DtoOfSummaryOfSimulation;
+  "simulations:summary": DtoOfSimulationSummary;
   "simulations:trials": DtoOfTrial[];
-  "variants:catalogue": DtoOfCatalogueOfVariants;
+  "variants:catalogue": DtoOfVariantCatalogue;
 }
 
 type IdOfDevelopmentQuery = keyof DataByIdOfDevelopmentQuery;

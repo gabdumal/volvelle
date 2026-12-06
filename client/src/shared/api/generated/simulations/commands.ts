@@ -19,7 +19,7 @@ export const commands = {
 	listQueuedSimulations: (options?: InvokeOptions) => typedError<DtoOfQueuedSimulation_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_queued_simulations", undefined, options)),
 	getSimulationQueueStatus: (options?: InvokeOptions) => typedError<DtoOfSimulationQueueStatus_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_queue_status", undefined, options)),
 	listTrialsOfSimulation: (idOfSimulation: string, options?: InvokeOptions) => typedError<DtoOfTrial_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_trials_of_simulation", { idOfSimulation }, options)),
-	getSimulationSummary: (idOfSimulation: string, options?: InvokeOptions) => typedError<DtoOfSummaryOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_summary", { idOfSimulation }, options)),
+	getSimulationSummary: (idOfSimulation: string, options?: InvokeOptions) => typedError<DtoOfSimulationSummary_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_summary", { idOfSimulation }, options)),
 	pauseSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("pause_simulation", { id }, options)),
 	resumeSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("resume_simulation", { id }, options)),
 	stopSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("stop_simulation", { id }, options)),
@@ -160,9 +160,9 @@ export type DtoOfSimulation_Serialize = {
 	finishedAt: string | null,
 };
 
-export type DtoOfStatisticsOfPlayerInSimulation = DtoOfStatisticsOfPlayerInSimulation_Serialize | DtoOfStatisticsOfPlayerInSimulation_Deserialize;
+export type DtoOfPlayerStatisticsInSimulation = DtoOfPlayerStatisticsInSimulation_Serialize | DtoOfPlayerStatisticsInSimulation_Deserialize;
 
-export type DtoOfStatisticsOfPlayerInSimulation_Deserialize = {
+export type DtoOfPlayerStatisticsInSimulation_Deserialize = {
 	numberOfPlayer: number,
 	countOfCompletedTrials: number,
 	countOfWins: number,
@@ -170,7 +170,7 @@ export type DtoOfStatisticsOfPlayerInSimulation_Deserialize = {
 	averageRank?: number | null,
 };
 
-export type DtoOfStatisticsOfPlayerInSimulation_Serialize = {
+export type DtoOfPlayerStatisticsInSimulation_Serialize = {
 	numberOfPlayer: number,
 	countOfCompletedTrials: number,
 	countOfWins: number,
@@ -178,9 +178,9 @@ export type DtoOfStatisticsOfPlayerInSimulation_Serialize = {
 	averageRank: number | null,
 };
 
-export type DtoOfSummaryOfSimulation = DtoOfSummaryOfSimulation_Serialize | DtoOfSummaryOfSimulation_Deserialize;
+export type DtoOfSimulationSummary = DtoOfSimulationSummary_Serialize | DtoOfSimulationSummary_Deserialize;
 
-export type DtoOfSummaryOfSimulation_Deserialize = {
+export type DtoOfSimulationSummary_Deserialize = {
 	countOfTrialsRequested: number,
 	countOfPendingTrials: number,
 	countOfRunningTrials: number,
@@ -192,10 +192,10 @@ export type DtoOfSummaryOfSimulation_Deserialize = {
 	countOfTrialsWithoutUniqueWinner: number,
 	averageDurationInMilliseconds?: number | null,
 	averageCountOfMoves?: number | null,
-	players: DtoOfStatisticsOfPlayerInSimulation_Deserialize[],
+	players: DtoOfPlayerStatisticsInSimulation_Deserialize[],
 };
 
-export type DtoOfSummaryOfSimulation_Serialize = {
+export type DtoOfSimulationSummary_Serialize = {
 	countOfTrialsRequested: number,
 	countOfPendingTrials: number,
 	countOfRunningTrials: number,
@@ -207,7 +207,7 @@ export type DtoOfSummaryOfSimulation_Serialize = {
 	countOfTrialsWithoutUniqueWinner: number,
 	averageDurationInMilliseconds: number | null,
 	averageCountOfMoves: number | null,
-	players: DtoOfStatisticsOfPlayerInSimulation_Serialize[],
+	players: DtoOfPlayerStatisticsInSimulation_Serialize[],
 };
 
 export type DtoOfTrial = DtoOfTrial_Serialize | DtoOfTrial_Deserialize;

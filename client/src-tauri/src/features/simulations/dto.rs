@@ -188,7 +188,7 @@ impl TryFrom<Trial> for DtoOfTrial {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DtoOfStatisticsOfPlayerInSimulation {
+pub struct DtoOfPlayerStatisticsInSimulation {
     pub number_of_player: u32,
     pub count_of_completed_trials: u32,
     pub count_of_wins: u32,
@@ -198,7 +198,7 @@ pub struct DtoOfStatisticsOfPlayerInSimulation {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DtoOfSummaryOfSimulation {
+pub struct DtoOfSimulationSummary {
     pub count_of_trials_requested: u32,
     pub count_of_pending_trials: u32,
     pub count_of_running_trials: u32,
@@ -210,10 +210,10 @@ pub struct DtoOfSummaryOfSimulation {
     pub count_of_trials_without_unique_winner: u32,
     pub average_duration_in_milliseconds: Option<f64>,
     pub average_count_of_moves: Option<f64>,
-    pub players: Vec<DtoOfStatisticsOfPlayerInSimulation>,
+    pub players: Vec<DtoOfPlayerStatisticsInSimulation>,
 }
 
-impl From<super::operations::SummaryOfSimulation> for DtoOfSummaryOfSimulation {
+impl From<super::operations::SummaryOfSimulation> for DtoOfSimulationSummary {
     fn from(summary: super::operations::SummaryOfSimulation) -> Self {
         Self {
             count_of_trials_requested: summary.count_of_trials_requested,
@@ -230,7 +230,7 @@ impl From<super::operations::SummaryOfSimulation> for DtoOfSummaryOfSimulation {
             players: summary
                 .players
                 .into_iter()
-                .map(|player| DtoOfStatisticsOfPlayerInSimulation {
+                .map(|player| DtoOfPlayerStatisticsInSimulation {
                     number_of_player: player.number_of_player,
                     count_of_completed_trials: player.count_of_completed_trials,
                     count_of_wins: player.count_of_wins,

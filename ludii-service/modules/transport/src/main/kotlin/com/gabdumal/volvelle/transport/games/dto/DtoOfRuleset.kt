@@ -11,5 +11,5 @@ data class DtoOfRuleset(
     /** Variation dimension/category and its declared values, preserving iteration order. */
     val variations: Map<String, List<String>>,
     /** Complete settings that Rust can compile, one entry per Ludii configuration. */
-    val configurations: List<DtoOfConfigurationOfRuleset>,
+    val configurations: List<DtoOfRulesetConfiguration>,
 )

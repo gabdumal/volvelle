@@ -15,9 +15,9 @@ import {
   searchableTextOfVariant,
 } from "@/features/variants/model/utilities-of-variant";
 import {
-  BadgesOfOptionsOfVariant,
-  BadgesOfOriginsOfVariant,
-} from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/display-of-variants";
+  BadgesOfVariantOptions,
+  BadgesOfVariantOrigins,
+} from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/badges-of-variant";
 import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
 import { Checkbox } from "@/shared/components/ui/checkbox";
@@ -100,7 +100,7 @@ const createColumnsOfVariant = ({
   const columnForOrigins = helperOfColumns.accessor(
     (variant) => variant.origins.map((origin) => labelOfOriginOfVariant(origin)).join(" "),
     {
-      cell: ({ row }) => <BadgesOfOriginsOfVariant origins={row.original.origins} />,
+      cell: ({ row }) => <BadgesOfVariantOrigins origins={row.original.origins} />,
       enableSorting: false,
       header: "Origins",
       id: "origins",
@@ -111,7 +111,7 @@ const createColumnsOfVariant = ({
     {
       cell: ({ row }) =>
         row.original.optionsInEffect.length > LENGTH_OF_EMPTY_COLLECTION ? (
-          <BadgesOfOptionsOfVariant options={row.original.optionsInEffect} />
+          <BadgesOfVariantOptions options={row.original.optionsInEffect} />
         ) : (
           <span className="text-xs text-muted-foreground">Default options</span>
         ),

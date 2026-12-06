@@ -8,21 +8,21 @@ import {
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
-import { NotFoundEntityState } from "@/shared/components/feedback/states/not-found-entity-state";
+import { StateOfMissingEntity } from "@/shared/components/feedback/states/state-of-missing-entity";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
-const ComponentForNotFoundProject = () => (
+const StateOfMissingProjectRoute = () => (
   <PageWithCenteredContent>
-    <NotFoundEntityState
+    <StateOfMissingEntity
       namesOfEntity={DEFINITION_OF_PROJECT.names}
       returnToParent={{ nameOfParent: "projects", renderLinkToParent: <Link to="/projects" /> }}
     />
   </PageWithCenteredContent>
 );
 
-const ComponentForErrorOnRouteOfProject = ({ error }: ErrorComponentProps) => {
+const ErrorStateForProjectRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject } = useParams({ from: "/projects/$idOfProject" });
 
   return (
@@ -39,7 +39,7 @@ const ComponentForErrorOnRouteOfProject = ({ error }: ErrorComponentProps) => {
 
 const Route = createFileRoute("/projects/$idOfProject")({
   component: Outlet,
-  errorComponent: ComponentForErrorOnRouteOfProject,
+  errorComponent: ErrorStateForProjectRoute,
   loader: async ({ abortController, context, params, preload }) => {
     await loadEntityWithDevelopmentState({
       abortController,
@@ -54,7 +54,7 @@ const Route = createFileRoute("/projects/$idOfProject")({
   },
   // The child project page filters prototypes client-side; its search term does not affect this query.
   loaderDeps: () => ({}),
-  notFoundComponent: ComponentForNotFoundProject,
+  notFoundComponent: StateOfMissingProjectRoute,
 });
 
 export { Route };

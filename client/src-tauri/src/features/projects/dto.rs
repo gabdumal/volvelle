@@ -28,7 +28,7 @@ pub struct DtoOfProject {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DtoOfSummaryOfProject {
+pub struct DtoOfProjectSummary {
     pub id: String,
     pub name: String,
     pub notes: String,
@@ -44,7 +44,7 @@ impl From<Project> for DtoOfProject {
     }
 }
 
-impl From<&Project> for DtoOfSummaryOfProject {
+impl From<&Project> for DtoOfProjectSummary {
     fn from(project: &Project) -> Self {
         Self {
             id: project.id().to_string(),

@@ -8,7 +8,7 @@ use crate::{
 
 use super::{
     dto::{
-        CreateRequestOfPrototype, DtoOfPrototype, DtoOfSummaryOfPrototype, UpdateRequestOfPrototype,
+        CreateRequestOfPrototype, DtoOfPrototype, DtoOfPrototypeSummary, UpdateRequestOfPrototype,
     },
     errors::CommandErrorOfPrototype,
     operations,
@@ -20,7 +20,7 @@ pub async fn create_prototype_for_project(
     state: State<'_, StateOfApp>,
     ludii_service: State<'_, RuntimeOfLudii>,
     request: CreateRequestOfPrototype,
-) -> Result<DtoOfSummaryOfPrototype, CommandErrorOfPrototype> {
+) -> Result<DtoOfPrototypeSummary, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&request.id_of_project)?;
     operations::create_prototype_for_project(
         &state.database,
@@ -32,7 +32,7 @@ pub async fn create_prototype_for_project(
         request.content,
     )
     .await
-    .map(|prototype| DtoOfSummaryOfPrototype::from(&prototype))
+    .map(|prototype| DtoOfPrototypeSummary::from(&prototype))
     .map_err(Into::into)
 }
 
@@ -56,14 +56,14 @@ pub async fn get_prototype_of_project(
 pub async fn list_prototypes_of_project(
     state: State<'_, StateOfApp>,
     id_of_project: String,
-) -> Result<Vec<DtoOfSummaryOfPrototype>, CommandErrorOfPrototype> {
+) -> Result<Vec<DtoOfPrototypeSummary>, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&id_of_project)?;
     operations::list_prototypes_of_project(&state.database, id_of_project)
         .await
         .map(|prototypes| {
             prototypes
                 .into_iter()
-                .map(DtoOfSummaryOfPrototype::from)
+                .map(DtoOfPrototypeSummary::from)
                 .collect()
         })
         .map_err(Into::into)
@@ -74,7 +74,7 @@ pub async fn list_prototypes_of_project(
 pub async fn update_prototype_of_project(
     state: State<'_, StateOfApp>,
     request: UpdateRequestOfPrototype,
-) -> Result<DtoOfSummaryOfPrototype, CommandErrorOfPrototype> {
+) -> Result<DtoOfPrototypeSummary, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&request.id_of_project)?;
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     operations::update_prototype(
@@ -86,7 +86,7 @@ pub async fn update_prototype_of_project(
         request.name_of_source_file,
     )
     .await
-    .map(DtoOfSummaryOfPrototype::from)
+    .map(DtoOfPrototypeSummary::from)
     .map_err(Into::into)
 }
 

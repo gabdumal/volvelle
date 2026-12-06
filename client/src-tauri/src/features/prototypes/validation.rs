@@ -15,13 +15,13 @@ use super::{
     },
 };
 
-pub type ErrorOfNameOfPrototype = ErrorOfName;
-pub type ErrorOfNotesOfPrototype = ErrorOfNotes;
+pub type ErrorOfPrototypeName = ErrorOfName;
+pub type ErrorOfPrototypeNotes = ErrorOfNotes;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct NameOfSourceFileOfPrototype(String);
+pub struct NameOfPrototypeSourceFile(String);
 
-impl NameOfSourceFileOfPrototype {
+impl NameOfPrototypeSourceFile {
     pub fn try_new(file_name: impl Into<String>) -> Result<Self, ErrorOfPrototype> {
         let file_name = file_name.into();
         let trimmed_file_name = file_name.trim();
@@ -51,13 +51,13 @@ impl NameOfSourceFileOfPrototype {
     }
 }
 
-impl AsRef<str> for NameOfSourceFileOfPrototype {
+impl AsRef<str> for NameOfPrototypeSourceFile {
     fn as_ref(&self) -> &str {
         &self.0
     }
 }
 
-impl std::fmt::Display for NameOfSourceFileOfPrototype {
+impl std::fmt::Display for NameOfPrototypeSourceFile {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(&self.0)
     }
@@ -116,22 +116,22 @@ fn truncate_at_grapheme_boundary(value: &str, maximum_bytes: usize) -> &str {
 
 #[nutype(
     sanitize(trim),
-    validate(with = validate_name_of_prototype, error = ErrorOfNameOfPrototype),
+    validate(with = validate_name_of_prototype, error = ErrorOfPrototypeName),
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
 pub struct NameOfPrototype(String);
 
 #[nutype(
-    validate(with = validate_notes_of_prototype, error = ErrorOfNotesOfPrototype),
+    validate(with = validate_notes_of_prototype, error = ErrorOfPrototypeNotes),
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
 pub struct NotesOfPrototype(String);
 
-fn validate_name_of_prototype(name: &str) -> Result<(), ErrorOfNameOfPrototype> {
+fn validate_name_of_prototype(name: &str) -> Result<(), ErrorOfPrototypeName> {
     validate_name(name, MAX_GRAPHEMES_OF_NAME)
 }
 
-fn validate_notes_of_prototype(notes: &str) -> Result<(), ErrorOfNotesOfPrototype> {
+fn validate_notes_of_prototype(notes: &str) -> Result<(), ErrorOfPrototypeNotes> {
     validate_notes(notes, RULES_OF_PROTOTYPE.notes.max_graphemes)
 }
 
@@ -140,7 +140,7 @@ mod tests {
     use super::{
         ErrorOfPrototype, MAX_GRAPHEMES_OF_NAME_OF_SOURCE_FILE,
         MAX_UTF8_BYTES_OF_NORMALIZED_NAME_OF_SOURCE_FILE, NameOfPrototype,
-        NameOfSourceFileOfPrototype, NotesOfPrototype,
+        NameOfPrototypeSourceFile, NotesOfPrototype,
     };
     use crate::shared::domain::text::count_graphemes;
     use unicode_segmentation::UnicodeSegmentation;
@@ -163,7 +163,7 @@ mod tests {
     #[test]
     fn trims_the_filename_and_normalizes_the_lud_extension() {
         assert_eq!(
-            NameOfSourceFileOfPrototype::try_new("  Chess   960.LUD  ")
+            NameOfPrototypeSourceFile::try_new("  Chess   960.LUD  ")
                 .unwrap()
                 .as_ref(),
             "Chess   960.lud"
@@ -173,13 +173,13 @@ mod tests {
     #[test]
     fn appends_the_lud_extension_when_it_is_missing() {
         assert_eq!(
-            NameOfSourceFileOfPrototype::try_new("Chess 960")
+            NameOfPrototypeSourceFile::try_new("Chess 960")
                 .unwrap()
                 .as_ref(),
             "Chess 960.lud"
         );
         assert_eq!(
-            NameOfSourceFileOfPrototype::try_new("Chess 960.")
+            NameOfPrototypeSourceFile::try_new("Chess 960.")
                 .unwrap()
                 .as_ref(),
             "Chess 960.lud"
@@ -189,19 +189,19 @@ mod tests {
     #[test]
     fn replaces_unsafe_characters_and_disarms_reserved_windows_names() {
         assert_eq!(
-            NameOfSourceFileOfPrototype::try_new("Chess?.lud")
+            NameOfPrototypeSourceFile::try_new("Chess?.lud")
                 .unwrap()
                 .as_ref(),
             "Chess_.lud"
         );
         assert_eq!(
-            NameOfSourceFileOfPrototype::try_new("CON.lud")
+            NameOfPrototypeSourceFile::try_new("CON.lud")
                 .unwrap()
                 .as_ref(),
             "CON_.lud"
         );
         assert_eq!(
-            NameOfSourceFileOfPrototype::try_new("CON.LUD.")
+            NameOfPrototypeSourceFile::try_new("CON.LUD.")
                 .unwrap()
                 .as_ref(),
             "CON_.lud"
@@ -214,7 +214,7 @@ mod tests {
         let extension_graphemes = count_graphemes(".lud");
         let source_stem_graphemes = MAX_GRAPHEMES_OF_NAME_OF_SOURCE_FILE - extension_graphemes;
         let source = format!("{}.lud", "棋".repeat(source_stem_graphemes));
-        let normalized = NameOfSourceFileOfPrototype::try_new(source).unwrap();
+        let normalized = NameOfPrototypeSourceFile::try_new(source).unwrap();
 
         assert!(normalized.as_ref().ends_with(".lud"));
         assert!(normalized.as_ref().len() <= MAX_UTF8_BYTES_OF_NORMALIZED_NAME_OF_SOURCE_FILE);
@@ -232,7 +232,7 @@ mod tests {
     fn truncates_at_grapheme_boundaries() {
         let family = "👨‍👩‍👧‍👦";
         let source = family.repeat(MAX_GRAPHEMES_OF_NAME_OF_SOURCE_FILE);
-        let normalized = NameOfSourceFileOfPrototype::try_new(source).unwrap();
+        let normalized = NameOfPrototypeSourceFile::try_new(source).unwrap();
 
         let stem = normalized.as_ref().strip_suffix(".lud").unwrap();
         let expected_stem = family.repeat(stem.graphemes(true).count());
@@ -244,7 +244,7 @@ mod tests {
     fn rechecks_windows_reserved_names_after_grapheme_safe_truncation() {
         let oversized_grapheme = format!("👩{}", "\u{301}".repeat(100));
         let file_name = format!("CON{oversized_grapheme}");
-        let normalized = NameOfSourceFileOfPrototype::try_new(file_name).unwrap();
+        let normalized = NameOfPrototypeSourceFile::try_new(file_name).unwrap();
 
         assert_eq!(normalized.as_ref(), "CON_.lud");
         assert!(normalized.as_ref().len() <= MAX_UTF8_BYTES_OF_NORMALIZED_NAME_OF_SOURCE_FILE);
@@ -253,13 +253,13 @@ mod tests {
     #[test]
     fn rejects_empty_and_overlong_user_supplied_filenames() {
         assert!(matches!(
-            NameOfSourceFileOfPrototype::try_new("   "),
+            NameOfPrototypeSourceFile::try_new("   "),
             Err(ErrorOfPrototype::RequiredNameOfSourceFile)
         ));
 
         let too_long = "a".repeat(MAX_GRAPHEMES_OF_NAME_OF_SOURCE_FILE + 1);
         assert!(matches!(
-            NameOfSourceFileOfPrototype::try_new(too_long),
+            NameOfPrototypeSourceFile::try_new(too_long),
             Err(ErrorOfPrototype::NameOfSourceFileTooLong {
                 maximum_graphemes: MAX_GRAPHEMES_OF_NAME_OF_SOURCE_FILE
             })
@@ -269,7 +269,7 @@ mod tests {
     #[test]
     fn normalizes_path_like_and_empty_stem_names_into_downloadable_lud_names() {
         for file_name in ["../Chess.lud", "C:\\Games\\Chess.lud", "...", "???"] {
-            let normalized = NameOfSourceFileOfPrototype::try_new(file_name).unwrap();
+            let normalized = NameOfPrototypeSourceFile::try_new(file_name).unwrap();
             assert!(normalized.as_ref().ends_with(".lud"));
             assert!(!normalized.as_ref().contains('/'));
             assert!(!normalized.as_ref().contains('\\'));

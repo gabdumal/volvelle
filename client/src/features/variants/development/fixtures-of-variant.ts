@@ -1,7 +1,4 @@
-import type {
-  DtoOfCatalogueOfVariants,
-  DtoOfVariant,
-} from "@/shared/api/generated/variants/commands";
+import type { DtoOfVariant, DtoOfVariantCatalogue } from "@/shared/api/generated/variants/commands";
 
 import { IDS_OF_DEVELOPMENT_FIXTURES } from "@/shared/development/ids-of-development-fixtures";
 
@@ -41,7 +38,7 @@ const CATALOGUE_OF_VARIANTS = {
   diagnostics: [],
   idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
   variants: [VARIANT, ALTERNATIVE_VARIANT],
-} satisfies DtoOfCatalogueOfVariants;
+} satisfies DtoOfVariantCatalogue;
 
 // Defensive UI fixture: a failed generation result, not a persisted production prototype.
 const EMPTY_CATALOGUE_OF_VARIANTS = {
@@ -60,6 +57,6 @@ const EMPTY_CATALOGUE_OF_VARIANTS = {
   ],
   idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
   variants: [],
-} satisfies DtoOfCatalogueOfVariants;
+} satisfies DtoOfVariantCatalogue;
 
 export { ALTERNATIVE_VARIANT, CATALOGUE_OF_VARIANTS, EMPTY_CATALOGUE_OF_VARIANTS, VARIANT };

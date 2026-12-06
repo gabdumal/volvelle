@@ -1,4 +1,4 @@
-import type { DtoOfSummaryOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { DtoOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
 
 import {
   DECIMAL_PLACES_FOR_PERCENTAGE,
@@ -6,14 +6,14 @@ import {
   percentageOfTotal,
 } from "@/features/simulations/model/utilities-of-simulation";
 import {
-  ItemOfListOfDescriptions,
-  ListOfDescriptions,
-} from "@/shared/components/resources/list-of-descriptions";
+  EntryOfDescriptionList,
+  ListOfDescriptionEntries,
+} from "@/shared/components/resources/list-of-description-entries";
 import { Progress } from "@/shared/components/ui/progress";
 
 interface PropsOfProgressOfSimulation {
   countOfTrialsRequested: number;
-  summary: DtoOfSummaryOfSimulation;
+  summary: DtoOfSimulationSummary;
 }
 
 const ProgressOfSimulation = ({ countOfTrialsRequested, summary }: PropsOfProgressOfSimulation) => {
@@ -39,13 +39,13 @@ const ProgressOfSimulation = ({ countOfTrialsRequested, summary }: PropsOfProgre
       <p className="text-right text-xs text-muted-foreground tabular-nums">
         {countOfResolved.toLocaleString()} / {countOfTrialsRequested.toLocaleString()} resolved
       </p>
-      <ListOfDescriptions className="grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))]">
+      <ListOfDescriptionEntries className="grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))]">
         {statuses.map(({ label, value }) => (
-          <ItemOfListOfDescriptions key={label} orientation="vertical" term={label}>
+          <EntryOfDescriptionList key={label} orientation="vertical" term={label}>
             <span className="tabular-nums">{value.toLocaleString()}</span>
-          </ItemOfListOfDescriptions>
+          </EntryOfDescriptionList>
         ))}
-      </ListOfDescriptions>
+      </ListOfDescriptionEntries>
     </div>
   );
 };

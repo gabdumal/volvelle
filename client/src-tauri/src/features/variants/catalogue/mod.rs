@@ -5,15 +5,14 @@ mod generator;
 
 pub use candidates::{CandidateForCompilation, generate_compilation_candidates};
 pub use dto::{
-    DtoOfArgumentOfOption, DtoOfCategoryOfOptions, DtoOfChoiceOfOption, DtoOfCompilationOfGame,
-    DtoOfConfigurationOfRuleset, DtoOfDiagnosticOfGame, DtoOfInspectionOfGame, DtoOfMetadataOfGame,
-    DtoOfRuleset, RequestToCompileGame, RequestToInspectGame,
+    DtoOfGameCompilation, DtoOfGameDiagnostic, DtoOfGameInspection, DtoOfGameMetadata,
+    DtoOfOptionArgument, DtoOfOptionCategory, DtoOfOptionChoice, DtoOfRuleset,
+    DtoOfRulesetConfiguration, RequestToCompileGame, RequestToInspectGame,
 };
 pub use errors::{
-    DiagnosticOfVariantCatalogue, ErrorOfCatalogueOfVariants,
-    SeverityOfDiagnosticOfVariantCatalogue,
+    DiagnosticOfVariantCatalogue, ErrorOfVariantCatalogue, SeverityOfVariantCatalogueDiagnostic,
 };
 pub use generator::{
-    CatalogueOfGeneratedVariants, PartsOfCatalogueOfGeneratedVariants, ServiceForLudiiGame,
+    CatalogueOfGeneratedVariants, PartsOfGeneratedVariantCatalogue, ServiceForLudiiGame,
     generate_catalogue_of_variants,
 };

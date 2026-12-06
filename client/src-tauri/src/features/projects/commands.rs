@@ -7,7 +7,7 @@ use crate::{
 };
 
 use super::{
-    dto::{CreateRequestOfProject, DtoOfProject, DtoOfSummaryOfProject, UpdateRequestOfProject},
+    dto::{CreateRequestOfProject, DtoOfProject, DtoOfProjectSummary, UpdateRequestOfProject},
     errors::{CommandErrorOfProject, ErrorOfProject},
     operations,
 };
@@ -41,10 +41,10 @@ pub async fn get_project(
 #[specta::specta]
 pub async fn list_projects(
     state: State<'_, StateOfApp>,
-) -> Result<Vec<DtoOfSummaryOfProject>, CommandErrorOfProject> {
+) -> Result<Vec<DtoOfProjectSummary>, CommandErrorOfProject> {
     operations::list_projects(&state.database)
         .await
-        .map(|projects| projects.iter().map(DtoOfSummaryOfProject::from).collect())
+        .map(|projects| projects.iter().map(DtoOfProjectSummary::from).collect())
         .map_err(Into::into)
 }
 

@@ -5,7 +5,7 @@ use crate::shared::domain::ids::{IdOfPrototype, IdOfVariant};
 use super::{
     model::{AnnotationsOfVariant, Variant},
     persistence::{
-        self, CatalogueFromStorage, ChangeOfActivationOfVariant, ErrorOfVariantPersistence,
+        self, CatalogueFromStorage, ChangeOfVariantActivation, ErrorOfVariantPersistence,
     },
 };
 
@@ -19,7 +19,7 @@ pub async fn get_catalogue_of_prototype(
 pub async fn update_activation_of_variants(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
-    updates: Vec<ChangeOfActivationOfVariant>,
+    updates: Vec<ChangeOfVariantActivation>,
 ) -> Result<CatalogueFromStorage, ErrorOfVariantPersistence> {
     persistence::update_activations_of_variants(database, id_of_prototype, &updates).await?;
     persistence::get_catalogue_of_prototype(database, id_of_prototype).await

@@ -1,7 +1,7 @@
 import type {
   CommandErrorOfVariant,
-  DtoOfCatalogueOfVariants,
   DtoOfVariant,
+  DtoOfVariantCatalogue,
   RequestToUpdateActivationOfVariants,
   RequestToUpdateAnnotationsOfVariant,
 } from "@/shared/api/generated/variants/commands";
@@ -27,7 +27,7 @@ const INDEX_OF_ALTERNATIVE_COMBINATION = 1;
 const COUNT_OF_MOCK_VARIANTS = 2;
 const COUNT_OF_PLAYERS = 2;
 
-const createMockCatalogue = (idOfPrototype: string): DtoOfCatalogueOfVariants => ({
+const createMockCatalogue = (idOfPrototype: string): DtoOfVariantCatalogue => ({
   countOfCandidates: COUNT_OF_MOCK_VARIANTS,
   countOfFailedCandidates: LENGTH_OF_EMPTY_COLLECTION,
   countOfSuccessfulCandidates: COUNT_OF_MOCK_VARIANTS,
@@ -77,7 +77,7 @@ const cloneVariant = (variant: DtoOfVariant): DtoOfVariant => ({
   primaryOrigin: { ...variant.primaryOrigin },
 });
 
-const cloneCatalogue = (catalogue: DtoOfCatalogueOfVariants): DtoOfCatalogueOfVariants => ({
+const cloneCatalogue = (catalogue: DtoOfVariantCatalogue): DtoOfVariantCatalogue => ({
   ...catalogue,
   diagnostics: catalogue.diagnostics.map((diagnostic) => ({
     ...diagnostic,
@@ -87,9 +87,9 @@ const cloneCatalogue = (catalogue: DtoOfCatalogueOfVariants): DtoOfCatalogueOfVa
   variants: catalogue.variants.map(cloneVariant),
 });
 
-const CATALOGUES_BY_PROTOTYPE = new Map<string, DtoOfCatalogueOfVariants>();
+const CATALOGUES_BY_PROTOTYPE = new Map<string, DtoOfVariantCatalogue>();
 
-const catalogueOfPrototype = (idOfPrototype: string): DtoOfCatalogueOfVariants => {
+const catalogueOfPrototype = (idOfPrototype: string): DtoOfVariantCatalogue => {
   const existingCatalogue = CATALOGUES_BY_PROTOTYPE.get(idOfPrototype);
 
   if (typeof existingCatalogue !== "undefined") {
@@ -110,12 +110,12 @@ const errorOfMock = (
   status: "error",
 });
 
-const getMockCatalogueOfVariant = (idOfPrototype: string): DtoOfCatalogueOfVariants =>
+const getMockCatalogueOfVariant = (idOfPrototype: string): DtoOfVariantCatalogue =>
   cloneCatalogue(catalogueOfPrototype(idOfPrototype));
 
 const updateMockActivationOfVariant = (
   request: RequestToUpdateActivationOfVariants,
-): ResultOfMock<DtoOfCatalogueOfVariants> => {
+): ResultOfMock<DtoOfVariantCatalogue> => {
   const catalogue = CATALOGUES_BY_PROTOTYPE.get(request.idOfPrototype);
 
   if (typeof catalogue === "undefined") {

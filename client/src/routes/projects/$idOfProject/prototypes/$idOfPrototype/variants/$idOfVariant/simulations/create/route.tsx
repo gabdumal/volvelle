@@ -20,15 +20,15 @@ import {
   createRequestOfSimulation,
 } from "@/features/simulations/forms/schemas/schema-of-form-of-simulation";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
-import { NotFoundVariantState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/not-found-variant-state";
+import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/state-of-missing-variant";
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { FormOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create/-components/form-of-simulation";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { ErrorAlert } from "@/shared/components/feedback/error-alert";
-import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
+import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Page } from "@/shared/components/layout/page";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
@@ -40,7 +40,7 @@ import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
 import { loadQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
-const UnavailableAgentsState = () => (
+const StateOfUnavailableAgents = () => (
   <EmptyState
     appearance="plain"
     description="Ludii did not report any compatible agents for this game."
@@ -120,7 +120,7 @@ const PageForSimulationCreation = ({
       )}
       {areAgentsUnavailable ? (
         <div className="flex grow flex-col gap-7">
-          <UnavailableAgentsState />
+          <StateOfUnavailableAgents />
           {errorOfNavigation === null ? null : (
             <ErrorAlert
               description="The variant page could not be opened. Retry the navigation or use the breadcrumb to return to the variant."
@@ -152,14 +152,14 @@ const PageForSimulationCreation = ({
 const ID_OF_ROUTE_FOR_SIMULATION_CREATION =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create" as const;
 
-const ComponentForErrorOnRouteToCreateSimulation = ({ error }: ErrorComponentProps) => {
+const ErrorStateForSimulationCreationRoute = ({ error }: ErrorComponentProps) => {
   const router = useRouter();
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const isAgentDiscoveryError = isAgentDiscoveryErrorOfSimulation(error);
 
   return (
     <PageWithCenteredContent>
-      <DataLoadingErrorState
+      <StateOfDataLoadingError
         description={
           isAgentDiscoveryError
             ? "The compatible agents could not be loaded. Check the Ludii runtime and try again."
@@ -185,7 +185,7 @@ const ComponentForErrorOnRouteToCreateSimulation = ({ error }: ErrorComponentPro
   );
 };
 
-const ComponentForRouteToCreateSimulation = () => {
+const RouteViewForSimulationCreation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const agentDiscovery = useLoaderData({ from: ID_OF_ROUTE_FOR_SIMULATION_CREATION });
   const { project, prototype, refreshErrorOfContext, retryContext, variant } =
@@ -198,7 +198,7 @@ const ComponentForRouteToCreateSimulation = () => {
   if (typeof variant === "undefined") {
     return (
       <PageWithCenteredContent>
-        <NotFoundVariantState idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
+        <StateOfMissingVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
       </PageWithCenteredContent>
     );
   }
@@ -230,8 +230,8 @@ const ComponentForRouteToCreateSimulation = () => {
 const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create",
 )({
-  component: ComponentForRouteToCreateSimulation,
-  errorComponent: ComponentForErrorOnRouteToCreateSimulation,
+  component: RouteViewForSimulationCreation,
+  errorComponent: ErrorStateForSimulationCreationRoute,
   loader: async ({ abortController, context, params, preload }) =>
     await loadQueryWithDevelopmentState({
       abortController,

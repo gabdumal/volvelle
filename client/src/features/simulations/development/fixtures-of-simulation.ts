@@ -4,7 +4,7 @@ import type {
   DtoOfQueuedSimulation,
   DtoOfSimulation,
   DtoOfSimulationQueueStatus,
-  DtoOfSummaryOfSimulation,
+  DtoOfSimulationSummary,
   DtoOfTrial,
 } from "@/shared/api/generated/simulations/commands";
 
@@ -155,7 +155,7 @@ const SUMMARY_OF_SIMULATION = {
       numberOfPlayer: 2,
     },
   ],
-} satisfies DtoOfSummaryOfSimulation;
+} satisfies DtoOfSimulationSummary;
 
 const SUMMARY_OF_QUEUED_SIMULATION = {
   averageCountOfMoves: null,
@@ -170,7 +170,7 @@ const SUMMARY_OF_QUEUED_SIMULATION = {
   countOfTrialsWithoutUniqueWinner: 0,
   countOfTruncatedTrials: 0,
   players: [],
-} satisfies DtoOfSummaryOfSimulation;
+} satisfies DtoOfSimulationSummary;
 
 const SUMMARY_OF_COMPLETED_SIMULATION = {
   averageCountOfMoves: 18,
@@ -200,7 +200,7 @@ const SUMMARY_OF_COMPLETED_SIMULATION = {
       numberOfPlayer: 2,
     },
   ],
-} satisfies DtoOfSummaryOfSimulation;
+} satisfies DtoOfSimulationSummary;
 
 const TRIALS = [
   {

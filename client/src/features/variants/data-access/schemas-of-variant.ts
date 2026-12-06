@@ -2,8 +2,8 @@ import { z } from "zod";
 
 import type {
   DiagnosticOfVariantCatalogue,
-  DtoOfCatalogueOfVariants,
   DtoOfVariant,
+  DtoOfVariantCatalogue,
   OriginOfVariant,
 } from "@/shared/api/generated/variants/commands";
 
@@ -66,6 +66,6 @@ const SCHEMA_OF_CATALOGUE_OF_VARIANTS = z.object({
   diagnostics: z.array(SCHEMA_OF_DIAGNOSTIC_OF_VARIANT_CATALOGUE),
   idOfPrototype: SCHEMA_OF_ENTITY_ID,
   variants: z.array(SCHEMA_OF_VARIANT),
-}) satisfies z.ZodType<DtoOfCatalogueOfVariants>;
+}) satisfies z.ZodType<DtoOfVariantCatalogue>;
 
 export { SCHEMA_OF_VARIANT, SCHEMA_OF_CATALOGUE_OF_VARIANTS };

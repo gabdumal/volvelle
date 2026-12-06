@@ -1,15 +1,15 @@
 package com.gabdumal.volvelle.service.ludii.compilation
 
-import com.gabdumal.volvelle.service.ludii.inspection.ExtractorOfMetadataOfGame
+import com.gabdumal.volvelle.service.ludii.inspection.ExtractorOfGameMetadata
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
-import com.gabdumal.volvelle.transport.games.dto.DtoOfDiagnosticOfGame
-import com.gabdumal.volvelle.transport.games.dto.DtoOfMetadataOfGame
+import com.gabdumal.volvelle.transport.games.dto.DtoOfGameDiagnostic
+import com.gabdumal.volvelle.transport.games.dto.DtoOfGameMetadata
 import java.io.File
 
 /** Compiles exactly one requested option-settings list through Ludii. */
 class CompilerOfLudiiGame(
     private val loader: LoaderOfLudiiGame,
-    private val extractorOfMetadataOfGame: ExtractorOfMetadataOfGame = ExtractorOfMetadataOfGame(),
+    private val extractorOfGameMetadata: ExtractorOfGameMetadata = ExtractorOfGameMetadata(),
 ) {
     fun compile(
         file: File,
@@ -31,7 +31,7 @@ class CompilerOfLudiiGame(
                 emptyList()
             } else {
                 listOf(
-                    DtoOfDiagnosticOfGame(
+                    DtoOfGameDiagnostic(
                         code = "OPTIONS_NOT_IN_EFFECT",
                         message = "Ludii compiled the game without applying every requested option selection.",
                         details =
@@ -43,7 +43,7 @@ class CompilerOfLudiiGame(
 
         return ResultOfGameCompilation(
             optionsInEffect = optionsInEffect,
-            metadataOfGame = extractorOfMetadataOfGame.extract(game),
+            metadataOfGame = extractorOfGameMetadata.extract(game),
             diagnostics = diagnostics,
         )
     }
@@ -51,6 +51,6 @@ class CompilerOfLudiiGame(
 
 data class ResultOfGameCompilation(
     val optionsInEffect: List<String>,
-    val metadataOfGame: DtoOfMetadataOfGame,
-    val diagnostics: List<DtoOfDiagnosticOfGame>,
+    val metadataOfGame: DtoOfGameMetadata,
+    val diagnostics: List<DtoOfGameDiagnostic>,
 )

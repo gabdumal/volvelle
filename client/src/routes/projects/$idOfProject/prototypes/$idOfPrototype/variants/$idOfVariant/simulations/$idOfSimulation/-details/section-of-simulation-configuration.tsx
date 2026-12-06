@@ -4,9 +4,9 @@ import type { ConfigurationOfSimulationForDisplay } from "@/features/simulations
 
 import { Section } from "@/shared/components/layout/section";
 import {
-  ItemOfListOfDescriptions,
-  ListOfDescriptions,
-} from "@/shared/components/resources/list-of-descriptions";
+  EntryOfDescriptionList,
+  ListOfDescriptionEntries,
+} from "@/shared/components/resources/list-of-description-entries";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -84,31 +84,31 @@ const SectionOfSimulationConfiguration = ({
   countOfTrialsRequested,
 }: PropsOfSectionOfSimulationConfiguration) => (
   <Section headingLevel="h2" title="Configuration">
-    <ListOfDescriptions>
-      <ItemOfListOfDescriptions term="Game">
+    <ListOfDescriptionEntries>
+      <EntryOfDescriptionList term="Game">
         {configuration?.variant?.metadataOfGame?.name ?? "Unavailable"}
-      </ItemOfListOfDescriptions>
-      <ItemOfListOfDescriptions term="Trials">
+      </EntryOfDescriptionList>
+      <EntryOfDescriptionList term="Trials">
         <span className="tabular-nums">{countOfTrialsRequested.toLocaleString()}</span>
-      </ItemOfListOfDescriptions>
-      <ItemOfListOfDescriptions term="Max. turns per player">
+      </EntryOfDescriptionList>
+      <EntryOfDescriptionList term="Max. turns per player">
         {configuration === null
           ? "Unavailable"
           : (configuration.maxTurnsPerPlayer?.toLocaleString() ?? "No limit")}
-      </ItemOfListOfDescriptions>
-      <ItemOfListOfDescriptions term="Effective options">
+      </EntryOfDescriptionList>
+      <EntryOfDescriptionList term="Effective options">
         <ListOfEffectiveOptions
           isAvailable={typeof configuration?.variant !== "undefined"}
           options={configuration?.variant?.optionsInEffect ?? []}
         />
-      </ItemOfListOfDescriptions>
-      <ItemOfListOfDescriptions term="Ludii version">
+      </EntryOfDescriptionList>
+      <EntryOfDescriptionList term="Ludii version">
         {configuration?.versionOfLudii ?? "Unavailable"}
-      </ItemOfListOfDescriptions>
-      <ItemOfListOfDescriptions term="Java version">
+      </EntryOfDescriptionList>
+      <EntryOfDescriptionList term="Java version">
         {configuration?.versionOfJava ?? "Unavailable"}
-      </ItemOfListOfDescriptions>
-    </ListOfDescriptions>
+      </EntryOfDescriptionList>
+    </ListOfDescriptionEntries>
   </Section>
 );
 

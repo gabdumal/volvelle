@@ -8,7 +8,7 @@ import {
 
 import type {
   DtoOfPrototype,
-  DtoOfSummaryOfPrototype,
+  DtoOfPrototypeSummary,
 } from "@/shared/api/generated/prototypes/commands";
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
@@ -55,7 +55,7 @@ const PageForPrototypeEditing = ({
       notes: values.notes,
     });
 
-  const handleSuccess = async (updatedPrototype: DtoOfSummaryOfPrototype): Promise<void> => {
+  const handleSuccess = async (updatedPrototype: DtoOfPrototypeSummary): Promise<void> => {
     await navigate({
       params: {
         idOfProject: updatedPrototype.idOfProject,
@@ -97,7 +97,7 @@ const PageForPrototypeEditing = ({
   );
 };
 
-const ComponentForRouteToEditPrototype = () => {
+const RouteViewForPrototypeEditing = () => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const queryOfPrototype = useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
@@ -129,7 +129,7 @@ const ComponentForRouteToEditPrototype = () => {
   );
 };
 
-const ComponentForErrorOnRouteToEditPrototype = ({ error }: ErrorComponentProps) => {
+const ErrorStateForPrototypeEditingRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
 
   return (
@@ -154,8 +154,8 @@ const ComponentForErrorOnRouteToEditPrototype = ({ error }: ErrorComponentProps)
 };
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype/edit")({
-  component: ComponentForRouteToEditPrototype,
-  errorComponent: ComponentForErrorOnRouteToEditPrototype,
+  component: RouteViewForPrototypeEditing,
+  errorComponent: ErrorStateForPrototypeEditingRoute,
   loader: loaderForStateOfDevelopmentRoute("/projects/$idOfProject/prototypes/$idOfPrototype/edit"),
 });
 

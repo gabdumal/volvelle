@@ -1,4 +1,4 @@
-import type { DtoOfSummaryOfPrototype } from "@/shared/api/generated/prototypes/commands";
+import type { DtoOfPrototypeSummary } from "@/shared/api/generated/prototypes/commands";
 
 import { ErrorFromPrototypeApi } from "@/features/prototypes/data-access/api-of-prototype";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
@@ -89,8 +89,8 @@ interface PropsOfFormOfPrototype {
   defaultValues: ValuesOfFormOfPrototype;
   mode: "create" | "edit";
   onCancel: () => Promise<unknown>;
-  onSuccess: (prototype: DtoOfSummaryOfPrototype) => Promise<unknown>;
-  submit: (values: ValuesOfFormOfPrototype) => Promise<DtoOfSummaryOfPrototype>;
+  onSuccess: (prototype: DtoOfPrototypeSummary) => Promise<unknown>;
+  submit: (values: ValuesOfFormOfPrototype) => Promise<DtoOfPrototypeSummary>;
 }
 
 const FormOfPrototype = ({
@@ -102,7 +102,7 @@ const FormOfPrototype = ({
 }: PropsOfFormOfPrototype) => {
   const form = useFormForEntity<
     ValuesOfFormOfPrototype,
-    DtoOfSummaryOfPrototype,
+    DtoOfPrototypeSummary,
     FieldOfFormOfPrototype
   >({
     allowedFields:

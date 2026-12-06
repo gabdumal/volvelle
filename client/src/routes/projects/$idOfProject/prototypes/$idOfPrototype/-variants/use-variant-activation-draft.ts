@@ -1,9 +1,6 @@
 import { useCallback, useMemo } from "react";
 
-import type {
-  DtoOfCatalogueOfVariants,
-  DtoOfVariant,
-} from "@/shared/api/generated/variants/commands";
+import type { DtoOfVariant, DtoOfVariantCatalogue } from "@/shared/api/generated/variants/commands";
 
 import {
   countActivationStates,
@@ -19,7 +16,7 @@ interface PropsOfUseVariantActivationDraft {
 }
 
 interface StateOfVariantActivationDraft {
-  applySavedCatalogue: (catalogue: DtoOfCatalogueOfVariants) => void;
+  applySavedCatalogue: (catalogue: DtoOfVariantCatalogue) => void;
   countsOfActivation: ReturnType<typeof countActivationStates>;
   discardChanges: () => void;
   setActivationOfVariant: (idOfVariant: string, isActive: boolean) => void;
@@ -92,7 +89,7 @@ const useVariantActivationDraft = ({
   }, [setActivationByIdOfVariant, setViewOfVariantWorkspace]);
 
   const applySavedCatalogue = useCallback(
-    (catalogue: DtoOfCatalogueOfVariants): void => {
+    (catalogue: DtoOfVariantCatalogue): void => {
       setActivationByIdOfVariant(createActivationStateOfVariants(catalogue.variants));
       setViewOfVariantWorkspace("included");
     },

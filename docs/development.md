@@ -134,7 +134,7 @@ A scenario may override only the route and query families relevant to that page;
 
 Query states are `pending`, `error`, and `success`. Pending overrides wait until TanStack Query cancels the request. Error overrides throw the configured message. Success overrides return typed fixture data. Optional response delays apply to error/success states and are abort-aware.
 
-`ContentOfSimulationQueue` has rendered-component tests using the real QueryClient and active scenario runtime. They cover loading skeletons, empty states, active/queued combinations, independent failures, retry behavior, and error precedence when a failed query has cached data. Those tests seed cached data directly so the same scenario can test both initial and refetch failure behavior. Scenario validation and fixture-relationship checks live in `client/src/app/composition/scenarios.example.test.ts`.
+`OverviewOfSimulationQueue` has rendered-component tests using the real QueryClient and active scenario runtime. They cover loading skeletons, empty states, active/queued combinations, independent failures, retry behavior, and error precedence when a failed query has cached data. Those tests seed cached data directly so the same scenario can test both initial and refetch failure behavior. Scenario validation and fixture-relationship checks live in `client/src/app/composition/scenarios.example.test.ts`.
 
 During development startup, all scenarios in the selected configuration are validated before the application mounts. Validation checks the active scenario, registered route/query identifiers, allowed states, non-negative integer response delays, non-empty error messages, and successful query fixtures against the Zod schema for their query family. Invalid configurations fail fast with path-specific errors; they do not silently fall back to normal behavior.
 
@@ -253,8 +253,8 @@ The [Architecture guide](architecture.md#4-application-routes-and-frontend-compo
 ### Naming and code style
 
 - Use PascalCase for Rust/Kotlin types and TypeScript components/types; use `snake_case` for Rust fields/functions and `camelCase` for Kotlin/TypeScript fields/functions. Source filenames use kebab-case.
-- Prefer noun-first relationship names such as `nameOfGame`, `countOfPlayers`, `slotOfAgent`, and `totalThinkingTimeInMilliseconds`. Use `count` for quantities and `number` for an individual player's index.
-- Use sentence case for user-facing text. Write domain entity names as ordinary nouns in prose, not as capitalized labels.
+- Prefer noun-first relationship names such as `nameOfGame`, `countOfPlayers`, `slotOfAgent`, and `totalThinkingTimeInMilliseconds`. For components and types, lead with the semantic head noun and express its relationship with a preposition: `CollectionOfPrototypesOfProject`, `DtoOfProjectSummary`, `StateOfMissingEntity`, and `RouteViewForProjectDetails`. Avoid generic role nouns such as `Component` or `Content` when the actual responsibility can be named, and avoid reversed or unnecessarily nested constructions such as `DtoOfSummaryOfProject`. Use `count` for quantities and `number` for an individual player's index.
+- Keep verb-first names for operations and hooks (`createProject`, `handleSubmit`, `useSimulationQueueViewModel`); noun-first naming applies to components, types, and values rather than actions. Use sentence case for user-facing text. Write domain entity names as ordinary nouns in prose, not as capitalized labels.
 - Prefer direct imports from defining modules. Do not add barrel files solely to shorten imports. Keep `shared/components/ui/` close to its upstream shadcn implementation; compose those primitives rather than introducing application-specific behavior there.
 - Rust entities use `build(attributes)` for new values and `reconstitute(id, attributes)` for persisted identity. Keep constructor inputs in named structs rather than long positional argument lists.
 

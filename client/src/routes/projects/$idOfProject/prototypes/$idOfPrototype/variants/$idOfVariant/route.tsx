@@ -9,7 +9,7 @@ import {
 
 import { DEFINITION_OF_VARIANT } from "@/features/variants/data-access/definition-of-variant";
 import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
-import { NotFoundVariantState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/not-found-variant-state";
+import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/state-of-missing-variant";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
@@ -17,17 +17,17 @@ import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entit
 const ID_OF_ROUTE_FOR_VARIANT =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant" as const;
 
-const ComponentForNotFoundVariant = () => {
+const StateOfMissingVariantRoute = () => {
   const { idOfProject, idOfPrototype } = useParams({ from: ID_OF_ROUTE_FOR_VARIANT });
 
   return (
     <PageWithCenteredContent>
-      <NotFoundVariantState idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
+      <StateOfMissingVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
     </PageWithCenteredContent>
   );
 };
 
-const ComponentForErrorOnRouteOfVariant = ({ error }: ErrorComponentProps) => {
+const ErrorStateForVariantRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype } = useParams({ from: ID_OF_ROUTE_FOR_VARIANT });
 
   return (
@@ -55,7 +55,7 @@ const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
 )({
   component: Outlet,
-  errorComponent: ComponentForErrorOnRouteOfVariant,
+  errorComponent: ErrorStateForVariantRoute,
   loader: async ({ abortController, context, params, preload }) => {
     const catalogue = await loadEntityWithDevelopmentState({
       abortController,
@@ -75,7 +75,7 @@ const Route = createFileRoute(
 
     return null;
   },
-  notFoundComponent: ComponentForNotFoundVariant,
+  notFoundComponent: StateOfMissingVariantRoute,
 });
 
 export { Route };

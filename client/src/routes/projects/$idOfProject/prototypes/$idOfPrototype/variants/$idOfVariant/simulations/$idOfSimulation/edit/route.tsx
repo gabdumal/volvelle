@@ -20,7 +20,7 @@ import {
 } from "@/features/simulations/forms/schemas/schema-of-form-of-simulation-annotations";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
-import { NotFoundSimulationState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-shared/not-found-simulation-state";
+import { StateOfMissingSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-shared/state-of-missing-simulation";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
@@ -165,12 +165,12 @@ const PageForSimulationEditing = ({
 const ID_OF_ROUTE_FOR_SIMULATION_EDIT =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit" as const;
 
-const ComponentForNotFoundSimulation = () => {
+const StateOfMissingSimulationRoute = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfSimulation.useParams();
 
   return (
     <PageWithCenteredContent>
-      <NotFoundSimulationState
+      <StateOfMissingSimulation
         idOfProject={idOfProject}
         idOfPrototype={idOfPrototype}
         idOfVariant={idOfVariant}
@@ -179,7 +179,7 @@ const ComponentForNotFoundSimulation = () => {
   );
 };
 
-const ComponentForRouteToEditSimulation = () => {
+const RouteViewForSimulationEditing = () => {
   const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = RouteOfSimulation.useParams();
   const queryOfSimulation = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
   const { project, prototype, refreshErrorOfContext, retryContext, variant } =
@@ -199,7 +199,7 @@ const ComponentForRouteToEditSimulation = () => {
   };
 
   if (typeof variant === "undefined" || simulation.idOfVariant !== idOfVariant) {
-    return <ComponentForNotFoundSimulation />;
+    return <StateOfMissingSimulationRoute />;
   }
 
   return (
@@ -217,7 +217,7 @@ const ComponentForRouteToEditSimulation = () => {
   );
 };
 
-const ComponentForErrorOnRouteToEditSimulation = ({ error }: ErrorComponentProps) => {
+const ErrorStateForSimulationEditingRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = RouteOfSimulation.useParams();
 
   return (
@@ -244,10 +244,10 @@ const ComponentForErrorOnRouteToEditSimulation = ({ error }: ErrorComponentProps
 const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit",
 )({
-  component: ComponentForRouteToEditSimulation,
-  errorComponent: ComponentForErrorOnRouteToEditSimulation,
+  component: RouteViewForSimulationEditing,
+  errorComponent: ErrorStateForSimulationEditingRoute,
   loader: loaderForStateOfDevelopmentRoute(ID_OF_ROUTE_FOR_SIMULATION_EDIT),
-  notFoundComponent: ComponentForNotFoundSimulation,
+  notFoundComponent: StateOfMissingSimulationRoute,
 });
 
 export { Route };

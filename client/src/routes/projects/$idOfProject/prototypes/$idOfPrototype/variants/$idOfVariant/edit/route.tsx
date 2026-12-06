@@ -19,7 +19,7 @@ import {
   getValuesOfFormOfVariantAnnotations,
 } from "@/features/variants/forms/schemas/schema-of-form-of-variant-annotations";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
-import { NotFoundVariantState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/not-found-variant-state";
+import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/state-of-missing-variant";
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
@@ -169,16 +169,16 @@ const PageForVariantEditing = ({
 const ID_OF_ROUTE_FOR_VARIANT_EDIT =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit" as const;
 
-const ComponentForNotFoundVariant = () => {
+const StateOfMissingVariantRoute = () => {
   const { idOfProject, idOfPrototype } = RouteOfVariant.useParams();
   return (
     <PageWithCenteredContent>
-      <NotFoundVariantState idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
+      <StateOfMissingVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
     </PageWithCenteredContent>
   );
 };
 
-const ComponentForRouteToEditVariant = () => {
+const RouteViewForVariantEditing = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const { project, prototype, refreshErrorOfContext, retryContext, variant } =
     useVariantRouteContext({
@@ -190,7 +190,7 @@ const ComponentForRouteToEditVariant = () => {
   if (typeof variant === "undefined") {
     return (
       <PageWithCenteredContent>
-        <NotFoundVariantState idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
+        <StateOfMissingVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
       </PageWithCenteredContent>
     );
   }
@@ -209,7 +209,7 @@ const ComponentForRouteToEditVariant = () => {
   );
 };
 
-const ComponentForErrorOnRouteToEditVariant = ({ error }: ErrorComponentProps) => {
+const ErrorStateForVariantEditingRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
 
   return (
@@ -236,10 +236,10 @@ const ComponentForErrorOnRouteToEditVariant = ({ error }: ErrorComponentProps) =
 const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit",
 )({
-  component: ComponentForRouteToEditVariant,
-  errorComponent: ComponentForErrorOnRouteToEditVariant,
+  component: RouteViewForVariantEditing,
+  errorComponent: ErrorStateForVariantEditingRoute,
   loader: loaderForStateOfDevelopmentRoute(ID_OF_ROUTE_FOR_VARIANT_EDIT),
-  notFoundComponent: ComponentForNotFoundVariant,
+  notFoundComponent: StateOfMissingVariantRoute,
 });
 
 export { Route };

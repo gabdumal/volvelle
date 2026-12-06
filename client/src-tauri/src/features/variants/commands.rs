@@ -7,13 +7,13 @@ use crate::{
 
 use super::{
     dto::{
-        DtoOfCatalogueOfVariants, DtoOfVariant, RequestToUpdateActivationOfVariants,
+        DtoOfVariant, DtoOfVariantCatalogue, RequestToUpdateActivationOfVariants,
         RequestToUpdateAnnotationsOfVariant,
     },
     errors::CommandErrorOfVariant,
     model::AnnotationsOfVariant,
     operations,
-    persistence::ChangeOfActivationOfVariant,
+    persistence::ChangeOfVariantActivation,
 };
 
 #[tauri::command]
@@ -21,11 +21,11 @@ use super::{
 pub async fn get_catalogue_of_prototype(
     state: State<'_, StateOfApp>,
     id_of_prototype: String,
-) -> Result<DtoOfCatalogueOfVariants, CommandErrorOfVariant> {
+) -> Result<DtoOfVariantCatalogue, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
     operations::get_catalogue_of_prototype(&state.database, id_of_prototype)
         .await
-        .map(DtoOfCatalogueOfVariants::from)
+        .map(DtoOfVariantCatalogue::from)
         .map_err(Into::into)
 }
 
@@ -34,13 +34,13 @@ pub async fn get_catalogue_of_prototype(
 pub async fn update_activation_of_variants(
     state: State<'_, StateOfApp>,
     request: RequestToUpdateActivationOfVariants,
-) -> Result<DtoOfCatalogueOfVariants, CommandErrorOfVariant> {
+) -> Result<DtoOfVariantCatalogue, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     let updates = request
         .updates
         .into_iter()
         .map(|update| {
-            Ok(ChangeOfActivationOfVariant {
+            Ok(ChangeOfVariantActivation {
                 id_of_variant: parse_id_of_variant(&update.id_of_variant)?,
                 is_active: update.is_active,
             })
@@ -49,7 +49,7 @@ pub async fn update_activation_of_variants(
 
     operations::update_activation_of_variants(&state.database, id_of_prototype, updates)
         .await
-        .map(DtoOfCatalogueOfVariants::from)
+        .map(DtoOfVariantCatalogue::from)
         .map_err(Into::into)
 }
 

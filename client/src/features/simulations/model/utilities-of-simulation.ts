@@ -1,4 +1,4 @@
-import type { DtoOfSummaryOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { DtoOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
 
 import { MILLISECONDS_PER_SECOND } from "@/shared/lib/time";
 import { EMPTY, PERCENTAGE_SCALE } from "@/shared/lib/utils";
@@ -6,7 +6,7 @@ import { EMPTY, PERCENTAGE_SCALE } from "@/shared/lib/utils";
 const DECIMAL_PLACES_FOR_DURATION = 2;
 const DECIMAL_PLACES_FOR_PERCENTAGE = 0;
 
-const countOfResolvedTrials = (summary?: DtoOfSummaryOfSimulation): number => {
+const countOfResolvedTrials = (summary?: DtoOfSimulationSummary): number => {
   if (typeof summary === "undefined") {
     return EMPTY;
   }

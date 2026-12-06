@@ -1,6 +1,6 @@
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Button } from "@/shared/components/ui/button";
-import { ButtonForFormSubmit } from "@/shared/forms/controls/button-for-form-submit";
+import { ButtonForFormSubmission } from "@/shared/forms/controls/button-for-form-submission";
 
 interface PropsOfActionsOfForm {
   isSubmitDisabled?: boolean;
@@ -21,7 +21,7 @@ const ActionsOfForm = ({
     <Button disabled={isSubmitting} onClick={onCancel} type="button" variant="outline">
       Cancel
     </Button>
-    <ButtonForFormSubmit
+    <ButtonForFormSubmission
       disabled={isSubmitDisabled}
       isSubmitting={isSubmitting}
       label={label}

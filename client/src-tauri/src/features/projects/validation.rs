@@ -6,27 +6,27 @@ use crate::shared::domain::text::{
 
 use super::rules::RULES_OF_PROJECT;
 
-pub type ErrorOfNameOfProject = ErrorOfName;
-pub type ErrorOfNotesOfProject = ErrorOfNotes;
+pub type ErrorOfProjectName = ErrorOfName;
+pub type ErrorOfProjectNotes = ErrorOfNotes;
 
 #[nutype(
     sanitize(trim),
-    validate(with = validate_name_of_project, error = ErrorOfNameOfProject),
+    validate(with = validate_name_of_project, error = ErrorOfProjectName),
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
 pub struct NameOfProject(String);
 
 #[nutype(
-    validate(with = validate_notes_of_project, error = ErrorOfNotesOfProject),
+    validate(with = validate_notes_of_project, error = ErrorOfProjectNotes),
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
 pub struct NotesOfProject(String);
 
-fn validate_name_of_project(name: &str) -> Result<(), ErrorOfNameOfProject> {
+fn validate_name_of_project(name: &str) -> Result<(), ErrorOfProjectName> {
     validate_name(name, MAX_GRAPHEMES_OF_NAME)
 }
 
-fn validate_notes_of_project(notes: &str) -> Result<(), ErrorOfNotesOfProject> {
+fn validate_notes_of_project(notes: &str) -> Result<(), ErrorOfProjectNotes> {
     validate_notes(notes, RULES_OF_PROJECT.notes.max_graphemes)
 }
 

@@ -18,7 +18,7 @@ interface PropsOfSectionOfSimulationPlayerAssignments {
   configuration: ConfigurationOfSimulationForDisplay | null;
 }
 
-const ContentOfPlayerAssignments = ({
+const PlayerAssignmentsOfSimulation = ({
   configuration,
 }: PropsOfSectionOfSimulationPlayerAssignments) => {
   if (configuration === null) {
@@ -99,7 +99,7 @@ const SectionOfSimulationPlayerAssignments = ({
     subtitle="Default means no override was saved; the agent or Ludii runtime supplies the value."
     title="Player assignments"
   >
-    <ContentOfPlayerAssignments configuration={configuration} />
+    <PlayerAssignmentsOfSimulation configuration={configuration} />
   </Section>
 );
 

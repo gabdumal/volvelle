@@ -1,14 +1,14 @@
 use thiserror::Error;
 
 use super::{EventOfSimulationLifecycle, StatusOfSimulation};
-use crate::features::simulations::validation::{ErrorOfNameOfSimulation, ErrorOfNotesOfSimulation};
+use crate::features::simulations::validation::{ErrorOfSimulationName, ErrorOfSimulationNotes};
 
 #[derive(Debug, Error)]
 pub enum ErrorOfSimulation {
     #[error("Simulation name is invalid: {0}")]
-    InvalidName(#[source] ErrorOfNameOfSimulation),
+    InvalidName(#[source] ErrorOfSimulationName),
     #[error("Simulation notes are invalid: {0}")]
-    InvalidNotes(#[source] ErrorOfNotesOfSimulation),
+    InvalidNotes(#[source] ErrorOfSimulationNotes),
     #[error("The requested number of trials must be greater than zero.")]
     InvalidRequestedTrialCount,
     #[error("The maximum turn limit must be greater than zero when supplied.")]

@@ -9,15 +9,15 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 
-import type { DtoOfSummaryOfProject } from "@/shared/api/generated/projects/commands";
+import type { DtoOfProjectSummary } from "@/shared/api/generated/projects/commands";
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { DataTableOfEntities } from "@/shared/components/collections/data-table-of-entities";
 import { createColumnsOfEntity } from "@/shared/components/collections/data-table/columns/create-columns-of-entity";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
-import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
+import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
 import { capitalizeFirst } from "@/shared/lib/strings";
@@ -38,7 +38,7 @@ interface PropsOfPageForProjectList {
   queryOfSearch: string;
 }
 
-const columnsOfProject = createColumnsOfEntity<DtoOfSummaryOfProject>({
+const columnsOfProject = createColumnsOfEntity<DtoOfProjectSummary>({
   getSearchableText: (project) => `${project.name} ${project.notes}`,
   namesOfEntity: DEFINITION_OF_PROJECT.names,
   renderNameLink: (project) => (
@@ -46,7 +46,7 @@ const columnsOfProject = createColumnsOfEntity<DtoOfSummaryOfProject>({
   ),
 });
 
-const MobileRowOfProject = ({ record: project }: { record: DtoOfSummaryOfProject }) => (
+const MobileRowOfProject = ({ record: project }: { record: DtoOfProjectSummary }) => (
   <MobileRowOfResource
     name={project.name}
     render={<Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />}
@@ -59,7 +59,7 @@ const TableOfProjects = ({
   onSearchChange,
   valueOfSearch,
 }: {
-  data: DtoOfSummaryOfProject[];
+  data: DtoOfProjectSummary[];
   isLoading?: boolean;
   onSearchChange: (value: string) => void;
   valueOfSearch: string;
@@ -99,7 +99,7 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
 
       case "error":
         return (
-          <DataLoadingErrorState
+          <StateOfDataLoadingError
             description="It was not possible to load your projects. Check the application status and try again."
             error={stateOfProjects.error}
             onRetry={retryLoadingProjects}
@@ -152,7 +152,7 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
   );
 };
 
-const ComponentForRouteToListProjects = () => {
+const RouteViewForProjectList = () => {
   const { searchTerm: termOfSearch } = useSearch({ from: "/projects/" });
   const navigate = useNavigate({ from: "/projects/" });
 
@@ -166,7 +166,7 @@ const ComponentForRouteToListProjects = () => {
   return <PageForProjectList onSearchChange={handleSearchChange} queryOfSearch={termOfSearch} />;
 };
 
-const ComponentForErrorOnRouteOfProjects = ({ error }: ErrorComponentProps) => (
+const ErrorStateForProjectListRoute = ({ error }: ErrorComponentProps) => (
   <ErrorComponentOfEntity
     definitionOfEntity={DEFINITION_OF_PROJECT}
     error={error}
@@ -179,8 +179,8 @@ const ComponentForErrorOnRouteOfProjects = ({ error }: ErrorComponentProps) => (
 
 /* oxlint-disable sort-keys */
 const Route = createFileRoute("/projects/")({
-  component: ComponentForRouteToListProjects,
-  errorComponent: ComponentForErrorOnRouteOfProjects,
+  component: RouteViewForProjectList,
+  errorComponent: ErrorStateForProjectListRoute,
   validateSearch: SCHEMA_OF_SEARCH_OF_COLLECTION,
   search: {
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_COLLECTION)],

@@ -1,6 +1,6 @@
 import type {
   DtoOfPrototype,
-  DtoOfSummaryOfPrototype,
+  DtoOfPrototypeSummary,
 } from "@/shared/api/generated/prototypes/commands";
 
 import { IDS_OF_DEVELOPMENT_FIXTURES } from "@/shared/development/ids-of-development-fixtures";
@@ -76,9 +76,9 @@ const SECONDARY_PROTOTYPE = {
   idOfProject: IDS_OF_DEVELOPMENT_FIXTURES.project,
   name: "Adugo alternative",
   notes: "A second prototype for collection scenarios.",
-} satisfies DtoOfSummaryOfPrototype;
+} satisfies DtoOfPrototypeSummary;
 
-const PROTOTYPES = [PROTOTYPE, SECONDARY_PROTOTYPE] satisfies DtoOfSummaryOfPrototype[];
-const EMPTY_PROTOTYPES: DtoOfSummaryOfPrototype[] = [];
+const PROTOTYPES = [PROTOTYPE, SECONDARY_PROTOTYPE] satisfies DtoOfPrototypeSummary[];
+const EMPTY_PROTOTYPES: DtoOfPrototypeSummary[] = [];
 
 export { EMPTY_PROTOTYPES, PROTOTYPE, PROTOTYPES, SECONDARY_PROTOTYPE };

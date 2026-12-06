@@ -1,17 +1,17 @@
-import type { DtoOfSummaryOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { DtoOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
 import type { StateOfQuery } from "@/shared/query/state-of-query";
 
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
 import { SectionOfSimulationResults } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-results";
-import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
-import { PendingState } from "@/shared/components/feedback/states/pending-state";
+import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
+import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
 import { Section } from "@/shared/components/layout/section";
 
 interface PropsOfSectionOfSimulationSummary {
   countOfTrialsRequested: number;
   onRetry: () => Promise<void>;
-  stateOfSummary: StateOfQuery<DtoOfSummaryOfSimulation>;
+  stateOfSummary: StateOfQuery<DtoOfSimulationSummary>;
 }
 
 const SectionOfSimulationSummary = ({
@@ -23,7 +23,7 @@ const SectionOfSimulationSummary = ({
     case "error":
       return (
         <Section headingLevel="h2" title="Trial progress">
-          <DataLoadingErrorState
+          <StateOfDataLoadingError
             description="The simulation summary could not be loaded. Trial progress and results are unavailable."
             error={stateOfSummary.error}
             headingLevel="h3"
@@ -36,7 +36,7 @@ const SectionOfSimulationSummary = ({
     case "loading":
       return (
         <Section headingLevel="h2" title="Trial progress">
-          <PendingState headingLevel="h3" variant="empty" />
+          <StateOfPendingContent headingLevel="h3" variant="empty" />
         </Section>
       );
 

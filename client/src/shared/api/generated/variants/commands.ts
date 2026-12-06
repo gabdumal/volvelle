@@ -5,8 +5,8 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	getCatalogueOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<DtoOfCatalogueOfVariants_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_catalogue_of_prototype", { idOfPrototype }, options)),
-	updateActivationOfVariants: (request: RequestToUpdateActivationOfVariants, options?: InvokeOptions) => typedError<DtoOfCatalogueOfVariants_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_activation_of_variants", { request }, options)),
+	getCatalogueOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<DtoOfVariantCatalogue_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_catalogue_of_prototype", { idOfPrototype }, options)),
+	updateActivationOfVariants: (request: RequestToUpdateActivationOfVariants, options?: InvokeOptions) => typedError<DtoOfVariantCatalogue_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_activation_of_variants", { request }, options)),
 	updateAnnotationsOfVariant: (request: RequestToUpdateAnnotationsOfVariant_Deserialize, options?: InvokeOptions) => typedError<DtoOfVariant_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_annotations_of_variant", { request }, options)),
 };
 
@@ -28,7 +28,7 @@ export type CommandErrorOfVariant_Serialize = {
 export type DiagnosticOfVariantCatalogue = DiagnosticOfVariantCatalogue_Serialize | DiagnosticOfVariantCatalogue_Deserialize;
 
 export type DiagnosticOfVariantCatalogue_Deserialize = {
-	severity: SeverityOfDiagnosticOfVariantCatalogue,
+	severity: SeverityOfVariantCatalogueDiagnostic,
 	code: string,
 	message: string,
 	details?: string | null,
@@ -37,7 +37,7 @@ export type DiagnosticOfVariantCatalogue_Deserialize = {
 };
 
 export type DiagnosticOfVariantCatalogue_Serialize = {
-	severity: SeverityOfDiagnosticOfVariantCatalogue,
+	severity: SeverityOfVariantCatalogueDiagnostic,
 	code: string,
 	message: string,
 	details: string | null,
@@ -45,9 +45,9 @@ export type DiagnosticOfVariantCatalogue_Serialize = {
 	origins: OriginOfVariant[],
 };
 
-export type DtoOfCatalogueOfVariants = DtoOfCatalogueOfVariants_Serialize | DtoOfCatalogueOfVariants_Deserialize;
+export type DtoOfVariantCatalogue = DtoOfVariantCatalogue_Serialize | DtoOfVariantCatalogue_Deserialize;
 
-export type DtoOfCatalogueOfVariants_Deserialize = {
+export type DtoOfVariantCatalogue_Deserialize = {
 	idOfPrototype: string,
 	variants: DtoOfVariant_Deserialize[],
 	diagnostics: DiagnosticOfVariantCatalogue_Deserialize[],
@@ -56,7 +56,7 @@ export type DtoOfCatalogueOfVariants_Deserialize = {
 	countOfFailedCandidates: number,
 };
 
-export type DtoOfCatalogueOfVariants_Serialize = {
+export type DtoOfVariantCatalogue_Serialize = {
 	idOfPrototype: string,
 	variants: DtoOfVariant_Serialize[],
 	diagnostics: DiagnosticOfVariantCatalogue_Serialize[],
@@ -123,7 +123,7 @@ export type OriginOfVariant = { kind: "defaultGame" } | { kind: "ruleset"; index
 
 export type RequestToUpdateActivationOfVariants = {
 	idOfPrototype: string,
-	updates: UpdateOfActivationOfVariant[],
+	updates: UpdateOfVariantActivation[],
 };
 
 export type RequestToUpdateAnnotationsOfVariant = RequestToUpdateAnnotationsOfVariant_Serialize | RequestToUpdateAnnotationsOfVariant_Deserialize;
@@ -142,9 +142,9 @@ export type RequestToUpdateAnnotationsOfVariant_Serialize = {
 	notes: string,
 };
 
-export type SeverityOfDiagnosticOfVariantCatalogue = "warning" | "error";
+export type SeverityOfVariantCatalogueDiagnostic = "warning" | "error";
 
-export type UpdateOfActivationOfVariant = {
+export type UpdateOfVariantActivation = {
 	idOfVariant: string,
 	isActive: boolean,
 };

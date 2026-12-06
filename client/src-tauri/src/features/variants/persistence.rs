@@ -7,8 +7,8 @@ use crate::{
     features::variants::{
         activation::is_active_by_default,
         catalogue::{
-            DiagnosticOfVariantCatalogue, PartsOfCatalogueOfGeneratedVariants,
-            SeverityOfDiagnosticOfVariantCatalogue,
+            DiagnosticOfVariantCatalogue, PartsOfGeneratedVariantCatalogue,
+            SeverityOfVariantCatalogueDiagnostic,
         },
         errors::ErrorOfVariant,
         fingerprint::{FingerprintOfConfiguration, VERSION_OF_CONFIGURATION_FINGERPRINT},
@@ -22,10 +22,10 @@ use crate::{
     },
 };
 
-use super::catalogue::DtoOfInspectionOfGame;
+use super::catalogue::DtoOfGameInspection;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ChangeOfActivationOfVariant {
+pub struct ChangeOfVariantActivation {
     pub id_of_variant: IdOfVariant,
     pub is_active: bool,
 }
@@ -33,7 +33,7 @@ pub struct ChangeOfActivationOfVariant {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogueFromStorage {
     pub id_of_prototype: IdOfPrototype,
-    pub inspection: DtoOfInspectionOfGame,
+    pub inspection: DtoOfGameInspection,
     pub variants: Vec<Variant>,
     pub diagnostics: Vec<DiagnosticOfVariantCatalogue>,
     pub count_of_candidates: u32,
@@ -113,7 +113,7 @@ struct RowOfDiagnostic {
 /// the prototype and all generated records commit or roll back together.
 pub async fn insert_generated_catalogue(
     connection: &mut SqliteConnection,
-    catalogue: &PartsOfCatalogueOfGeneratedVariants,
+    catalogue: &PartsOfGeneratedVariantCatalogue,
 ) -> Result<(), ErrorOfVariantPersistence> {
     validate_generated_catalogue(catalogue)?;
     let json_of_inspection = serde_json::to_string(&catalogue.inspection)?;
@@ -211,7 +211,7 @@ pub async fn insert_generated_catalogue(
 }
 
 fn validate_generated_catalogue(
-    catalogue: &PartsOfCatalogueOfGeneratedVariants,
+    catalogue: &PartsOfGeneratedVariantCatalogue,
 ) -> Result<(), ErrorOfVariantPersistence> {
     let expected_count_of_candidates = catalogue
         .count_of_successful_candidates
@@ -381,7 +381,7 @@ pub async fn update_annotations_of_variant(
 pub async fn update_activations_of_variants(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
-    updates: &[ChangeOfActivationOfVariant],
+    updates: &[ChangeOfVariantActivation],
 ) -> Result<(), ErrorOfVariantPersistence> {
     let mut seen_ids = HashSet::with_capacity(updates.len());
     for update in updates {
@@ -447,7 +447,7 @@ pub async fn update_activation_of_variant(
     update_activations_of_variants(
         database,
         id_of_prototype,
-        &[ChangeOfActivationOfVariant {
+        &[ChangeOfVariantActivation {
             id_of_variant,
             is_active,
         }],
@@ -485,7 +485,7 @@ pub async fn get_catalogue_of_prototype(
         ));
     }
 
-    let inspection: DtoOfInspectionOfGame = serde_json::from_str(&row.json_of_inspection)?;
+    let inspection: DtoOfGameInspection = serde_json::from_str(&row.json_of_inspection)?;
     let mut variants = load_variants(database, id_of_prototype).await?;
     let count_of_candidates = from_database_count(row.count_of_candidates, "count_of_candidates")?;
     let count_of_successful_candidates = from_database_count(
@@ -728,8 +728,8 @@ async fn load_diagnostics(
     rows.into_iter()
         .map(|row| {
             let severity = match row.severity.as_str() {
-                "warning" => SeverityOfDiagnosticOfVariantCatalogue::Warning,
-                "error" => SeverityOfDiagnosticOfVariantCatalogue::Error,
+                "warning" => SeverityOfVariantCatalogueDiagnostic::Warning,
+                "error" => SeverityOfVariantCatalogueDiagnostic::Error,
                 other => {
                     return Err(ErrorOfVariantPersistence::InvalidStoredData(format!(
                         "unknown variant diagnostic severity '{other}'"
@@ -762,10 +762,10 @@ fn kind_of_origin(origin: &OriginOfVariant) -> &'static str {
     }
 }
 
-fn severity_for_database(severity: SeverityOfDiagnosticOfVariantCatalogue) -> &'static str {
+fn severity_for_database(severity: SeverityOfVariantCatalogueDiagnostic) -> &'static str {
     match severity {
-        SeverityOfDiagnosticOfVariantCatalogue::Warning => "warning",
-        SeverityOfDiagnosticOfVariantCatalogue::Error => "error",
+        SeverityOfVariantCatalogueDiagnostic::Warning => "warning",
+        SeverityOfVariantCatalogueDiagnostic::Error => "error",
     }
 }
 

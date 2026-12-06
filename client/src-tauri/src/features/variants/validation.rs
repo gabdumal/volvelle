@@ -6,27 +6,27 @@ use crate::shared::domain::text::{
 
 use super::rules::RULES_OF_VARIANT;
 
-pub type ErrorOfNameOfVariant = ErrorOfName;
-pub type ErrorOfNotesOfVariant = ErrorOfNotes;
+pub type ErrorOfVariantName = ErrorOfName;
+pub type ErrorOfVariantNotes = ErrorOfNotes;
 
 #[nutype(
     sanitize(trim),
-    validate(with = validate_name_of_variant, error = ErrorOfNameOfVariant),
+    validate(with = validate_name_of_variant, error = ErrorOfVariantName),
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
 pub struct NameOfVariant(String);
 
 #[nutype(
-    validate(with = validate_notes_of_variant, error = ErrorOfNotesOfVariant),
+    validate(with = validate_notes_of_variant, error = ErrorOfVariantNotes),
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
 pub struct NotesOfVariant(String);
 
-fn validate_name_of_variant(name: &str) -> Result<(), ErrorOfNameOfVariant> {
+fn validate_name_of_variant(name: &str) -> Result<(), ErrorOfVariantName> {
     validate_name(name, MAX_GRAPHEMES_OF_NAME)
 }
 
-fn validate_notes_of_variant(notes: &str) -> Result<(), ErrorOfNotesOfVariant> {
+fn validate_notes_of_variant(notes: &str) -> Result<(), ErrorOfVariantNotes> {
     validate_notes(notes, RULES_OF_VARIANT.notes.max_graphemes)
 }
 

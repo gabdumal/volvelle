@@ -38,7 +38,7 @@ data class RequestToProbeLudiiSimulation(
     val maxActions: Int? = null,
 )
 
-data class DtoOfLimitsOfPlayer(
+data class DtoOfPlayerLimits(
     val numberOfPlayer: Int,
     val requestedMaxSeconds: Double,
     val observedMaxSeconds: Double?,
@@ -67,13 +67,13 @@ data class DtoOfLudiiAgentControlsProbe(
     val isSimultaneous: Boolean,
     val requestedMaxIterations: Int,
     val requestedMaxSearchDepth: Int,
-    val limitsOfPlayers: List<DtoOfLimitsOfPlayer>,
-    val limitsOfPlayersDuringPlayout: List<DtoOfLimitsOfPlayer>,
+    val limitsOfPlayers: List<DtoOfPlayerLimits>,
+    val limitsOfPlayersDuringPlayout: List<DtoOfPlayerLimits>,
     val cancellation: DtoOfLudiiCancellationProbe,
     val notes: List<String>,
 )
 
-data class DtoOfLudiiTimingOfAgent(
+data class DtoOfLudiiAgentTiming(
     val slotOfAgent: Int,
     val countOfDecisions: Int,
     val totalThinkingTimeInMilliseconds: Long,
@@ -97,7 +97,7 @@ data class DtoOfLudiiSimulationProbe(
     val mappingsOfPlayersToAgentsAtInitialization: List<Int>,
     val mappingsOfPlayersToAgentsAtCompletion: List<Int>,
     val durationOfPlayoutInMilliseconds: Long,
-    val timingsOfAgents: List<DtoOfLudiiTimingOfAgent>,
+    val timingsOfAgents: List<DtoOfLudiiAgentTiming>,
     val moveTraceSerializationRoundTripMatches: Boolean,
     val serializedMoveTrace: List<String>,
     val trialOver: Boolean,

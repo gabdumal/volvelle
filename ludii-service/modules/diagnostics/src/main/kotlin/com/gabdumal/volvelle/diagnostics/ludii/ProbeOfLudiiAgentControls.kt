@@ -1,8 +1,8 @@
 package com.gabdumal.volvelle.diagnostics.ludii
 
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLimitsOfPlayer
 import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiAgentControlsProbe
 import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiCancellationProbe
+import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfPlayerLimits
 import com.gabdumal.volvelle.diagnostics.ludii.dto.RequestToProbeLudiiSimulation
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import org.apache.commons.rng.core.source64.SplitMix64
@@ -94,7 +94,7 @@ class ProbeOfLudiiAgentControls(
                 limitsOfPlayers =
                     (1..countOfPlayers).map { numberOfPlayer ->
                         val observed = recorded[numberOfPlayer]
-                        DtoOfLimitsOfPlayer(
+                        DtoOfPlayerLimits(
                             numberOfPlayer = numberOfPlayer,
                             requestedMaxSeconds = timeLimits[numberOfPlayer],
                             observedMaxSeconds = observed?.maxSeconds,
@@ -108,7 +108,7 @@ class ProbeOfLudiiAgentControls(
     private fun inspectPlayoutLimitForwarding(
         source: String,
         seed: Long,
-    ): List<DtoOfLimitsOfPlayer> =
+    ): List<DtoOfPlayerLimits> =
         loader.withMaterializedSource(source) { file ->
             val game = loader.loadDefault(file)
             val context = newContext(game, seed)
@@ -128,7 +128,7 @@ class ProbeOfLudiiAgentControls(
 
             (1..countOfPlayers).map { numberOfPlayer ->
                 val observed = recorded[numberOfPlayer]
-                DtoOfLimitsOfPlayer(
+                DtoOfPlayerLimits(
                     numberOfPlayer = numberOfPlayer,
                     requestedMaxSeconds = PLAYOUT_THINKING_TIME,
                     observedMaxSeconds = observed?.maxSeconds,
@@ -217,7 +217,7 @@ class ProbeOfLudiiAgentControls(
         val classOfModel: String,
         val isAlternating: Boolean,
         val isSimultaneous: Boolean,
-        val limitsOfPlayers: List<DtoOfLimitsOfPlayer>,
+        val limitsOfPlayers: List<DtoOfPlayerLimits>,
     )
 
     private class AgentOfRecordedLimits(

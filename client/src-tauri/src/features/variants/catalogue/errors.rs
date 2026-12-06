@@ -2,11 +2,11 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use thiserror::Error;
 
-use super::dto::DtoOfDiagnosticOfGame;
+use super::dto::DtoOfGameDiagnostic;
 use crate::features::variants::errors::ErrorOfVariant;
 
 #[derive(Debug, Error)]
-pub enum ErrorOfCatalogueOfVariants {
+pub enum ErrorOfVariantCatalogue {
     #[error("Ludii game inspection failed: {0}")]
     FailureOfInspection(String),
     #[error("Ludii service request failed while compiling a candidate: {0}")]
@@ -31,7 +31,7 @@ pub enum ErrorOfCatalogueOfVariants {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub enum SeverityOfDiagnosticOfVariantCatalogue {
+pub enum SeverityOfVariantCatalogueDiagnostic {
     Warning,
     Error,
 }
@@ -39,7 +39,7 @@ pub enum SeverityOfDiagnosticOfVariantCatalogue {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DiagnosticOfVariantCatalogue {
-    pub severity: SeverityOfDiagnosticOfVariantCatalogue,
+    pub severity: SeverityOfVariantCatalogueDiagnostic,
     pub code: String,
     pub message: String,
     pub details: Option<String>,
@@ -49,12 +49,12 @@ pub struct DiagnosticOfVariantCatalogue {
 
 impl DiagnosticOfVariantCatalogue {
     pub(crate) fn from_diagnostic_of_game(
-        diagnostic: DtoOfDiagnosticOfGame,
+        diagnostic: DtoOfGameDiagnostic,
         options_of_request: &[String],
         origins: &[super::super::model::OriginOfVariant],
     ) -> Self {
         Self {
-            severity: SeverityOfDiagnosticOfVariantCatalogue::Error,
+            severity: SeverityOfVariantCatalogueDiagnostic::Error,
             code: diagnostic.code,
             message: diagnostic.message,
             details: diagnostic.details,
@@ -66,13 +66,13 @@ impl DiagnosticOfVariantCatalogue {
 
 #[cfg(test)]
 mod tests {
-    use super::{DiagnosticOfVariantCatalogue, SeverityOfDiagnosticOfVariantCatalogue};
+    use super::{DiagnosticOfVariantCatalogue, SeverityOfVariantCatalogueDiagnostic};
     use crate::features::variants::model::OriginOfVariant;
 
     #[test]
     fn diagnostic_serializes_options_of_request_without_legacy_field_name() {
         let diagnostic = DiagnosticOfVariantCatalogue {
-            severity: SeverityOfDiagnosticOfVariantCatalogue::Warning,
+            severity: SeverityOfVariantCatalogueDiagnostic::Warning,
             code: "OPTIONS_NOT_IN_EFFECT".to_owned(),
             message: "Some requested selections were not in effect.".to_owned(),
             details: None,

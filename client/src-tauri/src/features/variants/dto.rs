@@ -18,7 +18,7 @@ pub struct RequestToUpdateAnnotationsOfVariant {
 
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct UpdateOfActivationOfVariant {
+pub struct UpdateOfVariantActivation {
     pub id_of_variant: String,
     pub is_active: bool,
 }
@@ -27,7 +27,7 @@ pub struct UpdateOfActivationOfVariant {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RequestToUpdateActivationOfVariants {
     pub id_of_prototype: String,
-    pub updates: Vec<UpdateOfActivationOfVariant>,
+    pub updates: Vec<UpdateOfVariantActivation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -64,7 +64,7 @@ impl From<&Variant> for DtoOfVariant {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DtoOfCatalogueOfVariants {
+pub struct DtoOfVariantCatalogue {
     pub id_of_prototype: String,
     pub variants: Vec<DtoOfVariant>,
     pub diagnostics: Vec<DiagnosticOfVariantCatalogue>,
@@ -73,7 +73,7 @@ pub struct DtoOfCatalogueOfVariants {
     pub count_of_failed_candidates: u32,
 }
 
-impl From<CatalogueFromStorage> for DtoOfCatalogueOfVariants {
+impl From<CatalogueFromStorage> for DtoOfVariantCatalogue {
     fn from(catalogue: CatalogueFromStorage) -> Self {
         Self {
             id_of_prototype: catalogue.id_of_prototype.to_string(),

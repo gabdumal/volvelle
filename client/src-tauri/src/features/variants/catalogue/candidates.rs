@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use super::{dto::DtoOfInspectionOfGame, errors::ErrorOfCatalogueOfVariants};
+use super::{dto::DtoOfGameInspection, errors::ErrorOfVariantCatalogue};
 use crate::features::variants::model::OriginOfVariant;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,8 +28,8 @@ impl CandidateForCompilation {
 /// Builds Cartesian and ruleset candidates, deduplicating identical requested
 /// option lists while retaining every origin that produced each candidate.
 pub fn generate_compilation_candidates(
-    inspection: &DtoOfInspectionOfGame,
-) -> Result<Vec<CandidateForCompilation>, ErrorOfCatalogueOfVariants> {
+    inspection: &DtoOfGameInspection,
+) -> Result<Vec<CandidateForCompilation>, ErrorOfVariantCatalogue> {
     validate_inspection(inspection)?;
 
     let mut candidates = Vec::new();
@@ -85,26 +85,24 @@ pub fn generate_compilation_candidates(
     Ok(candidates)
 }
 
-fn validate_inspection(
-    inspection: &DtoOfInspectionOfGame,
-) -> Result<(), ErrorOfCatalogueOfVariants> {
+fn validate_inspection(inspection: &DtoOfGameInspection) -> Result<(), ErrorOfVariantCatalogue> {
     let mut category_indices = HashSet::new();
     for category in &inspection.categories_of_options {
         if !category_indices.insert(category.index_of_declaration) {
-            return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
+            return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
                 "Option category declaration index {} is duplicated.",
                 category.index_of_declaration
             )));
         }
         if category.heading.trim().is_empty() {
-            return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
+            return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
                 "Option category at declaration index {} has an empty heading.",
                 category.index_of_declaration
             )));
         }
 
         if category.choices.is_empty() {
-            return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
+            return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
                 "Option category '{}' has no choices; the Cartesian product cannot be generated.",
                 category.heading
             )));
@@ -112,7 +110,7 @@ fn validate_inspection(
 
         for choice in &category.choices {
             if choice.selection.trim().is_empty() {
-                return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
+                return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
                     "Option category '{}' contains a choice with an empty Ludii selection string.",
                     category.heading
                 )));
@@ -123,14 +121,14 @@ fn validate_inspection(
     let mut ruleset_indices = HashSet::new();
     for ruleset in &inspection.rulesets {
         if !ruleset_indices.insert(ruleset.index_of_declaration) {
-            return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
+            return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
                 "Ruleset declaration index {} is duplicated.",
                 ruleset.index_of_declaration
             )));
         }
 
         if ruleset.heading.trim().is_empty() {
-            return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
+            return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
                 "Ruleset at declaration index {} has an empty heading.",
                 ruleset.index_of_declaration
             )));
@@ -139,7 +137,7 @@ fn validate_inspection(
         let mut configuration_indices = HashSet::new();
         for configuration in &ruleset.configurations {
             if !configuration_indices.insert(configuration.index_of_configuration) {
-                return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
+                return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
                     "Ruleset '{}' contains duplicate configuration index {}.",
                     ruleset.heading, configuration.index_of_configuration
                 )));
@@ -150,7 +148,7 @@ fn validate_inspection(
                 .iter()
                 .any(|setting| setting.trim().is_empty())
             {
-                return Err(ErrorOfCatalogueOfVariants::InvalidInspection(format!(
+                return Err(ErrorOfVariantCatalogue::InvalidInspection(format!(
                     "Ruleset '{}' contains a blank complete option setting.",
                     ruleset.heading
                 )));
@@ -163,7 +161,7 @@ fn validate_inspection(
         .iter()
         .any(|setting| setting.trim().is_empty())
     {
-        return Err(ErrorOfCatalogueOfVariants::InvalidInspection(
+        return Err(ErrorOfVariantCatalogue::InvalidInspection(
             "The default list of options in effect contains a blank selection.".to_owned(),
         ));
     }
@@ -172,8 +170,8 @@ fn validate_inspection(
 }
 
 fn cartesian_option_combinations(
-    inspection: &DtoOfInspectionOfGame,
-) -> Result<Vec<Vec<String>>, ErrorOfCatalogueOfVariants> {
+    inspection: &DtoOfGameInspection,
+) -> Result<Vec<Vec<String>>, ErrorOfVariantCatalogue> {
     if inspection.categories_of_options.is_empty() {
         // The Cartesian product of zero categories is one empty combination.
         return Ok(vec![Vec::new()]);
@@ -187,15 +185,15 @@ fn cartesian_option_combinations(
         let expanded_count = combinations
             .len()
             .checked_mul(category.choices.len())
-            .ok_or(ErrorOfCatalogueOfVariants::OverflowOfCandidateSpaceSize)?;
+            .ok_or(ErrorOfVariantCatalogue::OverflowOfCandidateSpaceSize)?;
         if u32::try_from(expanded_count).is_err() {
-            return Err(ErrorOfCatalogueOfVariants::OverflowOfCandidateSpaceSize);
+            return Err(ErrorOfVariantCatalogue::OverflowOfCandidateSpaceSize);
         }
         let mut expanded = Vec::new();
         expanded
             .try_reserve_exact(expanded_count)
             .map_err(|error| {
-                ErrorOfCatalogueOfVariants::FailureOfAllocationOfCandidateSpace(error.to_string())
+                ErrorOfVariantCatalogue::FailureOfAllocationOfCandidateSpace(error.to_string())
             })?;
 
         for prefix in &combinations {
@@ -217,7 +215,7 @@ fn insert_candidate(
     indices_of_candidates_by_configuration: &mut HashMap<String, usize>,
     settings_of_options: Vec<String>,
     origin: OriginOfVariant,
-) -> Result<(), ErrorOfCatalogueOfVariants> {
+) -> Result<(), ErrorOfVariantCatalogue> {
     let key_of_requested_configuration = key_of_configuration(&settings_of_options);
     if let Some(index_of_candidate) = indices_of_candidates_by_configuration
         .get(&key_of_requested_configuration)
@@ -230,18 +228,18 @@ fn insert_candidate(
     let count_of_candidates = candidates
         .len()
         .checked_add(1)
-        .ok_or(ErrorOfCatalogueOfVariants::OverflowOfCandidateSpaceSize)?;
+        .ok_or(ErrorOfVariantCatalogue::OverflowOfCandidateSpaceSize)?;
     if u32::try_from(count_of_candidates).is_err() {
-        return Err(ErrorOfCatalogueOfVariants::OverflowOfCandidateSpaceSize);
+        return Err(ErrorOfVariantCatalogue::OverflowOfCandidateSpaceSize);
     }
 
     candidates.try_reserve(1).map_err(|error| {
-        ErrorOfCatalogueOfVariants::FailureOfAllocationOfCandidateSpace(error.to_string())
+        ErrorOfVariantCatalogue::FailureOfAllocationOfCandidateSpace(error.to_string())
     })?;
     indices_of_candidates_by_configuration
         .try_reserve(1)
         .map_err(|error| {
-            ErrorOfCatalogueOfVariants::FailureOfAllocationOfCandidateSpace(error.to_string())
+            ErrorOfVariantCatalogue::FailureOfAllocationOfCandidateSpace(error.to_string())
         })?;
 
     let index_of_candidate = candidates.len();
@@ -251,9 +249,8 @@ fn insert_candidate(
     Ok(())
 }
 
-fn to_origin_index(value: usize, field: &'static str) -> Result<u32, ErrorOfCatalogueOfVariants> {
-    u32::try_from(value)
-        .map_err(|_| ErrorOfCatalogueOfVariants::IndexOfProvenanceOutOfRange { field })
+fn to_origin_index(value: usize, field: &'static str) -> Result<u32, ErrorOfVariantCatalogue> {
+    u32::try_from(value).map_err(|_| ErrorOfVariantCatalogue::IndexOfProvenanceOutOfRange { field })
 }
 
 /// An order-independent, length-prefixed key for comparing requested/in-effect settings.
@@ -278,14 +275,14 @@ mod tests {
     use super::{generate_compilation_candidates, key_of_configuration};
     use crate::features::variants::{
         catalogue::{
-            DtoOfCategoryOfOptions, DtoOfChoiceOfOption, DtoOfConfigurationOfRuleset,
-            DtoOfInspectionOfGame, DtoOfMetadataOfGame, DtoOfRuleset, ErrorOfCatalogueOfVariants,
+            DtoOfGameInspection, DtoOfGameMetadata, DtoOfOptionCategory, DtoOfOptionChoice,
+            DtoOfRuleset, DtoOfRulesetConfiguration, ErrorOfVariantCatalogue,
         },
         model::OriginOfVariant,
     };
 
-    fn choice(selection: &str) -> DtoOfChoiceOfOption {
-        DtoOfChoiceOfOption {
+    fn choice(selection: &str) -> DtoOfOptionChoice {
+        DtoOfOptionChoice {
             tag: selection.to_owned(),
             headings_of_menu: vec![selection.to_owned()],
             selection: selection.to_owned(),
@@ -295,8 +292,8 @@ mod tests {
         }
     }
 
-    fn category(index: usize, heading: &str, selections: &[String]) -> DtoOfCategoryOfOptions {
-        DtoOfCategoryOfOptions {
+    fn category(index: usize, heading: &str, selections: &[String]) -> DtoOfOptionCategory {
+        DtoOfOptionCategory {
             index_of_declaration: index,
             heading: heading.to_owned(),
             tag: heading.to_owned(),
@@ -308,9 +305,9 @@ mod tests {
         }
     }
 
-    fn inspection(categories: Vec<DtoOfCategoryOfOptions>) -> DtoOfInspectionOfGame {
-        DtoOfInspectionOfGame {
-            metadata_of_game: DtoOfMetadataOfGame::default(),
+    fn inspection(categories: Vec<DtoOfOptionCategory>) -> DtoOfGameInspection {
+        DtoOfGameInspection {
+            metadata_of_game: DtoOfGameMetadata::default(),
             default_options_in_effect: Vec::new(),
             categories_of_options: categories,
             rulesets: Vec::new(),
@@ -499,7 +496,7 @@ mod tests {
             settings_of_options: Vec::new(),
             all_settings_of_options: Vec::new(),
             variations: BTreeMap::new(),
-            configurations: vec![DtoOfConfigurationOfRuleset {
+            configurations: vec![DtoOfRulesetConfiguration {
                 index_of_configuration: 0,
                 raw_settings_of_options: Vec::new(),
                 complete_settings_of_options: Vec::new(),
@@ -508,7 +505,7 @@ mod tests {
 
         assert!(matches!(
             generate_compilation_candidates(&game),
-            Err(ErrorOfCatalogueOfVariants::IndexOfProvenanceOutOfRange {
+            Err(ErrorOfVariantCatalogue::IndexOfProvenanceOutOfRange {
                 field: "ruleset declaration"
             })
         ));
@@ -527,7 +524,7 @@ mod tests {
             settings_of_options: Vec::new(),
             all_settings_of_options: Vec::new(),
             variations: BTreeMap::new(),
-            configurations: vec![DtoOfConfigurationOfRuleset {
+            configurations: vec![DtoOfRulesetConfiguration {
                 index_of_configuration: out_of_range_index,
                 raw_settings_of_options: Vec::new(),
                 complete_settings_of_options: Vec::new(),
@@ -536,7 +533,7 @@ mod tests {
 
         assert!(matches!(
             generate_compilation_candidates(&game),
-            Err(ErrorOfCatalogueOfVariants::IndexOfProvenanceOutOfRange {
+            Err(ErrorOfVariantCatalogue::IndexOfProvenanceOutOfRange {
                 field: "ruleset configuration"
             })
         ));
@@ -556,7 +553,7 @@ mod tests {
             settings_of_options: settings.clone(),
             all_settings_of_options: vec![settings.clone()],
             variations: BTreeMap::new(),
-            configurations: vec![DtoOfConfigurationOfRuleset {
+            configurations: vec![DtoOfRulesetConfiguration {
                 index_of_configuration,
                 raw_settings_of_options: settings.clone(),
                 complete_settings_of_options: settings,

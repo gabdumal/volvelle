@@ -20,8 +20,8 @@ import { ViewOfDataTable } from "@/shared/components/collections/data-table/view
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { EmptyStateForSearchResults } from "@/shared/components/collections/empty-state-for-search-results";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
-import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
+import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
@@ -264,7 +264,7 @@ const SectionOfSimulationsForVariant = ({
 
       case "error":
         return (
-          <DataLoadingErrorState
+          <StateOfDataLoadingError
             description="The simulations for this variant could not be loaded."
             error={stateOfSimulations.error}
             headingLevel="h3"

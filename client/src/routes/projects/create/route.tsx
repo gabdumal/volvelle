@@ -46,12 +46,12 @@ const PageForProjectCreation = ({ ancestors }: PropsOfPageForProjectCreation) =>
   );
 };
 
-const ComponentForRouteToCreateProject = () => (
+const RouteViewForProjectCreation = () => (
   <PageForProjectCreation ancestors={createAncestorsOfProject()} />
 );
 
 const Route = createFileRoute("/projects/create")({
-  component: ComponentForRouteToCreateProject,
+  component: RouteViewForProjectCreation,
   loader: loaderForStateOfDevelopmentRoute("/projects/create"),
 });
 

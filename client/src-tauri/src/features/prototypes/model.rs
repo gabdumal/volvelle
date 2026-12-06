@@ -2,7 +2,7 @@ use crate::shared::domain::ids::{IdOfProject, IdOfPrototype};
 
 use super::{
     errors::ErrorOfPrototype,
-    validation::{NameOfPrototype, NameOfSourceFileOfPrototype, NotesOfPrototype},
+    validation::{NameOfPrototype, NameOfPrototypeSourceFile, NotesOfPrototype},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -56,7 +56,7 @@ pub struct Prototype {
     id_of_project: IdOfProject,
     name: NameOfPrototype,
     notes: NotesOfPrototype,
-    name_of_source_file: NameOfSourceFileOfPrototype,
+    name_of_source_file: NameOfPrototypeSourceFile,
     content: ContentOfPrototype,
 }
 
@@ -76,7 +76,7 @@ impl Prototype {
             id_of_project: attributes.id_of_project,
             name: NameOfPrototype::try_new(attributes.name)?,
             notes: NotesOfPrototype::try_new(attributes.notes)?,
-            name_of_source_file: NameOfSourceFileOfPrototype::try_new(
+            name_of_source_file: NameOfPrototypeSourceFile::try_new(
                 attributes.name_of_source_file,
             )?,
             content: ContentOfPrototype::try_new(attributes.content)?,
@@ -87,8 +87,7 @@ impl Prototype {
     pub fn update(&mut self, changes: ChangesOfPrototype) -> Result<(), ErrorOfPrototype> {
         let name = NameOfPrototype::try_new(changes.name)?;
         let notes = NotesOfPrototype::try_new(changes.notes)?;
-        let name_of_source_file =
-            NameOfSourceFileOfPrototype::try_new(changes.name_of_source_file)?;
+        let name_of_source_file = NameOfPrototypeSourceFile::try_new(changes.name_of_source_file)?;
 
         self.name = name;
         self.notes = notes;
@@ -112,7 +111,7 @@ impl Prototype {
         &self.notes
     }
 
-    pub fn name_of_source_file(&self) -> &NameOfSourceFileOfPrototype {
+    pub fn name_of_source_file(&self) -> &NameOfPrototypeSourceFile {
         &self.name_of_source_file
     }
 

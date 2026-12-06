@@ -11,9 +11,8 @@ use crate::{
 use super::{
     coordinator::CoordinatorOfSimulations,
     dto::{
-        DtoOfQueuedSimulation, DtoOfSimulation, DtoOfSimulationQueueStatus,
-        DtoOfSummaryOfSimulation, DtoOfTrial, RequestToCreateSimulation,
-        RequestToUpdateAnnotationsOfSimulation,
+        DtoOfQueuedSimulation, DtoOfSimulation, DtoOfSimulationQueueStatus, DtoOfSimulationSummary,
+        DtoOfTrial, RequestToCreateSimulation, RequestToUpdateAnnotationsOfSimulation,
     },
     errors::{CommandErrorOfSimulation, ErrorOfSimulationCommand},
     operations::{self, AssessmentOfExecutionEnvironment, ErrorOfSimulationOperation},
@@ -386,11 +385,11 @@ pub async fn list_trials_of_simulation(
 pub async fn get_simulation_summary(
     state: State<'_, StateOfApp>,
     id_of_simulation: String,
-) -> Result<DtoOfSummaryOfSimulation, CommandErrorOfSimulation> {
+) -> Result<DtoOfSimulationSummary, CommandErrorOfSimulation> {
     let id_of_simulation = parse_id_of_simulation(&id_of_simulation)?;
     operations::get_simulation_summary(&state.database, id_of_simulation)
         .await
-        .map(DtoOfSummaryOfSimulation::from)
+        .map(DtoOfSimulationSummary::from)
         .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))
 }
 

@@ -92,14 +92,13 @@ mod tests {
             },
             variants::{
                 catalogue::{
-                    DtoOfCategoryOfOptions, DtoOfChoiceOfOption, DtoOfCompilationOfGame,
-                    DtoOfConfigurationOfRuleset, DtoOfDiagnosticOfGame, DtoOfInspectionOfGame,
-                    DtoOfMetadataOfGame, DtoOfRuleset, ServiceForLudiiGame,
-                    generate_catalogue_of_variants,
+                    DtoOfGameCompilation, DtoOfGameDiagnostic, DtoOfGameInspection,
+                    DtoOfGameMetadata, DtoOfOptionCategory, DtoOfOptionChoice, DtoOfRuleset,
+                    DtoOfRulesetConfiguration, ServiceForLudiiGame, generate_catalogue_of_variants,
                 },
                 model::{AnnotationsOfVariant, OriginOfVariant},
                 persistence::{
-                    ChangeOfActivationOfVariant, get_catalogue_of_prototype,
+                    ChangeOfVariantActivation, get_catalogue_of_prototype,
                     update_activation_of_variant, update_activations_of_variants,
                     update_annotations_of_variant,
                 },
@@ -113,12 +112,12 @@ mod tests {
 
     #[derive(Clone)]
     struct MockLudiiService {
-        inspection: DtoOfInspectionOfGame,
+        inspection: DtoOfGameInspection,
         failing_options: Vec<String>,
     }
 
     impl ServiceForLudiiGame for MockLudiiService {
-        fn inspect_game(&self, _content_of_source: &str) -> Result<DtoOfInspectionOfGame, String> {
+        fn inspect_game(&self, _content_of_source: &str) -> Result<DtoOfGameInspection, String> {
             Ok(self.inspection.clone())
         }
 
@@ -126,16 +125,16 @@ mod tests {
             &self,
             _content_of_source: &str,
             settings_of_options: &[String],
-        ) -> Result<DtoOfCompilationOfGame, String> {
+        ) -> Result<DtoOfGameCompilation, String> {
             if !self.failing_options.is_empty()
                 && settings_of_options == self.failing_options.as_slice()
             {
-                return Ok(DtoOfCompilationOfGame {
+                return Ok(DtoOfGameCompilation {
                     success_of_compilation: false,
                     options_of_request: settings_of_options.to_vec(),
                     options_in_effect: Vec::new(),
                     metadata_of_game: None,
-                    diagnostics: vec![DtoOfDiagnosticOfGame {
+                    diagnostics: vec![DtoOfGameDiagnostic {
                         code: "GAME_COMPILATION_FAILED".to_owned(),
                         message: "Mock compilation failure".to_owned(),
                         details: Some("The selected option is invalid.".to_owned()),
@@ -143,11 +142,11 @@ mod tests {
                 });
             }
 
-            Ok(DtoOfCompilationOfGame {
+            Ok(DtoOfGameCompilation {
                 success_of_compilation: true,
                 options_of_request: settings_of_options.to_vec(),
                 options_in_effect: settings_of_options.to_vec(),
-                metadata_of_game: Some(DtoOfMetadataOfGame {
+                metadata_of_game: Some(DtoOfGameMetadata {
                     name: Some("Test game".to_owned()),
                     count_of_players: Some(2),
                     count_of_board_sites: Some(9),
@@ -176,9 +175,9 @@ mod tests {
         (directory, database, id_of_project)
     }
 
-    fn inspection_without_options() -> DtoOfInspectionOfGame {
-        DtoOfInspectionOfGame {
-            metadata_of_game: DtoOfMetadataOfGame {
+    fn inspection_without_options() -> DtoOfGameInspection {
+        DtoOfGameInspection {
+            metadata_of_game: DtoOfGameMetadata {
                 name: Some("Tic-Tac-Toe".to_owned()),
                 count_of_players: Some(2),
                 count_of_board_sites: Some(9),
@@ -189,21 +188,21 @@ mod tests {
         }
     }
 
-    fn inspection_with_two_board_sizes() -> DtoOfInspectionOfGame {
-        DtoOfInspectionOfGame {
-            metadata_of_game: DtoOfMetadataOfGame {
+    fn inspection_with_two_board_sizes() -> DtoOfGameInspection {
+        DtoOfGameInspection {
+            metadata_of_game: DtoOfGameMetadata {
                 name: Some("Test game".to_owned()),
                 count_of_players: Some(2),
                 count_of_board_sites: Some(9),
             },
             default_options_in_effect: vec!["Board Size/Small".to_owned()],
-            categories_of_options: vec![DtoOfCategoryOfOptions {
+            categories_of_options: vec![DtoOfOptionCategory {
                 index_of_declaration: 0,
                 heading: "Board Size".to_owned(),
                 tag: "Board Size".to_owned(),
                 tags_of_arguments: Vec::new(),
                 choices: vec![
-                    DtoOfChoiceOfOption {
+                    DtoOfOptionChoice {
                         tag: "Small".to_owned(),
                         headings_of_menu: vec!["Small".to_owned()],
                         selection: "Board Size/Small".to_owned(),
@@ -211,7 +210,7 @@ mod tests {
                         priority: 0,
                         arguments: Vec::new(),
                     },
-                    DtoOfChoiceOfOption {
+                    DtoOfOptionChoice {
                         tag: "Large".to_owned(),
                         headings_of_menu: vec!["Large".to_owned()],
                         selection: "Board Size/Large".to_owned(),
@@ -229,7 +228,7 @@ mod tests {
                 all_settings_of_options: vec![vec!["Board Size/Small".to_owned()]],
                 variations: BTreeMap::new(),
                 configurations: vec![
-                    crate::features::variants::catalogue::DtoOfConfigurationOfRuleset {
+                    crate::features::variants::catalogue::DtoOfRulesetConfiguration {
                         index_of_configuration: 0,
                         raw_settings_of_options: vec!["Board Size/Small".to_owned()],
                         complete_settings_of_options: vec!["Board Size/Small".to_owned()],
@@ -325,11 +324,11 @@ mod tests {
             &database,
             *prototype.id(),
             &[
-                ChangeOfActivationOfVariant {
+                ChangeOfVariantActivation {
                     id_of_variant: first_id,
                     is_active: false,
                 },
-                ChangeOfActivationOfVariant {
+                ChangeOfVariantActivation {
                     id_of_variant: second_id,
                     is_active: true,
                 },
@@ -353,11 +352,11 @@ mod tests {
             &database,
             *prototype.id(),
             &[
-                ChangeOfActivationOfVariant {
+                ChangeOfVariantActivation {
                     id_of_variant: second_id,
                     is_active: false,
                 },
-                ChangeOfActivationOfVariant {
+                ChangeOfVariantActivation {
                     id_of_variant: crate::shared::domain::ids::IdOfVariant::new_v4(),
                     is_active: true,
                 },
@@ -457,11 +456,11 @@ mod tests {
 
     #[derive(Clone)]
     struct AlwaysFailingLudiiService {
-        inspection: DtoOfInspectionOfGame,
+        inspection: DtoOfGameInspection,
     }
 
     impl ServiceForLudiiGame for AlwaysFailingLudiiService {
-        fn inspect_game(&self, _content_of_source: &str) -> Result<DtoOfInspectionOfGame, String> {
+        fn inspect_game(&self, _content_of_source: &str) -> Result<DtoOfGameInspection, String> {
             Ok(self.inspection.clone())
         }
 
@@ -469,13 +468,13 @@ mod tests {
             &self,
             _content_of_source: &str,
             settings_of_options: &[String],
-        ) -> Result<DtoOfCompilationOfGame, String> {
-            Ok(DtoOfCompilationOfGame {
+        ) -> Result<DtoOfGameCompilation, String> {
+            Ok(DtoOfGameCompilation {
                 success_of_compilation: false,
                 options_of_request: settings_of_options.to_vec(),
                 options_in_effect: Vec::new(),
                 metadata_of_game: None,
-                diagnostics: vec![DtoOfDiagnosticOfGame {
+                diagnostics: vec![DtoOfGameDiagnostic {
                     code: "GAME_COMPILATION_FAILED".to_owned(),
                     message: "Expected test failure".to_owned(),
                     details: None,
@@ -712,7 +711,7 @@ mod tests {
                 settings_of_options: vec!["Board Size/Large".to_owned()],
                 all_settings_of_options: vec![vec!["Board Size/Large".to_owned()]],
                 variations: BTreeMap::new(),
-                configurations: vec![DtoOfConfigurationOfRuleset {
+                configurations: vec![DtoOfRulesetConfiguration {
                     index_of_configuration: 0,
                     raw_settings_of_options: vec!["Board Size/Large".to_owned()],
                     complete_settings_of_options: vec!["Board Size/Large".to_owned()],
@@ -725,7 +724,7 @@ mod tests {
                 settings_of_options: vec!["Board Size/Small".to_owned()],
                 all_settings_of_options: vec![vec!["Board Size/Small".to_owned()]],
                 variations: BTreeMap::new(),
-                configurations: vec![DtoOfConfigurationOfRuleset {
+                configurations: vec![DtoOfRulesetConfiguration {
                     index_of_configuration: 0,
                     raw_settings_of_options: vec!["Board Size/Small".to_owned()],
                     complete_settings_of_options: vec!["Board Size/Small".to_owned()],

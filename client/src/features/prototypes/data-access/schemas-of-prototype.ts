@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type {
   DtoOfPrototype,
-  DtoOfSummaryOfPrototype,
+  DtoOfPrototypeSummary,
 } from "@/shared/api/generated/prototypes/commands";
 
 import { RULES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/rules";
@@ -14,7 +14,7 @@ const SCHEMA_OF_SUMMARY_OF_PROTOTYPE = z.object({
   idOfProject: SCHEMA_OF_ENTITY_ID,
   name: z.string().min(RULES_OF_PROTOTYPE.name.minGraphemes),
   notes: z.string(),
-}) satisfies z.ZodType<DtoOfSummaryOfPrototype>;
+}) satisfies z.ZodType<DtoOfPrototypeSummary>;
 
 const SCHEMA_OF_PROTOTYPE = SCHEMA_OF_SUMMARY_OF_PROTOTYPE.extend({
   content: z.string(),

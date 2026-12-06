@@ -9,11 +9,11 @@ import {
   labelOfVariant,
 } from "@/features/variants/model/utilities-of-variant";
 import {
-  BadgesOfOptionsOfVariant,
-  BadgesOfOriginsOfVariant,
-} from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/display-of-variants";
+  BadgesOfVariantOptions,
+  BadgesOfVariantOrigins,
+} from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/badges-of-variant";
 import { SectionOfSimulationsForVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-details/section-of-simulations-for-variant";
-import { NotFoundVariantState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/not-found-variant-state";
+import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/state-of-missing-variant";
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
@@ -26,9 +26,9 @@ import {
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import {
-  ItemOfListOfDescriptions,
-  ListOfDescriptions,
-} from "@/shared/components/resources/list-of-descriptions";
+  EntryOfDescriptionList,
+  ListOfDescriptionEntries,
+} from "@/shared/components/resources/list-of-description-entries";
 import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
 import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
@@ -59,27 +59,27 @@ const SectionOfVariantConfiguration = ({ variant }: { variant: DtoOfVariant }) =
 
   return (
     <Section title="Compiled configuration">
-      <ListOfDescriptions>
-        <ItemOfListOfDescriptions term="Primary origin">
+      <ListOfDescriptionEntries>
+        <EntryOfDescriptionList term="Primary origin">
           {labelOfOriginOfVariant(variant.primaryOrigin)}
-        </ItemOfListOfDescriptions>
-        <ItemOfListOfDescriptions term="All origins">
-          <BadgesOfOriginsOfVariant origins={variant.origins} />
-        </ItemOfListOfDescriptions>
-        <ItemOfListOfDescriptions term="Options in effect">
+        </EntryOfDescriptionList>
+        <EntryOfDescriptionList term="All origins">
+          <BadgesOfVariantOrigins origins={variant.origins} />
+        </EntryOfDescriptionList>
+        <EntryOfDescriptionList term="Options in effect">
           {variant.optionsInEffect.length > EMPTY ? (
-            <BadgesOfOptionsOfVariant options={variant.optionsInEffect} />
+            <BadgesOfVariantOptions options={variant.optionsInEffect} />
           ) : (
             <span className="text-muted-foreground">Default options</span>
           )}
-        </ItemOfListOfDescriptions>
-        <ItemOfListOfDescriptions term="Game metadata">{labelOfMetadata}</ItemOfListOfDescriptions>
-        <ItemOfListOfDescriptions term="Fingerprint">
+        </EntryOfDescriptionList>
+        <EntryOfDescriptionList term="Game metadata">{labelOfMetadata}</EntryOfDescriptionList>
+        <EntryOfDescriptionList term="Fingerprint">
           <code className="block max-w-full overflow-x-auto text-xs whitespace-nowrap text-muted-foreground">
             {variant.fingerprint}
           </code>
-        </ItemOfListOfDescriptions>
-      </ListOfDescriptions>
+        </EntryOfDescriptionList>
+      </ListOfDescriptionEntries>
     </Section>
   );
 };
@@ -140,7 +140,7 @@ const PageForVariantDetails = ({
   );
 };
 
-const ComponentForRouteToDetailVariant = () => {
+const RouteViewForVariantDetails = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const { project, prototype, refreshErrorOfContext, retryContext, variant } =
     useVariantRouteContext({
@@ -152,7 +152,7 @@ const ComponentForRouteToDetailVariant = () => {
   if (typeof variant === "undefined") {
     return (
       <PageWithCenteredContent>
-        <NotFoundVariantState idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
+        <StateOfMissingVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
       </PageWithCenteredContent>
     );
   }
@@ -172,7 +172,7 @@ const ComponentForRouteToDetailVariant = () => {
 const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/",
 )({
-  component: ComponentForRouteToDetailVariant,
+  component: RouteViewForVariantDetails,
   loader: async ({ abortController, context, params, preload }) => {
     await startQueryWithDevelopmentState({
       abortController,

@@ -1,4 +1,4 @@
-import type { DtoOfProject, DtoOfSummaryOfProject } from "@/shared/api/generated/projects/commands";
+import type { DtoOfProject, DtoOfProjectSummary } from "@/shared/api/generated/projects/commands";
 
 import { IDS_OF_DEVELOPMENT_FIXTURES } from "@/shared/development/ids-of-development-fixtures";
 
@@ -14,7 +14,7 @@ const SECONDARY_PROJECT = {
   notes: "A second project used to exercise populated collection states.",
 } satisfies DtoOfProject;
 
-const PROJECTS = [PROJECT, SECONDARY_PROJECT] satisfies DtoOfSummaryOfProject[];
-const EMPTY_PROJECTS: DtoOfSummaryOfProject[] = [];
+const PROJECTS = [PROJECT, SECONDARY_PROJECT] satisfies DtoOfProjectSummary[];
+const EMPTY_PROJECTS: DtoOfProjectSummary[] = [];
 
 export { EMPTY_PROJECTS, PROJECT, PROJECTS, SECONDARY_PROJECT };

@@ -23,8 +23,8 @@ import {
   type OptionOfSelectWithLabel,
   SelectWithLabel,
 } from "@/shared/components/collections/select-with-label";
-import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
+import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Alert, AlertDescription } from "@/shared/components/ui/alert";
 import {
   Collapsible,
@@ -554,7 +554,7 @@ const FormOfSimulation = ({
         onCancel={onCancel}
       >
         {errorOfAgentConfigurations === null ? null : (
-          <DataLoadingErrorState
+          <StateOfDataLoadingError
             description="Agent configuration details could not be loaded. Player assignments remain editable, but custom agent limits cannot be inspected."
             error={errorOfAgentConfigurations}
             headingLevel="h3"

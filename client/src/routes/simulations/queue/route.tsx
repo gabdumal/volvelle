@@ -5,7 +5,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import type {
   DtoOfSimulation,
-  DtoOfSummaryOfSimulation,
+  DtoOfSimulationSummary,
 } from "@/shared/api/generated/simulations/commands";
 
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
@@ -14,8 +14,8 @@ import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
 import { useSimulationQueueViewModel } from "@/routes/simulations/queue/-use-simulation-queue-view-model";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
-import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
+import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { HeadingBlock } from "@/shared/components/layout/heading-block";
 import { Page } from "@/shared/components/layout/page";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/components/ui/card";
@@ -71,12 +71,12 @@ const CardForSimulation = ({
   </Card>
 );
 
-const BlockOfTrialProgressOfSimulation = ({
+const BlockOfSimulationTrialProgress = ({
   countOfTrialsRequested,
   summary,
 }: {
   countOfTrialsRequested: number;
-  summary: DtoOfSummaryOfSimulation;
+  summary: DtoOfSimulationSummary;
 }) => (
   <div className="flex min-w-0 flex-col gap-2">
     <HeadingBlock level="h3" title="Trial progress" />
@@ -105,7 +105,7 @@ const SimulationQueryErrorFeedback = ({
 }: PropsOfSimulationQueryErrorFeedback) => {
   if (error !== null) {
     return (
-      <DataLoadingErrorState
+      <StateOfDataLoadingError
         description={description}
         error={error}
         headingLevel={headingLevel}
@@ -124,7 +124,7 @@ const SimulationQueryErrorFeedback = ({
   return null;
 };
 
-const ContentOfSimulationQueue = () => {
+const OverviewOfSimulationQueue = () => {
   const {
     activeSimulation,
     countOfLeasedWorkers,
@@ -162,7 +162,7 @@ const ContentOfSimulationQueue = () => {
 
   if (hasInitialErrorsForBothQueueQueries) {
     return (
-      <DataLoadingErrorState
+      <StateOfDataLoadingError
         description="The simulation queue could not be loaded. Check the application status and try again."
         error={errorOfQueueStatus}
         headingLevel="h2"
@@ -266,7 +266,7 @@ const ContentOfSimulationQueue = () => {
           simulation={activeSimulation}
         >
           {summaryOfActiveSimulation === null ? null : (
-            <BlockOfTrialProgressOfSimulation
+            <BlockOfSimulationTrialProgress
               countOfTrialsRequested={activeSimulation.countOfTrialsRequested}
               summary={summaryOfActiveSimulation}
             />
@@ -371,7 +371,7 @@ const PageForSimulationQueue = () => (
     title="Simulation queue"
     width="full"
   >
-    <ContentOfSimulationQueue />
+    <OverviewOfSimulationQueue />
   </Page>
 );
 

@@ -5,27 +5,27 @@ use crate::shared::domain::text::{
     validate_notes,
 };
 
-pub type ErrorOfNameOfSimulation = ErrorOfName;
-pub type ErrorOfNotesOfSimulation = ErrorOfNotes;
+pub type ErrorOfSimulationName = ErrorOfName;
+pub type ErrorOfSimulationNotes = ErrorOfNotes;
 
 #[nutype(
     sanitize(trim),
-    validate(with = validate_name_of_simulation, error = ErrorOfNameOfSimulation),
+    validate(with = validate_name_of_simulation, error = ErrorOfSimulationName),
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
 pub struct NameOfSimulation(String);
 
 #[nutype(
-    validate(with = validate_notes_of_simulation, error = ErrorOfNotesOfSimulation),
+    validate(with = validate_notes_of_simulation, error = ErrorOfSimulationNotes),
     derive(Debug, Clone, PartialEq, Eq, Hash, Display, AsRef),
 )]
 pub struct NotesOfSimulation(String);
 
-fn validate_name_of_simulation(name: &str) -> Result<(), ErrorOfNameOfSimulation> {
+fn validate_name_of_simulation(name: &str) -> Result<(), ErrorOfSimulationName> {
     validate_name(name, MAX_GRAPHEMES_OF_NAME)
 }
 
-fn validate_notes_of_simulation(notes: &str) -> Result<(), ErrorOfNotesOfSimulation> {
+fn validate_notes_of_simulation(notes: &str) -> Result<(), ErrorOfSimulationNotes> {
     validate_notes(notes, MAX_GRAPHEMES_OF_NOTES)
 }
 

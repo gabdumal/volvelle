@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-router";
 
 import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
-import type { DtoOfSummaryOfPrototype } from "@/shared/api/generated/prototypes/commands";
+import type { DtoOfPrototypeSummary } from "@/shared/api/generated/prototypes/commands";
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { useDeleteMutationOfProject } from "@/features/projects/data-access/mutations-of-project";
@@ -21,8 +21,8 @@ import { createAncestorsOfProject } from "@/routes/projects/-shared/ancestors-of
 import { DataTableOfEntities } from "@/shared/components/collections/data-table-of-entities";
 import { createColumnsOfEntity } from "@/shared/components/collections/data-table/columns/create-columns-of-entity";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
-import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
+import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
@@ -55,7 +55,7 @@ interface PropsOfPageForProjectDetails {
 const DESCRIPTION_OF_EMPTY_PROTOTYPE_LIST =
   "Add a Ludii description to start exploring the rule configurations for this game.";
 
-const columnsOfPrototype = createColumnsOfEntity<DtoOfSummaryOfPrototype>({
+const columnsOfPrototype = createColumnsOfEntity<DtoOfPrototypeSummary>({
   getSearchableText: (prototype) => `${prototype.name} ${prototype.notes}`,
   namesOfEntity: DEFINITION_OF_PROTOTYPE.names,
   renderNameLink: (prototype) => (
@@ -66,7 +66,7 @@ const columnsOfPrototype = createColumnsOfEntity<DtoOfSummaryOfPrototype>({
   ),
 });
 
-const MobileRowOfPrototype = ({ record: prototype }: { record: DtoOfSummaryOfPrototype }) => (
+const MobileRowOfPrototype = ({ record: prototype }: { record: DtoOfPrototypeSummary }) => (
   <MobileRowOfResource
     name={prototype.name}
     render={
@@ -84,7 +84,7 @@ const TableOfPrototypes = ({
   onSearchChange,
   valueOfSearch,
 }: {
-  data: DtoOfSummaryOfPrototype[];
+  data: DtoOfPrototypeSummary[];
   isLoading?: boolean;
   onSearchChange: (value: string) => void;
   valueOfSearch: string;
@@ -103,7 +103,7 @@ const TableOfPrototypes = ({
   />
 );
 
-const ContentOfProjectPrototypes = ({
+const CollectionOfPrototypesOfProject = ({
   idOfProject,
   onSearchChange,
   queryOfSearch,
@@ -128,7 +128,7 @@ const ContentOfProjectPrototypes = ({
 
       case "error":
         return (
-          <DataLoadingErrorState
+          <StateOfDataLoadingError
             description="The prototypes for this project could not be loaded. Check the application status and try again."
             error={stateOfPrototypes.error}
             headingLevel="h3"
@@ -147,6 +147,7 @@ const ContentOfProjectPrototypes = ({
                 onRetry={retryLoadingPrototypes}
               />
             )}
+
             <TableOfPrototypes
               data={stateOfPrototypes.data}
               onSearchChange={onSearchChange}
@@ -208,7 +209,9 @@ const PageForProjectDetails = ({
           onRetry={onRetryProject}
         />
       )}
+
       <SectionOfResourceDetails notes={project.notes} />
+
       <Section
         actions={
           <ContainerOfButtons>
@@ -226,7 +229,7 @@ const PageForProjectDetails = ({
         }
         title="Prototypes"
       >
-        <ContentOfProjectPrototypes
+        <CollectionOfPrototypesOfProject
           idOfProject={idOfProject}
           onSearchChange={onSearchChange}
           queryOfSearch={queryOfSearch}
@@ -236,7 +239,7 @@ const PageForProjectDetails = ({
   );
 };
 
-const ComponentForRouteToDetailProject = () => {
+const RouteViewForProjectDetails = () => {
   const { idOfProject } = RouteOfProject.useParams();
   const { searchTerm: termOfSearch } = useSearch({ from: "/projects/$idOfProject/" });
   const navigate = useNavigate({ from: "/projects/$idOfProject/" });
@@ -272,7 +275,7 @@ const ComponentForRouteToDetailProject = () => {
 
 /* oxlint-disable sort-keys */
 const Route = createFileRoute("/projects/$idOfProject/")({
-  component: ComponentForRouteToDetailProject,
+  component: RouteViewForProjectDetails,
   validateSearch: SCHEMA_OF_SEARCH_OF_COLLECTION,
   search: {
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_COLLECTION)],

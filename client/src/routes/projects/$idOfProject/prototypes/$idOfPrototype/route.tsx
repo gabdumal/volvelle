@@ -10,7 +10,7 @@ import { z } from "zod";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { ProviderOfVariantWorkspaceState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/state-of-variant-workspace";
-import { NotFoundEntityState } from "@/shared/components/feedback/states/not-found-entity-state";
+import { StateOfMissingEntity } from "@/shared/components/feedback/states/state-of-missing-entity";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
@@ -19,14 +19,14 @@ const SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL = z.object({
   tab: z.enum(["overview", "variants"]).optional().catch("overview"),
 });
 
-const ComponentForNotFoundPrototype = () => {
+const StateOfMissingPrototypeRoute = () => {
   const { idOfProject } = useParams({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype",
   });
 
   return (
     <PageWithCenteredContent>
-      <NotFoundEntityState
+      <StateOfMissingEntity
         namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
         returnToParent={{
           nameOfParent: "project",
@@ -37,7 +37,7 @@ const ComponentForNotFoundPrototype = () => {
   );
 };
 
-const ComponentForErrorOnRouteOfPrototype = ({ error }: ErrorComponentProps) => {
+const ErrorStateForPrototypeRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype } = useParams({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype",
   });
@@ -57,7 +57,7 @@ const ComponentForErrorOnRouteOfPrototype = ({ error }: ErrorComponentProps) => 
   );
 };
 
-const ComponentForRouteOfPrototype = () => {
+const OutletOfPrototypeRoute = () => {
   const { idOfPrototype } = useParams({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype",
   });
@@ -70,8 +70,8 @@ const ComponentForRouteOfPrototype = () => {
 };
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype")({
-  component: ComponentForRouteOfPrototype,
-  errorComponent: ComponentForErrorOnRouteOfPrototype,
+  component: OutletOfPrototypeRoute,
+  errorComponent: ErrorStateForPrototypeRoute,
   loader: async ({ abortController, context, params, preload }) => {
     await loadEntityWithDevelopmentState({
       abortController,
@@ -84,7 +84,7 @@ const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype"
 
     return null;
   },
-  notFoundComponent: ComponentForNotFoundPrototype,
+  notFoundComponent: StateOfMissingPrototypeRoute,
   validateSearch: SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL,
 });
 

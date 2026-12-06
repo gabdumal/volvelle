@@ -24,7 +24,7 @@ interface PropsOfSkeletonOfDataTable {
   responsiveMode?: ResponsiveModeOfDataTable;
 }
 
-const ToolbarOfSkeletonOfDataTable = ({
+const SkeletonOfDataTableToolbar = ({
   countOfFilters,
   isMobileSortVisible,
 }: {
@@ -44,7 +44,7 @@ const ToolbarOfSkeletonOfDataTable = ({
   </div>
 );
 
-const PaginationOfDataTableSkeleton = () => (
+const SkeletonOfDataTablePagination = () => (
   <div className="flex items-center justify-between gap-3">
     <Skeleton className="h-3 w-24" />
     <div className="flex items-center gap-1">
@@ -66,7 +66,7 @@ const SkeletonOfDataTable = ({
       {label}
     </span>
     <div aria-busy="true" aria-hidden="true" className="flex w-full min-w-0 flex-col gap-3">
-      <ToolbarOfSkeletonOfDataTable
+      <SkeletonOfDataTableToolbar
         countOfFilters={countOfFilters}
         isMobileSortVisible={responsiveMode === "mobile-cards"}
       />
@@ -111,7 +111,7 @@ const SkeletonOfDataTable = ({
         </div>
       ) : null}
 
-      <PaginationOfDataTableSkeleton />
+      <SkeletonOfDataTablePagination />
     </div>
   </>
 );

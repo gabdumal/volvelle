@@ -2,9 +2,9 @@ import type { PropsWithChildren, ReactNode } from "react";
 
 import { Section } from "@/shared/components/layout/section";
 import {
-  ItemOfListOfDescriptions,
-  ListOfDescriptions,
-} from "@/shared/components/resources/list-of-descriptions";
+  EntryOfDescriptionList,
+  ListOfDescriptionEntries,
+} from "@/shared/components/resources/list-of-description-entries";
 import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfSectionOfResourceDetails extends PropsWithChildren {
@@ -21,16 +21,16 @@ const SectionOfResourceDetails = ({
 
   return (
     <Section actions={actions} title="Details">
-      <ListOfDescriptions>
-        <ItemOfListOfDescriptions term="Notes">
+      <ListOfDescriptionEntries>
+        <EntryOfDescriptionList term="Notes">
           {hasNotes ? (
             <p className="whitespace-pre-wrap">{notes}</p>
           ) : (
             <p className="text-muted-foreground">No notes have been added.</p>
           )}
-        </ItemOfListOfDescriptions>
+        </EntryOfDescriptionList>
         {children}
-      </ListOfDescriptions>
+      </ListOfDescriptionEntries>
     </Section>
   );
 };

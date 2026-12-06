@@ -1,10 +1,10 @@
 package com.gabdumal.volvelle.sidecar
 
-import com.gabdumal.volvelle.service.games.HandlerOfCompilationOfGame
-import com.gabdumal.volvelle.service.games.HandlerOfInspectionOfGame
-import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfGame
-import com.gabdumal.volvelle.service.games.ImplementationOfServiceOfVolvelle
-import com.gabdumal.volvelle.service.ludii.agents.ImplementationOfServiceOfLudiiAgents
+import com.gabdumal.volvelle.service.games.HandlerOfGameCompilation
+import com.gabdumal.volvelle.service.games.HandlerOfGameInspection
+import com.gabdumal.volvelle.service.games.ImplementationOfGameService
+import com.gabdumal.volvelle.service.games.ImplementationOfVolvelleService
+import com.gabdumal.volvelle.service.ludii.agents.ImplementationOfLudiiAgentsService
 import com.gabdumal.volvelle.service.ludii.agents.InspectorOfLudiiAgents
 import com.gabdumal.volvelle.service.ludii.agents.ListerOfLudiiAgents
 import com.gabdumal.volvelle.service.ludii.compilation.CompilerOfLudiiGame
@@ -32,21 +32,21 @@ class ApplicationOfSidecar {
             val compilerOfGame = CompilerOfLudiiGame(loaderOfGame)
 
             val serviceOfGame =
-                ImplementationOfServiceOfGame(
-                    handlerOfInspection = HandlerOfInspectionOfGame(loaderOfGame, inspectorOfGame),
-                    handlerOfCompilation = HandlerOfCompilationOfGame(loaderOfGame, compilerOfGame),
+                ImplementationOfGameService(
+                    handlerOfInspection = HandlerOfGameInspection(loaderOfGame, inspectorOfGame),
+                    handlerOfCompilation = HandlerOfGameCompilation(loaderOfGame, compilerOfGame),
                     executor = executorForRequests,
                 )
 
             val serviceOfAgents =
-                ImplementationOfServiceOfLudiiAgents(
+                ImplementationOfLudiiAgentsService(
                     lister = ListerOfLudiiAgents(loaderOfGame),
                     inspector = InspectorOfLudiiAgents(),
                     executor = executorForRequests,
                 )
 
             val serviceOfVolvelle =
-                ImplementationOfServiceOfVolvelle(
+                ImplementationOfVolvelleService(
                     serviceOfGame,
                     serviceOfAgents,
                 )

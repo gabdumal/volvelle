@@ -1,7 +1,7 @@
 package com.gabdumal.volvelle.diagnostics.ludii
 
+import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiAgentTiming
 import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiSimulationProbe
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiTimingOfAgent
 import com.gabdumal.volvelle.diagnostics.ludii.dto.RequestToProbeLudiiSimulation
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import org.apache.commons.rng.core.source64.SplitMix64
@@ -183,8 +183,8 @@ class ProbeOfLudiiSimulation(
         private var countOfDecisions = 0
         private var totalThinkingTimeNanos = 0L
 
-        fun toDto(): DtoOfLudiiTimingOfAgent =
-            DtoOfLudiiTimingOfAgent(
+        fun toDto(): DtoOfLudiiAgentTiming =
+            DtoOfLudiiAgentTiming(
                 slotOfAgent = slotOfAgent,
                 countOfDecisions = countOfDecisions,
                 totalThinkingTimeInMilliseconds = totalThinkingTimeNanos / NANOS_PER_MILLISECOND,
@@ -244,7 +244,7 @@ class ProbeOfLudiiSimulation(
         val mappingsOfPlayersToAgentsAtInitialization: List<Int>,
         val mappingsOfPlayersToAgentsAtCompletion: List<Int>,
         val durationOfPlayoutInMilliseconds: Long,
-        val timingsOfAgents: List<DtoOfLudiiTimingOfAgent>,
+        val timingsOfAgents: List<DtoOfLudiiAgentTiming>,
         val moveTraceSerializationRoundTripMatches: Boolean,
         val serializedMoveTrace: List<String>,
         val trialOver: Boolean,

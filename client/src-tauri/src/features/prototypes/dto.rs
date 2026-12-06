@@ -36,7 +36,7 @@ pub struct DtoOfPrototype {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DtoOfSummaryOfPrototype {
+pub struct DtoOfPrototypeSummary {
     pub id: String,
     pub id_of_project: String,
     pub name: String,
@@ -56,7 +56,7 @@ impl From<Prototype> for DtoOfPrototype {
     }
 }
 
-impl From<SummaryOfPrototype> for DtoOfSummaryOfPrototype {
+impl From<SummaryOfPrototype> for DtoOfPrototypeSummary {
     fn from(prototype: SummaryOfPrototype) -> Self {
         Self {
             id: prototype.id.to_string(),
@@ -67,7 +67,7 @@ impl From<SummaryOfPrototype> for DtoOfSummaryOfPrototype {
     }
 }
 
-impl From<&Prototype> for DtoOfSummaryOfPrototype {
+impl From<&Prototype> for DtoOfPrototypeSummary {
     fn from(prototype: &Prototype) -> Self {
         Self {
             id: prototype.id().to_string(),

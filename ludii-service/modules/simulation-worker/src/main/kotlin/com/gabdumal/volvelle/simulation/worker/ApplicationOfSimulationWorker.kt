@@ -2,8 +2,8 @@ package com.gabdumal.volvelle.simulation.worker
 
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.service.simulations.ExecutorOfLudiiTrial
-import com.gabdumal.volvelle.service.simulations.ImplementationOfServiceOfLudiiSimulation
-import com.gabdumal.volvelle.service.simulations.ImplementationOfServiceOfSimulationWorker
+import com.gabdumal.volvelle.service.simulations.ImplementationOfLudiiSimulationService
+import com.gabdumal.volvelle.service.simulations.ImplementationOfSimulationWorkerService
 import com.gabdumal.volvelle.transport.ServerOfRpc
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
@@ -24,9 +24,9 @@ class ApplicationOfSimulationWorker {
             )
         try {
             val loader = LoaderOfLudiiGame()
-            val simulationService = ImplementationOfServiceOfLudiiSimulation(ExecutorOfLudiiTrial(loader), executor)
+            val simulationService = ImplementationOfLudiiSimulationService(ExecutorOfLudiiTrial(loader), executor)
             val workerService =
-                ImplementationOfServiceOfSimulationWorker(simulationService)
+                ImplementationOfSimulationWorkerService(simulationService)
             ServerOfRpc.start(workerService)
         } finally {
             executor.shutdownNow()

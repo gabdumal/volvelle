@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import type { DtoOfSummaryOfPrototype } from "@/shared/api/generated/prototypes/commands";
+import type { DtoOfPrototypeSummary } from "@/shared/api/generated/prototypes/commands";
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
@@ -41,7 +41,7 @@ const PageForPrototypeCreation = ({
   const submit = async (values: ValuesOfFormOfPrototype) =>
     await mutation.mutateAsync({ ...values, idOfProject, name: values.name.trim() });
 
-  const handleSuccess = async (prototype: DtoOfSummaryOfPrototype): Promise<void> => {
+  const handleSuccess = async (prototype: DtoOfPrototypeSummary): Promise<void> => {
     await navigate({
       params: { idOfProject, idOfPrototype: prototype.id },
       to: "/projects/$idOfProject/prototypes/$idOfPrototype",
@@ -77,7 +77,7 @@ const PageForPrototypeCreation = ({
   );
 };
 
-const ComponentForRouteToCreatePrototype = () => {
+const RouteViewForPrototypeCreation = () => {
   const { idOfProject } = RouteOfProject.useParams();
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const refreshErrorOfProject = throwIfQueryHasError(
@@ -100,7 +100,7 @@ const ComponentForRouteToCreatePrototype = () => {
 };
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/create")({
-  component: ComponentForRouteToCreatePrototype,
+  component: RouteViewForPrototypeCreation,
   loader: loaderForStateOfDevelopmentRoute("/projects/$idOfProject/prototypes/create"),
 });
 

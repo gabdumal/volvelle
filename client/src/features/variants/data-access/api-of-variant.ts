@@ -14,8 +14,8 @@ import {
 } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfVariant,
-  type DtoOfCatalogueOfVariants,
   type DtoOfVariant,
+  type DtoOfVariantCatalogue,
   type RequestToUpdateActivationOfVariants,
   type RequestToUpdateAnnotationsOfVariant,
   commands,
@@ -47,7 +47,7 @@ const unwrapMockResult = <TData>(
 };
 
 const apiOfVariant = {
-  getCatalogue: async (idOfPrototype: string): Promise<DtoOfCatalogueOfVariants> => {
+  getCatalogue: async (idOfPrototype: string): Promise<DtoOfVariantCatalogue> => {
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse(
         SCHEMA_OF_CATALOGUE_OF_VARIANTS,
@@ -65,7 +65,7 @@ const apiOfVariant = {
   },
   updateActivation: async (
     request: RequestToUpdateActivationOfVariants,
-  ): Promise<DtoOfCatalogueOfVariants> => {
+  ): Promise<DtoOfVariantCatalogue> => {
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse(
         SCHEMA_OF_CATALOGUE_OF_VARIANTS,

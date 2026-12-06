@@ -20,7 +20,7 @@ pub struct RequestToCompileGame {
 /// Metadata returned by `game.inspect` and `game.compile`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfMetadataOfGame {
+pub struct DtoOfGameMetadata {
     pub name: Option<String>,
     pub count_of_players: Option<i32>,
     pub count_of_board_sites: Option<i32>,
@@ -28,38 +28,38 @@ pub struct DtoOfMetadataOfGame {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfInspectionOfGame {
-    pub metadata_of_game: DtoOfMetadataOfGame,
+pub struct DtoOfGameInspection {
+    pub metadata_of_game: DtoOfGameMetadata,
     pub default_options_in_effect: Vec<String>,
-    pub categories_of_options: Vec<DtoOfCategoryOfOptions>,
+    pub categories_of_options: Vec<DtoOfOptionCategory>,
     pub rulesets: Vec<DtoOfRuleset>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfCategoryOfOptions {
+pub struct DtoOfOptionCategory {
     pub index_of_declaration: usize,
     pub heading: String,
     pub tag: String,
     pub tags_of_arguments: Vec<String>,
-    pub choices: Vec<DtoOfChoiceOfOption>,
+    pub choices: Vec<DtoOfOptionChoice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfChoiceOfOption {
+pub struct DtoOfOptionChoice {
     pub tag: String,
     pub headings_of_menu: Vec<String>,
     pub selection: String,
     pub description: Option<String>,
     pub priority: i32,
     #[serde(default)]
-    pub arguments: Vec<DtoOfArgumentOfOption>,
+    pub arguments: Vec<DtoOfOptionArgument>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfArgumentOfOption {
+pub struct DtoOfOptionArgument {
     pub name: String,
     pub expression: String,
 }
@@ -77,12 +77,12 @@ pub struct DtoOfRuleset {
     /// is supplied explicitly by `configurations`.
     #[serde(default)]
     pub variations: BTreeMap<String, Vec<String>>,
-    pub configurations: Vec<DtoOfConfigurationOfRuleset>,
+    pub configurations: Vec<DtoOfRulesetConfiguration>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfConfigurationOfRuleset {
+pub struct DtoOfRulesetConfiguration {
     pub index_of_configuration: usize,
     pub raw_settings_of_options: Vec<String>,
     pub complete_settings_of_options: Vec<String>,
@@ -90,18 +90,18 @@ pub struct DtoOfConfigurationOfRuleset {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfCompilationOfGame {
+pub struct DtoOfGameCompilation {
     pub success_of_compilation: bool,
     pub options_of_request: Vec<String>,
     pub options_in_effect: Vec<String>,
-    pub metadata_of_game: Option<DtoOfMetadataOfGame>,
+    pub metadata_of_game: Option<DtoOfGameMetadata>,
     #[serde(default)]
-    pub diagnostics: Vec<DtoOfDiagnosticOfGame>,
+    pub diagnostics: Vec<DtoOfGameDiagnostic>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfDiagnosticOfGame {
+pub struct DtoOfGameDiagnostic {
     pub code: String,
     pub message: String,
     pub details: Option<String>,
@@ -110,7 +110,7 @@ pub struct DtoOfDiagnosticOfGame {
 #[cfg(test)]
 mod tests {
     use super::{
-        DtoOfCompilationOfGame, DtoOfInspectionOfGame, RequestToCompileGame, RequestToInspectGame,
+        DtoOfGameCompilation, DtoOfGameInspection, RequestToCompileGame, RequestToInspectGame,
     };
 
     #[test]
@@ -175,7 +175,7 @@ mod tests {
             }]
         });
 
-        let inspection: DtoOfInspectionOfGame = serde_json::from_value(response).unwrap();
+        let inspection: DtoOfGameInspection = serde_json::from_value(response).unwrap();
         assert_eq!(
             inspection.metadata_of_game.name.as_deref(),
             Some("Fox and Geese")
@@ -203,7 +203,7 @@ mod tests {
             "rulesets": []
         });
 
-        assert!(serde_json::from_value::<DtoOfInspectionOfGame>(response).is_err());
+        assert!(serde_json::from_value::<DtoOfGameInspection>(response).is_err());
     }
 
     #[test]
@@ -220,7 +220,7 @@ mod tests {
             }]
         });
 
-        let compilation: DtoOfCompilationOfGame = serde_json::from_value(response).unwrap();
+        let compilation: DtoOfGameCompilation = serde_json::from_value(response).unwrap();
         assert!(!compilation.success_of_compilation);
         assert_eq!(
             compilation.options_of_request,

@@ -13,7 +13,7 @@ import {
   type CommandErrorOfPrototype,
   type CreateRequestOfPrototype,
   type DtoOfPrototype,
-  type DtoOfSummaryOfPrototype,
+  type DtoOfPrototypeSummary,
   type UpdateRequestOfPrototype,
   commands,
 } from "@/shared/api/generated/prototypes/commands";
@@ -30,7 +30,7 @@ const executePrototypeCommand = createValidatedCommandExecutor<CommandErrorOfPro
 );
 
 const apiOfPrototype = {
-  create: async (request: CreateRequestOfPrototype): Promise<DtoOfSummaryOfPrototype> =>
+  create: async (request: CreateRequestOfPrototype): Promise<DtoOfPrototypeSummary> =>
     await executePrototypeCommand({
       command: async () => await commands.createPrototypeForProject(request),
       commandName: "create that prototype",
@@ -57,14 +57,14 @@ const apiOfPrototype = {
       nameOfResource: "prototype",
       schema: SCHEMA_OF_PROTOTYPE,
     }),
-  list: async (idOfProject: DtoOfPrototype["idOfProject"]): Promise<DtoOfSummaryOfPrototype[]> =>
+  list: async (idOfProject: DtoOfPrototype["idOfProject"]): Promise<DtoOfPrototypeSummary[]> =>
     await executePrototypeCommand({
       command: async () => await commands.listPrototypesOfProject(idOfProject),
       commandName: "load prototypes",
       nameOfResource: "prototype list",
       schema: SCHEMA_OF_PROTOTYPE_LIST,
     }),
-  update: async (request: UpdateRequestOfPrototype): Promise<DtoOfSummaryOfPrototype> =>
+  update: async (request: UpdateRequestOfPrototype): Promise<DtoOfPrototypeSummary> =>
     await executePrototypeCommand({
       command: async () => await commands.updatePrototypeOfProject(request),
       commandName: "update that prototype",

@@ -23,7 +23,7 @@ struct RowOfPrototype {
 }
 
 #[derive(Debug, FromRow)]
-struct RowOfSummaryOfPrototype {
+struct RowOfPrototypeSummary {
     id: String,
     id_of_project: String,
     name: String,
@@ -58,7 +58,7 @@ pub async fn ensure_prototype_name_is_available(
 pub async fn insert_prototype_with_catalogue(
     database: &SqlitePool,
     prototype: &Prototype,
-    catalogue: &crate::features::variants::catalogue::PartsOfCatalogueOfGeneratedVariants,
+    catalogue: &crate::features::variants::catalogue::PartsOfGeneratedVariantCatalogue,
 ) -> Result<(), ErrorOfPrototype> {
     if catalogue.id_of_prototype != *prototype.id() {
         return Err(ErrorOfPrototype::PersistenceFailureOfVariantCatalogue(
@@ -126,7 +126,7 @@ pub async fn list_prototype_summaries_of_project(
 ) -> Result<Vec<SummaryOfPrototype>, ErrorOfPrototype> {
     ensure_project_exists(database, id_of_project).await?;
 
-    let rows = sqlx::query_as::<_, RowOfSummaryOfPrototype>(
+    let rows = sqlx::query_as::<_, RowOfPrototypeSummary>(
         "SELECT id, id_of_project, name, key_of_name, notes FROM prototypes WHERE id_of_project = ? ORDER BY key_of_name, id",
     )
     .bind(id_of_project.to_string())
@@ -247,7 +247,7 @@ fn build_prototype_from_row(row: RowOfPrototype) -> Result<Prototype, ErrorOfPro
 }
 
 fn build_summary_of_prototype_from_row(
-    row: RowOfSummaryOfPrototype,
+    row: RowOfPrototypeSummary,
 ) -> Result<SummaryOfPrototype, ErrorOfPrototype> {
     let id = row.id.parse::<IdOfPrototype>().map_err(|error| {
         ErrorOfPrototype::InvalidStoredData(format!("invalid prototype identifier: {error}"))

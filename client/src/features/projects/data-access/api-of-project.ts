@@ -12,7 +12,7 @@ import {
   type CommandErrorOfProject,
   type CreateRequestOfProject,
   type DtoOfProject,
-  type DtoOfSummaryOfProject,
+  type DtoOfProjectSummary,
   type UpdateRequestOfProject,
   commands,
 } from "@/shared/api/generated/projects/commands";
@@ -50,7 +50,7 @@ const apiOfProject = {
       nameOfResource: "project",
       schema: SCHEMA_OF_PROJECT,
     }),
-  list: async (): Promise<DtoOfSummaryOfProject[]> =>
+  list: async (): Promise<DtoOfProjectSummary[]> =>
     await executeProjectCommand({
       command: commands.listProjects,
       commandName: "load projects",

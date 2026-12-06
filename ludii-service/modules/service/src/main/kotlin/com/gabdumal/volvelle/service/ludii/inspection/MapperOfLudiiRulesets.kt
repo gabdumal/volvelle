@@ -1,7 +1,7 @@
 package com.gabdumal.volvelle.service.ludii.inspection
 
-import com.gabdumal.volvelle.transport.games.dto.DtoOfConfigurationOfRuleset
 import com.gabdumal.volvelle.transport.games.dto.DtoOfRuleset
+import com.gabdumal.volvelle.transport.games.dto.DtoOfRulesetConfiguration
 import game.Game
 
 /** Maps every ruleset declaration and expands its enumerated configurations. */
@@ -19,7 +19,7 @@ class MapperOfLudiiRulesets {
 
             val configurations =
                 rawConfigurations.mapIndexed { indexOfConfiguration, rawSettings ->
-                    DtoOfConfigurationOfRuleset(
+                    DtoOfRulesetConfiguration(
                         indexOfConfiguration = indexOfConfiguration,
                         rawSettingsOfOptions = rawSettings,
                         completeSettingsOfOptions =

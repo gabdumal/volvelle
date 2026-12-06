@@ -1,7 +1,7 @@
 import { Outlet } from "@tanstack/react-router";
 
+import { AnnouncementOfCurrentRoute } from "@/shared/components/navigation/announcement-of-current-route";
 import { HeaderOfApp } from "@/shared/components/navigation/header-of-app";
-import { RouteAnnouncement } from "@/shared/components/navigation/route-announcement";
 import { SidebarOfApp } from "@/shared/components/navigation/sidebar-of-app";
 import { SidebarProvider } from "@/shared/components/ui/sidebar";
 
@@ -28,7 +28,7 @@ const LayoutOfApp = () => (
         id="main-content"
         tabIndex={-1}
       >
-        <RouteAnnouncement />
+        <AnnouncementOfCurrentRoute />
         <Outlet />
       </main>
     </div>

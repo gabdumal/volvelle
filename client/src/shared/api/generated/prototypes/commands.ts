@@ -5,10 +5,10 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	createPrototypeForProject: (request: CreateRequestOfPrototype, options?: InvokeOptions) => typedError<DtoOfSummaryOfPrototype, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("create_prototype_for_project", { request }, options)),
+	createPrototypeForProject: (request: CreateRequestOfPrototype, options?: InvokeOptions) => typedError<DtoOfPrototypeSummary, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("create_prototype_for_project", { request }, options)),
 	getPrototypeOfProject: (idOfProject: string, idOfPrototype: string, options?: InvokeOptions) => typedError<DtoOfPrototype, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("get_prototype_of_project", { idOfProject, idOfPrototype }, options)),
-	listPrototypesOfProject: (idOfProject: string, options?: InvokeOptions) => typedError<DtoOfSummaryOfPrototype[], CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("list_prototypes_of_project", { idOfProject }, options)),
-	updatePrototypeOfProject: (request: UpdateRequestOfPrototype, options?: InvokeOptions) => typedError<DtoOfSummaryOfPrototype, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("update_prototype_of_project", { request }, options)),
+	listPrototypesOfProject: (idOfProject: string, options?: InvokeOptions) => typedError<DtoOfPrototypeSummary[], CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("list_prototypes_of_project", { idOfProject }, options)),
+	updatePrototypeOfProject: (request: UpdateRequestOfPrototype, options?: InvokeOptions) => typedError<DtoOfPrototypeSummary, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("update_prototype_of_project", { request }, options)),
 	deletePrototypeOfProject: (idOfProject: string, idOfPrototype: string, options?: InvokeOptions) => typedError<null, CommandErrorOfPrototype_Serialize>(__TAURI_INVOKE("delete_prototype_of_project", { idOfProject, idOfPrototype }, options)),
 };
 
@@ -44,7 +44,7 @@ export type DtoOfPrototype = {
 	content: string,
 };
 
-export type DtoOfSummaryOfPrototype = {
+export type DtoOfPrototypeSummary = {
 	id: string,
 	idOfProject: string,
 	name: string,

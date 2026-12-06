@@ -3,11 +3,11 @@ import { z } from "zod";
 import type {
   DtoOfLudiiAgentsForGame,
   DtoOfLudiiRegisteredAgent,
+  DtoOfPlayerStatisticsInSimulation,
   DtoOfQueuedSimulation,
   DtoOfSimulation,
   DtoOfSimulationQueueStatus,
-  DtoOfStatisticsOfPlayerInSimulation,
-  DtoOfSummaryOfSimulation,
+  DtoOfSimulationSummary,
   DtoOfTrial,
 } from "@/shared/api/generated/simulations/commands";
 
@@ -104,7 +104,7 @@ const SCHEMA_OF_STATISTICS_OF_PLAYER = z.object({
   countOfFirstPlaces: z.number().int().nonnegative(),
   countOfWins: z.number().int().nonnegative(),
   numberOfPlayer: z.number().int().positive(),
-}) satisfies z.ZodType<DtoOfStatisticsOfPlayerInSimulation>;
+}) satisfies z.ZodType<DtoOfPlayerStatisticsInSimulation>;
 
 const SCHEMA_OF_SIMULATION_SUMMARY = z.object({
   averageCountOfMoves: z.number().nullable(),
@@ -119,7 +119,7 @@ const SCHEMA_OF_SIMULATION_SUMMARY = z.object({
   countOfTrialsWithoutUniqueWinner: z.number().int().nonnegative(),
   countOfTruncatedTrials: z.number().int().nonnegative(),
   players: z.array(SCHEMA_OF_STATISTICS_OF_PLAYER),
-}) satisfies z.ZodType<DtoOfSummaryOfSimulation>;
+}) satisfies z.ZodType<DtoOfSimulationSummary>;
 
 const SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY = z
   .object({

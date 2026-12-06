@@ -1,19 +1,19 @@
 package com.gabdumal.volvelle.service.ludii.inspection
 
-import com.gabdumal.volvelle.transport.games.dto.DtoOfArgumentOfOption
-import com.gabdumal.volvelle.transport.games.dto.DtoOfCategoryOfOptions
-import com.gabdumal.volvelle.transport.games.dto.DtoOfChoiceOfOption
+import com.gabdumal.volvelle.transport.games.dto.DtoOfOptionArgument
+import com.gabdumal.volvelle.transport.games.dto.DtoOfOptionCategory
+import com.gabdumal.volvelle.transport.games.dto.DtoOfOptionChoice
 import game.Game
 
 /** Maps Ludii's declared option categories and their choices without hard-coded category names. */
 class MapperOfLudiiOptions {
-    fun map(game: Game): List<DtoOfCategoryOfOptions> {
+    fun map(game: Game): List<DtoOfOptionCategory> {
         val categories = game.description().gameOptions().categories()
 
         return categories.mapIndexed { indexOfDeclaration, category ->
             val headingOfCategory = category.heading()
 
-            DtoOfCategoryOfOptions(
+            DtoOfOptionCategory(
                 indexOfDeclaration = indexOfDeclaration,
                 heading = headingOfCategory,
                 tag = category.tag(),
@@ -31,7 +31,7 @@ class MapperOfLudiiOptions {
                             }
                         val selection = headingsOfSelection.joinToString("/")
 
-                        DtoOfChoiceOfOption(
+                        DtoOfOptionChoice(
                             tag = option.tag(),
                             headingsOfMenu = headingsOfMenu,
                             selection = selection,
@@ -39,7 +39,7 @@ class MapperOfLudiiOptions {
                             priority = option.priority(),
                             arguments =
                                 option.arguments().map { argument ->
-                                    DtoOfArgumentOfOption(
+                                    DtoOfOptionArgument(
                                         name = argument.name(),
                                         expression = argument.expression(),
                                     )

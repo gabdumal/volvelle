@@ -2,10 +2,7 @@ import { act, fireEvent, render, renderHook, screen } from "@testing-library/rea
 import { type PropsWithChildren, useState } from "react";
 import { describe, expect, it } from "vite-plus/test";
 
-import type {
-  DtoOfCatalogueOfVariants,
-  DtoOfVariant,
-} from "@/shared/api/generated/variants/commands";
+import type { DtoOfVariant, DtoOfVariantCatalogue } from "@/shared/api/generated/variants/commands";
 
 import {
   ProviderOfVariantWorkspaceState,
@@ -42,7 +39,7 @@ const createVariant = (id: string, isActive = false): DtoOfVariant => ({
   primaryOrigin: { kind: "defaultGame" },
 });
 
-const createCatalogue = (variants: readonly DtoOfVariant[]): DtoOfCatalogueOfVariants => ({
+const createCatalogue = (variants: readonly DtoOfVariant[]): DtoOfVariantCatalogue => ({
   countOfCandidates: COUNT_OF_CANDIDATES,
   countOfFailedCandidates: COUNT_OF_FAILED_CANDIDATES,
   countOfSuccessfulCandidates: COUNT_OF_SUCCESSFUL_CANDIDATES,

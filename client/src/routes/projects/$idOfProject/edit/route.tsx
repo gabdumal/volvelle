@@ -78,7 +78,7 @@ const PageForProjectEditing = ({
   );
 };
 
-const ComponentForRouteToEditProject = () => {
+const RouteViewForProjectEditing = () => {
   const { idOfProject } = RouteOfProject.useParams();
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const refreshErrorOfProject = throwIfQueryHasError(
@@ -101,7 +101,7 @@ const ComponentForRouteToEditProject = () => {
 };
 
 // Keep retry local to the route whose loader failed.
-const ComponentForErrorOnRouteToEditProject = ({ error }: ErrorComponentProps) => {
+const ErrorStateForProjectEditingRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject } = RouteOfProject.useParams();
 
   return (
@@ -120,8 +120,8 @@ const ComponentForErrorOnRouteToEditProject = ({ error }: ErrorComponentProps) =
 };
 
 const Route = createFileRoute("/projects/$idOfProject/edit")({
-  component: ComponentForRouteToEditProject,
-  errorComponent: ComponentForErrorOnRouteToEditProject,
+  component: RouteViewForProjectEditing,
+  errorComponent: ErrorStateForProjectEditingRoute,
   loader: loaderForStateOfDevelopmentRoute("/projects/$idOfProject/edit"),
 });
 
