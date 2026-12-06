@@ -28,7 +28,7 @@ const ErrorDetails = ({ error }: PropsOfErrorDetails) => {
         render={
           <Button className="w-full" size="sm" variant="ghost">
             Technical details
-            <IconChevronDown />
+            <IconChevronDown aria-hidden="true" />
           </Button>
         }
       />

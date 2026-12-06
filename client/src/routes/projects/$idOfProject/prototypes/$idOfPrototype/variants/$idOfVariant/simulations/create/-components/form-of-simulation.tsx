@@ -23,6 +23,8 @@ import {
   type OptionOfSelectWithLabel,
   SelectWithLabel,
 } from "@/shared/components/collections/select-with-label";
+import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Alert, AlertDescription } from "@/shared/components/ui/alert";
 import {
   Collapsible,
@@ -215,7 +217,6 @@ type AssignmentOfSimulation = ValuesOfFormOfSimulation["assignments"][number];
 
 interface PropsOfFieldSetOfSimulationPlayerAssignment {
   assignment: AssignmentOfSimulation;
-  errorOfAgentConfigurations: string | null;
   idOfPlayerAssignments: string;
   index: number;
   onAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
@@ -226,14 +227,12 @@ interface PropsOfFieldSetOfSimulationPlayerAssignment {
 
 interface PropsOfMessageOfAgentConfiguration {
   assignment: AssignmentOfSimulation;
-  errorOfAgentConfigurations: string | null;
   isInspecting: boolean;
   selectedAgent: DtoOfLudiiRegisteredAgent | null;
 }
 
 const getMessageOfAgentConfiguration = ({
   assignment,
-  errorOfAgentConfigurations,
   isInspecting,
   selectedAgent,
 }: PropsOfMessageOfAgentConfiguration): string | null => {
@@ -247,10 +246,6 @@ const getMessageOfAgentConfiguration = ({
 
   if (typeof selectedAgent?.error === "string" && selectedAgent.error.length > EMPTY) {
     return `Could not inspect ${assignment.registeredAgentName}: ${selectedAgent.error}`;
-  }
-
-  if (errorOfAgentConfigurations !== null) {
-    return `Could not inspect ${assignment.registeredAgentName}: ${errorOfAgentConfigurations}`;
   }
 
   return null;
@@ -267,7 +262,6 @@ const DEFAULT_ASSIGNMENT_OF_SIMULATION: AssignmentOfSimulation = {
 const DEFAULT_PROPS_OF_FIELD_SET_OF_SIMULATION_PLAYER_ASSIGNMENT: PropsOfFieldSetOfSimulationPlayerAssignment =
   {
     assignment: DEFAULT_ASSIGNMENT_OF_SIMULATION,
-    errorOfAgentConfigurations: null,
     idOfPlayerAssignments: "player-assignments",
     index: EMPTY,
     onAgentSelected: handleAgentSelectedByDefault,
@@ -281,7 +275,6 @@ const FieldSetOfSimulationPlayerAssignment = withForm({
   props: DEFAULT_PROPS_OF_FIELD_SET_OF_SIMULATION_PLAYER_ASSIGNMENT,
   render: function render({
     assignment,
-    errorOfAgentConfigurations,
     form,
     idOfPlayerAssignments,
     index,
@@ -302,7 +295,6 @@ const FieldSetOfSimulationPlayerAssignment = withForm({
     );
     const messageOfConfiguration = getMessageOfAgentConfiguration({
       assignment,
-      errorOfAgentConfigurations,
       isInspecting,
       selectedAgent,
     });
@@ -390,7 +382,6 @@ const FieldsOfSimulationDefinitions = withForm({
 
 interface PropsOfFieldsOfSimulationPlayerAssignments {
   agentConfigurations: readonly DtoOfLudiiRegisteredAgent[];
-  errorOfAgentConfigurations: string | null;
   idOfPlayerAssignments: string;
   onAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
   registeredAgentNames: readonly string[];
@@ -400,7 +391,6 @@ interface PropsOfFieldsOfSimulationPlayerAssignments {
 const DEFAULT_PROPS_OF_FIELDS_OF_SIMULATION_PLAYER_ASSIGNMENTS: PropsOfFieldsOfSimulationPlayerAssignments =
   {
     agentConfigurations: [],
-    errorOfAgentConfigurations: null,
     idOfPlayerAssignments: "player-assignments",
     onAgentSelected: handleAgentSelectedByDefault,
     registeredAgentNames: [],
@@ -412,7 +402,6 @@ const FieldsOfSimulationPlayerAssignments = withForm({
   props: DEFAULT_PROPS_OF_FIELDS_OF_SIMULATION_PLAYER_ASSIGNMENTS,
   render: function render({
     agentConfigurations,
-    errorOfAgentConfigurations,
     form,
     idOfPlayerAssignments,
     onAgentSelected,
@@ -439,7 +428,6 @@ const FieldsOfSimulationPlayerAssignments = withForm({
                   <div className="flex flex-col gap-3" key={numberOfPlayer}>
                     <FieldSetOfSimulationPlayerAssignment
                       assignment={assignment}
-                      errorOfAgentConfigurations={errorOfAgentConfigurations}
                       form={form}
                       idOfPlayerAssignments={idOfPlayerAssignments}
                       index={index}
@@ -462,7 +450,6 @@ const FieldsOfSimulationPlayerAssignments = withForm({
 
 interface PropsOfFieldsOfFormOfSimulation {
   agentConfigurations: readonly DtoOfLudiiRegisteredAgent[];
-  errorOfAgentConfigurations: string | null;
   idOfPlayerAssignments: string;
   onAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
   registeredAgentNames: readonly string[];
@@ -471,7 +458,6 @@ interface PropsOfFieldsOfFormOfSimulation {
 
 const DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION: PropsOfFieldsOfFormOfSimulation = {
   agentConfigurations: [],
-  errorOfAgentConfigurations: null,
   idOfPlayerAssignments: "player-assignments",
   onAgentSelected: handleAgentSelectedByDefault,
   registeredAgentNames: [],
@@ -491,7 +477,6 @@ const FieldsOfFormOfSimulation = withForm({
   props: DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION,
   render: function render({
     agentConfigurations,
-    errorOfAgentConfigurations,
     form,
     idOfPlayerAssignments,
     onAgentSelected,
@@ -503,7 +488,6 @@ const FieldsOfFormOfSimulation = withForm({
         <FieldsOfSimulationDefinitions form={form} />
         <FieldsOfSimulationPlayerAssignments
           agentConfigurations={agentConfigurations}
-          errorOfAgentConfigurations={errorOfAgentConfigurations}
           form={form}
           idOfPlayerAssignments={idOfPlayerAssignments}
           onAgentSelected={onAgentSelected}
@@ -545,7 +529,9 @@ const FormOfSimulation = ({
     agentConfigurations,
     errorOfAgentConfigurations,
     handleAgentSelected,
+    refreshErrorOfAgentConfigurations,
     registeredNamesOfAgentsBeingInspected,
+    retryAgentConfigurations,
   } = useAgentConfigurationsForAssignments(idOfVariant);
   const form = useFormForEntity<ValuesOfFormOfSimulation, DtoOfSimulation, FieldOfFormOfSimulation>(
     {
@@ -567,9 +553,24 @@ const FormOfSimulation = ({
         namesOfEntity={DEFINITION_OF_SIMULATION.names}
         onCancel={onCancel}
       >
+        {errorOfAgentConfigurations === null ? null : (
+          <DataLoadingErrorState
+            description="Agent configuration details could not be loaded. Player assignments remain editable, but custom agent limits cannot be inspected."
+            error={errorOfAgentConfigurations}
+            headingLevel="h3"
+            onRetry={retryAgentConfigurations}
+            title="Agent configuration unavailable"
+          />
+        )}
+        {refreshErrorOfAgentConfigurations === null ? null : (
+          <DataRefreshWarning
+            description="The latest agent configuration could not be loaded. Previously loaded configuration details remain available and may be out of date."
+            error={refreshErrorOfAgentConfigurations}
+            onRetry={retryAgentConfigurations}
+          />
+        )}
         <FieldsOfFormOfSimulation
           agentConfigurations={agentConfigurations}
-          errorOfAgentConfigurations={errorOfAgentConfigurations}
           form={form}
           idOfPlayerAssignments={idOfPlayerAssignments}
           onAgentSelected={handleAgentSelected}

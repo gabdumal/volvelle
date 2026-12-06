@@ -2,7 +2,6 @@ import { type QueryKey, useQueryClient, useQueryErrorResetBoundary } from "@tans
 import { isNotFound, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { addErrorNotificationForEntityLoading } from "@/shared/components/feedback/notifications/add-error-notification-for-entity-loading";
 import { type DefinitionOfEntity, classifyErrorOfEntityLoad } from "@/shared/lib/entity";
 import {
   type IdOfRouteOfApplication,
@@ -13,14 +12,12 @@ import {
 interface PropsOfUseRetryOfRouteOfEntity<TData, TQueryKey extends QueryKey> {
   definitionOfEntity: DefinitionOfEntity;
   idOfRoute: IdOfRouteOfApplication;
-  nameOfEntity: string;
   optionsOfQuery: OptionsOfRouteQuery<TData, TQueryKey>;
 }
 
 const useRetryOfRouteOfEntity = <TData, TQueryKey extends QueryKey>({
   definitionOfEntity,
   idOfRoute,
-  nameOfEntity,
   optionsOfQuery,
 }: PropsOfUseRetryOfRouteOfEntity<TData, TQueryKey>) => {
   const queryClient = useQueryClient();
@@ -36,7 +33,7 @@ const useRetryOfRouteOfEntity = <TData, TQueryKey extends QueryKey>({
       await router.invalidate({ filter: (match) => match.routeId === idOfRoute });
     } catch (error: unknown) {
       if (!isNotFound(error)) {
-        addErrorNotificationForEntityLoading({ error, nameOfEntity });
+        throw error;
       }
     }
   };
@@ -50,12 +47,11 @@ const useRetryOfRouteOfEntity = <TData, TQueryKey extends QueryKey>({
     } catch (error: unknown) {
       const classificationOfError = classifyErrorOfEntityLoad(definitionOfEntity, error);
 
-      if (classificationOfError !== "load-error") {
-        await invalidateRoute();
-        return;
+      if (classificationOfError === "load-error") {
+        throw error;
       }
 
-      addErrorNotificationForEntityLoading({ error, nameOfEntity });
+      await invalidateRoute();
       return;
     }
 

@@ -17,6 +17,7 @@ import { NotFoundVariantState } from "@/routes/projects/$idOfProject/prototypes/
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { Section } from "@/shared/components/layout/section";
@@ -37,6 +38,8 @@ interface PropsOfPageForVariantDetails {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
+  onRetryContext: () => Promise<void>;
+  refreshErrorOfContext: Error | null;
   variant: DtoOfVariant;
 }
 
@@ -85,6 +88,8 @@ const PageForVariantDetails = ({
   ancestors,
   idOfProject,
   idOfPrototype,
+  onRetryContext,
+  refreshErrorOfContext,
   variant,
 }: PropsOfPageForVariantDetails) => {
   const labelOfVariantForPage = labelOfVariant(variant);
@@ -116,6 +121,14 @@ const PageForVariantDetails = ({
       title={labelOfVariantForPage}
       width="full"
     >
+      {refreshErrorOfContext === null ? null : (
+        <DataRefreshWarning
+          description="The latest project, prototype, or variant catalogue information could not be loaded. Previously loaded information remains available and may be out of date."
+          error={refreshErrorOfContext}
+          headingLevel="h2"
+          onRetry={onRetryContext}
+        />
+      )}
       <SectionOfResourceDetails notes={variant.notes} />
       <SectionOfVariantConfiguration variant={variant} />
       <SectionOfSimulationsForVariant
@@ -129,11 +142,12 @@ const PageForVariantDetails = ({
 
 const ComponentForRouteToDetailVariant = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
-  const { project, prototype, variant } = useVariantRouteContext({
-    idOfProject,
-    idOfPrototype,
-    idOfVariant,
-  });
+  const { project, prototype, refreshErrorOfContext, retryContext, variant } =
+    useVariantRouteContext({
+      idOfProject,
+      idOfPrototype,
+      idOfVariant,
+    });
 
   if (typeof variant === "undefined") {
     return (
@@ -148,6 +162,8 @@ const ComponentForRouteToDetailVariant = () => {
       ancestors={createAncestorsOfVariant(project, prototype)}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
+      onRetryContext={retryContext}
+      refreshErrorOfContext={refreshErrorOfContext}
       variant={variant}
     />
   );

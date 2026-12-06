@@ -19,6 +19,7 @@ const DEFAULT_COUNT_OF_COLUMNS = 3;
 interface PropsOfSkeletonOfDataTable {
   countOfColumns?: number;
   countOfFilters?: number;
+  label?: string;
   minimumWidthOfTable?: string;
   responsiveMode?: ResponsiveModeOfDataTable;
 }
@@ -56,14 +57,15 @@ const PaginationOfDataTableSkeleton = () => (
 const SkeletonOfDataTable = ({
   countOfColumns = DEFAULT_COUNT_OF_COLUMNS,
   countOfFilters = 0,
+  label = "Loading collection…",
   minimumWidthOfTable,
   responsiveMode = "mobile-cards",
 }: PropsOfSkeletonOfDataTable) => (
   <>
-    <span aria-live="polite" className="sr-only" role="status">
-      Loading collection…
+    <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
+      {label}
     </span>
-    <div aria-busy="true" className="flex w-full min-w-0 flex-col gap-3">
+    <div aria-busy="true" aria-hidden="true" className="flex w-full min-w-0 flex-col gap-3">
       <ToolbarOfSkeletonOfDataTable
         countOfFilters={countOfFilters}
         isMobileSortVisible={responsiveMode === "mobile-cards"}

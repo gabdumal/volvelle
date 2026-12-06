@@ -107,7 +107,7 @@ describe("createOnSubmitOfFormForEntity", () => {
     expect(toastAdd).not.toHaveBeenCalled();
   });
 
-  it("handles submission failures without a server-field error resolver", async () => {
+  it("propagates general submission failures for persistent form-level feedback", async () => {
     const toastAdd = vi.spyOn(toast, "add");
     const error = new Error("The update failed");
     const submit = async () => await Promise.reject(error);
@@ -125,11 +125,8 @@ describe("createOnSubmitOfFormForEntity", () => {
     });
 
     const setFieldError = vi.fn<(field: "name", message: string) => void>();
-    await handleSubmit({ setFieldError, value: VALUE_OF_FORM });
+    await expect(handleSubmit({ setFieldError, value: VALUE_OF_FORM })).rejects.toBe(error);
 
-    expect(toastAdd).toHaveBeenCalledTimes(EXPECTED_COUNT_OF_TOASTS);
-    const optionsOfToast = toastAdd.mock.calls[0]?.[0];
-    expect(optionsOfToast.description).toContain(error.message);
-    expect(optionsOfToast.type).toBe("error");
+    expect(toastAdd).not.toHaveBeenCalled();
   });
 });

@@ -11,6 +11,7 @@ import type {
   DtoOfSummaryOfPrototype,
 } from "@/shared/api/generated/prototypes/commands";
 
+import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
 import { useUpdateMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
@@ -19,6 +20,7 @@ import { getValuesOfFormOfPrototype } from "@/features/prototypes/forms/schemas/
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { FormOfPrototype } from "@/routes/projects/$idOfProject/prototypes/-shared/form-of-prototype";
 import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,
@@ -30,10 +32,17 @@ import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-devel
 
 interface PropsOfPageForPrototypeEditing {
   ancestors: readonly AncestorOfResource[];
+  onRetryResources: () => Promise<void>;
   prototype: DtoOfPrototype;
+  refreshErrorOfResources: Error | null;
 }
 
-const PageForPrototypeEditing = ({ ancestors, prototype }: PropsOfPageForPrototypeEditing) => {
+const PageForPrototypeEditing = ({
+  ancestors,
+  onRetryResources,
+  prototype,
+  refreshErrorOfResources,
+}: PropsOfPageForPrototypeEditing) => {
   const mutation = useUpdateMutationOfPrototype();
   const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype/edit" });
 
@@ -62,6 +71,14 @@ const PageForPrototypeEditing = ({ ancestors, prototype }: PropsOfPageForPrototy
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Edit prototype" />}
       title="Edit prototype"
     >
+      {refreshErrorOfResources === null ? null : (
+        <DataRefreshWarning
+          description="The latest project or prototype information could not be loaded. Previously loaded information remains available and may be out of date."
+          error={refreshErrorOfResources}
+          headingLevel="h2"
+          onRetry={onRetryResources}
+        />
+      )}
       <FormOfPrototype
         defaultValues={getValuesOfFormOfPrototype(prototype)}
         key={prototype.id}
@@ -84,15 +101,30 @@ const ComponentForRouteToEditPrototype = () => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const queryOfPrototype = useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
-  throwIfQueryHasError(queryOfProject);
-  throwIfQueryHasError(queryOfPrototype);
+  const refreshErrorOfProject = throwIfQueryHasError(
+    queryOfProject,
+    DEFINITION_OF_PROJECT.isNotFoundError,
+  );
+  const refreshErrorOfPrototype = throwIfQueryHasError(
+    queryOfPrototype,
+    DEFINITION_OF_PROTOTYPE.isNotFoundError,
+  );
+  const refreshErrorOfResources = refreshErrorOfProject ?? refreshErrorOfPrototype;
   const { data: project } = queryOfProject;
   const { data: prototype } = queryOfPrototype;
+  const retryResources = async (): Promise<void> => {
+    await Promise.all([
+      queryOfProject.refetch({ throwOnError: true }),
+      queryOfPrototype.refetch({ throwOnError: true }),
+    ]);
+  };
 
   return (
     <PageForPrototypeEditing
       ancestors={createAncestorsOfPrototype(project, prototype)}
+      onRetryResources={retryResources}
       prototype={prototype}
+      refreshErrorOfResources={refreshErrorOfResources}
     />
   );
 };

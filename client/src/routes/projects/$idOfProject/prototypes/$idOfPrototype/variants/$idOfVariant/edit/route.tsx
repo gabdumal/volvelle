@@ -24,6 +24,7 @@ import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototype
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import {
@@ -103,12 +104,16 @@ const FormOfVariantAnnotations = ({
 interface PropsOfPageForVariantEditing {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
+  onRetryContext: () => Promise<void>;
+  refreshErrorOfContext: Error | null;
   variant: DtoOfVariant;
 }
 
 const PageForVariantEditing = ({
   ancestors,
   idOfProject,
+  onRetryContext,
+  refreshErrorOfContext,
   variant,
 }: PropsOfPageForVariantEditing) => {
   const mutation = useUpdateAnnotationsMutationOfVariant();
@@ -138,6 +143,14 @@ const PageForVariantEditing = ({
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Edit variant" />}
       title="Edit variant"
     >
+      {refreshErrorOfContext === null ? null : (
+        <DataRefreshWarning
+          description="The latest project, prototype, or variant catalogue information could not be loaded. Previously loaded information remains available and may be out of date."
+          error={refreshErrorOfContext}
+          headingLevel="h2"
+          onRetry={onRetryContext}
+        />
+      )}
       <FormOfVariantAnnotations
         defaultValues={getValuesOfFormOfVariantAnnotations(variant)}
         key={variant.id}
@@ -167,11 +180,12 @@ const ComponentForNotFoundVariant = () => {
 
 const ComponentForRouteToEditVariant = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
-  const { project, prototype, variant } = useVariantRouteContext({
-    idOfProject,
-    idOfPrototype,
-    idOfVariant,
-  });
+  const { project, prototype, refreshErrorOfContext, retryContext, variant } =
+    useVariantRouteContext({
+      idOfProject,
+      idOfPrototype,
+      idOfVariant,
+    });
 
   if (typeof variant === "undefined") {
     return (
@@ -188,6 +202,8 @@ const ComponentForRouteToEditVariant = () => {
         label: labelOfVariant(variant),
       })}
       idOfProject={idOfProject}
+      onRetryContext={retryContext}
+      refreshErrorOfContext={refreshErrorOfContext}
       variant={variant}
     />
   );

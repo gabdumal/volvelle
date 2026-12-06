@@ -6,37 +6,38 @@ interface QueryResultForState<TData> {
 
 type StateOfQuery<TData> =
   | {
-      error: null;
-      kind: "loading";
-    }
-  | {
       error: Error;
       kind: "error";
     }
   | {
       data: TData;
+      refreshError?: Error;
       kind: "data";
     }
   | {
-      error: null;
+      kind: "loading";
+    }
+  | {
       kind: "idle";
     };
 
-/** Maps query state to UI state, treating failures as errors even when cached data remains. */
+/** Keeps the last successful value available when a background refresh fails. */
 const stateOfQuery = <TData>(query: QueryResultForState<TData>): StateOfQuery<TData> => {
+  if (typeof query.data !== "undefined") {
+    return query.error === null
+      ? { data: query.data, kind: "data" }
+      : { data: query.data, kind: "data", refreshError: query.error };
+  }
+
   if (query.error !== null) {
     return { error: query.error, kind: "error" };
   }
 
   if (query.isLoading) {
-    return { error: null, kind: "loading" };
+    return { kind: "loading" };
   }
 
-  if (typeof query.data !== "undefined") {
-    return { data: query.data, kind: "data" };
-  }
-
-  return { error: null, kind: "idle" };
+  return { kind: "idle" };
 };
 
 export { stateOfQuery };

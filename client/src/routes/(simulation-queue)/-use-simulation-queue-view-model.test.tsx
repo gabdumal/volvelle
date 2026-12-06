@@ -5,11 +5,13 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
+import { keysOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { useSimulationQueueViewModel } from "@/routes/(simulation-queue)/-use-simulation-queue-view-model";
 import { AT_LEAST_ONE, PERCENTAGE_SCALE } from "@/shared/lib/utils";
 
 const ID_OF_ACTIVE_SIMULATION = "simulation-active";
 const WORKER_POOL_CAPACITY = 2;
+const EXPECTED_COUNT_OF_QUEUE_ITEMS = 1;
 
 type Simulation = Awaited<ReturnType<typeof apiOfSimulation.get>>;
 type QueueStatus = Awaited<ReturnType<typeof apiOfSimulation.getQueueStatus>>;
@@ -90,6 +92,39 @@ describe("useSimulationQueueViewModel", () => {
     expect(result.current.percentageOfWorkerPoolInUse).toBe(PERCENTAGE_SCALE);
     expect(result.current.queuedSimulations).toEqual(queuedSimulations);
     expect(result.current.countOfQueuedSimulations).toBe(AT_LEAST_ONE);
+  });
+
+  it("keeps cached queue data visible when background refreshes fail", async () => {
+    const errorOfQueueStatus = new Error("Queue status refresh failed.");
+    const errorOfQueuedSimulations = new Error("Waiting queue refresh failed.");
+    const queueStatus: QueueStatus = {
+      countOfLeasedWorkers: AT_LEAST_ONE,
+      countOfQueuedSimulations: EXPECTED_COUNT_OF_QUEUE_ITEMS,
+      idOfActiveSimulation: null,
+      workerPoolCapacity: WORKER_POOL_CAPACITY,
+    };
+    const queuedSimulation = createSimulation("simulation-cached", "queued");
+    const queuedSimulations: QueuedSimulation[] = [
+      { queuePosition: 1, simulation: queuedSimulation },
+    ];
+
+    queryClient.setQueryData(keysOfSimulation.queueStatus(), queueStatus);
+    queryClient.setQueryData(keysOfSimulation.queue(), queuedSimulations);
+    vi.spyOn(apiOfSimulation, "getQueueStatus").mockRejectedValue(errorOfQueueStatus);
+    vi.spyOn(apiOfSimulation, "listQueued").mockRejectedValue(errorOfQueuedSimulations);
+
+    const { result } = renderHook(() => useSimulationQueueViewModel(), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.refreshErrorOfQueueStatus).toBe(errorOfQueueStatus);
+      expect(result.current.refreshErrorOfQueuedSimulations).toBe(errorOfQueuedSimulations);
+    });
+
+    expect(result.current.hasQueueStatusData).toBe(true);
+    expect(result.current.hasQueuedSimulationsData).toBe(true);
+    expect(result.current.countOfLeasedWorkers).toBe(AT_LEAST_ONE);
+    expect(result.current.countOfQueuedSimulations).toBe(EXPECTED_COUNT_OF_QUEUE_ITEMS);
+    expect(result.current.queuedSimulations).toEqual(queuedSimulations);
   });
 
   it("keeps queue-status and waiting-queue failures independent", async () => {

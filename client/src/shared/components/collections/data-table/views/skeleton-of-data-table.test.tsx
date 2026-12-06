@@ -11,4 +11,11 @@ describe("SkeletonOfDataTable", () => {
     expect(markup).toContain('role="status"');
     expect(markup).toContain("Loading collection");
   });
+
+  it("announces the loading label supplied by its owning section", () => {
+    const markup = renderToStaticMarkup(<SkeletonOfDataTable label="Loading variants…" />);
+
+    expect(markup).toContain("Loading variants…");
+    expect(markup).toContain('aria-live="polite"');
+  });
 });

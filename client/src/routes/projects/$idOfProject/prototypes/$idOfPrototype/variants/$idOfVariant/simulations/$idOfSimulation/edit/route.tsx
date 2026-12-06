@@ -24,6 +24,7 @@ import { NotFoundSimulationState } from "@/routes/projects/$idOfProject/prototyp
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import {
@@ -100,6 +101,8 @@ interface PropsOfPageForSimulationEditing {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
+  onRetryPageData: () => Promise<void>;
+  refreshErrorOfPageData: Error | null;
   simulation: DtoOfSimulation;
 }
 
@@ -107,6 +110,8 @@ const PageForSimulationEditing = ({
   ancestors,
   idOfProject,
   idOfPrototype,
+  onRetryPageData,
+  refreshErrorOfPageData,
   simulation,
 }: PropsOfPageForSimulationEditing) => {
   const mutation = useUpdateAnnotationsMutationOfSimulation();
@@ -138,6 +143,14 @@ const PageForSimulationEditing = ({
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Edit simulation" />}
       title="Edit simulation"
     >
+      {refreshErrorOfPageData === null ? null : (
+        <DataRefreshWarning
+          description="The latest simulation or related project information could not be loaded. Previously loaded information remains available and may be out of date."
+          error={refreshErrorOfPageData}
+          headingLevel="h2"
+          onRetry={onRetryPageData}
+        />
+      )}
       <FormOfSimulationAnnotations
         defaultValues={getValuesOfFormOfSimulationAnnotations(simulation)}
         key={simulation.id}
@@ -169,13 +182,21 @@ const ComponentForNotFoundSimulation = () => {
 const ComponentForRouteToEditSimulation = () => {
   const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = RouteOfSimulation.useParams();
   const queryOfSimulation = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
-  const { project, prototype, variant } = useVariantRouteContext({
-    idOfProject,
-    idOfPrototype,
-    idOfVariant,
-  });
-  throwIfQueryHasError(queryOfSimulation);
+  const { project, prototype, refreshErrorOfContext, retryContext, variant } =
+    useVariantRouteContext({
+      idOfProject,
+      idOfPrototype,
+      idOfVariant,
+    });
+  const refreshErrorOfSimulation = throwIfQueryHasError(
+    queryOfSimulation,
+    DEFINITION_OF_SIMULATION.isNotFoundError,
+  );
+  const refreshErrorOfPageData = refreshErrorOfSimulation ?? refreshErrorOfContext;
   const { data: simulation } = queryOfSimulation;
+  const retryPageData = async (): Promise<void> => {
+    await Promise.all([queryOfSimulation.refetch({ throwOnError: true }), retryContext()]);
+  };
 
   if (typeof variant === "undefined" || simulation.idOfVariant !== idOfVariant) {
     return <ComponentForNotFoundSimulation />;
@@ -189,6 +210,8 @@ const ComponentForRouteToEditSimulation = () => {
       })}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
+      onRetryPageData={retryPageData}
+      refreshErrorOfPageData={refreshErrorOfPageData}
       simulation={simulation}
     />
   );

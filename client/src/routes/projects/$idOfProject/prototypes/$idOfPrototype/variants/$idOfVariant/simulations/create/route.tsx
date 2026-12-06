@@ -7,6 +7,7 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
+import { useState } from "react";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
@@ -25,8 +26,9 @@ import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototyp
 import { FormOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create/-components/form-of-simulation";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
-import { addErrorNotification } from "@/shared/components/feedback/notifications/add-notification";
+import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Page } from "@/shared/components/layout/page";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
@@ -35,7 +37,6 @@ import {
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { Button } from "@/shared/components/ui/button";
-import { getMessageOfError } from "@/shared/lib/errors";
 import { EMPTY } from "@/shared/lib/utils";
 import { loadQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
@@ -55,6 +56,8 @@ interface PropsOfPageForSimulationCreation {
   idOfProject: string;
   idOfPrototype: string;
   idOfVariant: string;
+  onRetryContext: () => Promise<void>;
+  refreshErrorOfContext: Error | null;
   registeredAgentNames: readonly string[];
 }
 
@@ -64,9 +67,12 @@ const PageForSimulationCreation = ({
   idOfProject,
   idOfPrototype,
   idOfVariant,
+  onRetryContext,
+  refreshErrorOfContext,
   registeredAgentNames,
 }: PropsOfPageForSimulationCreation) => {
   const mutation = useCreateMutationOfSimulation();
+  const [errorOfNavigation, setErrorOfNavigation] = useState<unknown>(null);
   const navigate = useNavigate({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create",
   });
@@ -83,12 +89,8 @@ const PageForSimulationCreation = ({
   };
 
   const handleBackToVariant = (): void => {
-    navigateToVariantDetails().catch((error: unknown) => {
-      addErrorNotification({
-        description: getMessageOfError(error, "The page could not be opened. Please try again."),
-        title: "Navigation failed",
-      });
-    });
+    setErrorOfNavigation(null);
+    navigateToVariantDetails().catch(setErrorOfNavigation);
   };
 
   const handleSuccess = async (simulation: DtoOfSimulation): Promise<void> => {
@@ -108,9 +110,25 @@ const PageForSimulationCreation = ({
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Create simulation" />}
       title="Create simulation"
     >
+      {refreshErrorOfContext === null ? null : (
+        <DataRefreshWarning
+          description="The latest project, prototype, or variant catalogue information could not be loaded. Previously loaded information remains available and may be out of date."
+          error={refreshErrorOfContext}
+          headingLevel="h2"
+          onRetry={onRetryContext}
+        />
+      )}
       {areAgentsUnavailable ? (
         <div className="flex grow flex-col gap-7">
           <UnavailableAgentsState />
+          {errorOfNavigation === null ? null : (
+            <ErrorAlert
+              description="The variant page could not be opened. Retry the navigation or use the breadcrumb to return to the variant."
+              error={errorOfNavigation}
+              headingLevel="h2"
+              title="Navigation failed"
+            />
+          )}
           <ContainerOfButtons className="justify-end">
             <Button onClick={handleBackToVariant} type="button" variant="outline">
               Cancel
@@ -170,11 +188,12 @@ const ComponentForErrorOnRouteToCreateSimulation = ({ error }: ErrorComponentPro
 const ComponentForRouteToCreateSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const agentDiscovery = useLoaderData({ from: ID_OF_ROUTE_FOR_SIMULATION_CREATION });
-  const { project, prototype, variant } = useVariantRouteContext({
-    idOfProject,
-    idOfPrototype,
-    idOfVariant,
-  });
+  const { project, prototype, refreshErrorOfContext, retryContext, variant } =
+    useVariantRouteContext({
+      idOfProject,
+      idOfPrototype,
+      idOfVariant,
+    });
 
   if (typeof variant === "undefined") {
     return (
@@ -201,6 +220,8 @@ const ComponentForRouteToCreateSimulation = () => {
       idOfPrototype={idOfPrototype}
       idOfVariant={idOfVariant}
       key={idOfVariant}
+      onRetryContext={retryContext}
+      refreshErrorOfContext={refreshErrorOfContext}
       registeredAgentNames={agentDiscovery.registeredAgentNames}
     />
   );

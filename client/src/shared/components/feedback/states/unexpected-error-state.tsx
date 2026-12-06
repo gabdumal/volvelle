@@ -14,18 +14,23 @@ interface PropsOfUnexpectedErrorState {
 }
 
 const UnexpectedErrorState = ({ error, returnToParent }: PropsOfUnexpectedErrorState) => (
-  <EmptyState
-    appearance="plain"
-    description="An unexpected error prevented this content from being displayed."
-    icon={<IconAlertTriangle />}
-    title="Something went wrong"
-    tone="danger"
-  >
-    <ErrorDetails error={error} />
-    <ContainerOfButtons>
-      <ReturnToParentAction {...returnToParent} />
-    </ContainerOfButtons>
-  </EmptyState>
+  <div className="flex min-w-0 flex-col gap-3">
+    <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
+      Something went wrong. An unexpected error prevented this content from being displayed.
+    </span>
+    <EmptyState
+      appearance="plain"
+      description="An unexpected error prevented this content from being displayed."
+      icon={<IconAlertTriangle />}
+      title="Something went wrong"
+      tone="danger"
+    >
+      <ErrorDetails error={error} />
+      <ContainerOfButtons>
+        <ReturnToParentAction {...returnToParent} />
+      </ContainerOfButtons>
+    </EmptyState>
+  </div>
 );
 
 export { UnexpectedErrorState };

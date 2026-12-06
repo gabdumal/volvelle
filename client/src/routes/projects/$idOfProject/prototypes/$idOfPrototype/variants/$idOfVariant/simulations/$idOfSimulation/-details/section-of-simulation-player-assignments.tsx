@@ -26,6 +26,7 @@ const ContentOfPlayerAssignments = ({
       <EmptyState
         appearance="plain"
         description="The saved player-to-agent assignments could not be read."
+        headingLevel="h3"
         icon={<IconUsers />}
         title="Assignments unavailable"
         tone="danger"
@@ -38,6 +39,7 @@ const ContentOfPlayerAssignments = ({
       <EmptyState
         appearance="plain"
         description="No player-to-agent assignments were saved for this simulation."
+        headingLevel="h3"
         icon={<IconUsers />}
         title="No player assignments"
         tone="neutral"

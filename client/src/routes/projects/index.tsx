@@ -18,6 +18,7 @@ import { createColumnsOfEntity } from "@/shared/components/collections/data-tabl
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
 import { capitalizeFirst } from "@/shared/lib/strings";
@@ -110,19 +111,28 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
         );
 
       case "data":
-        return stateOfProjects.data.length === EMPTY ? (
-          <div>
-            <EmptyStateForCollection
-              description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
-              nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
-            />
+        return (
+          <div className="flex min-w-0 flex-col gap-3">
+            {typeof stateOfProjects.refreshError === "undefined" ? null : (
+              <DataRefreshWarning
+                error={stateOfProjects.refreshError}
+                headingLevel="h2"
+                onRetry={retryLoadingProjects}
+              />
+            )}
+            {stateOfProjects.data.length === EMPTY ? (
+              <EmptyStateForCollection
+                description={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
+                nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
+              />
+            ) : (
+              <TableOfProjects
+                data={stateOfProjects.data}
+                onSearchChange={onSearchChange}
+                valueOfSearch={queryOfSearch}
+              />
+            )}
           </div>
-        ) : (
-          <TableOfProjects
-            data={stateOfProjects.data}
-            onSearchChange={onSearchChange}
-            valueOfSearch={queryOfSearch}
-          />
         );
 
       case "idle":

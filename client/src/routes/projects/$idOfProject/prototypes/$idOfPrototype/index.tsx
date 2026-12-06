@@ -5,6 +5,7 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { TabOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/-preference-for-prototype-tab";
 import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
 
+import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
@@ -13,6 +14,7 @@ import { usePrototypeTabPreference } from "@/routes/projects/$idOfProject/protot
 import { ContentOfPrototypeVariants } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/content-of-prototype-variants";
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
 import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
@@ -37,7 +39,9 @@ const TIMEOUT_TO_DOWNLOAD = 1_000;
 
 interface PropsOfPageForPrototypeDetails {
   ancestors: readonly AncestorOfResource[];
+  onRetryResources: () => Promise<void>;
   prototype: DtoOfPrototype;
+  refreshErrorOfResources: Error | null;
   tab?: TabOfPrototype;
 }
 
@@ -97,7 +101,13 @@ const ContentOfPrototypeOverview = ({ prototype }: { prototype: DtoOfPrototype }
   </div>
 );
 
-const PageForPrototypeDetails = ({ ancestors, prototype, tab }: PropsOfPageForPrototypeDetails) => {
+const PageForPrototypeDetails = ({
+  ancestors,
+  onRetryResources,
+  prototype,
+  refreshErrorOfResources,
+  tab,
+}: PropsOfPageForPrototypeDetails) => {
   const { id: idOfPrototype, idOfProject } = prototype;
   const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype" });
   const deleteMutation = useDeleteMutationOfPrototype();
@@ -133,6 +143,14 @@ const PageForPrototypeDetails = ({ ancestors, prototype, tab }: PropsOfPageForPr
       title={prototype.name}
       width="full"
     >
+      {refreshErrorOfResources === null ? null : (
+        <DataRefreshWarning
+          description="The latest project or prototype information could not be loaded. Previously loaded information remains available and may be out of date."
+          error={refreshErrorOfResources}
+          headingLevel="h2"
+          onRetry={onRetryResources}
+        />
+      )}
       <Tabs className="w-full min-w-0" onValueChange={handleTabChange} value={selectedTab}>
         <TabsList className="max-w-full overflow-x-auto">
           <TabsTrigger value="overview">Overview</TabsTrigger>
@@ -160,15 +178,30 @@ const ComponentForRouteToDetailPrototype = () => {
   const { tab } = RouteOfPrototype.useSearch();
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const queryOfPrototype = useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
-  throwIfQueryHasError(queryOfProject);
-  throwIfQueryHasError(queryOfPrototype);
+  const refreshErrorOfProject = throwIfQueryHasError(
+    queryOfProject,
+    DEFINITION_OF_PROJECT.isNotFoundError,
+  );
+  const refreshErrorOfPrototype = throwIfQueryHasError(
+    queryOfPrototype,
+    DEFINITION_OF_PROTOTYPE.isNotFoundError,
+  );
+  const refreshErrorOfResources = refreshErrorOfProject ?? refreshErrorOfPrototype;
   const { data: project } = queryOfProject;
   const { data: prototype } = queryOfPrototype;
+  const retryResources = async (): Promise<void> => {
+    await Promise.all([
+      queryOfProject.refetch({ throwOnError: true }),
+      queryOfPrototype.refetch({ throwOnError: true }),
+    ]);
+  };
 
   return (
     <PageForPrototypeDetails
       ancestors={createAncestorsOfPrototype(project)}
+      onRetryResources={retryResources}
       prototype={prototype}
+      refreshErrorOfResources={refreshErrorOfResources}
       tab={tab}
     />
   );

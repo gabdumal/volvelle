@@ -21,6 +21,7 @@ import { EmptyStateForCollection } from "@/shared/components/collections/empty-s
 import { EmptyStateForSearchResults } from "@/shared/components/collections/empty-state-for-search-results";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
@@ -195,10 +196,15 @@ const TableOfSimulationsForVariant = ({
           simulations.length === EMPTY ? (
             <EmptyStateForCollection
               description="Create a simulation to run repeated trials with explicit player-to-agent assignments."
+              headingLevel="h3"
               nameOfEntity="simulation"
             />
           ) : (
-            <EmptyStateForSearchResults nameOfEntity="simulations" queryOfSearch={queryOfSearch} />
+            <EmptyStateForSearchResults
+              headingLevel="h3"
+              nameOfEntity="simulations"
+              queryOfSearch={queryOfSearch}
+            />
           );
 
         return (
@@ -261,6 +267,7 @@ const SectionOfSimulationsForVariant = ({
           <DataLoadingErrorState
             description="The simulations for this variant could not be loaded."
             error={stateOfSimulations.error}
+            headingLevel="h3"
             onRetry={async () => {
               await simulationsQuery.refetch({ throwOnError: true });
             }}
@@ -270,12 +277,22 @@ const SectionOfSimulationsForVariant = ({
 
       case "data":
         return (
-          <TableOfSimulationsForVariant
-            idOfProject={idOfProject}
-            idOfPrototype={idOfPrototype}
-            idOfVariant={idOfVariant}
-            simulations={stateOfSimulations.data}
-          />
+          <div className="flex min-w-0 flex-col gap-3">
+            {typeof stateOfSimulations.refreshError === "undefined" ? null : (
+              <DataRefreshWarning
+                error={stateOfSimulations.refreshError}
+                onRetry={async () => {
+                  await simulationsQuery.refetch({ throwOnError: true });
+                }}
+              />
+            )}
+            <TableOfSimulationsForVariant
+              idOfProject={idOfProject}
+              idOfPrototype={idOfPrototype}
+              idOfVariant={idOfVariant}
+              simulations={stateOfSimulations.data}
+            />
+          </div>
         );
 
       case "idle":

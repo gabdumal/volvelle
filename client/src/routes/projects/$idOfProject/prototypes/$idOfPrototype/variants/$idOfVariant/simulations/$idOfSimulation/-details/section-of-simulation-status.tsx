@@ -3,6 +3,7 @@ import type { DtoOfSimulation } from "@/shared/api/generated/simulations/command
 import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for-simulation-status";
 import { getPresentationOfSimulationStatus } from "@/features/simulations/views/presentations-of-simulation-status";
 import { ActionsOfSimulationLifecycle } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/actions-of-simulation-lifecycle";
+import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { Section } from "@/shared/components/layout/section";
 
 interface PropsOfStatusOfSimulation {
@@ -25,7 +26,13 @@ const StatusOfSimulation = ({ simulation }: PropsOfStatusOfSimulation) => {
   );
 };
 
+interface ErrorOfLifecycleAction {
+  action: "Force stop" | "Pause" | "Resume" | "Stop";
+  error: Error;
+}
+
 interface PropsOfSectionOfSimulationStatus extends PropsOfStatusOfSimulation {
+  errorOfLifecycleAction?: ErrorOfLifecycleAction | null;
   isPending: boolean;
   onForceStop: () => void;
   onPause: () => void;
@@ -34,6 +41,7 @@ interface PropsOfSectionOfSimulationStatus extends PropsOfStatusOfSimulation {
 }
 
 const SectionOfSimulationStatus = ({
+  errorOfLifecycleAction = null,
   isPending,
   onForceStop,
   onPause,
@@ -44,7 +52,6 @@ const SectionOfSimulationStatus = ({
   <Section title="Status">
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
       <StatusOfSimulation simulation={simulation} />
-
       <ActionsOfSimulationLifecycle
         isPending={isPending}
         onForceStop={onForceStop}
@@ -54,6 +61,13 @@ const SectionOfSimulationStatus = ({
         simulation={simulation}
       />
     </div>
+    {errorOfLifecycleAction === null ? null : (
+      <ErrorAlert
+        description="The operation could not be completed. Check the current simulation status before trying again."
+        error={errorOfLifecycleAction.error}
+        title={`${errorOfLifecycleAction.action} failed`}
+      />
+    )}
   </Section>
 );
 

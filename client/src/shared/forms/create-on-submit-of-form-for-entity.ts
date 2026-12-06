@@ -8,11 +8,9 @@ import {
 } from "@/shared/forms/errors-from-server-fields";
 import {
   type ModeOfFormForEntity,
-  addErrorNotificationOfFormForEntity,
   addNavigationErrorNotificationOfFormForEntity,
   addSuccessNotificationOfFormForEntity,
 } from "@/shared/forms/notifications-of-form-for-entity";
-import { getMessageOfError } from "@/shared/lib/errors";
 
 interface PropsOfCreateOnSubmitOfFormForEntity<
   TValues,
@@ -35,7 +33,8 @@ interface ArgsOfSubmitOfFormForEntity<TValues, TField extends string> {
 
 type ResultOfEntitySubmission<TEntity> =
   | { entity: TEntity; status: "success" }
-  | { status: "failure" };
+  | { status: "field-error" }
+  | { error: unknown; status: "failure" };
 
 const submitEntityOfFormForEntity = async <
   TValues,
@@ -61,17 +60,11 @@ const submitEntityOfFormForEntity = async <
       });
 
       if (hasFieldError) {
-        return { status: "failure" };
+        return { status: "field-error" };
       }
     }
 
-    addErrorNotificationOfFormForEntity({
-      description: getMessageOfError(error, "An unexpected error occurred. Please try again."),
-      mode: props.mode,
-      namesOfEntity: props.namesOfEntity,
-    });
-
-    return { status: "failure" };
+    return { error, status: "failure" };
   }
 };
 
@@ -82,8 +75,12 @@ const createOnSubmitOfFormForEntity =
   async ({ setFieldError, value }: ArgsOfSubmitOfFormForEntity<TValues, TField>): Promise<void> => {
     const submission = await submitEntityOfFormForEntity(props, { setFieldError, value });
 
-    if (submission.status === "failure") {
+    if (submission.status === "field-error") {
       return;
+    }
+
+    if (submission.status === "failure") {
+      throw submission.error;
     }
 
     const { entity } = submission;

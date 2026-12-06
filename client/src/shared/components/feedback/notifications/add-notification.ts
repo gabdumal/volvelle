@@ -6,16 +6,22 @@ interface PropsOfNotification {
 }
 
 const addSuccessNotification = ({ description, title }: PropsOfNotification): void => {
-  toast.add({ description, title, type: "success" });
+  toast.add({
+    description,
+    priority: "low",
+    title,
+    type: "success",
+  });
 };
 
 const addWarningNotification = ({ description, title }: PropsOfNotification): void => {
-  toast.add({ description, title, type: "warning" });
+  toast.add({
+    description,
+    priority: "low",
+    title,
+    type: "warning",
+  });
 };
 
-const addErrorNotification = ({ description, title }: PropsOfNotification): void => {
-  toast.add({ description, title, type: "error" });
-};
-
-export { addErrorNotification, addSuccessNotification, addWarningNotification };
+export { addSuccessNotification, addWarningNotification };
 export type { PropsOfNotification };

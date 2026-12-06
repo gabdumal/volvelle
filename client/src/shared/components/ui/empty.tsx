@@ -3,6 +3,8 @@ import type { ComponentProps } from "react";
 import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
 
+import type { HeadingLevel } from "@/shared/components/layout/heading-block";
+
 const Empty = ({ className, ...props }: ComponentProps<"div">) => (
   <div
     className={cn(
@@ -51,16 +53,26 @@ const EmptyMedia = ({
   />
 );
 
-const EmptyTitle = ({ className, ...props }: ComponentProps<"div">) => (
-  <div
-    className={cn("font-heading text-lg font-medium tracking-tight", className)}
-    data-slot="empty-title"
-    {...props}
-  />
-);
+type HeadingLevelOfEmptyTitle = Exclude<HeadingLevel, "h1">;
+
+interface PropsOfEmptyTitle extends ComponentProps<"h2"> {
+  level?: HeadingLevelOfEmptyTitle;
+}
+
+const EmptyTitle = ({ className, level = "h2", ...props }: PropsOfEmptyTitle) => {
+  const Heading = level;
+
+  return (
+    <Heading
+      className={cn("font-heading text-lg font-medium tracking-tight", className)}
+      data-slot="empty-title"
+      {...props}
+    />
+  );
+};
 
 const EmptyDescription = ({ className, ...props }: ComponentProps<"p">) => (
-  <div
+  <p
     className={cn(
       "text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
       className,

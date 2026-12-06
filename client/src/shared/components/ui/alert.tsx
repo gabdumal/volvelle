@@ -14,6 +14,8 @@ const alertVariants = cva(
         default: "bg-card text-card-foreground",
         destructive:
           "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+        warning:
+          "border-amber-500/30 bg-amber-500/5 *:[svg]:text-amber-600 dark:*:[svg]:text-amber-400 text-foreground *:data-[slot=alert-description]:text-muted-foreground",
       },
     },
   },
@@ -24,24 +26,29 @@ const Alert = ({
   variant,
   ...props
 }: ComponentProps<"div"> & VariantProps<typeof alertVariants>) => (
-  <div
-    className={cn(alertVariants({ variant }), className)}
-    data-slot="alert"
-    role="alert"
-    {...props}
-  />
+  <div className={cn(alertVariants({ variant }), className)} data-slot="alert" {...props} />
 );
 
-const AlertTitle = ({ className, ...props }: ComponentProps<"div">) => (
-  <div
-    className={cn(
-      "font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground",
-      className,
-    )}
-    data-slot="alert-title"
-    {...props}
-  />
-);
+type HeadingLevelOfAlertTitle = "h2" | "h3" | "h4" | "h5" | "h6";
+
+interface PropsOfAlertTitle extends ComponentProps<"h3"> {
+  level?: HeadingLevelOfAlertTitle;
+}
+
+const AlertTitle = ({ className, level = "h3", ...props }: PropsOfAlertTitle) => {
+  const Heading = level;
+
+  return (
+    <Heading
+      className={cn(
+        "font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground",
+        className,
+      )}
+      data-slot="alert-title"
+      {...props}
+    />
+  );
+};
 
 const AlertDescription = ({ className, ...props }: ComponentProps<"div">) => (
   <div

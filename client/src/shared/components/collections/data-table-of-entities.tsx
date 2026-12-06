@@ -2,6 +2,7 @@ import type { ColumnDef, RowData } from "@tanstack/react-table";
 import type { ComponentType } from "react";
 
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
+import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import { DataTableOfRecords } from "@/shared/components/collections/data-table-of-records";
@@ -11,6 +12,7 @@ interface PropsOfDataTableOfEntities<TData extends RowData> {
   columns: ColumnDef<FeaturesOfDataTable, TData>[];
   data: TData[];
   getRowId: (record: TData) => string;
+  headingLevel?: HeadingLevelOfSection;
   isLoading?: boolean;
   namesOfEntity: NamesOfEntity;
   onSearchChange: (value: string) => void;
@@ -22,6 +24,7 @@ const DataTableOfEntities = <TData extends RowData>({
   columns,
   data,
   getRowId,
+  headingLevel,
   isLoading = false,
   namesOfEntity,
   onSearchChange,
@@ -40,6 +43,7 @@ const DataTableOfEntities = <TData extends RowData>({
     onSearchChange={onSearchChange}
     renderEmptyState={(_table, queryOfSearch) => (
       <EmptyStateForSearchResults
+        headingLevel={headingLevel}
         nameOfEntity={namesOfEntity.plural}
         queryOfSearch={queryOfSearch}
       />

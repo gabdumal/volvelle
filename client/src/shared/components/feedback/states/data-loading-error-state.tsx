@@ -1,5 +1,7 @@
 import { IconAlertCircle, IconRefresh } from "@tabler/icons-react";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
+
+import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { ErrorDetails } from "@/shared/components/feedback/error-details";
@@ -13,6 +15,7 @@ import { Button } from "@/shared/components/ui/button";
 interface PropsOfDataLoadingErrorState {
   description: string;
   error: unknown;
+  headingLevel?: HeadingLevelOfSection;
   onRetry: () => Promise<void>;
   returnToParent?: PropsOfReturnToParentAction;
   title: string;
@@ -21,45 +24,61 @@ interface PropsOfDataLoadingErrorState {
 const DataLoadingErrorState = ({
   description,
   error,
+  headingLevel = "h2",
   onRetry,
   returnToParent,
   title,
 }: PropsOfDataLoadingErrorState) => {
   const [isPending, startTransition] = useTransition();
+  const [retryFailure, setRetryFailure] = useState<{
+    error: unknown;
+    sourceError: unknown;
+  } | null>(null);
+  const retryFailureIsCurrent = retryFailure !== null && Object.is(retryFailure.sourceError, error);
+  const errorToDisplay = retryFailureIsCurrent ? retryFailure.error : error;
+  const hasRetryFailed = retryFailureIsCurrent;
+
+  const descriptionOfError = hasRetryFailed
+    ? `${description} The retry failed; this content is still unavailable.`
+    : description;
+  const announcementOfError = isPending
+    ? `${title}. Retrying now.`
+    : `${title}. ${descriptionOfError}`;
 
   const handleRetry = (): void => {
+    setRetryFailure(null);
     startTransition(async () => {
       try {
         await onRetry();
-      } catch {
-        // Keep the loading-error state visible so the user can retry again.
+      } catch (retryError: unknown) {
+        setRetryFailure({ error: retryError, sourceError: error });
       }
     });
   };
 
   return (
-    <EmptyState
-      appearance="plain"
-      description={description}
-      icon={<IconAlertCircle />}
-      title={title}
-      tone="danger"
-    >
-      <ErrorDetails error={error} />
-      <ContainerOfButtons>
-        {returnToParent ? <ReturnToParentAction {...returnToParent} /> : null}
-        <Button
-          aria-busy={isPending}
-          disabled={isPending}
-          onClick={handleRetry}
-          size="sm"
-          variant="outline"
-        >
-          <IconRefresh className={isPending ? "animate-spin" : ""} />
-          {isPending ? "Loading" : "Try again"}
-        </Button>
-      </ContainerOfButtons>
-    </EmptyState>
+    <div className="flex min-w-0 flex-col gap-3">
+      <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
+        {announcementOfError}
+      </span>
+      <EmptyState
+        appearance="plain"
+        description={descriptionOfError}
+        headingLevel={headingLevel}
+        icon={<IconAlertCircle />}
+        title={title}
+        tone="danger"
+      >
+        <ErrorDetails error={errorToDisplay} />
+        <ContainerOfButtons>
+          {returnToParent ? <ReturnToParentAction {...returnToParent} /> : null}
+          <Button disabled={isPending} onClick={handleRetry} size="sm" variant="outline">
+            <IconRefresh aria-hidden="true" className={isPending ? "animate-spin" : ""} />
+            {isPending ? "Retrying…" : "Try again"}
+          </Button>
+        </ContainerOfButtons>
+      </EmptyState>
+    </div>
   );
 };
 

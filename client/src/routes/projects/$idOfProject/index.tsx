@@ -24,6 +24,7 @@ import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
@@ -47,9 +48,11 @@ import {
 interface PropsOfPageForProjectDetails {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
+  onRetryProject: () => Promise<void>;
   onSearchChange: (value: string) => void;
   project: DtoOfProject;
   queryOfSearch: string;
+  refreshErrorOfProject: Error | null;
 }
 
 const columnsOfPrototype = createColumnsOfEntity<DtoOfSummaryOfPrototype>({
@@ -88,6 +91,7 @@ const TableOfPrototypes = ({
     columns={columnsOfPrototype}
     data={data}
     getRowId={(prototype) => prototype.id}
+    headingLevel="h3"
     namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
     onSearchChange={onSearchChange}
     rowForMobile={MobileRowOfPrototype}
@@ -99,7 +103,7 @@ const ContentOfProjectPrototypes = ({
   idOfProject,
   onSearchChange,
   queryOfSearch,
-}: Omit<PropsOfPageForProjectDetails, "ancestors" | "project">) => {
+}: Pick<PropsOfPageForProjectDetails, "idOfProject" | "onSearchChange" | "queryOfSearch">) => {
   const queryOfPrototypes = useQuery(queriesOfPrototype.list(idOfProject));
   const stateOfPrototypes = stateOfQuery(queryOfPrototypes);
   const retryLoadingPrototypes = async (): Promise<void> => {
@@ -116,23 +120,36 @@ const ContentOfProjectPrototypes = ({
           <DataLoadingErrorState
             description="The prototypes for this project could not be loaded. Check the application status and try again."
             error={stateOfPrototypes.error}
+            headingLevel="h3"
             onRetry={retryLoadingPrototypes}
             title="Prototypes could not be loaded"
           />
         );
 
       case "data":
-        return stateOfPrototypes.data.length === EMPTY ? (
-          <EmptyStateForCollection
-            description="Add a Ludii description to start exploring the rule configurations for this game."
-            nameOfEntity={DEFINITION_OF_PROTOTYPE.names.singular}
-          />
-        ) : (
-          <TableOfPrototypes
-            data={stateOfPrototypes.data}
-            onSearchChange={onSearchChange}
-            valueOfSearch={queryOfSearch}
-          />
+        return (
+          <div className="flex min-w-0 flex-col gap-3">
+            {typeof stateOfPrototypes.refreshError === "undefined" ? null : (
+              <DataRefreshWarning
+                error={stateOfPrototypes.refreshError}
+                headingLevel="h3"
+                onRetry={retryLoadingPrototypes}
+              />
+            )}
+            {stateOfPrototypes.data.length === EMPTY ? (
+              <EmptyStateForCollection
+                description="Add a Ludii description to start exploring the rule configurations for this game."
+                headingLevel="h3"
+                nameOfEntity={DEFINITION_OF_PROTOTYPE.names.singular}
+              />
+            ) : (
+              <TableOfPrototypes
+                data={stateOfPrototypes.data}
+                onSearchChange={onSearchChange}
+                valueOfSearch={queryOfSearch}
+              />
+            )}
+          </div>
         );
 
       case "idle":
@@ -151,9 +168,11 @@ const ContentOfProjectPrototypes = ({
 const PageForProjectDetails = ({
   ancestors,
   idOfProject,
+  onRetryProject,
   onSearchChange,
   project,
   queryOfSearch,
+  refreshErrorOfProject,
 }: PropsOfPageForProjectDetails) => {
   const deleteMutation = useDeleteMutationOfProject();
   const navigate = useNavigate();
@@ -178,6 +197,14 @@ const PageForProjectDetails = ({
       title={project.name}
       width="full"
     >
+      {refreshErrorOfProject === null ? null : (
+        <DataRefreshWarning
+          description="The latest project information could not be loaded. The previously loaded project details remain available and may be out of date."
+          error={refreshErrorOfProject}
+          headingLevel="h2"
+          onRetry={onRetryProject}
+        />
+      )}
       <SectionOfResourceDetails notes={project.notes} />
       <Section
         actions={
@@ -211,8 +238,14 @@ const ComponentForRouteToDetailProject = () => {
   const { searchTerm: termOfSearch } = useSearch({ from: "/projects/$idOfProject/" });
   const navigate = useNavigate({ from: "/projects/$idOfProject/" });
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
-  throwIfQueryHasError(queryOfProject);
+  const refreshErrorOfProject = throwIfQueryHasError(
+    queryOfProject,
+    DEFINITION_OF_PROJECT.isNotFoundError,
+  );
   const { data: project } = queryOfProject;
+  const retryProject = async (): Promise<void> => {
+    await queryOfProject.refetch({ throwOnError: true });
+  };
 
   const handleSearchChange = createHandlerForChangingCollectionSearch(async (termOfSearch) => {
     await navigate({
@@ -225,9 +258,11 @@ const ComponentForRouteToDetailProject = () => {
     <PageForProjectDetails
       ancestors={createAncestorsOfProject()}
       idOfProject={idOfProject}
+      onRetryProject={retryProject}
       onSearchChange={handleSearchChange}
       project={project}
       queryOfSearch={termOfSearch}
+      refreshErrorOfProject={refreshErrorOfProject}
     />
   );
 };

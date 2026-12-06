@@ -15,6 +15,7 @@ import { ResultsOfDataTable } from "@/shared/components/collections/data-table/c
 import { SelectForDataTableFilter } from "@/shared/components/collections/data-table/controls/select-for-data-table-filter";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Section } from "@/shared/components/layout/section";
 import { Badge } from "@/shared/components/ui/badge";
 import { EMPTY } from "@/shared/lib/utils";
@@ -205,6 +206,7 @@ const SectionOfTrialHistoryOfSimulation = ({
           <DataLoadingErrorState
             description="The trial history could not be loaded."
             error={stateOfTrials.error}
+            headingLevel="h3"
             onRetry={onRetry}
             title="Trial history unavailable"
           />
@@ -232,6 +234,7 @@ const SectionOfTrialHistoryOfSimulation = ({
           <EmptyState
             appearance="dashed"
             description="Trial records will appear here as the simulation progresses."
+            headingLevel="h3"
             icon={<IconHistory />}
             title="No trials available"
             tone="neutral"
@@ -241,10 +244,14 @@ const SectionOfTrialHistoryOfSimulation = ({
       case "data":
         return (
           <div className="flex min-w-0 flex-col gap-3">
+            {typeof stateOfTrials.refreshError === "undefined" ? null : (
+              <DataRefreshWarning error={stateOfTrials.refreshError} onRetry={onRetry} />
+            )}
             {stateOfTrials.data.length === EMPTY ? (
               <EmptyState
                 appearance="dashed"
                 description="Trial records will appear here as the simulation progresses."
+                headingLevel="h3"
                 icon={<IconHistory />}
                 title="No trials available"
                 tone="neutral"
@@ -269,6 +276,7 @@ const SectionOfTrialHistoryOfSimulation = ({
                     <EmptyState
                       appearance="dashed"
                       description="Try changing the search terms or status filter."
+                      headingLevel="h3"
                       icon={<IconSearch />}
                       title="No matching trials"
                       tone="neutral"
@@ -277,6 +285,7 @@ const SectionOfTrialHistoryOfSimulation = ({
                     <EmptyState
                       appearance="dashed"
                       description="Trial records will appear here as the simulation progresses."
+                      headingLevel="h3"
                       icon={<IconHistory />}
                       title="No trials available"
                       tone="neutral"

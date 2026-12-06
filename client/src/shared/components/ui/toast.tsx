@@ -16,6 +16,7 @@ import { cn } from "cn";
 import { Button } from "@/shared/components/ui/button";
 
 const toast = ToastPrimitive.createToastManager();
+const DEFAULT_TIMEOUT_OF_TOAST = 8_000;
 
 const defaultToastAction = <Button size="sm" variant="outline" />;
 const defaultToastClose = <Button size="icon-sm" variant="ghost" />;
@@ -30,6 +31,7 @@ const ToastPortal = ({ ...props }: ToastPrimitive.Portal.Props) => (
 
 const ToastViewport = ({ className, ...props }: ToastPrimitive.Viewport.Props) => (
   <ToastPrimitive.Viewport
+    aria-label="Notifications"
     className={cn(
       "pointer-events-none fixed inset-x-4 bottom-4 z-50 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
       className,
@@ -180,7 +182,7 @@ function ToastList() {
 }
 
 const Toaster = ({ children, toastManager = toast, ...props }: ToastPrimitive.Provider.Props) => (
-  <ToastProvider toastManager={toastManager} {...props}>
+  <ToastProvider timeout={DEFAULT_TIMEOUT_OF_TOAST} toastManager={toastManager} {...props}>
     {children}
     <ToastPortal>
       <ToastViewport>

@@ -11,6 +11,7 @@ import {
 import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
 import { stateOfQuery } from "@/shared/query/state-of-query";
@@ -58,18 +59,21 @@ const ContentOfPrototypeVariants = ({
       case "loading":
         return (
           <div className="flex flex-col gap-2">
-            <Skeleton className="h-9 w-[186.81px] rounded-2xl" />
-            <div className="flex flex-col gap-5 pt-1">
-              <div className="flex flex-col gap-1">
-                <Skeleton className="h-7.25 w-[171.48px]" />
-                <Skeleton className="h-[18.5px] w-40" />
+            <div aria-hidden="true" className="flex flex-col gap-2">
+              <Skeleton className="h-9 w-[186.81px] rounded-2xl" />
+              <div className="flex flex-col gap-5 pt-1">
+                <div className="flex flex-col gap-1">
+                  <Skeleton className="h-7.25 w-[171.48px]" />
+                  <Skeleton className="h-[18.5px] w-40" />
+                </div>
               </div>
-              <SkeletonOfDataTable
-                countOfColumns={3}
-                countOfFilters={2}
-                responsiveMode="horizontal-scroll"
-              />
             </div>
+            <SkeletonOfDataTable
+              countOfColumns={3}
+              countOfFilters={2}
+              label="Loading variants…"
+              responsiveMode="horizontal-scroll"
+            />
           </div>
         );
 
@@ -84,17 +88,26 @@ const ContentOfPrototypeVariants = ({
         );
 
       case "data":
-        if (!hasVariantsForWorkspace(stateOfCatalogue.data.variants)) {
-          return <EmptyStateOfVariantCatalogue />;
-        }
-
         return (
-          <WorkspaceOfVariants
-            idOfProject={idOfProject}
-            idOfPrototype={idOfPrototype}
-            key={stateOfCatalogue.data.idOfPrototype}
-            variants={stateOfCatalogue.data.variants}
-          />
+          <div className="flex min-w-0 flex-col gap-3">
+            {typeof stateOfCatalogue.refreshError === "undefined" ? null : (
+              <DataRefreshWarning
+                error={stateOfCatalogue.refreshError}
+                headingLevel="h2"
+                onRetry={retryCatalogue}
+              />
+            )}
+            {hasVariantsForWorkspace(stateOfCatalogue.data.variants) ? (
+              <WorkspaceOfVariants
+                idOfProject={idOfProject}
+                idOfPrototype={idOfPrototype}
+                key={stateOfCatalogue.data.idOfPrototype}
+                variants={stateOfCatalogue.data.variants}
+              />
+            ) : (
+              <EmptyStateOfVariantCatalogue />
+            )}
+          </div>
         );
 
       case "idle":

@@ -1,7 +1,6 @@
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import {
-  addErrorNotification,
   addSuccessNotification,
   addWarningNotification,
 } from "@/shared/components/feedback/notifications/add-notification";
@@ -9,22 +8,15 @@ import { capitalizeFirst } from "@/shared/lib/strings";
 
 type ModeOfFormForEntity = "create" | "edit";
 
-interface PropsOfNotificationOfFormForEntity {
+interface PropsOfSuccessNotificationOfFormForEntity {
   mode: ModeOfFormForEntity;
+  nameOfRecord: string;
   namesOfEntity: NamesOfEntity;
 }
 
-interface PropsOfSuccessNotificationOfFormForEntity extends PropsOfNotificationOfFormForEntity {
-  nameOfRecord: string;
-}
-
-interface PropsOfErrorNotificationOfFormForEntity extends PropsOfNotificationOfFormForEntity {
-  description: string;
-}
-
-const ACTIONS_OF_FORM_FOR_ENTITY = {
-  create: { infinitive: "create", past: "created" },
-  edit: { infinitive: "update", past: "updated" },
+const PAST_ACTIONS_OF_FORM_FOR_ENTITY = {
+  create: "created",
+  edit: "updated",
 } as const;
 
 const addSuccessNotificationOfFormForEntity = ({
@@ -32,24 +24,11 @@ const addSuccessNotificationOfFormForEntity = ({
   nameOfRecord,
   namesOfEntity,
 }: PropsOfSuccessNotificationOfFormForEntity): void => {
-  const action = ACTIONS_OF_FORM_FOR_ENTITY[mode].past;
+  const action = PAST_ACTIONS_OF_FORM_FOR_ENTITY[mode];
 
   addSuccessNotification({
     description: `“${nameOfRecord}” has been ${action} successfully.`,
     title: `${capitalizeFirst(namesOfEntity.singular)} ${action}`,
-  });
-};
-
-const addErrorNotificationOfFormForEntity = ({
-  description,
-  mode,
-  namesOfEntity,
-}: PropsOfErrorNotificationOfFormForEntity): void => {
-  const action = ACTIONS_OF_FORM_FOR_ENTITY[mode].infinitive;
-
-  addErrorNotification({
-    description,
-    title: `${capitalizeFirst(namesOfEntity.singular)} ${action} failed`,
   });
 };
 
@@ -58,7 +37,7 @@ const addNavigationErrorNotificationOfFormForEntity = ({
   nameOfRecord,
   namesOfEntity,
 }: PropsOfSuccessNotificationOfFormForEntity): void => {
-  const action = ACTIONS_OF_FORM_FOR_ENTITY[mode].past;
+  const action = PAST_ACTIONS_OF_FORM_FOR_ENTITY[mode];
 
   addWarningNotification({
     description: `“${nameOfRecord}” has been ${action} successfully, but we couldn't open its page. You can open it later from the ${namesOfEntity.plural} list.`,
@@ -66,9 +45,5 @@ const addNavigationErrorNotificationOfFormForEntity = ({
   });
 };
 
-export {
-  addErrorNotificationOfFormForEntity,
-  addNavigationErrorNotificationOfFormForEntity,
-  addSuccessNotificationOfFormForEntity,
-};
+export { addNavigationErrorNotificationOfFormForEntity, addSuccessNotificationOfFormForEntity };
 export type { ModeOfFormForEntity };

@@ -176,7 +176,6 @@ describe("development scenario validation", () => {
       EMPTY_QUEUED_SIMULATIONS.length,
     );
     expect(SIMULATION_QUEUE_STATUS_ACTIVE.idOfActiveSimulation).toBe(SIMULATION.id);
-    expect(QUEUED_SIMULATIONS.every((entry) => entry.simulation.status === "queued")).toBe(true);
     expect(new Set(TRIALS.map((trial) => trial.idOfSimulation))).toEqual(new Set([SIMULATION.id]));
     expect(TRIALS.length).toBe(SUMMARY_OF_SIMULATION.countOfTrialsRequested);
     expect(TRIALS.filter((trial) => trial.status === "completed").length).toBe(

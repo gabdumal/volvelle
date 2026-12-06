@@ -1,14 +1,13 @@
-import type { PropsWithChildren, SubmitEvent } from "react";
+import { type PropsWithChildren, type SubmitEvent, useState } from "react";
 
 import type { ModeOfFormForEntity } from "@/shared/forms/notifications-of-form-for-entity";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
-import { addErrorNotification } from "@/shared/components/feedback/notifications/add-notification";
+import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { Field, FieldGroup } from "@/shared/components/ui/field";
 import { ActionsOfForm } from "@/shared/forms/controls/actions-of-form";
 import { FormSubmissionStatus } from "@/shared/forms/controls/form-submission-status";
 import { handleSubmitOfForm } from "@/shared/forms/handle-submit-of-form";
-import { getMessageOfError } from "@/shared/lib/errors";
 
 interface PropsOfFormForEntityLayout extends PropsWithChildren {
   isBusy?: boolean;
@@ -39,21 +38,45 @@ const FormForEntityLayout = ({
     labelWhileSubmitting ?? (mode === "create" ? "Creating..." : "Saving...");
   const actionOfSubmission = mode === "create" ? "Creating" : "Saving";
   const messageOfSubmission = `${actionOfSubmission} ${namesOfEntity.singular}…`;
+  const [errorOfForm, setErrorOfForm] = useState<{
+    description: string;
+    error: unknown;
+    title: string;
+  } | null>(null);
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
+    setErrorOfForm(null);
     handleSubmitOfForm({ event, submit: onSubmit }).catch((error: unknown) => {
-      addErrorNotification({
-        description: getMessageOfError(
-          error,
-          "An unexpected error occurred while submitting the form. Please try again.",
-        ),
-        title: "Form submission failed",
+      setErrorOfForm({
+        description: "The form could not be submitted. Review the error details and try again.",
+        error,
+        title: `${mode === "create" ? "Creation" : "Saving"} failed`,
+      });
+    });
+  };
+
+  const handleCancel = (): void => {
+    setErrorOfForm(null);
+    onCancel().catch((error: unknown) => {
+      setErrorOfForm({
+        description: "The page could not be closed. Review the error details and try again.",
+        error,
+        title: "Navigation failed",
       });
     });
   };
 
   return (
     <>
+      {errorOfForm === null ? null : (
+        <ErrorAlert
+          className="mb-4"
+          description={errorOfForm.description}
+          error={errorOfForm.error}
+          headingLevel="h2"
+          title={errorOfForm.title}
+        />
+      )}
       <form aria-busy={isBusy || isSubmitting} className="w-full" onSubmit={handleSubmit}>
         <FieldGroup>
           {children}
@@ -63,7 +86,7 @@ const FormForEntityLayout = ({
               isSubmitting={isSubmitting}
               label={label}
               labelWhileSubmitting={labelWhileSubmittingResolved}
-              onCancel={onCancel}
+              onCancel={handleCancel}
             />
           </Field>
         </FieldGroup>

@@ -13,14 +13,14 @@ import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototype
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { SectionOfSimulationConfiguration } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-configuration";
 import { SectionOfSimulationPlayerAssignments } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-player-assignments";
-import { SectionOfSimulationResults } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-results";
 import { SectionOfSimulationStatus } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-status";
+import { SectionOfSimulationSummary } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-summary";
 import { SectionOfTrialHistoryOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-trial-history-of-simulation";
-import { SectionOfTrialProgressOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-trial-progress-of-simulation";
 import { useSimulationDetails } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/use-simulation-details";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { ErrorAlert } from "@/shared/components/feedback/error-alert";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
@@ -38,6 +38,8 @@ interface PropsOfPageForSimulationDetails {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
+  onRetryPageData: () => Promise<void>;
+  refreshErrorOfPageData: Error | null;
   simulation: DtoOfSimulation;
 }
 
@@ -48,10 +50,12 @@ const PageForSimulationDetails = ({
   ancestors,
   idOfProject,
   idOfPrototype,
+  onRetryPageData,
+  refreshErrorOfPageData,
   simulation,
 }: PropsOfPageForSimulationDetails) => {
   const {
-    errorOfMutation: mutationError,
+    errorOfLifecycleAction,
     handleForceStop,
     handlePause,
     handleResume,
@@ -109,7 +113,16 @@ const PageForSimulationDetails = ({
       title={simulation.name}
       width="full"
     >
+      {refreshErrorOfPageData === null ? null : (
+        <DataRefreshWarning
+          description="The latest simulation or related project information could not be loaded. Previously loaded information remains available and may be out of date."
+          error={refreshErrorOfPageData}
+          headingLevel="h2"
+          onRetry={onRetryPageData}
+        />
+      )}
       <SectionOfSimulationStatus
+        errorOfLifecycleAction={errorOfLifecycleAction}
         isPending={isPendingMutation}
         onForceStop={handleForceStop}
         onPause={handlePause}
@@ -117,6 +130,17 @@ const PageForSimulationDetails = ({
         onStop={handleStop}
         simulation={simulation}
       />
+
+      {typeof simulation.messageOfFailure === "string" &&
+      simulation.messageOfFailure.length > EMPTY ? (
+        <ErrorAlert
+          announcement="none"
+          description="The simulation terminated with an error."
+          error={simulation.messageOfFailure}
+          headingLevel="h2"
+          title="Simulation failure"
+        />
+      ) : null}
 
       <SectionOfResourceDetails notes={simulation.notes}>
         <ItemOfListOfDescriptions term="Created">
@@ -126,24 +150,7 @@ const PageForSimulationDetails = ({
         </ItemOfListOfDescriptions>
       </SectionOfResourceDetails>
 
-      {mutationError === null ? null : (
-        <ErrorAlert
-          description="The requested simulation action could not be completed."
-          error={mutationError}
-          title="Action failed"
-        />
-      )}
-
-      {typeof simulation.messageOfFailure === "string" &&
-      simulation.messageOfFailure.length > EMPTY ? (
-        <ErrorAlert
-          description="The simulation terminated with an error."
-          error={simulation.messageOfFailure}
-          title="Simulation failure"
-        />
-      ) : null}
-
-      <SectionOfTrialProgressOfSimulation
+      <SectionOfSimulationSummary
         countOfTrialsRequested={simulation.countOfTrialsRequested}
         onRetry={retrySummary}
         stateOfSummary={stateOfSummary}
@@ -155,23 +162,6 @@ const PageForSimulationDetails = ({
       />
 
       <SectionOfSimulationPlayerAssignments configuration={configuration} />
-      {(() => {
-        switch (stateOfSummary.kind) {
-          case "loading":
-          case "error":
-          case "idle":
-            return null;
-
-          case "data":
-            return <SectionOfSimulationResults summary={stateOfSummary.data} />;
-
-          default: {
-            const unhandledState: never = stateOfSummary;
-            throw new Error("Unsupported query state.", { cause: unhandledState });
-          }
-        }
-      })()}
-
       <SectionOfTrialHistoryOfSimulation onRetry={retryTrials} stateOfTrials={stateOfTrials} />
     </Page>
   );
@@ -181,13 +171,21 @@ const ComponentForRouteToDetailSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const { idOfSimulation } = RouteOfSimulation.useParams();
   const queryOfSimulation = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
-  const { project, prototype, variant } = useVariantRouteContext({
-    idOfProject,
-    idOfPrototype,
-    idOfVariant,
-  });
-  throwIfQueryHasError(queryOfSimulation);
+  const { project, prototype, refreshErrorOfContext, retryContext, variant } =
+    useVariantRouteContext({
+      idOfProject,
+      idOfPrototype,
+      idOfVariant,
+    });
+  const refreshErrorOfSimulation = throwIfQueryHasError(
+    queryOfSimulation,
+    DEFINITION_OF_SIMULATION.isNotFoundError,
+  );
+  const refreshErrorOfPageData = refreshErrorOfSimulation ?? refreshErrorOfContext;
   const { data: simulation } = queryOfSimulation;
+  const retryPageData = async (): Promise<void> => {
+    await Promise.all([queryOfSimulation.refetch({ throwOnError: true }), retryContext()]);
+  };
 
   if (typeof variant === "undefined") {
     return (
@@ -205,6 +203,8 @@ const ComponentForRouteToDetailSimulation = () => {
       })}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
+      onRetryPageData={retryPageData}
+      refreshErrorOfPageData={refreshErrorOfPageData}
       simulation={simulation}
     />
   );

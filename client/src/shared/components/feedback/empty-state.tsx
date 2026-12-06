@@ -2,6 +2,8 @@ import type { PropsWithChildren, ReactNode } from "react";
 
 import { cn } from "cn";
 
+import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
+
 import {
   Empty,
   EmptyContent,
@@ -40,6 +42,7 @@ type ToneOfEmptyState = keyof typeof TONES_OF_EMPTY_STATE;
 interface PropsOfEmptyState extends PropsWithChildren {
   appearance?: AppearanceOfEmptyState;
   description?: ReactNode;
+  headingLevel?: HeadingLevelOfSection;
   icon: ReactNode;
   title: ReactNode;
   tone?: ToneOfEmptyState;
@@ -49,6 +52,7 @@ const EmptyState = ({
   appearance = "dashed",
   children,
   description,
+  headingLevel = "h2",
   icon,
   title,
   tone = "primary",
@@ -61,7 +65,9 @@ const EmptyState = ({
         <EmptyMedia className={styles.media} variant="icon">
           {icon}
         </EmptyMedia>
-        <EmptyTitle className={styles.title}>{title}</EmptyTitle>
+        <EmptyTitle className={styles.title} level={headingLevel}>
+          {title}
+        </EmptyTitle>
         {typeof description === "undefined" ? null : (
           <EmptyDescription>{description}</EmptyDescription>
         )}

@@ -15,17 +15,23 @@ interface PropsOfNotFoundEntityState {
   returnToParent: PropsOfReturnToParentAction;
 }
 
-const NotFoundEntityState = ({ namesOfEntity, returnToParent }: PropsOfNotFoundEntityState) => (
-  <EmptyState
-    description={`The requested ${namesOfEntity.singular} does not exist or may have been deleted.`}
-    icon={<IconZoomCancel />}
-    title={`${capitalizeFirst(namesOfEntity.singular)} not found`}
-  >
-    <ContainerOfButtons>
-      <ReturnToParentAction {...returnToParent} />
-    </ContainerOfButtons>
-  </EmptyState>
-);
+const NotFoundEntityState = ({ namesOfEntity, returnToParent }: PropsOfNotFoundEntityState) => {
+  const title = `${capitalizeFirst(namesOfEntity.singular)} not found`;
+  const description = `The requested ${namesOfEntity.singular} does not exist or may have been deleted.`;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
+        {title}. {description}
+      </span>
+      <EmptyState description={description} icon={<IconZoomCancel />} title={title}>
+        <ContainerOfButtons>
+          <ReturnToParentAction {...returnToParent} />
+        </ContainerOfButtons>
+      </EmptyState>
+    </div>
+  );
+};
 
 export { NotFoundEntityState };
 export type { PropsOfNotFoundEntityState };

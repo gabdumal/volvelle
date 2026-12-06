@@ -15,6 +15,7 @@ import { getValuesOfFormOfProject } from "@/features/projects/forms/schemas/sche
 import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
 import { createAncestorsOfProject } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { FormOfProject } from "@/routes/projects/-shared/form-of-project";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,
@@ -26,10 +27,17 @@ import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-devel
 
 interface PropsOfPageForProjectEditing {
   ancestors: readonly AncestorOfResource[];
+  onRetryProject: () => Promise<void>;
   project: DtoOfProject;
+  refreshErrorOfProject: Error | null;
 }
 
-const PageForProjectEditing = ({ ancestors, project }: PropsOfPageForProjectEditing) => {
+const PageForProjectEditing = ({
+  ancestors,
+  onRetryProject,
+  project,
+  refreshErrorOfProject,
+}: PropsOfPageForProjectEditing) => {
   const mutation = useUpdateMutationOfProject();
   const navigate = useNavigate();
 
@@ -45,6 +53,14 @@ const PageForProjectEditing = ({ ancestors, project }: PropsOfPageForProjectEdit
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Edit project" />}
       title="Edit project"
     >
+      {refreshErrorOfProject === null ? null : (
+        <DataRefreshWarning
+          description="The latest project information could not be loaded. The previously loaded project details remain available and may be out of date."
+          error={refreshErrorOfProject}
+          headingLevel="h2"
+          onRetry={onRetryProject}
+        />
+      )}
       <FormOfProject
         defaultValues={getValuesOfFormOfProject(project)}
         key={project.id}
@@ -65,10 +81,23 @@ const PageForProjectEditing = ({ ancestors, project }: PropsOfPageForProjectEdit
 const ComponentForRouteToEditProject = () => {
   const { idOfProject } = RouteOfProject.useParams();
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
-  throwIfQueryHasError(queryOfProject);
+  const refreshErrorOfProject = throwIfQueryHasError(
+    queryOfProject,
+    DEFINITION_OF_PROJECT.isNotFoundError,
+  );
   const { data: project } = queryOfProject;
+  const retryProject = async (): Promise<void> => {
+    await queryOfProject.refetch({ throwOnError: true });
+  };
 
-  return <PageForProjectEditing ancestors={createAncestorsOfProject(project)} project={project} />;
+  return (
+    <PageForProjectEditing
+      ancestors={createAncestorsOfProject(project)}
+      onRetryProject={retryProject}
+      project={project}
+      refreshErrorOfProject={refreshErrorOfProject}
+    />
+  );
 };
 
 // Keep retry local to the route whose loader failed.

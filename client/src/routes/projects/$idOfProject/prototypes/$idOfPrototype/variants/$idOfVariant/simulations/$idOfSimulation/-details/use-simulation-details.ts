@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
@@ -16,26 +16,72 @@ interface StateOfPolling {
   isPolling: boolean;
 }
 
+type ActionOfLifecycle = "Force stop" | "Pause" | "Resume" | "Stop";
+
+interface ErrorOfLifecycleAction {
+  action: ActionOfLifecycle;
+  error: Error;
+  idOfSimulation: string;
+  statusOfSimulation: DtoOfSimulation["status"];
+}
+
 const useSimulationDetails = (simulation: DtoOfSimulation) => {
   const isPolling = shouldPollSimulation(simulation);
   const queryClient = useQueryClient();
   const summaryQuery = useQuery(queriesOfSimulation.summary(simulation.id, isPolling));
   const trialsQuery = useQuery(queriesOfSimulation.trials(simulation.id, isPolling));
-  const pauseMutation = useLifecycleMutationOfSimulation("pause", simulation.id);
-  const resumeMutation = useLifecycleMutationOfSimulation("resume", simulation.id);
-  const stopMutation = useLifecycleMutationOfSimulation("stop", simulation.id);
-  const forceStopMutation = useLifecycleMutationOfSimulation("cancel", simulation.id);
   const previousStateOfPolling = useRef<StateOfPolling>({
     idOfSimulation: simulation.id,
     isPolling,
   });
+  const [recordedErrorOfLifecycleAction, setRecordedErrorOfLifecycleAction] =
+    useState<ErrorOfLifecycleAction | null>(null);
+  const errorOfLifecycleAction =
+    recordedErrorOfLifecycleAction !== null &&
+    recordedErrorOfLifecycleAction.idOfSimulation === simulation.id &&
+    recordedErrorOfLifecycleAction.statusOfSimulation === simulation.status
+      ? recordedErrorOfLifecycleAction
+      : null;
+  const createLifecycleErrorHandler =
+    (action: ActionOfLifecycle) =>
+    (error: Error): void => {
+      setRecordedErrorOfLifecycleAction({
+        action,
+        error,
+        idOfSimulation: simulation.id,
+        statusOfSimulation: simulation.status,
+      });
+    };
+  const pauseMutation = useLifecycleMutationOfSimulation(
+    "pause",
+    simulation.id,
+    createLifecycleErrorHandler("Pause"),
+  );
+  const resumeMutation = useLifecycleMutationOfSimulation(
+    "resume",
+    simulation.id,
+    createLifecycleErrorHandler("Resume"),
+  );
+  const stopMutation = useLifecycleMutationOfSimulation(
+    "stop",
+    simulation.id,
+    createLifecycleErrorHandler("Stop"),
+  );
+  const forceStopMutation = useLifecycleMutationOfSimulation(
+    "cancel",
+    simulation.id,
+    createLifecycleErrorHandler("Force stop"),
+  );
+
   const isPendingMutation =
     pauseMutation.isPending ||
     resumeMutation.isPending ||
     stopMutation.isPending ||
     forceStopMutation.isPending;
-  const errorOfMutation =
-    pauseMutation.error ?? resumeMutation.error ?? stopMutation.error ?? forceStopMutation.error;
+  const executeLifecycleAction = (mutation: typeof pauseMutation): void => {
+    setRecordedErrorOfLifecycleAction(null);
+    mutation.mutate();
+  };
 
   useEffect(() => {
     const previousState = previousStateOfPolling.current;
@@ -67,18 +113,18 @@ const useSimulationDetails = (simulation: DtoOfSimulation) => {
   };
 
   return {
-    errorOfMutation,
+    errorOfLifecycleAction,
     handleForceStop: () => {
-      forceStopMutation.mutate();
+      executeLifecycleAction(forceStopMutation);
     },
     handlePause: () => {
-      pauseMutation.mutate();
+      executeLifecycleAction(pauseMutation);
     },
     handleResume: () => {
-      resumeMutation.mutate();
+      executeLifecycleAction(resumeMutation);
     },
     handleStop: () => {
-      stopMutation.mutate();
+      executeLifecycleAction(stopMutation);
     },
     isPendingMutation,
     retrySummary,

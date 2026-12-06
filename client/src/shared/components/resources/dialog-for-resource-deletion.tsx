@@ -3,9 +3,10 @@ import { useState } from "react";
 
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
+import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import {
-  addErrorNotification,
   addSuccessNotification,
+  addWarningNotification,
 } from "@/shared/components/feedback/notifications/add-notification";
 import {
   AlertDialog,
@@ -19,7 +20,6 @@ import {
   AlertDialogTrigger,
 } from "@/shared/components/ui/alert-dialog";
 import { Button } from "@/shared/components/ui/button";
-import { getMessageOfError } from "@/shared/lib/errors";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
 interface PropsOfDialogForResourceDeletion {
@@ -40,26 +40,18 @@ const DialogForResourceDeletion = ({
   onSuccess,
 }: PropsOfDialogForResourceDeletion) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [errorOfDeletion, setErrorOfDeletion] = useState<unknown>(null);
   const deleteLabel = isDeleting ? "Deleting..." : "Delete";
 
-  const notifyDeletionError = (error: unknown): void => {
-    setIsOpen(false);
-    addErrorNotification({
-      description: getMessageOfError(
-        error,
-        `An unexpected error occurred while deleting the ${namesOfEntity.singular}. Please try again.`,
-      ),
-      title: `Unable to delete the ${namesOfEntity.singular}`,
-    });
+  const handleOpenChange = (open: boolean): void => {
+    setIsOpen(open);
+    if (open) {
+      setErrorOfDeletion(null);
+    }
   };
 
   const handleDelete = async (): Promise<void> => {
-    try {
-      await deleteRecord();
-    } catch (error) {
-      notifyDeletionError(error);
-      return;
-    }
+    await deleteRecord();
 
     setIsOpen(false);
     addSuccessNotification({
@@ -70,7 +62,7 @@ const DialogForResourceDeletion = ({
     try {
       await onSuccess();
     } catch {
-      addErrorNotification({
+      addWarningNotification({
         description: `The ${namesOfEntity.singular} was deleted, but navigation failed. Please return to the ${namesOfEntity.plural} list.`,
         title: "Navigation failed",
       });
@@ -78,11 +70,12 @@ const DialogForResourceDeletion = ({
   };
 
   const handleDeleteClick = (): void => {
-    handleDelete().catch(notifyDeletionError);
+    setErrorOfDeletion(null);
+    handleDelete().catch(setErrorOfDeletion);
   };
 
   return (
-    <AlertDialog onOpenChange={setIsOpen} open={isOpen}>
+    <AlertDialog onOpenChange={handleOpenChange} open={isOpen}>
       <AlertDialogTrigger
         render={
           <Button disabled={isDeleting} size="sm" variant="destructive">
@@ -99,6 +92,13 @@ const DialogForResourceDeletion = ({
               `This will permanently delete this ${namesOfEntity.singular}. This action cannot be undone.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {errorOfDeletion === null ? null : (
+          <ErrorAlert
+            description={`The ${namesOfEntity.singular} could not be deleted. The dialog remains open so you can review the error and retry.`}
+            error={errorOfDeletion}
+            title={`Unable to delete ${namesOfEntity.singular}`}
+          />
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
           <AlertDialogAction

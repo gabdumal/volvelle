@@ -54,8 +54,9 @@ describe("useAgentConfigurationsForAssignments", () => {
     expect(inspectAgents).not.toHaveBeenCalled();
   });
 
-  it("does not use cached agent configurations after an inspection fails", async () => {
+  it("keeps cached agent configurations available after an inspection refresh fails", async () => {
     const registeredNames = ["Agent A"];
+    const error = new Error("Agent inspection failed.");
     const keyOfAgentConfigurations = keysOfSimulation.configurationsOfAgentsForVariant(
       ID_OF_VARIANT,
       registeredNames,
@@ -66,9 +67,7 @@ describe("useAgentConfigurationsForAssignments", () => {
       queryKey: keyOfAgentConfigurations,
       refetchType: "none",
     });
-    vi.spyOn(apiOfSimulation, "inspectLudiiAgentsForVariant").mockRejectedValue(
-      new Error("Agent inspection failed."),
-    );
+    vi.spyOn(apiOfSimulation, "inspectLudiiAgentsForVariant").mockRejectedValue(error);
     const { result } = renderHook(() => useAgentConfigurationsForAssignments(ID_OF_VARIANT), {
       wrapper,
     });
@@ -78,9 +77,29 @@ describe("useAgentConfigurationsForAssignments", () => {
     });
 
     await waitFor(() => {
-      expect(result.current.errorOfAgentConfigurations).toBe("Agent inspection failed.");
+      expect(result.current.refreshErrorOfAgentConfigurations).toBe(error);
     });
 
+    expect(result.current.errorOfAgentConfigurations).toBeNull();
+    expect(result.current.agentConfigurations).toEqual([createAgent("Agent A")]);
+  });
+
+  it("reports an initial inspection failure when no cached configuration exists", async () => {
+    const error = new Error("Agent inspection failed.");
+    vi.spyOn(apiOfSimulation, "inspectLudiiAgentsForVariant").mockRejectedValue(error);
+    const { result } = renderHook(() => useAgentConfigurationsForAssignments(ID_OF_VARIANT), {
+      wrapper,
+    });
+
+    act(() => {
+      result.current.handleAgentSelected(NUMBER_OF_FIRST_PLAYER, "Agent A");
+    });
+
+    await waitFor(() => {
+      expect(result.current.errorOfAgentConfigurations).toBe(error);
+    });
+
+    expect(result.current.refreshErrorOfAgentConfigurations).toBeNull();
     expect(result.current.agentConfigurations).toEqual([]);
   });
 

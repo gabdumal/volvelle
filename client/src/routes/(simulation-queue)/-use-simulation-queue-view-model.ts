@@ -6,33 +6,41 @@ import {
 } from "@/features/simulations/data-access/queries-of-simulation";
 import { percentageOfTotal } from "@/features/simulations/model/utilities-of-simulation";
 import { EMPTY } from "@/shared/lib/utils";
+import { type StateOfQuery, stateOfQuery } from "@/shared/query/state-of-query";
+
+const errorOfQueryState = (state: StateOfQuery<unknown>): Error | null =>
+  state.kind === "error" ? state.error : null;
+
+const refreshErrorOfQueryState = (state: StateOfQuery<unknown>): Error | null =>
+  state.kind === "data" ? (state.refreshError ?? null) : null;
 
 const useSimulationQueueViewModel = () => {
   const queueStatusQuery = useQuery(queriesOfSimulation.queueStatus());
   const queueQuery = useQuery(queriesOfSimulation.queue());
-  const queueStatus = queueStatusQuery.error === null ? (queueStatusQuery.data ?? null) : null;
-  const hasQueueStatusData = queueStatus !== null;
+  const stateOfQueueStatus = stateOfQuery(queueStatusQuery);
+  const stateOfQueue = stateOfQuery(queueQuery);
+  const queueStatus = stateOfQueueStatus.kind === "data" ? stateOfQueueStatus.data : null;
+  const queuedSimulations = stateOfQueue.kind === "data" ? stateOfQueue.data : [];
+  const hasQueueStatusData = stateOfQueueStatus.kind === "data";
+  const hasQueuedSimulationsData = stateOfQueue.kind === "data";
   const idOfActiveSimulation = queueStatus?.idOfActiveSimulation ?? null;
   const activeSimulationQuery = useQuery({
     ...queriesOfSimulation.detail(idOfActiveSimulation ?? ""),
     enabled: idOfActiveSimulation !== null,
   });
+  const stateOfActiveSimulation = stateOfQuery(activeSimulationQuery);
   const activeSimulation =
-    activeSimulationQuery.error === null ? (activeSimulationQuery.data ?? null) : null;
+    stateOfActiveSimulation.kind === "data" ? stateOfActiveSimulation.data : null;
   const activeSimulationSummaryQuery = useQuery({
     ...queriesOfSimulation.summary(
       idOfActiveSimulation ?? "",
-      shouldPollSimulation(activeSimulation ?? null),
+      shouldPollSimulation(activeSimulation),
     ),
     enabled: idOfActiveSimulation !== null && activeSimulation !== null,
   });
+  const stateOfActiveSimulationSummary = stateOfQuery(activeSimulationSummaryQuery);
   const summaryOfActiveSimulation =
-    activeSimulationSummaryQuery.error === null
-      ? (activeSimulationSummaryQuery.data ?? null)
-      : null;
-  const queuedSimulations = queueQuery.error === null ? (queueQuery.data ?? []) : [];
-  const hasQueuedSimulationsData =
-    queueQuery.error === null && typeof queueQuery.data !== "undefined";
+    stateOfActiveSimulationSummary.kind === "data" ? stateOfActiveSimulationSummary.data : null;
   const workerPoolCapacity = queueStatus?.workerPoolCapacity ?? EMPTY;
   const countOfLeasedWorkers = Math.min(
     queueStatus?.countOfLeasedWorkers ?? EMPTY,
@@ -65,21 +73,26 @@ const useSimulationQueueViewModel = () => {
     countOfQueuedSimulations: hasQueuedSimulationsData
       ? queuedSimulations.length
       : (queueStatus?.countOfQueuedSimulations ?? EMPTY),
-    errorOfActiveSimulation: activeSimulationQuery.error,
-    errorOfActiveSimulationSummary: activeSimulationSummaryQuery.error,
-    errorOfQueueStatus: queueStatusQuery.error,
-    errorOfQueuedSimulations: queueQuery.error,
+    errorOfActiveSimulation: errorOfQueryState(stateOfActiveSimulation),
+    errorOfActiveSimulationSummary: errorOfQueryState(stateOfActiveSimulationSummary),
+    errorOfQueueStatus: errorOfQueryState(stateOfQueueStatus),
+    errorOfQueuedSimulations: errorOfQueryState(stateOfQueue),
     hasQueueStatusData,
     hasQueuedSimulations: queuedSimulations.length > EMPTY,
     hasQueuedSimulationsData,
     idOfActiveSimulation,
-    isActiveSimulationPending: activeSimulationQuery.isPending && idOfActiveSimulation !== null,
+    isActiveSimulationPending:
+      stateOfActiveSimulation.kind === "loading" && idOfActiveSimulation !== null,
     isActiveSimulationSummaryPending:
-      activeSimulationSummaryQuery.isPending && activeSimulation !== null,
-    isQueueStatusPending: queueStatusQuery.isPending,
-    isQueuedSimulationsPending: queueQuery.isPending,
+      stateOfActiveSimulationSummary.kind === "loading" && activeSimulation !== null,
+    isQueueStatusPending: stateOfQueueStatus.kind === "loading",
+    isQueuedSimulationsPending: stateOfQueue.kind === "loading",
     percentageOfWorkerPoolInUse: percentageOfTotal(countOfLeasedWorkers, workerPoolCapacity),
     queuedSimulations,
+    refreshErrorOfActiveSimulation: refreshErrorOfQueryState(stateOfActiveSimulation),
+    refreshErrorOfActiveSimulationSummary: refreshErrorOfQueryState(stateOfActiveSimulationSummary),
+    refreshErrorOfQueueStatus: refreshErrorOfQueryState(stateOfQueueStatus),
+    refreshErrorOfQueuedSimulations: refreshErrorOfQueryState(stateOfQueue),
     retryActiveSimulation,
     retryActiveSimulationSummary,
     retryQueue,

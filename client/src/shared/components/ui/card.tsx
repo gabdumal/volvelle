@@ -29,8 +29,8 @@ const CardHeader = ({ className, ...props }: ComponentProps<"div">) => (
   />
 );
 
-const CardTitle = ({ className, ...props }: ComponentProps<"div">) => (
-  <div
+const CardTitle = ({ className, ...props }: ComponentProps<"h2">) => (
+  <h2
     className={cn("font-heading text-base font-medium", className)}
     data-slot="card-title"
     {...props}

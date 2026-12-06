@@ -30,10 +30,14 @@ const Message = () => (
 
 const NotFoundRouteState = () => (
   <>
+    <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
+      Page not found. We couldn&apos;t find that page. The address may be incorrect, or the page
+      you&apos;re looking for may have moved.
+    </span>
     <Illustration />
     <Message />
     <Button nativeButton={false} render={<Link to="/" />}>
-      <IconHome className="size-4" />
+      <IconHome aria-hidden="true" className="size-4" />
       Return to overview
     </Button>
   </>

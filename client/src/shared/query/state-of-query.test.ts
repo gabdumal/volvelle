@@ -3,8 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { stateOfQuery } from "@/shared/query/state-of-query";
 
 describe("stateOfQuery", () => {
-  it("prioritizes an error over previously cached data", () => {
-    const error = new Error("The query failed.");
+  it("keeps cached data available when a background refresh fails", () => {
+    const error = new Error("The refresh failed.");
 
     expect(
       stateOfQuery({
@@ -12,14 +12,17 @@ describe("stateOfQuery", () => {
         error,
         isLoading: false,
       }),
-    ).toEqual({ error, kind: "error" });
+    ).toEqual({ data: ["cached"], kind: "data", refreshError: error });
+  });
+
+  it("returns an error when the initial query fails without data", () => {
+    const error = new Error("The initial request failed.");
+
+    expect(stateOfQuery<string[]>({ error, isLoading: false })).toEqual({ error, kind: "error" });
   });
 
   it("returns loading while an initial query is pending", () => {
-    expect(stateOfQuery<string[]>({ error: null, isLoading: true })).toEqual({
-      error: null,
-      kind: "loading",
-    });
+    expect(stateOfQuery<string[]>({ error: null, isLoading: true })).toEqual({ kind: "loading" });
   });
 
   it("returns data after a successful query", () => {
@@ -30,9 +33,6 @@ describe("stateOfQuery", () => {
   });
 
   it("returns idle when a query has not started", () => {
-    expect(stateOfQuery<string[]>({ error: null, isLoading: false })).toEqual({
-      error: null,
-      kind: "idle",
-    });
+    expect(stateOfQuery<string[]>({ error: null, isLoading: false })).toEqual({ kind: "idle" });
   });
 });

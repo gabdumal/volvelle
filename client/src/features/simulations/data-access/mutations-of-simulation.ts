@@ -90,11 +90,13 @@ const useDeleteMutationOfSimulation = () => {
 const useLifecycleMutationOfSimulation = (
   operation: "pause" | "resume" | "stop" | "cancel",
   idOfSimulation: string,
+  onError: (error: Error) => void,
 ) => {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async () => await apiOfSimulation[operation](idOfSimulation),
+    onError,
     onSuccess: async (simulation) => {
       synchronizeQueryInQueryCache({
         data: simulation,

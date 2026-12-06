@@ -1,5 +1,7 @@
 import { type VariantProps, cva } from "class-variance-authority";
 
+import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
+
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { Spinner } from "@/shared/components/ui/spinner";
 
@@ -16,34 +18,38 @@ const variantsOfPendingState = cva("", {
 });
 
 interface PropsOfPendingState extends VariantProps<typeof variantsOfPendingState> {
+  headingLevel?: HeadingLevelOfSection;
   label?: string;
 }
 
-const PendingState = ({ label = "Loading", variant }: PropsOfPendingState) => {
+const PendingState = ({ headingLevel, label = "Loading", variant }: PropsOfPendingState) => {
   const className = variantsOfPendingState({ variant });
-  const content = (
-    <>
-      <Spinner className="size-8" />
-      <span className="sr-only">{label}</span>
-    </>
+  const statusAnnouncement = (
+    <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
+      {label}
+    </span>
   );
-  const accessibilityProps = {
-    "aria-label": label,
-    "aria-live": "polite" as const,
-    role: "status" as const,
-  };
 
   return variant === "empty" ? (
-    <EmptyState
-      appearance="dashed"
-      icon={<Spinner className="size-8" />}
-      title={label}
-      tone="neutral"
-    />
+    <>
+      {statusAnnouncement}
+      <div aria-busy="true">
+        <EmptyState
+          appearance="dashed"
+          headingLevel={headingLevel}
+          icon={<Spinner aria-hidden="true" className="size-8" />}
+          title={label}
+          tone="neutral"
+        />
+      </div>
+    </>
   ) : (
-    <div className={className} {...accessibilityProps}>
-      {content}
-    </div>
+    <>
+      {statusAnnouncement}
+      <div aria-busy="true" className={className}>
+        <Spinner aria-hidden="true" className="size-8" />
+      </div>
+    </>
   );
 };
 

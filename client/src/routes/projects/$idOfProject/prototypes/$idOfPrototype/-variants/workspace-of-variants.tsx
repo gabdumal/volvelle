@@ -195,7 +195,7 @@ const TableOfVariants = ({
                   typeof emptyStateWhenNoData !== "undefined" ? (
                     emptyStateWhenNoData
                   ) : (
-                    <EmptyStateForFilters nameOfEntity="variants" />
+                    <EmptyStateForFilters headingLevel="h3" nameOfEntity="variants" />
                   )
                 }
                 minimumWidthOfTable="min-w-96"
@@ -226,6 +226,7 @@ const EmptyStateOfIncludedVariants = () => {
     <EmptyState
       appearance="dashed"
       description="All generated variants are hidden. Include some on the “Manage” tab."
+      headingLevel="h3"
       icon={<IconEyeOff />}
       title="No variants included"
       tone="neutral"
