@@ -106,11 +106,12 @@ Use short, atomic write transactions for lease changes, trial claims, finalizati
 
 ## 4. Application routes and frontend composition
 
-The TanStack Router route tree is generated from `client/src/routes/`. The home route is the global simulation queue; there is no top-level `/simulations` route.
+The TanStack Router route tree is generated from `client/src/routes/`. The root route is a small, data-independent Overview page that provides a stable recovery destination. The global simulation queue has its own route at `/simulations/queue`.
 
 | Route | Page |
 | --- | --- |
-| `/` | Global simulation queue and worker utilization |
+| `/` | Static Overview page and workspace navigation |
+| `/simulations/queue` | Global simulation queue and worker utilization |
 | `/projects` | Project collection and search |
 | `/projects/create` | Create project |
 | `/projects/$idOfProject` | Project details and prototype collection |
@@ -136,7 +137,8 @@ The frontend is **route-first for UI composition, feature-first for domain behav
 The route tree is also the primary UI ownership tree:
 
 - Every URL segment is represented by a directory, and the route definition lives inside that directory. Use `route.tsx` for the directory route and `index.tsx` for its index child. For example, `/projects/create` is `routes/projects/create/route.tsx`, `/projects/$idOfProject/edit` is `routes/projects/$idOfProject/edit/route.tsx`, and `/projects/$idOfProject` is the index child `routes/projects/$idOfProject/index.tsx` under its parent `route.tsx`.
-- The root queue is organized in the pathless `(simulation-queue)/` route group. Parentheses are organizational only and do not add a URL segment. The route definition is `routes/(simulation-queue)/index.tsx`.
+- `routes/index.tsx` defines the static Overview page at `/`. It deliberately has no data loaders or feature-specific dependencies so it remains a dependable destination from unknown-error and not-found states.
+- The global simulation queue is a normal route at `/simulations/queue`, defined by `routes/simulations/queue/route.tsx`. Its view model and tests are colocated in `routes/simulations/queue/`.
 - A route file owns URL parameters/search, loaders, route-level validation, and the page component registered with TanStack Router. Define the page and its small local components directly in that route file; only extract substantial or independently meaningful implementations into colocated `-` files/directories.
 - Route-specific components, tables, columns, filters, mobile rows, and forms live beside their owning route. Components used only within one page should normally be defined in that page module, kept unexported, and split into more files only when they have a meaningful independent responsibility or make the page module materially harder to navigate.
 - For larger route implementations, use files or subdirectories beginning with `-` (for example, `-details/` or `-create/`). TanStack Router excludes these from route generation, so they provide colocation without creating URLs. Put cross-page helpers under the nearest common route's `-shared/` directory when their consumers belong to the same route subtree.
@@ -470,7 +472,7 @@ client/src/shared/components/resources/       Resource breadcrumbs, details, des
 client/src/shared/components/ui/              Upstream-oriented shadcn primitives; compose, do not customize
 client/src/shared/development/                 Single scenario runtime, exhaustive route/query registries, fixture IDs, and scenario types/validation
 client/src/app/composition/initialize-development-overrides.ts Development-only scenario configuration loading and runtime initialization
-client/src/app/composition/scenarios-example.ts Tracked reference scenario catalogue composed from feature-owned fixtures
+client/src/app/composition/scenarios.example.ts Tracked reference scenario catalogue composed from feature-owned fixtures
 client/src/shared/forms/                      Shared form hooks, fields, controls, layout and validation
 client/src/shared/hooks/                      Generic application hooks
 client/src/shared/lib/                        Domain-independent utilities and helpers

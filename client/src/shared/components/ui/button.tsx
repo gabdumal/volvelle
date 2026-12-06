@@ -39,13 +39,26 @@ const buttonVariants = cva(
 
 type ButtonProps = ButtonPrimitive.Props & VariantProps<typeof buttonVariants>;
 
-const Button = ({ className, size = "default", variant = "default", ...props }: ButtonProps) => (
-  <ButtonPrimitive
-    className={cn(buttonVariants({ className, size, variant }))}
-    data-slot="button"
-    {...props}
-  />
-);
+const Button = ({
+  className,
+  nativeButton,
+  role,
+  size = "default",
+  variant = "default",
+  ...props
+}: ButtonProps) => {
+  const roleOfButton = role ?? (nativeButton === false ? "link" : null);
+
+  return (
+    <ButtonPrimitive
+      className={cn(buttonVariants({ className, size, variant }))}
+      data-slot="button"
+      nativeButton={nativeButton}
+      {...(roleOfButton === null ? {} : { role: roleOfButton })}
+      {...props}
+    />
+  );
+};
 
 export { Button, buttonVariants };
 export type { ButtonProps };

@@ -126,7 +126,6 @@ const OVERRIDES_OF_ALL_QUERIES_SUCCESS = {
 const createOverridesOfEveryRoute = (
   state: StateOfDevelopmentRoute,
 ): Record<IdOfDevelopmentRoute, OverrideOfDevelopmentRoute> => ({
-  "/(simulation-queue)": { state },
   "/projects": { state },
   "/projects/$idOfProject": { state },
   "/projects/$idOfProject/edit": { state },
@@ -149,6 +148,7 @@ const createOverridesOfEveryRoute = (
   "/projects/$idOfProject/prototypes/create": { state },
   "/projects/create": { state },
   "/settings": { state },
+  "/simulations/queue": { state },
 });
 
 const OVERRIDES_OF_ALL_ROUTES_ERROR = createOverridesOfEveryRoute("error");

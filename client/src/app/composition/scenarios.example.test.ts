@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { ScenarioOfDevelopment } from "@/shared/development/types-of-development-scenarios";
 
-import CONFIGURATION_OF_DEVELOPMENT_SCENARIOS from "@/app/composition/scenarios-example";
+import CONFIGURATION_OF_DEVELOPMENT_SCENARIOS from "@/app/composition/scenarios.example";
 import { SCHEMAS_OF_DEVELOPMENT_QUERIES } from "@/app/composition/schemas-of-development-queries";
 import { PROJECT } from "@/features/projects/development/fixtures-of-project";
 import { PROTOTYPE } from "@/features/prototypes/development/fixtures-of-prototype";
@@ -145,6 +145,10 @@ describe("development scenario validation", () => {
     expect(idsOfSuccessfulQueries).toEqual(idsOfRegisteredQueries);
   });
 
+  it("keeps the static Overview route outside development route-failure scenarios", () => {
+    expect(REGISTRY_OF_DEVELOPMENT_ROUTES).not.toHaveProperty("/");
+  });
+
   it("provides a full-route scenario for every supported route state", () => {
     const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
     const idsOfRegisteredRoutes = Object.keys(REGISTRY_OF_DEVELOPMENT_ROUTES).sort();
@@ -230,7 +234,7 @@ describe("development scenario validation", () => {
           scenarios: {
             normal: {
               queries: { "simulations:queue": null },
-              routes: { "/(simulation-queue)": null },
+              routes: { "/simulations/queue": null },
             },
           },
         },
@@ -246,13 +250,13 @@ describe("development scenario validation", () => {
           activeScenario: "invalid-route-state",
           scenarios: {
             "invalid-route-state": {
-              routes: { "/(simulation-queue)": { state: "unknown" } },
+              routes: { "/simulations/queue": { state: "unknown" } },
             },
           },
         },
         SCHEMAS_OF_DEVELOPMENT_QUERIES,
       ),
-    ).toThrow("scenarios.invalid-route-state.routes./(simulation-queue):");
+    ).toThrow("scenarios.invalid-route-state.routes./simulations/queue:");
   });
 
   it("rejects malformed query override states", () => {

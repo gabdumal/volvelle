@@ -13,6 +13,10 @@ type IdOfRouteWithoutTrailingSlash<TIdOfRoute extends string> = TIdOfRoute exten
 type IdOfNavigableRouteWithoutTrailingSlash = IdOfRouteWithoutTrailingSlash<IdOfNavigableRoute>;
 
 const normalizeIdOfNavigableRoute = (idOfRoute: IdOfNavigableRoute): string => {
+  if (idOfRoute === "/") {
+    return "/";
+  }
+
   if (idOfRoute.endsWith("/")) {
     // oxlint-disable-next-line no-magic-numbers
     return idOfRoute.slice(0, -1);

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { ReturnToParentAction } from "@/shared/components/feedback/states/return-to-parent-action";
 
 describe("ReturnToParentAction", () => {
-  it("renders a navigation button with the configured parent label and link", () => {
+  it("renders a semantic link with the configured parent label and destination", () => {
     const markup = renderToStaticMarkup(
       <ReturnToParentAction
         nameOfParent="prototype"
@@ -13,6 +13,8 @@ describe("ReturnToParentAction", () => {
     );
 
     expect(markup).toContain('href="/projects/example/prototypes/example"');
+    expect(markup).toContain('role="link"');
+    expect(markup).not.toContain('role="button"');
     expect(markup).toContain("Return to prototype");
   });
 });

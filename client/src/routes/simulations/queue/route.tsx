@@ -12,7 +12,7 @@ import { queriesOfSimulation } from "@/features/simulations/data-access/queries-
 import { DECIMAL_PLACES_FOR_PERCENTAGE } from "@/features/simulations/model/utilities-of-simulation";
 import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for-simulation-status";
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
-import { useSimulationQueueViewModel } from "@/routes/(simulation-queue)/-use-simulation-queue-view-model";
+import { useSimulationQueueViewModel } from "@/routes/simulations/queue/-use-simulation-queue-view-model";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { DataLoadingErrorState } from "@/shared/components/feedback/states/data-loading-error-state";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
@@ -368,14 +368,14 @@ const PageForSimulationQueue = () => (
   <Page
     subtitle="Simulations execute in FIFO order. One simulation runs at a time, while its trials use the
       available worker pool."
-    title="Simulations"
+    title="Simulation queue"
     width="full"
   >
     <ContentOfSimulationQueue />
   </Page>
 );
 
-const Route = createFileRoute("/(simulation-queue)/")({
+const Route = createFileRoute("/simulations/queue")({
   component: PageForSimulationQueue,
   loader: async ({ abortController, context, preload }) => {
     // Render the page shell immediately; the queue sections observe these queries and
@@ -383,14 +383,14 @@ const Route = createFileRoute("/(simulation-queue)/")({
     await Promise.all([
       startQueryWithDevelopmentState({
         abortController,
-        idOfRoute: "/(simulation-queue)/",
+        idOfRoute: "/simulations/queue",
         optionsOfQuery: queriesOfSimulation.queueStatus(),
         preload,
         queryClient: context.queryClient,
       }),
       startQueryWithDevelopmentState({
         abortController,
-        idOfRoute: "/(simulation-queue)/",
+        idOfRoute: "/simulations/queue",
         optionsOfQuery: queriesOfSimulation.queue(),
         preload,
         queryClient: context.queryClient,

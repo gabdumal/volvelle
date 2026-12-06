@@ -1,4 +1,10 @@
-import { IconActivity, IconFolder, IconSettings, IconUniverse } from "@tabler/icons-react";
+import {
+  IconActivity,
+  IconFolder,
+  IconHome,
+  IconSettings,
+  IconUniverse,
+} from "@tabler/icons-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 
 import {
@@ -47,7 +53,9 @@ const SidebarOfApp = () => {
       setOpenMobile(false);
     }
   };
+  const isOverviewActive = pathname === "/";
   const isProjectsActive = pathname === "/projects" || pathname.startsWith("/projects/");
+  const isSimulationQueueActive = pathname === "/simulations/queue";
 
   return (
     <Sidebar collapsible="icon" variant="sidebar">
@@ -62,6 +70,17 @@ const SidebarOfApp = () => {
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton
+                    aria-current={isOverviewActive ? "page" : false}
+                    isActive={isOverviewActive}
+                    render={<Link onClick={closeMobileSidebar} to="/" />}
+                    tooltip="Overview"
+                  >
+                    <IconHome aria-hidden="true" />
+                    <span>Overview</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
                     aria-current={isProjectsActive ? "page" : false}
                     isActive={isProjectsActive}
                     render={<Link onClick={closeMobileSidebar} to="/projects" />}
@@ -73,13 +92,13 @@ const SidebarOfApp = () => {
                 </SidebarMenuItem>
                 <SidebarMenuItem>
                   <SidebarMenuButton
-                    aria-current={pathname === "/" ? "page" : false}
-                    isActive={pathname === "/"}
-                    render={<Link onClick={closeMobileSidebar} to="/" />}
-                    tooltip="Simulations"
+                    aria-current={isSimulationQueueActive ? "page" : false}
+                    isActive={isSimulationQueueActive}
+                    render={<Link onClick={closeMobileSidebar} to="/simulations/queue" />}
+                    tooltip="Simulation queue"
                   >
                     <IconActivity aria-hidden="true" />
-                    <span>Simulations</span>
+                    <span>Simulation queue</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               </SidebarMenu>

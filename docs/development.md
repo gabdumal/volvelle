@@ -83,10 +83,10 @@ The frontend checks do not include a custom dependency-graph/architecture checke
 
 The frontend has one named-scenario configuration for both TanStack Router and TanStack Query. It is initialized before React mounts, and the default `normal` scenario leaves all route and query behavior connected to the real application/backend.
 
-The tracked reference catalogue is `client/src/app/composition/scenarios-example.ts`. To create a private local selection, copy it from the repository root:
+The tracked reference catalogue is `client/src/app/composition/scenarios.example.ts`. To create a private local selection, copy it from the repository root:
 
 ```sh
-cp client/src/app/composition/scenarios-example.ts client/src/app/composition/scenarios.local.ts
+cp client/src/app/composition/scenarios.example.ts client/src/app/composition/scenarios.local.ts
 ```
 
 Edit `activeScenario` in the local copy. `client/.gitignore` excludes this file. The local file is a complete replacement for the reference configuration, not an overlay: retain the fixture imports and scenario entries you want to use. When the local file is absent, the application uses the tracked reference catalogue.
@@ -97,7 +97,7 @@ The Vite production build includes an assertion plugin that inspects emitted chu
 
 #### Route scenarios
 
-The route registry is derived from TanStack Router's generated route tree and is exhaustive at compile time. The reference catalogue includes full-route presets, so the selected state applies to whichever registered route is navigated to:
+The route registry is derived from TanStack Router's generated route tree and is exhaustive at compile time for routes with development-aware loaders. The static `/` Overview route is intentionally excluded so it remains a stable recovery destination. The reference catalogue includes full-route presets, so the selected state applies to whichever registered route is navigated to:
 
 - `routes:all-pending` keeps foreground navigation pending until Router aborts it.
 - `routes:all-errors` throws an unexpected route error.
@@ -133,11 +133,11 @@ A scenario may override only the route and query families relevant to that page;
 
 Query states are `pending`, `error`, and `success`. Pending overrides wait until TanStack Query cancels the request. Error overrides throw the configured message. Success overrides return typed fixture data. Optional response delays apply to error/success states and are abort-aware.
 
-`ContentOfSimulationQueue` has rendered-component tests using the real QueryClient and active scenario runtime. They cover loading skeletons, empty states, active/queued combinations, independent failures, retry behavior, and error precedence when a failed query has cached data. Those tests seed cached data directly so the same scenario can test both initial and refetch failure behavior. Scenario validation and fixture-relationship checks live in `client/src/app/composition/scenarios-example.test.ts`.
+`ContentOfSimulationQueue` has rendered-component tests using the real QueryClient and active scenario runtime. They cover loading skeletons, empty states, active/queued combinations, independent failures, retry behavior, and error precedence when a failed query has cached data. Those tests seed cached data directly so the same scenario can test both initial and refetch failure behavior. Scenario validation and fixture-relationship checks live in `client/src/app/composition/scenarios.example.test.ts`.
 
 During development startup, all scenarios in the selected configuration are validated before the application mounts. Validation checks the active scenario, registered route/query identifiers, allowed states, non-negative integer response delays, non-empty error messages, and successful query fixtures against the Zod schema for their query family. Invalid configurations fail fast with path-specific errors; they do not silently fall back to normal behavior.
 
-Feature-owned fixtures live under each feature's `development/` directory. Their cross-feature composition belongs in `client/src/app/composition/scenarios-example.ts`; shared runtime code must not import feature modules. The common reference fixture IDs are `development-project`, `development-prototype`, `development-variant`, and `development-simulation`. Use these IDs in URLs when testing detail routes against the reference fixtures.
+Feature-owned fixtures live under each feature's `development/` directory. Their cross-feature composition belongs in `client/src/app/composition/scenarios.example.ts`; shared runtime code must not import feature modules. The common reference fixture IDs are `development-project`, `development-prototype`, `development-variant`, and `development-simulation`. Use these IDs in URLs when testing detail routes against the reference fixtures.
 
 The variants feature also has a separate `VITE_VARIANTS_DATA_SOURCE=mock` development data source. It is not part of the route/query scenario runtime and remains responsible for the variant mock workflow; do not use it as a second mechanism for query loading/error states.
 
@@ -217,7 +217,7 @@ cargo run --manifest-path src-tauri/Cargo.toml --bin export_bindings
 
 The generated modules are written under `client/src/shared/api/generated/`. Do not hand-edit those files; change the Rust source and regenerate.
 
-TanStack Router generates `client/src/routeTree.gen.ts` from `client/src/routes/`. Do not edit the generated route tree by hand. Use a directory for each URL segment, `route.tsx` for directory route definitions, and `index.tsx` for index child routes. Parenthesized folders such as `(simulation-queue)` are pathless organizational groups; `-`-prefixed files and folders are excluded from route generation and are used for colocated implementation and tests. Add or change route files, then allow the router plugin to regenerate the tree during development/build.
+TanStack Router generates `client/src/routeTree.gen.ts` from `client/src/routes/`. Do not edit the generated route tree by hand. Use a directory for each URL segment, `route.tsx` for directory route definitions, and `index.tsx` for index child routes. The static root Overview page is `routes/index.tsx`; the simulation queue page is `routes/simulations/queue/route.tsx`. Parenthesized folders are pathless organizational groups; `-`-prefixed files and folders are excluded from route generation and are used for colocated implementation and tests. Add or change route files, then allow the router plugin to regenerate the tree during development/build.
 
 `prepare-ludii-service.sh` stages the separately built production distributions under:
 

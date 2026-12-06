@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { keysOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
-import { useSimulationQueueViewModel } from "@/routes/(simulation-queue)/-use-simulation-queue-view-model";
+import { useSimulationQueueViewModel } from "@/routes/simulations/queue/-use-simulation-queue-view-model";
 import { AT_LEAST_ONE, PERCENTAGE_SCALE } from "@/shared/lib/utils";
 
 const ID_OF_ACTIVE_SIMULATION = "simulation-active";

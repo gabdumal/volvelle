@@ -1,13 +1,15 @@
 import type { IdOfNavigableRouteWithoutTrailingSlash } from "@/shared/router/ids-of-routes";
 
-/** Route IDs stay synchronized with TanStack Router's generated route tree. */
-type IdOfDevelopmentRoute = IdOfNavigableRouteWithoutTrailingSlash;
+/**
+ * Only routes with development-aware loaders are eligible for route-state overrides.
+ * The static overview is deliberately excluded so it remains a recovery destination.
+ */
+type IdOfDevelopmentRoute = Exclude<IdOfNavigableRouteWithoutTrailingSlash, "/">;
 const STATES_OF_DEVELOPMENT_ROUTE = ["error", "not-found", "not-loaded", "pending"] as const;
 
 type StateOfDevelopmentRoute = (typeof STATES_OF_DEVELOPMENT_ROUTE)[number];
 
 const REGISTRY_OF_DEVELOPMENT_ROUTES = {
-  "/(simulation-queue)": "Simulations queue",
   "/projects": "Projects",
   "/projects/$idOfProject": "Project details",
   "/projects/$idOfProject/edit": "Edit project",
@@ -26,6 +28,7 @@ const REGISTRY_OF_DEVELOPMENT_ROUTES = {
   "/projects/$idOfProject/prototypes/create": "Create prototype",
   "/projects/create": "Create project",
   "/settings": "Settings",
+  "/simulations/queue": "Simulation queue",
 } satisfies Record<IdOfDevelopmentRoute, string>;
 
 const isIdOfDevelopmentRoute = (idOfRoute: string): idOfRoute is IdOfDevelopmentRoute =>
