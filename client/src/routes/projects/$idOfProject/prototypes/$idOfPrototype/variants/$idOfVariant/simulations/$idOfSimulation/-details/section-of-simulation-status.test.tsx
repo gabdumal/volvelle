@@ -1,11 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vite-plus/test";
 
+import type { StatusOfSimulation } from "@/features/simulations/model/status-of-simulation";
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
 import { SectionOfSimulationStatus } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-status";
 
-const createSimulation = (status: string): DtoOfSimulation => ({
+const createSimulation = (status: StatusOfSimulation): DtoOfSimulation => ({
   configurationJson: "{}",
   countOfTrialsRequested: 1,
   createdAt: "2026-01-01T00:00:00.000Z",
@@ -25,7 +26,7 @@ const failIfLifecycleActionIsInvoked = (): void => {
   throw new Error("Lifecycle actions should not run while rendering static markup.");
 };
 
-const renderSection = (status: string): string =>
+const renderSection = (status: StatusOfSimulation): string =>
   renderToStaticMarkup(
     <SectionOfSimulationStatus
       isPending={false}
@@ -43,16 +44,18 @@ describe("SectionOfSimulationStatus", () => {
 
     expect(markup).toContain('aria-atomic="true"');
     expect(markup).toContain('aria-live="polite"');
+    expect(markup).toContain('role="status"');
     expect(markup).toContain("Running");
     expect(markup).toContain("The simulation is currently processing trials.");
     expect(markup).toContain("Pause");
     expect(markup).toContain("Stop");
   });
 
-  it("preserves an unknown status without inventing a description", () => {
-    const markup = renderSection("futureState");
+  it("describes transitional states without changing the reusable badge contract", () => {
+    const markup = renderSection("stopping");
 
-    expect(markup).toContain("futureState");
-    expect(markup).not.toContain("The simulation is currently processing trials.");
+    expect(markup).toContain("Stopping");
+    expect(markup).toContain("The simulation is stopping after active work finishes.");
+    expect(markup).toContain("Force stop");
   });
 });

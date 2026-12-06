@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
+import { capabilitiesOfSimulationStatus } from "@/features/simulations/model/status-of-simulation";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import {
   AlertDialog,
@@ -33,14 +34,9 @@ const ActionsOfSimulationLifecycle = ({
   onStop,
   simulation,
 }: PropsOfActionsOfSimulationLifecycle) => {
-  const canPause = simulation.status === "running";
-  const canResume = simulation.status === "paused";
-  const canStop =
-    simulation.status === "queued" ||
-    simulation.status === "running" ||
-    simulation.status === "pausing" ||
-    simulation.status === "paused";
-  const canForceStop = simulation.status === "stopping";
+  const { canForceStop, canPause, canResume, canStop } = capabilitiesOfSimulationStatus(
+    simulation.status,
+  );
   const [isStopConfirmationOpen, setIsStopConfirmationOpen] = useState(false);
   const [isForceStopConfirmationOpen, setIsForceStopConfirmationOpen] = useState(false);
 

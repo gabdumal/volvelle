@@ -1,11 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vite-plus/test";
 
+import type { StatusOfSimulation } from "@/features/simulations/model/status-of-simulation";
 import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
 
 import { ActionsOfSimulationLifecycle } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/actions-of-simulation-lifecycle";
 
-const createSimulation = (status: string): DtoOfSimulation => ({
+const createSimulation = (status: StatusOfSimulation): DtoOfSimulation => ({
   configurationJson: "{}",
   countOfTrialsRequested: 1,
   createdAt: "2026-01-01T00:00:00.000Z",
@@ -25,7 +26,7 @@ const failIfLifecycleActionIsInvoked = (): void => {
   throw new Error("Lifecycle actions should not run while rendering static markup.");
 };
 
-const renderActions = (status: string): string =>
+const renderActions = (status: StatusOfSimulation): string =>
   renderToStaticMarkup(
     <ActionsOfSimulationLifecycle
       isPending={false}

@@ -133,7 +133,7 @@ export type DtoOfSimulation_Deserialize = {
 	idOfVariant: string,
 	name: string,
 	notes: string,
-	status: string,
+	status: StatusOfSimulation,
 	fingerprintOfConfiguration: string,
 	countOfTrialsRequested: number,
 	configurationJson: string,
@@ -149,7 +149,7 @@ export type DtoOfSimulation_Serialize = {
 	idOfVariant: string,
 	name: string,
 	notes: string,
-	status: string,
+	status: StatusOfSimulation,
 	fingerprintOfConfiguration: string,
 	countOfTrialsRequested: number,
 	configurationJson: string,
@@ -263,6 +263,8 @@ export type RequestToUpdateAnnotationsOfSimulation = {
 	name: string,
 	notes: string,
 };
+
+export type StatusOfSimulation = "queued" | "running" | "pausing" | "paused" | "stopping" | "cancelling" | "completed" | "stopped" | "cancelled" | "failed";
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

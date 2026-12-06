@@ -129,6 +129,25 @@ mod binding_tests {
         assert!(!simulation_commands.contains("startSimulation"));
         assert!(simulation_commands.contains("DtoOfSimulationQueueStatus"));
         assert!(simulation_commands.contains("DtoOfSimulation"));
+        assert!(simulation_commands.contains("export type StatusOfSimulation ="));
+        for status in [
+            r#""queued""#,
+            r#""running""#,
+            r#""pausing""#,
+            r#""paused""#,
+            r#""stopping""#,
+            r#""cancelling""#,
+            r#""completed""#,
+            r#""stopped""#,
+            r#""cancelled""#,
+            r#""failed""#,
+        ] {
+            assert!(
+                simulation_commands.contains(status),
+                "missing generated simulation status {status}"
+            );
+        }
+        assert!(simulation_commands.contains("status: StatusOfSimulation"));
         assert!(simulation_commands.contains("DtoOfTrial"));
         assert!(simulation_commands.contains("DtoOfSummaryOfSimulation"));
         assert!(simulation_commands.contains("DtoOfLudiiAgentsForGame"));

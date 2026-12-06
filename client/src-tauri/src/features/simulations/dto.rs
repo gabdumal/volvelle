@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::{
-    model::{ConfigurationOfSimulation, Simulation, Trial},
+    model::{ConfigurationOfSimulation, Simulation, StatusOfSimulation, Trial},
     operations::{
         AssignmentRequestedByUser, RequestToCreateSimulation as RequestToCreateSimulationDomain,
     },
@@ -88,7 +88,7 @@ pub struct DtoOfSimulation {
     pub id_of_variant: String,
     pub name: String,
     pub notes: String,
-    pub status: String,
+    pub status: StatusOfSimulation,
     pub fingerprint_of_configuration: String,
     pub count_of_trials_requested: u32,
     pub configuration_json: String,
@@ -108,7 +108,7 @@ impl TryFrom<Simulation> for DtoOfSimulation {
             id_of_variant: simulation.configuration().variant.id.to_string(),
             name: simulation.name().to_string(),
             notes: simulation.notes().to_string(),
-            status: format!("{:?}", simulation.status()).to_lower_camel_case(),
+            status: simulation.status(),
             fingerprint_of_configuration: simulation.fingerprint_of_configuration().0.clone(),
             count_of_trials_requested: simulation.configuration().count_of_trials_requested,
             configuration_json: serialize_configuration_for_frontend(simulation.configuration())?,
@@ -258,7 +258,7 @@ impl ToLowerCamelCase for String {
 
 #[cfg(test)]
 mod tests {
-    use super::{AssignmentOfAgentForSimulation, RequestToCreateSimulation};
+    use super::{AssignmentOfAgentForSimulation, RequestToCreateSimulation, StatusOfSimulation};
     use crate::{
         features::simulations::{
             model::{
@@ -288,6 +288,14 @@ mod tests {
                 parameters_json: Some("{}".to_owned()),
             }],
         }
+    }
+
+    #[test]
+    fn simulation_status_uses_stable_camel_case_serialization() {
+        assert_eq!(
+            serde_json::to_value(StatusOfSimulation::Cancelling).unwrap(),
+            serde_json::json!("cancelling")
+        );
     }
 
     #[test]

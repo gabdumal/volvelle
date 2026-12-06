@@ -7,6 +7,7 @@ import {
   apiOfSimulation,
   isNotFoundErrorOfSimulation,
 } from "@/features/simulations/data-access/api-of-simulation";
+import { isActiveStatusOfSimulation } from "@/features/simulations/model/status-of-simulation";
 import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from "@/shared/lib/time";
 import { queryFunctionWithDevelopmentState } from "@/shared/query/query-function-with-development-state";
 
@@ -15,16 +16,8 @@ const MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH = MILLISECONDS_PER_SECOND;
 const MILLISECONDS_OF_QUEUE_REFRESH = MILLISECONDS_PER_SECOND;
 const MINUTES_OF_AGENT_DISCOVERY_STALE_TIME = 5;
 
-const STATUS_OF_ACTIVE_SIMULATION = new Set([
-  "queued",
-  "running",
-  "pausing",
-  "stopping",
-  "cancelling",
-]);
-
-const shouldPollSimulation = (simulation: DtoOfSimulation | null): boolean =>
-  simulation !== null && STATUS_OF_ACTIVE_SIMULATION.has(simulation.status);
+const shouldPollSimulation = (simulation: Pick<DtoOfSimulation, "status"> | null): boolean =>
+  simulation !== null && isActiveStatusOfSimulation(simulation.status);
 
 const getRefetchIntervalOfQueue = (error: unknown): number | false =>
   isNotFoundErrorOfSimulation(error) ? false : MILLISECONDS_OF_QUEUE_REFRESH;

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use specta::Type;
 
 use super::{
     AttributesOfSimulation, ConfigurationOfSimulation, ErrorOfSimulation,
@@ -11,7 +12,7 @@ use crate::{
     shared::domain::ids::IdOfSimulation,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum StatusOfSimulation {
     Queued,

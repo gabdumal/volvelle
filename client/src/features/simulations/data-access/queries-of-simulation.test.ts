@@ -8,9 +8,13 @@ import {
   queriesOfSimulation,
   shouldPollSimulation,
 } from "@/features/simulations/data-access/queries-of-simulation";
+import {
+  STATUS_OF_SIMULATION,
+  type StatusOfSimulation,
+} from "@/features/simulations/model/status-of-simulation";
 import { MILLISECONDS_PER_SECOND } from "@/shared/lib/time";
 
-const createSimulationWithStatus = (status: string): DtoOfSimulation =>
+const createSimulationWithStatus = (status: StatusOfSimulation): DtoOfSimulation =>
   ({
     configurationJson: "{}",
     countOfTrialsRequested: 10,
@@ -27,9 +31,25 @@ const createSimulationWithStatus = (status: string): DtoOfSimulation =>
     updatedAt: "2026-12-02T00:00:00Z",
   }) satisfies DtoOfSimulation;
 
+const STATUSES_THAT_REQUIRE_POLLING = [
+  STATUS_OF_SIMULATION.queued,
+  STATUS_OF_SIMULATION.running,
+  STATUS_OF_SIMULATION.pausing,
+  STATUS_OF_SIMULATION.stopping,
+  STATUS_OF_SIMULATION.cancelling,
+] as const;
+
+const STATUSES_THAT_DO_NOT_REQUIRE_POLLING = [
+  STATUS_OF_SIMULATION.paused,
+  STATUS_OF_SIMULATION.completed,
+  STATUS_OF_SIMULATION.stopped,
+  STATUS_OF_SIMULATION.cancelled,
+  STATUS_OF_SIMULATION.failed,
+] as const;
+
 describe("Simulation query polling", () => {
   it("polls simulations while queued or in a transitional/execution state", () => {
-    for (const status of ["queued", "running", "pausing", "stopping", "cancelling"]) {
+    for (const status of STATUSES_THAT_REQUIRE_POLLING) {
       expect(shouldPollSimulation(createSimulationWithStatus(status))).toBe(true);
     }
   });
@@ -42,7 +62,7 @@ describe("Simulation query polling", () => {
   });
 
   it("stops polling paused and terminal simulations", () => {
-    for (const status of ["paused", "completed", "stopped", "cancelled", "failed"]) {
+    for (const status of STATUSES_THAT_DO_NOT_REQUIRE_POLLING) {
       expect(shouldPollSimulation(createSimulationWithStatus(status))).toBe(false);
     }
     expect(shouldPollSimulation(null)).toBe(false);

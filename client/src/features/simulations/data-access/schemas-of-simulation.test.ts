@@ -145,6 +145,12 @@ describe("Simulation API response schemas", () => {
     expect(parsedConfiguration?.variant?.optionsInEffect).toEqual(["Board Size=3"]);
   });
 
+  it("rejects simulation statuses that are not part of the backend lifecycle enum", () => {
+    expect(SCHEMA_OF_SIMULATION.safeParse({ ...simulation, status: "futureState" }).success).toBe(
+      false,
+    );
+  });
+
   it("validates worker utilization and rejects occupancy above pool capacity", () => {
     const status = {
       countOfLeasedWorkers: 2,

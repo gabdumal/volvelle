@@ -11,6 +11,8 @@ import type {
   DtoOfTrial,
 } from "@/shared/api/generated/simulations/commands";
 
+import { STATUS_OF_SIMULATION } from "@/features/simulations/model/status-of-simulation";
+
 const MINIMUM_LENGTH_OF_NON_EMPTY_STRING = 1;
 
 const SCHEMA_OF_LUDII_REGISTERED_AGENT = z.object({
@@ -52,18 +54,7 @@ const SCHEMA_OF_SIMULATION = z.object({
   name: z.string(),
   notes: z.string(),
   startedAt: z.string().nullable(),
-  status: z.enum([
-    "queued",
-    "running",
-    "pausing",
-    "paused",
-    "stopping",
-    "cancelling",
-    "completed",
-    "stopped",
-    "cancelled",
-    "failed",
-  ]),
+  status: z.enum(STATUS_OF_SIMULATION),
   updatedAt: z.string(),
 }) satisfies z.ZodType<DtoOfSimulation>;
 
