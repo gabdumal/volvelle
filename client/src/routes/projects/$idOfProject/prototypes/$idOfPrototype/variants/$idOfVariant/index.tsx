@@ -1,5 +1,3 @@
-import type { PropsWithChildren } from "react";
-
 import { IconPencil } from "@tabler/icons-react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 
@@ -35,9 +33,10 @@ import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
-interface PropsOfPageForVariantDetails extends PropsWithChildren {
+interface PropsOfPageForVariantDetails {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
+  idOfPrototype: string;
   variant: DtoOfVariant;
 }
 
@@ -84,8 +83,8 @@ const SectionOfVariantConfiguration = ({ variant }: { variant: DtoOfVariant }) =
 
 const PageForVariantDetails = ({
   ancestors,
-  children,
   idOfProject,
+  idOfPrototype,
   variant,
 }: PropsOfPageForVariantDetails) => {
   const labelOfVariantForPage = labelOfVariant(variant);
@@ -99,7 +98,7 @@ const PageForVariantDetails = ({
             <Link
               params={{
                 idOfProject,
-                idOfPrototype: variant.idOfPrototype,
+                idOfPrototype,
                 idOfVariant: variant.id,
               }}
               search={(previous) => ({ ...previous, tab: "variants" })}
@@ -119,7 +118,11 @@ const PageForVariantDetails = ({
     >
       <SectionOfResourceDetails notes={variant.notes} />
       <SectionOfVariantConfiguration variant={variant} />
-      {children}
+      <SectionOfSimulationsForVariant
+        idOfProject={idOfProject}
+        idOfPrototype={idOfPrototype}
+        idOfVariant={variant.id}
+      />
     </Page>
   );
 };
@@ -144,14 +147,9 @@ const ComponentForRouteToDetailVariant = () => {
     <PageForVariantDetails
       ancestors={createAncestorsOfVariant(project, prototype)}
       idOfProject={idOfProject}
+      idOfPrototype={idOfPrototype}
       variant={variant}
-    >
-      <SectionOfSimulationsForVariant
-        idOfProject={project.id}
-        idOfPrototype={prototype.id}
-        idOfVariant={variant.id}
-      />
-    </PageForVariantDetails>
+    />
   );
 };
 

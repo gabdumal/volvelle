@@ -137,7 +137,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("SectionOfSimulationQueue", () => {
+describe("ContentOfSimulationQueue", () => {
   it("renders independent skeletons while both primary queue queries are pending", async () => {
     await renderQueueScenario("queue:initial-loading");
 

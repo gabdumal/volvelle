@@ -60,7 +60,7 @@ const ListOfEffectiveOptions = ({ isAvailable, options }: PropsOfListOfEffective
                 Show {remainingOptions.length.toLocaleString()} more options
                 <IconChevronDown
                   aria-hidden="true"
-                  className="transition-transform group-data-[open]:rotate-180"
+                  className="transition-transform group-data-open:rotate-180"
                 />
               </Button>
             }

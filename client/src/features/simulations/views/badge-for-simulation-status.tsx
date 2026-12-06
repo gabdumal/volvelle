@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import {
   IconActivity,
   IconAlertCircle,
@@ -10,67 +8,63 @@ import {
   IconPlayerPause,
   IconPlayerStop,
 } from "@tabler/icons-react";
-import { cn } from "cn";
+import { type VariantProps, cva } from "class-variance-authority";
 
 import { Badge } from "@/shared/components/ui/badge";
 
-type VariantOfStatusBadge = NonNullable<Parameters<typeof Badge>[0]["variant"]>;
+type VariantOfBadgeForSimulationStatus = NonNullable<Parameters<typeof Badge>[0]["variant"]>;
 
-const VARIANTS_OF_STATUS: Partial<Record<string, VariantOfStatusBadge>> = {
-  cancelled: "destructive",
-  cancelling: "destructive",
-  completed: "secondary",
-  failed: "destructive",
-  paused: "secondary",
-  pausing: "secondary",
-  queued: "outline",
-  running: "default",
-  stopped: "outline",
-  stopping: "secondary",
-};
+const variantsOfBadgeForSimulationStatus = cva("", {
+  defaultVariants: {
+    size: "default",
+  },
+  variants: {
+    size: {
+      default: "",
+      large: "h-8 gap-1.5 px-3 text-sm [&>svg]:size-4!",
+    },
+  },
+});
 
-interface PropsOfBadgeForStatus {
-  className?: string;
-  icon?: ReactNode;
+interface PresentationOfSimulationStatus {
+  Icon: typeof IconActivity;
+  isAnimated?: boolean;
   label: string;
-  status: string;
+  variant: VariantOfBadgeForSimulationStatus;
 }
 
-const BadgeForStatus = ({ className, icon, label, status }: PropsOfBadgeForStatus) => (
-  <Badge className={className} variant={VARIANTS_OF_STATUS[status] ?? "outline"}>
-    {icon}
-    {label}
-  </Badge>
-);
+const PRESENTATIONS_OF_SIMULATION_STATUS: Partial<Record<string, PresentationOfSimulationStatus>> =
+  {
+    cancelled: { Icon: IconBan, label: "Cancelled", variant: "destructive" },
+    cancelling: {
+      Icon: IconLoader,
+      isAnimated: true,
+      label: "Cancelling",
+      variant: "destructive",
+    },
+    completed: { Icon: IconCircleCheck, label: "Completed", variant: "secondary" },
+    failed: { Icon: IconAlertCircle, label: "Failed", variant: "destructive" },
+    paused: { Icon: IconPlayerPause, label: "Paused", variant: "secondary" },
+    pausing: {
+      Icon: IconLoader,
+      isAnimated: true,
+      label: "Pausing",
+      variant: "secondary",
+    },
+    queued: { Icon: IconClock, label: "Queued", variant: "outline" },
+    running: { Icon: IconActivity, label: "Running", variant: "default" },
+    stopped: { Icon: IconPlayerStop, label: "Stopped", variant: "outline" },
+    stopping: {
+      Icon: IconLoader,
+      isAnimated: true,
+      label: "Stopping",
+      variant: "secondary",
+    },
+  };
 
-const LABELS_OF_SIMULATION_STATUS: Partial<Record<string, string>> = {
-  cancelled: "Cancelled",
-  cancelling: "Cancelling",
-  completed: "Completed",
-  failed: "Failed",
-  paused: "Paused",
-  pausing: "Pausing",
-  queued: "Queued",
-  running: "Running",
-  stopped: "Stopped",
-  stopping: "Stopping",
-};
-
-const ICONS_OF_SIMULATION_STATUS: Partial<Record<string, typeof IconActivity>> = {
-  cancelled: IconBan,
-  cancelling: IconLoader,
-  completed: IconCircleCheck,
-  failed: IconAlertCircle,
-  paused: IconPlayerPause,
-  pausing: IconLoader,
-  queued: IconClock,
-  running: IconActivity,
-  stopped: IconPlayerStop,
-  stopping: IconLoader,
-};
-
-interface PropsOfBadgeForSimulationStatus {
-  size?: "default" | "large";
+interface PropsOfBadgeForSimulationStatus extends VariantProps<
+  typeof variantsOfBadgeForSimulationStatus
+> {
   status: string;
 }
 
@@ -78,25 +72,19 @@ const BadgeForSimulationStatus = ({
   size = "default",
   status,
 }: PropsOfBadgeForSimulationStatus) => {
-  const Icon = ICONS_OF_SIMULATION_STATUS[status];
+  const presentation = PRESENTATIONS_OF_SIMULATION_STATUS[status];
+  const Icon = presentation?.Icon;
 
   return (
-    <BadgeForStatus
-      className={cn(size === "large" && "h-8 gap-1.5 px-3 text-sm [&>svg]:size-4!")}
-      icon={
-        Icon ? (
-          <Icon
-            aria-hidden="true"
-            className={cn(
-              (status === "cancelling" || status === "pausing" || status === "stopping") &&
-                "animate-spin",
-            )}
-          />
-        ) : null
-      }
-      label={LABELS_OF_SIMULATION_STATUS[status] ?? status}
-      status={status}
-    />
+    <Badge
+      className={variantsOfBadgeForSimulationStatus({ size })}
+      variant={presentation?.variant ?? "outline"}
+    >
+      {Icon ? (
+        <Icon aria-hidden="true" className={presentation?.isAnimated ? "animate-spin" : ""} />
+      ) : null}
+      {presentation?.label ?? status}
+    </Badge>
   );
 };
 

@@ -107,7 +107,7 @@ const SimulationQueryErrorFeedback = ({
     />
   );
 
-const SectionOfSimulationQueue = () => {
+const ContentOfSimulationQueue = () => {
   const {
     activeSimulation,
     countOfLeasedWorkers,
@@ -160,6 +160,7 @@ const SectionOfSimulationQueue = () => {
           title="Queue status unavailable"
         />
       )}
+
       {errorOfQueuedSimulations === null ? null : (
         <DataLoadingErrorState
           description="The waiting queue could not be loaded. Check the application status and try again."
@@ -168,6 +169,7 @@ const SectionOfSimulationQueue = () => {
           title="Waiting queue unavailable"
         />
       )}
+
       {isQueueStatusPending ? (
         <div aria-busy="true" className="flex flex-col gap-2 rounded-lg border p-4">
           <Skeleton className="h-4 w-40" />
@@ -175,6 +177,7 @@ const SectionOfSimulationQueue = () => {
           <Skeleton className="h-3 w-56" />
         </div>
       ) : null}
+
       {hasQueueStatusData ? (
         <Card size="sm">
           <CardContent className="flex flex-col gap-2">
@@ -195,6 +198,7 @@ const SectionOfSimulationQueue = () => {
           </CardContent>
         </Card>
       ) : null}
+
       {isActiveSimulationPending ? (
         <div aria-busy="true" className="flex flex-col gap-3 rounded-lg border p-4">
           <div className="flex items-center justify-between gap-3">
@@ -308,7 +312,7 @@ const PageForSimulationQueue = () => (
     title="Simulations"
     width="full"
   >
-    <SectionOfSimulationQueue />
+    <ContentOfSimulationQueue />
   </Page>
 );
 

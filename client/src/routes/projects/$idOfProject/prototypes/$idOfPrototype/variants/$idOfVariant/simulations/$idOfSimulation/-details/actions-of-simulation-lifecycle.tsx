@@ -64,11 +64,13 @@ const ActionsOfSimulationLifecycle = ({
           Pause
         </Button>
       ) : null}
+
       {canResume ? (
         <Button disabled={isPending} onClick={onResume} size="sm">
           Resume
         </Button>
       ) : null}
+
       {canStop ? (
         <AlertDialog onOpenChange={setIsStopConfirmationOpen} open={isStopConfirmationOpen}>
           <AlertDialogTrigger
@@ -99,6 +101,7 @@ const ActionsOfSimulationLifecycle = ({
           </AlertDialogContent>
         </AlertDialog>
       ) : null}
+
       {canForceStop ? (
         <AlertDialog
           onOpenChange={setIsForceStopConfirmationOpen}

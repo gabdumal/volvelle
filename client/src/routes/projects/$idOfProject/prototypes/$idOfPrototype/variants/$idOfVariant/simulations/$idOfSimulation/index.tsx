@@ -6,13 +6,21 @@ import type { DtoOfSimulation } from "@/shared/api/generated/simulations/command
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
 import { useDeleteMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
+import { parseConfigurationOfSimulation } from "@/features/simulations/data-access/schemas-of-simulation";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { NotFoundVariantState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/not-found-variant-state";
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
-import { SectionOfSimulationDetails } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-details";
+import { SectionOfSimulationConfiguration } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-configuration";
+import { SectionOfSimulationPlayerAssignments } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-player-assignments";
+import { SectionOfSimulationResults } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-results";
+import { SectionOfSimulationStatus } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-status";
+import { SectionOfTrialHistoryOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-trial-history-of-simulation";
+import { SectionOfTrialProgressOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-trial-progress-of-simulation";
+import { useSimulationDetails } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/use-simulation-details";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
+import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { Page } from "@/shared/components/layout/page";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
@@ -20,6 +28,9 @@ import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
+import { ItemOfListOfDescriptions } from "@/shared/components/resources/list-of-descriptions";
+import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
+import { EMPTY } from "@/shared/lib/utils";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
@@ -31,8 +42,7 @@ interface PropsOfPageForSimulationDetails {
 }
 
 const DESCRIPTION_OF_SIMULATION_DELETION =
-  "Deleting this simulation cancels any active execution and permanently removes its trial history. " +
-  "This action cannot be undone.";
+  "Deleting this simulation cancels any active execution and permanently removes its trial history. This action cannot be undone.";
 
 const PageForSimulationDetails = ({
   ancestors,
@@ -40,6 +50,19 @@ const PageForSimulationDetails = ({
   idOfPrototype,
   simulation,
 }: PropsOfPageForSimulationDetails) => {
+  const {
+    errorOfMutation: mutationError,
+    handleForceStop,
+    handlePause,
+    handleResume,
+    handleStop,
+    isPendingMutation,
+    retrySummary,
+    retryTrials,
+    stateOfSummary,
+    stateOfTrials,
+  } = useSimulationDetails(simulation);
+  const configuration = parseConfigurationOfSimulation(simulation.configurationJson);
   const deleteMutation = useDeleteMutationOfSimulation();
   const { idOfVariant } = simulation;
   const navigate = useNavigate();
@@ -86,7 +109,70 @@ const PageForSimulationDetails = ({
       title={simulation.name}
       width="full"
     >
-      <SectionOfSimulationDetails simulation={simulation} />
+      <SectionOfSimulationStatus
+        isPending={isPendingMutation}
+        onForceStop={handleForceStop}
+        onPause={handlePause}
+        onResume={handleResume}
+        onStop={handleStop}
+        simulation={simulation}
+      />
+
+      <SectionOfResourceDetails notes={simulation.notes}>
+        <ItemOfListOfDescriptions term="Created">
+          <time dateTime={simulation.createdAt}>
+            {new Date(simulation.createdAt).toLocaleString()}
+          </time>
+        </ItemOfListOfDescriptions>
+      </SectionOfResourceDetails>
+
+      {mutationError === null ? null : (
+        <ErrorAlert
+          description="The requested simulation action could not be completed."
+          error={mutationError}
+          title="Action failed"
+        />
+      )}
+
+      {typeof simulation.messageOfFailure === "string" &&
+      simulation.messageOfFailure.length > EMPTY ? (
+        <ErrorAlert
+          description="The simulation terminated with an error."
+          error={simulation.messageOfFailure}
+          title="Simulation failure"
+        />
+      ) : null}
+
+      <SectionOfTrialProgressOfSimulation
+        countOfTrialsRequested={simulation.countOfTrialsRequested}
+        onRetry={retrySummary}
+        stateOfSummary={stateOfSummary}
+      />
+
+      <SectionOfSimulationConfiguration
+        configuration={configuration}
+        countOfTrialsRequested={simulation.countOfTrialsRequested}
+      />
+
+      <SectionOfSimulationPlayerAssignments configuration={configuration} />
+      {(() => {
+        switch (stateOfSummary.kind) {
+          case "loading":
+          case "error":
+          case "idle":
+            return null;
+
+          case "data":
+            return <SectionOfSimulationResults summary={stateOfSummary.data} />;
+
+          default: {
+            const unhandledState: never = stateOfSummary;
+            throw new Error("Unsupported query state.", { cause: unhandledState });
+          }
+        }
+      })()}
+
+      <SectionOfTrialHistoryOfSimulation onRetry={retryTrials} stateOfTrials={stateOfTrials} />
     </Page>
   );
 };

@@ -10,7 +10,7 @@ import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/defin
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { usePrototypeTabPreference } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/-use-prototype-tab-preference";
-import { SectionOfVariantsForPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/section-of-variants-for-prototype";
+import { ContentOfPrototypeVariants } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/content-of-prototype-variants";
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { Page } from "@/shared/components/layout/page";
@@ -143,7 +143,7 @@ const PageForPrototypeDetails = ({ ancestors, prototype, tab }: PropsOfPageForPr
             <ContentOfPrototypeOverview prototype={prototype} />
           </TabsContent>
           <TabsContent className="w-full min-w-0" value="variants">
-            <SectionOfVariantsForPrototype
+            <ContentOfPrototypeVariants
               idOfProject={idOfProject}
               idOfPrototype={idOfPrototype}
               isActive={selectedTab === "variants"}

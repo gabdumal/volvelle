@@ -28,17 +28,17 @@ const EmptyStateOfVariantCatalogue = () => (
   />
 );
 
-interface PropsOfSectionOfVariantsForPrototype {
+interface PropsOfContentOfPrototypeVariants {
   idOfProject: string;
   idOfPrototype: string;
   isActive: boolean;
 }
 
-const SectionOfVariantsForPrototype = ({
+const ContentOfPrototypeVariants = ({
   idOfProject,
   idOfPrototype,
   isActive,
-}: PropsOfSectionOfVariantsForPrototype) => {
+}: PropsOfContentOfPrototypeVariants) => {
   const queryOfCatalogue = useQuery({
     ...queriesOfVariant.catalogue(idOfPrototype),
     enabled: isActive,
@@ -108,4 +108,4 @@ const SectionOfVariantsForPrototype = ({
   })();
 };
 
-export { SectionOfVariantsForPrototype };
+export { ContentOfPrototypeVariants };
