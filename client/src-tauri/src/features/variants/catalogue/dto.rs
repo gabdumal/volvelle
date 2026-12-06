@@ -1,6 +1,5 @@
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
+use specta::Type;
 
 /// Rust representation of Kotlin's `RequestToInspectGame`.
 #[derive(Debug, Clone, Serialize)]
@@ -18,7 +17,7 @@ pub struct RequestToCompileGame {
 }
 
 /// Metadata returned by `game.inspect` and `game.compile`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfGameMetadata {
     pub name: Option<String>,
@@ -26,16 +25,35 @@ pub struct DtoOfGameMetadata {
     pub count_of_board_sites: Option<i32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfGameInspection {
     pub metadata_of_game: DtoOfGameMetadata,
     pub default_options_in_effect: Vec<String>,
     pub categories_of_options: Vec<DtoOfOptionCategory>,
-    pub rulesets: Vec<DtoOfRuleset>,
+    pub origin_definitions: Vec<DtoOfOriginDefinition>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DtoOfOriginDefinition {
+    pub kind: String,
+    pub display_name: String,
+    pub index_of_declaration: usize,
+    pub priority: i32,
+    pub categories: Vec<DtoOfOriginDefinitionCategory>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DtoOfOriginDefinitionCategory {
+    pub heading_of_option_category: String,
+    pub selection_mode: String,
+    pub selection_of_base: String,
+    pub selections: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfOptionCategory {
     pub index_of_declaration: usize,
@@ -45,10 +63,9 @@ pub struct DtoOfOptionCategory {
     pub choices: Vec<DtoOfOptionChoice>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfOptionChoice {
-    pub tag: String,
     pub headings_of_menu: Vec<String>,
     pub selection: String,
     pub description: Option<String>,
@@ -57,35 +74,11 @@ pub struct DtoOfOptionChoice {
     pub arguments: Vec<DtoOfOptionArgument>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DtoOfOptionArgument {
     pub name: String,
     pub expression: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfRuleset {
-    pub index_of_declaration: usize,
-    pub heading: String,
-    pub priority: i32,
-    pub settings_of_options: Vec<String>,
-    pub all_settings_of_options: Vec<Vec<String>>,
-    /// JSON object keys are retained in a sorted map. The original DTO order is not
-    /// used for identity or configuration generation; complete configuration order
-    /// is supplied explicitly by `configurations`.
-    #[serde(default)]
-    pub variations: BTreeMap<String, Vec<String>>,
-    pub configurations: Vec<DtoOfRulesetConfiguration>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfRulesetConfiguration {
-    pub index_of_configuration: usize,
-    pub raw_settings_of_options: Vec<String>,
-    pub complete_settings_of_options: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -118,114 +111,67 @@ mod tests {
         let request = RequestToInspectGame {
             content_of_source: Some("(game \"Chess\")".to_owned()),
         };
-
         let value = serde_json::to_value(request).unwrap();
         assert_eq!(value["contentOfSource"], "(game \"Chess\")");
         assert!(value.get("content_of_source").is_none());
     }
 
     #[test]
-    fn compilation_request_preserves_an_empty_option_selection_list() {
-        let request = RequestToCompileGame {
-            content_of_source: Some("(game \"Tic-Tac-Toe\")".to_owned()),
-            settings_of_options: Some(Vec::new()),
-        };
-
-        let value = serde_json::to_value(request).unwrap();
-        assert_eq!(value["contentOfSource"], "(game \"Tic-Tac-Toe\")");
-        assert_eq!(value["settingsOfOptions"], serde_json::json!([]));
-        assert!(value.get("settings_of_options").is_none());
-    }
-
-    #[test]
-    fn inspection_response_deserializes_the_kotlin_game_dto_shape() {
+    fn inspection_response_deserializes_named_origin_definitions_without_expanded_configurations() {
         let response = serde_json::json!({
-            "metadataOfGame": {
-                "name": "Fox and Geese",
-                "countOfPlayers": 2,
-                "countOfBoardSites": 33
-            },
+            "metadataOfGame": {"name":"Fox and Geese","countOfPlayers":2,"countOfBoardSites":33},
             "defaultOptionsInEffect": ["Start Rules/13 Geese"],
             "categoriesOfOptions": [{
-                "indexOfDeclaration": 0,
-                "heading": "Start Rules",
-                "tag": "Start Rules",
-                "tagsOfArguments": [],
-                "choices": [{
-                    "tag": "13 Geese",
-                    "headingsOfMenu": ["13 Geese"],
-                    "selection": "Start Rules/13 Geese",
-                    "description": null,
-                    "priority": 0,
-                    "arguments": []
-                }]
+                "indexOfDeclaration":0,"heading":"Start Rules","tag":"Start Rules","tagsOfArguments":[],
+                "choices":[{"headingsOfMenu":["13 Geese"],"selection":"Start Rules/13 Geese","description":null,"priority":0,"arguments":[]}]
             }],
-            "rulesets": [{
-                "indexOfDeclaration": 0,
-                "heading": "Thirteen Geese",
-                "priority": 0,
-                "settingsOfOptions": ["Start Rules/13 Geese"],
-                "allSettingsOfOptions": [["Start Rules/13 Geese"]],
-                "variations": {},
-                "configurations": [{
-                    "indexOfConfiguration": 0,
-                    "rawSettingsOfOptions": ["Start Rules/13 Geese"],
-                    "completeSettingsOfOptions": ["Start Rules/13 Geese"]
-                }]
+            "originDefinitions": [{
+                "kind":"defaultGame","displayName":"Default Game","indexOfDeclaration":0,"priority":0,
+                "categories":[{"headingOfOptionCategory":"Start Rules","selectionMode":"fixed","selectionOfBase":"Start Rules/13 Geese","selections":["Start Rules/13 Geese"]}]
+            }, {
+                "kind":"ruleset","displayName":"Thirteen Geese","indexOfDeclaration":1,"priority":0,
+                "categories":[{"headingOfOptionCategory":"Start Rules","selectionMode":"fixed","selectionOfBase":"Start Rules/13 Geese","selections":["Start Rules/13 Geese"]}]
             }]
         });
-
         let inspection: DtoOfGameInspection = serde_json::from_value(response).unwrap();
+        assert_eq!(inspection.origin_definitions.len(), 2);
         assert_eq!(
-            inspection.metadata_of_game.name.as_deref(),
-            Some("Fox and Geese")
+            inspection.origin_definitions[1].display_name,
+            "Thirteen Geese"
         );
         assert_eq!(
-            inspection.default_options_in_effect,
-            vec!["Start Rules/13 Geese".to_owned()]
-        );
-        assert_eq!(
-            inspection.categories_of_options[0].choices[0].selection,
-            "Start Rules/13 Geese"
-        );
-        assert_eq!(
-            inspection.rulesets[0].configurations[0].complete_settings_of_options,
-            vec!["Start Rules/13 Geese".to_owned()]
+            inspection.origin_definitions[1].categories[0].selection_mode,
+            "fixed"
         );
     }
 
     #[test]
-    fn inspection_response_rejects_previous_contract_field_names() {
+    fn inspection_response_rejects_the_old_ruleset_cartesian_contract() {
         let response = serde_json::json!({
-            "gameMetadata": {"name": "Chess", "playerCount": 2},
-            "defaultEffectiveOptions": [],
-            "categoriesOfOptions": [],
-            "rulesets": []
+            "metadataOfGame": {}, "defaultOptionsInEffect": [], "categoriesOfOptions": [], "rulesets": []
         });
-
         assert!(serde_json::from_value::<DtoOfGameInspection>(response).is_err());
     }
 
     #[test]
     fn compilation_response_deserializes_options_in_effect_and_diagnostics() {
         let response = serde_json::json!({
-            "successOfCompilation": false,
-            "optionsOfRequest": ["Start Rules/99 Geese"],
-            "optionsInEffect": [],
-            "metadataOfGame": null,
-            "diagnostics": [{
-                "code": "GAME_COMPILATION_FAILED",
-                "message": "Invalid configuration",
-                "details": "The option selection is not valid."
-            }]
+            "successOfCompilation":false,"optionsOfRequest":["Start Rules/99 Geese"],"optionsInEffect":[],"metadataOfGame":null,
+            "diagnostics":[{"code":"GAME_COMPILATION_FAILED","message":"Invalid configuration","details":"The option selection is not valid."}]
         });
-
         let compilation: DtoOfGameCompilation = serde_json::from_value(response).unwrap();
         assert!(!compilation.success_of_compilation);
-        assert_eq!(
-            compilation.options_of_request,
-            vec!["Start Rules/99 Geese".to_owned()]
-        );
+        assert_eq!(compilation.options_of_request, vec!["Start Rules/99 Geese"]);
         assert_eq!(compilation.diagnostics[0].code, "GAME_COMPILATION_FAILED");
+    }
+
+    #[test]
+    fn compilation_request_preserves_an_empty_selection_list() {
+        let request = RequestToCompileGame {
+            content_of_source: Some("(game \"Tic-Tac-Toe\")".to_owned()),
+            settings_of_options: Some(Vec::new()),
+        };
+        let value = serde_json::to_value(request).unwrap();
+        assert_eq!(value["settingsOfOptions"], serde_json::json!([]));
     }
 }

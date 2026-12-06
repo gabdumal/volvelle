@@ -110,15 +110,7 @@ mod tests {
                 .await
                 .unwrap();
 
-        assert_eq!(
-            applied_migrations,
-            vec![
-                (1, "projects and prototypes".to_owned()),
-                (2, "variants".to_owned()),
-                (3, "simulations".to_owned()),
-                (4, "simulation deletion".to_owned()),
-            ]
-        );
+        assert_eq!(applied_migrations, vec![(1, "initial schema".to_owned())]);
 
         let completed_data_migrations_exists: i64 = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'completed_data_migrations')",

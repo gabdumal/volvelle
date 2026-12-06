@@ -2,19 +2,45 @@ use tauri::State;
 
 use crate::{
     app::state::StateOfApp,
+    integrations::ludii::RuntimeOfLudii,
     shared::domain::ids::{IdOfPrototype, IdOfVariant, parse_typed_id},
 };
 
 use super::{
     dto::{
-        DtoOfVariant, DtoOfVariantCatalogue, RequestToUpdateActivationOfVariants,
-        RequestToUpdateAnnotationsOfVariant,
+        DtoOfVariant, DtoOfVariantCatalogue, DtoOfVariantCreation, RequestToCreateVariant,
+        RequestToUpdateActivationOfVariants, RequestToUpdateAnnotationsOfVariant,
     },
     errors::CommandErrorOfVariant,
     model::AnnotationsOfVariant,
     operations,
     persistence::ChangeOfVariantActivation,
 };
+
+#[tauri::command]
+#[specta::specta]
+pub async fn create_variant(
+    state: State<'_, StateOfApp>,
+    ludii_service: State<'_, RuntimeOfLudii>,
+    request: RequestToCreateVariant,
+) -> Result<DtoOfVariantCreation, CommandErrorOfVariant> {
+    let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
+    operations::create_variant(
+        &state.database,
+        ludii_service.inner().clone(),
+        id_of_prototype,
+        request.option_selections,
+        request.name,
+        request.notes,
+        request.is_active,
+    )
+    .await
+    .map(|result| DtoOfVariantCreation {
+        variant: DtoOfVariant::from(&result.variant),
+        already_existed: result.already_existed,
+    })
+    .map_err(Into::into)
+}
 
 #[tauri::command]
 #[specta::specta]

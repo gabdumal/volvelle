@@ -18,7 +18,7 @@ class InspectorOfLudiiGame(
             metadataOfGame = extractorOfGameMetadata.extract(game),
             defaultOptionsInEffect = defaultOptionsInEffect,
             categoriesOfOptions = mapperOfOptions.map(game),
-            rulesets = mapperOfRulesets.map(game),
+            originDefinitions = mapperOfRulesets.map(game),
         )
     }
 }

@@ -32,7 +32,6 @@ class MapperOfLudiiOptions {
                         val selection = headingsOfSelection.joinToString("/")
 
                         DtoOfOptionChoice(
-                            tag = option.tag(),
                             headingsOfMenu = headingsOfMenu,
                             selection = selection,
                             description = option.description()?.takeIf(String::isNotBlank),

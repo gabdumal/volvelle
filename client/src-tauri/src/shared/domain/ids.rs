@@ -25,6 +25,18 @@ impl_typed_uuid_kinds! {
             alias = IdOfVariant,
             tag = "variant",
         },
+        OptionCategory = {
+            alias = IdOfOptionCategory,
+            tag = "option_category",
+        },
+        OptionItem = {
+            alias = IdOfOptionItem,
+            tag = "option_item",
+        },
+        OriginDefinition = {
+            alias = IdOfOriginDefinition,
+            tag = "origin_definition",
+        },
         Simulation = {
             alias = IdOfSimulation,
             tag = "simulation",

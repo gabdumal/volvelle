@@ -9,22 +9,14 @@ use crate::features::variants::errors::ErrorOfVariant;
 pub enum ErrorOfVariantCatalogue {
     #[error("Ludii game inspection failed: {0}")]
     FailureOfInspection(String),
-    #[error("Ludii service request failed while compiling a candidate: {0}")]
-    FailureOfCompilationRequest(String),
-    #[error("Ludii could not materialize the source for candidate compilation: {0}")]
-    FailureOfSourceMaterialization(String),
     #[error("Two different configuration in effects produced the same fingerprint: {fingerprint}")]
     CollisionOfFingerprints { fingerprint: String },
     #[error("Ludii returned invalid inspection metadata: {0}")]
     InvalidInspection(String),
     #[error(
-        "The candidate catalogue exceeds the supported 32-bit counter or provenance-index range."
+        "The base-configuration count or declaration index exceeds the supported 32-bit range."
     )]
     OverflowOfCandidateSpaceSize,
-    #[error("Ludii {field} index exceeds the supported 32-bit provenance range.")]
-    IndexOfProvenanceOutOfRange { field: &'static str },
-    #[error("Could not allocate memory for the candidate catalogue: {0}")]
-    FailureOfAllocationOfCandidateSpace(String),
     #[error("Could not create a variant from a successful compilation: {0}")]
     InvalidVariant(#[from] ErrorOfVariant),
 }
@@ -44,14 +36,14 @@ pub struct DiagnosticOfVariantCatalogue {
     pub message: String,
     pub details: Option<String>,
     pub options_of_request: Vec<String>,
-    pub origins: Vec<super::super::model::OriginOfVariant>,
+    pub origins: Vec<super::super::inspection::OriginOfVariant>,
 }
 
 impl DiagnosticOfVariantCatalogue {
     pub(crate) fn from_diagnostic_of_game(
         diagnostic: DtoOfGameDiagnostic,
         options_of_request: &[String],
-        origins: &[super::super::model::OriginOfVariant],
+        origins: &[super::super::inspection::OriginOfVariant],
     ) -> Self {
         Self {
             severity: SeverityOfVariantCatalogueDiagnostic::Error,
@@ -67,7 +59,7 @@ impl DiagnosticOfVariantCatalogue {
 #[cfg(test)]
 mod tests {
     use super::{DiagnosticOfVariantCatalogue, SeverityOfVariantCatalogueDiagnostic};
-    use crate::features::variants::model::OriginOfVariant;
+    use crate::features::variants::inspection::OriginOfVariant;
 
     #[test]
     fn diagnostic_serializes_options_of_request_without_legacy_field_name() {
@@ -77,7 +69,11 @@ mod tests {
             message: "Some requested selections were not in effect.".to_owned(),
             details: None,
             options_of_request: vec!["Players/2".to_owned()],
-            origins: vec![OriginOfVariant::DefaultGame],
+            origins: vec![OriginOfVariant {
+                id_of_origin_definition: crate::shared::domain::ids::IdOfOriginDefinition::new_v4(),
+                kind: crate::features::variants::inspection::KindOfOriginDefinition::DefaultGame,
+                display_name: "Default Game".to_owned(),
+            }],
         };
 
         let value = serde_json::to_value(diagnostic).unwrap();

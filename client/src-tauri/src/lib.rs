@@ -98,12 +98,20 @@ mod binding_tests {
         assert!(variant_commands.contains("optionsOfRequest: string[]"));
         assert!(!variant_commands.contains("effectiveOptions"));
         assert!(!variant_commands.contains("requestedOptions"));
-        assert!(variant_commands.contains("countOfCandidates: number"));
-        assert!(variant_commands.contains("countOfSuccessfulCandidates: number"));
-        assert!(variant_commands.contains("countOfFailedCandidates: number"));
-        assert!(variant_commands.contains("indexOfDeclaration: number"));
-        assert!(variant_commands.contains("indexOfConfiguration: number"));
-        assert!(variant_commands.contains("indexOfCombination: number"));
+        assert!(variant_commands.contains("countOfAutomaticBaseConfigurations: number"));
+        assert!(variant_commands.contains("countOfSuccessfulAutomaticBaseConfigurations: number"));
+        assert!(variant_commands.contains("countOfFailedAutomaticBaseConfigurations: number"));
+        assert!(!variant_commands.contains("countOfCandidates: number"));
+        assert!(!variant_commands.contains("countOfSuccessfulCandidates: number"));
+        assert!(!variant_commands.contains("countOfFailedCandidates: number"));
+        assert!(variant_commands.contains("idOfOriginDefinition: string"));
+        assert!(variant_commands.contains("displayName: string"));
+        assert!(variant_commands.contains("declarationOrder: number"));
+        assert!(!variant_commands.contains("indexOfDeclaration: number"));
+        assert!(!variant_commands.contains("indexOfConfiguration: number"));
+        assert!(!variant_commands.contains("indexOfCombination: number"));
+        assert!(!variant_commands.contains("cartesianCombination"));
+        assert!(!variant_commands.contains("primaryOrigin:"));
 
         let simulation_commands =
             fs::read_to_string(directory.path().join("simulations/commands.ts")).unwrap();

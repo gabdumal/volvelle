@@ -24,8 +24,10 @@ pub enum ErrorOfVariant {
     NameTooLong { maximum_graphemes: usize },
     #[error("Notes cannot exceed {maximum_graphemes} graphemes.")]
     NotesTooLong { maximum_graphemes: usize },
-    #[error("A variant must have at least one provenance origin.")]
-    RequiredOrigin,
+    #[error("A Variant cannot select more than one item from the same option category.")]
+    DuplicateOptionCategorySelection,
+    #[error("A Variant cannot have more than one association to the same Origin Definition.")]
+    DuplicateOriginDefinitionAttribution,
     #[error("A variant cannot contain blank option selections.")]
     BlankOptionInEffect,
 }
@@ -64,6 +66,8 @@ pub struct ErrorCodesOfVariant {
     pub name_is_duplicate: &'static str,
     pub notes_are_too_long: &'static str,
     pub invalid_update_of_activation: &'static str,
+    pub invalid_option_configuration: &'static str,
+    pub compilation_failed: &'static str,
     pub storage_error: &'static str,
 }
 
@@ -77,6 +81,8 @@ pub const ERROR_CODES_OF_VARIANT: ErrorCodesOfVariant = ErrorCodesOfVariant {
     name_is_duplicate: "NAME_IS_DUPLICATE",
     notes_are_too_long: "NOTES_ARE_TOO_LONG",
     invalid_update_of_activation: "INVALID_UPDATE_OF_ACTIVATION",
+    invalid_option_configuration: "INVALID_OPTION_CONFIGURATION",
+    compilation_failed: "VARIANT_COMPILATION_FAILED",
     storage_error: "STORAGE_ERROR",
 };
 
@@ -141,6 +147,14 @@ impl From<super::persistence::ErrorOfVariantPersistence> for CommandErrorOfVaria
                 &message_of_name_is_duplicate(NAMES_OF_VARIANT, Some(NAMES_OF_PROTOTYPE)),
                 Some(FieldOfVariant::Name),
             ),
+            ErrorOfVariantPersistence::InvalidOptionSelection(message) => Self::new(
+                ERROR_CODES_OF_VARIANT.invalid_option_configuration,
+                &message,
+                None,
+            ),
+            ErrorOfVariantPersistence::CompilationFailure(message) => {
+                Self::new(ERROR_CODES_OF_VARIANT.compilation_failed, &message, None)
+            }
             ErrorOfVariantPersistence::DuplicateUpdateOfActivation => Self::new(
                 ERROR_CODES_OF_VARIANT.invalid_update_of_activation,
                 "An activation update contains the same variant more than once.",
@@ -192,8 +206,8 @@ mod tests {
     #[test]
     fn uses_sentence_case_for_entity_names_in_domain_errors() {
         assert_eq!(
-            ErrorOfVariant::RequiredOrigin.to_string(),
-            "A variant must have at least one provenance origin."
+            ErrorOfVariant::DuplicateOptionCategorySelection.to_string(),
+            "A Variant cannot select more than one item from the same option category."
         );
     }
 }

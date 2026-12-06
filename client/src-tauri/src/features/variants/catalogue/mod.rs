@@ -1,13 +1,11 @@
-mod candidates;
 mod dto;
 mod errors;
 mod generator;
 
-pub use candidates::{CandidateForCompilation, generate_compilation_candidates};
 pub use dto::{
     DtoOfGameCompilation, DtoOfGameDiagnostic, DtoOfGameInspection, DtoOfGameMetadata,
-    DtoOfOptionArgument, DtoOfOptionCategory, DtoOfOptionChoice, DtoOfRuleset,
-    DtoOfRulesetConfiguration, RequestToCompileGame, RequestToInspectGame,
+    DtoOfOptionArgument, DtoOfOptionCategory, DtoOfOptionChoice, DtoOfOriginDefinition,
+    DtoOfOriginDefinitionCategory, RequestToCompileGame, RequestToInspectGame,
 };
 pub use errors::{
     DiagnosticOfVariantCatalogue, ErrorOfVariantCatalogue, SeverityOfVariantCatalogueDiagnostic,

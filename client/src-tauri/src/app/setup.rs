@@ -30,6 +30,7 @@ fn commands_builder() -> BuilderOfSpecta {
             prototypes::commands::list_prototypes_of_project,
             prototypes::commands::update_prototype_of_project,
             prototypes::commands::delete_prototype_of_project,
+            variants::commands::create_variant,
             variants::commands::get_catalogue_of_prototype,
             variants::commands::update_activation_of_variants,
             variants::commands::update_annotations_of_variant,
@@ -79,6 +80,7 @@ fn prototypes_commands_builder() -> BuilderOfSpecta {
 fn variants_commands_builder() -> BuilderOfSpecta {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
+            variants::commands::create_variant,
             variants::commands::get_catalogue_of_prototype,
             variants::commands::update_activation_of_variants,
             variants::commands::update_annotations_of_variant,

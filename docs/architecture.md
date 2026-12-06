@@ -33,26 +33,35 @@ Rust is authoritative for Volvelle state and workflow. Kotlin adapts Ludii; it d
 ```text
 Project
 └── Prototype
-    └── Variant catalogue
-        ├── Variants
-        │   └── Simulations
-        │       └── Trials
-        └── Candidate diagnostics
+    └── Prototype inspection (immutable)
+        ├── Option Categories and Items
+        ├── Origin Definitions
+        └── Variants (compiled selections; zero or more Origins)
+            └── Simulations
+                └── Trials
 ```
 
 - A **project** owns prototypes. Project names are unique across the database.
 - A **prototype** belongs to one project and stores a designer-facing name, notes, normalized `.lud` filename, and exact immutable source text. Prototype names are unique within a project.
-- A **variant** is a compiled configuration in effect for one prototype. It stores effective options, a versioned fingerprint, provenance, Ludii metadata, editable name/notes, and activation state. Variant names are optional and unique within a prototype.
+- A **prototype inspection** is the immutable interpretation of the Prototype's Ludii source. It stores all declared Option Categories and Items, the default effective selections, and every named Origin Definition.
+- An **Origin Definition** is a durable configuration source extracted from the Ludii description: either `Default Game` or a named Ruleset. It records one base Item for every Option Category, and for each category whether its selection is fixed or may vary among a declared set of Items. A Ruleset's displayed name is its Ludii name; it is not expanded with variation combinations. Origin Definitions are independent of compiled Variants and survive Variant deletion.
+- A **variant** is one successfully compiled, complete Option Item selection for a Prototype. It stores effective options, the selected Item in every Option Category, a versioned fingerprint, Ludii metadata, editable name/notes, and activation state. It can be associated with zero or more Origin Definitions. Each Variant–Origin Definition pair is unique; its associations are the complete set of definitions that allow that exact selection. Variant names are optional and unique within a prototype.
 - A **simulation** is an independent experimental run associated with a variant. Its execution snapshot includes the variant source/options and metadata, player-to-agent assignments, requested trial count, turn cap, per-agent settings, internal master seed, runtime versions, and internal randomness assessments. Its name and notes are editable annotations; the execution snapshot is immutable after creation. Identical configurations are allowed and represent distinct runs.
 - A **trial** is the independently executable unit. Trials have stable identities/numbers and can finish in any order. Exactly one worker owns a running trial at a time.
 
 Rust validates names and notes by extended grapheme clusters. Project, prototype, variant, and simulation names use the shared name limit (40 graphemes); required names have a minimum of one grapheme. Notes allow 4,000 graphemes. Prototype source filenames are limited to 200 graphemes before normalization and 200 UTF-8 bytes afterward. Source text must be nonblank and is otherwise preserved exactly.
 
-### Variant catalogue
+### Prototype inspection, Origin Definitions, and Variants
 
-The catalogue generator inspects a game, creates Cartesian candidates and complete ruleset configurations, deduplicates requested settings, compiles each unique request, then deduplicates successful results by effective options. A variant can have multiple origins. Primary-origin order is default game, ruleset declaration/configuration order, then Cartesian-combination order. Default-game and ruleset origins contribute to initial activation; Cartesian origin alone does not.
+Kotlin inspection reads Ludii's declared Option Categories, Items, default selections, and named Rulesets. Inspection does not compile games or expand variation products. Rust persists this vocabulary and the Origin Definitions as immutable Prototype-owned data.
 
-A variant configuration fingerprint is a versioned SHA-256 digest of sorted, length-prefixed effective option strings. It identifies effective configuration, not a simulation run. A simulation may retain a configuration fingerprint for diagnostics or grouping, but it is not unique: repeated experiments with identical settings must remain possible.
+Initial Variant generation compiles only the complete Default Game configuration and the base configuration of each Ruleset. Identical complete Item selections are deduplicated before compilation. Other allowed variation choices are not materialized automatically; a user can explicitly create a complete selection later. If no initial configuration compiles, the Prototype and its inspection still persist, and the Variant collection is simply empty.
+
+Origin Definitions are not Variants. A Variant may have no matching Origin Definition, or it may match several. A Ruleset variation can therefore be associated with multiple compiled Variants, and the same Variant may match multiple Origin Definitions. On every create-or-reuse operation, Rust reconciles the Variant's attribution rows to the full set of matching immutable definitions. No primary Origin is stored or selected.
+
+Deleting a Variant removes its Option Item selections and Origin Definition associations but does not delete the Prototype's Origin Definitions. Deleting the Prototype removes the entire inspection and all dependent definitions and Variants.
+
+A Variant configuration fingerprint is a versioned SHA-256 digest of sorted, length-prefixed effective option strings. Configuration identity within one Prototype is the complete selected Option Item for every Option Category; it is not a simulation run. A simulation may retain a configuration fingerprint for diagnostics or grouping, but it is not unique: repeated experiments with identical settings must remain possible.
 
 ### Simulation annotations and deletion
 
@@ -62,7 +71,7 @@ Deleting a simulation is a domain operation, not a direct row removal. The coord
 
 ### Project deletion
 
-Deleting a project must also remove every descendant prototype, variant catalogue, variant, simulation, and trial record. This is coordinated because `simulations.id_of_variant` deliberately uses `ON DELETE RESTRICT`: a project cannot be deleted while a descendant simulation still exists.
+Deleting a project must also remove every descendant Prototype inspection, Origin Definition, Variant, simulation, and trial record. This is coordinated because `simulations.id_of_variant` deliberately uses `ON DELETE RESTRICT`: a project cannot be deleted while a descendant simulation still exists.
 
 The project command performs a bounded cancellation/deletion sequence:
 
@@ -70,24 +79,17 @@ The project command performs a bounded cancellation/deletion sequence:
 2. Ask the global simulation coordinator to cancel each simulation that is not already terminal, and wait until each simulation's worker-control entry is released.
 3. Begin an immediate SQLite write transaction, confirm that the project still exists, and recheck that no descendant simulation is non-terminal. This second check protects against a simulation created concurrently with the cancellation pass.
 4. Delete the now-terminal simulation rows explicitly. Each simulation's trial history is removed by its `ON DELETE CASCADE` relationship.
-5. Delete the project. The existing foreign-key cascades remove its prototypes, variant catalogues, variants, activation records, provenance, and diagnostics.
+5. Delete the project. The existing foreign-key cascades remove its prototypes, inspection metadata, Option Categories and Items, Origin Definitions, Variants, activation records, attributions, and diagnostics.
 
 The command retries the cancellation/deletion sequence up to three times if the transactional recheck detects a newly created non-terminal simulation. If new simulations continue to appear, deletion fails with a coordination error rather than bypassing the worker or foreign-key protections. The persistence transaction contains no worker execution and remains short; worker shutdown happens before it begins.
 
 ## 3. Persistence and database invariants
 
-Rust owns validation and uniqueness. Names are normalized to Unicode NFD, full case-folded, and normalized again for canonical uniqueness keys. SQLite foreign keys and indexes enforce ownership and uniqueness. Triggers protect immutable prototype source, compiled variant data/provenance, simulation execution configuration, queue/lease consistency, and trial lifecycle constraints.
+Rust owns validation and uniqueness. Names are normalized to Unicode NFD, full case-folded, and normalized again for canonical uniqueness keys. SQLite foreign keys and indexes enforce ownership and uniqueness. Triggers protect immutable prototype source, inspection metadata, Option Categories and Items, Origin Definitions, compiled Variant data, simulation execution configuration, queue/lease consistency, and trial lifecycle constraints. Variant–Origin associations are reconciled from the immutable definitions during every create-or-reuse operation.
 
-The current SQLx migration sequence is:
+The SQLx migration baseline is `001_initial_schema.sql`. It defines Projects, Prototypes, immutable inspection metadata, normalized Option Categories and Items, durable Origin Definitions, compiled Variants and their Option Item selections, Variant–Origin associations, and the simulation/trial lifecycle tables and constraints.
 
-| Migration | Responsibility |
-| --- | --- |
-| `001_projects_and_prototypes.sql` | Projects and immutable prototype source |
-| `002_variants.sql` | Variant catalogues, compiled variants, provenance, diagnostics, and activation |
-| `003_simulations.sql` | Simulation snapshots, trials, FIFO queue, execution lease, worker ownership, and lifecycle constraints |
-| `004_simulation_deletion.sql` | Terminal-state deletion guard, cascade deletion of trial history, and protection against standalone trial deletion |
-
-Do not rewrite an applied migration to describe a later schema change. Add a new forward migration and update Rust persistence, constraints, migration tests, generated contracts where applicable, and this documentation together. The [development guide](development.md) describes local database and migration workflow.
+This baseline intentionally replaces the previous migration history and is compatible only with a fresh local database. Do not apply it over an existing database that has the old migration checksums or tables. The [development guide](development.md) describes the required local reset.
 
 Important database guarantees:
 

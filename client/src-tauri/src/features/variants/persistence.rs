@@ -5,24 +5,24 @@ use thiserror::Error;
 
 use crate::{
     features::variants::{
-        activation::is_active_by_default,
         catalogue::{
             DiagnosticOfVariantCatalogue, PartsOfGeneratedVariantCatalogue,
             SeverityOfVariantCatalogueDiagnostic,
         },
         errors::ErrorOfVariant,
-        fingerprint::{FingerprintOfConfiguration, VERSION_OF_CONFIGURATION_FINGERPRINT},
-        model::{
-            AnnotationsOfVariant, AttributesOfVariant, MetadataOfGame, OriginOfVariant, Variant,
+        fingerprint::VERSION_OF_CONFIGURATION_FINGERPRINT,
+        inspection::{
+            InspectionOfPrototype, KindOfOriginDefinition, OptionSelection, OriginOfVariant,
         },
+        model::{AnnotationsOfVariant, AttributesOfVariant, MetadataOfGame, Variant},
     },
     shared::domain::{
         canonical_name::key_of_canonical_name,
-        ids::{IdOfPrototype, IdOfVariant},
+        ids::{
+            IdOfOptionCategory, IdOfOptionItem, IdOfOriginDefinition, IdOfPrototype, IdOfVariant,
+        },
     },
 };
-
-use super::catalogue::DtoOfGameInspection;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChangeOfVariantActivation {
@@ -33,7 +33,7 @@ pub struct ChangeOfVariantActivation {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogueFromStorage {
     pub id_of_prototype: IdOfPrototype,
-    pub inspection: DtoOfGameInspection,
+    pub inspection: InspectionOfPrototype,
     pub variants: Vec<Variant>,
     pub diagnostics: Vec<DiagnosticOfVariantCatalogue>,
     pub count_of_candidates: u32,
@@ -49,14 +49,20 @@ pub enum ErrorOfVariantPersistence {
     Serialization(#[from] serde_json::Error),
     #[error("Stored variant data is invalid: {0}")]
     InvalidStoredData(String),
-    #[error("The variant catalogue for this prototype was not found.")]
+    #[error("The immutable Ludii inspection for this prototype was not found.")]
     CatalogueOfVariantsNotFound,
     #[error("The requested variant was not found.")]
     VariantNotFound,
+    #[error("The selected option configuration is invalid: {0}")]
+    InvalidOptionSelection(String),
+    #[error("Ludii could not compile this Variant configuration: {0}")]
+    CompilationFailure(String),
     #[error("The variant belongs to a different prototype.")]
     InvalidRelationshipOfPrototype,
     #[error("A variant with this name already exists in the prototype.")]
     DuplicateNameOfVariant,
+    #[error("A variant with this configuration already exists with different option selections.")]
+    FingerprintCollision,
     #[error("The same variant appears more than once in an activation update.")]
     DuplicateUpdateOfActivation,
     #[error("Stored variant data uses unsupported fingerprint version {0}.")]
@@ -66,13 +72,11 @@ pub enum ErrorOfVariantPersistence {
 }
 
 #[derive(Debug, FromRow)]
-struct RowOfCatalogue {
-    id_of_prototype: String,
+struct RowOfInspection {
     json_of_inspection: String,
-    count_of_candidates: i64,
-    count_of_successful_candidates: i64,
-    count_of_failed_candidates: i64,
-    version_of_fingerprint_algorithm: i64,
+    count_of_automatic_base_configurations: i64,
+    count_of_successful_automatic_base_configurations: i64,
+    count_of_failed_automatic_base_configurations: i64,
 }
 
 #[derive(Debug, FromRow)]
@@ -85,17 +89,23 @@ struct RowOfVariant {
     fingerprint: String,
     version_of_fingerprint: i64,
     json_of_options_in_effect: String,
-    json_of_primary_origin: String,
     json_of_metadata_of_game: String,
     is_active: Option<i64>,
 }
 
 #[derive(Debug, FromRow)]
-struct RowOfOrigin {
+struct RowOfVariantOptionSelection {
     id_of_variant: String,
-    ordinal: i64,
-    kind_of_origin: String,
-    json_of_origin: String,
+    id_of_option_category: String,
+    id_of_option_item: String,
+}
+
+#[derive(Debug, FromRow)]
+struct RowOfVariantOrigin {
+    id_of_variant: String,
+    id_of_origin_definition: String,
+    kind: String,
+    display_name: String,
 }
 
 #[derive(Debug, FromRow)]
@@ -108,86 +118,17 @@ struct RowOfDiagnostic {
     json_of_origins: String,
 }
 
-/// Inserts the immutable catalogue and its mutable activation defaults into the
-/// caller's transaction. Prototype creation owns the surrounding transaction so
-/// the prototype and all generated records commit or roll back together.
+/// Persists the immutable Ludii inspection, durable Origin Definitions, successful
+/// automatic base Variants, and compilation diagnostics in the Prototype transaction.
 pub async fn insert_generated_catalogue(
     connection: &mut SqliteConnection,
     catalogue: &PartsOfGeneratedVariantCatalogue,
 ) -> Result<(), ErrorOfVariantPersistence> {
     validate_generated_catalogue(catalogue)?;
-    let json_of_inspection = serde_json::to_string(&catalogue.inspection)?;
-
-    sqlx::query(
-        "INSERT INTO catalogues_of_variants_of_prototype \
-         (id_of_prototype, json_of_inspection, count_of_candidates, count_of_successful_candidates, \
-          count_of_failed_candidates, version_of_fingerprint_algorithm) \
-         VALUES (?, ?, ?, ?, ?, ?)",
-    )
-    .bind(catalogue.id_of_prototype.to_string())
-    .bind(json_of_inspection)
-    .bind(to_database_catalogue_count(catalogue.count_of_candidates))
-    .bind(to_database_catalogue_count(
-        catalogue.count_of_successful_candidates,
-    ))
-    .bind(to_database_catalogue_count(
-        catalogue.count_of_failed_candidates,
-    ))
-    .bind(VERSION_OF_CONFIGURATION_FINGERPRINT)
-    .execute(&mut *connection)
-    .await?;
+    insert_option_and_origin_definitions(connection, catalogue).await?;
 
     for variant in &catalogue.variants {
-        if variant.id_of_prototype() != &catalogue.id_of_prototype {
-            return Err(ErrorOfVariantPersistence::InvalidRelationshipOfPrototype);
-        }
-
-        let json_of_options_in_effect = serde_json::to_string(variant.options_in_effect())?;
-        let json_of_primary_origin = serde_json::to_string(variant.primary_origin())?;
-        let json_of_metadata_of_game = serde_json::to_string(variant.metadata_of_game())?;
-
-        sqlx::query(
-            "INSERT INTO variants_of_prototype \
-             (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint, \
-              json_of_options_in_effect, json_of_primary_origin, json_of_metadata_of_game) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(variant.id().to_string())
-        .bind(variant.id_of_prototype().to_string())
-        .bind(variant.name().map(|name| name.as_ref().to_owned()))
-        .bind(
-            variant
-                .name()
-                .map(|name| key_of_canonical_name(name.as_ref())),
-        )
-        .bind(variant.notes().as_ref())
-        .bind(variant.fingerprint().as_ref())
-        .bind(VERSION_OF_CONFIGURATION_FINGERPRINT)
-        .bind(json_of_options_in_effect)
-        .bind(json_of_primary_origin)
-        .bind(json_of_metadata_of_game)
-        .execute(&mut *connection)
-        .await?;
-
-        for (ordinal, origin) in variant.origins().iter().enumerate() {
-            let (kind_of_origin, json_of_origin) = serialize_origin(origin)?;
-            sqlx::query(
-                "INSERT INTO origins_of_variant (id_of_variant, ordinal, kind_of_origin, json_of_origin) \
-                 VALUES (?, ?, ?, ?)",
-            )
-            .bind(variant.id().to_string())
-            .bind(to_database_ordinal(ordinal)?)
-            .bind(kind_of_origin)
-            .bind(json_of_origin)
-            .execute(&mut *connection)
-            .await?;
-        }
-
-        sqlx::query("INSERT INTO activation_of_variant (id_of_variant, is_active) VALUES (?, ?)")
-            .bind(variant.id().to_string())
-            .bind(if variant.is_active() { 1_i64 } else { 0_i64 })
-            .execute(&mut *connection)
-            .await?;
+        insert_variant(connection, variant).await?;
     }
 
     for diagnostic in &catalogue.diagnostics {
@@ -207,102 +148,186 @@ pub async fn insert_generated_catalogue(
         .await?;
     }
 
+    // Insert this row last. It seals the immutable Ludii vocabulary and Origin
+    // Definitions; SQL triggers reject later additions to those tables.
+    sqlx::query(
+        "INSERT INTO inspection_of_prototype \
+         (id_of_prototype, json_of_metadata_of_game, json_of_inspection, \
+          count_of_automatic_base_configurations, count_of_successful_automatic_base_configurations, \
+          count_of_failed_automatic_base_configurations) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(catalogue.id_of_prototype.to_string())
+    .bind(serde_json::to_string(&catalogue.inspection.metadata_of_game)?)
+    .bind(serde_json::to_string(&catalogue.inspection)?)
+    .bind(i64::from(catalogue.count_of_candidates))
+    .bind(i64::from(catalogue.count_of_successful_candidates))
+    .bind(i64::from(catalogue.count_of_failed_candidates))
+    .execute(&mut *connection)
+    .await?;
+
+    Ok(())
+}
+
+async fn insert_option_and_origin_definitions(
+    connection: &mut SqliteConnection,
+    catalogue: &PartsOfGeneratedVariantCatalogue,
+) -> Result<(), ErrorOfVariantPersistence> {
+    for category in &catalogue.inspection.categories_of_options {
+        if category.id_of_prototype != catalogue.id_of_prototype {
+            return Err(ErrorOfVariantPersistence::InvalidRelationshipOfPrototype);
+        }
+        sqlx::query(
+            "INSERT INTO option_categories_of_prototype \
+             (id, id_of_prototype, tag, heading, declaration_order, json_of_argument_tags) \
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(category.id.to_string())
+        .bind(category.id_of_prototype.to_string())
+        .bind(&category.tag)
+        .bind(&category.heading)
+        .bind(i64::from(category.declaration_order))
+        .bind(serde_json::to_string(&category.tags_of_arguments)?)
+        .execute(&mut *connection)
+        .await?;
+
+        for item in &category.items {
+            sqlx::query(
+                "INSERT INTO option_items_of_category \
+                 (id, id_of_option_category, id_of_prototype, selection, json_of_headings_of_menu, description, priority, declaration_order, json_of_arguments) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(item.id.to_string())
+            .bind(category.id.to_string())
+            .bind(category.id_of_prototype.to_string())
+            .bind(&item.selection)
+            .bind(serde_json::to_string(&item.headings_of_menu)?)
+            .bind(item.description.as_deref())
+            .bind(i64::from(item.priority))
+            .bind(i64::from(item.declaration_order))
+            .bind(serde_json::to_string(&item.arguments)?)
+            .execute(&mut *connection)
+            .await?;
+        }
+    }
+
+    for origin in &catalogue.inspection.origin_definitions {
+        if origin.id_of_prototype != catalogue.id_of_prototype {
+            return Err(ErrorOfVariantPersistence::InvalidRelationshipOfPrototype);
+        }
+        sqlx::query(
+            "INSERT INTO origin_definitions_of_prototype \
+             (id, id_of_prototype, kind, display_name, declaration_order, priority) \
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(origin.id.to_string())
+        .bind(origin.id_of_prototype.to_string())
+        .bind(kind_for_database(origin.kind))
+        .bind(&origin.display_name)
+        .bind(i64::from(origin.declaration_order))
+        .bind(i64::from(origin.priority))
+        .execute(&mut *connection)
+        .await?;
+
+        for category in &origin.categories {
+            sqlx::query(
+                "INSERT INTO origin_definition_categories \
+                 (id_of_origin_definition, id_of_option_category, id_of_prototype, selection_mode, id_of_base_option_item) \
+                 VALUES (?, ?, ?, ?, ?)",
+            )
+            .bind(origin.id.to_string())
+            .bind(category.id_of_option_category.to_string())
+            .bind(origin.id_of_prototype.to_string())
+            .bind(selection_mode_for_database(category.selection_mode))
+            .bind(category.id_of_base_option_item.to_string())
+            .execute(&mut *connection)
+            .await?;
+
+            for id_of_item in &category.ids_of_allowed_option_items {
+                sqlx::query(
+                    "INSERT INTO origin_definition_items \
+                     (id_of_origin_definition, id_of_option_category, id_of_option_item, id_of_prototype, is_base_selection) \
+                     VALUES (?, ?, ?, ?, ?)",
+                )
+                .bind(origin.id.to_string())
+                .bind(category.id_of_option_category.to_string())
+                .bind(id_of_item.to_string())
+                .bind(origin.id_of_prototype.to_string())
+                .bind(if id_of_item == &category.id_of_base_option_item { 1_i64 } else { 0_i64 })
+                .execute(&mut *connection)
+                .await?;
+            }
+        }
+    }
+
     Ok(())
 }
 
 fn validate_generated_catalogue(
     catalogue: &PartsOfGeneratedVariantCatalogue,
 ) -> Result<(), ErrorOfVariantPersistence> {
-    let expected_count_of_candidates = catalogue
+    if catalogue
+        .inspection
+        .categories_of_options
+        .iter()
+        .any(|category| category.id_of_prototype != catalogue.id_of_prototype)
+        || catalogue
+            .inspection
+            .origin_definitions
+            .iter()
+            .any(|origin| origin.id_of_prototype != catalogue.id_of_prototype)
+        || catalogue
+            .variants
+            .iter()
+            .any(|variant| variant.id_of_prototype() != &catalogue.id_of_prototype)
+    {
+        return Err(ErrorOfVariantPersistence::InvalidRelationshipOfPrototype);
+    }
+
+    let expected_candidate_count = catalogue
         .count_of_successful_candidates
         .checked_add(catalogue.count_of_failed_candidates)
         .ok_or_else(|| {
-            ErrorOfVariantPersistence::InvalidStoredData(
-                "generated candidate counters overflowed".to_owned(),
-            )
+            ErrorOfVariantPersistence::InvalidStoredData("candidate counters overflowed".to_owned())
         })?;
-
-    if catalogue.count_of_candidates != expected_count_of_candidates {
+    if expected_candidate_count != catalogue.count_of_candidates {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "generated candidate counters are inconsistent".to_owned(),
-        ));
-    }
-    if catalogue.variants.is_empty() {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "a persisted variant catalogue must contain at least one successfully compiled variant"
-                .to_owned(),
-        ));
-    }
-    let count_of_unique_variants = u32::try_from(catalogue.variants.len()).map_err(|_| {
-        ErrorOfVariantPersistence::InvalidStoredData(
-            "unique variant count exceeds the supported 32-bit counter range".to_owned(),
-        )
-    })?;
-    if count_of_unique_variants > catalogue.count_of_successful_candidates {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "the number of unique variants exceeds the number of successful compilation candidates"
-                .to_owned(),
+            "automatic base-configuration counters are inconsistent".to_owned(),
         ));
     }
 
-    let mut variant_ids = HashSet::new();
+    let mut identifiers = HashSet::new();
     let mut fingerprints = HashSet::new();
-    let mut keys_of_name = HashSet::new();
-    let mut default_variants = Vec::new();
-
     for variant in &catalogue.variants {
-        if variant.id_of_prototype() != &catalogue.id_of_prototype {
-            return Err(ErrorOfVariantPersistence::InvalidRelationshipOfPrototype);
-        }
-        if !variant_ids.insert(variant.id()) {
+        if variant.option_selections().len() != catalogue.inspection.categories_of_options.len() {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "generated variant identifiers must be unique within a catalogue".to_owned(),
+                "an automatically generated Variant does not select every option category"
+                    .to_owned(),
             ));
         }
-        if !fingerprints.insert(variant.fingerprint()) {
-            return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "generated variant fingerprints must be unique within a catalogue".to_owned(),
-            ));
-        }
-        if let Some(name) = variant.name()
-            && !keys_of_name.insert(key_of_canonical_name(name.as_ref()))
+        if !identifiers.insert(*variant.id())
+            || !fingerprints.insert(variant.fingerprint().to_string())
         {
-            return Err(ErrorOfVariantPersistence::DuplicateNameOfVariant);
-        }
-        if variant.is_active() != is_active_by_default(variant.origins()) {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "generated variant activation does not match the initial activation policy"
+                "automatically generated Variant identifiers and configurations must be unique"
                     .to_owned(),
             ));
         }
-        if variant.origins().contains(&OriginOfVariant::DefaultGame) {
-            default_variants.push(variant);
-        }
-    }
-
-    if default_variants.len() > 1 {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "a prototype catalogue cannot contain more than one default-game variant".to_owned(),
-        ));
-    }
-
-    if let Some(default_variant) = default_variants.first() {
-        let expected_fingerprint = FingerprintOfConfiguration::from_options_in_effect(
-            &catalogue.inspection.default_options_in_effect,
-        );
-        if default_variant.fingerprint() != &expected_fingerprint {
+        let expected_origins = catalogue
+            .inspection
+            .all_matching_origins(variant.option_selections());
+        if expected_origins != variant.origins() {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "the default-game origin is attached to a variant with different options in effect"
+                "a Variant does not contain the complete set of matching Origin Definitions"
                     .to_owned(),
             ));
         }
-    } else if !catalogue
-        .diagnostics
-        .iter()
-        .any(|diagnostic| diagnostic.code == "DEFAULT_CONFIGURATION_NOT_IN_CARTESIAN_PRODUCT")
+    }
+
+    if u32::try_from(catalogue.variants.len()).unwrap_or(u32::MAX)
+        > catalogue.count_of_successful_candidates
     {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "the generated catalogue has no default-game variant and no diagnostic explaining why"
+            "the number of unique Variants exceeds successful base-configuration compilations"
                 .to_owned(),
         ));
     }
@@ -310,9 +335,171 @@ fn validate_generated_catalogue(
     Ok(())
 }
 
-/// Updates only designer-authored variant annotations. The compiled configuration,
-/// identity, and provenance columns are protected by the SQLite immutability trigger.
-pub async fn update_annotations_of_variant(
+async fn insert_variant(
+    connection: &mut SqliteConnection,
+    variant: &Variant,
+) -> Result<(), ErrorOfVariantPersistence> {
+    sqlx::query(
+        "INSERT INTO variants_of_prototype \
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint, json_of_options_in_effect, json_of_metadata_of_game) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(variant.id().to_string())
+    .bind(variant.id_of_prototype().to_string())
+    .bind(variant.name().map(|name| name.as_ref().to_owned()))
+    .bind(variant.name().map(|name| key_of_canonical_name(name.as_ref())))
+    .bind(variant.notes().as_ref())
+    .bind(variant.fingerprint().as_ref())
+    .bind(VERSION_OF_CONFIGURATION_FINGERPRINT)
+    .bind(serde_json::to_string(variant.options_in_effect())?)
+    .bind(serde_json::to_string(variant.metadata_of_game())?)
+    .execute(&mut *connection)
+    .await
+    .map_err(map_write_error)?;
+
+    for selection in variant.option_selections() {
+        sqlx::query(
+            "INSERT INTO variant_option_selections \
+             (id_of_variant, id_of_option_category, id_of_option_item, id_of_prototype) \
+             VALUES (?, ?, ?, ?)",
+        )
+        .bind(variant.id().to_string())
+        .bind(selection.id_of_option_category.to_string())
+        .bind(selection.id_of_option_item.to_string())
+        .bind(variant.id_of_prototype().to_string())
+        .execute(&mut *connection)
+        .await?;
+    }
+
+    insert_origin_attributions(
+        connection,
+        variant.id_of_prototype(),
+        *variant.id(),
+        variant.origins(),
+    )
+    .await?;
+
+    sqlx::query("INSERT INTO activation_of_variant (id_of_variant, is_active) VALUES (?, ?)")
+        .bind(variant.id().to_string())
+        .bind(if variant.is_active() { 1_i64 } else { 0_i64 })
+        .execute(&mut *connection)
+        .await?;
+
+    Ok(())
+}
+
+async fn insert_origin_attributions(
+    connection: &mut SqliteConnection,
+    id_of_prototype: &IdOfPrototype,
+    id_of_variant: IdOfVariant,
+    origins: &[OriginOfVariant],
+) -> Result<(), ErrorOfVariantPersistence> {
+    for origin in origins {
+        sqlx::query(
+            "INSERT INTO origins_of_variant (id_of_variant, id_of_origin_definition, id_of_prototype) VALUES (?, ?, ?)",
+        )
+        .bind(id_of_variant.to_string())
+        .bind(origin.id_of_origin_definition.to_string())
+        .bind(id_of_prototype.to_string())
+        .execute(&mut *connection)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Reuses an existing exact selection when present, otherwise inserts the compiled
+/// Variant. In either case it reconciles attributions against every immutable
+/// Origin Definition that matches the complete selection.
+pub async fn insert_or_reuse_variant(
+    database: &SqlitePool,
+    variant: &Variant,
+    inspection: &InspectionOfPrototype,
+) -> Result<(IdOfVariant, bool), ErrorOfVariantPersistence> {
+    let matching_origins = inspection.all_matching_origins(variant.option_selections());
+    if matching_origins != variant.origins() {
+        return Err(ErrorOfVariantPersistence::InvalidStoredData(
+            "Variant creation must supply all matching Origin Definitions".to_owned(),
+        ));
+    }
+
+    // Acquire SQLite's write reservation before checking the fingerprint. Two
+    // concurrent creates for the same configuration then serialize here: the
+    // second transaction sees and reuses the first committed Variant.
+    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
+    let existing = sqlx::query_as::<_, (String, String)>(
+        "SELECT id, json_of_options_in_effect FROM variants_of_prototype \
+         WHERE id_of_prototype = ? AND fingerprint = ?",
+    )
+    .bind(variant.id_of_prototype().to_string())
+    .bind(variant.fingerprint().as_ref())
+    .fetch_optional(&mut *transaction)
+    .await?;
+
+    if let Some((id, json_of_options_in_effect)) = existing {
+        let stored_options: Vec<String> = serde_json::from_str(&json_of_options_in_effect)?;
+        if stored_options != variant.options_in_effect() {
+            return Err(ErrorOfVariantPersistence::FingerprintCollision);
+        }
+        let id_of_existing_variant = id.parse::<IdOfVariant>().map_err(|error| {
+            ErrorOfVariantPersistence::InvalidStoredData(format!(
+                "invalid variant identifier: {error}"
+            ))
+        })?;
+        let stored_selections = sqlx::query_as::<_, (String, String)>(
+            "SELECT id_of_option_category, id_of_option_item FROM variant_option_selections \
+             WHERE id_of_variant = ? ORDER BY id_of_option_category",
+        )
+        .bind(&id)
+        .fetch_all(&mut *transaction)
+        .await?
+        .into_iter()
+        .map(|(category, item)| {
+            Ok(OptionSelection {
+                id_of_option_category: parse_id::<IdOfOptionCategory>(
+                    &category,
+                    "option category",
+                )?,
+                id_of_option_item: parse_id::<IdOfOptionItem>(&item, "option item")?,
+            })
+        })
+        .collect::<Result<Vec<_>, ErrorOfVariantPersistence>>()?;
+        if canonicalize_selections(stored_selections)
+            != canonicalize_selections(variant.option_selections().to_vec())
+        {
+            return Err(ErrorOfVariantPersistence::FingerprintCollision);
+        }
+
+        sqlx::query("DELETE FROM origins_of_variant WHERE id_of_variant = ?")
+            .bind(&id)
+            .execute(&mut *transaction)
+            .await?;
+        insert_origin_attributions(
+            &mut transaction,
+            variant.id_of_prototype(),
+            id_of_existing_variant,
+            &matching_origins,
+        )
+        .await?;
+        transaction.commit().await?;
+        return Ok((id_of_existing_variant, true));
+    }
+
+    insert_variant(&mut transaction, variant).await?;
+    transaction.commit().await?;
+    Ok((*variant.id(), false))
+}
+
+fn canonicalize_selections(mut selections: Vec<OptionSelection>) -> Vec<OptionSelection> {
+    selections.sort_by_key(|selection| {
+        (
+            selection.id_of_option_category.to_string(),
+            selection.id_of_option_item.to_string(),
+        )
+    });
+    selections
+}
+
+async fn update_annotations_internal(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
     id_of_variant: IdOfVariant,
@@ -344,40 +531,38 @@ pub async fn update_annotations_of_variant(
     .bind(id_of_variant.to_string())
     .execute(database)
     .await
-    .map_err(|error| match error {
-        sqlx::Error::Database(database_error) if database_error.is_unique_violation() => {
-            ErrorOfVariantPersistence::DuplicateNameOfVariant
-        }
-        other => ErrorOfVariantPersistence::Storage(other),
-    })?;
+    .map_err(map_write_error)?;
 
     if result.rows_affected() == 0 {
-        let variant_exists = sqlx::query_scalar::<_, i64>(
+        let exists = sqlx::query_scalar::<_, i64>(
             "SELECT EXISTS(SELECT 1 FROM variants_of_prototype WHERE id = ? AND id_of_prototype = ?)",
         )
         .bind(id_of_variant.to_string())
         .bind(id_of_prototype.to_string())
         .fetch_one(database)
         .await?;
-
-        if variant_exists == 0 {
+        if exists == 0 {
             return Err(ErrorOfVariantPersistence::VariantNotFound);
         }
         if key_of_name.is_some() {
             return Err(ErrorOfVariantPersistence::DuplicateNameOfVariant);
         }
-
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
             "Variant annotations were not updated".to_owned(),
         ));
     }
-
     Ok(())
 }
 
-/// Applies a staged set of activation changes in one SQLite transaction.
-/// Every variant must belong to the requested prototype, and duplicate IDs are
-/// rejected before commit. Compiled variant records are never modified.
+pub async fn update_annotations_of_variant(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+    id_of_variant: IdOfVariant,
+    annotations: AnnotationsOfVariant,
+) -> Result<(), ErrorOfVariantPersistence> {
+    update_annotations_internal(database, id_of_prototype, id_of_variant, annotations).await
+}
+
 pub async fn update_activations_of_variants(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
@@ -389,55 +574,44 @@ pub async fn update_activations_of_variants(
             return Err(ErrorOfVariantPersistence::DuplicateUpdateOfActivation);
         }
     }
-
     if updates.is_empty() {
         return Ok(());
     }
 
     let mut transaction = database.begin().await?;
     for update in updates {
-        let activation_row_exists = sqlx::query_scalar::<_, i64>(
-            "SELECT EXISTS(\
-                SELECT 1 FROM activation_of_variant AS activation \
-                INNER JOIN variants_of_prototype AS variant ON variant.id = activation.id_of_variant \
-                WHERE activation.id_of_variant = ? AND variant.id_of_prototype = ?\
-            )",
+        let result = sqlx::query(
+            "UPDATE activation_of_variant SET is_active = ? \
+             WHERE id_of_variant = ? AND EXISTS (\
+                SELECT 1 FROM variants_of_prototype WHERE id = ? AND id_of_prototype = ?\
+             )",
         )
+        .bind(if update.is_active { 1_i64 } else { 0_i64 })
+        .bind(update.id_of_variant.to_string())
         .bind(update.id_of_variant.to_string())
         .bind(id_of_prototype.to_string())
-        .fetch_one(&mut *transaction)
+        .execute(&mut *transaction)
         .await?;
-
-        if activation_row_exists == 0 {
-            let variant_exists = sqlx::query_scalar::<_, i64>(
+        if result.rows_affected() == 0 {
+            let exists = sqlx::query_scalar::<_, i64>(
                 "SELECT EXISTS(SELECT 1 FROM variants_of_prototype WHERE id = ? AND id_of_prototype = ?)",
             )
             .bind(update.id_of_variant.to_string())
             .bind(id_of_prototype.to_string())
             .fetch_one(&mut *transaction)
             .await?;
-
-            if variant_exists == 0 {
+            if exists == 0 {
                 return Err(ErrorOfVariantPersistence::VariantNotFound);
             }
-
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
                 "Variant activation row is missing".to_owned(),
             ));
         }
-
-        sqlx::query("UPDATE activation_of_variant SET is_active = ? WHERE id_of_variant = ?")
-            .bind(if update.is_active { 1_i64 } else { 0_i64 })
-            .bind(update.id_of_variant.to_string())
-            .execute(&mut *transaction)
-            .await?;
     }
-
     transaction.commit().await?;
     Ok(())
 }
 
-/// Convenience wrapper for callers that intentionally change one variant.
 pub async fn update_activation_of_variant(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
@@ -455,115 +629,44 @@ pub async fn update_activation_of_variant(
     .await
 }
 
-/// Reads and validates a persisted catalogue. Invalid JSON, identity mismatches,
-/// missing activation/origin rows, and unsupported fingerprint versions are
-/// treated as corrupted stored data rather than silently repaired.
 pub async fn get_catalogue_of_prototype(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
 ) -> Result<CatalogueFromStorage, ErrorOfVariantPersistence> {
-    let row = sqlx::query_as::<_, RowOfCatalogue>(
-        "SELECT id_of_prototype, json_of_inspection, count_of_candidates, \
-         count_of_successful_candidates, count_of_failed_candidates, version_of_fingerprint_algorithm \
-         FROM catalogues_of_variants_of_prototype WHERE id_of_prototype = ?",
+    let row = sqlx::query_as::<_, RowOfInspection>(
+        "SELECT json_of_inspection, count_of_automatic_base_configurations, \
+         count_of_successful_automatic_base_configurations, count_of_failed_automatic_base_configurations \
+         FROM inspection_of_prototype WHERE id_of_prototype = ?",
     )
     .bind(id_of_prototype.to_string())
     .fetch_optional(database)
     .await?
     .ok_or(ErrorOfVariantPersistence::CatalogueOfVariantsNotFound)?;
 
-    if row.version_of_fingerprint_algorithm != VERSION_OF_CONFIGURATION_FINGERPRINT {
-        return Err(ErrorOfVariantPersistence::UnsupportedVersionOfFingerprint(
-            row.version_of_fingerprint_algorithm,
-        ));
-    }
-
-    let stored_id_of_prototype = parse_prototype_id(&row.id_of_prototype)?;
-    if stored_id_of_prototype != id_of_prototype {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "catalogue prototype identifier does not match the requested identifier".to_owned(),
-        ));
-    }
-
-    let inspection: DtoOfGameInspection = serde_json::from_str(&row.json_of_inspection)?;
-    let mut variants = load_variants(database, id_of_prototype).await?;
-    let count_of_candidates = from_database_count(row.count_of_candidates, "count_of_candidates")?;
-    let count_of_successful_candidates = from_database_count(
-        row.count_of_successful_candidates,
-        "count_of_successful_candidates",
+    let inspection: InspectionOfPrototype = serde_json::from_str(&row.json_of_inspection)?;
+    validate_inspection_relationships(id_of_prototype, &inspection)?;
+    let count_of_candidates = parse_count(
+        row.count_of_automatic_base_configurations,
+        "automatic base configurations",
     )?;
-    let count_of_failed_candidates =
-        from_database_count(row.count_of_failed_candidates, "count_of_failed_candidates")?;
-
-    if variants.is_empty() {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "a persisted prototype catalogue must contain at least one successfully compiled variant".to_owned(),
-        ));
-    }
-    let mut stored_keys_of_name = HashSet::new();
-    for variant in &variants {
-        if let Some(name) = variant.name()
-            && !stored_keys_of_name.insert(key_of_canonical_name(name.as_ref()))
-        {
-            return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "sibling variants in a prototype must have unique names".to_owned(),
-            ));
-        }
-    }
-    let count_of_unique_variants = u32::try_from(variants.len()).map_err(|_| {
-        ErrorOfVariantPersistence::InvalidStoredData(
-            "unique variant count exceeds the supported 32-bit counter range".to_owned(),
-        )
-    })?;
-    if count_of_unique_variants > count_of_successful_candidates {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "the number of unique variants exceeds the number of successful compilation candidates"
-                .to_owned(),
-        ));
-    }
+    let count_of_successful_candidates = parse_count(
+        row.count_of_successful_automatic_base_configurations,
+        "successful automatic base configurations",
+    )?;
+    let count_of_failed_candidates = parse_count(
+        row.count_of_failed_automatic_base_configurations,
+        "failed automatic base configurations",
+    )?;
     if count_of_successful_candidates.checked_add(count_of_failed_candidates)
         != Some(count_of_candidates)
     {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored candidate counters are inconsistent".to_owned(),
+            "stored automatic base-configuration counters are inconsistent".to_owned(),
         ));
     }
 
+    let variants = load_variants(database, id_of_prototype, &inspection).await?;
     let diagnostics = load_diagnostics(database, id_of_prototype).await?;
-    let default_variants = variants
-        .iter()
-        .filter(|variant| variant.origins().contains(&OriginOfVariant::DefaultGame))
-        .collect::<Vec<_>>();
-    if default_variants.len() > 1 {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "a prototype catalogue cannot contain more than one default-game variant".to_owned(),
-        ));
-    }
-    if let Some(default_variant) = default_variants.first() {
-        let expected_fingerprint = FingerprintOfConfiguration::from_options_in_effect(
-            &inspection.default_options_in_effect,
-        );
-        if default_variant.fingerprint() != &expected_fingerprint {
-            return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "the default-game origin is attached to a variant with different options in effect"
-                    .to_owned(),
-            ));
-        }
-    } else if !diagnostics
-        .iter()
-        .any(|diagnostic| diagnostic.code == "DEFAULT_CONFIGURATION_NOT_IN_CARTESIAN_PRODUCT")
-    {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "the catalogue has no default-game variant and no diagnostic explaining why".to_owned(),
-        ));
-    }
-
-    variants.sort_by_key(|variant| {
-        (
-            variant.primary_origin().key_of_precedence(),
-            variant.fingerprint().to_string(),
-        )
-    });
     Ok(CatalogueFromStorage {
         id_of_prototype,
         inspection,
@@ -575,77 +678,106 @@ pub async fn get_catalogue_of_prototype(
     })
 }
 
+pub async fn get_prototype_source(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+) -> Result<String, ErrorOfVariantPersistence> {
+    sqlx::query_scalar::<_, String>("SELECT content FROM prototypes WHERE id = ?")
+        .bind(id_of_prototype.to_string())
+        .fetch_optional(database)
+        .await?
+        .ok_or(ErrorOfVariantPersistence::CatalogueOfVariantsNotFound)
+}
+
 async fn load_variants(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
+    inspection: &InspectionOfPrototype,
 ) -> Result<Vec<Variant>, ErrorOfVariantPersistence> {
     let rows = sqlx::query_as::<_, RowOfVariant>(
         "SELECT v.id, v.id_of_prototype, v.name, v.key_of_name, v.notes, v.fingerprint, \
-         v.version_of_fingerprint, v.json_of_options_in_effect, v.json_of_primary_origin, \
-         v.json_of_metadata_of_game, a.is_active \
-         FROM variants_of_prototype v \
-         LEFT JOIN activation_of_variant a ON a.id_of_variant = v.id \
+         v.version_of_fingerprint, v.json_of_options_in_effect, v.json_of_metadata_of_game, a.is_active \
+         FROM variants_of_prototype v LEFT JOIN activation_of_variant a ON a.id_of_variant = v.id \
          WHERE v.id_of_prototype = ? ORDER BY v.key_of_name IS NULL, v.key_of_name, v.id",
     )
     .bind(id_of_prototype.to_string())
     .fetch_all(database)
     .await?;
 
-    let origin_rows = sqlx::query_as::<_, RowOfOrigin>(
-        "SELECT o.id_of_variant, o.ordinal, o.kind_of_origin, o.json_of_origin \
-         FROM origins_of_variant o \
-         INNER JOIN variants_of_prototype v ON v.id = o.id_of_variant \
-         WHERE v.id_of_prototype = ? ORDER BY o.id_of_variant, o.ordinal",
+    let selection_rows = sqlx::query_as::<_, RowOfVariantOptionSelection>(
+        "SELECT s.id_of_variant, s.id_of_option_category, s.id_of_option_item \
+         FROM variant_option_selections s INNER JOIN variants_of_prototype v ON v.id = s.id_of_variant \
+         WHERE v.id_of_prototype = ? ORDER BY s.id_of_variant, s.id_of_option_category",
     )
     .bind(id_of_prototype.to_string())
     .fetch_all(database)
     .await?;
+    let mut selections_by_variant = HashMap::<String, Vec<OptionSelection>>::new();
+    for row in selection_rows {
+        selections_by_variant
+            .entry(row.id_of_variant)
+            .or_default()
+            .push(OptionSelection {
+                id_of_option_category: parse_id::<IdOfOptionCategory>(
+                    &row.id_of_option_category,
+                    "option category",
+                )?,
+                id_of_option_item: parse_id::<IdOfOptionItem>(
+                    &row.id_of_option_item,
+                    "option item",
+                )?,
+            });
+    }
 
+    let origin_rows = sqlx::query_as::<_, RowOfVariantOrigin>(
+        "SELECT a.id_of_variant, d.id AS id_of_origin_definition, d.kind, d.display_name \
+         FROM origins_of_variant a INNER JOIN origin_definitions_of_prototype d \
+           ON d.id = a.id_of_origin_definition AND d.id_of_prototype = a.id_of_prototype \
+         INNER JOIN variants_of_prototype v ON v.id = a.id_of_variant \
+         WHERE v.id_of_prototype = ? ORDER BY a.id_of_variant, d.declaration_order, d.id",
+    )
+    .bind(id_of_prototype.to_string())
+    .fetch_all(database)
+    .await?;
     let mut origins_by_variant = HashMap::<String, Vec<OriginOfVariant>>::new();
     for row in origin_rows {
-        let origin: OriginOfVariant = serde_json::from_str(&row.json_of_origin)?;
-        if kind_of_origin(&origin) != row.kind_of_origin {
-            return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "Variant origin kind does not match its serialized provenance".to_owned(),
-            ));
-        }
-        let origins = origins_by_variant.entry(row.id_of_variant).or_default();
-        let expected_ordinal = i64::try_from(origins.len()).map_err(|_| {
-            ErrorOfVariantPersistence::InvalidStoredData(
-                "stored variant provenance exceeds SQLite's integer range".to_owned(),
-            )
-        })?;
-        if row.ordinal != expected_ordinal {
-            return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "Variant provenance ordinals must be contiguous and start at zero".to_owned(),
-            ));
-        }
-        origins.push(origin);
+        origins_by_variant
+            .entry(row.id_of_variant)
+            .or_default()
+            .push(OriginOfVariant {
+                id_of_origin_definition: parse_id::<IdOfOriginDefinition>(
+                    &row.id_of_origin_definition,
+                    "Origin Definition",
+                )?,
+                kind: parse_origin_kind(&row.kind)?,
+                display_name: row.display_name,
+            });
     }
 
     rows.into_iter()
-        .map(|row| variant_from_row(row, &mut origins_by_variant))
+        .map(|row| {
+            let id = row.id.clone();
+            let option_selections = selections_by_variant.remove(&id).unwrap_or_default();
+            let origins = origins_by_variant.remove(&id).unwrap_or_default();
+            variant_from_row(row, option_selections, origins, inspection)
+        })
         .collect()
 }
 
 fn variant_from_row(
     row: RowOfVariant,
-    origins_by_variant: &mut HashMap<String, Vec<OriginOfVariant>>,
+    option_selections: Vec<OptionSelection>,
+    origins: Vec<OriginOfVariant>,
+    inspection: &InspectionOfPrototype,
 ) -> Result<Variant, ErrorOfVariantPersistence> {
     if row.version_of_fingerprint != VERSION_OF_CONFIGURATION_FINGERPRINT {
         return Err(ErrorOfVariantPersistence::UnsupportedVersionOfFingerprint(
             row.version_of_fingerprint,
         ));
     }
-
-    let id_of_variant = row.id.parse::<IdOfVariant>().map_err(|error| {
-        ErrorOfVariantPersistence::InvalidStoredData(format!("invalid variant identifier: {error}"))
-    })?;
-    let id_of_prototype = parse_prototype_id(&row.id_of_prototype)?;
-    let stored_name = row.name;
-    let key_of_name = row.key_of_name;
+    let id_of_variant = parse_id::<IdOfVariant>(&row.id, "variant")?;
+    let id_of_prototype = parse_id::<IdOfPrototype>(&row.id_of_prototype, "prototype")?;
     let options_in_effect: Vec<String> = serde_json::from_str(&row.json_of_options_in_effect)?;
-    let stored_primary_origin: OriginOfVariant = serde_json::from_str(&row.json_of_primary_origin)?;
     let metadata_of_game: MetadataOfGame = serde_json::from_str(&row.json_of_metadata_of_game)?;
     let is_active = match row.is_active {
         Some(0) => false,
@@ -662,54 +794,46 @@ fn variant_from_row(
         }
     };
 
-    let origins = origins_by_variant.remove(&row.id).ok_or_else(|| {
-        ErrorOfVariantPersistence::InvalidStoredData(
-            "Variant provenance rows are missing".to_owned(),
-        )
-    })?;
-
-    let stored_origins = origins.clone();
     let variant = Variant::reconstitute(
         id_of_variant,
         AttributesOfVariant {
             id_of_prototype,
-            name: stored_name.clone(),
+            name: row.name.clone(),
             notes: row.notes,
             options_in_effect,
-            origins,
+            option_selections,
+            origins: origins.clone(),
             metadata_of_game,
             is_active,
         },
     )
     .map_err(|error| ErrorOfVariantPersistence::InvalidStoredData(error.to_string()))?;
 
-    if variant.origins() != stored_origins {
+    if variant.name().map(|name| name.as_ref()) != row.name.as_deref()
+        || row.name.as_deref().map(key_of_canonical_name) != row.key_of_name
+        || variant.fingerprint().as_ref() != row.fingerprint
+    {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored variant provenance is not deduplicated and ordered by precedence".to_owned(),
+            "stored Variant annotations or fingerprint are inconsistent".to_owned(),
         ));
     }
-    if variant.name().map(|name| name.as_ref()) != stored_name.as_deref() {
+    if canonicalize_selections(
+        inspection
+            .selections_for_settings(variant.options_in_effect())
+            .map_err(|error| ErrorOfVariantPersistence::InvalidStoredData(error.to_string()))?,
+    ) != canonicalize_selections(variant.option_selections().to_vec())
+    {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored variant name is not normalized".to_owned(),
+            "stored option item selections do not match the compiled options in effect".to_owned(),
         ));
     }
-    let expected_key_of_name = stored_name.as_deref().map(key_of_canonical_name);
-    if expected_key_of_name != key_of_name {
+    let expected_origins = inspection.all_matching_origins(variant.option_selections());
+    if expected_origins != origins {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored variant name key does not match its optional name".to_owned(),
+            "stored Variant attribution is not the complete set of matching Origin Definitions"
+                .to_owned(),
         ));
     }
-    if variant.fingerprint().as_ref() != row.fingerprint.as_str() {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored variant fingerprint does not match its options in effect".to_owned(),
-        ));
-    }
-    if variant.primary_origin() != &stored_primary_origin {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored variant primary origin does not match its ordered provenance".to_owned(),
-        ));
-    }
-
     Ok(variant)
 }
 
@@ -732,7 +856,7 @@ async fn load_diagnostics(
                 "error" => SeverityOfVariantCatalogueDiagnostic::Error,
                 other => {
                     return Err(ErrorOfVariantPersistence::InvalidStoredData(format!(
-                        "unknown variant diagnostic severity '{other}'"
+                        "unknown diagnostic severity '{other}'"
                     )));
                 }
             };
@@ -748,17 +872,49 @@ async fn load_diagnostics(
         .collect()
 }
 
-fn serialize_origin(
-    origin: &OriginOfVariant,
-) -> Result<(&'static str, String), ErrorOfVariantPersistence> {
-    Ok((kind_of_origin(origin), serde_json::to_string(origin)?))
+fn validate_inspection_relationships(
+    id_of_prototype: IdOfPrototype,
+    inspection: &InspectionOfPrototype,
+) -> Result<(), ErrorOfVariantPersistence> {
+    if inspection
+        .categories_of_options
+        .iter()
+        .any(|category| category.id_of_prototype != id_of_prototype)
+        || inspection
+            .origin_definitions
+            .iter()
+            .any(|origin| origin.id_of_prototype != id_of_prototype)
+    {
+        return Err(ErrorOfVariantPersistence::InvalidRelationshipOfPrototype);
+    }
+    Ok(())
 }
 
-fn kind_of_origin(origin: &OriginOfVariant) -> &'static str {
-    match origin {
-        OriginOfVariant::DefaultGame => "defaultGame",
-        OriginOfVariant::Ruleset { .. } => "ruleset",
-        OriginOfVariant::CartesianCombination { .. } => "cartesianCombination",
+fn kind_for_database(kind: KindOfOriginDefinition) -> &'static str {
+    match kind {
+        KindOfOriginDefinition::DefaultGame => "defaultGame",
+        KindOfOriginDefinition::Ruleset => "ruleset",
+    }
+}
+
+fn parse_origin_kind(value: &str) -> Result<KindOfOriginDefinition, ErrorOfVariantPersistence> {
+    match value {
+        "defaultGame" => Ok(KindOfOriginDefinition::DefaultGame),
+        "ruleset" => Ok(KindOfOriginDefinition::Ruleset),
+        other => Err(ErrorOfVariantPersistence::InvalidStoredData(format!(
+            "unknown Origin Definition kind '{other}'"
+        ))),
+    }
+}
+
+fn selection_mode_for_database(
+    mode: crate::features::variants::inspection::SelectionModeOfOriginDefinition,
+) -> &'static str {
+    match mode {
+        crate::features::variants::inspection::SelectionModeOfOriginDefinition::Fixed => "fixed",
+        crate::features::variants::inspection::SelectionModeOfOriginDefinition::Variation => {
+            "variation"
+        }
     }
 }
 
@@ -769,30 +925,32 @@ fn severity_for_database(severity: SeverityOfVariantCatalogueDiagnostic) -> &'st
     }
 }
 
-fn parse_prototype_id(value: &str) -> Result<IdOfPrototype, ErrorOfVariantPersistence> {
-    value.parse::<IdOfPrototype>().map_err(|error| {
-        ErrorOfVariantPersistence::InvalidStoredData(format!(
-            "invalid prototype identifier: {error}"
-        ))
-    })
-}
-
-fn to_database_catalogue_count(value: u32) -> i64 {
-    i64::from(value)
-}
-
-fn to_database_ordinal(value: usize) -> Result<i64, ErrorOfVariantPersistence> {
-    i64::try_from(value).map_err(|_| {
-        ErrorOfVariantPersistence::InvalidStoredData(
-            "Variant origin ordinal exceeds SQLite's integer range".to_owned(),
-        )
-    })
-}
-
-fn from_database_count(value: i64, field: &str) -> Result<u32, ErrorOfVariantPersistence> {
+fn parse_count(value: i64, field: &str) -> Result<u32, ErrorOfVariantPersistence> {
     u32::try_from(value).map_err(|_| {
         ErrorOfVariantPersistence::InvalidStoredData(format!(
-            "stored {field} is negative or exceeds the supported 32-bit counter range"
+            "stored {field} counter is negative or out of range"
         ))
     })
+}
+
+fn parse_id<T>(value: &str, field: &str) -> Result<T, ErrorOfVariantPersistence>
+where
+    T: std::str::FromStr,
+    T::Err: std::fmt::Display,
+{
+    value.parse::<T>().map_err(|error| {
+        ErrorOfVariantPersistence::InvalidStoredData(format!("invalid {field} identifier: {error}"))
+    })
+}
+
+fn map_write_error(error: sqlx::Error) -> ErrorOfVariantPersistence {
+    if let Some(database_error) = error.as_database_error() {
+        if database_error.is_unique_violation() {
+            return ErrorOfVariantPersistence::DuplicateNameOfVariant;
+        }
+        if database_error.is_foreign_key_violation() {
+            return ErrorOfVariantPersistence::InvalidRelationshipOfPrototype;
+        }
+    }
+    ErrorOfVariantPersistence::Storage(error)
 }

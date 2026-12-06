@@ -7,8 +7,8 @@ import com.gabdumal.volvelle.transport.games.dto.DtoOfGameMetadata
 import com.gabdumal.volvelle.transport.games.dto.DtoOfOptionArgument
 import com.gabdumal.volvelle.transport.games.dto.DtoOfOptionCategory
 import com.gabdumal.volvelle.transport.games.dto.DtoOfOptionChoice
-import com.gabdumal.volvelle.transport.games.dto.DtoOfRuleset
-import com.gabdumal.volvelle.transport.games.dto.DtoOfRulesetConfiguration
+import com.gabdumal.volvelle.transport.games.dto.DtoOfOriginDefinition
+import com.gabdumal.volvelle.transport.games.dto.DtoOfOriginDefinitionCategory
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
 import com.google.gson.Gson
@@ -56,7 +56,6 @@ class TestOfGameServiceContract :
                                     choices =
                                         listOf(
                                             DtoOfOptionChoice(
-                                                tag = "13 Geese",
                                                 headingsOfMenu = listOf("Start Rules", "13 Geese"),
                                                 selection = "Start Rules/13 Geese",
                                                 description = null,
@@ -72,21 +71,35 @@ class TestOfGameServiceContract :
                                         ),
                                 ),
                             ),
-                        rulesets =
+                        originDefinitions =
                             listOf(
-                                DtoOfRuleset(
+                                DtoOfOriginDefinition(
+                                    kind = "defaultGame",
+                                    displayName = "Default Game",
                                     indexOfDeclaration = 0,
-                                    heading = "Thirteen Geese",
                                     priority = 0,
-                                    settingsOfOptions = listOf("Start Rules/13 Geese"),
-                                    allSettingsOfOptions = listOf(listOf("Start Rules/13 Geese")),
-                                    variations = emptyMap(),
-                                    configurations =
+                                    categories =
                                         listOf(
-                                            DtoOfRulesetConfiguration(
-                                                indexOfConfiguration = 0,
-                                                rawSettingsOfOptions = listOf("Start Rules/13 Geese"),
-                                                completeSettingsOfOptions = listOf("Start Rules/13 Geese"),
+                                            DtoOfOriginDefinitionCategory(
+                                                headingOfOptionCategory = "Start Rules",
+                                                selectionMode = "fixed",
+                                                selectionOfBase = "Start Rules/13 Geese",
+                                                selections = listOf("Start Rules/13 Geese"),
+                                            ),
+                                        ),
+                                ),
+                                DtoOfOriginDefinition(
+                                    kind = "ruleset",
+                                    displayName = "Thirteen Geese",
+                                    indexOfDeclaration = 1,
+                                    priority = 0,
+                                    categories =
+                                        listOf(
+                                            DtoOfOriginDefinitionCategory(
+                                                headingOfOptionCategory = "Start Rules",
+                                                selectionMode = "fixed",
+                                                selectionOfBase = "Start Rules/13 Geese",
+                                                selections = listOf("Start Rules/13 Geese"),
                                             ),
                                         ),
                                 ),
@@ -103,11 +116,11 @@ class TestOfGameServiceContract :
                 "tagsOfArguments",
                 "headingsOfMenu",
                 "arguments",
-                "indexOfConfiguration",
-                "settingsOfOptions",
-                "allSettingsOfOptions",
-                "rawSettingsOfOptions",
-                "completeSettingsOfOptions",
+                "originDefinitions",
+                "displayName",
+                "selectionMode",
+                "selectionOfBase",
+                "selections",
             ).forEach { field -> check(inspection.contains("\"$field\"")) }
             listOf(
                 "gameMetadata",
@@ -117,7 +130,7 @@ class TestOfGameServiceContract :
                 "declarationIndex",
                 "argTags",
                 "menuHeadings",
-                "optionSettings",
+                "rulesets",
                 "allOptionSettings",
                 "configurationIndex",
                 "rawOptionSettings",

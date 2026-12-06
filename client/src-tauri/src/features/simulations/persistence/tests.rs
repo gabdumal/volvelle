@@ -106,7 +106,11 @@ async fn reads_variant_snapshot_and_hashes_the_exact_source_content() {
         .unwrap();
     assert_eq!(snapshot.metadata_of_game.count_of_players, Some(2));
     assert_eq!(snapshot.options_in_effect, Vec::<String>::new());
-    assert_eq!(snapshot.fingerprint, "variant-fingerprint");
+    let expected_fingerprint =
+        crate::features::variants::fingerprint::FingerprintOfConfiguration::from_options_in_effect(
+            &snapshot.options_in_effect,
+        );
+    assert_eq!(snapshot.fingerprint, expected_fingerprint.to_string());
     assert_eq!(
         snapshot.fingerprint_of_source_content,
         super::super::model::fingerprint_of_ludii_source("(game \"test\")"),

@@ -24,7 +24,15 @@ impl ServiceForLudiiGame for NoOptionsLudiiService {
             metadata_of_game: DtoOfGameMetadata::default(),
             default_options_in_effect: Vec::new(),
             categories_of_options: Vec::new(),
-            rulesets: Vec::new(),
+            origin_definitions: vec![
+                volvelle_lib::features::variants::catalogue::DtoOfOriginDefinition {
+                    kind: "defaultGame".to_owned(),
+                    display_name: "Default Game".to_owned(),
+                    index_of_declaration: 0,
+                    priority: 0,
+                    categories: Vec::new(),
+                },
+            ],
         })
     }
 

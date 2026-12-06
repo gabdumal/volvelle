@@ -2,14 +2,13 @@ use std::collections::HashMap;
 
 use crate::{
     features::variants::{
-        activation::is_active_by_default,
-        model::{AttributesOfVariant, MetadataOfGame, OriginOfVariant, Variant},
+        inspection::{InspectionOfPrototype, OptionSelection, OriginOfVariant},
+        model::{AttributesOfVariant, Variant},
     },
     shared::domain::ids::IdOfPrototype,
 };
 
 use super::{
-    candidates::{generate_compilation_candidates, key_of_configuration},
     dto::{DtoOfGameCompilation, DtoOfGameInspection},
     errors::{
         DiagnosticOfVariantCatalogue, ErrorOfVariantCatalogue, SeverityOfVariantCatalogueDiagnostic,
@@ -30,7 +29,7 @@ pub trait ServiceForLudiiGame {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogueOfGeneratedVariants {
     id_of_prototype: IdOfPrototype,
-    inspection: DtoOfGameInspection,
+    inspection: InspectionOfPrototype,
     variants: Vec<Variant>,
     diagnostics: Vec<DiagnosticOfVariantCatalogue>,
     count_of_candidates: u32,
@@ -38,11 +37,11 @@ pub struct CatalogueOfGeneratedVariants {
     count_of_failed_candidates: u32,
 }
 
-/// Owned catalogue data for the persistence/application layer.
+/// Owned immutable inspection and automatically compiled base variants.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartsOfGeneratedVariantCatalogue {
     pub id_of_prototype: IdOfPrototype,
-    pub inspection: DtoOfGameInspection,
+    pub inspection: InspectionOfPrototype,
     pub variants: Vec<Variant>,
     pub diagnostics: Vec<DiagnosticOfVariantCatalogue>,
     pub count_of_candidates: u32,
@@ -55,7 +54,7 @@ impl CatalogueOfGeneratedVariants {
         &self.id_of_prototype
     }
 
-    pub fn inspection(&self) -> &DtoOfGameInspection {
+    pub fn inspection(&self) -> &InspectionOfPrototype {
         &self.inspection
     }
 
@@ -67,17 +66,14 @@ impl CatalogueOfGeneratedVariants {
         &self.diagnostics
     }
 
-    /// Number of unique requested configurations, exported as a TypeScript-safe integer.
     pub fn count_of_candidates(&self) -> u32 {
         self.count_of_candidates
     }
 
-    /// Number of successfully compiled candidate configurations.
     pub fn count_of_successful_candidates(&self) -> u32 {
         self.count_of_successful_candidates
     }
 
-    /// Number of candidate configurations that failed compilation.
     pub fn count_of_failed_candidates(&self) -> u32 {
         self.count_of_failed_candidates
     }
@@ -102,81 +98,87 @@ impl CatalogueOfGeneratedVariants {
     }
 }
 
-#[derive(Debug)]
-struct VariantInCollection {
-    options_in_effect: Vec<String>,
-    origins: Vec<OriginOfVariant>,
-    metadata_of_game: MetadataOfGame,
+#[derive(Debug, Clone)]
+struct CandidateForBaseConfiguration {
+    selections: Vec<OptionSelection>,
+    settings_of_options: Vec<String>,
 }
 
-/// Inspects the source, compiles one unique requested candidate at a time, and
-/// builds the deduplicated in-memory variant catalogue.
-///
-/// This operation is synchronous because the current `rpc-io` Peer call is blocking.
-/// Callers on Tauri's async executor should execute it inside `spawn_blocking`.
+/// Inspects the source and compiles only the default configuration and each
+/// named Origin Definition's base configuration. Variation products are never
+/// expanded here; users can create additional complete selections explicitly.
 pub fn generate_catalogue_of_variants(
     ludii_service: &impl ServiceForLudiiGame,
     id_of_prototype: IdOfPrototype,
     content_of_source: &str,
 ) -> Result<CatalogueOfGeneratedVariants, ErrorOfVariantCatalogue> {
-    let inspection = ludii_service
+    let inspected_by_ludii = ludii_service
         .inspect_game(content_of_source)
         .map_err(ErrorOfVariantCatalogue::FailureOfInspection)?;
+    let inspection =
+        InspectionOfPrototype::from_ludii_inspection(id_of_prototype, &inspected_by_ludii)
+            .map_err(|error| ErrorOfVariantCatalogue::InvalidInspection(error.to_string()))?;
 
-    let candidates = generate_compilation_candidates(&inspection)?;
-    let mut diagnostics = Vec::new();
+    let candidates = base_configurations(&inspection)?;
     let count_of_candidates = u32::try_from(candidates.len())
         .map_err(|_| ErrorOfVariantCatalogue::OverflowOfCandidateSpaceSize)?;
-    let key_of_default_configuration = key_of_configuration(&inspection.default_options_in_effect);
-    let mut default_configuration_matched = false;
-    let mut count_of_successful_candidates = 0;
-    let mut count_of_failed_candidates = 0;
-    let mut collected_variants = Vec::<VariantInCollection>::new();
-    let mut indices_of_variants_by_fingerprint = HashMap::<String, usize>::new();
+    let mut count_of_successful_candidates = 0_u32;
+    let mut count_of_failed_candidates = 0_u32;
+    let mut diagnostics = Vec::new();
+    let mut variants: Vec<Variant> = Vec::new();
+    let mut indices_by_fingerprint = HashMap::<String, usize>::new();
 
     for candidate in candidates {
-        let compilation = ludii_service
-            .compile_game(content_of_source, &candidate.settings_of_options)
-            .map_err(|error| {
-                ErrorOfVariantCatalogue::FailureOfCompilationRequest(format!(
-                    "requested options [{}]: {error}",
-                    candidate.settings_of_options.join(", ")
-                ))
-            })?;
+        let origins = inspection.all_matching_origins(&candidate.selections);
+        let compilation =
+            match ludii_service.compile_game(content_of_source, &candidate.settings_of_options) {
+                Ok(compilation) => compilation,
+                Err(error) => {
+                    count_of_failed_candidates += 1;
+                    diagnostics.push(diagnostic(
+                        "COMPILATION_REQUEST_FAILED",
+                        "The Ludii service could not process this automatic base configuration.",
+                        Some(format!(
+                            "Requested options [{}]: {error}",
+                            candidate.settings_of_options.join(", ")
+                        )),
+                        &candidate.settings_of_options,
+                        &origins,
+                    ));
+                    continue;
+                }
+            };
 
         if !compilation_matches_request(&compilation, &candidate.settings_of_options) {
             count_of_failed_candidates += 1;
-            diagnostics.push(DiagnosticOfVariantCatalogue {
-                severity: SeverityOfVariantCatalogueDiagnostic::Error,
-                code: "COMPILATION_REQUEST_MISMATCH".to_owned(),
-                message: "The Ludii service returned a compilation result for a different requested configuration.".to_owned(),
-                details: Some(format!(
+            diagnostics.push(diagnostic(
+                "COMPILATION_REQUEST_MISMATCH",
+                "The Ludii service returned a compilation result for a different requested configuration.",
+                Some(format!(
                     "Requested by Rust: [{}]; echoed by Kotlin: [{}]",
                     candidate.settings_of_options.join(", "),
                     compilation.options_of_request.join(", ")
                 )),
-                options_of_request: candidate.settings_of_options,
-                origins: candidate.origins,
-            });
+                &candidate.settings_of_options,
+                &origins,
+            ));
             continue;
         }
 
         if let Some(materialization_diagnostic) = compilation
             .diagnostics
             .iter()
-            .find(|diagnostic| diagnostic.code == "SOURCE_MATERIALIZATION_FAILED")
+            .find(|item| item.code == "SOURCE_MATERIALIZATION_FAILED")
         {
-            return Err(ErrorOfVariantCatalogue::FailureOfSourceMaterialization(
-                format!(
-                    "{}{}",
-                    materialization_diagnostic.message,
-                    materialization_diagnostic
-                        .details
-                        .as_deref()
-                        .map(|details| format!(" Details: {details}"))
-                        .unwrap_or_default()
-                ),
+            count_of_failed_candidates += 1;
+            diagnostics.push(diagnostic(
+                "SOURCE_MATERIALIZATION_FAILED",
+                &materialization_diagnostic.message,
+                materialization_diagnostic.details.clone(),
+                &candidate.settings_of_options,
+                &origins,
             ));
+            continue;
         }
 
         if !compilation.success_of_compilation {
@@ -185,7 +187,7 @@ pub fn generate_catalogue_of_variants(
                 &mut diagnostics,
                 &compilation,
                 &candidate.settings_of_options,
-                &candidate.origins,
+                &origins,
             );
             continue;
         }
@@ -193,116 +195,90 @@ pub fn generate_catalogue_of_variants(
         if compilation
             .options_in_effect
             .iter()
-            .any(|option| option.trim().is_empty())
+            .any(|setting| setting.trim().is_empty())
         {
             count_of_failed_candidates += 1;
-            diagnostics.push(DiagnosticOfVariantCatalogue {
-                severity: SeverityOfVariantCatalogueDiagnostic::Error,
-                code: "INVALID_OPTIONS_IN_EFFECT".to_owned(),
-                message: "Ludii returned a blank option selection for a successful compilation."
-                    .to_owned(),
-                details: Some(format!(
+            diagnostics.push(diagnostic(
+                "INVALID_OPTIONS_IN_EFFECT",
+                "Ludii returned a blank option selection for a successful compilation.",
+                Some(format!(
                     "Options in effect: {:?}",
                     compilation.options_in_effect
                 )),
-                options_of_request: candidate.settings_of_options,
-                origins: candidate.origins,
-            });
+                &candidate.settings_of_options,
+                &origins,
+            ));
             continue;
         }
 
-        let options_not_in_effect = candidate
-            .settings_of_options
-            .iter()
-            .filter(|requested| !compilation.options_in_effect.contains(requested))
-            .cloned()
-            .collect::<Vec<_>>();
-        if !options_not_in_effect.is_empty() {
+        let selections_in_effect = match inspection
+            .selections_for_settings(&compilation.options_in_effect)
+        {
+            Ok(selections) => selections,
+            Err(error) => {
+                count_of_failed_candidates += 1;
+                diagnostics.push(diagnostic(
+                    "INVALID_OPTIONS_IN_EFFECT",
+                    "Ludii compiled a configuration that does not map to exactly one declared item per option category.",
+                    Some(error.to_string()),
+                    &candidate.settings_of_options,
+                    &origins,
+                ));
+                continue;
+            }
+        };
+        if selections_in_effect != candidate.selections {
             count_of_failed_candidates += 1;
-            diagnostics.push(DiagnosticOfVariantCatalogue {
-                severity: SeverityOfVariantCatalogueDiagnostic::Error,
-                code: "OPTIONS_NOT_IN_EFFECT".to_owned(),
-                message:
-                    "Ludii compiled the game without applying every requested option selection."
-                        .to_owned(),
-                details: Some(format!(
-                    "Requested but not in effect: [{}]; options in effect: [{}]",
-                    options_not_in_effect.join(", "),
+            diagnostics.push(diagnostic(
+                "OPTIONS_NOT_IN_EFFECT",
+                "Ludii compiled the game without applying the submitted option-item selections.",
+                Some(format!(
+                    "Requested: [{}]; effective: [{}]",
+                    candidate.settings_of_options.join(", "),
                     compilation.options_in_effect.join(", ")
                 )),
-                options_of_request: candidate.settings_of_options,
-                origins: candidate.origins,
-            });
+                &candidate.settings_of_options,
+                &origins,
+            ));
             continue;
         }
 
         count_of_successful_candidates += 1;
+        let metadata_of_game = compilation
+            .metadata_of_game
+            .clone()
+            .unwrap_or_default()
+            .into();
+        let fingerprint =
+            crate::features::variants::fingerprint::FingerprintOfConfiguration::from_options_in_effect(
+                &compilation.options_in_effect,
+            )
+            .to_string();
 
-        let mut origins = candidate.origins;
-        let is_cartesian_candidate = origins
-            .iter()
-            .any(|origin| matches!(origin, OriginOfVariant::CartesianCombination { .. }));
-        if is_cartesian_candidate
-            && key_of_configuration(&compilation.options_in_effect) == key_of_default_configuration
-        {
-            default_configuration_matched = true;
-            if !origins.contains(&OriginOfVariant::DefaultGame) {
-                origins.push(OriginOfVariant::DefaultGame);
+        if let Some(index) = indices_by_fingerprint.get(&fingerprint).copied() {
+            if variants[index].option_selections() != candidate.selections.as_slice() {
+                return Err(ErrorOfVariantCatalogue::CollisionOfFingerprints { fingerprint });
             }
-            origins.sort_by_key(OriginOfVariant::key_of_precedence);
+            continue;
         }
 
-        collect_compiled_variant(
-            &mut collected_variants,
-            &mut indices_of_variants_by_fingerprint,
-            compilation,
+        let variant = Variant::build(AttributesOfVariant {
+            id_of_prototype,
+            name: None,
+            notes: String::new(),
+            options_in_effect: compilation.options_in_effect,
+            option_selections: candidate.selections,
             origins,
-            &mut diagnostics,
-            &candidate.settings_of_options,
-        )?;
-    }
-
-    if !default_configuration_matched {
-        diagnostics.push(DiagnosticOfVariantCatalogue {
-            severity: SeverityOfVariantCatalogueDiagnostic::Error,
-            code: "DEFAULT_CONFIGURATION_NOT_IN_CARTESIAN_PRODUCT".to_owned(),
-            message: "Ludii's default configuration in effect did not match any successfully compiled Cartesian candidate.".to_owned(),
-            details: Some(format!(
-                "Default options in effect: {}",
-                inspection.default_options_in_effect.join(", ")
-            )),
-            options_of_request: inspection.default_options_in_effect.clone(),
-            origins: Vec::new(),
-        });
-    }
-
-    // Generated variants always start unnamed. Ruleset headings and compiled
-    // configuration details remain provenance/configuration data; only a later
-    // designer annotation update may assign a variant name.
-    let mut variants = collected_variants
-        .into_iter()
-        .map(|collected| {
-            let is_active = is_active_by_default(&collected.origins);
-
-            Variant::build(AttributesOfVariant {
-                id_of_prototype,
-                name: None,
-                notes: String::new(),
-                options_in_effect: collected.options_in_effect,
-                origins: collected.origins,
-                metadata_of_game: collected.metadata_of_game,
-                is_active,
-            })
-            .map_err(ErrorOfVariantCatalogue::from)
+            metadata_of_game,
+            is_active: true,
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .map_err(ErrorOfVariantCatalogue::from)?;
 
-    variants.sort_by_key(|variant| {
-        (
-            variant.primary_origin().key_of_precedence(),
-            variant.fingerprint().to_string(),
-        )
-    });
+        indices_by_fingerprint.insert(fingerprint, variants.len());
+        variants.push(variant);
+    }
+
+    variants.sort_by_key(|variant| variant.fingerprint().to_string());
 
     Ok(CatalogueOfGeneratedVariants {
         id_of_prototype,
@@ -315,12 +291,59 @@ pub fn generate_catalogue_of_variants(
     })
 }
 
+fn base_configurations(
+    inspection: &InspectionOfPrototype,
+) -> Result<Vec<CandidateForBaseConfiguration>, ErrorOfVariantCatalogue> {
+    let mut candidates = Vec::<CandidateForBaseConfiguration>::new();
+    let mut indices_by_key = HashMap::<String, usize>::new();
+    for origin in &inspection.origin_definitions {
+        let selections = inspection.base_configuration_of_origin(origin);
+        let settings_of_options = inspection
+            .settings_of_selection(&selections)
+            .map_err(|error| ErrorOfVariantCatalogue::InvalidInspection(error.to_string()))?;
+        let key = key_of_selections(&selections);
+        if indices_by_key.contains_key(&key) {
+            continue;
+        }
+        indices_by_key.insert(key, candidates.len());
+        candidates.push(CandidateForBaseConfiguration {
+            selections,
+            settings_of_options,
+        });
+    }
+    Ok(candidates)
+}
+
+fn key_of_selections(selections: &[OptionSelection]) -> String {
+    let mut keys = selections
+        .iter()
+        .map(|selection| {
+            format!(
+                "{}:{}",
+                selection.id_of_option_category, selection.id_of_option_item
+            )
+        })
+        .collect::<Vec<_>>();
+    keys.sort();
+    keys.into_iter()
+        .map(|key| format!("{}:{key};", key.len()))
+        .collect()
+}
+
 fn compilation_matches_request(
     compilation: &DtoOfGameCompilation,
     options_of_request: &[String],
 ) -> bool {
-    key_of_configuration(&compilation.options_of_request)
-        == key_of_configuration(options_of_request)
+    key_of_settings(&compilation.options_of_request) == key_of_settings(options_of_request)
+}
+
+fn key_of_settings(settings: &[String]) -> String {
+    let mut settings = settings.to_vec();
+    settings.sort();
+    settings
+        .into_iter()
+        .map(|setting| format!("{}:{setting};", setting.len()))
+        .collect()
 }
 
 fn append_compilation_diagnostics(
@@ -330,126 +353,59 @@ fn append_compilation_diagnostics(
     origins: &[OriginOfVariant],
 ) {
     if compilation.diagnostics.is_empty() {
-        diagnostics.push(DiagnosticOfVariantCatalogue {
-            severity: SeverityOfVariantCatalogueDiagnostic::Error,
-            code: "GAME_COMPILATION_FAILED".to_owned(),
-            message: "Ludii could not compile the requested configuration.".to_owned(),
-            details: None,
-            options_of_request: options_of_request.to_vec(),
-            origins: origins.to_vec(),
-        });
+        diagnostics.push(diagnostic(
+            "GAME_COMPILATION_FAILED",
+            "Ludii could not compile the requested configuration.",
+            None,
+            options_of_request,
+            origins,
+        ));
         return;
     }
 
-    diagnostics.extend(compilation.diagnostics.iter().cloned().map(|diagnostic| {
-        DiagnosticOfVariantCatalogue::from_diagnostic_of_game(
-            diagnostic,
-            options_of_request,
-            origins,
-        )
+    diagnostics.extend(compilation.diagnostics.iter().cloned().map(|item| {
+        DiagnosticOfVariantCatalogue::from_diagnostic_of_game(item, options_of_request, origins)
     }));
 }
 
-fn collect_compiled_variant(
-    collected_variants: &mut Vec<VariantInCollection>,
-    indices_of_variants_by_fingerprint: &mut HashMap<String, usize>,
-    compilation: DtoOfGameCompilation,
-    origins: Vec<OriginOfVariant>,
-    diagnostics: &mut Vec<DiagnosticOfVariantCatalogue>,
+fn diagnostic(
+    code: &str,
+    message: &str,
+    details: Option<String>,
     options_of_request: &[String],
-) -> Result<(), ErrorOfVariantCatalogue> {
-    let fingerprint =
-        super::super::fingerprint::FingerprintOfConfiguration::from_options_in_effect(
-            &compilation.options_in_effect,
-        )
-        .to_string();
-    let metadata_of_game = compilation
-        .metadata_of_game
-        .map(Into::into)
-        .unwrap_or_default();
-
-    if let Some(index_of_variant) = indices_of_variants_by_fingerprint
-        .get(&fingerprint)
-        .copied()
-    {
-        let existing_variant = &mut collected_variants[index_of_variant];
-        if key_of_canonical_options(&existing_variant.options_in_effect)
-            != key_of_canonical_options(&compilation.options_in_effect)
-        {
-            return Err(ErrorOfVariantCatalogue::CollisionOfFingerprints { fingerprint });
-        }
-
-        if existing_variant.metadata_of_game != metadata_of_game {
-            diagnostics.push(DiagnosticOfVariantCatalogue {
-                severity: SeverityOfVariantCatalogueDiagnostic::Warning,
-                code: "CONFIGURATION_IN_EFFECT_METADATA_MISMATCH".to_owned(),
-                message: "Equivalent configuration in effects returned different Ludii metadata."
-                    .to_owned(),
-                details: Some(format!(
-                    "Existing metadata: {:?}; repeated metadata: {:?}",
-                    existing_variant.metadata_of_game, metadata_of_game
-                )),
-                options_of_request: options_of_request.to_vec(),
-                origins: origins.clone(),
-            });
-        }
-
-        for origin in origins {
-            if !existing_variant.origins.contains(&origin) {
-                existing_variant.origins.push(origin);
-            }
-        }
-        existing_variant
-            .origins
-            .sort_by_key(OriginOfVariant::key_of_precedence);
-        return Ok(());
-    }
-
-    let index_of_variant = collected_variants.len();
-    collected_variants.push(VariantInCollection {
-        options_in_effect: compilation.options_in_effect,
-        origins,
-        metadata_of_game,
-    });
-    indices_of_variants_by_fingerprint.insert(fingerprint, index_of_variant);
-    Ok(())
-}
-
-fn key_of_canonical_options(options: &[String]) -> String {
-    key_of_configuration(options)
-}
-
-impl From<super::dto::DtoOfGameMetadata> for MetadataOfGame {
-    fn from(metadata: super::dto::DtoOfGameMetadata) -> Self {
-        Self {
-            name: metadata.name,
-            count_of_players: metadata.count_of_players,
-            count_of_board_sites: metadata.count_of_board_sites,
-        }
+    origins: &[OriginOfVariant],
+) -> DiagnosticOfVariantCatalogue {
+    DiagnosticOfVariantCatalogue {
+        severity: SeverityOfVariantCatalogueDiagnostic::Error,
+        code: code.to_owned(),
+        message: message.to_owned(),
+        details,
+        options_of_request: options_of_request.to_vec(),
+        origins: origins.to_vec(),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, HashMap};
-
     use crate::{
         features::variants::{
             catalogue::{
                 DtoOfGameCompilation, DtoOfGameDiagnostic, DtoOfGameInspection, DtoOfGameMetadata,
-                DtoOfOptionCategory, DtoOfOptionChoice, DtoOfRuleset, DtoOfRulesetConfiguration,
-                ServiceForLudiiGame, SeverityOfVariantCatalogueDiagnostic,
-                generate_catalogue_of_variants,
+                DtoOfOptionCategory, DtoOfOptionChoice, DtoOfOriginDefinition,
+                DtoOfOriginDefinitionCategory, ServiceForLudiiGame, generate_catalogue_of_variants,
             },
-            model::OriginOfVariant,
+            inspection::KindOfOriginDefinition,
         },
         shared::domain::ids::IdOfPrototype,
     };
 
+    use super::key_of_settings;
+
     #[derive(Clone)]
     struct MockLudiiService {
         inspection: DtoOfGameInspection,
-        compilations: HashMap<String, Result<DtoOfGameCompilation, String>>,
+        failures: Vec<String>,
+        request_error: bool,
     }
 
     impl ServiceForLudiiGame for MockLudiiService {
@@ -462,585 +418,184 @@ mod tests {
             _content_of_source: &str,
             settings_of_options: &[String],
         ) -> Result<DtoOfGameCompilation, String> {
-            self.compilations
-                .get(&key_of_configuration_for_test(settings_of_options))
-                .cloned()
-                .unwrap_or_else(|| Err("No mock compilation was configured.".to_owned()))
+            if self.request_error {
+                return Err("Mock compilation transport failure".to_owned());
+            }
+            if self.failures.iter().any(|failed| {
+                key_of_settings(std::slice::from_ref(failed))
+                    == key_of_settings(settings_of_options)
+            }) {
+                return Ok(DtoOfGameCompilation {
+                    success_of_compilation: false,
+                    options_of_request: settings_of_options.to_vec(),
+                    options_in_effect: Vec::new(),
+                    metadata_of_game: None,
+                    diagnostics: vec![DtoOfGameDiagnostic {
+                        code: "GAME_COMPILATION_FAILED".to_owned(),
+                        message: "Mock compilation failed".to_owned(),
+                        details: None,
+                    }],
+                });
+            }
+            Ok(DtoOfGameCompilation {
+                success_of_compilation: true,
+                options_of_request: settings_of_options.to_vec(),
+                options_in_effect: settings_of_options.to_vec(),
+                metadata_of_game: Some(DtoOfGameMetadata {
+                    name: Some("Test".to_owned()),
+                    count_of_players: Some(2),
+                    count_of_board_sites: Some(9),
+                }),
+                diagnostics: Vec::new(),
+            })
         }
     }
 
-    fn choice(selection: &str) -> DtoOfOptionChoice {
-        DtoOfOptionChoice {
-            tag: selection.to_owned(),
-            headings_of_menu: vec![selection.to_owned()],
-            selection: selection.to_owned(),
-            description: None,
+    fn inspection() -> DtoOfGameInspection {
+        let category = DtoOfOptionCategory {
+            index_of_declaration: 0,
+            heading: "Board Size".to_owned(),
+            tag: "Board".to_owned(),
+            tags_of_arguments: vec!["size".to_owned()],
+            choices: vec![
+                DtoOfOptionChoice {
+                    headings_of_menu: vec!["7".to_owned()],
+                    selection: "Board Size/7".to_owned(),
+                    description: None,
+                    priority: 1,
+                    arguments: Vec::new(),
+                },
+                DtoOfOptionChoice {
+                    headings_of_menu: vec!["8".to_owned()],
+                    selection: "Board Size/8".to_owned(),
+                    description: None,
+                    priority: 0,
+                    arguments: Vec::new(),
+                },
+            ],
+        };
+        let origin = |kind: &str,
+                      name: &str,
+                      index: usize,
+                      mode: &str,
+                      base: &str,
+                      selections: Vec<String>| DtoOfOriginDefinition {
+            kind: kind.to_owned(),
+            display_name: name.to_owned(),
+            index_of_declaration: index,
             priority: 0,
-            arguments: Vec::new(),
-        }
-    }
-
-    fn inspection_with_fox_and_geese() -> DtoOfGameInspection {
-        let settings = [
-            "Start Rules/13 Geese".to_owned(),
-            "Start Rules/15 Geese".to_owned(),
-            "Start Rules/17 Geese".to_owned(),
-        ];
+            categories: vec![DtoOfOriginDefinitionCategory {
+                heading_of_option_category: "Board Size".to_owned(),
+                selection_mode: mode.to_owned(),
+                selection_of_base: base.to_owned(),
+                selections,
+            }],
+        };
         DtoOfGameInspection {
             metadata_of_game: DtoOfGameMetadata {
-                name: Some("Fox and Geese".to_owned()),
+                name: Some("Test".to_owned()),
                 count_of_players: Some(2),
-                count_of_board_sites: Some(33),
+                count_of_board_sites: Some(9),
             },
-            default_options_in_effect: vec![settings[0].clone()],
-            categories_of_options: vec![DtoOfOptionCategory {
-                index_of_declaration: 0,
-                heading: "Start Rules".to_owned(),
-                tag: "Start Rules".to_owned(),
-                tags_of_arguments: Vec::new(),
-                choices: settings.iter().map(|setting| choice(setting)).collect(),
-            }],
-            rulesets: vec![
-                ruleset(0, "Thirteen Geese", &settings[0]),
-                ruleset(1, "Classic", &settings[0]),
+            default_options_in_effect: vec!["Board Size/7".to_owned()],
+            categories_of_options: vec![category],
+            origin_definitions: vec![
+                origin(
+                    "defaultGame",
+                    "Default Game",
+                    0,
+                    "fixed",
+                    "Board Size/7",
+                    vec!["Board Size/7".to_owned()],
+                ),
+                origin(
+                    "ruleset",
+                    "Small",
+                    1,
+                    "variation",
+                    "Board Size/7",
+                    vec!["Board Size/7".to_owned(), "Board Size/8".to_owned()],
+                ),
+                origin(
+                    "ruleset",
+                    "Large",
+                    2,
+                    "fixed",
+                    "Board Size/8",
+                    vec!["Board Size/8".to_owned()],
+                ),
             ],
         }
     }
 
-    fn ruleset(index_of_declaration: usize, heading: &str, setting: &str) -> DtoOfRuleset {
-        let setting = setting.to_owned();
-        DtoOfRuleset {
-            index_of_declaration,
-            heading: heading.to_owned(),
-            priority: 0,
-            settings_of_options: vec![setting.clone()],
-            all_settings_of_options: vec![vec![setting.clone()]],
-            variations: BTreeMap::new(),
-            configurations: vec![DtoOfRulesetConfiguration {
-                index_of_configuration: 0,
-                raw_settings_of_options: vec![setting.clone()],
-                complete_settings_of_options: vec![setting],
-            }],
-        }
-    }
-
-    fn successful_compilation(setting: &str) -> DtoOfGameCompilation {
-        DtoOfGameCompilation {
-            success_of_compilation: true,
-            options_of_request: vec![setting.to_owned()],
-            options_in_effect: vec![setting.to_owned()],
-            metadata_of_game: Some(DtoOfGameMetadata {
-                name: Some("Fox and Geese".to_owned()),
-                count_of_players: Some(2),
-                count_of_board_sites: Some(33),
-            }),
-            diagnostics: Vec::new(),
-        }
-    }
-
-    fn mock_for_fox_and_geese() -> MockLudiiService {
-        let inspection = inspection_with_fox_and_geese();
-        let mut compilations = HashMap::new();
-        for setting in [
-            "Start Rules/13 Geese",
-            "Start Rules/15 Geese",
-            "Start Rules/17 Geese",
-        ] {
-            compilations.insert(
-                key_of_configuration_for_test(&[setting.to_owned()]),
-                Ok(successful_compilation(setting)),
-            );
-        }
-        MockLudiiService {
-            inspection,
-            compilations,
-        }
-    }
-
-    fn key_of_configuration_for_test(options: &[String]) -> String {
-        let mut options = options.to_vec();
-        options.sort();
-        options
-            .into_iter()
-            .map(|option| format!("{}:{option};", option.len()))
-            .collect()
-    }
-
     #[test]
-    fn fox_and_geese_deduplicates_to_three_variants_and_preserves_all_origins() {
-        let service = mock_for_fox_and_geese();
-        let catalogue = generate_catalogue_of_variants(
-            &service,
-            IdOfPrototype::new_v4(),
-            "(game \"Fox and Geese\")",
-        )
-        .unwrap();
-
-        assert_eq!(catalogue.count_of_candidates(), 3);
-        assert_eq!(catalogue.count_of_successful_candidates(), 3);
-        assert_eq!(catalogue.count_of_failed_candidates(), 0);
-        assert_eq!(catalogue.variants().len(), 3);
-        assert!(
-            catalogue
-                .variants()
-                .iter()
-                .all(|variant| variant.name().is_none())
-        );
-        assert_eq!(catalogue.inspection().categories_of_options.len(), 1);
-        assert_eq!(catalogue.inspection().rulesets.len(), 2);
-
-        let default_variant = catalogue
-            .variants()
-            .iter()
-            .find(|variant| {
-                variant.options_in_effect().len() == 1
-                    && variant.options_in_effect()[0] == "Start Rules/13 Geese"
-            })
-            .unwrap();
-        assert_eq!(default_variant.origins().len(), 4);
-        assert_eq!(
-            default_variant.primary_origin(),
-            &OriginOfVariant::DefaultGame
-        );
-        assert_eq!(default_variant.name(), None);
-        assert_eq!(default_variant.notes().as_ref(), "");
-        assert!(default_variant.is_active());
-
-        for option in ["Start Rules/15 Geese", "Start Rules/17 Geese"] {
-            let variant = catalogue
-                .variants()
-                .iter()
-                .find(|variant| {
-                    variant.options_in_effect().len() == 1
-                        && variant.options_in_effect()[0] == option
-                })
-                .unwrap();
-            assert!(!variant.is_active());
-            assert!(matches!(
-                variant.primary_origin(),
-                OriginOfVariant::CartesianCombination { .. }
-            ));
-        }
-    }
-
-    #[test]
-    fn ruleset_only_variants_are_active_while_cartesian_only_variants_are_hidden() {
-        let mut service = mock_for_fox_and_geese();
-        service.inspection.rulesets = vec![ruleset(0, "Tournament Rules", "Start Rules/15 Geese")];
-
-        let catalogue = generate_catalogue_of_variants(
-            &service,
-            IdOfPrototype::new_v4(),
-            "(game \"Fox and Geese\")",
-        )
-        .unwrap();
-
-        let default_variant = catalogue
-            .variants()
-            .iter()
-            .find(|variant| {
-                variant
-                    .options_in_effect()
-                    .first()
-                    .is_some_and(|option| option.as_str() == "Start Rules/13 Geese")
-            })
-            .unwrap();
-        assert_eq!(default_variant.name(), None);
-        assert!(default_variant.is_active());
-
-        let ruleset_variant = catalogue
-            .variants()
-            .iter()
-            .find(|variant| {
-                variant
-                    .options_in_effect()
-                    .first()
-                    .is_some_and(|option| option.as_str() == "Start Rules/15 Geese")
-            })
-            .unwrap();
-        assert_eq!(ruleset_variant.name(), None);
-        assert!(ruleset_variant.is_active());
-        assert!(ruleset_variant.origins().iter().any(|origin| matches!(
-            origin,
-            OriginOfVariant::Ruleset {
-                index_of_declaration: 0,
-                index_of_configuration: 0,
-                ..
-            }
-        )));
-
-        let cartesian_only_variant = catalogue
-            .variants()
-            .iter()
-            .find(|variant| {
-                variant
-                    .options_in_effect()
-                    .first()
-                    .is_some_and(|option| option.as_str() == "Start Rules/17 Geese")
-            })
-            .unwrap();
-        assert!(!cartesian_only_variant.is_active());
-    }
-
-    #[test]
-    fn ruleset_headings_never_assign_variant_names() {
-        let mut service = mock_for_fox_and_geese();
-        service.inspection.rulesets = vec![
-            ruleset(0, "Standard Rules", "Start Rules/15 Geese"),
-            ruleset(1, "Standard Rules", "Start Rules/17 Geese"),
-        ];
-
-        let catalogue = generate_catalogue_of_variants(
-            &service,
-            IdOfPrototype::new_v4(),
-            "(game \"Fox and Geese\")",
-        )
-        .unwrap();
-
-        assert!(
-            catalogue
-                .variants()
-                .iter()
-                .all(|variant| variant.name().is_none())
-        );
-
-        let first_ruleset_variant = catalogue
-            .variants()
-            .iter()
-            .find(|variant| {
-                variant
-                    .options_in_effect()
-                    .first()
-                    .is_some_and(|option| option.as_str() == "Start Rules/15 Geese")
-            })
-            .unwrap();
-        assert!(
-            first_ruleset_variant
-                .origins()
-                .iter()
-                .any(|origin| matches!(
-                    origin,
-                    OriginOfVariant::Ruleset {
-                        index_of_declaration: 0,
-                        heading,
-                        ..
-                    } if heading == "Standard Rules"
-                ))
-        );
-
-        let later_ruleset_variant = catalogue
-            .variants()
-            .iter()
-            .find(|variant| {
-                variant
-                    .options_in_effect()
-                    .first()
-                    .is_some_and(|option| option.as_str() == "Start Rules/17 Geese")
-            })
-            .unwrap();
-        assert!(
-            later_ruleset_variant
-                .origins()
-                .iter()
-                .any(|origin| matches!(
-                    origin,
-                    OriginOfVariant::Ruleset {
-                        index_of_declaration: 1,
-                        heading,
-                        ..
-                    } if heading == "Standard Rules"
-                ))
-        );
-
-        let default_variant = catalogue
-            .variants()
-            .iter()
-            .find(|variant| variant.origins().contains(&OriginOfVariant::DefaultGame))
-            .unwrap();
-        assert!(default_variant.name().is_none());
-        assert!(default_variant.is_active());
-
-        assert!(
-            catalogue
-                .variants()
-                .iter()
-                .filter(|variant| {
-                    variant
-                        .origins()
-                        .iter()
-                        .any(|origin| matches!(origin, OriginOfVariant::Ruleset { .. }))
-                })
-                .all(|variant| variant.is_active())
-        );
-    }
-
-    #[test]
-    fn compilation_failure_is_a_diagnostic_and_does_not_stop_later_candidates() {
-        let mut service = mock_for_fox_and_geese();
-        service.compilations.insert(
-            key_of_configuration_for_test(&["Start Rules/15 Geese".to_owned()]),
-            Ok(DtoOfGameCompilation {
-                success_of_compilation: false,
-                options_of_request: vec!["Start Rules/15 Geese".to_owned()],
-                options_in_effect: Vec::new(),
-                metadata_of_game: None,
-                diagnostics: vec![DtoOfGameDiagnostic {
-                    code: "GAME_COMPILATION_FAILED".to_owned(),
-                    message: "Invalid configuration".to_owned(),
-                    details: Some("test diagnostic".to_owned()),
-                }],
-            }),
-        );
-
-        let catalogue = generate_catalogue_of_variants(
-            &service,
-            IdOfPrototype::new_v4(),
-            "(game \"Fox and Geese\")",
-        )
-        .unwrap();
-
-        assert_eq!(catalogue.variants().len(), 2);
-        assert_eq!(catalogue.count_of_successful_candidates(), 2);
-        assert_eq!(catalogue.count_of_failed_candidates(), 1);
-        assert!(catalogue.diagnostics().iter().any(|diagnostic| {
-            diagnostic.code == "GAME_COMPILATION_FAILED"
-                && diagnostic.options_of_request.len() == 1
-                && diagnostic.options_of_request[0] == "Start Rules/15 Geese"
-        }));
-    }
-
-    #[test]
-    fn a_candidate_whose_requested_option_is_not_in_effect_is_rejected() {
-        let mut service = mock_for_fox_and_geese();
-        service.compilations.insert(
-            key_of_configuration_for_test(&["Start Rules/15 Geese".to_owned()]),
-            Ok(DtoOfGameCompilation {
-                success_of_compilation: true,
-                options_of_request: vec!["Start Rules/15 Geese".to_owned()],
-                options_in_effect: vec!["Start Rules/13 Geese".to_owned()],
-                metadata_of_game: Some(DtoOfGameMetadata {
-                    name: Some("Fox and Geese".to_owned()),
-                    count_of_players: Some(2),
-                    count_of_board_sites: Some(33),
-                }),
-                diagnostics: Vec::new(),
-            }),
-        );
-
-        let catalogue = generate_catalogue_of_variants(
-            &service,
-            IdOfPrototype::new_v4(),
-            "(game \"Fox and Geese\")",
-        )
-        .unwrap();
-
-        assert_eq!(catalogue.count_of_candidates(), 3);
-        assert_eq!(catalogue.count_of_successful_candidates(), 2);
-        assert_eq!(catalogue.count_of_failed_candidates(), 1);
-        assert_eq!(catalogue.variants().len(), 2);
-        assert!(catalogue.diagnostics().iter().any(|diagnostic| {
-            diagnostic.code == "OPTIONS_NOT_IN_EFFECT"
-                && diagnostic.severity == SeverityOfVariantCatalogueDiagnostic::Error
-                && diagnostic.options_of_request == vec!["Start Rules/15 Geese".to_owned()]
-                && diagnostic.details.as_deref().is_some_and(|details| {
-                    details.contains("Start Rules/15 Geese")
-                        && details.contains("Start Rules/13 Geese")
-                })
-        }));
-
-        let default_variant = catalogue
-            .variants()
-            .iter()
-            .find(|variant| {
-                variant.options_in_effect().len() == 1
-                    && variant.options_in_effect()[0] == "Start Rules/13 Geese"
-            })
-            .unwrap();
-        assert!(
-            default_variant
-                .origins()
-                .contains(&OriginOfVariant::DefaultGame)
-        );
-        assert!(
-            !default_variant
-                .origins()
-                .contains(&OriginOfVariant::CartesianCombination {
-                    index_of_combination: 1
-                })
-        );
-    }
-
-    #[test]
-    fn an_option_not_in_effect_cannot_claim_the_default_game_origin() {
-        let mut service = mock_for_fox_and_geese();
-        service.compilations.insert(
-            key_of_configuration_for_test(&["Start Rules/15 Geese".to_owned()]),
-            Ok(DtoOfGameCompilation {
-                success_of_compilation: true,
-                options_of_request: vec!["Start Rules/15 Geese".to_owned()],
-                options_in_effect: vec!["Start Rules/13 Geese".to_owned()],
-                metadata_of_game: Some(DtoOfGameMetadata {
-                    name: Some("Fox and Geese".to_owned()),
-                    count_of_players: Some(2),
-                    count_of_board_sites: Some(33),
-                }),
-                diagnostics: Vec::new(),
-            }),
-        );
-
-        let catalogue = generate_catalogue_of_variants(
-            &service,
-            IdOfPrototype::new_v4(),
-            "(game \"Fox and Geese\")",
-        )
-        .unwrap();
-        let default_variant = catalogue
-            .variants()
-            .iter()
-            .find(|variant| {
-                variant.options_in_effect().len() == 1
-                    && variant.options_in_effect()[0] == "Start Rules/13 Geese"
-            })
-            .unwrap();
-
-        assert!(
-            default_variant
-                .origins()
-                .contains(&OriginOfVariant::DefaultGame)
-        );
-        assert!(
-            !default_variant
-                .origins()
-                .contains(&OriginOfVariant::CartesianCombination {
-                    index_of_combination: 1
-                })
-        );
-        assert_eq!(catalogue.count_of_failed_candidates(), 1);
-        assert!(!catalogue.is_complete());
-    }
-
-    #[test]
-    fn game_without_option_categories_compiles_to_one_active_default_variant() {
-        let inspection = DtoOfGameInspection {
-            metadata_of_game: DtoOfGameMetadata {
-                name: Some("Tic-Tac-Toe".to_owned()),
-                count_of_players: Some(2),
-                count_of_board_sites: Some(9),
-            },
-            default_options_in_effect: Vec::new(),
-            categories_of_options: Vec::new(),
-            rulesets: Vec::new(),
-        };
-        let mut compilations = HashMap::new();
-        compilations.insert(
-            key_of_configuration_for_test(&[]),
-            Ok(DtoOfGameCompilation {
-                success_of_compilation: true,
-                options_of_request: Vec::new(),
-                options_in_effect: Vec::new(),
-                metadata_of_game: Some(inspection.metadata_of_game.clone()),
-                diagnostics: Vec::new(),
-            }),
-        );
+    fn only_default_and_ruleset_base_configurations_are_compiled_and_deduplicated() {
         let service = MockLudiiService {
-            inspection,
-            compilations,
+            inspection: inspection(),
+            failures: Vec::new(),
+            request_error: false,
         };
-
-        let catalogue = generate_catalogue_of_variants(
-            &service,
-            IdOfPrototype::new_v4(),
-            "(game \"Tic-Tac-Toe\")",
-        )
-        .unwrap();
-
-        assert_eq!(catalogue.count_of_candidates(), 1);
-        assert_eq!(catalogue.variants().len(), 1);
-        assert_eq!(catalogue.variants()[0].name(), None);
-        assert!(catalogue.variants()[0].is_active());
-        assert!(catalogue.variants()[0].options_in_effect().is_empty());
-        assert!(catalogue.is_complete());
+        let catalogue =
+            generate_catalogue_of_variants(&service, IdOfPrototype::new_v4(), "(game \"Test\")")
+                .unwrap();
+        assert_eq!(catalogue.count_of_candidates(), 2);
+        assert_eq!(catalogue.count_of_successful_candidates(), 2);
+        assert_eq!(catalogue.count_of_failed_candidates(), 0);
+        assert_eq!(catalogue.variants().len(), 2);
+        let default = catalogue
+            .variants()
+            .iter()
+            .find(|variant| variant.options_in_effect() == ["Board Size/7"])
+            .unwrap();
+        assert_eq!(default.origins().len(), 2);
+        assert!(
+            default
+                .origins()
+                .iter()
+                .any(|origin| origin.kind == KindOfOriginDefinition::DefaultGame)
+        );
+        assert!(
+            default
+                .origins()
+                .iter()
+                .any(|origin| origin.display_name == "Small")
+        );
+        assert_eq!(catalogue.inspection().origin_definitions.len(), 3);
     }
 
     #[test]
-    fn a_failed_default_cartesian_candidate_does_not_create_a_synthetic_default_variant() {
-        let mut service = mock_for_fox_and_geese();
-        service.compilations.insert(
-            key_of_configuration_for_test(&["Start Rules/13 Geese".to_owned()]),
-            Ok(DtoOfGameCompilation {
-                success_of_compilation: false,
-                options_of_request: vec!["Start Rules/13 Geese".to_owned()],
-                options_in_effect: Vec::new(),
-                metadata_of_game: None,
-                diagnostics: vec![DtoOfGameDiagnostic {
-                    code: "GAME_COMPILATION_FAILED".to_owned(),
-                    message: "The default configuration could not be compiled.".to_owned(),
-                    details: None,
-                }],
-            }),
-        );
-
-        let catalogue = generate_catalogue_of_variants(
-            &service,
-            IdOfPrototype::new_v4(),
-            "(game \"Fox and Geese\")",
-        )
-        .unwrap();
-        assert_eq!(catalogue.variants().len(), 2);
+    fn prototype_inspection_survives_when_the_compilation_service_request_fails() {
+        let service = MockLudiiService {
+            inspection: inspection(),
+            failures: Vec::new(),
+            request_error: true,
+        };
+        let catalogue =
+            generate_catalogue_of_variants(&service, IdOfPrototype::new_v4(), "(game \"Test\")")
+                .unwrap();
+        assert!(catalogue.variants().is_empty());
+        assert_eq!(catalogue.inspection().origin_definitions.len(), 3);
+        assert_eq!(catalogue.count_of_failed_candidates(), 2);
         assert!(
             catalogue
-                .variants()
+                .diagnostics()
                 .iter()
-                .all(|variant| { !variant.origins().contains(&OriginOfVariant::DefaultGame) })
+                .all(|diagnostic| diagnostic.code == "COMPILATION_REQUEST_FAILED")
         );
-    }
-    #[test]
-    fn source_materialization_failure_aborts_catalogue_generation() {
-        let mut service = mock_for_fox_and_geese();
-        service.compilations.insert(
-            key_of_configuration_for_test(&["Start Rules/13 Geese".to_owned()]),
-            Ok(DtoOfGameCompilation {
-                success_of_compilation: false,
-                options_of_request: vec!["Start Rules/13 Geese".to_owned()],
-                options_in_effect: Vec::new(),
-                metadata_of_game: None,
-                diagnostics: vec![DtoOfGameDiagnostic {
-                    code: "SOURCE_MATERIALIZATION_FAILED".to_owned(),
-                    message: "The source file could not be created.".to_owned(),
-                    details: Some("java.io.IOException".to_owned()),
-                }],
-            }),
-        );
-
-        let result = generate_catalogue_of_variants(
-            &service,
-            IdOfPrototype::new_v4(),
-            "(game \"Fox and Geese\")",
-        );
-
-        assert!(matches!(
-            result,
-            Err(super::super::errors::ErrorOfVariantCatalogue::FailureOfSourceMaterialization(_))
-        ));
     }
 
     #[test]
-    fn json_rpc_failure_aborts_catalogue_generation_instead_of_repeating_timeouts() {
-        let mut service = mock_for_fox_and_geese();
-        service.compilations.insert(
-            key_of_configuration_for_test(&["Start Rules/13 Geese".to_owned()]),
-            Err("request timed out".to_owned()),
-        );
-
-        let result = generate_catalogue_of_variants(
-            &service,
-            IdOfPrototype::new_v4(),
-            "(game \"Fox and Geese\")",
-        );
-
-        assert!(matches!(
-            result,
-            Err(super::super::errors::ErrorOfVariantCatalogue::FailureOfCompilationRequest(_))
-        ));
+    fn prototype_inspection_survives_when_all_automatic_base_compilations_fail() {
+        let service = MockLudiiService {
+            inspection: inspection(),
+            failures: vec!["Board Size/7".to_owned(), "Board Size/8".to_owned()],
+            request_error: false,
+        };
+        let catalogue =
+            generate_catalogue_of_variants(&service, IdOfPrototype::new_v4(), "(game \"Test\")")
+                .unwrap();
+        assert!(catalogue.variants().is_empty());
+        assert_eq!(catalogue.inspection().origin_definitions.len(), 3);
+        assert_eq!(catalogue.count_of_failed_candidates(), 2);
     }
 }
