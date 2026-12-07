@@ -57,6 +57,18 @@ pnpm tauri build
 
 The Tauri `beforeBuildCommand` stages the Kotlin distributions, regenerates API bindings, checks/builds the frontend, and then packages the app resources.
 
+## API contracts and generated bindings
+
+Follow [API Contract Design and Naming](api-contracts.md) for all Rust/Tauri request and response types, frontend aliases, list projections, query identifiers, and read-operation boundaries. API DTOs describe operations; they are not generic copies of domain entities. In particular, keep Prototype details, Variant listing, Variant creation requirements, and automatic materialization results as independent operations.
+
+The Tauri Specta exporter is authoritative for generated TypeScript bindings. From `client/`, run it directly after changing Rust command signatures or API contract types:
+
+```sh
+cargo run --manifest-path src-tauri/Cargo.toml --bin export_bindings
+```
+
+Review the generated diff, then update frontend Zod schemas/API adapters/tests. Preserve Specta-generated `_Serialize` and `_Deserialize` names; do not rename generated output manually or weaken lint rules to accommodate it.
+
 ## Checks and tests
 
 ### Frontend
@@ -266,7 +278,7 @@ The [Architecture guide](architecture.md#4-application-routes-and-frontend-compo
 ### Naming and code style
 
 - Use PascalCase for Rust/Kotlin types and TypeScript components/types; use `snake_case` for Rust fields/functions and `camelCase` for Kotlin/TypeScript fields/functions. Source filenames use kebab-case.
-- Prefer noun-first relationship names such as `nameOfGame`, `countOfPlayers`, `slotOfAgent`, and `totalThinkingTimeInMilliseconds`. For components and types, lead with the semantic head noun and express its relationship with a preposition: `CollectionOfPrototypesOfProject`, `DtoOfProjectSummary`, `StateOfMissingEntity`, and `RouteViewForProjectDetails`. Avoid generic role nouns such as `Component` or `Content` when the actual responsibility can be named, and avoid reversed or unnecessarily nested constructions such as `DtoOfSummaryOfProject`. Use `count` for quantities and `number` for an individual player's index.
+- Prefer noun-first relationship names such as `nameOfGame`, `countOfPlayers`, `slotOfAgent`, and `totalThinkingTimeInMilliseconds`. For components and types, lead with the semantic head noun and express its relationship with a preposition. API contract types follow `docs/api-contracts.md`: requests use `RequestTo<Action><Subject>`, responses use `ResponseOf<Subject><Purpose>`, and distinct list projections use contextual nouns such as `PrototypeInProjectList`. Do not introduce entity-mirror names such as `DtoOfProject` or vague `DtoOfProjectSummary` types. Avoid generic role nouns such as `Component` or `Content` when the actual responsibility can be named, and avoid reversed or unnecessarily nested constructions. Use `count` for quantities and `number` for an individual player's index.
 - Keep verb-first names for operations and hooks (`createProject`, `handleSubmit`, `useSimulationQueueViewModel`); noun-first naming applies to components, types, and values rather than actions. Use sentence case for user-facing text. Write domain entity names as ordinary nouns in prose, not as capitalized labels.
 - Prefer direct imports from defining modules. Do not add barrel files solely to shorten imports. Keep `shared/components/ui/` close to its upstream shadcn implementation; compose those primitives rather than introducing application-specific behavior there.
 - Rust entities use `build(attributes)` for new values and `reconstitute(id, attributes)` for persisted identity. Keep constructor inputs in named structs rather than long positional argument lists.
@@ -288,3 +300,6 @@ git archive \
         --output=volvelle.zip \
         HEAD
 ```
+
+
+For the repository-wide command and consumer migration map, see [API Contract Inventory and Migration Map](api-contract-inventory.md).

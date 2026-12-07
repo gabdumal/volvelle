@@ -1,193 +1,263 @@
-# Variant Frontend Integration and Creation UX Plan
+# Variant Workflow and API Contract Refactoring Plan
 
-**Status:** Updated against the supplied `volvelle(20261207-011834).zip` archive on 2026-12-06. Phases 1 and 2 have been implemented in the working tree. The TypeScript binding files were aligned manually with the authoritative Rust types because this environment has no Cargo toolchain; rerunning the generator and executing the repository test/check commands remain verification tasks.
+**Status:** Planning baseline updated against `volvelle(20261207-015228).zip` on 2026-12-06. The earlier Variant-model work (the Rust inspection/Origin/creation behavior and the first frontend contract/mock integration) is present in the supplied snapshot. It is not considered complete against the newly approved API contract architecture: the current combined Variant catalogue response must be split, API DTO naming must be refactored across the application, and the earlier frontend work must be adapted to the new operation boundaries.
 
-**Scope:** Complete the frontend integration for the inspected Option Category/Item and Origin Definition model, add manual Variant creation, and align creation-success navigation.
+**Objective:** Complete manual Variant creation and its surrounding UX while refactoring the entire Tauri API contract surface to use operation-oriented request/response types, meaningful noun-first names, and independently scoped reads. This is not a narrow Phase 3–7 continuation. It is a coordinated cross-layer refactor.
 
-## 1. Decisions
+**Normative naming and contract rules:** See [API Contract Design and Naming](api-contracts.md). That document is authoritative if this plan's examples and implementation details diverge.
 
-### 1.1. Navigate to the new entity's Details page
+## 1. Approved architectural decisions
 
-When a creation operation returns a newly created entity and that entity has a Details route, navigate directly to that Details page. This gives immediate confirmation of what was created and lets the user continue from the entity's canonical workspace.
+### 1.1 DTOs describe API operations, not domain entities
 
-Current application flows:
+A DTO must exist to carry a request to an API operation or a response from an API operation. Do not create a DTO merely as a transport-shaped copy of `Project`, `Prototype`, `Variant`, or `Simulation`. Use purpose-specific request and response names, and context-specific names for distinct list-item projections. Reuse a type only when its meaning and wire shape genuinely match.
 
-- **Project creation:** currently navigates back to `/projects`. Change it to navigate to the new Project's Details route.
-- **Prototype creation:** already navigates to the new Prototype's Details route; keep this behavior.
-- **Simulation creation:** already navigates to the new Simulation's Details route; keep this behavior.
-- **Variant creation:** when a new Variant is created, navigate to that Variant's Details route.
+- Requests use `RequestTo<Action><Subject>` (for example, `RequestToCreateVariant`).
+- Operation responses use `ResponseOf<Subject><Purpose>` (for example, `ResponseOfVariantCreation`).
+- List projections use meaningful noun-first contextual names (for example, `PrototypeInProjectList`).
+- Specta `_Serialize` and `_Deserialize` generated names remain untouched.
 
-This is the default for the current single-entity creation forms. A future bulk-entry workflow may reasonably return to a collection so the user can create several records consecutively, but that is not the behavior of the current forms.
+### 1.2 Three independent Prototype/Variant read responsibilities
 
-### 1.2. An equivalent existing Variant is an informational outcome, not an error
+These operations must have independent commands, response contracts, frontend APIs, query keys, loading/error states, and cache invalidation rules:
 
-The backend create operation is intentionally idempotent for equivalent complete configurations. It returns the existing Variant and indicates reuse with `alreadyExisted: true`; it does not need to turn this case into a backend error or reject the request.
+1. **Prototype details:** `get_prototype_of_project` returns only basic Prototype information. It must not return Variants, creation requirements, or automatic materialization diagnostics.
+2. **Variant list:** `list_variants_of_prototype` returns only the Variants attached to the specified Prototype (`Vec<VariantInPrototypeList>`). It must not return inspection or form requirements.
+3. **Variant creation requirements:** `get_requirements_for_variant_creation` returns only the inspected information needed to construct the form (`ResponseOfVariantCreationRequirements`). It must not include existing Variants.
 
-The frontend must distinguish this outcome from creation of a new Variant:
+The frontend query identifiers are `prototypes:detail`, `variants:list`, and `variants:creation-requirements`. Parent IDs are query-key parameters, not part of the query identifier. Do not introduce `prototypes:ofProject`, `variants:ofPrototype`, `DtoOfPrototypeVariants`, `DtoOfProjectPrototypes`, or a collection/catalogue wrapper.
 
-- `alreadyExisted === false`: invalidate/synchronize the Variant catalogue as appropriate, then navigate directly to the newly created Variant's Details page.
-- `alreadyExisted === true`: show an informational **Dialog** explaining that a Variant with this configuration already exists. Do not silently treat it as an ordinary creation success and do not navigate away automatically.
+### 1.3 Automatic materialization is a separate concern
 
-The Dialog should provide:
+Initial automatic base-Variant materialization is neither Variant identity nor Variant creation requirements. Its counts and diagnostics must have an independently scoped response, proposed as `ResponseOfAutomaticVariantMaterialization`, retrieved by `get_automatic_variant_materialization_of_prototype` if the workspace continues to display them. Do not put these fields on Prototype details, Variant list items, or creation requirements.
 
-- **Primary action — “View existing Variant”:** navigate to the returned Variant's Details page.
-- **Secondary action — “Return to form”:** close the Dialog and leave the form and its selected options intact, so the user can change the configuration or cancel.
+### 1.4 Variant creation and duplicate reuse
 
-Use the application's regular Dialog primitive rather than an error state. This is not a failed operation: the requested configuration is already represented by a valid Variant. The Dialog is user feedback and an explicit navigation choice.
+The backend create operation remains idempotent for equivalent complete configurations. It returns the resulting Variant and `alreadyExisted` in `ResponseOfVariantCreation`.
 
-The existing Variant must be the one returned by the backend; do not attempt to find it again from the frontend catalogue. The request's name, notes, and activation value are not applied to a reused Variant, so the UI must not suggest that those submitted values updated the existing record.
+- Newly created Variant: invalidate the Variant list and navigate to its Details page.
+- Existing equivalent Variant: show an informational Dialog. Its primary action opens the returned Variant's Details page; its secondary action closes the Dialog and preserves form selections.
+- Do not turn reuse into a backend error or search for the existing Variant again in the frontend.
+- Reuse must not imply that submitted annotations or activation were applied to the existing record.
+- Compilation failure creates no Variant and preserves form state.
 
-### 1.3. No backend change is currently planned
+### 1.5 Other approved decisions
 
-The current Rust implementation already provides the necessary contract and behavior:
+- No frontend Cartesian expansion and no Ruleset selector.
+- Select exactly one Option Item per Option Category; backend validation and Ludii compilation remain authoritative.
+- Origins are attribution, not identity. A Variant may have zero, one, or multiple matching Origin Definitions; there is no primary Origin.
+- Origin Definitions and inspection are Prototype-owned and survive Variant deletion.
+- Creation forms navigate to the created entity's Details page when a Details route exists. Project creation still needs this adjustment; Prototype and Simulation already do so.
+- Never disable or weaken lint, formatting, type-check, or filename checks without the user's direct approval. See `AGENTS.md` and `docs/development.md`.
 
-- `create_variant` returns `DtoOfVariantCreation`.
-- `DtoOfVariantCreation` contains `variant` and `already_existed`.
-- An equivalent existing configuration is reused without compiling it again.
-- Origin attributions are reconciled from the complete set of matching persisted Origin Definitions.
+## 2. Baseline work already present
 
-Do not add a duplicate-configuration error code or change the command to fail for this case. Revisit backend code only if frontend contract integration or focused tests reveal a defect in the existing response, uniqueness, transactional reuse, or attribution reconciliation behavior.
+The following behavior is present in the supplied snapshot. Preserve it while refactoring; do not mistake it for completion of the new API architecture.
 
-## 2. Work already implemented in the supplied archive
+### Backend/domain work already present
 
-The following items are present in the Rust/backend implementation and are considered complete for this plan:
+- [x] Prototype inspection persists Option Categories, Option Items, and Origin Definitions without compiling every possible configuration.
+- [x] Only the Default Game configuration and each Ruleset base configuration are automatically materialized, with deduplication.
+- [x] Variants store complete Option Selections and support zero or more Origin attributions; there is no primary Origin.
+- [x] Equivalent configurations are reused without recompilation and Origin attributions are reconciled against all matching definitions.
+- [x] `create_variant` returns a Variant and an `already_existed` outcome.
+- [x] Compilation failures do not invalidate Prototype inspection or persist a Variant.
 
-- [x] Prototype inspection and persistence of Option Categories, Option Items, and Origin Definitions.
-- [x] Declarative Origin Definition support for Default Game and named Rulesets, including variation constraints.
-- [x] Automatic materialization of only the Default Game and each Ruleset's base configuration, with deduplication and catalogue diagnostics.
-- [x] Variant model and DTO support for complete `optionSelections` and zero or more `origins`; there is no `primaryOrigin` in the Rust DTO.
-- [x] Catalogue DTO includes inspection information, Variants, diagnostics, and automatic-base-configuration counts.
-- [x] Rust `create_variant` command and creation DTO (`variant` plus `alreadyExisted`).
-- [x] Backend validation of complete Option Category/Item selections and compilation as the final validity check for a new configuration.
-- [x] Backend reuse of equivalent Variants without another compilation, followed by reconciliation of all matching Origin attributions.
-- [x] Existing Project, Prototype, Variant, and Simulation Details routes.
-- [x] Prototype and Simulation creation already navigate to their newly created Details pages.
+### Earlier frontend integration already present (must be adapted)
 
-The following frontend portions remain outside the completed phases:
+- [x] Variant generated bindings were manually aligned with the newer Rust model in the supplied history/snapshot; the authoritative Specta exporter still needs to be run and verified.
+- [x] Variant Zod schemas, API create adapter, mutation, fixtures, mocks, and development scenarios were updated for Option Selections, Origins, and duplicate reuse.
+- [x] Mock tests and scenario definitions cover duplicate reuse, invalid selections, multiple/zero Origins, and failed automatic base materialization.
+- [ ] The previous `DtoOfVariantCatalogue`/`variants:catalogue` integration is not accepted as the final contract. Split and replace it as specified in this plan.
+- [ ] Earlier type/lint fixes and naming changes must be revalidated after the cross-codebase contract refactor. Do not add suppressions.
 
-- [x] Generated TypeScript Variant command contract aligned with `createVariant`, the new DTOs, Option Selections, Origin Definitions, and automatic base configuration counters. **Pending verification:** rerun Tauri Specta's generator on a machine with Cargo and inspect any generator-specific differences.
-- [x] Variant Zod schemas, API create method, create mutation, and catalogue invalidation aligned with the new model.
-- [x] Development fixtures, mock catalogue, duplicate-create behavior, and scenario coverage aligned with the new model.
-- [ ] There is no manual Variant creation route/form.
-- [ ] The Prototype Variant workspace still needs its inspection/reference panels and automatic materialization summary.
-- [ ] Variant Details still needs the selected Option Items presented by category; the obsolete Primary Origin display has been removed and zero Origins are now shown explicitly.
-- [ ] Project creation still navigates to the Projects collection instead of the new Project's Details page.
+## 3. Implementation milestones
 
-## 3. Implementation plan
+The milestones are ordered to establish the API architecture before building further UI. Each milestone includes backend, frontend, tests, and documentation changes as appropriate.
 
-### Phase 1 — Regenerate and align the TypeScript API contract
+### Milestone 0 — Repository-wide API contract inventory and migration map
 
-**Files/areas:** `client/src/shared/api/generated/variants/`, `client/src/features/variants/data-access/`, Rust binding-export tests.
+**Status: Complete**
 
-- [ ] Run the binding generator from the authoritative Rust declarations on a Rust-enabled machine and inspect the generated diff:
+**Purpose:** Establish the complete scope before renaming public command contracts.
 
-  ```sh
-  cd client
-  cargo run --manifest-path src-tauri/Cargo.toml --bin export_bindings
-  ```
+**Completed artifact:** [API Contract Inventory and Migration Map](api-contract-inventory.md). It records all 29 Tauri commands, current and proposed request/response contracts, frontend consumers, query identifiers, Kotlin JSON-RPC boundaries, and the persisted SQL schema/migration inventory. No application code or SQL was changed in this milestone.
 
-  The generated Variant TypeScript files have been manually aligned to the inspected Rust declarations in this implementation environment because `cargo` is unavailable here.
-- [x] Align the API export with `createVariant` and the new DTOs/types, including `DtoOfVariantCreation`, `InspectionOfPrototype`, `OptionSelection`, and the Origin Definition types.
-- [x] Ensure the generated Variant DTO contract has `optionSelections` and zero or more `origins`, with no `primaryOrigin` or Cartesian-combination Origin variant.
-- [x] Ensure the catalogue DTO has `inspection` and automatic base configuration counters rather than previous candidate counters.
-- [x] Extend the Rust binding contract test to protect `createVariant`, its request/result types, and the new error constants.
-- [x] Update `schemas-of-variant.ts` and its tests for inspection, Option Categories/Items, Option Selections, zero/multiple Origins, catalogue diagnostics, and automatic base configuration counts.
-- [x] Add validation for the create request and `DtoOfVariantCreation` response.
-- [x] Add `apiOfVariant.create` calling `commands.createVariant`.
-- [x] Test that the API validates and preserves both newly-created and reused results from `createVariant`.
-- [x] Add a create mutation that invalidates the Variant catalogue after both newly-created and reused outcomes.
+- [x] Inventory every Tauri command in all feature and shared/integration command modules (the supplied snapshot exposes Projects, Prototypes, Variants, and Simulations command families; no Settings Tauri command module is present).
+- [x] For every command, record its operation, request shape, response shape, current Rust type, generated TypeScript type, frontend API adapter, Zod schema, query/mutation, fixture/mock, and tests.
+- [x] Identify entity-mirror DTOs (`DtoOfProject`, `DtoOfPrototype`, `DtoOfVariant`, `DtoOfSimulation`), vague summary DTOs, list projections, and composite response DTOs.
+- [x] Inventory query identifiers and query keys. Identify names that encode relationships instead of operations.
+- [x] Audit Kotlin JSON-RPC request/response types separately. Apply the policy only where those types are genuinely API-operation contracts; do not rename Ludii/library transport types mechanically.
+- [x] Identify all persisted data and database structures currently called catalogue, distinguishing real persisted materialization diagnostics from an invented collection/domain concept.
+- [x] Produce an explicit old-name → new-contract mapping before editing command signatures.
 
-**Exit condition:** Contract, schema, API, and mutation changes are implemented. TypeScript type-checking, tests, and regeneration verification remain pending because the environment lacks Cargo, pnpm dependencies, and network access to install them.
+**Exit condition:** **Met.** A reviewed contract inventory covers all API boundaries and every planned rename/split has a stated reason and consumer impact. The SQL preference is recorded in the inventory: if a real schema change is needed, replace the migration history with a fresh baseline; do not reset migrations for API-only refactoring.
 
-### Phase 2 — Update development fixtures and mocks
+### Milestone 1 — Establish operation-oriented contracts across Rust/Tauri
 
-**Files/areas:** `client/src/features/variants/development/` and related scenario definitions.
+**Purpose:** Replace entity-centric and ambiguous DTO names at the authoritative API boundary.
 
-- [x] Replace old `primaryOrigin`, Cartesian Origin, index-based Origin, and candidate-counter fixture fields.
-- [x] Provide a realistic Adugo mock catalogue inspection with its Option Category/Items and Default Game Origin Definition. Adugo has no named rulesets, so its alternative configuration has `origins: []`.
-- [x] Represent Variants with no matching Origin using `origins: []`; the scenario catalogue also demonstrates multiple Origins.
-- [x] Implement mock creation with complete-selection validation, duplicate configuration detection, and the same `{ variant, alreadyExisted }` result semantics as Rust.
-- [x] Test new creation, duplicate reuse, invalid selections, annotation validation, and activation updates in the Variant mock.
-- [x] Ensure reuse returns the existing Variant, reconciles its Origins, and does not overwrite its annotations or activation state.
-- [x] Update development scenarios to cover multiple categories and choices, multiple/zero Origins, and an empty Variant catalogue where all automatic base configurations failed while inspection remained available.
-- [x] Update Variant Origin utilities and their existing UI/test consumers to use Origin Definition `displayName`, support unmatched Variants, and remove the Primary Origin/Cartesian assumptions.
+- [ ] Rename Project contracts by operation: project creation/details/update responses and `ProjectListItem` where a distinct list projection is required.
+- [ ] Rename Prototype contracts by operation: `ResponseOfPrototypeCreation`, `ResponseOfPrototypeDetails`, `PrototypeInProjectList`, and any genuinely distinct update response. Do not retain `DtoOfPrototypeSummary` as a generic entity DTO.
+- [ ] Rename Simulation contracts by operation: creation/details/update/lifecycle responses, simulation list item, queue item/status, summary, and trial-history item. Avoid a single generic `DtoOfSimulation` if its use sites represent different API contracts.
+- [ ] Rename Variant request/response contracts using the approved convention, including `ResponseOfVariantCreation` and contextual list-item type `VariantInPrototypeList`.
+- [ ] Rename or remove all `DtoOf...` types that exist only as entity mirrors. Preserve domain model types and behavior.
+- [ ] Reuse structurally identical contracts only when their semantics match; document intentional reuse rather than creating near-duplicate types.
+- [ ] Update Rust command signatures, conversion implementations, error mapping, binding contract tests, and all Rust call sites.
+- [ ] Keep database schema and migrations unchanged unless the inventory identifies a real persisted-model issue; DTO naming alone is not grounds for a migration.
 
-**Exit condition:** Mock-mode creation and catalogue views follow the current backend contract, including duplicate reuse. Automated execution is pending dependency/toolchain availability.
+**Exit condition:** Rust command declarations expose operation-oriented request/response contracts and compile/test at the Rust layer.
 
-### Phase 3 — Implement the manual Variant creation workflow
+### Milestone 2 — Split Prototype and Variant read operations
+
+**Purpose:** Remove the combined catalogue response and enforce the three approved responsibilities.
+
+- [ ] Replace `get_catalogue_of_prototype` with `list_variants_of_prototype`, returning only Variant list items.
+- [ ] Add `get_requirements_for_variant_creation`, returning `ResponseOfVariantCreationRequirements` containing only the inspected information needed by the form (Option Categories, selectable Items, and defaults).
+- [ ] Keep `get_prototype_of_project` limited to basic Prototype details.
+- [ ] Extract automatic materialization counts and diagnostics into `ResponseOfAutomaticVariantMaterialization` and an independently scoped read operation if required by the workspace. Do not attach these fields to the three responses above.
+- [ ] Decide and document whether Origin Definitions are needed in creation requirements or only in the read-only Prototype configuration reference. In either case, they are never user-selectable creation presets.
+- [ ] Split persistence/read-model assembly so each operation retrieves only its required data and has clear ownership/error semantics.
+- [ ] Remove the `catalogue` module/name where it denotes the Variant collection; rename generation/materialization implementation modules and errors to describe inspection/materialization responsibilities.
+- [ ] Retain diagnostics for failed automatic base configurations even when zero Variants were compiled.
+- [ ] Ensure Variant activation updates return the response appropriate to that operation (for example, updated Variant list items), not the old combined catalogue.
+- [ ] Add backend tests proving each response contains only its responsibility and is scoped to the requested Prototype.
+
+**Exit condition:** No API operation returns a composite Prototype-inspection-plus-Variants-plus-materialization-catalogue DTO; the three reads and materialization result are independently addressable.
+
+### Milestone 3 — Regenerate Specta bindings and rebuild frontend schemas
+
+**Purpose:** Make generated TypeScript contracts an exact reflection of Rust.
+
+- [ ] Run the repository's documented `export_bindings` command from `client/` after Rust contracts stabilize.
+- [ ] Never hand-rename or hand-edit generated types as the final solution. If generator behavior differs, correct the authoritative Rust/Specta declarations or exporter configuration.
+- [ ] Preserve Specta `_Serialize` and `_Deserialize` phase names and their different optional/nullability semantics.
+- [ ] Replace generated entity-centric type references in hand-authored code with operation-oriented response types or selective noun-first aliases at the API boundary.
+- [ ] Rebuild Zod schemas per operation response, rather than one generic entity schema reused indiscriminately.
+- [ ] Add contract tests for required/nullable/optional fields, `deny_unknown_fields` behavior where applicable, and exact serialized command result shapes.
+- [ ] Ensure generated binding tests assert all new commands and request/response types.
+
+**Exit condition:** Generated bindings are reproducible from Rust and every frontend schema corresponds to a real API operation.
+
+### Milestone 4 — Refactor frontend API adapters, queries, mutations, and cache ownership
+
+**Purpose:** Make frontend data access mirror operation boundaries.
+
+- [ ] Refactor Projects and Prototypes APIs to use operation-oriented response contracts and contextual list-item projections.
+- [ ] Implement `apiOfVariant.list(idOfPrototype)` and query `variants:list` with key `['variants', 'list', idOfPrototype]`.
+- [ ] Implement `apiOfVariant.getCreationRequirements(idOfPrototype)` and query `variants:creation-requirements` with its own key and schema.
+- [ ] Implement a separate automatic-materialization query only if the workspace consumes those diagnostics/counts.
+- [ ] Keep Prototype detail query `prototypes:detail` basic and independent of Variant/requirements queries.
+- [ ] Refactor Simulation APIs and query identifiers consistently: `simulations:list`, `simulations:detail`, `simulations:summary`, `simulations:trials`, queue status, and agent discovery/inspection operations.
+- [ ] Replace relationship-shaped identifiers such as `simulations:list-of-variant` with resource/operation identifiers; use parent IDs only in query-key parameters.
+- [ ] Define mutation invalidation precisely: Variant creation/reuse invalidates the Variant list and any affected materialization/attribution read; it does not invalidate Prototype details or immutable creation requirements unnecessarily. Activation updates invalidate/update the Variant list. Annotation updates invalidate the relevant Variant detail/list representation.
+- [ ] Update route loaders and context hooks so they request each responsibility explicitly and do not fetch a composite catalogue as a shortcut.
+- [ ] Remove stale `catalogue` names from query keys, APIs, adapters, schemas, and development query registries.
+
+**Exit condition:** Frontend data access has independent, typed, testable operations and cache lifecycles matching the backend.
+
+### Milestone 5 — Refactor development fixtures, mocks, and scenarios
+
+**Purpose:** Make development behavior accurately model the new independent contracts.
+
+- [ ] Replace the old combined catalogue fixture with separate fixtures for Variant list, creation requirements, and automatic materialization results.
+- [ ] Keep Prototype detail fixtures limited to basic Prototype information.
+- [ ] Ensure the mock create operation validates complete selections, reuses equivalent Variants, reconciles Origins, and preserves existing annotations/activation on reuse.
+- [ ] Update Project, Prototype, Variant, and Simulation fixtures to the new operation response types and contextual list projections.
+- [ ] Update scenario query identifiers and schemas, including independent pending/error/success scenarios for Variant list, creation requirements, and materialization diagnostics.
+- [ ] Preserve scenarios for zero Variants with successful inspection, failed automatic materialization, zero/multiple Origins, and multiple selectable options.
+- [ ] Verify development-only modules remain excluded from production bundles.
+
+**Exit condition:** Every API operation has accurate fixtures/mocks, and scenarios can independently exercise its loading, error, empty, and success states.
+
+### Milestone 6 — Implement manual Variant creation using dedicated requirements
 
 **Route:** `/projects/$idOfProject/prototypes/$idOfPrototype/variants/create`
 
-- [ ] Add the dedicated creation route. Keep it as a page rather than a Dialog because a Prototype can expose many Option Categories.
-- [ ] Build one selector for each `catalogue.inspection.categoriesOfOptions` category, populated by that category's Option Items.
-- [ ] Initialize selections from the Default Game Origin Definition's base configuration.
-- [ ] Present readable item headings and descriptions using the inspected menu metadata.
-- [ ] Store each selection by `idOfOptionCategory` and `idOfOptionItem`, and submit exactly one Item per category.
-- [ ] Do not add a Ruleset selector or frontend Cartesian-combination generation. The user selects the actual configuration; the backend identifies matching Origins.
-- [ ] Submit the Prototype ID, complete Option Selections, name/notes as specified by the current request contract, and an explicit `isActive` value.
-- [ ] On a newly created result, navigate to the returned Variant's Details page.
-- [ ] On an already-existing result, show the informational Dialog described in Decision 1.2. Its primary action navigates to the returned existing Variant; its secondary action returns to the intact form.
-- [ ] On compilation/validation failure, show a form-level diagnostic and preserve the user's selections. Do not create or display a Variant for a failed compilation.
-- [ ] Ensure the form does not imply that submitted name, notes, or activation values changed an existing Variant when the backend returns a reuse result.
+- [ ] Load only `variants:creation-requirements` for form construction; do not load a Variant list or Prototype detail response as a substitute for requirements.
+- [ ] Render one selector per Option Category and its selectable Items.
+- [ ] Initialize selections from the Default Game configuration supplied by requirements.
+- [ ] Present headings/descriptions and stable Item identities; store selections by category and Item IDs.
+- [ ] Submit exactly one Item per category. No frontend Cartesian expansion and no Ruleset selector.
+- [ ] Preserve the existing product decision about the explicit `isActive` request field; activation default remains open until decided.
+- [ ] On new creation, navigate to the returned Variant Details page.
+- [ ] On duplicate reuse, show the informational Dialog with “View existing Variant” and “Return to form”; preserve selections until the user chooses.
+- [ ] On compilation/validation errors, retain selections and show actionable diagnostics.
+- [ ] Test form defaults, selection changes, completeness, request shape, loading/error states, duplicate outcomes, and navigation.
 
-**Exit condition:** Both new and duplicate configurations have distinct, tested user experiences, and compilation failures preserve the form state.
+**Exit condition:** The creation form depends only on its dedicated requirements contract and has complete new/reused/failure behavior.
 
-### Phase 4 — Update the Prototype Variant catalogue/workspace
+### Milestone 7 — Rebuild the Prototype Variants workspace and Variant Details
 
-**Files/areas:** `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/` and related Variant feature utilities.
+- [ ] Load the Variant list independently from Prototype details and creation requirements.
+- [ ] Add the Create Variant action and route.
+- [ ] Present the read-only Option Category/Item and Origin Definition reference using the appropriate inspection/requirements read contract, without treating Origins as selectable presets.
+- [ ] Load automatic materialization statistics/diagnostics independently and show them separately from the Variant list.
+- [ ] Make an empty Variant list a valid state. Explain failed automatic base materialization when diagnostics exist, but always allow manual Variant creation.
+- [ ] Keep Included/Manage views, filtering, pagination, and staged activation where semantics remain valid.
+- [ ] Display each Variant's selected Option Items by category and zero or more Origin attributions.
+- [ ] Remove Primary Origin and Cartesian-combination presentation/filter assumptions.
+- [ ] Preserve annotation editing and simulation navigation.
+- [ ] Test independent section loading/errors and empty states so one failed read does not hide other usable sections.
 
-- [ ] Add a Create Variant action that opens the new creation route.
-- [ ] Present a read-only configuration reference for the inspected Option Categories and Items, and Origin Definitions.
-- [ ] Replace old candidate counters with attempted/successful/failed automatic base configuration counts.
-- [ ] Preserve the existing Variant table/workspace, search, filtering, pagination, and activation management where their semantics remain valid.
-- [ ] Remove Primary Origin and Cartesian-combination filter assumptions; display zero or more named Origins.
-- [ ] Update empty states: an empty Variant collection does not mean Prototype inspection failed. Offer manual creation and retain automatic materialization diagnostics.
+**Exit condition:** Workspace and details consume the correct independent operations and no longer depend on a catalogue aggregate.
 
-**Exit condition:** The Prototype Variants tab reflects the inspection model and remains useful when no automatic Variant was compiled.
+### Milestone 8 — Complete operation-oriented naming across the whole application
 
-### Phase 5 — Update Variant Details and shared Variant presentation
+**Purpose:** Ensure this is a codebase-wide convention, not a Variant-only exception.
 
-**Files/areas:** `client/src/features/variants/model/`, Variant route details, columns, badges, and utilities.
+- [ ] Apply the approved request/response/list-item naming to every Projects, Prototypes, Variants, and Simulations command and all other Tauri API command families identified in Milestone 0.
+- [ ] Review shared API helpers and generic collection components so they accept operation-specific response types without reintroducing entity DTO conventions.
+- [ ] Update forms, tables, columns, route context, hooks, mutations, error handling, development registries, tests, and imports.
+- [ ] Review Kotlin JSON-RPC contracts separately; rename only contracts whose names obscure their operation/purpose, preserving the boundary between Ludii transport data and Volvelle domain concepts.
+- [ ] Search the full repository for `DtoOf`, `Catalogue`, `Summary`, old command names, and old query identifiers. Review every match; do not mechanically rename legitimate domain concepts or unrelated catalogue wording.
+- [ ] Remove obsolete compatibility aliases once all consumers are migrated.
+- [ ] Do not add lint suppressions, weaken `id-match`, or alter lint configuration to accommodate generated names.
 
-- [ ] Remove Primary Origin presentation and support zero or multiple matching Origins.
-- [ ] Display selected Option Items by category using `optionSelections` and the catalogue inspection where useful.
-- [ ] Use Origin Definition names from their persisted `displayName` rather than old indexes/headings.
-- [ ] Remove obsolete Cartesian-combination filters/utilities and update related tests.
-- [ ] Preserve existing annotation editing, activation behavior, and simulation navigation.
+**Exit condition:** All API boundary types have a documented operation/purpose; no active API DTO is named as a generic entity mirror; no obsolete Variant catalogue contract remains.
 
-**Exit condition:** Variant Details and collection presentation describe the actual compiled configuration and its complete Origin attribution set.
+### Milestone 9 — Creation navigation, documentation, and architecture cleanup
 
-### Phase 6 — Align creation navigation and documentation
+- [ ] Change Project creation success navigation to the newly created Project Details page.
+- [ ] Keep Prototype and Simulation creation navigation to their new Details pages.
+- [ ] Add the Variant creation route and independent query responsibilities to the architecture route/data-loading documentation.
+- [ ] Update `README.md`, `AGENTS.md`, `docs/architecture.md`, `docs/development.md`, and this plan to link to and consistently apply `docs/api-contracts.md` and `docs/api-contract-inventory.md`.
+- [ ] Remove old catalogue/DTO terminology from architecture and development documentation when it describes the former combined API/domain concept.
+- [ ] Preserve the distinction between the legitimate tracked development *scenario catalogue* and the rejected Variant Catalogue domain/API concept.
+- [ ] Document generation of Specta bindings, contract test workflow, and the naming policy in the development guide.
 
-- [ ] Change Project creation success handling in `client/src/routes/projects/create/route.tsx` to navigate to `/projects/$idOfProject` using the returned Project ID.
-- [ ] Keep Prototype and Simulation creation success navigation unchanged; they already navigate to the created entity's Details page.
-- [ ] Add the Variant creation route to the route table in `docs/architecture.md` and document its created-versus-reused navigation behavior where appropriate.
-- [ ] Update architecture documentation that still describes the old frontend Variant model, if any such descriptions remain after implementation.
+**Exit condition:** Documentation describes the implemented API and query boundaries; no stale plan or architecture text instructs developers to use the retired model.
 
-**Exit condition:** Current creation flows consistently open entity Details pages when a new entity is created, and the route documentation matches the implementation.
+### Milestone 10 — Full verification and delivery
 
-### Phase 7 — Tests and verification
+- [ ] Run Rust formatting, `cargo check`, Clippy with warnings denied, and Rust tests, including Specta binding tests.
+- [ ] Regenerate TypeScript bindings and verify the generated diff is stable/reproducible.
+- [ ] Run frontend `pnpm check`, filename checks, all tests, and production build.
+- [ ] Run Kotlin formatting, ktlint, Detekt, and tests if Kotlin contracts were changed.
+- [ ] Verify Tauri command registration and frontend command references match.
+- [ ] Verify query keys, scenario registries, schemas, and fixtures have no stale operation IDs.
+- [ ] Verify no new lint/type suppressions or weakened checks were introduced.
+- [ ] Search for obsolete DTO names, `variants:catalogue`, `get_catalogue_of_prototype`, and other retired names.
+- [ ] Inspect database migrations and confirm no migration was introduced solely for API DTO renaming.
+- [ ] Validate the final unified patch against a clean extraction of the supplied archive.
 
-- [x] Add schema tests for inspection, Option Selections, zero/multiple Origins, catalogue diagnostics/counters, and the creation response.
-- [x] Add API tests for `createVariant` and preservation of both new and reused response outcomes.
-- [x] Add mock tests for duplicate reuse, invalid selections, annotations, and activation.
-- [x] Add scenario tests for multiple categories/choices, zero/multiple Origins, and failed automatic materialization with inspection retained.
-- [ ] Add/extend mutation tests for catalogue invalidation after both new and reused outcomes.
-- [ ] Run backend-focused regression tests, if needed, for duplicate reuse, no recompilation, annotation/activation preservation, and full Origin reconciliation.
-- [ ] Form tests: default selections, changing choices, complete submission, compilation failures retaining selections, and active-state default.
-- [ ] Duplicate Dialog tests: clear explanation, “View existing Variant” navigation to the returned Variant, and “Return to form” closing without losing selections.
-- [ ] Route tests: newly created Variant navigates to Details; duplicate Variant does not navigate until the user chooses the Dialog action; Project creation navigates to its Details page.
-- [ ] Add workspace/Details tests for empty catalogues, automatic diagnostics, zero/multiple Origins, selected options, and existing activation/edit behavior.
-- [ ] Execute the frontend checks, tests, and build, plus Rust binding tests after regenerating bindings. Execution was not possible in the current environment (Cargo is missing; pnpm could not be downloaded because network access is unavailable).
+**Exit condition:** All available checks pass, unavailable checks are explicitly documented, generated bindings match Rust, and the patch applies cleanly to the supplied baseline.
 
-## 4. Remaining product decision
+## 4. Open product decision
 
-- [ ] **Default activation for manually created Variants:** the create request requires an explicit `isActive`. The previous recommendation was `true`, matching automatically materialized base Variants, but this has not been settled. Preserve this as an explicit product decision until confirmed; do not silently change backend semantics as part of the navigation/Dialog work.
+- [ ] **Default activation for manually created Variants:** the create request requires an explicit `isActive`. A prior recommendation was `true`, matching automatically materialized base Variants, but this has not been confirmed. Keep this decision open and do not silently choose a value during the refactor.
 
-## 5. Constraints to preserve
+## 5. Non-negotiable domain and implementation constraints
 
-1. No frontend Cartesian expansion: the form submits one selected Item per category, and backend compilation determines validity.
-2. No Ruleset selector: Rulesets are Origin Definitions used for attribution, not a separate creation mode.
-3. Origins are attribution, not identity: a Variant may have zero, one, or multiple matching Origins; no Origin is primary.
-4. Equivalent complete configurations reuse one Variant. The frontend communicates that reuse explicitly without turning an idempotent backend result into an error.
-5. A failed compilation creates no Variant and must not discard the user's in-progress form selections.
+1. A Prototype detail response contains only basic Prototype information.
+2. Variant listing and Variant creation requirements are separate API operations and response contracts.
+3. Automatic materialization results are independent from both Variant listing and creation requirements.
+4. API DTOs exist to carry operation requests/responses, not to mirror domain entities.
+5. List operations return arrays of context-specific list items; do not invent collection wrapper DTOs.
+6. Specta-generated `_Serialize` and `_Deserialize` names remain generated and untouched.
+7. No frontend Cartesian expansion; the backend validates and compiles the complete selection.
+8. No Ruleset selector; Origin matching remains backend responsibility.
+9. Origins are attribution, not identity; zero or multiple Origins are valid, and no Origin is primary.
+10. Equivalent complete configurations reuse one Variant and reconcile the full matching Origin set.
+11. Compilation failure creates no Variant and preserves the user's form selections.
+12. Never disable lint, formatting, type-check, or filename checks without the user's direct approval.

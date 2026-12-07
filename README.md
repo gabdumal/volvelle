@@ -13,7 +13,10 @@ The application supports project, prototype, and variant workflows; simulation c
 ## Documentation
 
 - [Architecture](docs/architecture.md) — system ownership, domain and persistence invariants, frontend composition and loading policy, simulation scheduling, lifecycle, and known limitations.
+- [API contract design](docs/api-contracts.md) — operation-oriented request/response DTO rules, independent read responsibilities, naming, and Specta-generated type policy.
+- [API contract inventory](docs/api-contract-inventory.md) — repository-wide command, consumer, query, Kotlin RPC, and SQL migration map.
 - [Development guide](docs/development.md) — prerequisites, setup, run/build commands, development scenarios, checks, tests, generated artifacts, migrations, and local data.
+- [Variant workflow and API refactoring plan](docs/variant-implementation-plan.md) — milestones for manual Variant creation and the codebase-wide API contract refactor.
 
 ## Repository layout
 

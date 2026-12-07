@@ -1,11 +1,11 @@
 # Coding Agent Guide
 
-Use this file as the short operational guide for repository work. Human-facing setup, architecture, and domain explanations belong in `docs/`; consult those sources instead of duplicating them here.
+Use this file as the short operational guide for repository work. Human-facing setup, architecture, API contract rules, and domain explanations belong in `docs/`; consult those sources instead of duplicating them here.
 
 ## Workflow
 
 1. **Establish context.** Read the relevant route/symbol and its callers. For cross-layer behavior, trace only the necessary path through UI, feature/data access, generated contracts, backend, and persistence. Inspect nearby tests and fixtures. Treat the current checkout as authoritative.
-2. **Respect decisions.** Implement only what the user authorized. Preserve explicitly deferred decisions and unrelated working-tree changes. Search for usages before changing shared APIs or conventions.
+2. **Respect decisions.** Implement only what the user authorized. Preserve explicitly deferred decisions and unrelated working-tree changes. Search for usages before changing shared APIs or conventions. For Tauri request/response naming and operation boundaries, follow `docs/api-contracts.md`; use `docs/api-contract-inventory.md` as the migration map during the codebase-wide refactor. Do not create entity-mirror DTOs or collection wrappers.
 3. **Edit at the source.** Update authoritative code before generated/derived output, then use the repository's generator. Prefer root-cause fixes and existing patterns over casts, duplicate abstractions, or local workarounds.
 4. **Validate narrowly, then broadly.** Run the closest relevant tests/checks first; run broader checks when practical. Inspect the final diff for unintended changes. Report commands that were skipped and why.
 5. **Deliver a patch.** Unless the user requests another format, provide a unified Git patch against the exact supplied archive/revision. Validate it with `git apply --check` against a clean copy of that base and give the exact command to apply it from the repository root.
@@ -45,11 +45,11 @@ Run Kotlin commands from `ludii-service/`:
 ./gradlew test
 ```
 
-Use only scripts/tooling configured by the repository. For prerequisites, full setup, generated bindings, scenarios, migrations, and lint troubleshooting, see `docs/development.md`.
+Use only scripts/tooling configured by the repository. For prerequisites, full setup, generated bindings, API contract conventions, scenarios, migrations, and lint troubleshooting, see `docs/development.md`, `docs/api-contracts.md`, and `docs/architecture.md`.
 
 ## Patch and reporting requirements
 
-- Use repository-relative paths and include relevant changes to `AGENTS.md` and documentation.
+- Use repository-relative paths and include relevant changes to `AGENTS.md` and documentation. When changing API contracts, update the operation inventory/conventions in `docs/api-contracts.md` and the implementation plan.
 - Validate against a clean extraction of the supplied base, not only the edited working tree.
 - State the outcome, key files/behavior changed, actual validation results, and any limitation. Never claim an unrun check passed.
 - Keep the response focused; do not reproduce source files or give a progress narrative in place of a result.
