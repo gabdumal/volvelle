@@ -11,7 +11,7 @@ use crate::{
     },
 };
 
-use super::catalogue::{
+use super::materialization::{
     DtoOfGameInspection, DtoOfOptionArgument,
     DtoOfOriginDefinition as DtoOfInspectedOriginDefinition,
 };
@@ -510,7 +510,7 @@ fn to_u32(value: usize) -> Result<u32, ErrorOfPrototypeInspection> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::variants::catalogue::{
+    use crate::features::variants::materialization::{
         DtoOfGameInspection, DtoOfGameMetadata, DtoOfOptionCategory, DtoOfOptionChoice,
         DtoOfOriginDefinition as DtoOfInspectedOriginDefinition, DtoOfOriginDefinitionCategory,
     };

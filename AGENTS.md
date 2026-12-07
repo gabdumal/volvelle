@@ -8,12 +8,14 @@ Use this file as the short operational guide for repository work. Human-facing s
 2. **Respect decisions.** Implement only what the user authorized. Preserve explicitly deferred decisions and unrelated working-tree changes. Search for usages before changing shared APIs or conventions. For Tauri request/response naming and operation boundaries, follow `docs/api-contracts.md`; use `docs/api-contract-inventory.md` as the migration map during the codebase-wide refactor. Do not create entity-mirror DTOs or collection wrappers.
 3. **Edit at the source.** Update authoritative code before generated/derived output, then use the repository's generator. Prefer root-cause fixes and existing patterns over casts, duplicate abstractions, or local workarounds.
 4. **Validate narrowly, then broadly.** Run the closest relevant tests/checks first; run broader checks when practical. Inspect the final diff for unintended changes. Report commands that were skipped and why.
-5. **Deliver exactly one patch file.** The only deliverable is a unified Git `.patch` file against the exact supplied archive/revision. Do not create or attach a ZIP, source-file bundle, standalone edited documents, reports, or any other deliverable unless the user explicitly asks for one. Validate the patch with `git apply --check` against a clean copy of the exact base archive.
+5. **Deliver exactly one patch file and nothing else.** The only deliverable is a unified Git `.patch` file against the exact supplied archive/revision. Do not create, attach, or link a ZIP, source-file bundle, standalone edited documents, reports, summaries-as-files, or any other artifact unless the user explicitly asks for one. The final response must contain exactly one artifact link: the patch. Validate it with `git apply --check` against a clean copy of the exact base archive.
 6. **Always give the exact apply command.** The final response must include the actual patch filename in this command, exactly in this form, intended to be run from the repository root after the user saves the linked patch in `~/Downloads/`:
 
    ```sh
-   git apply ~/Downloads/<actual-patch-filename>.patch
+   git apply ~/Downloads/<name>.patch
    ```
+
+   Replace `<name>` with the actual patch filename (without the `.patch` suffix repeated). Never leave the placeholder in the final response, omit the command, or substitute a different command.
 
    Replace the placeholder with the patch's real filename. Do not omit the command, use an ellipsis/placeholder in the final answer, or substitute a different command. The patch link is the only artifact link in the final response.
 

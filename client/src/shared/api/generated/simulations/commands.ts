@@ -11,19 +11,19 @@ export const commands = {
 	 */
 	listLudiiAgentsForVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<DtoOfLudiiAgentsForGame, CommandErrorOfSimulation>(__TAURI_INVOKE("list_ludii_agents_for_variant", { idOfVariant }, options)),
 	inspectLudiiAgentsForVariant: (idOfVariant: string, registeredNames: string[], options?: InvokeOptions) => typedError<DtoOfLudiiRegisteredAgent_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("inspect_ludii_agents_for_variant", { idOfVariant, registeredNames }, options)),
-	createSimulation: (request: RequestToCreateSimulation_Deserialize, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("create_simulation", { request }, options)),
-	updateAnnotationsOfSimulation: (request: RequestToUpdateAnnotationsOfSimulation, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("update_annotations_of_simulation", { request }, options)),
+	createSimulation: (request: RequestToCreateSimulation_Deserialize, options?: InvokeOptions) => typedError<ResponseOfSimulationCreation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("create_simulation", { request }, options)),
+	updateAnnotationsOfSimulation: (request: RequestToUpdateSimulationAnnotations, options?: InvokeOptions) => typedError<ResponseOfSimulationUpdate_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("update_annotations_of_simulation", { request }, options)),
 	deleteSimulation: (id: string, options?: InvokeOptions) => typedError<null, CommandErrorOfSimulation>(__TAURI_INVOKE("delete_simulation", { id }, options)),
-	getSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation", { id }, options)),
-	listSimulationsOfVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_simulations_of_variant", { idOfVariant }, options)),
-	listQueuedSimulations: (options?: InvokeOptions) => typedError<DtoOfQueuedSimulation_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_queued_simulations", undefined, options)),
-	getSimulationQueueStatus: (options?: InvokeOptions) => typedError<DtoOfSimulationQueueStatus_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_queue_status", undefined, options)),
-	listTrialsOfSimulation: (idOfSimulation: string, options?: InvokeOptions) => typedError<DtoOfTrial_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_trials_of_simulation", { idOfSimulation }, options)),
-	getSimulationSummary: (idOfSimulation: string, options?: InvokeOptions) => typedError<DtoOfSimulationSummary_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_summary", { idOfSimulation }, options)),
-	pauseSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("pause_simulation", { id }, options)),
-	resumeSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("resume_simulation", { id }, options)),
-	stopSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("stop_simulation", { id }, options)),
-	cancelSimulation: (id: string, options?: InvokeOptions) => typedError<DtoOfSimulation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("cancel_simulation", { id }, options)),
+	getSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationDetails_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation", { id }, options)),
+	listSimulationsOfVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<SimulationInVariantList_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_simulations_of_variant", { idOfVariant }, options)),
+	listQueuedSimulations: (options?: InvokeOptions) => typedError<SimulationInQueue_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_queued_simulations", undefined, options)),
+	getSimulationQueueStatus: (options?: InvokeOptions) => typedError<ResponseOfSimulationQueueStatus_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_queue_status", undefined, options)),
+	listTrialsOfSimulation: (idOfSimulation: string, options?: InvokeOptions) => typedError<TrialInSimulationList_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_trials_of_simulation", { idOfSimulation }, options)),
+	getSimulationSummary: (idOfSimulation: string, options?: InvokeOptions) => typedError<ResponseOfSimulationSummary_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_summary", { idOfSimulation }, options)),
+	pauseSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationLifecycle_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("pause_simulation", { id }, options)),
+	resumeSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationLifecycle_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("resume_simulation", { id }, options)),
+	stopSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationLifecycle_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("stop_simulation", { id }, options)),
+	cancelSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationLifecycle_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("cancel_simulation", { id }, options)),
 };
 
 /* Types */
@@ -98,9 +98,9 @@ export type DtoOfLudiiRegisteredAgent_Serialize = {
 	error: string | null,
 };
 
-export type DtoOfPlayerStatisticsInSimulation = DtoOfPlayerStatisticsInSimulation_Serialize | DtoOfPlayerStatisticsInSimulation_Deserialize;
+export type PlayerStatisticsInSimulationSummary = PlayerStatisticsInSimulationSummary_Serialize | PlayerStatisticsInSimulationSummary_Deserialize;
 
-export type DtoOfPlayerStatisticsInSimulation_Deserialize = {
+export type PlayerStatisticsInSimulationSummary_Deserialize = {
 	numberOfPlayer: number,
 	countOfCompletedTrials: number,
 	countOfWins: number,
@@ -108,134 +108,12 @@ export type DtoOfPlayerStatisticsInSimulation_Deserialize = {
 	averageRank?: number | null,
 };
 
-export type DtoOfPlayerStatisticsInSimulation_Serialize = {
+export type PlayerStatisticsInSimulationSummary_Serialize = {
 	numberOfPlayer: number,
 	countOfCompletedTrials: number,
 	countOfWins: number,
 	countOfFirstPlaces: number,
 	averageRank: number | null,
-};
-
-export type DtoOfQueuedSimulation = DtoOfQueuedSimulation_Serialize | DtoOfQueuedSimulation_Deserialize;
-
-export type DtoOfQueuedSimulation_Deserialize = {
-	queuePosition: number,
-	simulation: DtoOfSimulation_Deserialize,
-};
-
-export type DtoOfQueuedSimulation_Serialize = {
-	queuePosition: number,
-	simulation: DtoOfSimulation_Serialize,
-};
-
-export type DtoOfSimulation = DtoOfSimulation_Serialize | DtoOfSimulation_Deserialize;
-
-export type DtoOfSimulationQueueStatus = DtoOfSimulationQueueStatus_Serialize | DtoOfSimulationQueueStatus_Deserialize;
-
-export type DtoOfSimulationQueueStatus_Deserialize = {
-	idOfActiveSimulation?: string | null,
-	countOfQueuedSimulations: number,
-	countOfLeasedWorkers: number,
-	workerPoolCapacity: number,
-};
-
-export type DtoOfSimulationQueueStatus_Serialize = {
-	idOfActiveSimulation: string | null,
-	countOfQueuedSimulations: number,
-	countOfLeasedWorkers: number,
-	workerPoolCapacity: number,
-};
-
-export type DtoOfSimulationSummary = DtoOfSimulationSummary_Serialize | DtoOfSimulationSummary_Deserialize;
-
-export type DtoOfSimulationSummary_Deserialize = {
-	countOfTrialsRequested: number,
-	countOfPendingTrials: number,
-	countOfRunningTrials: number,
-	countOfCompletedTrials: number,
-	countOfTruncatedTrials: number,
-	countOfCancelledTrials: number,
-	countOfFailedTrials: number,
-	countOfSkippedTrials: number,
-	countOfTrialsWithoutUniqueWinner: number,
-	averageDurationInMilliseconds?: number | null,
-	averageCountOfMoves?: number | null,
-	players: DtoOfPlayerStatisticsInSimulation_Deserialize[],
-};
-
-export type DtoOfSimulationSummary_Serialize = {
-	countOfTrialsRequested: number,
-	countOfPendingTrials: number,
-	countOfRunningTrials: number,
-	countOfCompletedTrials: number,
-	countOfTruncatedTrials: number,
-	countOfCancelledTrials: number,
-	countOfFailedTrials: number,
-	countOfSkippedTrials: number,
-	countOfTrialsWithoutUniqueWinner: number,
-	averageDurationInMilliseconds: number | null,
-	averageCountOfMoves: number | null,
-	players: DtoOfPlayerStatisticsInSimulation_Serialize[],
-};
-
-export type DtoOfSimulation_Deserialize = {
-	id: string,
-	idOfVariant: string,
-	name: string,
-	notes: string,
-	status: StatusOfSimulation,
-	fingerprintOfConfiguration: string,
-	countOfTrialsRequested: number,
-	configurationJson: string,
-	messageOfFailure?: string | null,
-	createdAt: string,
-	updatedAt: string,
-	startedAt?: string | null,
-	finishedAt?: string | null,
-};
-
-export type DtoOfSimulation_Serialize = {
-	id: string,
-	idOfVariant: string,
-	name: string,
-	notes: string,
-	status: StatusOfSimulation,
-	fingerprintOfConfiguration: string,
-	countOfTrialsRequested: number,
-	configurationJson: string,
-	messageOfFailure: string | null,
-	createdAt: string,
-	updatedAt: string,
-	startedAt: string | null,
-	finishedAt: string | null,
-};
-
-export type DtoOfTrial = DtoOfTrial_Serialize | DtoOfTrial_Deserialize;
-
-export type DtoOfTrial_Deserialize = {
-	id: string,
-	idOfSimulation: string,
-	number: number,
-	status: string,
-	terminationReason?: string | null,
-	resultJson?: string | null,
-	messageOfFailure?: string | null,
-	createdAt: string,
-	startedAt?: string | null,
-	finishedAt?: string | null,
-};
-
-export type DtoOfTrial_Serialize = {
-	id: string,
-	idOfSimulation: string,
-	number: number,
-	status: string,
-	terminationReason: string | null,
-	resultJson: string | null,
-	messageOfFailure: string | null,
-	createdAt: string,
-	startedAt: string | null,
-	finishedAt: string | null,
 };
 
 export type RequestToCreateSimulation = RequestToCreateSimulation_Serialize | RequestToCreateSimulation_Deserialize;
@@ -258,13 +136,271 @@ export type RequestToCreateSimulation_Serialize = {
 	assignments: AssignmentOfAgentForSimulation_Serialize[],
 };
 
-export type RequestToUpdateAnnotationsOfSimulation = {
+export type RequestToUpdateSimulationAnnotations = {
 	id: string,
 	name: string,
 	notes: string,
 };
 
+export type ResponseOfSimulationCreation = ResponseOfSimulationCreation_Serialize | ResponseOfSimulationCreation_Deserialize;
+
+export type ResponseOfSimulationCreation_Deserialize = {
+	id: string,
+	idOfVariant: string,
+	name: string,
+	notes: string,
+	status: StatusOfSimulation,
+	fingerprintOfConfiguration: string,
+	countOfTrialsRequested: number,
+	configurationJson: string,
+	messageOfFailure?: string | null,
+	createdAt: string,
+	updatedAt: string,
+	startedAt?: string | null,
+	finishedAt?: string | null,
+};
+
+export type ResponseOfSimulationCreation_Serialize = {
+	id: string,
+	idOfVariant: string,
+	name: string,
+	notes: string,
+	status: StatusOfSimulation,
+	fingerprintOfConfiguration: string,
+	countOfTrialsRequested: number,
+	configurationJson: string,
+	messageOfFailure: string | null,
+	createdAt: string,
+	updatedAt: string,
+	startedAt: string | null,
+	finishedAt: string | null,
+};
+
+export type ResponseOfSimulationDetails = ResponseOfSimulationDetails_Serialize | ResponseOfSimulationDetails_Deserialize;
+
+export type ResponseOfSimulationDetails_Deserialize = {
+	id: string,
+	idOfVariant: string,
+	name: string,
+	notes: string,
+	status: StatusOfSimulation,
+	fingerprintOfConfiguration: string,
+	countOfTrialsRequested: number,
+	configurationJson: string,
+	messageOfFailure?: string | null,
+	createdAt: string,
+	updatedAt: string,
+	startedAt?: string | null,
+	finishedAt?: string | null,
+};
+
+export type ResponseOfSimulationDetails_Serialize = {
+	id: string,
+	idOfVariant: string,
+	name: string,
+	notes: string,
+	status: StatusOfSimulation,
+	fingerprintOfConfiguration: string,
+	countOfTrialsRequested: number,
+	configurationJson: string,
+	messageOfFailure: string | null,
+	createdAt: string,
+	updatedAt: string,
+	startedAt: string | null,
+	finishedAt: string | null,
+};
+
+export type ResponseOfSimulationLifecycle = ResponseOfSimulationLifecycle_Serialize | ResponseOfSimulationLifecycle_Deserialize;
+
+export type ResponseOfSimulationLifecycle_Deserialize = {
+	id: string,
+	idOfVariant: string,
+	name: string,
+	notes: string,
+	status: StatusOfSimulation,
+	fingerprintOfConfiguration: string,
+	countOfTrialsRequested: number,
+	configurationJson: string,
+	messageOfFailure?: string | null,
+	createdAt: string,
+	updatedAt: string,
+	startedAt?: string | null,
+	finishedAt?: string | null,
+};
+
+export type ResponseOfSimulationLifecycle_Serialize = {
+	id: string,
+	idOfVariant: string,
+	name: string,
+	notes: string,
+	status: StatusOfSimulation,
+	fingerprintOfConfiguration: string,
+	countOfTrialsRequested: number,
+	configurationJson: string,
+	messageOfFailure: string | null,
+	createdAt: string,
+	updatedAt: string,
+	startedAt: string | null,
+	finishedAt: string | null,
+};
+
+export type ResponseOfSimulationQueueStatus = ResponseOfSimulationQueueStatus_Serialize | ResponseOfSimulationQueueStatus_Deserialize;
+
+export type ResponseOfSimulationQueueStatus_Deserialize = {
+	idOfActiveSimulation?: string | null,
+	countOfQueuedSimulations: number,
+	countOfLeasedWorkers: number,
+	workerPoolCapacity: number,
+};
+
+export type ResponseOfSimulationQueueStatus_Serialize = {
+	idOfActiveSimulation: string | null,
+	countOfQueuedSimulations: number,
+	countOfLeasedWorkers: number,
+	workerPoolCapacity: number,
+};
+
+export type ResponseOfSimulationSummary = ResponseOfSimulationSummary_Serialize | ResponseOfSimulationSummary_Deserialize;
+
+export type ResponseOfSimulationSummary_Deserialize = {
+	countOfTrialsRequested: number,
+	countOfPendingTrials: number,
+	countOfRunningTrials: number,
+	countOfCompletedTrials: number,
+	countOfTruncatedTrials: number,
+	countOfCancelledTrials: number,
+	countOfFailedTrials: number,
+	countOfSkippedTrials: number,
+	countOfTrialsWithoutUniqueWinner: number,
+	averageDurationInMilliseconds?: number | null,
+	averageCountOfMoves?: number | null,
+	players: PlayerStatisticsInSimulationSummary_Deserialize[],
+};
+
+export type ResponseOfSimulationSummary_Serialize = {
+	countOfTrialsRequested: number,
+	countOfPendingTrials: number,
+	countOfRunningTrials: number,
+	countOfCompletedTrials: number,
+	countOfTruncatedTrials: number,
+	countOfCancelledTrials: number,
+	countOfFailedTrials: number,
+	countOfSkippedTrials: number,
+	countOfTrialsWithoutUniqueWinner: number,
+	averageDurationInMilliseconds: number | null,
+	averageCountOfMoves: number | null,
+	players: PlayerStatisticsInSimulationSummary_Serialize[],
+};
+
+export type ResponseOfSimulationUpdate = ResponseOfSimulationUpdate_Serialize | ResponseOfSimulationUpdate_Deserialize;
+
+export type ResponseOfSimulationUpdate_Deserialize = {
+	id: string,
+	idOfVariant: string,
+	name: string,
+	notes: string,
+	status: StatusOfSimulation,
+	fingerprintOfConfiguration: string,
+	countOfTrialsRequested: number,
+	configurationJson: string,
+	messageOfFailure?: string | null,
+	createdAt: string,
+	updatedAt: string,
+	startedAt?: string | null,
+	finishedAt?: string | null,
+};
+
+export type ResponseOfSimulationUpdate_Serialize = {
+	id: string,
+	idOfVariant: string,
+	name: string,
+	notes: string,
+	status: StatusOfSimulation,
+	fingerprintOfConfiguration: string,
+	countOfTrialsRequested: number,
+	configurationJson: string,
+	messageOfFailure: string | null,
+	createdAt: string,
+	updatedAt: string,
+	startedAt: string | null,
+	finishedAt: string | null,
+};
+
+export type SimulationInQueue = SimulationInQueue_Serialize | SimulationInQueue_Deserialize;
+
+export type SimulationInQueue_Deserialize = {
+	queuePosition: number,
+	simulation: ResponseOfSimulationDetails_Deserialize,
+};
+
+export type SimulationInQueue_Serialize = {
+	queuePosition: number,
+	simulation: ResponseOfSimulationDetails_Serialize,
+};
+
+export type SimulationInVariantList = SimulationInVariantList_Serialize | SimulationInVariantList_Deserialize;
+
+export type SimulationInVariantList_Deserialize = {
+	id: string,
+	idOfVariant: string,
+	name: string,
+	notes: string,
+	status: StatusOfSimulation,
+	fingerprintOfConfiguration: string,
+	countOfTrialsRequested: number,
+	configurationJson: string,
+	messageOfFailure?: string | null,
+	createdAt: string,
+	updatedAt: string,
+	startedAt?: string | null,
+	finishedAt?: string | null,
+};
+
+export type SimulationInVariantList_Serialize = {
+	id: string,
+	idOfVariant: string,
+	name: string,
+	notes: string,
+	status: StatusOfSimulation,
+	fingerprintOfConfiguration: string,
+	countOfTrialsRequested: number,
+	configurationJson: string,
+	messageOfFailure: string | null,
+	createdAt: string,
+	updatedAt: string,
+	startedAt: string | null,
+	finishedAt: string | null,
+};
+
 export type StatusOfSimulation = "queued" | "running" | "pausing" | "paused" | "stopping" | "cancelling" | "completed" | "stopped" | "cancelled" | "failed";
+
+export type TrialInSimulationList = TrialInSimulationList_Serialize | TrialInSimulationList_Deserialize;
+
+export type TrialInSimulationList_Deserialize = {
+	id: string,
+	idOfSimulation: string,
+	number: number,
+	status: string,
+	terminationReason?: string | null,
+	resultJson?: string | null,
+	messageOfFailure?: string | null,
+	createdAt: string,
+	startedAt?: string | null,
+	finishedAt?: string | null,
+};
+
+export type TrialInSimulationList_Serialize = {
+	id: string,
+	idOfSimulation: string,
+	number: number,
+	status: string,
+	terminationReason: string | null,
+	resultJson: string | null,
+	messageOfFailure: string | null,
+	createdAt: string,
+	startedAt: string | null,
+	finishedAt: string | null,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

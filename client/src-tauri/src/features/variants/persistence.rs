@@ -5,14 +5,14 @@ use thiserror::Error;
 
 use crate::{
     features::variants::{
-        catalogue::{
-            DiagnosticOfVariantCatalogue, PartsOfGeneratedVariantCatalogue,
-            SeverityOfVariantCatalogueDiagnostic,
-        },
         errors::ErrorOfVariant,
         fingerprint::VERSION_OF_CONFIGURATION_FINGERPRINT,
         inspection::{
             InspectionOfPrototype, KindOfOriginDefinition, OptionSelection, OriginOfVariant,
+        },
+        materialization::{
+            DiagnosticOfAutomaticVariantMaterialization, PartsOfAutomaticVariantMaterialization,
+            SeverityOfAutomaticVariantMaterializationDiagnostic,
         },
         model::{AnnotationsOfVariant, AttributesOfVariant, MetadataOfGame, Variant},
     },
@@ -31,14 +31,18 @@ pub struct ChangeOfVariantActivation {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CatalogueFromStorage {
-    pub id_of_prototype: IdOfPrototype,
-    pub inspection: InspectionOfPrototype,
-    pub variants: Vec<Variant>,
-    pub diagnostics: Vec<DiagnosticOfVariantCatalogue>,
+pub struct AutomaticVariantMaterializationFromStorage {
     pub count_of_candidates: u32,
     pub count_of_successful_candidates: u32,
     pub count_of_failed_candidates: u32,
+    pub diagnostics: Vec<DiagnosticOfAutomaticVariantMaterialization>,
+}
+
+#[derive(Debug, FromRow)]
+struct RowOfAutomaticVariantMaterialization {
+    count_of_automatic_base_configurations: i64,
+    count_of_successful_automatic_base_configurations: i64,
+    count_of_failed_automatic_base_configurations: i64,
 }
 
 #[derive(Debug, Error)]
@@ -50,7 +54,7 @@ pub enum ErrorOfVariantPersistence {
     #[error("Stored variant data is invalid: {0}")]
     InvalidStoredData(String),
     #[error("The immutable Ludii inspection for this prototype was not found.")]
-    CatalogueOfVariantsNotFound,
+    InspectionOfPrototypeNotFound,
     #[error("The requested variant was not found.")]
     VariantNotFound,
     #[error("The selected option configuration is invalid: {0}")]
@@ -69,14 +73,6 @@ pub enum ErrorOfVariantPersistence {
     UnsupportedVersionOfFingerprint(i64),
     #[error("Variant annotations are invalid: {0}")]
     InvalidAnnotations(#[from] ErrorOfVariant),
-}
-
-#[derive(Debug, FromRow)]
-struct RowOfInspection {
-    json_of_inspection: String,
-    count_of_automatic_base_configurations: i64,
-    count_of_successful_automatic_base_configurations: i64,
-    count_of_failed_automatic_base_configurations: i64,
 }
 
 #[derive(Debug, FromRow)]
@@ -120,24 +116,24 @@ struct RowOfDiagnostic {
 
 /// Persists the immutable Ludii inspection, durable Origin Definitions, successful
 /// automatic base Variants, and compilation diagnostics in the Prototype transaction.
-pub async fn insert_generated_catalogue(
+pub async fn insert_automatic_materialization(
     connection: &mut SqliteConnection,
-    catalogue: &PartsOfGeneratedVariantCatalogue,
+    materialization: &PartsOfAutomaticVariantMaterialization,
 ) -> Result<(), ErrorOfVariantPersistence> {
-    validate_generated_catalogue(catalogue)?;
-    insert_option_and_origin_definitions(connection, catalogue).await?;
+    validate_generated_materialization(materialization)?;
+    insert_option_and_origin_definitions(connection, materialization).await?;
 
-    for variant in &catalogue.variants {
+    for variant in &materialization.variants {
         insert_variant(connection, variant).await?;
     }
 
-    for diagnostic in &catalogue.diagnostics {
+    for diagnostic in &materialization.diagnostics {
         sqlx::query(
             "INSERT INTO diagnostics_of_variant \
              (id_of_prototype, severity, code, message, details, json_of_options_of_request, json_of_origins) \
              VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
-        .bind(catalogue.id_of_prototype.to_string())
+        .bind(materialization.id_of_prototype.to_string())
         .bind(severity_for_database(diagnostic.severity))
         .bind(&diagnostic.code)
         .bind(&diagnostic.message)
@@ -156,12 +152,12 @@ pub async fn insert_generated_catalogue(
           count_of_automatic_base_configurations, count_of_successful_automatic_base_configurations, \
           count_of_failed_automatic_base_configurations) VALUES (?, ?, ?, ?, ?, ?)",
     )
-    .bind(catalogue.id_of_prototype.to_string())
-    .bind(serde_json::to_string(&catalogue.inspection.metadata_of_game)?)
-    .bind(serde_json::to_string(&catalogue.inspection)?)
-    .bind(i64::from(catalogue.count_of_candidates))
-    .bind(i64::from(catalogue.count_of_successful_candidates))
-    .bind(i64::from(catalogue.count_of_failed_candidates))
+    .bind(materialization.id_of_prototype.to_string())
+    .bind(serde_json::to_string(&materialization.inspection.metadata_of_game)?)
+    .bind(serde_json::to_string(&materialization.inspection)?)
+    .bind(i64::from(materialization.count_of_candidates))
+    .bind(i64::from(materialization.count_of_successful_candidates))
+    .bind(i64::from(materialization.count_of_failed_candidates))
     .execute(&mut *connection)
     .await?;
 
@@ -170,10 +166,10 @@ pub async fn insert_generated_catalogue(
 
 async fn insert_option_and_origin_definitions(
     connection: &mut SqliteConnection,
-    catalogue: &PartsOfGeneratedVariantCatalogue,
+    materialization: &PartsOfAutomaticVariantMaterialization,
 ) -> Result<(), ErrorOfVariantPersistence> {
-    for category in &catalogue.inspection.categories_of_options {
-        if category.id_of_prototype != catalogue.id_of_prototype {
+    for category in &materialization.inspection.categories_of_options {
+        if category.id_of_prototype != materialization.id_of_prototype {
             return Err(ErrorOfVariantPersistence::InvalidRelationshipOfPrototype);
         }
         sqlx::query(
@@ -210,8 +206,8 @@ async fn insert_option_and_origin_definitions(
         }
     }
 
-    for origin in &catalogue.inspection.origin_definitions {
-        if origin.id_of_prototype != catalogue.id_of_prototype {
+    for origin in &materialization.inspection.origin_definitions {
+        if origin.id_of_prototype != materialization.id_of_prototype {
             return Err(ErrorOfVariantPersistence::InvalidRelationshipOfPrototype);
         }
         sqlx::query(
@@ -262,34 +258,34 @@ async fn insert_option_and_origin_definitions(
     Ok(())
 }
 
-fn validate_generated_catalogue(
-    catalogue: &PartsOfGeneratedVariantCatalogue,
+fn validate_generated_materialization(
+    materialization: &PartsOfAutomaticVariantMaterialization,
 ) -> Result<(), ErrorOfVariantPersistence> {
-    if catalogue
+    if materialization
         .inspection
         .categories_of_options
         .iter()
-        .any(|category| category.id_of_prototype != catalogue.id_of_prototype)
-        || catalogue
+        .any(|category| category.id_of_prototype != materialization.id_of_prototype)
+        || materialization
             .inspection
             .origin_definitions
             .iter()
-            .any(|origin| origin.id_of_prototype != catalogue.id_of_prototype)
-        || catalogue
+            .any(|origin| origin.id_of_prototype != materialization.id_of_prototype)
+        || materialization
             .variants
             .iter()
-            .any(|variant| variant.id_of_prototype() != &catalogue.id_of_prototype)
+            .any(|variant| variant.id_of_prototype() != &materialization.id_of_prototype)
     {
         return Err(ErrorOfVariantPersistence::InvalidRelationshipOfPrototype);
     }
 
-    let expected_candidate_count = catalogue
+    let expected_candidate_count = materialization
         .count_of_successful_candidates
-        .checked_add(catalogue.count_of_failed_candidates)
+        .checked_add(materialization.count_of_failed_candidates)
         .ok_or_else(|| {
             ErrorOfVariantPersistence::InvalidStoredData("candidate counters overflowed".to_owned())
         })?;
-    if expected_candidate_count != catalogue.count_of_candidates {
+    if expected_candidate_count != materialization.count_of_candidates {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
             "automatic base-configuration counters are inconsistent".to_owned(),
         ));
@@ -297,8 +293,10 @@ fn validate_generated_catalogue(
 
     let mut identifiers = HashSet::new();
     let mut fingerprints = HashSet::new();
-    for variant in &catalogue.variants {
-        if variant.option_selections().len() != catalogue.inspection.categories_of_options.len() {
+    for variant in &materialization.variants {
+        if variant.option_selections().len()
+            != materialization.inspection.categories_of_options.len()
+        {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
                 "an automatically generated Variant does not select every option category"
                     .to_owned(),
@@ -312,7 +310,7 @@ fn validate_generated_catalogue(
                     .to_owned(),
             ));
         }
-        let expected_origins = catalogue
+        let expected_origins = materialization
             .inspection
             .all_matching_origins(variant.option_selections());
         if expected_origins != variant.origins() {
@@ -323,8 +321,8 @@ fn validate_generated_catalogue(
         }
     }
 
-    if u32::try_from(catalogue.variants.len()).unwrap_or(u32::MAX)
-        > catalogue.count_of_successful_candidates
+    if u32::try_from(materialization.variants.len()).unwrap_or(u32::MAX)
+        > materialization.count_of_successful_candidates
     {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
             "the number of unique Variants exceeds successful base-configuration compilations"
@@ -629,22 +627,50 @@ pub async fn update_activation_of_variant(
     .await
 }
 
-pub async fn get_catalogue_of_prototype(
+/// Loads only the immutable inspection requirements used to construct a Variant form.
+pub async fn get_inspection_of_prototype(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
-) -> Result<CatalogueFromStorage, ErrorOfVariantPersistence> {
-    let row = sqlx::query_as::<_, RowOfInspection>(
-        "SELECT json_of_inspection, count_of_automatic_base_configurations, \
-         count_of_successful_automatic_base_configurations, count_of_failed_automatic_base_configurations \
+) -> Result<InspectionOfPrototype, ErrorOfVariantPersistence> {
+    let json_of_inspection = sqlx::query_scalar::<_, String>(
+        "SELECT json_of_inspection FROM inspection_of_prototype WHERE id_of_prototype = ?",
+    )
+    .bind(id_of_prototype.to_string())
+    .fetch_optional(database)
+    .await?
+    .ok_or(ErrorOfVariantPersistence::InspectionOfPrototypeNotFound)?;
+    let inspection: InspectionOfPrototype = serde_json::from_str(&json_of_inspection)?;
+    validate_inspection_relationships(id_of_prototype, &inspection)?;
+    Ok(inspection)
+}
+
+/// Loads the Variant list. Inspection is used internally to validate persisted selections,
+/// but it is not part of the returned operation result.
+pub async fn list_variants_of_prototype(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+) -> Result<Vec<Variant>, ErrorOfVariantPersistence> {
+    let inspection = get_inspection_of_prototype(database, id_of_prototype).await?;
+    load_variants(database, id_of_prototype, &inspection).await
+}
+
+/// Loads automatic base-configuration counts and diagnostics without loading Variants
+/// or the form's inspection requirements.
+pub async fn get_automatic_variant_materialization_of_prototype(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+) -> Result<AutomaticVariantMaterializationFromStorage, ErrorOfVariantPersistence> {
+    let row = sqlx::query_as::<_, RowOfAutomaticVariantMaterialization>(
+        "SELECT count_of_automatic_base_configurations, \
+         count_of_successful_automatic_base_configurations, \
+         count_of_failed_automatic_base_configurations \
          FROM inspection_of_prototype WHERE id_of_prototype = ?",
     )
     .bind(id_of_prototype.to_string())
     .fetch_optional(database)
     .await?
-    .ok_or(ErrorOfVariantPersistence::CatalogueOfVariantsNotFound)?;
+    .ok_or(ErrorOfVariantPersistence::InspectionOfPrototypeNotFound)?;
 
-    let inspection: InspectionOfPrototype = serde_json::from_str(&row.json_of_inspection)?;
-    validate_inspection_relationships(id_of_prototype, &inspection)?;
     let count_of_candidates = parse_count(
         row.count_of_automatic_base_configurations,
         "automatic base configurations",
@@ -665,16 +691,12 @@ pub async fn get_catalogue_of_prototype(
         ));
     }
 
-    let variants = load_variants(database, id_of_prototype, &inspection).await?;
     let diagnostics = load_diagnostics(database, id_of_prototype).await?;
-    Ok(CatalogueFromStorage {
-        id_of_prototype,
-        inspection,
-        variants,
-        diagnostics,
+    Ok(AutomaticVariantMaterializationFromStorage {
         count_of_candidates,
         count_of_successful_candidates,
         count_of_failed_candidates,
+        diagnostics,
     })
 }
 
@@ -686,7 +708,7 @@ pub async fn get_prototype_source(
         .bind(id_of_prototype.to_string())
         .fetch_optional(database)
         .await?
-        .ok_or(ErrorOfVariantPersistence::CatalogueOfVariantsNotFound)
+        .ok_or(ErrorOfVariantPersistence::InspectionOfPrototypeNotFound)
 }
 
 async fn load_variants(
@@ -840,7 +862,7 @@ fn variant_from_row(
 async fn load_diagnostics(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
-) -> Result<Vec<DiagnosticOfVariantCatalogue>, ErrorOfVariantPersistence> {
+) -> Result<Vec<DiagnosticOfAutomaticVariantMaterialization>, ErrorOfVariantPersistence> {
     let rows = sqlx::query_as::<_, RowOfDiagnostic>(
         "SELECT severity, code, message, details, json_of_options_of_request, json_of_origins \
          FROM diagnostics_of_variant WHERE id_of_prototype = ? ORDER BY id_of_diagnostic",
@@ -852,15 +874,15 @@ async fn load_diagnostics(
     rows.into_iter()
         .map(|row| {
             let severity = match row.severity.as_str() {
-                "warning" => SeverityOfVariantCatalogueDiagnostic::Warning,
-                "error" => SeverityOfVariantCatalogueDiagnostic::Error,
+                "warning" => SeverityOfAutomaticVariantMaterializationDiagnostic::Warning,
+                "error" => SeverityOfAutomaticVariantMaterializationDiagnostic::Error,
                 other => {
                     return Err(ErrorOfVariantPersistence::InvalidStoredData(format!(
                         "unknown diagnostic severity '{other}'"
                     )));
                 }
             };
-            Ok(DiagnosticOfVariantCatalogue {
+            Ok(DiagnosticOfAutomaticVariantMaterialization {
                 severity,
                 code: row.code,
                 message: row.message,
@@ -918,10 +940,12 @@ fn selection_mode_for_database(
     }
 }
 
-fn severity_for_database(severity: SeverityOfVariantCatalogueDiagnostic) -> &'static str {
+fn severity_for_database(
+    severity: SeverityOfAutomaticVariantMaterializationDiagnostic,
+) -> &'static str {
     match severity {
-        SeverityOfVariantCatalogueDiagnostic::Warning => "warning",
-        SeverityOfVariantCatalogueDiagnostic::Error => "error",
+        SeverityOfAutomaticVariantMaterializationDiagnostic::Warning => "warning",
+        SeverityOfAutomaticVariantMaterializationDiagnostic::Error => "error",
     }
 }
 

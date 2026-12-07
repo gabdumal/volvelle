@@ -73,8 +73,10 @@ The following names are the authoritative Rust/Specta contract names introduced 
 | Prototype list and update result | `RequestToUpdatePrototype` for update | `PrototypeInProjectList[]` / `PrototypeInProjectList` |
 | Variant create | `RequestToCreateVariant` | `ResponseOfVariantCreation` containing the resulting Variant projection |
 | Variant annotation update | `RequestToUpdateVariantAnnotations` | `ResponseOfVariantUpdate` |
-| Batch Variant activation | `RequestToUpdateVariantActivations` with `VariantActivationUpdate` entries | Transitional `ResponseOfPrototypeVariantWorkspace` |
-| Existing composite Prototype/Variant workspace read | — | Transitional `ResponseOfPrototypeVariantWorkspace` |
+| Batch Variant activation | `RequestToUpdateVariantActivations` with `VariantActivationUpdate` entries | `()`; frontend independently invalidates the Variant list |
+| Variant list | — | `VariantInPrototypeList[]` |
+| Variant creation requirements | — | `ResponseOfVariantCreationRequirements` |
+| Automatic base-Variant materialization | — | `ResponseOfAutomaticVariantMaterialization` |
 | Simulation create | `RequestToCreateSimulation` | `ResponseOfSimulationCreation` |
 | Simulation details | — | `ResponseOfSimulationDetails` |
 | Simulation annotation update | `RequestToUpdateSimulationAnnotations` | `ResponseOfSimulationUpdate` |
@@ -84,7 +86,7 @@ The following names are the authoritative Rust/Specta contract names introduced 
 | Simulation trial history | — | `TrialInSimulationList[]` |
 | Simulation summary | — | `ResponseOfSimulationSummary` with `PlayerStatisticsInSimulationSummary` entries |
 
-`ResponseOfPrototypeVariantWorkspace` is intentionally transitional: it replaces the vague aggregate DTO name while preserving the current wire payload until Milestone 2 splits the read into independent Variant listing, Variant creation requirements, and automatic-materialization operations. It must not become a permanent compatibility wrapper. Similarly, the simulation snapshot response types currently share a wire shape, but use separate names because their operation purposes differ; their serialization must remain identical until a later contract decision changes a specific operation.
+Milestone 2 removed the transitional `ResponseOfPrototypeVariantWorkspace` contract and the `get_catalogue_of_prototype` command. Variant listing, creation requirements, and automatic materialization now have separate commands and response contracts. The creation-requirements response contains only game metadata, default options, and Option Categories/Items; Origin Definitions are deliberately excluded because they are backend attribution rules, not user-selectable form presets. Batch activation returns no payload, so the frontend must invalidate/refetch the Variant list independently. Similarly, the simulation snapshot response types currently share a wire shape, but use separate names because their operation purposes differ; their serialization must remain identical until a later contract decision changes a specific operation.
 
 The `DtoOfLudiiAgentsForGame` and `DtoOfLudiiRegisteredAgent` types returned by agent discovery/inspection remain integration transport projections from the Ludii runtime boundary. They are not renamed as though they were Volvelle-owned domain DTOs in this milestone. Kotlin JSON-RPC DTOs also remain unchanged.
 
@@ -115,13 +117,13 @@ Prototype details, Variant listing, and Variant creation requirements are separa
 
 The create-requirements response is not a Variant list and must not include existing Variant records. The Variant-list response must not include inspection/form data. The Prototype detail response must remain basic.
 
-Origin matching remains backend responsibility. The creation form does not offer a Ruleset/Origin selector. Origin Definitions may be included in creation requirements only if the frontend has a concrete presentation need; they must not be exposed as choices that control attribution.
+Origin matching remains backend responsibility. The creation form does not offer a Ruleset/Origin selector. `ResponseOfVariantCreationRequirements` deliberately excludes Origin Definitions; if the workspace later needs to display their definitions, add a separate read-only Prototype-configuration operation rather than expanding the creation-form contract.
 
 ### Automatic base-Variant materialization
 
 Initial automatic materialization is a separate process from user-created Variant configuration. Its counts and diagnostics must not be represented as Variant fields or smuggled into the basic Prototype detail, Variant list, or creation-requirements response.
 
-The current workspace displays materialization outcomes. During implementation, provide a separately scoped read operation and response if the UI still requires those outcomes independently. The proposed contract is `get_automatic_variant_materialization_of_prototype` returning `ResponseOfAutomaticVariantMaterialization`. Keep this operation read-only and scoped by `idOfPrototype`.
+The automatic-materialization result is exposed through `get_automatic_variant_materialization_of_prototype`, returning `ResponseOfAutomaticVariantMaterialization`. It contains only candidate counts and diagnostics, is read-only, and is scoped by `idOfPrototype`.
 
 ## 6. Query and API naming
 

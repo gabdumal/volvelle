@@ -52,18 +52,20 @@ pub async fn ensure_prototype_name_is_available(
     Ok(())
 }
 
-/// Persists the prototype and its generated variant catalogue atomically.
-/// Catalogue generation must already have completed before this function is called;
+/// Persists the prototype and its generated variant materialization atomically.
+/// Materialization generation must already have completed before this function is called;
 /// no Ludii/JVM work is performed while the SQLite write transaction is open.
-pub async fn insert_prototype_with_catalogue(
+pub async fn insert_prototype_with_automatic_materialization(
     database: &SqlitePool,
     prototype: &Prototype,
-    catalogue: &crate::features::variants::catalogue::PartsOfGeneratedVariantCatalogue,
+    materialization: &crate::features::variants::materialization::PartsOfAutomaticVariantMaterialization,
 ) -> Result<(), ErrorOfPrototype> {
-    if catalogue.id_of_prototype != *prototype.id() {
-        return Err(ErrorOfPrototype::PersistenceFailureOfVariantCatalogue(
-            "generated catalogue belongs to a different prototype".to_owned(),
-        ));
+    if materialization.id_of_prototype != *prototype.id() {
+        return Err(
+            ErrorOfPrototype::PersistenceFailureOfAutomaticVariantMaterialization(
+                "generated materialization belongs to a different prototype".to_owned(),
+            ),
+        );
     }
 
     let mut transaction = database
@@ -86,11 +88,14 @@ pub async fn insert_prototype_with_catalogue(
     .await
     .map_err(map_write_error)?;
 
-    crate::features::variants::persistence::insert_generated_catalogue(&mut transaction, catalogue)
-        .await
-        .map_err(|error| {
-            ErrorOfPrototype::PersistenceFailureOfVariantCatalogue(error.to_string())
-        })?;
+    crate::features::variants::persistence::insert_automatic_materialization(
+        &mut transaction,
+        materialization,
+    )
+    .await
+    .map_err(|error| {
+        ErrorOfPrototype::PersistenceFailureOfAutomaticVariantMaterialization(error.to_string())
+    })?;
 
     transaction
         .commit()

@@ -37,12 +37,12 @@ pub enum ErrorOfPrototype {
     PrototypeNotFound,
     #[error("Stored prototype data is invalid: {0}")]
     InvalidStoredData(String),
-    #[error("Ludii variant catalogue generation failed: {0}")]
-    GenerationFailureOfVariantCatalogue(String),
+    #[error("Ludii variant materialization generation failed: {0}")]
+    GenerationFailureOfAutomaticVariantMaterialization(String),
     #[error("Ludii did not successfully compile any variant configuration: {0}")]
     NoVariantsCompiled(String),
-    #[error("Variant catalogue persistence failed: {0}")]
-    PersistenceFailureOfVariantCatalogue(String),
+    #[error("Variant materialization persistence failed: {0}")]
+    PersistenceFailureOfAutomaticVariantMaterialization(String),
     #[error("Prototype storage operation failed: {0}")]
     StorageFailure(#[source] sqlx::Error),
 }
@@ -83,7 +83,7 @@ pub struct ErrorCodesOfPrototype {
     pub content_is_required: &'static str,
     pub required_name_of_source_file: &'static str,
     pub name_of_source_file_too_long: &'static str,
-    pub generation_failure_of_variant_catalogue: &'static str,
+    pub generation_failure_of_automatic_variant_materialization: &'static str,
     pub no_variants_compiled: &'static str,
     pub storage_error: &'static str,
 }
@@ -100,7 +100,7 @@ pub const ERROR_CODES_OF_PROTOTYPE: ErrorCodesOfPrototype = ErrorCodesOfPrototyp
     content_is_required: "CONTENT_IS_REQUIRED",
     required_name_of_source_file: "REQUIRED_NAME_OF_SOURCE_FILE",
     name_of_source_file_too_long: "NAME_OF_SOURCE_FILE_TOO_LONG",
-    generation_failure_of_variant_catalogue: "GENERATION_FAILURE_OF_VARIANT_CATALOGUE",
+    generation_failure_of_automatic_variant_materialization: "GENERATION_FAILURE_OF_AUTOMATIC_VARIANT_MATERIALIZATION",
     no_variants_compiled: "NO_VARIANTS_COMPILED",
     storage_error: "STORAGE_ERROR",
 };
@@ -179,11 +179,11 @@ impl From<ErrorOfPrototype> for CommandErrorOfPrototype {
                 message_of_entity_was_not_found_in_scope(NAMES_OF_PROTOTYPE, NAMES_OF_PROJECT),
                 None,
             ),
-            ErrorOfPrototype::GenerationFailureOfVariantCatalogue(reason) => {
-                tracing::error!(reason = %reason, "Variant catalogue generation failed");
+            ErrorOfPrototype::GenerationFailureOfAutomaticVariantMaterialization(reason) => {
+                tracing::error!(reason = %reason, "Variant materialization generation failed");
                 (
-                    ERROR_CODES_OF_PROTOTYPE.generation_failure_of_variant_catalogue,
-                    "The Ludii variant catalogue could not be generated. Verify the game source and LudiiService availability.".to_owned(),
+                    ERROR_CODES_OF_PROTOTYPE.generation_failure_of_automatic_variant_materialization,
+                    "The Ludii variant materialization could not be generated. Verify the game source and LudiiService availability.".to_owned(),
                     None,
                 )
             }
@@ -196,8 +196,8 @@ impl From<ErrorOfPrototype> for CommandErrorOfPrototype {
                     None,
                 )
             }
-            ErrorOfPrototype::PersistenceFailureOfVariantCatalogue(reason) => {
-                tracing::error!(reason = %reason, "Variant catalogue persistence failed");
+            ErrorOfPrototype::PersistenceFailureOfAutomaticVariantMaterialization(reason) => {
+                tracing::error!(reason = %reason, "Variant materialization persistence failed");
                 (
                     ERROR_CODES_OF_PROTOTYPE.storage_error,
                     message_of_storage_error(NAMES_OF_PROTOTYPE),
@@ -248,8 +248,8 @@ mod tests {
         );
         assert!(error_codes.get("invalidNameOfSourceFile").is_none());
         assert_eq!(
-            error_codes["generationFailureOfVariantCatalogue"],
-            "GENERATION_FAILURE_OF_VARIANT_CATALOGUE"
+            error_codes["generationFailureOfAutomaticVariantMaterialization"],
+            "GENERATION_FAILURE_OF_AUTOMATIC_VARIANT_MATERIALIZATION"
         );
         assert_eq!(error_codes["noVariantsCompiled"], "NO_VARIANTS_COMPILED");
         assert_eq!(error_codes["storageError"], "STORAGE_ERROR");

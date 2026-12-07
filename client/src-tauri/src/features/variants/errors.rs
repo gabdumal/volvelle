@@ -59,7 +59,7 @@ impl From<ErrorOfNotes> for ErrorOfVariant {
 pub struct ErrorCodesOfVariant {
     pub invalid_id_of_prototype: &'static str,
     pub invalid_id_of_variant: &'static str,
-    pub catalogue_of_variants_not_found: &'static str,
+    pub inspection_of_prototype_not_found: &'static str,
     pub variant_not_found: &'static str,
     pub name_is_required: &'static str,
     pub name_is_too_long: &'static str,
@@ -74,7 +74,7 @@ pub struct ErrorCodesOfVariant {
 pub const ERROR_CODES_OF_VARIANT: ErrorCodesOfVariant = ErrorCodesOfVariant {
     invalid_id_of_prototype: "INVALID_ID_OF_PROTOTYPE",
     invalid_id_of_variant: "INVALID_ID_OF_VARIANT",
-    catalogue_of_variants_not_found: "CATALOGUE_OF_VARIANTS_NOT_FOUND",
+    inspection_of_prototype_not_found: "INSPECTION_OF_PROTOTYPE_NOT_FOUND",
     variant_not_found: "VARIANT_NOT_FOUND",
     name_is_required: "NAME_IS_REQUIRED",
     name_is_too_long: "NAME_IS_TOO_LONG",
@@ -132,9 +132,9 @@ impl From<super::persistence::ErrorOfVariantPersistence> for CommandErrorOfVaria
         use super::persistence::ErrorOfVariantPersistence;
 
         match error {
-            ErrorOfVariantPersistence::CatalogueOfVariantsNotFound => Self::new(
-                ERROR_CODES_OF_VARIANT.catalogue_of_variants_not_found,
-                "The variant catalogue for this prototype was not found.",
+            ErrorOfVariantPersistence::InspectionOfPrototypeNotFound => Self::new(
+                ERROR_CODES_OF_VARIANT.inspection_of_prototype_not_found,
+                "The inspected Prototype requirements were not found.",
                 None,
             ),
             ErrorOfVariantPersistence::VariantNotFound => Self::new(

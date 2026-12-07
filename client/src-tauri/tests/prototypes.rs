@@ -1,6 +1,6 @@
 mod support;
 
-use volvelle_lib::features::variants::catalogue::{
+use volvelle_lib::features::variants::materialization::{
     DtoOfGameCompilation, DtoOfGameInspection, DtoOfGameMetadata, ServiceForLudiiGame,
 };
 
@@ -25,7 +25,7 @@ impl ServiceForLudiiGame for NoOptionsLudiiService {
             default_options_in_effect: Vec::new(),
             categories_of_options: Vec::new(),
             origin_definitions: vec![
-                volvelle_lib::features::variants::catalogue::DtoOfOriginDefinition {
+                volvelle_lib::features::variants::materialization::DtoOfOriginDefinition {
                     kind: "defaultGame".to_owned(),
                     display_name: "Default Game".to_owned(),
                     index_of_declaration: 0,

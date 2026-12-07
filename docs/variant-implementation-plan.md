@@ -1,6 +1,6 @@
 # Variant Workflow and API Contract Refactoring Plan
 
-**Status:** Planning baseline updated against `volvelle(20261207-024225).zip` on 2026-12-06. Milestone 0 is complete. Milestone 1 contract implementation is applied in Rust/Tauri; Rust formatting, compilation, and tests remain unverified because the authoring environment does not contain `cargo`, `rustc`, or `rustfmt`. The earlier Variant-model work (the Rust inspection/Origin/creation behavior and the first frontend contract/mock integration) is present in the supplied snapshot. It is not considered complete against the newly approved API contract architecture: the current combined Variant catalogue response must be split, API DTO naming must be refactored across the application, and the earlier frontend work must be adapted to the new operation boundaries.
+**Status:** Updated against `volvelle(20261207-025617).zip` on 2026-12-07. Milestone 0 is complete. Milestone 1 is applied; Milestone 2's Rust/Tauri read split and compile-error repair are applied. Rust formatting, compilation, Clippy, and tests remain unverified because the authoring environment does not contain `cargo`, `rustc`, or `rustfmt`. The earlier Variant-model work (the Rust inspection/Origin/creation behavior and the first frontend contract/mock integration) is present in the supplied snapshot. It is not considered complete against the newly approved API contract architecture: the current combined Variant catalogue response must be split, API DTO naming must be refactored across the application, and the earlier frontend work must be adapted to the new operation boundaries.
 
 **Objective:** Complete manual Variant creation and its surrounding UX while refactoring the entire Tauri API contract surface to use operation-oriented request/response types, meaningful noun-first names, and independently scoped reads. This is not a narrow Phase 3–7 continuation. It is a coordinated cross-layer refactor.
 
@@ -113,20 +113,26 @@ The milestones are ordered to establish the API architecture before building fur
 
 ### Milestone 2 — Split Prototype and Variant read operations
 
+**Status: Implemented in Rust/Tauri; toolchain validation pending.**
+
 **Purpose:** Remove the combined catalogue response and enforce the three approved responsibilities.
 
-- [ ] Replace `get_catalogue_of_prototype` with `list_variants_of_prototype`, returning only Variant list items.
-- [ ] Add `get_requirements_for_variant_creation`, returning `ResponseOfVariantCreationRequirements` containing only the inspected information needed by the form (Option Categories, selectable Items, and defaults).
-- [ ] Keep `get_prototype_of_project` limited to basic Prototype details.
-- [ ] Extract automatic materialization counts and diagnostics into `ResponseOfAutomaticVariantMaterialization` and an independently scoped read operation if required by the workspace. Do not attach these fields to the three responses above.
-- [ ] Decide and document whether Origin Definitions are needed in creation requirements or only in the read-only Prototype configuration reference. In either case, they are never user-selectable creation presets.
-- [ ] Split persistence/read-model assembly so each operation retrieves only its required data and has clear ownership/error semantics.
-- [ ] Remove the `catalogue` module/name where it denotes the Variant collection; rename generation/materialization implementation modules and errors to describe inspection/materialization responsibilities.
-- [ ] Retain diagnostics for failed automatic base configurations even when zero Variants were compiled.
-- [ ] Ensure Variant activation updates return the response appropriate to that operation (for example, updated Variant list items), not the old combined catalogue.
-- [ ] Add backend tests proving each response contains only its responsibility and is scoped to the requested Prototype.
+- [x] Replace `get_catalogue_of_prototype` with `list_variants_of_prototype`, returning only `Vec<VariantInPrototypeList>`.
+- [x] Add `get_requirements_for_variant_creation`, returning `ResponseOfVariantCreationRequirements` with game metadata, default options, and Option Categories/Items only.
+- [x] Keep `get_prototype_of_project` limited to basic Prototype details (`ResponseOfPrototypeDetails`).
+- [x] Extract automatic materialization counts and diagnostics into `ResponseOfAutomaticVariantMaterialization` and `get_automatic_variant_materialization_of_prototype`.
+- [x] Exclude Origin Definitions from creation requirements. They remain backend attribution rules, not form presets; add a separate read-only configuration operation only if a concrete workspace presentation need is established.
+- [x] Split persistence/read-model assembly: inspection requirements, Variant list, and automatic materialization results are loaded by separate persistence operations. Variant creation and annotation updates no longer depend on a composite aggregate read.
+- [x] Remove the `variants/catalogue` implementation module and rename generation/materialization types, functions, and errors to automatic-materialization terminology.
+- [x] Retain diagnostics for failed automatic base configurations even when zero Variants were compiled.
+- [x] Change Variant activation updates to return `()`; the frontend must independently invalidate/refetch the Variant list.
+- [x] Add response-shape tests and a backend persistence/operation test covering independent reads, Prototype scoping, successful and failed automatic materialization, and missing inspection.
+- [x] Repair the Milestone 1 Clippy compile failure by aligning generator and persistence imports with the renamed `DiagnosticOfAutomaticVariantMaterialization` and `SeverityOfAutomaticVariantMaterializationDiagnostic` types.
+- [x] Update command registration, Specta binding assertions, API contract docs, and the migration inventory.
+- [x] Keep SQL tables and migrations unchanged; no schema change is required for this API/read-model split.
+- [ ] Run `cargo fmt --all`, `cargo check`, Clippy, and Rust tests. These remain unverified because the authoring environment has no Rust toolchain.
 
-**Exit condition:** No API operation returns a composite Prototype-inspection-plus-Variants-plus-materialization-catalogue DTO; the three reads and materialization result are independently addressable.
+**Exit condition:** The composite Tauri response and aggregate persistence projection are removed. The three reads and automatic-materialization result are independently addressable and scoped by Prototype. The compile/test portion remains open until the Rust checks pass in an environment with the toolchain.
 
 ### Milestone 3 — Regenerate Specta bindings and rebuild frontend schemas
 

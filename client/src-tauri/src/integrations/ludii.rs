@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use specta::Type;
 
-use crate::features::variants::catalogue::{
+use crate::features::variants::materialization::{
     DtoOfGameCompilation, DtoOfGameInspection, RequestToCompileGame, RequestToInspectGame,
     ServiceForLudiiGame,
 };

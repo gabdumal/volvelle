@@ -1,7 +1,7 @@
 use sqlx::SqlitePool;
 
 use crate::{
-    features::variants::catalogue::{ServiceForLudiiGame, generate_catalogue_of_variants},
+    features::variants::materialization::{ServiceForLudiiGame, materialize_automatic_variants},
     shared::domain::ids::IdOfProject,
 };
 
@@ -45,20 +45,27 @@ where
 
     let id_of_prototype = *prototype.id();
     let content_of_source = prototype.content().as_ref().to_owned();
-    let generated_catalogue = tauri::async_runtime::spawn_blocking(move || {
-        generate_catalogue_of_variants(&ludii_service, id_of_prototype, &content_of_source)
+    let generated_materialization = tauri::async_runtime::spawn_blocking(move || {
+        materialize_automatic_variants(&ludii_service, id_of_prototype, &content_of_source)
     })
     .await
     .map_err(|error| {
-        ErrorOfPrototype::GenerationFailureOfVariantCatalogue(format!(
-            "the catalogue worker did not complete: {error}"
+        ErrorOfPrototype::GenerationFailureOfAutomaticVariantMaterialization(format!(
+            "the materialization worker did not complete: {error}"
         ))
     })?
-    .map_err(|error| ErrorOfPrototype::GenerationFailureOfVariantCatalogue(error.to_string()))?;
+    .map_err(|error| {
+        ErrorOfPrototype::GenerationFailureOfAutomaticVariantMaterialization(error.to_string())
+    })?;
 
-    let catalogue = generated_catalogue.into_parts();
+    let materialization = generated_materialization.into_parts();
 
-    persistence::insert_prototype_with_catalogue(database, &prototype, &catalogue).await?;
+    persistence::insert_prototype_with_automatic_materialization(
+        database,
+        &prototype,
+        &materialization,
+    )
+    .await?;
 
     Ok(prototype)
 }
@@ -69,12 +76,18 @@ mod tests {
     use tempfile::TempDir;
 
     use crate::{
-        features::variants::catalogue::{
-            DtoOfGameCompilation, DtoOfGameDiagnostic, DtoOfGameInspection, DtoOfGameMetadata,
-            ServiceForLudiiGame,
+        features::variants::{
+            materialization::{
+                DtoOfGameCompilation, DtoOfGameDiagnostic, DtoOfGameInspection, DtoOfGameMetadata,
+                ServiceForLudiiGame,
+            },
+            operations as operations_of_variant, persistence as persistence_of_variant,
         },
         infrastructure::database::connect_database,
-        shared::domain::{canonical_name::key_of_canonical_name, ids::IdOfProject},
+        shared::domain::{
+            canonical_name::key_of_canonical_name,
+            ids::{IdOfProject, IdOfPrototype},
+        },
     };
 
     use super::create_prototype_for_project;
@@ -95,7 +108,7 @@ mod tests {
                 default_options_in_effect: Vec::new(),
                 categories_of_options: Vec::new(),
                 origin_definitions: vec![
-                    crate::features::variants::catalogue::DtoOfOriginDefinition {
+                    crate::features::variants::materialization::DtoOfOriginDefinition {
                         kind: "defaultGame".to_owned(),
                         display_name: "Default Game".to_owned(),
                         index_of_declaration: 0,
@@ -232,5 +245,97 @@ mod tests {
 
         assert_eq!(variant_count, 0);
         assert_eq!(origin_definition_count, 1);
+    }
+
+    #[tokio::test]
+    async fn prototype_variant_reads_are_independent_and_scoped_to_the_requested_prototype() {
+        let (_directory, database, id_of_project) = database_with_project().await;
+        let successful_prototype = create_prototype_for_project(
+            &database,
+            MockLudiiService {
+                fail_compilation: false,
+            },
+            id_of_project,
+            "Successful game",
+            "",
+            "successful.lud",
+            "(game \"Successful game\")",
+        )
+        .await
+        .unwrap();
+        let failed_prototype = create_prototype_for_project(
+            &database,
+            MockLudiiService {
+                fail_compilation: true,
+            },
+            id_of_project,
+            "Failed base game",
+            "",
+            "failed.lud",
+            "(game \"Failed base game\")",
+        )
+        .await
+        .unwrap();
+
+        let requirements = operations_of_variant::get_requirements_for_variant_creation(
+            &database,
+            *successful_prototype.id(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            requirements.metadata_of_game.name.as_deref(),
+            Some("Test game")
+        );
+
+        let successful_variants = operations_of_variant::list_variants_of_prototype(
+            &database,
+            *successful_prototype.id(),
+        )
+        .await
+        .unwrap();
+        let failed_variants =
+            operations_of_variant::list_variants_of_prototype(&database, *failed_prototype.id())
+                .await
+                .unwrap();
+        assert_eq!(successful_variants.len(), 1);
+        assert!(failed_variants.is_empty());
+        assert_eq!(
+            successful_variants[0].id_of_prototype(),
+            successful_prototype.id()
+        );
+
+        let successful_materialization =
+            operations_of_variant::get_automatic_variant_materialization_of_prototype(
+                &database,
+                *successful_prototype.id(),
+            )
+            .await
+            .unwrap();
+        let failed_materialization =
+            operations_of_variant::get_automatic_variant_materialization_of_prototype(
+                &database,
+                *failed_prototype.id(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(successful_materialization.count_of_candidates, 1);
+        assert_eq!(successful_materialization.count_of_successful_candidates, 1);
+        assert_eq!(successful_materialization.count_of_failed_candidates, 0);
+        assert!(successful_materialization.diagnostics.is_empty());
+        assert_eq!(failed_materialization.count_of_candidates, 1);
+        assert_eq!(failed_materialization.count_of_successful_candidates, 0);
+        assert_eq!(failed_materialization.count_of_failed_candidates, 1);
+        assert_eq!(failed_materialization.diagnostics.len(), 1);
+
+        let missing_prototype = IdOfPrototype::new_v4();
+        assert!(matches!(
+            persistence_of_variant::get_inspection_of_prototype(
+                &database,
+                missing_prototype
+            )
+            .await,
+            Err(crate::features::variants::persistence::ErrorOfVariantPersistence::InspectionOfPrototypeNotFound)
+        ));
     }
 }

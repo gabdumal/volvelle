@@ -1,9 +1,9 @@
-pub mod catalogue;
 pub mod commands;
 pub mod dto;
 pub mod errors;
 pub mod fingerprint;
 pub mod inspection;
+pub mod materialization;
 pub mod model;
 pub mod names;
 pub mod operations;

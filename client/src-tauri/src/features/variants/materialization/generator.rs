@@ -11,7 +11,8 @@ use crate::{
 use super::{
     dto::{DtoOfGameCompilation, DtoOfGameInspection},
     errors::{
-        DiagnosticOfVariantCatalogue, ErrorOfVariantCatalogue, SeverityOfVariantCatalogueDiagnostic,
+        DiagnosticOfAutomaticVariantMaterialization, ErrorOfAutomaticVariantMaterialization,
+        SeverityOfAutomaticVariantMaterializationDiagnostic,
     },
 };
 
@@ -27,11 +28,11 @@ pub trait ServiceForLudiiGame {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CatalogueOfGeneratedVariants {
+pub struct ResultOfAutomaticVariantMaterialization {
     id_of_prototype: IdOfPrototype,
     inspection: InspectionOfPrototype,
     variants: Vec<Variant>,
-    diagnostics: Vec<DiagnosticOfVariantCatalogue>,
+    diagnostics: Vec<DiagnosticOfAutomaticVariantMaterialization>,
     count_of_candidates: u32,
     count_of_successful_candidates: u32,
     count_of_failed_candidates: u32,
@@ -39,17 +40,17 @@ pub struct CatalogueOfGeneratedVariants {
 
 /// Owned immutable inspection and automatically compiled base variants.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PartsOfGeneratedVariantCatalogue {
+pub struct PartsOfAutomaticVariantMaterialization {
     pub id_of_prototype: IdOfPrototype,
     pub inspection: InspectionOfPrototype,
     pub variants: Vec<Variant>,
-    pub diagnostics: Vec<DiagnosticOfVariantCatalogue>,
+    pub diagnostics: Vec<DiagnosticOfAutomaticVariantMaterialization>,
     pub count_of_candidates: u32,
     pub count_of_successful_candidates: u32,
     pub count_of_failed_candidates: u32,
 }
 
-impl CatalogueOfGeneratedVariants {
+impl ResultOfAutomaticVariantMaterialization {
     pub fn id_of_prototype(&self) -> &IdOfPrototype {
         &self.id_of_prototype
     }
@@ -62,7 +63,7 @@ impl CatalogueOfGeneratedVariants {
         &self.variants
     }
 
-    pub fn diagnostics(&self) -> &[DiagnosticOfVariantCatalogue] {
+    pub fn diagnostics(&self) -> &[DiagnosticOfAutomaticVariantMaterialization] {
         &self.diagnostics
     }
 
@@ -81,12 +82,12 @@ impl CatalogueOfGeneratedVariants {
     pub fn is_complete(&self) -> bool {
         self.count_of_failed_candidates == 0
             && self.diagnostics.iter().all(|diagnostic| {
-                diagnostic.severity == SeverityOfVariantCatalogueDiagnostic::Warning
+                diagnostic.severity == SeverityOfAutomaticVariantMaterializationDiagnostic::Warning
             })
     }
 
-    pub fn into_parts(self) -> PartsOfGeneratedVariantCatalogue {
-        PartsOfGeneratedVariantCatalogue {
+    pub fn into_parts(self) -> PartsOfAutomaticVariantMaterialization {
+        PartsOfAutomaticVariantMaterialization {
             id_of_prototype: self.id_of_prototype,
             inspection: self.inspection,
             variants: self.variants,
@@ -107,21 +108,23 @@ struct CandidateForBaseConfiguration {
 /// Inspects the source and compiles only the default configuration and each
 /// named Origin Definition's base configuration. Variation products are never
 /// expanded here; users can create additional complete selections explicitly.
-pub fn generate_catalogue_of_variants(
+pub fn materialize_automatic_variants(
     ludii_service: &impl ServiceForLudiiGame,
     id_of_prototype: IdOfPrototype,
     content_of_source: &str,
-) -> Result<CatalogueOfGeneratedVariants, ErrorOfVariantCatalogue> {
+) -> Result<ResultOfAutomaticVariantMaterialization, ErrorOfAutomaticVariantMaterialization> {
     let inspected_by_ludii = ludii_service
         .inspect_game(content_of_source)
-        .map_err(ErrorOfVariantCatalogue::FailureOfInspection)?;
+        .map_err(ErrorOfAutomaticVariantMaterialization::FailureOfInspection)?;
     let inspection =
         InspectionOfPrototype::from_ludii_inspection(id_of_prototype, &inspected_by_ludii)
-            .map_err(|error| ErrorOfVariantCatalogue::InvalidInspection(error.to_string()))?;
+            .map_err(|error| {
+                ErrorOfAutomaticVariantMaterialization::InvalidInspection(error.to_string())
+            })?;
 
     let candidates = base_configurations(&inspection)?;
     let count_of_candidates = u32::try_from(candidates.len())
-        .map_err(|_| ErrorOfVariantCatalogue::OverflowOfCandidateSpaceSize)?;
+        .map_err(|_| ErrorOfAutomaticVariantMaterialization::OverflowOfCandidateSpaceSize)?;
     let mut count_of_successful_candidates = 0_u32;
     let mut count_of_failed_candidates = 0_u32;
     let mut diagnostics = Vec::new();
@@ -257,7 +260,9 @@ pub fn generate_catalogue_of_variants(
 
         if let Some(index) = indices_by_fingerprint.get(&fingerprint).copied() {
             if variants[index].option_selections() != candidate.selections.as_slice() {
-                return Err(ErrorOfVariantCatalogue::CollisionOfFingerprints { fingerprint });
+                return Err(
+                    ErrorOfAutomaticVariantMaterialization::CollisionOfFingerprints { fingerprint },
+                );
             }
             continue;
         }
@@ -272,7 +277,7 @@ pub fn generate_catalogue_of_variants(
             metadata_of_game,
             is_active: true,
         })
-        .map_err(ErrorOfVariantCatalogue::from)?;
+        .map_err(ErrorOfAutomaticVariantMaterialization::from)?;
 
         indices_by_fingerprint.insert(fingerprint, variants.len());
         variants.push(variant);
@@ -280,7 +285,7 @@ pub fn generate_catalogue_of_variants(
 
     variants.sort_by_key(|variant| variant.fingerprint().to_string());
 
-    Ok(CatalogueOfGeneratedVariants {
+    Ok(ResultOfAutomaticVariantMaterialization {
         id_of_prototype,
         inspection,
         variants,
@@ -293,14 +298,17 @@ pub fn generate_catalogue_of_variants(
 
 fn base_configurations(
     inspection: &InspectionOfPrototype,
-) -> Result<Vec<CandidateForBaseConfiguration>, ErrorOfVariantCatalogue> {
+) -> Result<Vec<CandidateForBaseConfiguration>, ErrorOfAutomaticVariantMaterialization> {
     let mut candidates = Vec::<CandidateForBaseConfiguration>::new();
     let mut indices_by_key = HashMap::<String, usize>::new();
     for origin in &inspection.origin_definitions {
         let selections = inspection.base_configuration_of_origin(origin);
-        let settings_of_options = inspection
-            .settings_of_selection(&selections)
-            .map_err(|error| ErrorOfVariantCatalogue::InvalidInspection(error.to_string()))?;
+        let settings_of_options =
+            inspection
+                .settings_of_selection(&selections)
+                .map_err(|error| {
+                    ErrorOfAutomaticVariantMaterialization::InvalidInspection(error.to_string())
+                })?;
         let key = key_of_selections(&selections);
         if indices_by_key.contains_key(&key) {
             continue;
@@ -347,7 +355,7 @@ fn key_of_settings(settings: &[String]) -> String {
 }
 
 fn append_compilation_diagnostics(
-    diagnostics: &mut Vec<DiagnosticOfVariantCatalogue>,
+    diagnostics: &mut Vec<DiagnosticOfAutomaticVariantMaterialization>,
     compilation: &DtoOfGameCompilation,
     options_of_request: &[String],
     origins: &[OriginOfVariant],
@@ -364,7 +372,11 @@ fn append_compilation_diagnostics(
     }
 
     diagnostics.extend(compilation.diagnostics.iter().cloned().map(|item| {
-        DiagnosticOfVariantCatalogue::from_diagnostic_of_game(item, options_of_request, origins)
+        DiagnosticOfAutomaticVariantMaterialization::from_diagnostic_of_game(
+            item,
+            options_of_request,
+            origins,
+        )
     }));
 }
 
@@ -374,9 +386,9 @@ fn diagnostic(
     details: Option<String>,
     options_of_request: &[String],
     origins: &[OriginOfVariant],
-) -> DiagnosticOfVariantCatalogue {
-    DiagnosticOfVariantCatalogue {
-        severity: SeverityOfVariantCatalogueDiagnostic::Error,
+) -> DiagnosticOfAutomaticVariantMaterialization {
+    DiagnosticOfAutomaticVariantMaterialization {
+        severity: SeverityOfAutomaticVariantMaterializationDiagnostic::Error,
         code: code.to_owned(),
         message: message.to_owned(),
         details,
@@ -389,12 +401,12 @@ fn diagnostic(
 mod tests {
     use crate::{
         features::variants::{
-            catalogue::{
+            inspection::KindOfOriginDefinition,
+            materialization::{
                 DtoOfGameCompilation, DtoOfGameDiagnostic, DtoOfGameInspection, DtoOfGameMetadata,
                 DtoOfOptionCategory, DtoOfOptionChoice, DtoOfOriginDefinition,
-                DtoOfOriginDefinitionCategory, ServiceForLudiiGame, generate_catalogue_of_variants,
+                DtoOfOriginDefinitionCategory, ServiceForLudiiGame, materialize_automatic_variants,
             },
-            inspection::KindOfOriginDefinition,
         },
         shared::domain::ids::IdOfPrototype,
     };
@@ -535,14 +547,14 @@ mod tests {
             failures: Vec::new(),
             request_error: false,
         };
-        let catalogue =
-            generate_catalogue_of_variants(&service, IdOfPrototype::new_v4(), "(game \"Test\")")
+        let materialization =
+            materialize_automatic_variants(&service, IdOfPrototype::new_v4(), "(game \"Test\")")
                 .unwrap();
-        assert_eq!(catalogue.count_of_candidates(), 2);
-        assert_eq!(catalogue.count_of_successful_candidates(), 2);
-        assert_eq!(catalogue.count_of_failed_candidates(), 0);
-        assert_eq!(catalogue.variants().len(), 2);
-        let default = catalogue
+        assert_eq!(materialization.count_of_candidates(), 2);
+        assert_eq!(materialization.count_of_successful_candidates(), 2);
+        assert_eq!(materialization.count_of_failed_candidates(), 0);
+        assert_eq!(materialization.variants().len(), 2);
+        let default = materialization
             .variants()
             .iter()
             .find(|variant| variant.options_in_effect() == ["Board Size/7"])
@@ -560,7 +572,7 @@ mod tests {
                 .iter()
                 .any(|origin| origin.display_name == "Small")
         );
-        assert_eq!(catalogue.inspection().origin_definitions.len(), 3);
+        assert_eq!(materialization.inspection().origin_definitions.len(), 3);
     }
 
     #[test]
@@ -570,14 +582,14 @@ mod tests {
             failures: Vec::new(),
             request_error: true,
         };
-        let catalogue =
-            generate_catalogue_of_variants(&service, IdOfPrototype::new_v4(), "(game \"Test\")")
+        let materialization =
+            materialize_automatic_variants(&service, IdOfPrototype::new_v4(), "(game \"Test\")")
                 .unwrap();
-        assert!(catalogue.variants().is_empty());
-        assert_eq!(catalogue.inspection().origin_definitions.len(), 3);
-        assert_eq!(catalogue.count_of_failed_candidates(), 2);
+        assert!(materialization.variants().is_empty());
+        assert_eq!(materialization.inspection().origin_definitions.len(), 3);
+        assert_eq!(materialization.count_of_failed_candidates(), 2);
         assert!(
-            catalogue
+            materialization
                 .diagnostics()
                 .iter()
                 .all(|diagnostic| diagnostic.code == "COMPILATION_REQUEST_FAILED")
@@ -591,11 +603,11 @@ mod tests {
             failures: vec!["Board Size/7".to_owned(), "Board Size/8".to_owned()],
             request_error: false,
         };
-        let catalogue =
-            generate_catalogue_of_variants(&service, IdOfPrototype::new_v4(), "(game \"Test\")")
+        let materialization =
+            materialize_automatic_variants(&service, IdOfPrototype::new_v4(), "(game \"Test\")")
                 .unwrap();
-        assert!(catalogue.variants().is_empty());
-        assert_eq!(catalogue.inspection().origin_definitions.len(), 3);
-        assert_eq!(catalogue.count_of_failed_candidates(), 2);
+        assert!(materialization.variants().is_empty());
+        assert_eq!(materialization.inspection().origin_definitions.len(), 3);
+        assert_eq!(materialization.count_of_failed_candidates(), 2);
     }
 }

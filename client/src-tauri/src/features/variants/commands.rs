@@ -9,8 +9,9 @@ use crate::{
 use super::{
     dto::{
         RequestToCreateVariant, RequestToUpdateVariantActivations,
-        RequestToUpdateVariantAnnotations, ResponseOfPrototypeVariantWorkspace,
-        ResponseOfVariantCreation, ResponseOfVariantUpdate, VariantInPrototypeList,
+        RequestToUpdateVariantAnnotations, ResponseOfAutomaticVariantMaterialization,
+        ResponseOfVariantCreation, ResponseOfVariantCreationRequirements, ResponseOfVariantUpdate,
+        VariantInPrototypeList,
     },
     errors::CommandErrorOfVariant,
     model::AnnotationsOfVariant,
@@ -45,14 +46,47 @@ pub async fn create_variant(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_catalogue_of_prototype(
+pub async fn list_variants_of_prototype(
     state: State<'_, StateOfApp>,
     id_of_prototype: String,
-) -> Result<ResponseOfPrototypeVariantWorkspace, CommandErrorOfVariant> {
+) -> Result<Vec<VariantInPrototypeList>, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
-    operations::get_catalogue_of_prototype(&state.database, id_of_prototype)
+    operations::list_variants_of_prototype(&state.database, id_of_prototype)
         .await
-        .map(ResponseOfPrototypeVariantWorkspace::from)
+        .map(|variants| variants.iter().map(VariantInPrototypeList::from).collect())
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_requirements_for_variant_creation(
+    state: State<'_, StateOfApp>,
+    id_of_prototype: String,
+) -> Result<ResponseOfVariantCreationRequirements, CommandErrorOfVariant> {
+    let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
+    operations::get_requirements_for_variant_creation(&state.database, id_of_prototype)
+        .await
+        .map(|inspection| {
+            ResponseOfVariantCreationRequirements::new(id_of_prototype.to_string(), inspection)
+        })
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_automatic_variant_materialization_of_prototype(
+    state: State<'_, StateOfApp>,
+    id_of_prototype: String,
+) -> Result<ResponseOfAutomaticVariantMaterialization, CommandErrorOfVariant> {
+    let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
+    operations::get_automatic_variant_materialization_of_prototype(&state.database, id_of_prototype)
+        .await
+        .map(|materialization| {
+            ResponseOfAutomaticVariantMaterialization::from_storage(
+                id_of_prototype.to_string(),
+                materialization,
+            )
+        })
         .map_err(Into::into)
 }
 
@@ -61,7 +95,7 @@ pub async fn get_catalogue_of_prototype(
 pub async fn update_activation_of_variants(
     state: State<'_, StateOfApp>,
     request: RequestToUpdateVariantActivations,
-) -> Result<ResponseOfPrototypeVariantWorkspace, CommandErrorOfVariant> {
+) -> Result<(), CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     let updates = request
         .updates
@@ -76,7 +110,6 @@ pub async fn update_activation_of_variants(
 
     operations::update_activation_of_variants(&state.database, id_of_prototype, updates)
         .await
-        .map(ResponseOfPrototypeVariantWorkspace::from)
         .map_err(Into::into)
 }
 

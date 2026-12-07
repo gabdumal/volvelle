@@ -2,10 +2,9 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::{
-    catalogue::DiagnosticOfAutomaticVariantMaterialization,
     inspection::{InspectionOfPrototype, OptionSelection, OriginOfVariant},
+    materialization::DiagnosticOfAutomaticVariantMaterialization,
     model::{MetadataOfGame, Variant},
-    persistence::CatalogueFromStorage,
 };
 
 #[derive(Debug, Clone, Deserialize, Type)]
@@ -118,42 +117,59 @@ pub struct ResponseOfVariantCreation {
     pub already_existed: bool,
 }
 
-/// Transitional response name for the existing Prototype workspace read.
-/// Milestone 2 splits this composite into independent read operations.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct ResponseOfPrototypeVariantWorkspace {
+pub struct ResponseOfVariantCreationRequirements {
     pub id_of_prototype: String,
-    pub inspection: InspectionOfPrototype,
-    pub variants: Vec<VariantInPrototypeList>,
+    pub metadata_of_game: MetadataOfGame,
+    pub default_options_in_effect: Vec<String>,
+    pub categories_of_options: Vec<super::inspection::OptionCategoryOfPrototype>,
+}
+
+impl ResponseOfVariantCreationRequirements {
+    pub fn new(id_of_prototype: String, inspection: InspectionOfPrototype) -> Self {
+        Self {
+            id_of_prototype,
+            metadata_of_game: inspection.metadata_of_game,
+            default_options_in_effect: inspection.default_options_in_effect,
+            categories_of_options: inspection.categories_of_options,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ResponseOfAutomaticVariantMaterialization {
+    pub id_of_prototype: String,
     pub diagnostics: Vec<DiagnosticOfAutomaticVariantMaterialization>,
     pub count_of_automatic_base_configurations: u32,
     pub count_of_successful_automatic_base_configurations: u32,
     pub count_of_failed_automatic_base_configurations: u32,
 }
 
-impl From<CatalogueFromStorage> for ResponseOfPrototypeVariantWorkspace {
-    fn from(catalogue: CatalogueFromStorage) -> Self {
+impl ResponseOfAutomaticVariantMaterialization {
+    pub fn from_storage(
+        id_of_prototype: String,
+        materialization: super::persistence::AutomaticVariantMaterializationFromStorage,
+    ) -> Self {
         Self {
-            id_of_prototype: catalogue.id_of_prototype.to_string(),
-            inspection: catalogue.inspection,
-            variants: catalogue
-                .variants
-                .iter()
-                .map(VariantInPrototypeList::from)
-                .collect(),
-            diagnostics: catalogue.diagnostics,
-            count_of_automatic_base_configurations: catalogue.count_of_candidates,
-            count_of_successful_automatic_base_configurations: catalogue
+            id_of_prototype,
+            diagnostics: materialization.diagnostics,
+            count_of_automatic_base_configurations: materialization.count_of_candidates,
+            count_of_successful_automatic_base_configurations: materialization
                 .count_of_successful_candidates,
-            count_of_failed_automatic_base_configurations: catalogue.count_of_failed_candidates,
+            count_of_failed_automatic_base_configurations: materialization
+                .count_of_failed_candidates,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ResponseOfVariantUpdate, VariantInPrototypeList};
+    use super::{
+        ResponseOfAutomaticVariantMaterialization, ResponseOfVariantCreationRequirements,
+        ResponseOfVariantUpdate, VariantInPrototypeList,
+    };
     use crate::{
         features::variants::{
             inspection::{OptionSelection, OriginOfVariant},
@@ -188,5 +204,48 @@ mod tests {
 
         let updated = serde_json::to_value(ResponseOfVariantUpdate::from(&variant)).unwrap();
         assert_eq!(updated, value);
+    }
+
+    #[test]
+    fn creation_requirements_response_contains_only_inspection_requirements() {
+        let id_of_prototype = crate::shared::domain::ids::IdOfPrototype::new_v4();
+        let inspection = crate::features::variants::inspection::InspectionOfPrototype {
+            metadata_of_game: MetadataOfGame::default(),
+            default_options_in_effect: vec!["Players/2".to_owned()],
+            categories_of_options: vec![],
+            origin_definitions: vec![],
+        };
+        let response =
+            ResponseOfVariantCreationRequirements::new(id_of_prototype.to_string(), inspection);
+
+        let value = serde_json::to_value(response).unwrap();
+        assert!(value.get("metadataOfGame").is_some());
+        assert!(value.get("defaultOptionsInEffect").is_some());
+        assert!(value.get("categoriesOfOptions").is_some());
+        assert!(value.get("originDefinitions").is_none());
+        assert!(value.get("variants").is_none());
+        assert!(value.get("diagnostics").is_none());
+        assert!(value.get("countOfAutomaticBaseConfigurations").is_none());
+    }
+
+    #[test]
+    fn automatic_materialization_response_contains_only_counts_and_diagnostics() {
+        let response = ResponseOfAutomaticVariantMaterialization::from_storage(
+            crate::shared::domain::ids::IdOfPrototype::new_v4().to_string(),
+            super::super::persistence::AutomaticVariantMaterializationFromStorage {
+                count_of_candidates: 3,
+                count_of_successful_candidates: 2,
+                count_of_failed_candidates: 1,
+                diagnostics: vec![],
+            },
+        );
+
+        let value = serde_json::to_value(response).unwrap();
+        assert_eq!(value["countOfAutomaticBaseConfigurations"], 3);
+        assert_eq!(value["countOfSuccessfulAutomaticBaseConfigurations"], 2);
+        assert_eq!(value["countOfFailedAutomaticBaseConfigurations"], 1);
+        assert!(value["diagnostics"].as_array().unwrap().is_empty());
+        assert!(value.get("inspection").is_none());
+        assert!(value.get("variants").is_none());
     }
 }

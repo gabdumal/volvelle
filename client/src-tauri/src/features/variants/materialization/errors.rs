@@ -6,7 +6,7 @@ use super::dto::DtoOfGameDiagnostic;
 use crate::features::variants::errors::ErrorOfVariant;
 
 #[derive(Debug, Error)]
-pub enum ErrorOfVariantCatalogue {
+pub enum ErrorOfAutomaticVariantMaterialization {
     #[error("Ludii game inspection failed: {0}")]
     FailureOfInspection(String),
     #[error("Two different configuration in effects produced the same fingerprint: {fingerprint}")]

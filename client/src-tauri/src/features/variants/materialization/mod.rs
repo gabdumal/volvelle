@@ -8,10 +8,10 @@ pub use dto::{
     DtoOfOriginDefinitionCategory, RequestToCompileGame, RequestToInspectGame,
 };
 pub use errors::{
-    DiagnosticOfAutomaticVariantMaterialization, ErrorOfVariantCatalogue,
+    DiagnosticOfAutomaticVariantMaterialization, ErrorOfAutomaticVariantMaterialization,
     SeverityOfAutomaticVariantMaterializationDiagnostic,
 };
 pub use generator::{
-    CatalogueOfGeneratedVariants, PartsOfGeneratedVariantCatalogue, ServiceForLudiiGame,
-    generate_catalogue_of_variants,
+    PartsOfAutomaticVariantMaterialization, ResultOfAutomaticVariantMaterialization,
+    ServiceForLudiiGame, materialize_automatic_variants,
 };

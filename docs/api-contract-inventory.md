@@ -1,6 +1,6 @@
 # API Contract Inventory and Migration Map
 
-**Baseline:** `volvelle(20261207-023332).zip` (2026-12-07)
+**Baseline:** `volvelle(20261207-025617).zip` (2026-12-07); updated after Milestones 1–2.
 
 **Purpose:** Milestone 0 inventory for the codebase-wide API contract refactor. This is a migration map, not an implementation specification for every field. Where a proposed contract needs a final field-level decision, that is called out rather than inferred from a type name.
 
@@ -8,7 +8,7 @@
 
 ## 1. Scope and boundary inventory
 
-The Tauri API is currently organized into four command families in `client/src-tauri/src/features`: Projects, Prototypes, Variants, and Simulations. The command registration and Specta export are centralized through the application setup/exporter. There are 29 Tauri commands in these four command modules. There is no separate Settings Tauri command family in this snapshot.
+The Tauri API is currently organized into four command families in `client/src-tauri/src/features`: Projects, Prototypes, Variants, and Simulations. The command registration and Specta export are centralized through the application setup/exporter. The inventory baseline contained 29 Tauri commands; after Milestone 2 replaces one composite read with three independent reads, the command surface contains 31 commands. There is no separate Settings Tauri command family in this snapshot.
 
 The frontend has corresponding feature data-access modules, generated Specta bindings under `client/src/shared/api/generated`, Zod schemas, fixtures/mocks, query/mutation definitions, and development scenario registries. The principal hand-authored feature boundaries are:
 
@@ -30,7 +30,7 @@ Generated files are outputs of the Rust/Specta exporter. They must be regenerate
 
 ## 2. Tauri command inventory and proposed contract map
 
-The following map covers every command currently decorated with `#[tauri::command]` in the four feature command modules. `()` denotes a command with no response payload. `id` parameters currently passed as positional strings remain candidates for operation-specific request structs only when doing so improves the actual contract; do not introduce wrappers merely for naming symmetry.
+The following map records the original pre-Milestone-1 command contract baseline for the four feature command modules. Sections 2.1, 2.2, and 2.4 retain baseline names to make the cross-feature migration traceable; Section 2.3 records the applied Milestone 1–2 Variant API. The command count is now 31 after the composite Variant read was replaced by three independent reads. `()` denotes a command with no response payload. `id` parameters currently passed as positional strings remain candidates for operation-specific request structs only when doing so improves the actual contract; do not introduce wrappers merely for naming symmetry.
 
 ### 2.1 Projects
 
@@ -58,23 +58,27 @@ The following map covers every command currently decorated with `#[tauri::comman
 
 ### 2.3 Variants
 
-| Current command | Current request | Current response | Proposed request / response or projection | Frontend consumer |
+| Current command | Current request | Current response | Current contract / status | Frontend consumer (to be migrated in Milestones 3–5) |
 |---|---|---|---|---|
-| `create_variant` | `RequestToCreateVariant` | `DtoOfVariantCreation` | Keep `RequestToCreateVariant`; rename response to `ResponseOfVariantCreation`, containing the created/reused Variant and `alreadyExisted` | `apiOfVariant.create`; creation mutation |
-| `get_catalogue_of_prototype` | `id_of_prototype` | `DtoOfVariantCatalogue` | Retire; replace with `list_variants_of_prototype` → `Vec<VariantInPrototypeList>` and `get_requirements_for_variant_creation` → `ResponseOfVariantCreationRequirements`; add a separate automatic-materialization read only if consumed | Currently `apiOfVariant.getCatalogue`; `variants:catalogue`; variant workspace |
-| `update_activation_of_variants` | `RequestToUpdateActivationOfVariants` | `DtoOfVariantCatalogue` | Keep batch request unless operation analysis warrants a better action name; return the affected `Vec<VariantInPrototypeList>` (or a narrowly scoped activation response if the list projection is not the same contract) | `apiOfVariant.updateActivation`; activation mutation |
-| `update_annotations_of_variant` | `RequestToUpdateAnnotationsOfVariant` | `DtoOfVariant` | `RequestToUpdateVariantAnnotations` → `ResponseOfVariantUpdate` | `apiOfVariant.updateAnnotations`; annotation mutation |
+| `create_variant` | `RequestToCreateVariant` | `ResponseOfVariantCreation` | Implemented; returns the created/reused Variant and `alreadyExisted` | `apiOfVariant.create`; creation mutation |
+| `list_variants_of_prototype` | `id_of_prototype` | `Vec<VariantInPrototypeList>` | Implemented; returns only Variant list items | Replaces `apiOfVariant.getCatalogue`; target query `variants:list` |
+| `get_requirements_for_variant_creation` | `id_of_prototype` | `ResponseOfVariantCreationRequirements` | Implemented; returns game metadata, defaults, Option Categories and Items only | New dedicated creation-requirements API/query |
+| `get_automatic_variant_materialization_of_prototype` | `id_of_prototype` | `ResponseOfAutomaticVariantMaterialization` | Implemented; returns only automatic candidate counts and diagnostics | New independent materialization API/query if workspace consumes diagnostics |
+| `update_activation_of_variants` | `RequestToUpdateVariantActivations` | `()` | Implemented; mutation result carries no composite workspace payload | `apiOfVariant.updateActivation`; frontend must invalidate/refetch `variants:list` |
+| `update_annotations_of_variant` | `RequestToUpdateVariantAnnotations` | `ResponseOfVariantUpdate` | Implemented | `apiOfVariant.updateAnnotations`; annotation mutation |
 
-**Observed aggregate:** `DtoOfVariantCatalogue` currently combines Prototype inspection, all Variants, automatic materialization diagnostics, and candidate/success/failure counts. It is assembled from `CatalogueFromStorage`; there is no SQL table named catalogue. The aggregate is an application read model, not a persisted domain entity. `DiagnosticOfVariantCatalogue` is similarly named after that aggregate and must be reconsidered in the materialization/diagnostics boundary.
+**Retired aggregate:** The baseline `get_catalogue_of_prototype` / `DtoOfVariantCatalogue` / `ResponseOfPrototypeVariantWorkspace` path combined Prototype inspection, Variants, and automatic materialization counts/diagnostics. Milestone 2 removed the command, Tauri response type, and aggregate persistence projection. The former `CatalogueFromStorage` was removed; persistence now has separate reads for inspection requirements, Variant list items, and automatic materialization results. Variant creation and annotation updates also consume the narrower reads rather than loading the old aggregate.
 
-**Variant response candidate map:**
+**Variant response contract map:**
 
-- `DtoOfVariant` → contextual `VariantInPrototypeList` for list results and creation nesting, plus `ResponseOfVariantUpdate` for the annotation-update operation; do not retain it as a generic entity mirror.
-- `DtoOfVariantCreation` → `ResponseOfVariantCreation`.
-- `DtoOfVariantCatalogue` → remove; split its fields by responsibility.
-- `InspectionOfPrototype` → `ResponseOfVariantCreationRequirements` only for the subset required by form construction; any richer read-only Prototype configuration view should have its own operation/purpose contract.
-- `DiagnosticOfVariantCatalogue` → an automatic materialization diagnostic projection with a name reflecting its actual owner and lifecycle.
-- `RequestToUpdateActivationOfVariants` and `UpdateOfVariantActivation` → operation-oriented activation request types; preserve batch semantics unless UX/backend analysis changes them.
+- `ResponseOfVariantCreation` contains the resulting `VariantInPrototypeList` and `alreadyExisted`.
+- `VariantInPrototypeList` is the contextual list projection, also nested in creation outcomes.
+- `ResponseOfVariantUpdate` is the annotation-update result.
+- `ResponseOfVariantCreationRequirements` contains only the form's metadata/defaults/Option Categories and Items. Origin Definitions are deliberately excluded: they are backend attribution rules, not selectable presets.
+- `ResponseOfAutomaticVariantMaterialization` contains only automatic base-configuration counts and diagnostics.
+- `RequestToUpdateVariantActivations` and `VariantActivationUpdate` preserve batch activation semantics; the command returns `()` so frontend cache invalidation remains an explicit, separate concern.
+
+The Rust implementation module formerly named `variants/catalogue` is now `variants/materialization`; its generator and errors describe automatic materialization. The SQL tables and migration history are unchanged.
 
 ### 2.4 Simulations
 
@@ -179,7 +183,7 @@ It creates 17 tables:
 
 The migration also defines 14 indexes (including unique indexes) and 52 triggers. These encode project/prototype identity, immutable inspection definitions and compiled Variant data, Origin attribution, activation constraints, persistent FIFO simulation queue/lease behavior, and trial lifecycle constraints. The exact definitions remain in the migration source and should be consulted before any schema decision.
 
-**Catalogue distinction:** There is no `catalogue` table or persisted catalogue entity. The current Variant catalogue is assembled by Rust persistence/read-model code from the Prototype inspection, Variant, and diagnostic tables. The persisted automatic-materialization diagnostics are `diagnostics_of_variant`; they are real records and must not be deleted or conflated with the retired aggregate API name.
+**Retired aggregate distinction:** There is no `catalogue` table or persisted catalogue entity. The former combined Variant workspace response was assembled from Prototype inspection, Variant, and diagnostic tables. Milestone 2 removed that aggregate persistence/read model and split the reads. The persisted automatic-materialization diagnostics remain in `diagnostics_of_variant`; they are real records and must not be deleted or conflated with the retired aggregate API name.
 
 ### SQL migration policy recorded from the user
 
@@ -191,9 +195,8 @@ If implementation work establishes that a real SQL schema change is necessary, t
 
 The following are confirmed migration hotspots, not a mechanical global-replace list:
 
-- Rust entity-mirror and ambiguous contracts: `DtoOfProject`, `DtoOfProjectSummary`, `DtoOfPrototype`, `DtoOfPrototypeSummary`, `DtoOfVariant`, `DtoOfVariantCreation`, `DtoOfVariantCatalogue`, `DtoOfSimulation`, `DtoOfSimulationSummary`, `DtoOfQueuedSimulation`, `DtoOfSimulationQueueStatus`, `DtoOfTrial`, and `DtoOfPlayerStatisticsInSimulation`.
-- Current request names needing convention alignment: `CreateRequestOfProject`, `UpdateRequestOfProject`, `CreateRequestOfPrototype`, `UpdateRequestOfPrototype`, and `RequestToUpdateAnnotationsOfSimulation`.
-- Variant aggregate ownership: `features/variants/catalogue/*`, `CatalogueFromStorage`, `get_catalogue_of_prototype`, `DtoOfVariantCatalogue`, `DiagnosticOfVariantCatalogue`, and corresponding frontend API/schema/query/mock/scenario names.
+- **Completed in Milestone 1:** Rust/Tauri entity-mirror contracts and ambiguous request names across Projects, Prototypes, Variants, and Simulations were replaced with operation-oriented contracts and contextual projections. The generated TypeScript bindings remain to be regenerated in Milestone 3; frontend adapters/schemas remain for Milestones 3–5.
+- **Completed in Milestone 2:** The backend Variant aggregate ownership (`features/variants/catalogue/*`, `CatalogueFromStorage`, `get_catalogue_of_prototype`, `DtoOfVariantCatalogue`, and `DiagnosticOfVariantCatalogue`) was removed/renamed. Corresponding frontend API/schema/query/mock/scenario names remain to be migrated in Milestones 3–5.
 - Simulation list relationship naming: `list_simulations_of_variant`, `apiOfSimulation.listOfVariant`, and `simulations:list-of-variant`.
 - Agent discovery/inspection relationship naming: `list_ludii_agents_for_variant`, `inspect_ludii_agents_for_variant`, `simulations:agents-for-variant`, and `simulations:agent-configurations`.
 - Frontend generic entity helpers and naming (`schemas-of-entity`, `create-entity-queries`, `form-for-entity`, data table helpers) are shared UI abstractions, not necessarily API DTOs. Keep them unless the full consumer audit shows they encode entity-mirror contracts.

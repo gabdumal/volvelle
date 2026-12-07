@@ -91,8 +91,9 @@ Prototype and Variant data have independent read responsibilities:
 
 - `get_prototype_of_project` returns basic Prototype details only.
 - `list_variants_of_prototype` returns only Variants attached to that Prototype.
-- `get_requirements_for_variant_creation` returns the inspected options needed to construct the creation form.
-- Initial automatic base-Variant materialization counts and diagnostics are retrieved independently when the workspace needs them.
+- `get_requirements_for_variant_creation` returns game metadata, default options, and Option Categories/Items needed to construct the creation form. It deliberately excludes Origin Definitions.
+- `get_automatic_variant_materialization_of_prototype` returns initial automatic base-Variant counts and diagnostics independently.
+- `update_activation_of_variants` returns no payload; the frontend invalidates and reloads the Variant list.
 
 These operations have independent response contracts, query keys, loading/error states, and cache lifecycles. Do not reintroduce a composite Variant Catalogue response or a collection-wrapper DTO. Parent IDs scope operations and query keys; query identifiers name the resource operation (for example, `variants:list`, not `variants:ofPrototype`).
 

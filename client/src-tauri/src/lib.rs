@@ -92,7 +92,9 @@ mod binding_tests {
             fs::read_to_string(directory.path().join("variants/commands.ts")).unwrap();
         for command in [
             "createVariant",
-            "getCatalogueOfPrototype",
+            "listVariantsOfPrototype",
+            "getRequirementsForVariantCreation",
+            "getAutomaticVariantMaterializationOfPrototype",
             "updateActivationOfVariants",
             "updateAnnotationsOfVariant",
         ] {
@@ -101,7 +103,9 @@ mod binding_tests {
                 "missing generated command {command}"
             );
         }
-        assert!(variant_commands.contains("ResponseOfPrototypeVariantWorkspace"));
+        assert!(variant_commands.contains("ResponseOfVariantCreationRequirements"));
+        assert!(variant_commands.contains("ResponseOfAutomaticVariantMaterialization"));
+        assert!(!variant_commands.contains("ResponseOfPrototypeVariantWorkspace"));
         assert!(variant_commands.contains("ResponseOfVariantCreation"));
         assert!(variant_commands.contains("RequestToCreateVariant"));
         assert!(variant_commands.contains("RequestToUpdateVariantAnnotations"));
@@ -110,9 +114,10 @@ mod binding_tests {
         assert!(variant_commands.contains("VariantInPrototypeList"));
         assert!(variant_commands.contains("ResponseOfVariantUpdate"));
         assert!(variant_commands.contains("DiagnosticOfAutomaticVariantMaterialization"));
-        assert!(variant_commands.contains("InspectionOfPrototype"));
         assert!(variant_commands.contains("OptionSelection"));
-        assert!(variant_commands.contains("OriginDefinitionOfPrototype"));
+        assert!(variant_commands.contains("categoriesOfOptions"));
+        assert!(variant_commands.contains("defaultOptionsInEffect"));
+        assert!(!variant_commands.contains("originDefinitions: OriginDefinitionOfPrototype[]"));
         assert!(variant_commands.contains("optionsInEffect"));
         assert!(variant_commands.contains("optionSelections"));
         assert!(variant_commands.contains("optionsOfRequest: string[]"));
@@ -129,8 +134,10 @@ mod binding_tests {
         assert!(variant_commands.contains("declarationOrder: number"));
         let variant_errors =
             fs::read_to_string(directory.path().join("variants/errors.ts")).unwrap();
+        assert!(variant_errors.contains("inspectionOfPrototypeNotFound"));
         assert!(variant_errors.contains("invalidOptionConfiguration"));
         assert!(variant_errors.contains("compilationFailed"));
+        assert!(!variant_errors.contains("catalogueOfVariantsNotFound"));
         assert!(!variant_commands.contains("indexOfDeclaration: number"));
         assert!(!variant_commands.contains("indexOfConfiguration: number"));
         assert!(!variant_commands.contains("indexOfCombination: number"));
@@ -225,7 +232,7 @@ mod binding_tests {
         assert!(prototype_errors.contains("nameIsDuplicate"));
         assert!(prototype_errors.contains("requiredNameOfSourceFile"));
         assert!(prototype_errors.contains("nameOfSourceFileTooLong"));
-        assert!(prototype_errors.contains("generationFailureOfVariantCatalogue"));
+        assert!(prototype_errors.contains("generationFailureOfAutomaticVariantMaterialization"));
         assert!(prototype_errors.contains("noVariantsCompiled"));
 
         let all_generated_types = walkdir_contents(directory.path());

@@ -3,11 +3,12 @@ use sqlx::SqlitePool;
 use crate::shared::domain::ids::{IdOfPrototype, IdOfVariant};
 
 use super::{
-    catalogue::ServiceForLudiiGame,
-    inspection::OptionSelection,
+    inspection::{InspectionOfPrototype, OptionSelection},
+    materialization::ServiceForLudiiGame,
     model::{AnnotationsOfVariant, AttributesOfVariant, MetadataOfGame, Variant},
     persistence::{
-        self, CatalogueFromStorage, ChangeOfVariantActivation, ErrorOfVariantPersistence,
+        self, AutomaticVariantMaterializationFromStorage, ChangeOfVariantActivation,
+        ErrorOfVariantPersistence,
     },
 };
 
@@ -17,11 +18,25 @@ pub struct ResultOfVariantCreation {
     pub already_existed: bool,
 }
 
-pub async fn get_catalogue_of_prototype(
+pub async fn get_requirements_for_variant_creation(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
-) -> Result<CatalogueFromStorage, ErrorOfVariantPersistence> {
-    persistence::get_catalogue_of_prototype(database, id_of_prototype).await
+) -> Result<InspectionOfPrototype, ErrorOfVariantPersistence> {
+    persistence::get_inspection_of_prototype(database, id_of_prototype).await
+}
+
+pub async fn list_variants_of_prototype(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+) -> Result<Vec<Variant>, ErrorOfVariantPersistence> {
+    persistence::list_variants_of_prototype(database, id_of_prototype).await
+}
+
+pub async fn get_automatic_variant_materialization_of_prototype(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+) -> Result<AutomaticVariantMaterializationFromStorage, ErrorOfVariantPersistence> {
+    persistence::get_automatic_variant_materialization_of_prototype(database, id_of_prototype).await
 }
 
 /// Creates a Variant from a complete user-selected Option Item configuration.
@@ -39,24 +54,23 @@ pub async fn create_variant<S>(
 where
     S: ServiceForLudiiGame + Send + 'static,
 {
-    let stored_catalogue =
-        persistence::get_catalogue_of_prototype(database, id_of_prototype).await?;
-    let inspection = stored_catalogue.inspection;
+    let inspection = persistence::get_inspection_of_prototype(database, id_of_prototype).await?;
+    let existing_variants =
+        persistence::list_variants_of_prototype(database, id_of_prototype).await?;
     let settings_of_options = inspection
         .settings_of_selection(&option_selections)
         .map_err(|error| ErrorOfVariantPersistence::InvalidOptionSelection(error.to_string()))?;
     let matching_origins = inspection.all_matching_origins(&option_selections);
 
     // Fast path: no JVM call for an equivalent stored Variant.
-    if let Some(existing_variant) = stored_catalogue.variants.into_iter().find(|variant| {
+    if let Some(existing_variant) = existing_variants.into_iter().find(|variant| {
         canonicalize_selections(variant.option_selections().to_vec())
             == canonicalize_selections(option_selections.clone())
     }) {
         let (id_of_variant, already_existed) =
             persistence::insert_or_reuse_variant(database, &existing_variant, &inspection).await?;
-        let catalogue = persistence::get_catalogue_of_prototype(database, id_of_prototype).await?;
-        let variant = catalogue
-            .variants
+        let variants = persistence::list_variants_of_prototype(database, id_of_prototype).await?;
+        let variant = variants
             .into_iter()
             .find(|variant| variant.id() == &id_of_variant)
             .ok_or(ErrorOfVariantPersistence::VariantNotFound)?;
@@ -154,9 +168,8 @@ where
 
     let (id_of_variant, already_existed) =
         persistence::insert_or_reuse_variant(database, &variant, &inspection).await?;
-    let catalogue = persistence::get_catalogue_of_prototype(database, id_of_prototype).await?;
-    let variant = catalogue
-        .variants
+    let variants = persistence::list_variants_of_prototype(database, id_of_prototype).await?;
+    let variant = variants
         .into_iter()
         .find(|variant| variant.id() == &id_of_variant)
         .ok_or(ErrorOfVariantPersistence::VariantNotFound)?;
@@ -170,9 +183,8 @@ pub async fn update_activation_of_variants(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
     updates: Vec<ChangeOfVariantActivation>,
-) -> Result<CatalogueFromStorage, ErrorOfVariantPersistence> {
-    persistence::update_activations_of_variants(database, id_of_prototype, &updates).await?;
-    persistence::get_catalogue_of_prototype(database, id_of_prototype).await
+) -> Result<(), ErrorOfVariantPersistence> {
+    persistence::update_activations_of_variants(database, id_of_prototype, &updates).await
 }
 
 pub async fn update_annotations_of_variant(
@@ -189,9 +201,8 @@ pub async fn update_annotations_of_variant(
     )
     .await?;
 
-    let catalogue = persistence::get_catalogue_of_prototype(database, id_of_prototype).await?;
-    catalogue
-        .variants
+    let variants = persistence::list_variants_of_prototype(database, id_of_prototype).await?;
+    variants
         .into_iter()
         .find(|variant| variant.id() == &id_of_variant)
         .ok_or(ErrorOfVariantPersistence::VariantNotFound)
@@ -216,8 +227,8 @@ fn canonicalize_selections(mut selections: Vec<OptionSelection>) -> Vec<OptionSe
     selections
 }
 
-impl From<super::catalogue::DtoOfGameMetadata> for MetadataOfGame {
-    fn from(metadata: super::catalogue::DtoOfGameMetadata) -> Self {
+impl From<super::materialization::DtoOfGameMetadata> for MetadataOfGame {
+    fn from(metadata: super::materialization::DtoOfGameMetadata) -> Self {
         Self {
             name: metadata.name,
             count_of_players: metadata.count_of_players,

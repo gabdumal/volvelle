@@ -5,20 +5,15 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	createVariant: (request: RequestToCreateVariant_Deserialize, options?: InvokeOptions) => typedError<DtoOfVariantCreation_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("create_variant", { request }, options)),
-	getCatalogueOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<DtoOfVariantCatalogue_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_catalogue_of_prototype", { idOfPrototype }, options)),
-	updateActivationOfVariants: (request: RequestToUpdateActivationOfVariants, options?: InvokeOptions) => typedError<DtoOfVariantCatalogue_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_activation_of_variants", { request }, options)),
-	updateAnnotationsOfVariant: (request: RequestToUpdateAnnotationsOfVariant_Deserialize, options?: InvokeOptions) => typedError<DtoOfVariant_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_annotations_of_variant", { request }, options)),
+	createVariant: (request: RequestToCreateVariant_Deserialize, options?: InvokeOptions) => typedError<ResponseOfVariantCreation_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("create_variant", { request }, options)),
+	listVariantsOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<VariantInPrototypeList_Serialize[], CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("list_variants_of_prototype", { idOfPrototype }, options)),
+	getRequirementsForVariantCreation: (idOfPrototype: string, options?: InvokeOptions) => typedError<ResponseOfVariantCreationRequirements_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_requirements_for_variant_creation", { idOfPrototype }, options)),
+	getAutomaticVariantMaterializationOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<ResponseOfAutomaticVariantMaterialization_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_automatic_variant_materialization_of_prototype", { idOfPrototype }, options)),
+	updateActivationOfVariants: (request: RequestToUpdateVariantActivations, options?: InvokeOptions) => typedError<null, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_activation_of_variants", { request }, options)),
+	updateAnnotationsOfVariant: (request: RequestToUpdateVariantAnnotations_Deserialize, options?: InvokeOptions) => typedError<ResponseOfVariantUpdate_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_annotations_of_variant", { request }, options)),
 };
 
 /* Types */
-export type CategoryOfOriginDefinition = {
-	idOfOptionCategory: string,
-	selectionMode: SelectionModeOfOriginDefinition,
-	idOfBaseOptionItem: string,
-	idsOfAllowedOptionItems: string[],
-};
-
 export type CommandErrorOfVariant = CommandErrorOfVariant_Serialize | CommandErrorOfVariant_Deserialize;
 
 export type CommandErrorOfVariant_Deserialize = {
@@ -33,10 +28,10 @@ export type CommandErrorOfVariant_Serialize = {
 	field: FieldOfVariant | null,
 };
 
-export type DiagnosticOfVariantCatalogue = DiagnosticOfVariantCatalogue_Serialize | DiagnosticOfVariantCatalogue_Deserialize;
+export type DiagnosticOfAutomaticVariantMaterialization = DiagnosticOfAutomaticVariantMaterialization_Serialize | DiagnosticOfAutomaticVariantMaterialization_Deserialize;
 
-export type DiagnosticOfVariantCatalogue_Deserialize = {
-	severity: SeverityOfVariantCatalogueDiagnostic,
+export type DiagnosticOfAutomaticVariantMaterialization_Deserialize = {
+	severity: SeverityOfAutomaticVariantMaterializationDiagnostic,
 	code: string,
 	message: string,
 	details?: string | null,
@@ -44,8 +39,8 @@ export type DiagnosticOfVariantCatalogue_Deserialize = {
 	origins: OriginOfVariant[],
 };
 
-export type DiagnosticOfVariantCatalogue_Serialize = {
-	severity: SeverityOfVariantCatalogueDiagnostic,
+export type DiagnosticOfAutomaticVariantMaterialization_Serialize = {
+	severity: SeverityOfAutomaticVariantMaterializationDiagnostic,
 	code: string,
 	message: string,
 	details: string | null,
@@ -58,85 +53,7 @@ export type DtoOfOptionArgument = {
 	expression: string,
 };
 
-export type DtoOfVariant = DtoOfVariant_Serialize | DtoOfVariant_Deserialize;
-
-export type DtoOfVariantCatalogue = DtoOfVariantCatalogue_Serialize | DtoOfVariantCatalogue_Deserialize;
-
-export type DtoOfVariantCatalogue_Deserialize = {
-	idOfPrototype: string,
-	inspection: InspectionOfPrototype_Deserialize,
-	variants: DtoOfVariant_Deserialize[],
-	diagnostics: DiagnosticOfVariantCatalogue_Deserialize[],
-	countOfAutomaticBaseConfigurations: number,
-	countOfSuccessfulAutomaticBaseConfigurations: number,
-	countOfFailedAutomaticBaseConfigurations: number,
-};
-
-export type DtoOfVariantCatalogue_Serialize = {
-	idOfPrototype: string,
-	inspection: InspectionOfPrototype_Serialize,
-	variants: DtoOfVariant_Serialize[],
-	diagnostics: DiagnosticOfVariantCatalogue_Serialize[],
-	countOfAutomaticBaseConfigurations: number,
-	countOfSuccessfulAutomaticBaseConfigurations: number,
-	countOfFailedAutomaticBaseConfigurations: number,
-};
-
-export type DtoOfVariantCreation = DtoOfVariantCreation_Serialize | DtoOfVariantCreation_Deserialize;
-
-export type DtoOfVariantCreation_Deserialize = {
-	variant: DtoOfVariant_Deserialize,
-	alreadyExisted: boolean,
-};
-
-export type DtoOfVariantCreation_Serialize = {
-	variant: DtoOfVariant_Serialize,
-	alreadyExisted: boolean,
-};
-
-export type DtoOfVariant_Deserialize = {
-	id: string,
-	idOfPrototype: string,
-	name?: string | null,
-	notes: string,
-	fingerprint: string,
-	optionsInEffect: string[],
-	optionSelections: OptionSelection[],
-	origins: OriginOfVariant[],
-	metadataOfGame: MetadataOfGame_Deserialize,
-	isActive: boolean,
-};
-
-export type DtoOfVariant_Serialize = {
-	id: string,
-	idOfPrototype: string,
-	name: string | null,
-	notes: string,
-	fingerprint: string,
-	optionsInEffect: string[],
-	optionSelections: OptionSelection[],
-	origins: OriginOfVariant[],
-	metadataOfGame: MetadataOfGame_Serialize,
-	isActive: boolean,
-};
-
 export type FieldOfVariant = "name" | "notes";
-
-export type InspectionOfPrototype = InspectionOfPrototype_Serialize | InspectionOfPrototype_Deserialize;
-
-export type InspectionOfPrototype_Deserialize = {
-	metadataOfGame: MetadataOfGame_Deserialize,
-	defaultOptionsInEffect: string[],
-	categoriesOfOptions: OptionCategoryOfPrototype_Deserialize[],
-	originDefinitions: OriginDefinitionOfPrototype[],
-};
-
-export type InspectionOfPrototype_Serialize = {
-	metadataOfGame: MetadataOfGame_Serialize,
-	defaultOptionsInEffect: string[],
-	categoriesOfOptions: OptionCategoryOfPrototype_Serialize[],
-	originDefinitions: OriginDefinitionOfPrototype[],
-};
 
 export type KindOfOriginDefinition = "defaultGame" | "ruleset";
 
@@ -206,16 +123,6 @@ export type OptionSelection = {
 	idOfOptionItem: string,
 };
 
-export type OriginDefinitionOfPrototype = {
-	id: string,
-	idOfPrototype: string,
-	kind: KindOfOriginDefinition,
-	displayName: string,
-	declarationOrder: number,
-	priority: number,
-	categories: CategoryOfOriginDefinition[],
-};
-
 export type OriginOfVariant = {
 	idOfOriginDefinition: string,
 	kind: KindOfOriginDefinition,
@@ -240,33 +147,133 @@ export type RequestToCreateVariant_Serialize = {
 	isActive: boolean,
 };
 
-export type RequestToUpdateActivationOfVariants = {
+export type RequestToUpdateVariantActivations = {
 	idOfPrototype: string,
-	updates: UpdateOfVariantActivation[],
+	updates: VariantActivationUpdate[],
 };
 
-export type RequestToUpdateAnnotationsOfVariant = RequestToUpdateAnnotationsOfVariant_Serialize | RequestToUpdateAnnotationsOfVariant_Deserialize;
+export type RequestToUpdateVariantAnnotations = RequestToUpdateVariantAnnotations_Serialize | RequestToUpdateVariantAnnotations_Deserialize;
 
-export type RequestToUpdateAnnotationsOfVariant_Deserialize = {
+export type RequestToUpdateVariantAnnotations_Deserialize = {
 	idOfPrototype: string,
 	idOfVariant: string,
 	name?: string | null,
 	notes: string,
 };
 
-export type RequestToUpdateAnnotationsOfVariant_Serialize = {
+export type RequestToUpdateVariantAnnotations_Serialize = {
 	idOfPrototype: string,
 	idOfVariant: string,
 	name: string | null,
 	notes: string,
 };
 
-export type SelectionModeOfOriginDefinition = "fixed" | "variation";
+export type ResponseOfAutomaticVariantMaterialization = ResponseOfAutomaticVariantMaterialization_Serialize | ResponseOfAutomaticVariantMaterialization_Deserialize;
 
-export type SeverityOfVariantCatalogueDiagnostic = "warning" | "error";
+export type ResponseOfAutomaticVariantMaterialization_Deserialize = {
+	idOfPrototype: string,
+	diagnostics: DiagnosticOfAutomaticVariantMaterialization_Deserialize[],
+	countOfAutomaticBaseConfigurations: number,
+	countOfSuccessfulAutomaticBaseConfigurations: number,
+	countOfFailedAutomaticBaseConfigurations: number,
+};
 
-export type UpdateOfVariantActivation = {
+export type ResponseOfAutomaticVariantMaterialization_Serialize = {
+	idOfPrototype: string,
+	diagnostics: DiagnosticOfAutomaticVariantMaterialization_Serialize[],
+	countOfAutomaticBaseConfigurations: number,
+	countOfSuccessfulAutomaticBaseConfigurations: number,
+	countOfFailedAutomaticBaseConfigurations: number,
+};
+
+export type ResponseOfVariantCreation = ResponseOfVariantCreation_Serialize | ResponseOfVariantCreation_Deserialize;
+
+export type ResponseOfVariantCreationRequirements = ResponseOfVariantCreationRequirements_Serialize | ResponseOfVariantCreationRequirements_Deserialize;
+
+export type ResponseOfVariantCreationRequirements_Deserialize = {
+	idOfPrototype: string,
+	metadataOfGame: MetadataOfGame_Deserialize,
+	defaultOptionsInEffect: string[],
+	categoriesOfOptions: OptionCategoryOfPrototype_Deserialize[],
+};
+
+export type ResponseOfVariantCreationRequirements_Serialize = {
+	idOfPrototype: string,
+	metadataOfGame: MetadataOfGame_Serialize,
+	defaultOptionsInEffect: string[],
+	categoriesOfOptions: OptionCategoryOfPrototype_Serialize[],
+};
+
+export type ResponseOfVariantCreation_Deserialize = {
+	variant: VariantInPrototypeList_Deserialize,
+	alreadyExisted: boolean,
+};
+
+export type ResponseOfVariantCreation_Serialize = {
+	variant: VariantInPrototypeList_Serialize,
+	alreadyExisted: boolean,
+};
+
+export type ResponseOfVariantUpdate = ResponseOfVariantUpdate_Serialize | ResponseOfVariantUpdate_Deserialize;
+
+export type ResponseOfVariantUpdate_Deserialize = {
+	id: string,
+	idOfPrototype: string,
+	name?: string | null,
+	notes: string,
+	fingerprint: string,
+	optionsInEffect: string[],
+	optionSelections: OptionSelection[],
+	origins: OriginOfVariant[],
+	metadataOfGame: MetadataOfGame_Deserialize,
+	isActive: boolean,
+};
+
+export type ResponseOfVariantUpdate_Serialize = {
+	id: string,
+	idOfPrototype: string,
+	name: string | null,
+	notes: string,
+	fingerprint: string,
+	optionsInEffect: string[],
+	optionSelections: OptionSelection[],
+	origins: OriginOfVariant[],
+	metadataOfGame: MetadataOfGame_Serialize,
+	isActive: boolean,
+};
+
+export type SeverityOfAutomaticVariantMaterializationDiagnostic = "warning" | "error";
+
+export type VariantActivationUpdate = {
 	idOfVariant: string,
+	isActive: boolean,
+};
+
+export type VariantInPrototypeList = VariantInPrototypeList_Serialize | VariantInPrototypeList_Deserialize;
+
+export type VariantInPrototypeList_Deserialize = {
+	id: string,
+	idOfPrototype: string,
+	name?: string | null,
+	notes: string,
+	fingerprint: string,
+	optionsInEffect: string[],
+	optionSelections: OptionSelection[],
+	origins: OriginOfVariant[],
+	metadataOfGame: MetadataOfGame_Deserialize,
+	isActive: boolean,
+};
+
+export type VariantInPrototypeList_Serialize = {
+	id: string,
+	idOfPrototype: string,
+	name: string | null,
+	notes: string,
+	fingerprint: string,
+	optionsInEffect: string[],
+	optionSelections: OptionSelection[],
+	origins: OriginOfVariant[],
+	metadataOfGame: MetadataOfGame_Serialize,
 	isActive: boolean,
 };
 

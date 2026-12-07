@@ -5,10 +5,10 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	createProject: (request: CreateRequestOfProject, options?: InvokeOptions) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("create_project", { request }, options)),
-	getProject: (id: string, options?: InvokeOptions) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("get_project", { id }, options)),
-	listProjects: (options?: InvokeOptions) => typedError<DtoOfProjectSummary[], CommandErrorOfProject_Serialize>(__TAURI_INVOKE("list_projects", undefined, options)),
-	updateProject: (request: UpdateRequestOfProject, options?: InvokeOptions) => typedError<DtoOfProject, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("update_project", { request }, options)),
+	createProject: (request: RequestToCreateProject, options?: InvokeOptions) => typedError<ResponseOfProjectDetails, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("create_project", { request }, options)),
+	getProject: (id: string, options?: InvokeOptions) => typedError<ResponseOfProjectDetails, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("get_project", { id }, options)),
+	listProjects: (options?: InvokeOptions) => typedError<ProjectListItem[], CommandErrorOfProject_Serialize>(__TAURI_INVOKE("list_projects", undefined, options)),
+	updateProject: (request: RequestToUpdateProject, options?: InvokeOptions) => typedError<ResponseOfProjectDetails, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("update_project", { request }, options)),
 	deleteProject: (id: string, options?: InvokeOptions) => typedError<null, CommandErrorOfProject_Serialize>(__TAURI_INVOKE("delete_project", { id }, options)),
 };
 
@@ -27,26 +27,26 @@ export type CommandErrorOfProject_Serialize = {
 	field: FieldOfProject | null,
 };
 
-export type CreateRequestOfProject = {
-	name: string,
-	notes: string,
-};
-
-export type DtoOfProject = {
-	id: string,
-	name: string,
-	notes: string,
-};
-
-export type DtoOfProjectSummary = {
-	id: string,
-	name: string,
-	notes: string,
-};
-
 export type FieldOfProject = "name" | "notes";
 
-export type UpdateRequestOfProject = {
+export type ProjectListItem = {
+	id: string,
+	name: string,
+	notes: string,
+};
+
+export type RequestToCreateProject = {
+	name: string,
+	notes: string,
+};
+
+export type RequestToUpdateProject = {
+	id: string,
+	name: string,
+	notes: string,
+};
+
+export type ResponseOfProjectDetails = {
 	id: string,
 	name: string,
 	notes: string,
