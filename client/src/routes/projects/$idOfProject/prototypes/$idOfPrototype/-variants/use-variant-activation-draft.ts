@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 
-import type { DtoOfVariant, DtoOfVariantCatalogue } from "@/shared/api/generated/variants/commands";
+import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
 
 import {
   countActivationStates,
@@ -12,21 +12,21 @@ import {
 } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/state-of-variant-workspace";
 
 interface PropsOfUseVariantActivationDraft {
-  variants: readonly DtoOfVariant[];
+  variants: readonly VariantInPrototypeList[];
 }
 
 interface StateOfVariantActivationDraft {
-  applySavedCatalogue: (catalogue: DtoOfVariantCatalogue) => void;
+  applySavedChanges: () => void;
   countsOfActivation: ReturnType<typeof countActivationStates>;
   discardChanges: () => void;
   setActivationOfVariant: (idOfVariant: string, isActive: boolean) => void;
-  setActivationOfVariants: (variants: readonly DtoOfVariant[], isActive: boolean) => void;
+  setActivationOfVariants: (variants: readonly VariantInPrototypeList[], isActive: boolean) => void;
   updatesOfActivation: ReturnType<typeof createActivationUpdates>;
-  variantsWithActivation: readonly DtoOfVariant[];
+  variantsWithActivation: readonly VariantInPrototypeList[];
 }
 
 const createActivationStateOfVariants = (
-  variants: readonly DtoOfVariant[],
+  variants: readonly VariantInPrototypeList[],
 ): ActivationByIdOfVariant =>
   Object.fromEntries(variants.map((variant) => [variant.id, variant.isActive]));
 
@@ -71,7 +71,7 @@ const useVariantActivationDraft = ({
   );
 
   const setActivationOfVariants = useCallback(
-    (variantsToUpdate: readonly DtoOfVariant[], isActive: boolean): void => {
+    (variantsToUpdate: readonly VariantInPrototypeList[], isActive: boolean): void => {
       setActivationByIdOfVariant((current) => {
         const next = { ...(current ?? activationByIdOfInitialVariants) };
         for (const variant of variantsToUpdate) {
@@ -88,16 +88,13 @@ const useVariantActivationDraft = ({
     setViewOfVariantWorkspace("included");
   }, [setActivationByIdOfVariant, setViewOfVariantWorkspace]);
 
-  const applySavedCatalogue = useCallback(
-    (catalogue: DtoOfVariantCatalogue): void => {
-      setActivationByIdOfVariant(createActivationStateOfVariants(catalogue.variants));
-      setViewOfVariantWorkspace("included");
-    },
-    [setActivationByIdOfVariant, setViewOfVariantWorkspace],
-  );
+  const applySavedChanges = useCallback((): void => {
+    setActivationByIdOfVariant(null);
+    setViewOfVariantWorkspace("included");
+  }, [setActivationByIdOfVariant, setViewOfVariantWorkspace]);
 
   return {
-    applySavedCatalogue,
+    applySavedChanges,
     countsOfActivation,
     discardChanges,
     setActivationOfVariant,

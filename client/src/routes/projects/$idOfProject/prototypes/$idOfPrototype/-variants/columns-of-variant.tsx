@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
+import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 
 import {
@@ -73,7 +73,7 @@ const createColumnsOfVariant = ({
   idOfPrototype,
   include,
 }: OptionsOfVariantColumns) => {
-  const helperOfColumns = createColumnHelper<FeaturesOfDataTable, DtoOfVariant>();
+  const helperOfColumns = createColumnHelper<FeaturesOfDataTable, VariantInPrototypeList>();
 
   const columnForName = helperOfColumns.accessor((variant) => labelOfVariant(variant), {
     cell: ({ row }) => (

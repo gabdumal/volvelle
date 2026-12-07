@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 
-import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationCreation } from "@/shared/api/generated/simulations/commands";
 
 import { isAgentDiscoveryErrorOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { useCreateMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
@@ -93,7 +93,7 @@ const PageForSimulationCreation = ({
     navigateToVariantDetails().catch(setErrorOfNavigation);
   };
 
-  const handleSuccess = async (simulation: DtoOfSimulation): Promise<void> => {
+  const handleSuccess = async (simulation: ResponseOfSimulationCreation): Promise<void> => {
     await navigate({
       params: {
         idOfProject,
@@ -112,7 +112,7 @@ const PageForSimulationCreation = ({
     >
       {refreshErrorOfContext === null ? null : (
         <DataRefreshWarning
-          description="The latest project, prototype, or variant catalogue information could not be loaded. Previously loaded information remains available and may be out of date."
+          description="The latest project, prototype, or variant information could not be loaded. Previously loaded information remains available and may be out of date."
           error={refreshErrorOfContext}
           headingLevel="h2"
           onRetry={onRetryContext}
@@ -236,7 +236,7 @@ const Route = createFileRoute(
     await loadQueryWithDevelopmentState({
       abortController,
       idOfRoute: ID_OF_ROUTE_FOR_SIMULATION_CREATION,
-      optionsOfQuery: queriesOfSimulation.agentsForVariant(params.idOfVariant),
+      optionsOfQuery: queriesOfSimulation.agents(params.idOfVariant),
       preload,
       queryClient: context.queryClient,
     }),

@@ -1,6 +1,6 @@
 import {
   SCHEMA_OF_DELETE_PROJECT_RESPONSE,
-  SCHEMA_OF_PROJECT,
+  SCHEMA_OF_PROJECT_DETAILS,
   SCHEMA_OF_PROJECT_LIST,
 } from "@/features/projects/data-access/schemas-of-project";
 import {
@@ -10,10 +10,10 @@ import {
 } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfProject,
-  type CreateRequestOfProject,
-  type DtoOfProject,
-  type DtoOfProjectSummary,
-  type UpdateRequestOfProject,
+  type ProjectListItem,
+  type RequestToCreateProject,
+  type RequestToUpdateProject,
+  type ResponseOfProjectDetails,
   commands,
 } from "@/shared/api/generated/projects/commands";
 import { ERROR_CODES_OF_PROJECT } from "@/shared/api/generated/projects/errors";
@@ -29,40 +29,40 @@ const executeProjectCommand = createValidatedCommandExecutor<CommandErrorOfProje
 );
 
 const apiOfProject = {
-  create: async (request: CreateRequestOfProject): Promise<DtoOfProject> =>
+  create: async (request: RequestToCreateProject): Promise<ResponseOfProjectDetails> =>
     await executeProjectCommand({
       command: async () => await commands.createProject(request),
       commandName: "create that project",
-      nameOfResource: "project",
-      schema: SCHEMA_OF_PROJECT,
+      nameOfResource: "project details",
+      schema: SCHEMA_OF_PROJECT_DETAILS,
     }),
-  delete: async (id: DtoOfProject["id"]): Promise<null> =>
+  delete: async (id: ResponseOfProjectDetails["id"]): Promise<null> =>
     await executeProjectCommand({
       command: async () => await commands.deleteProject(id),
       commandName: "delete that project",
       nameOfResource: "project deletion",
       schema: SCHEMA_OF_DELETE_PROJECT_RESPONSE,
     }),
-  get: async (id: DtoOfProject["id"]): Promise<DtoOfProject> =>
+  get: async (id: ResponseOfProjectDetails["id"]): Promise<ResponseOfProjectDetails> =>
     await executeProjectCommand({
       command: async () => await commands.getProject(id),
       commandName: "load that project",
-      nameOfResource: "project",
-      schema: SCHEMA_OF_PROJECT,
+      nameOfResource: "project details",
+      schema: SCHEMA_OF_PROJECT_DETAILS,
     }),
-  list: async (): Promise<DtoOfProjectSummary[]> =>
+  list: async (): Promise<ProjectListItem[]> =>
     await executeProjectCommand({
       command: commands.listProjects,
       commandName: "load projects",
       nameOfResource: "project list",
       schema: SCHEMA_OF_PROJECT_LIST,
     }),
-  update: async (request: UpdateRequestOfProject): Promise<DtoOfProject> =>
+  update: async (request: RequestToUpdateProject): Promise<ResponseOfProjectDetails> =>
     await executeProjectCommand({
       command: async () => await commands.updateProject(request),
       commandName: "update that project",
-      nameOfResource: "project",
-      schema: SCHEMA_OF_PROJECT,
+      nameOfResource: "project details",
+      schema: SCHEMA_OF_PROJECT_DETAILS,
     }),
 };
 

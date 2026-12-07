@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { DtoOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
 
 import {
   countOfResolvedTrials,
@@ -22,7 +22,7 @@ const DURATION_IN_MILLISECONDS = 1_500;
 const FORMATTED_DURATION = "1.50 s";
 const NEGATIVE_PERCENTAGE = -PERCENTAGE_OF_HALF;
 
-const SUMMARY_OF_SIMULATION: DtoOfSimulationSummary = {
+const SUMMARY_OF_SIMULATION: ResponseOfSimulationSummary = {
   averageCountOfMoves: null,
   averageDurationInMilliseconds: null,
   countOfCancelledTrials: COUNT_OF_CANCELLED_TRIALS,

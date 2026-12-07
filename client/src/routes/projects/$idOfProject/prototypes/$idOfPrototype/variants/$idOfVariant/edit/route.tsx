@@ -5,7 +5,10 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
+import type {
+  ResponseOfVariantUpdate,
+  VariantInPrototypeList,
+} from "@/shared/api/generated/variants/commands";
 
 import { ErrorFromVariantApi } from "@/features/variants/data-access/api-of-variant";
 import { DEFINITION_OF_VARIANT } from "@/features/variants/data-access/definition-of-variant";
@@ -40,8 +43,8 @@ import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-devel
 interface PropsOfFormOfVariantAnnotations {
   defaultValues: ValuesOfFormOfVariantAnnotations;
   onCancel: () => Promise<unknown>;
-  onSuccess: (variant: DtoOfVariant) => Promise<unknown>;
-  submit: (values: ValuesOfFormOfVariantAnnotations) => Promise<DtoOfVariant>;
+  onSuccess: (variant: ResponseOfVariantUpdate) => Promise<unknown>;
+  submit: (values: ValuesOfFormOfVariantAnnotations) => Promise<ResponseOfVariantUpdate>;
 }
 
 const FormOfVariantAnnotations = ({
@@ -52,7 +55,7 @@ const FormOfVariantAnnotations = ({
 }: PropsOfFormOfVariantAnnotations) => {
   const form = useFormForEntity<
     ValuesOfFormOfVariantAnnotations,
-    DtoOfVariant,
+    ResponseOfVariantUpdate,
     FieldOfFormOfVariantAnnotations
   >({
     allowedFields: FIELDS_OF_FORM_OF_VARIANT_ANNOTATIONS,
@@ -106,7 +109,7 @@ interface PropsOfPageForVariantEditing {
   idOfProject: string;
   onRetryContext: () => Promise<void>;
   refreshErrorOfContext: Error | null;
-  variant: DtoOfVariant;
+  variant: VariantInPrototypeList;
 }
 
 const PageForVariantEditing = ({
@@ -145,7 +148,7 @@ const PageForVariantEditing = ({
     >
       {refreshErrorOfContext === null ? null : (
         <DataRefreshWarning
-          description="The latest project, prototype, or variant catalogue information could not be loaded. Previously loaded information remains available and may be out of date."
+          description="The latest project, prototype, or variant information could not be loaded. Previously loaded information remains available and may be out of date."
           error={refreshErrorOfContext}
           headingLevel="h2"
           onRetry={onRetryContext}
@@ -218,7 +221,7 @@ const ErrorStateForVariantEditingRoute = ({ error }: ErrorComponentProps) => {
       error={error}
       idOfRoute={ID_OF_ROUTE_FOR_VARIANT_EDIT}
       nameOfEntity={DEFINITION_OF_VARIANT.names.singular}
-      optionsOfQuery={queriesOfVariant.catalogue(idOfPrototype)}
+      optionsOfQuery={queriesOfVariant.list(idOfPrototype)}
       returnToParent={{
         nameOfParent: "variant",
         renderLinkToParent: (

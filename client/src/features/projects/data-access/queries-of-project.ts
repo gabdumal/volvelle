@@ -1,11 +1,11 @@
-import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
+import type { ResponseOfProjectDetails } from "@/shared/api/generated/projects/commands";
 
 import { apiOfProject } from "@/features/projects/data-access/api-of-project";
 import { createEntityQueries } from "@/shared/query/create-entity-queries";
 
 const keysOfProject = {
   all: ["projects"] as const,
-  detail: (id: DtoOfProject["id"]) => ["projects", "detail", id] as const,
+  detail: (id: ResponseOfProjectDetails["id"]) => ["projects", "detail", id] as const,
   list: () => ["projects", "list"] as const,
 };
 

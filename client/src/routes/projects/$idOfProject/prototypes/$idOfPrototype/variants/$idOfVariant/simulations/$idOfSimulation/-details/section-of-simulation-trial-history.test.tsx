@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { DtoOfTrial } from "@/shared/api/generated/simulations/commands";
+import type { TrialInSimulationList } from "@/shared/api/generated/simulations/commands";
 import type { StateOfQuery } from "@/shared/query/state-of-query";
 
 import { SectionOfSimulationTrialHistory } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-trial-history";
@@ -33,9 +33,9 @@ const TRIALS_WITH_ALL_STATUSES = STATUSES_OF_TRIAL.map((status, index) => ({
   startedAt: null,
   status,
   terminationReason: null,
-})) satisfies DtoOfTrial[];
+})) satisfies TrialInSimulationList[];
 
-const STATE_OF_TRIALS: StateOfQuery<DtoOfTrial[]> = {
+const STATE_OF_TRIALS: StateOfQuery<TrialInSimulationList[]> = {
   data: TRIALS_WITH_ALL_STATUSES,
   kind: "data",
 };

@@ -1,4 +1,7 @@
-import type { DtoOfVariant, OriginOfVariant } from "@/shared/api/generated/variants/commands";
+import type {
+  OriginOfVariant,
+  VariantInPrototypeList,
+} from "@/shared/api/generated/variants/commands";
 
 type FilterForOriginOfVariant = "all" | "default" | "ruleset" | "unmatched";
 type FilterForStatusOfVariant = "all" | "included" | "hidden";
@@ -13,11 +16,15 @@ const KIND_OF_ORIGIN_BY_FILTER = {
   OriginOfVariant["kind"]
 >;
 
-const labelOfVariant = (variant: DtoOfVariant): string => variant.name ?? "Unnamed variant";
+const labelOfVariant = (variant: VariantInPrototypeList): string =>
+  variant.name ?? "Unnamed variant";
 
 const labelOfOriginOfVariant = (origin: OriginOfVariant): string => origin.displayName;
 
-const hasOriginOfType = (variant: DtoOfVariant, filter: FilterForOriginOfVariant): boolean => {
+const hasOriginOfType = (
+  variant: VariantInPrototypeList,
+  filter: FilterForOriginOfVariant,
+): boolean => {
   if (filter === "all") {
     return true;
   }
@@ -30,15 +37,18 @@ const hasOriginOfType = (variant: DtoOfVariant, filter: FilterForOriginOfVariant
   return variant.origins.some((origin) => origin.kind === expectedKind);
 };
 
-const hasOptionInEffect = (variant: DtoOfVariant, filter: string): boolean =>
+const hasOptionInEffect = (variant: VariantInPrototypeList, filter: string): boolean =>
   filter === "all" || variant.optionsInEffect.includes(filter);
 
-const hasStatusOfVariant = (variant: DtoOfVariant, filter: FilterForStatusOfVariant): boolean =>
+const hasStatusOfVariant = (
+  variant: VariantInPrototypeList,
+  filter: FilterForStatusOfVariant,
+): boolean =>
   filter === "all" ||
   (filter === "included" && variant.isActive) ||
   (filter === "hidden" && !variant.isActive);
 
-const searchableTextOfVariant = (variant: DtoOfVariant): string =>
+const searchableTextOfVariant = (variant: VariantInPrototypeList): string =>
   [
     variant.name ?? "",
     variant.optionsInEffect.join(" "),
@@ -48,7 +58,7 @@ const searchableTextOfVariant = (variant: DtoOfVariant): string =>
     .toLocaleLowerCase();
 
 const createActivationUpdates = (
-  variants: readonly DtoOfVariant[],
+  variants: readonly VariantInPrototypeList[],
   activationByIdOfVariant: Readonly<Partial<Record<string, boolean>>>,
 ) =>
   variants.flatMap((variant) => {
@@ -59,7 +69,7 @@ const createActivationUpdates = (
   });
 
 const countActivationStates = (
-  variants: readonly DtoOfVariant[],
+  variants: readonly VariantInPrototypeList[],
   activationByIdOfVariant: Readonly<Partial<Record<string, boolean>>>,
 ) => {
   const countOfIncludedVariants = variants.reduce(

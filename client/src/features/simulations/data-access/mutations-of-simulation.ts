@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type {
   RequestToCreateSimulation_Deserialize as RequestToCreateSimulationDeserialize,
-  RequestToUpdateAnnotationsOfSimulation,
+  RequestToUpdateSimulationAnnotations,
 } from "@/shared/api/generated/simulations/commands";
 
 import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
@@ -39,7 +39,7 @@ const useCreateMutationOfSimulation = () => {
       await invalidateQueriesInQueryCache(queryClient, [
         keysOfSimulation.queue(),
         keysOfSimulation.queueStatus(),
-        keysOfSimulation.listOfVariant(simulation.idOfVariant),
+        keysOfSimulation.list(simulation.idOfVariant),
       ]);
     },
   });
@@ -49,7 +49,7 @@ const useUpdateAnnotationsMutationOfSimulation = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (request: RequestToUpdateAnnotationsOfSimulation) =>
+    mutationFn: async (request: RequestToUpdateSimulationAnnotations) =>
       await apiOfSimulation.updateAnnotations(request),
     onSuccess: async (simulation) => {
       synchronizeQueryInQueryCache({
@@ -59,7 +59,7 @@ const useUpdateAnnotationsMutationOfSimulation = () => {
       });
       await invalidateQueriesInQueryCache(queryClient, [
         keysOfSimulation.queue(),
-        keysOfSimulation.listOfVariant(simulation.idOfVariant),
+        keysOfSimulation.list(simulation.idOfVariant),
       ]);
     },
   });
@@ -81,7 +81,7 @@ const useDeleteMutationOfSimulation = () => {
       await invalidateQueriesInQueryCache(queryClient, [
         keysOfSimulation.queue(),
         keysOfSimulation.queueStatus(),
-        keysOfSimulation.listOfVariant(idOfVariant),
+        keysOfSimulation.list(idOfVariant),
       ]);
     },
   });
@@ -106,6 +106,7 @@ const useLifecycleMutationOfSimulation = (
       await invalidateQueriesInQueryCache(queryClient, [
         keysOfSimulation.queue(),
         keysOfSimulation.queueStatus(),
+        keysOfSimulation.list(simulation.idOfVariant),
         keysOfSimulation.trials(idOfSimulation),
         keysOfSimulation.summary(idOfSimulation),
       ]);

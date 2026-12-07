@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
+import type { ResponseOfPrototypeDetails } from "@/shared/api/generated/prototypes/commands";
 
 import { RULES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/rules";
 import { createSchemaOfEntityName } from "@/shared/forms/schemas/schema-of-entity-name";
@@ -34,7 +34,9 @@ const DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE: ValuesOfFormOfPrototype = {
   notes: "",
 };
 
-const getValuesOfFormOfPrototype = (prototype: DtoOfPrototype): ValuesOfFormOfPrototype => ({
+const getValuesOfFormOfPrototype = (
+  prototype: ResponseOfPrototypeDetails,
+): ValuesOfFormOfPrototype => ({
   content: prototype.content,
   name: prototype.name,
   nameOfSourceFile: prototype.nameOfSourceFile,

@@ -2,13 +2,17 @@ import { z } from "zod";
 
 import type {
   DtoOfLudiiAgentsForGame,
-  DtoOfLudiiRegisteredAgent,
-  DtoOfPlayerStatisticsInSimulation,
-  DtoOfQueuedSimulation,
-  DtoOfSimulation,
-  DtoOfSimulationQueueStatus,
-  DtoOfSimulationSummary,
-  DtoOfTrial,
+  DtoOfLudiiRegisteredAgent_Serialize,
+  PlayerStatisticsInSimulationSummary_Serialize,
+  ResponseOfSimulationCreation_Serialize,
+  ResponseOfSimulationDetails_Serialize,
+  ResponseOfSimulationLifecycle_Serialize,
+  ResponseOfSimulationQueueStatus_Serialize,
+  ResponseOfSimulationSummary_Serialize,
+  ResponseOfSimulationUpdate_Serialize,
+  SimulationInQueue_Serialize,
+  SimulationInVariantList_Serialize,
+  TrialInSimulationList_Serialize,
 } from "@/shared/api/generated/simulations/commands";
 
 import { STATUS_OF_SIMULATION } from "@/features/simulations/model/status-of-simulation";
@@ -26,7 +30,7 @@ const SCHEMA_OF_LUDII_REGISTERED_AGENT = z.object({
   registeredName: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
   seedability: z.enum(["GUARANTEED", "NOT_GUARANTEED", "UNVERIFIED"]),
   seedabilityDetails: z.string(),
-}) satisfies z.ZodType<DtoOfLudiiRegisteredAgent>;
+}) satisfies z.ZodType<DtoOfLudiiRegisteredAgent_Serialize>;
 
 const SCHEMA_OF_LUDII_AGENTS_FOR_GAME = z.object({
   countOfPlayers: z.number().int().positive(),
@@ -42,21 +46,34 @@ const SCHEMA_OF_LUDII_AGENTS_FOR_GAME = z.object({
   version: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
 }) satisfies z.ZodType<DtoOfLudiiAgentsForGame>;
 
-const SCHEMA_OF_SIMULATION = z.object({
-  configurationJson: z.string(),
-  countOfTrialsRequested: z.number().int().positive(),
-  createdAt: z.string(),
-  fingerprintOfConfiguration: z.string(),
-  finishedAt: z.string().nullable(),
-  id: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
-  idOfVariant: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
-  messageOfFailure: z.string().nullable(),
-  name: z.string(),
-  notes: z.string(),
-  startedAt: z.string().nullable(),
-  status: z.enum(STATUS_OF_SIMULATION),
-  updatedAt: z.string(),
-}) satisfies z.ZodType<DtoOfSimulation>;
+const createSchemaOfSimulationRecord = () =>
+  z.object({
+    configurationJson: z.string(),
+    countOfTrialsRequested: z.number().int().positive(),
+    createdAt: z.string(),
+    fingerprintOfConfiguration: z.string(),
+    finishedAt: z.string().nullable(),
+    id: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
+    idOfVariant: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
+    messageOfFailure: z.string().nullable(),
+    name: z.string(),
+    notes: z.string(),
+    startedAt: z.string().nullable(),
+    status: z.enum(STATUS_OF_SIMULATION),
+    updatedAt: z.string(),
+  });
+
+// Each operation has its own schema and generated response type, even where the wire fields match.
+const SCHEMA_OF_SIMULATION_CREATION =
+  createSchemaOfSimulationRecord() satisfies z.ZodType<ResponseOfSimulationCreation_Serialize>;
+const SCHEMA_OF_SIMULATION_DETAILS =
+  createSchemaOfSimulationRecord() satisfies z.ZodType<ResponseOfSimulationDetails_Serialize>;
+const SCHEMA_OF_SIMULATION_UPDATE =
+  createSchemaOfSimulationRecord() satisfies z.ZodType<ResponseOfSimulationUpdate_Serialize>;
+const SCHEMA_OF_SIMULATION_LIFECYCLE =
+  createSchemaOfSimulationRecord() satisfies z.ZodType<ResponseOfSimulationLifecycle_Serialize>;
+const SCHEMA_OF_SIMULATION_IN_VARIANT_LIST =
+  createSchemaOfSimulationRecord() satisfies z.ZodType<SimulationInVariantList_Serialize>;
 
 const SCHEMA_OF_DELETE_SIMULATION_RESPONSE = z.null();
 
@@ -70,14 +87,14 @@ const SCHEMA_OF_SIMULATION_QUEUE_STATUS = z
   .refine(
     (status) => status.countOfLeasedWorkers <= status.workerPoolCapacity,
     "The number of leased workers cannot exceed the worker-pool capacity.",
-  ) satisfies z.ZodType<DtoOfSimulationQueueStatus>;
+  ) satisfies z.ZodType<ResponseOfSimulationQueueStatus_Serialize>;
 
-const SCHEMA_OF_QUEUED_SIMULATION = z.object({
+const SCHEMA_OF_SIMULATION_IN_QUEUE = z.object({
   queuePosition: z.number().int().positive(),
-  simulation: SCHEMA_OF_SIMULATION,
-}) satisfies z.ZodType<DtoOfQueuedSimulation>;
+  simulation: SCHEMA_OF_SIMULATION_DETAILS,
+}) satisfies z.ZodType<SimulationInQueue_Serialize>;
 
-const SCHEMA_OF_TRIAL = z.object({
+const SCHEMA_OF_TRIAL_IN_SIMULATION_LIST = z.object({
   createdAt: z.string(),
   finishedAt: z.string().nullable(),
   id: z.string(),
@@ -96,15 +113,15 @@ const SCHEMA_OF_TRIAL = z.object({
     "skipped",
   ]),
   terminationReason: z.string().nullable(),
-}) satisfies z.ZodType<DtoOfTrial>;
+}) satisfies z.ZodType<TrialInSimulationList_Serialize>;
 
-const SCHEMA_OF_STATISTICS_OF_PLAYER = z.object({
+const SCHEMA_OF_PLAYER_STATISTICS_IN_SIMULATION_SUMMARY = z.object({
   averageRank: z.number().nullable(),
   countOfCompletedTrials: z.number().int().nonnegative(),
   countOfFirstPlaces: z.number().int().nonnegative(),
   countOfWins: z.number().int().nonnegative(),
   numberOfPlayer: z.number().int().positive(),
-}) satisfies z.ZodType<DtoOfPlayerStatisticsInSimulation>;
+}) satisfies z.ZodType<PlayerStatisticsInSimulationSummary_Serialize>;
 
 const SCHEMA_OF_SIMULATION_SUMMARY = z.object({
   averageCountOfMoves: z.number().nullable(),
@@ -118,8 +135,8 @@ const SCHEMA_OF_SIMULATION_SUMMARY = z.object({
   countOfTrialsRequested: z.number().int().nonnegative(),
   countOfTrialsWithoutUniqueWinner: z.number().int().nonnegative(),
   countOfTruncatedTrials: z.number().int().nonnegative(),
-  players: z.array(SCHEMA_OF_STATISTICS_OF_PLAYER),
-}) satisfies z.ZodType<DtoOfSimulationSummary>;
+  players: z.array(SCHEMA_OF_PLAYER_STATISTICS_IN_SIMULATION_SUMMARY),
+}) satisfies z.ZodType<ResponseOfSimulationSummary_Serialize>;
 
 const SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY = z
   .object({
@@ -201,7 +218,6 @@ const parseResultOfTrial = (resultJson: string | null) => {
   if (resultJson === null) {
     return null;
   }
-
   const result = SCHEMA_OF_RESULT_OF_TRIAL.safeParse(parseJsonValue(resultJson));
   return result.success ? result.data : null;
 };
@@ -212,12 +228,17 @@ export {
   SCHEMA_OF_DELETE_SIMULATION_RESPONSE,
   SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
   SCHEMA_OF_LUDII_REGISTERED_AGENT,
-  SCHEMA_OF_QUEUED_SIMULATION,
-  SCHEMA_OF_SIMULATION,
+  SCHEMA_OF_PLAYER_STATISTICS_IN_SIMULATION_SUMMARY,
   SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY,
+  SCHEMA_OF_SIMULATION_CREATION,
+  SCHEMA_OF_SIMULATION_DETAILS,
+  SCHEMA_OF_SIMULATION_IN_QUEUE,
+  SCHEMA_OF_SIMULATION_IN_VARIANT_LIST,
+  SCHEMA_OF_SIMULATION_LIFECYCLE,
   SCHEMA_OF_SIMULATION_QUEUE_STATUS,
   SCHEMA_OF_SIMULATION_SUMMARY,
-  SCHEMA_OF_TRIAL,
+  SCHEMA_OF_SIMULATION_UPDATE,
+  SCHEMA_OF_TRIAL_IN_SIMULATION_LIST,
   parseConfigurationOfSimulation,
   parseResultOfTrial,
 };

@@ -7,17 +7,27 @@ import { queryFunctionWithDevelopmentState } from "@/shared/query/query-function
 
 const keysOfVariant = {
   all: ["variants"] as const,
-  catalogue: (idOfPrototype: string) => ["variants", "catalogue", idOfPrototype] as const,
+  creationRequirements: (idOfPrototype: string) =>
+    ["variants", "creation-requirements", idOfPrototype] as const,
+  list: (idOfPrototype: string) => ["variants", "list", idOfPrototype] as const,
 };
 
 const queriesOfVariant = {
-  catalogue: (idOfPrototype: string) =>
-    queryOptions<DataOfDevelopmentQuery<"variants:catalogue">>({
+  creationRequirements: (idOfPrototype: string) =>
+    queryOptions<DataOfDevelopmentQuery<"variants:creation-requirements">>({
       queryFn: queryFunctionWithDevelopmentState(
-        "variants:catalogue",
-        async () => await apiOfVariant.getCatalogue(idOfPrototype),
+        "variants:creation-requirements",
+        async () => await apiOfVariant.getCreationRequirements(idOfPrototype),
       ),
-      queryKey: keysOfVariant.catalogue(idOfPrototype),
+      queryKey: keysOfVariant.creationRequirements(idOfPrototype),
+    }),
+  list: (idOfPrototype: string) =>
+    queryOptions<DataOfDevelopmentQuery<"variants:list">>({
+      queryFn: queryFunctionWithDevelopmentState(
+        "variants:list",
+        async () => await apiOfVariant.list(idOfPrototype),
+      ),
+      queryKey: keysOfVariant.list(idOfPrototype),
     }),
 };
 

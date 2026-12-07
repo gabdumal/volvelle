@@ -14,9 +14,7 @@ const ID_OF_VARIANT = "variant-1";
 const NUMBER_OF_FIRST_PLAYER = PLAYER_NUMBER_OFFSET;
 const NUMBER_OF_SECOND_PLAYER = NUMBER_OF_FIRST_PLAYER + AT_LEAST_ONE;
 
-type AgentConfiguration = Awaited<
-  ReturnType<typeof apiOfSimulation.inspectLudiiAgentsForVariant>
->[number];
+type AgentConfiguration = Awaited<ReturnType<typeof apiOfSimulation.inspectAgents>>[number];
 
 const createAgent = (registeredName: string): AgentConfiguration => ({
   className: null,
@@ -44,7 +42,7 @@ afterEach(() => {
 
 describe("useAgentConfigurationsForAssignments", () => {
   it("does not inspect agents until at least one player has selected an agent", () => {
-    const inspectAgents = vi.spyOn(apiOfSimulation, "inspectLudiiAgentsForVariant");
+    const inspectAgents = vi.spyOn(apiOfSimulation, "inspectAgents");
     const { result } = renderHook(() => useAgentConfigurationsForAssignments(ID_OF_VARIANT), {
       wrapper,
     });
@@ -57,7 +55,7 @@ describe("useAgentConfigurationsForAssignments", () => {
   it("keeps cached agent configurations available after an inspection refresh fails", async () => {
     const registeredNames = ["Agent A"];
     const error = new Error("Agent inspection failed.");
-    const keyOfAgentConfigurations = keysOfSimulation.configurationsOfAgentsForVariant(
+    const keyOfAgentConfigurations = keysOfSimulation.agentConfigurations(
       ID_OF_VARIANT,
       registeredNames,
     );
@@ -67,7 +65,7 @@ describe("useAgentConfigurationsForAssignments", () => {
       queryKey: keyOfAgentConfigurations,
       refetchType: "none",
     });
-    vi.spyOn(apiOfSimulation, "inspectLudiiAgentsForVariant").mockRejectedValue(error);
+    vi.spyOn(apiOfSimulation, "inspectAgents").mockRejectedValue(error);
     const { result } = renderHook(() => useAgentConfigurationsForAssignments(ID_OF_VARIANT), {
       wrapper,
     });
@@ -86,7 +84,7 @@ describe("useAgentConfigurationsForAssignments", () => {
 
   it("reports an initial inspection failure when no cached configuration exists", async () => {
     const error = new Error("Agent inspection failed.");
-    vi.spyOn(apiOfSimulation, "inspectLudiiAgentsForVariant").mockRejectedValue(error);
+    vi.spyOn(apiOfSimulation, "inspectAgents").mockRejectedValue(error);
     const { result } = renderHook(() => useAgentConfigurationsForAssignments(ID_OF_VARIANT), {
       wrapper,
     });
@@ -105,7 +103,7 @@ describe("useAgentConfigurationsForAssignments", () => {
 
   it("keeps each player's selection distinct while inspecting duplicate agents only once", async () => {
     const inspectAgents = vi
-      .spyOn(apiOfSimulation, "inspectLudiiAgentsForVariant")
+      .spyOn(apiOfSimulation, "inspectAgents")
       .mockResolvedValue([createAgent("Agent A"), createAgent("Agent B"), createAgent("Agent C")]);
     const { result } = renderHook(() => useAgentConfigurationsForAssignments(ID_OF_VARIANT), {
       wrapper,

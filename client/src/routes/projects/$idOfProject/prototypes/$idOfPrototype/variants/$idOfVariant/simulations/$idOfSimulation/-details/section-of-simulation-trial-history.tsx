@@ -1,7 +1,7 @@
 import { IconHistory, IconSearch } from "@tabler/icons-react";
 import { createColumnHelper } from "@tanstack/react-table";
 
-import type { DtoOfTrial } from "@/shared/api/generated/simulations/commands";
+import type { TrialInSimulationList } from "@/shared/api/generated/simulations/commands";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
 import type { StateOfQuery } from "@/shared/query/state-of-query";
@@ -45,7 +45,7 @@ const BadgeForTrialStatus = ({ status }: { status: string }) => (
   </Badge>
 );
 
-const helperOfTrialColumns = createColumnHelper<FeaturesOfDataTable, DtoOfTrial>();
+const helperOfTrialColumns = createColumnHelper<FeaturesOfDataTable, TrialInSimulationList>();
 
 const columnForNumber = helperOfTrialColumns.accessor((trial) => trial.number, {
   cell: ({ row }) => <span className="tabular-nums">{row.original.number.toLocaleString()}</span>,
@@ -192,7 +192,7 @@ const OPTIONS_OF_TRIAL_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
 
 interface PropsOfSectionOfSimulationTrialHistory {
   onRetry: () => Promise<void>;
-  stateOfTrials: StateOfQuery<DtoOfTrial[]>;
+  stateOfTrials: StateOfQuery<TrialInSimulationList[]>;
 }
 
 const SectionOfSimulationTrialHistory = ({
@@ -214,7 +214,7 @@ const SectionOfSimulationTrialHistory = ({
 
       case "loading":
         return (
-          <DataTableOfRecords<DtoOfTrial>
+          <DataTableOfRecords<TrialInSimulationList>
             ariaLabelOfTable="Trial history"
             columns={COLUMNS_OF_TRIAL}
             countOfColumnsForSkeleton={5}
@@ -257,7 +257,7 @@ const SectionOfSimulationTrialHistory = ({
                 tone="neutral"
               />
             ) : (
-              <DataTableOfRecords<DtoOfTrial>
+              <DataTableOfRecords<TrialInSimulationList>
                 ariaLabelOfTable="Trial history"
                 classNameOfColumn={(idOfColumn) => CLASS_OF_TRIAL_COLUMN[idOfColumn] ?? ""}
                 columns={COLUMNS_OF_TRIAL}

@@ -137,7 +137,7 @@ Examples:
 | `apiOfPrototype.list(idOfProject)` | `prototypes:list` | `['prototypes', 'list', idOfProject]` |
 | `apiOfVariant.list(idOfPrototype)` | `variants:list` | `['variants', 'list', idOfPrototype]` |
 | `apiOfVariant.getCreationRequirements(idOfPrototype)` | `variants:creation-requirements` | `['variants', 'creation-requirements', idOfPrototype]` |
-| `apiOfVariant.getAutomaticMaterialization(idOfPrototype)` | `variants:automatic-materialization` | `['variants', 'automatic-materialization', idOfPrototype]` |
+| `apiOfVariant.getAutomaticMaterialization(idOfPrototype)` | API operation only; no query registered yet | Add `['variants', 'automatic-materialization', idOfPrototype]` only when a UI consumer is implemented |
 | `apiOfSimulation.list(idOfVariant)` | `simulations:list` | `['simulations', 'list', idOfVariant]` |
 
 Do not encode parent relationships into query identifiers (`prototypes:ofProject`, `variants:ofPrototype`). The identifier names the resource operation; the key parameters establish scope.
@@ -148,7 +148,7 @@ Specta-generated names are generated transport types, not the naming model for h
 
 When application code needs a clearer name, introduce a local type alias at the API boundary with a meaningful noun-first name. Use aliases selectively; do not create a second type hierarchy for every generated type. Keep serialization and deserialization phases distinct whenever their shapes differ. A Tauri command result should use the concrete serialized shape when constructing backend-shaped fixtures and mocks.
 
-Generated files must be regenerated from authoritative Rust declarations using the repository's documented exporter. Never rename generated symbols manually as a lasting solution.
+Generated files must be regenerated from authoritative Rust declarations using the repository's documented exporter. Never rename generated symbols manually as a lasting solution. The current frontend adapters/schemas use the generated operation contracts already present in the supplied repository snapshot; a fresh exporter run and TypeScript verification remain required when the relevant toolchains are available.
 
 ## 8. Project-wide refactoring procedure
 

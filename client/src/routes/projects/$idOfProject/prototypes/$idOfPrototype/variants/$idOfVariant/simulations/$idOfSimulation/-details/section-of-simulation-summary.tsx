@@ -1,4 +1,4 @@
-import type { DtoOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
 import type { StateOfQuery } from "@/shared/query/state-of-query";
 
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
@@ -11,7 +11,7 @@ import { Section } from "@/shared/components/layout/section";
 interface PropsOfSectionOfSimulationSummary {
   countOfTrialsRequested: number;
   onRetry: () => Promise<void>;
-  stateOfSummary: StateOfQuery<DtoOfSimulationSummary>;
+  stateOfSummary: StateOfQuery<ResponseOfSimulationSummary>;
 }
 
 const SectionOfSimulationSummary = ({

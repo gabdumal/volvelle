@@ -1,12 +1,18 @@
+import { z } from "zod";
+
 import {
-  SCHEMA_OF_CATALOGUE_OF_VARIANTS,
+  SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
   SCHEMA_OF_REQUEST_TO_CREATE_VARIANT,
-  SCHEMA_OF_VARIANT,
   SCHEMA_OF_VARIANT_CREATION,
+  SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
+  SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST,
+  SCHEMA_OF_VARIANT_UPDATE,
 } from "@/features/variants/data-access/schemas-of-variant";
 import {
   createMockVariant,
-  getMockCatalogueOfVariant,
+  getMockAutomaticVariantMaterializationOfPrototype,
+  getMockRequirementsForVariantCreation,
+  getMockVariantsOfPrototype,
   updateMockActivationOfVariant,
   updateMockAnnotationsOfVariant,
 } from "@/features/variants/development/mock-of-variant";
@@ -17,16 +23,20 @@ import {
 } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfVariant,
-  type DtoOfVariant,
-  type DtoOfVariantCatalogue,
-  type DtoOfVariantCreation,
-  type RequestToCreateVariant,
-  type RequestToUpdateActivationOfVariants,
-  type RequestToUpdateAnnotationsOfVariant,
+  type RequestToCreateVariant_Deserialize as RequestToCreateVariantDeserialize,
+  type RequestToUpdateVariantActivations,
+  type RequestToUpdateVariantAnnotations_Deserialize,
+  type ResponseOfAutomaticVariantMaterialization_Serialize,
+  type ResponseOfVariantCreationRequirements_Serialize,
+  type ResponseOfVariantCreation_Serialize,
+  type ResponseOfVariantUpdate_Serialize,
+  type VariantInPrototypeList_Serialize,
   commands,
 } from "@/shared/api/generated/variants/commands";
 import { ERROR_CODES_OF_VARIANT } from "@/shared/api/generated/variants/errors";
 import { validateApiResponse } from "@/shared/api/validation-of-api-response";
+
+type RequestToUpdateVariantAnnotationsDeserialize = RequestToUpdateVariantAnnotations_Deserialize;
 
 const USE_MOCK_VARIANT_DATA =
   import.meta.env.MODE === "development" && import.meta.env.VITE_VARIANTS_DATA_SOURCE === "mock";
@@ -47,14 +57,14 @@ const unwrapMockResult = <TData>(
   if (result.status === "error") {
     throw new ErrorFromVariantApi(result.error);
   }
-
   return result.data;
 };
 
 const apiOfVariant = {
-  create: async (request: RequestToCreateVariant): Promise<DtoOfVariantCreation> => {
+  create: async (
+    request: RequestToCreateVariantDeserialize,
+  ): Promise<ResponseOfVariantCreation_Serialize> => {
     const validatedRequest = SCHEMA_OF_REQUEST_TO_CREATE_VARIANT.parse(request);
-
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse(
         SCHEMA_OF_VARIANT_CREATION,
@@ -62,7 +72,6 @@ const apiOfVariant = {
         "variant creation",
       );
     }
-
     return await executeVariantCommand({
       command: async () => await commands.createVariant(validatedRequest),
       commandName: "create variant",
@@ -70,63 +79,94 @@ const apiOfVariant = {
       schema: SCHEMA_OF_VARIANT_CREATION,
     });
   },
-  getCatalogue: async (idOfPrototype: string): Promise<DtoOfVariantCatalogue> => {
+  getAutomaticMaterialization: async (
+    idOfPrototype: string,
+  ): Promise<ResponseOfAutomaticVariantMaterialization_Serialize> => {
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse(
-        SCHEMA_OF_CATALOGUE_OF_VARIANTS,
-        getMockCatalogueOfVariant(idOfPrototype),
-        "variant catalogue",
+        SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
+        getMockAutomaticVariantMaterializationOfPrototype(idOfPrototype),
+        "automatic Variant materialization",
       );
     }
-
     return await executeVariantCommand({
-      command: async () => await commands.getCatalogueOfPrototype(idOfPrototype),
-      commandName: "load variants for this prototype",
-      nameOfResource: "variant catalogue",
-      schema: SCHEMA_OF_CATALOGUE_OF_VARIANTS,
+      command: async () =>
+        await commands.getAutomaticVariantMaterializationOfPrototype(idOfPrototype),
+      commandName: "load automatic Variant materialization results",
+      nameOfResource: "automatic Variant materialization",
+      schema: SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
     });
   },
-  updateActivation: async (
-    request: RequestToUpdateActivationOfVariants,
-  ): Promise<DtoOfVariantCatalogue> => {
+  getCreationRequirements: async (
+    idOfPrototype: string,
+  ): Promise<ResponseOfVariantCreationRequirements_Serialize> => {
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse(
-        SCHEMA_OF_CATALOGUE_OF_VARIANTS,
-        unwrapMockResult(updateMockActivationOfVariant(request)),
-        "variant catalogue",
+        SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
+        getMockRequirementsForVariantCreation(idOfPrototype),
+        "Variant creation requirements",
       );
     }
-
+    return await executeVariantCommand({
+      command: async () => await commands.getRequirementsForVariantCreation(idOfPrototype),
+      commandName: "load Variant creation requirements",
+      nameOfResource: "Variant creation requirements",
+      schema: SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
+    });
+  },
+  list: async (idOfPrototype: string): Promise<VariantInPrototypeList_Serialize[]> => {
+    if (USE_MOCK_VARIANT_DATA) {
+      return validateApiResponse(
+        SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.array(),
+        unwrapMockResult(getMockVariantsOfPrototype(idOfPrototype)),
+        "Variant list",
+      );
+    }
+    return await executeVariantCommand({
+      command: async () => await commands.listVariantsOfPrototype(idOfPrototype),
+      commandName: "load Variants for this Prototype",
+      nameOfResource: "Variant list",
+      schema: SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.array(),
+    });
+  },
+  updateActivation: async (request: RequestToUpdateVariantActivations): Promise<null> => {
+    if (USE_MOCK_VARIANT_DATA) {
+      return validateApiResponse(
+        z.null(),
+        unwrapMockResult(updateMockActivationOfVariant(request)),
+        "Variant activation update",
+      );
+    }
     return await executeVariantCommand({
       command: async () => await commands.updateActivationOfVariants(request),
-      commandName: "update variant selection",
-      nameOfResource: "variant catalogue",
-      schema: SCHEMA_OF_CATALOGUE_OF_VARIANTS,
+      commandName: "update Variant inclusion",
+      nameOfResource: "Variant activation update",
+      schema: z.null(),
     });
   },
   updateAnnotations: async (
-    request: RequestToUpdateAnnotationsOfVariant,
-  ): Promise<DtoOfVariant> => {
+    request: RequestToUpdateVariantAnnotationsDeserialize,
+  ): Promise<ResponseOfVariantUpdate_Serialize> => {
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse(
-        SCHEMA_OF_VARIANT,
+        SCHEMA_OF_VARIANT_UPDATE,
         unwrapMockResult(updateMockAnnotationsOfVariant(request)),
-        "variant",
+        "Variant update",
       );
     }
-
     return await executeVariantCommand({
       command: async () => await commands.updateAnnotationsOfVariant(request),
-      commandName: "update variant details",
-      nameOfResource: "variant",
-      schema: SCHEMA_OF_VARIANT,
+      commandName: "update Variant details",
+      nameOfResource: "Variant update",
+      schema: SCHEMA_OF_VARIANT_UPDATE,
     });
   },
 };
 
 const isNotFoundErrorOfVariant = (error: unknown): boolean =>
   error instanceof ErrorFromVariantApi &&
-  (error.code === ERROR_CODES_OF_VARIANT.catalogueOfVariantsNotFound ||
+  (error.code === ERROR_CODES_OF_VARIANT.inspectionOfPrototypeNotFound ||
+    error.code === ERROR_CODES_OF_VARIANT.invalidIdOfPrototype ||
     error.code === ERROR_CODES_OF_VARIANT.variantNotFound);
 
 const isLoadErrorOfVariant = isCommandLoadError;

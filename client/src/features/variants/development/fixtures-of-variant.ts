@@ -1,7 +1,7 @@
 import type {
-  DtoOfVariant,
-  DtoOfVariantCatalogue,
-  InspectionOfPrototype,
+  ResponseOfAutomaticVariantMaterialization_Serialize,
+  ResponseOfVariantCreationRequirements_Serialize,
+  VariantInPrototypeList_Serialize,
 } from "@/shared/api/generated/variants/commands";
 
 import { IDS_OF_DEVELOPMENT_FIXTURES } from "@/shared/development/ids-of-development-fixtures";
@@ -15,7 +15,7 @@ const ID_OF_PLAYERS_4 = "development-option-item-players-4";
 const ID_OF_DEFAULT_ORIGIN = "development-origin-default-game";
 const ID_OF_BOARD_OPTIONS_ORIGIN = "development-origin-board-options";
 
-const INSPECTION_OF_PROTOTYPE = {
+const VARIANT_CREATION_REQUIREMENTS = {
   categoriesOfOptions: [
     {
       declarationOrder: 0,
@@ -75,65 +75,20 @@ const INSPECTION_OF_PROTOTYPE = {
     },
   ],
   defaultOptionsInEffect: ["Board Size/7x7", "Players/2"],
+  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
   metadataOfGame: {
     countOfBoardSites: 49,
     countOfPlayers: 2,
     name: "Example Strategy Game",
   },
-  originDefinitions: [
-    {
-      categories: [
-        {
-          idOfBaseOptionItem: ID_OF_BOARD_SIZE_7_BY_7,
-          idOfOptionCategory: ID_OF_BOARD_SIZE_CATEGORY,
-          idsOfAllowedOptionItems: [ID_OF_BOARD_SIZE_7_BY_7],
-          selectionMode: "fixed",
-        },
-        {
-          idOfBaseOptionItem: ID_OF_PLAYERS_2,
-          idOfOptionCategory: ID_OF_PLAYERS_CATEGORY,
-          idsOfAllowedOptionItems: [ID_OF_PLAYERS_2],
-          selectionMode: "fixed",
-        },
-      ],
-      declarationOrder: 0,
-      displayName: "Default Game",
-      id: ID_OF_DEFAULT_ORIGIN,
-      idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
-      kind: "defaultGame",
-      priority: 0,
-    },
-    {
-      categories: [
-        {
-          idOfBaseOptionItem: ID_OF_BOARD_SIZE_9_BY_9,
-          idOfOptionCategory: ID_OF_BOARD_SIZE_CATEGORY,
-          idsOfAllowedOptionItems: [ID_OF_BOARD_SIZE_7_BY_7, ID_OF_BOARD_SIZE_9_BY_9],
-          selectionMode: "variation",
-        },
-        {
-          idOfBaseOptionItem: ID_OF_PLAYERS_2,
-          idOfOptionCategory: ID_OF_PLAYERS_CATEGORY,
-          idsOfAllowedOptionItems: [ID_OF_PLAYERS_2],
-          selectionMode: "fixed",
-        },
-      ],
-      declarationOrder: 1,
-      displayName: "Board Options",
-      id: ID_OF_BOARD_OPTIONS_ORIGIN,
-      idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
-      kind: "ruleset",
-      priority: 0,
-    },
-  ],
-} satisfies InspectionOfPrototype;
+} satisfies ResponseOfVariantCreationRequirements_Serialize;
 
 const VARIANT = {
   fingerprint: "development:strategy-game-default",
   id: IDS_OF_DEVELOPMENT_FIXTURES.variant,
   idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
   isActive: true,
-  metadataOfGame: INSPECTION_OF_PROTOTYPE.metadataOfGame,
+  metadataOfGame: VARIANT_CREATION_REQUIREMENTS.metadataOfGame,
   name: "Standard board",
   notes: "The default configuration, also covered by the Board Options ruleset.",
   optionSelections: [
@@ -153,7 +108,7 @@ const VARIANT = {
       kind: "ruleset",
     },
   ],
-} satisfies DtoOfVariant;
+} satisfies VariantInPrototypeList_Serialize;
 
 const ALTERNATIVE_VARIANT = {
   ...VARIANT,
@@ -175,7 +130,7 @@ const ALTERNATIVE_VARIANT = {
       kind: "ruleset",
     },
   ],
-} satisfies DtoOfVariant;
+} satisfies VariantInPrototypeList_Serialize;
 
 const VARIANT_WITHOUT_ORIGIN = {
   ...VARIANT,
@@ -191,20 +146,21 @@ const VARIANT_WITHOUT_ORIGIN = {
   ],
   optionsInEffect: ["Board Size/7x7", "Players/4"],
   origins: [],
-} satisfies DtoOfVariant;
+} satisfies VariantInPrototypeList_Serialize;
 
-const CATALOGUE_OF_VARIANTS = {
+const VARIANTS_OF_PROTOTYPE = [VARIANT, ALTERNATIVE_VARIANT, VARIANT_WITHOUT_ORIGIN];
+const EMPTY_VARIANTS_OF_PROTOTYPE: VariantInPrototypeList_Serialize[] = [];
+
+const AUTOMATIC_VARIANT_MATERIALIZATION = {
   countOfAutomaticBaseConfigurations: 2,
   countOfFailedAutomaticBaseConfigurations: 0,
   countOfSuccessfulAutomaticBaseConfigurations: 2,
   diagnostics: [],
   idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
-  inspection: INSPECTION_OF_PROTOTYPE,
-  variants: [VARIANT, ALTERNATIVE_VARIANT, VARIANT_WITHOUT_ORIGIN],
-} satisfies DtoOfVariantCatalogue;
+} satisfies ResponseOfAutomaticVariantMaterialization_Serialize;
 
-// Inspection remains useful even when every automatic base configuration fails compilation.
-const EMPTY_CATALOGUE_OF_VARIANTS = {
+// Inspection remains successful even when every automatic base configuration fails compilation.
+const FAILED_AUTOMATIC_VARIANT_MATERIALIZATION = {
   countOfAutomaticBaseConfigurations: 2,
   countOfFailedAutomaticBaseConfigurations: 2,
   countOfSuccessfulAutomaticBaseConfigurations: 0,
@@ -239,15 +195,15 @@ const EMPTY_CATALOGUE_OF_VARIANTS = {
     },
   ],
   idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
-  inspection: INSPECTION_OF_PROTOTYPE,
-  variants: [],
-} satisfies DtoOfVariantCatalogue;
+} satisfies ResponseOfAutomaticVariantMaterialization_Serialize;
 
 export {
   ALTERNATIVE_VARIANT,
-  CATALOGUE_OF_VARIANTS,
-  EMPTY_CATALOGUE_OF_VARIANTS,
-  INSPECTION_OF_PROTOTYPE,
+  AUTOMATIC_VARIANT_MATERIALIZATION,
+  EMPTY_VARIANTS_OF_PROTOTYPE,
+  FAILED_AUTOMATIC_VARIANT_MATERIALIZATION,
   VARIANT,
+  VARIANT_CREATION_REQUIREMENTS,
   VARIANT_WITHOUT_ORIGIN,
+  VARIANTS_OF_PROTOTYPE,
 };

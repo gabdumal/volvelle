@@ -3,7 +3,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import type { TabOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/-preference-for-prototype-tab";
-import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
+import type { ResponseOfPrototypeDetails } from "@/shared/api/generated/prototypes/commands";
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
@@ -11,7 +11,7 @@ import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/defin
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { usePrototypeTabPreference } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/-use-prototype-tab-preference";
-import { VariantCatalogueOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/variant-catalogue-of-prototype";
+import { ListOfVariantsOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/list-of-variants-of-prototype";
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
@@ -40,7 +40,7 @@ const TIMEOUT_TO_DOWNLOAD = 1_000;
 interface PropsOfPageForPrototypeDetails {
   ancestors: readonly AncestorOfResource[];
   onRetryResources: () => Promise<void>;
-  prototype: DtoOfPrototype;
+  prototype: ResponseOfPrototypeDetails;
   refreshErrorOfResources: Error | null;
   tab?: TabOfPrototype;
 }
@@ -91,7 +91,7 @@ const SectionOfLudiiDescription = ({
   );
 };
 
-const OverviewOfPrototype = ({ prototype }: { prototype: DtoOfPrototype }) => (
+const OverviewOfPrototype = ({ prototype }: { prototype: ResponseOfPrototypeDetails }) => (
   <div className="flex min-w-0 flex-col gap-4">
     <SectionOfResourceDetails notes={prototype.notes} />
     <SectionOfLudiiDescription
@@ -161,7 +161,7 @@ const PageForPrototypeDetails = ({
             <OverviewOfPrototype prototype={prototype} />
           </TabsContent>
           <TabsContent className="w-full min-w-0" value="variants">
-            <VariantCatalogueOfPrototype
+            <ListOfVariantsOfPrototype
               idOfProject={idOfProject}
               idOfPrototype={idOfPrototype}
               isActive={selectedTab === "variants"}

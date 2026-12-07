@@ -1,4 +1,4 @@
-import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
 
 import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for-simulation-status";
 import { getPresentationOfSimulationStatus } from "@/features/simulations/views/presentations-of-simulation-status";
@@ -7,7 +7,7 @@ import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { Section } from "@/shared/components/layout/section";
 
 interface PropsOfStatusOfSimulation {
-  simulation: DtoOfSimulation;
+  simulation: ResponseOfSimulationDetails;
 }
 
 const StatusOfSimulation = ({ simulation }: PropsOfStatusOfSimulation) => {

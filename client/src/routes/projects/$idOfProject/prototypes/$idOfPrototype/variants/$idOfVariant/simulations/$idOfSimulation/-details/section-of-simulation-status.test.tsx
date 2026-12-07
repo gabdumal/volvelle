@@ -2,11 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { StatusOfSimulation } from "@/features/simulations/model/status-of-simulation";
-import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
 
 import { SectionOfSimulationStatus } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-status";
 
-const createSimulation = (status: StatusOfSimulation): DtoOfSimulation => ({
+const createSimulation = (status: StatusOfSimulation): ResponseOfSimulationDetails => ({
   configurationJson: "{}",
   countOfTrialsRequested: 1,
   createdAt: "2026-01-01T00:00:00.000Z",

@@ -6,7 +6,7 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 
-import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
+import type { ResponseOfProjectDetails } from "@/shared/api/generated/projects/commands";
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { useUpdateMutationOfProject } from "@/features/projects/data-access/mutations-of-project";
@@ -28,7 +28,7 @@ import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-devel
 interface PropsOfPageForProjectEditing {
   ancestors: readonly AncestorOfResource[];
   onRetryProject: () => Promise<void>;
-  project: DtoOfProject;
+  project: ResponseOfProjectDetails;
   refreshErrorOfProject: Error | null;
 }
 
@@ -44,7 +44,7 @@ const PageForProjectEditing = ({
   const submit = async (values: ReturnType<typeof getValuesOfFormOfProject>) =>
     await mutation.mutateAsync({ id: project.id, name: values.name.trim(), notes: values.notes });
 
-  const handleSuccess = async (updatedProject: DtoOfProject): Promise<void> => {
+  const handleSuccess = async (updatedProject: ResponseOfProjectDetails): Promise<void> => {
     await navigate({ params: { idOfProject: updatedProject.id }, to: "/projects/$idOfProject" });
   };
 

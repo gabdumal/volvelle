@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
 
-import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
-import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
+import type { ResponseOfProjectDetails } from "@/shared/api/generated/projects/commands";
+import type { ResponseOfPrototypeDetails } from "@/shared/api/generated/prototypes/commands";
+import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
 import type { AncestorOfResource } from "@/shared/components/resources/breadcrumbs-of-resource";
 
-const createAncestorsOfProject = (project?: DtoOfProject): AncestorOfResource[] => {
+const createAncestorsOfProject = (project?: ResponseOfProjectDetails): AncestorOfResource[] => {
   const ancestors: AncestorOfResource[] = [
     { id: "projects", label: "Projects", render: <Link to="/projects" /> },
   ];
@@ -22,8 +22,8 @@ const createAncestorsOfProject = (project?: DtoOfProject): AncestorOfResource[] 
 };
 
 const createAncestorsOfPrototype = (
-  project: DtoOfProject,
-  prototype?: DtoOfPrototype,
+  project: ResponseOfProjectDetails,
+  prototype?: ResponseOfPrototypeDetails,
 ): AncestorOfResource[] => {
   const ancestors = createAncestorsOfProject(project);
 
@@ -45,9 +45,9 @@ const createAncestorsOfPrototype = (
 };
 
 const createAncestorsOfVariant = (
-  project: DtoOfProject,
-  prototype: DtoOfPrototype,
-  variant?: Pick<DtoOfVariant, "id"> & { label: string },
+  project: ResponseOfProjectDetails,
+  prototype: ResponseOfPrototypeDetails,
+  variant?: Pick<VariantInPrototypeList, "id"> & { label: string },
 ): AncestorOfResource[] => {
   const ancestors = createAncestorsOfPrototype(project, prototype);
 

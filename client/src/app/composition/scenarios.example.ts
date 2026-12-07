@@ -46,8 +46,9 @@ import {
   TRIALS_OF_QUEUED_SIMULATION,
 } from "@/features/simulations/development/fixtures-of-simulation";
 import {
-  CATALOGUE_OF_VARIANTS,
-  EMPTY_CATALOGUE_OF_VARIANTS,
+  EMPTY_VARIANTS_OF_PROTOTYPE,
+  VARIANTS_OF_PROTOTYPE,
+  VARIANT_CREATION_REQUIREMENTS,
 } from "@/features/variants/development/fixtures-of-variant";
 
 const OVERRIDE_OF_PENDING_QUERY = { state: "pending" } as const;
@@ -67,7 +68,8 @@ const OVERRIDES_OF_PROTOTYPE_DETAILS = {
 
 const OVERRIDES_OF_VARIANT_DETAILS = {
   ...OVERRIDES_OF_PROTOTYPE_DETAILS,
-  "variants:catalogue": { data: CATALOGUE_OF_VARIANTS, state: "success" },
+  "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
+  "variants:list": { data: VARIANTS_OF_PROTOTYPE, state: "success" },
 } satisfies OverridesOfDevelopmentQueries;
 
 const OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS = {
@@ -81,14 +83,15 @@ const OVERRIDES_OF_ALL_QUERIES_PENDING = {
   "prototypes:detail": OVERRIDE_OF_PENDING_QUERY,
   "prototypes:list": OVERRIDE_OF_PENDING_QUERY,
   "simulations:agent-configurations": OVERRIDE_OF_PENDING_QUERY,
-  "simulations:agents-for-variant": OVERRIDE_OF_PENDING_QUERY,
+  "simulations:agents": OVERRIDE_OF_PENDING_QUERY,
   "simulations:detail": OVERRIDE_OF_PENDING_QUERY,
-  "simulations:list-of-variant": OVERRIDE_OF_PENDING_QUERY,
+  "simulations:list": OVERRIDE_OF_PENDING_QUERY,
   "simulations:queue": OVERRIDE_OF_PENDING_QUERY,
   "simulations:queue-status": OVERRIDE_OF_PENDING_QUERY,
   "simulations:summary": OVERRIDE_OF_PENDING_QUERY,
   "simulations:trials": OVERRIDE_OF_PENDING_QUERY,
-  "variants:catalogue": OVERRIDE_OF_PENDING_QUERY,
+  "variants:creation-requirements": OVERRIDE_OF_PENDING_QUERY,
+  "variants:list": OVERRIDE_OF_PENDING_QUERY,
 } satisfies OverridesOfEveryDevelopmentQuery;
 
 const OVERRIDES_OF_ALL_QUERIES_ERROR = {
@@ -97,14 +100,15 @@ const OVERRIDES_OF_ALL_QUERIES_ERROR = {
   "prototypes:detail": OVERRIDE_OF_ERROR_QUERY,
   "prototypes:list": OVERRIDE_OF_ERROR_QUERY,
   "simulations:agent-configurations": OVERRIDE_OF_ERROR_QUERY,
-  "simulations:agents-for-variant": OVERRIDE_OF_ERROR_QUERY,
+  "simulations:agents": OVERRIDE_OF_ERROR_QUERY,
   "simulations:detail": OVERRIDE_OF_ERROR_QUERY,
-  "simulations:list-of-variant": OVERRIDE_OF_ERROR_QUERY,
+  "simulations:list": OVERRIDE_OF_ERROR_QUERY,
   "simulations:queue": OVERRIDE_OF_ERROR_QUERY,
   "simulations:queue-status": OVERRIDE_OF_ERROR_QUERY,
   "simulations:summary": OVERRIDE_OF_ERROR_QUERY,
   "simulations:trials": OVERRIDE_OF_ERROR_QUERY,
-  "variants:catalogue": OVERRIDE_OF_ERROR_QUERY,
+  "variants:creation-requirements": OVERRIDE_OF_ERROR_QUERY,
+  "variants:list": OVERRIDE_OF_ERROR_QUERY,
 } satisfies OverridesOfEveryDevelopmentQuery;
 
 const OVERRIDES_OF_ALL_QUERIES_SUCCESS = {
@@ -113,14 +117,15 @@ const OVERRIDES_OF_ALL_QUERIES_SUCCESS = {
   "prototypes:detail": { data: PROTOTYPE, state: "success" },
   "prototypes:list": { data: PROTOTYPES, state: "success" },
   "simulations:agent-configurations": { data: REGISTERED_AGENTS, state: "success" },
-  "simulations:agents-for-variant": { data: AGENTS_FOR_VARIANT, state: "success" },
+  "simulations:agents": { data: AGENTS_FOR_VARIANT, state: "success" },
   "simulations:detail": { data: SIMULATION, state: "success" },
-  "simulations:list-of-variant": { data: SIMULATIONS, state: "success" },
+  "simulations:list": { data: SIMULATIONS, state: "success" },
   "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
   "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
   "simulations:summary": { data: SUMMARY_OF_SIMULATION, state: "success" },
   "simulations:trials": { data: TRIALS, state: "success" },
-  "variants:catalogue": { data: CATALOGUE_OF_VARIANTS, state: "success" },
+  "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
+  "variants:list": { data: VARIANTS_OF_PROTOTYPE, state: "success" },
 } satisfies OverridesOfEveryDevelopmentQuery;
 
 const createOverridesOfEveryRoute = (
@@ -206,25 +211,37 @@ const SCENARIOS_OF_QUERY_STATES = {
   "simulations:variant-history-error": {
     queries: {
       ...OVERRIDES_OF_VARIANT_DETAILS,
-      "simulations:list-of-variant": OVERRIDE_OF_ERROR_QUERY,
+      "simulations:list": OVERRIDE_OF_ERROR_QUERY,
     },
   },
   "simulations:variant-history-loading": {
     queries: {
       ...OVERRIDES_OF_VARIANT_DETAILS,
-      "simulations:list-of-variant": OVERRIDE_OF_PENDING_QUERY,
+      "simulations:list": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "variants:creation-requirements-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_DETAILS,
+      "variants:creation-requirements": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "variants:creation-requirements-loading": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_DETAILS,
+      "variants:creation-requirements": OVERRIDE_OF_PENDING_QUERY,
     },
   },
   "variants:error": {
     queries: {
       ...OVERRIDES_OF_PROTOTYPE_DETAILS,
-      "variants:catalogue": OVERRIDE_OF_ERROR_QUERY,
+      "variants:list": OVERRIDE_OF_ERROR_QUERY,
     },
   },
   "variants:loading": {
     queries: {
       ...OVERRIDES_OF_PROTOTYPE_DETAILS,
-      "variants:catalogue": OVERRIDE_OF_PENDING_QUERY,
+      "variants:list": OVERRIDE_OF_PENDING_QUERY,
     },
   },
 } satisfies Record<string, ScenarioOfDevelopment>;
@@ -367,14 +384,14 @@ const SCENARIOS = {
     queries: {
       ...OVERRIDES_OF_VARIANT_DETAILS,
       "simulations:agent-configurations": { data: REGISTERED_AGENTS, state: "success" },
-      "simulations:agents-for-variant": { data: AGENTS_FOR_VARIANT, state: "success" },
+      "simulations:agents": { data: AGENTS_FOR_VARIANT, state: "success" },
     },
   },
   "simulations:agent-discovery-empty": {
     queries: {
       ...OVERRIDES_OF_VARIANT_DETAILS,
       "simulations:agent-configurations": { data: EMPTY_REGISTERED_AGENTS, state: "success" },
-      "simulations:agents-for-variant": {
+      "simulations:agents": {
         data: AGENTS_FOR_VARIANT_WITHOUT_REGISTERED_AGENTS,
         state: "success",
       },
@@ -383,7 +400,7 @@ const SCENARIOS = {
   "simulations:completed-detail": {
     queries: {
       ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
-      "simulations:list-of-variant": { data: SIMULATIONS_WITH_COMPLETED, state: "success" },
+      "simulations:list": { data: SIMULATIONS_WITH_COMPLETED, state: "success" },
       "simulations:summary": { data: SUMMARY_OF_COMPLETED_SIMULATION, state: "success" },
       "simulations:trials": { data: COMPLETED_TRIALS, state: "success" },
     },
@@ -392,7 +409,7 @@ const SCENARIOS = {
     queries: {
       ...OVERRIDES_OF_VARIANT_DETAILS,
       "simulations:detail": { data: QUEUED_SIMULATION, state: "success" },
-      "simulations:list-of-variant": { data: SIMULATIONS_WITH_QUEUED, state: "success" },
+      "simulations:list": { data: SIMULATIONS_WITH_QUEUED, state: "success" },
       "simulations:summary": { data: SUMMARY_OF_QUEUED_SIMULATION, state: "success" },
       "simulations:trials": { data: TRIALS_OF_QUEUED_SIMULATION, state: "success" },
     },
@@ -401,7 +418,7 @@ const SCENARIOS = {
     queries: {
       ...OVERRIDES_OF_VARIANT_DETAILS,
       "simulations:detail": { data: SIMULATION, state: "success" },
-      "simulations:list-of-variant": { data: SIMULATIONS, state: "success" },
+      "simulations:list": { data: SIMULATIONS, state: "success" },
       "simulations:summary": { data: SUMMARY_OF_SIMULATION, state: "success" },
       "simulations:trials": { data: TRIALS, state: "success" },
     },
@@ -409,19 +426,21 @@ const SCENARIOS = {
   "simulations:variant-history-empty": {
     queries: {
       ...OVERRIDES_OF_VARIANT_DETAILS,
-      "simulations:list-of-variant": { data: EMPTY_SIMULATIONS, state: "success" },
+      "simulations:list": { data: EMPTY_SIMULATIONS, state: "success" },
     },
   },
   "variants:empty": {
     queries: {
       ...OVERRIDES_OF_PROTOTYPE_DETAILS,
-      "variants:catalogue": { data: EMPTY_CATALOGUE_OF_VARIANTS, state: "success" },
+      "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
+      "variants:list": { data: EMPTY_VARIANTS_OF_PROTOTYPE, state: "success" },
     },
   },
   "variants:populated": {
     queries: {
       ...OVERRIDES_OF_PROTOTYPE_DETAILS,
-      "variants:catalogue": { data: CATALOGUE_OF_VARIANTS, state: "success" },
+      "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
+      "variants:list": { data: VARIANTS_OF_PROTOTYPE, state: "success" },
     },
   },
 } satisfies Record<string, ScenarioOfDevelopment>;

@@ -1,4 +1,4 @@
-import type { DtoOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
 
 import {
   DECIMAL_PLACES_FOR_PERCENTAGE,
@@ -13,7 +13,7 @@ import { Progress } from "@/shared/components/ui/progress";
 
 interface PropsOfProgressOfSimulation {
   countOfTrialsRequested: number;
-  summary: DtoOfSimulationSummary;
+  summary: ResponseOfSimulationSummary;
 }
 
 const ProgressOfSimulation = ({ countOfTrialsRequested, summary }: PropsOfProgressOfSimulation) => {

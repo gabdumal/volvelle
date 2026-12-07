@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
 import type { DataOfDevelopmentQuery } from "@/shared/development/registry-of-development-queries";
 
 import {
@@ -16,20 +16,20 @@ const MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH = MILLISECONDS_PER_SECOND;
 const MILLISECONDS_OF_QUEUE_REFRESH = MILLISECONDS_PER_SECOND;
 const MINUTES_OF_AGENT_DISCOVERY_STALE_TIME = 5;
 
-const shouldPollSimulation = (simulation: Pick<DtoOfSimulation, "status"> | null): boolean =>
-  simulation !== null && isActiveStatusOfSimulation(simulation.status);
+const shouldPollSimulation = (
+  simulation: Pick<ResponseOfSimulationDetails, "status"> | null,
+): boolean => simulation !== null && isActiveStatusOfSimulation(simulation.status);
 
 const getRefetchIntervalOfQueue = (error: unknown): number | false =>
   isNotFoundErrorOfSimulation(error) ? false : MILLISECONDS_OF_QUEUE_REFRESH;
 
 const keysOfSimulation = {
-  agentsForVariant: (idOfVariant: string) =>
-    ["simulations", "agents-for-variant", idOfVariant] as const,
-  all: ["simulations"] as const,
-  configurationsOfAgentsForVariant: (idOfVariant: string, registeredNames: readonly string[]) =>
+  agentConfigurations: (idOfVariant: string, registeredNames: readonly string[]) =>
     ["simulations", "agent-configurations", idOfVariant, ...registeredNames] as const,
+  agents: (idOfVariant: string) => ["simulations", "agents", idOfVariant] as const,
+  all: ["simulations"] as const,
   detail: (idOfSimulation: string) => ["simulations", "detail", idOfSimulation] as const,
-  listOfVariant: (idOfVariant: string) => ["simulations", "variant", idOfVariant] as const,
+  list: (idOfVariant: string) => ["simulations", "list", idOfVariant] as const,
   queue: () => ["simulations", "queue"] as const,
   queueStatus: () => ["simulations", "queue-status"] as const,
   summary: (idOfSimulation: string) => ["simulations", "summary", idOfSimulation] as const,
@@ -37,32 +37,28 @@ const keysOfSimulation = {
 };
 
 const queriesOfSimulation = {
-  agentsForVariant: (idOfVariant: string) =>
-    queryOptions<DataOfDevelopmentQuery<"simulations:agents-for-variant">>({
-      queryFn: queryFunctionWithDevelopmentState(
-        "simulations:agents-for-variant",
-        async () => await apiOfSimulation.listLudiiAgentsForVariant(idOfVariant),
-      ),
-      queryKey: keysOfSimulation.agentsForVariant(idOfVariant),
-      staleTime:
-        MINUTES_OF_AGENT_DISCOVERY_STALE_TIME * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND,
-    }),
-  configurationsOfAgentsForVariant: (idOfVariant: string, registeredNames: readonly string[]) => {
+  agentConfigurations: (idOfVariant: string, registeredNames: readonly string[]) => {
     const uniqueRegisteredNames = [...new Set(registeredNames)].sort();
     return queryOptions<DataOfDevelopmentQuery<"simulations:agent-configurations">>({
       queryFn: queryFunctionWithDevelopmentState(
         "simulations:agent-configurations",
-        async () =>
-          await apiOfSimulation.inspectLudiiAgentsForVariant(idOfVariant, uniqueRegisteredNames),
+        async () => await apiOfSimulation.inspectAgents(idOfVariant, uniqueRegisteredNames),
       ),
-      queryKey: keysOfSimulation.configurationsOfAgentsForVariant(
-        idOfVariant,
-        uniqueRegisteredNames,
-      ),
+      queryKey: keysOfSimulation.agentConfigurations(idOfVariant, uniqueRegisteredNames),
       staleTime:
         MINUTES_OF_AGENT_DISCOVERY_STALE_TIME * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND,
     });
   },
+  agents: (idOfVariant: string) =>
+    queryOptions<DataOfDevelopmentQuery<"simulations:agents">>({
+      queryFn: queryFunctionWithDevelopmentState(
+        "simulations:agents",
+        async () => await apiOfSimulation.listAgents(idOfVariant),
+      ),
+      queryKey: keysOfSimulation.agents(idOfVariant),
+      staleTime:
+        MINUTES_OF_AGENT_DISCOVERY_STALE_TIME * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND,
+    }),
   detail: (idOfSimulation: string) =>
     queryOptions<DataOfDevelopmentQuery<"simulations:detail">>({
       queryFn: queryFunctionWithDevelopmentState(
@@ -76,13 +72,13 @@ const queriesOfSimulation = {
           ? MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH
           : false,
     }),
-  listOfVariant: (idOfVariant: string) =>
-    queryOptions<DataOfDevelopmentQuery<"simulations:list-of-variant">>({
+  list: (idOfVariant: string) =>
+    queryOptions<DataOfDevelopmentQuery<"simulations:list">>({
       queryFn: queryFunctionWithDevelopmentState(
-        "simulations:list-of-variant",
-        async () => await apiOfSimulation.listOfVariant(idOfVariant),
+        "simulations:list",
+        async () => await apiOfSimulation.list(idOfVariant),
       ),
-      queryKey: keysOfSimulation.listOfVariant(idOfVariant),
+      queryKey: keysOfSimulation.list(idOfVariant),
       refetchInterval: (query) =>
         !isNotFoundErrorOfSimulation(query.state.error) &&
         query.state.data?.some((simulation) => shouldPollSimulation(simulation)) === true

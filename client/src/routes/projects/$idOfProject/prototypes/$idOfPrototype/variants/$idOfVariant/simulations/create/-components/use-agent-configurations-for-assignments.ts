@@ -30,10 +30,7 @@ const useAgentConfigurationsForAssignments = (
     ),
   ].sort();
   const agentConfigurationsQuery = useQuery({
-    ...queriesOfSimulation.configurationsOfAgentsForVariant(
-      idOfVariant,
-      registeredNamesOfSelectedAgents,
-    ),
+    ...queriesOfSimulation.agentConfigurations(idOfVariant, registeredNamesOfSelectedAgents),
     enabled: registeredNamesOfSelectedAgents.length > EMPTY,
   });
   const stateOfAgentConfigurations = stateOfQuery(agentConfigurationsQuery);

@@ -35,7 +35,7 @@ const SkeletonOfDataTableToolbar = ({
     <div className="min-w-0 flex-1">
       <SkeletonOfInputForSearch />
     </div>
-    {Array.from({ length: countOfFilters }, (_, index) => (
+    {Array.from({ length: countOfFilters }, (_value, index) => (
       <Skeleton className="h-8 w-full rounded-3xl @md/page:w-36" key={index} />
     ))}
     {isMobileSortVisible ? (
@@ -81,7 +81,7 @@ const SkeletonOfDataTable = ({
           >
             <TableHeader>
               <TableRow>
-                {Array.from({ length: countOfColumns }, (_, index) => (
+                {Array.from({ length: countOfColumns }, (_value, index) => (
                   <TableHead key={index}>
                     <Skeleton className="h-3 w-24" />
                   </TableHead>
@@ -91,7 +91,7 @@ const SkeletonOfDataTable = ({
             <TableBody>
               {ROWS_OF_SKELETON.map((key) => (
                 <TableRow key={key}>
-                  {Array.from({ length: countOfColumns }, (_, index) => (
+                  {Array.from({ length: countOfColumns }, (_value, index) => (
                     <TableCell key={index}>
                       <Skeleton className="h-4 w-4/5" />
                     </TableCell>

@@ -4,7 +4,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 import { useMemo } from "react";
 
-import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { SimulationInVariantList } from "@/shared/api/generated/simulations/commands";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
@@ -38,7 +38,7 @@ const createColumnsOfSimulation = ({
   idOfPrototype,
   idOfVariant,
 }: OptionsOfColumnsOfSimulation) => {
-  const helperOfColumns = createColumnHelper<FeaturesOfDataTable, DtoOfSimulation>();
+  const helperOfColumns = createColumnHelper<FeaturesOfDataTable, SimulationInVariantList>();
 
   const columnForName = helperOfColumns.accessor((simulation) => simulation.name, {
     cell: ({ row }) => (
@@ -135,7 +135,7 @@ const createColumnsOfSimulation = ({
 };
 
 interface PropsOfMobileRowOfSimulation {
-  record: DtoOfSimulation;
+  record: SimulationInVariantList;
 }
 
 const MobileRowOfSimulation = ({ record: simulation }: PropsOfMobileRowOfSimulation) => {
@@ -165,7 +165,7 @@ interface PropsOfTableOfSimulationsForVariant {
   idOfProject: string;
   idOfPrototype: string;
   idOfVariant: string;
-  simulations: readonly DtoOfSimulation[];
+  simulations: readonly SimulationInVariantList[];
 }
 
 const TableOfSimulationsForVariant = ({
@@ -254,7 +254,7 @@ const SectionOfSimulationsForVariant = ({
   idOfPrototype,
   idOfVariant,
 }: PropsOfSectionOfSimulationsForVariant) => {
-  const simulationsQuery = useQuery(queriesOfSimulation.listOfVariant(idOfVariant));
+  const simulationsQuery = useQuery(queriesOfSimulation.list(idOfVariant));
   const stateOfSimulations = stateOfQuery(simulationsQuery);
 
   const contentOfSimulations = (() => {

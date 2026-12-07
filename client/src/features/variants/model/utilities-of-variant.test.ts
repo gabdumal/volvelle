@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
+import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
 
 import {
   countActivationStates,
@@ -25,7 +25,7 @@ const originRuleset = {
   kind: "ruleset",
 } as const;
 
-const variant = (overrides: Partial<DtoOfVariant> = {}): DtoOfVariant => ({
+const variant = (overrides: Partial<VariantInPrototypeList> = {}): VariantInPrototypeList => ({
   fingerprint: "sha256:test",
   id: "00000000-0000-4000-8000-000000000001",
   idOfPrototype: "00000000-0000-4000-8000-000000000002",

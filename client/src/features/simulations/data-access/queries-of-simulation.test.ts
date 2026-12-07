@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
 
 import {
   MILLISECONDS_OF_QUEUE_REFRESH,
@@ -14,7 +14,7 @@ import {
 } from "@/features/simulations/model/status-of-simulation";
 import { MILLISECONDS_PER_SECOND } from "@/shared/lib/time";
 
-const createSimulationWithStatus = (status: StatusOfSimulation): DtoOfSimulation =>
+const createSimulationWithStatus = (status: StatusOfSimulation): ResponseOfSimulationDetails =>
   ({
     configurationJson: "{}",
     countOfTrialsRequested: 10,
@@ -29,7 +29,7 @@ const createSimulationWithStatus = (status: StatusOfSimulation): DtoOfSimulation
     startedAt: null,
     status,
     updatedAt: "2026-12-02T00:00:00Z",
-  }) satisfies DtoOfSimulation;
+  }) satisfies ResponseOfSimulationDetails;
 
 const STATUSES_THAT_REQUIRE_POLLING = [
   STATUS_OF_SIMULATION.queued,
@@ -46,6 +46,45 @@ const STATUSES_THAT_DO_NOT_REQUIRE_POLLING = [
   STATUS_OF_SIMULATION.cancelled,
   STATUS_OF_SIMULATION.failed,
 ] as const;
+
+describe("Simulation query keys", () => {
+  it("scopes agent discovery and normalized inspection by Variant", () => {
+    expect(queriesOfSimulation.agents("variant-77").queryKey).toEqual([
+      "simulations",
+      "agents",
+      "variant-77",
+    ]);
+    expect(
+      queriesOfSimulation.agentConfigurations("variant-77", ["UCT", "Random", "UCT"]).queryKey,
+    ).toEqual(["simulations", "agent-configurations", "variant-77", "Random", "UCT"]);
+  });
+
+  it("uses operation identifiers and scopes lists by Variant", () => {
+    expect(queriesOfSimulation.list("variant-77").queryKey).toEqual([
+      "simulations",
+      "list",
+      "variant-77",
+    ]);
+  });
+
+  it("scopes detail, summary, and trials by Simulation", () => {
+    expect(queriesOfSimulation.detail("simulation-12").queryKey).toEqual([
+      "simulations",
+      "detail",
+      "simulation-12",
+    ]);
+    expect(queriesOfSimulation.summary("simulation-12").queryKey).toEqual([
+      "simulations",
+      "summary",
+      "simulation-12",
+    ]);
+    expect(queriesOfSimulation.trials("simulation-12").queryKey).toEqual([
+      "simulations",
+      "trials",
+      "simulation-12",
+    ]);
+  });
+});
 
 describe("Simulation query polling", () => {
   it("polls simulations while queued or in a transitional/execution state", () => {

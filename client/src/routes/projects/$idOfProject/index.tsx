@@ -8,8 +8,8 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 
-import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
-import type { DtoOfPrototypeSummary } from "@/shared/api/generated/prototypes/commands";
+import type { ResponseOfProjectDetails } from "@/shared/api/generated/projects/commands";
+import type { PrototypeInProjectList } from "@/shared/api/generated/prototypes/commands";
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { useDeleteMutationOfProject } from "@/features/projects/data-access/mutations-of-project";
@@ -47,7 +47,7 @@ interface PropsOfPageForProjectDetails {
   idOfProject: string;
   onRetryProject: () => Promise<void>;
   onSearchChange: (value: string) => void;
-  project: DtoOfProject;
+  project: ResponseOfProjectDetails;
   queryOfSearch: string;
   refreshErrorOfProject: Error | null;
 }
@@ -55,7 +55,7 @@ interface PropsOfPageForProjectDetails {
 const DESCRIPTION_OF_EMPTY_PROTOTYPE_LIST =
   "Add a Ludii description to start exploring the rule configurations for this game.";
 
-const columnsOfPrototype = createColumnsOfEntity<DtoOfPrototypeSummary>({
+const columnsOfPrototype = createColumnsOfEntity<PrototypeInProjectList>({
   getSearchableText: (prototype) => `${prototype.name} ${prototype.notes}`,
   namesOfEntity: DEFINITION_OF_PROTOTYPE.names,
   renderNameLink: (prototype) => (
@@ -66,7 +66,7 @@ const columnsOfPrototype = createColumnsOfEntity<DtoOfPrototypeSummary>({
   ),
 });
 
-const MobileRowOfPrototype = ({ record: prototype }: { record: DtoOfPrototypeSummary }) => (
+const MobileRowOfPrototype = ({ record: prototype }: { record: PrototypeInProjectList }) => (
   <MobileRowOfResource
     name={prototype.name}
     render={
@@ -84,7 +84,7 @@ const TableOfPrototypes = ({
   onSearchChange,
   valueOfSearch,
 }: {
-  data: DtoOfPrototypeSummary[];
+  data: PrototypeInProjectList[];
   isLoading?: boolean;
   onSearchChange: (value: string) => void;
   valueOfSearch: string;

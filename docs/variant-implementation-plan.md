@@ -1,6 +1,6 @@
 # Variant Workflow and API Contract Refactoring Plan
 
-**Status:** Updated against `volvelle(20261207-025617).zip` on 2026-12-07. Milestone 0 is complete. Milestone 1 is applied; Milestone 2's Rust/Tauri read split and compile-error repair are applied. Rust formatting, compilation, Clippy, and tests remain unverified because the authoring environment does not contain `cargo`, `rustc`, or `rustfmt`. The earlier Variant-model work (the Rust inspection/Origin/creation behavior and the first frontend contract/mock integration) is present in the supplied snapshot. It is not considered complete against the newly approved API contract architecture: the current combined Variant catalogue response must be split, API DTO naming must be refactored across the application, and the earlier frontend work must be adapted to the new operation boundaries.
+**Status:** Updated against `volvelle(20261207-031644).zip` on 2026-12-07. Milestones 0–2 are applied; Milestones 3–4 are applied in hand-authored frontend schemas, APIs, queries, mutations, route consumers, development query registrations, and documentation. Fresh Specta regeneration and Rust/frontend verification remain unverified because the authoring environment lacks `cargo`, `rustc`, `rustfmt`, and pnpm dependencies. Milestones 5–10 remain open unless specifically noted below.
 
 **Objective:** Complete manual Variant creation and its surrounding UX while refactoring the entire Tauri API contract surface to use operation-oriented request/response types, meaningful noun-first names, and independently scoped reads. This is not a narrow Phase 3–7 continuation. It is a coordinated cross-layer refactor.
 
@@ -65,10 +65,10 @@ The following behavior is present in the supplied snapshot. Preserve it while re
 
 ### Earlier frontend integration already present (must be adapted)
 
-- [x] Variant generated bindings were manually aligned with the newer Rust model in the supplied history/snapshot; the authoritative Specta exporter still needs to be run and verified.
+- [x] The supplied snapshot contains generated Variant bindings for the newer Rust operation contracts; the authoritative Specta exporter still needs to be run and verified.
 - [x] Variant Zod schemas, API create adapter, mutation, fixtures, mocks, and development scenarios were updated for Option Selections, Origins, and duplicate reuse.
 - [x] Mock tests and scenario definitions cover duplicate reuse, invalid selections, multiple/zero Origins, and failed automatic base materialization.
-- [ ] The previous `DtoOfVariantCatalogue`/`variants:catalogue` integration is not accepted as the final contract. Split and replace it as specified in this plan.
+- [x] The previous `DtoOfVariantCatalogue`/`variants:catalogue` integration is not accepted as the final contract; the frontend API, schema, query, route, and mock paths are split.
 - [ ] Earlier type/lint fixes and naming changes must be revalidated after the cross-codebase contract refactor. Do not add suppressions.
 
 ## 3. Implementation milestones
@@ -134,36 +134,42 @@ The milestones are ordered to establish the API architecture before building fur
 
 **Exit condition:** The composite Tauri response and aggregate persistence projection are removed. The three reads and automatic-materialization result are independently addressable and scoped by Prototype. The compile/test portion remains open until the Rust checks pass in an environment with the toolchain.
 
-### Milestone 3 — Regenerate Specta bindings and rebuild frontend schemas
+### Milestone 3 — Align Specta bindings and rebuild frontend schemas
 
 **Purpose:** Make generated TypeScript contracts an exact reflection of Rust.
 
-- [ ] Run the repository's documented `export_bindings` command from `client/` after Rust contracts stabilize.
-- [ ] Never hand-rename or hand-edit generated types as the final solution. If generator behavior differs, correct the authoritative Rust/Specta declarations or exporter configuration.
-- [ ] Preserve Specta `_Serialize` and `_Deserialize` phase names and their different optional/nullability semantics.
-- [ ] Replace generated entity-centric type references in hand-authored code with operation-oriented response types or selective noun-first aliases at the API boundary.
-- [ ] Rebuild Zod schemas per operation response, rather than one generic entity schema reused indiscriminately.
-- [ ] Add contract tests for required/nullable/optional fields, `deny_unknown_fields` behavior where applicable, and exact serialized command result shapes.
-- [ ] Ensure generated binding tests assert all new commands and request/response types.
+**Implementation status: Frontend schema refactor applied; binding regeneration and toolchain validation pending.** The supplied repository snapshot already contains the Milestone 1–2 Specta command/type output used by this migration. Those generated files were not hand-edited. The exporter could not be run in the authoring environment because the Rust toolchain is unavailable.
 
-**Exit condition:** Generated bindings are reproducible from Rust and every frontend schema corresponds to a real API operation.
+- [ ] Run the repository's documented `export_bindings` command from `client/` after Rust contracts stabilize. The checked-in generated command/type output is already present in the supplied baseline, but reproducibility is not yet verified.
+- [x] Preserve Specta `_Serialize` and `_Deserialize` phase names and their different optional/nullability semantics in hand-authored schemas and request boundaries.
+- [x] Replace old generated entity-centric type references in hand-authored Projects, Prototypes, Variants, and Simulations code with operation-oriented response types or contextual list-item projections. Ludii agent transport projections remain as designed.
+- [x] Rebuild Zod response schemas per operation response/projection, including separate Simulation creation/details/update/lifecycle/list/queue/trial/summary schemas.
+- [x] Add contract tests for serialized nullable fields, optional request fields, strict unknown-field rejection for Variant creation, independent Variant read responses, Simulation statuses, and response shapes.
+- [x] Retain the Rust/Specta binding assertions for the new Variant commands and operation request/response types.
+- [ ] Run the frontend type/lint/test checks and verify a fresh Specta export is clean. The authoring environment has no Rust or pnpm toolchain, so these checks remain unverified.
+
+**Exit condition:** Frontend schemas now correspond to the operation contracts in the supplied generated bindings. Reproducible exporter output and compiler/test verification remain open.
 
 ### Milestone 4 — Refactor frontend API adapters, queries, mutations, and cache ownership
 
 **Purpose:** Make frontend data access mirror operation boundaries.
 
-- [ ] Refactor Projects and Prototypes APIs to use operation-oriented response contracts and contextual list-item projections.
-- [ ] Implement `apiOfVariant.list(idOfPrototype)` and query `variants:list` with key `['variants', 'list', idOfPrototype]`.
-- [ ] Implement `apiOfVariant.getCreationRequirements(idOfPrototype)` and query `variants:creation-requirements` with its own key and schema.
-- [ ] Implement a separate automatic-materialization query only if the workspace consumes those diagnostics/counts.
-- [ ] Keep Prototype detail query `prototypes:detail` basic and independent of Variant/requirements queries.
-- [ ] Refactor Simulation APIs and query identifiers consistently: `simulations:list`, `simulations:detail`, `simulations:summary`, `simulations:trials`, queue status, and agent discovery/inspection operations.
-- [ ] Replace relationship-shaped identifiers such as `simulations:list-of-variant` with resource/operation identifiers; use parent IDs only in query-key parameters.
-- [ ] Define mutation invalidation precisely: Variant creation/reuse invalidates the Variant list and any affected materialization/attribution read; it does not invalidate Prototype details or immutable creation requirements unnecessarily. Activation updates invalidate/update the Variant list. Annotation updates invalidate the relevant Variant detail/list representation.
-- [ ] Update route loaders and context hooks so they request each responsibility explicitly and do not fetch a composite catalogue as a shortcut.
-- [ ] Remove stale `catalogue` names from query keys, APIs, adapters, schemas, and development query registries.
+**Implementation status: Applied in source; package/toolchain validation pending.**
 
-**Exit condition:** Frontend data access has independent, typed, testable operations and cache lifecycles matching the backend.
+- [x] Refactor Projects and Prototypes APIs to use operation-oriented response contracts and contextual list-item projections.
+- [x] Implement `apiOfVariant.list(idOfPrototype)` and query `variants:list` with key `['variants', 'list', idOfPrototype]`.
+- [x] Implement `apiOfVariant.getCreationRequirements(idOfPrototype)` and query `variants:creation-requirements` with its own key and schema.
+- [x] Keep the automatic-materialization API operation separate; no query is registered because the current workspace does not consume those diagnostics/counts.
+- [x] Keep Prototype detail query `prototypes:detail` basic and independent of Variant/requirements queries.
+- [x] Refactor Simulation APIs and query identifiers: `simulations:list`, `simulations:detail`, `simulations:summary`, `simulations:trials`, queue status, `simulations:agents`, and `simulations:agent-configurations`.
+- [x] Replace relationship-shaped query identifiers such as `simulations:list-of-variant` with resource/operation identifiers; keep parent IDs and normalized agent names only in query-key parameters.
+- [x] Define mutation invalidation precisely: Variant create/reuse, activation, and annotation updates invalidate only the affected Prototype's Variant list. Manual Variant changes do not alter automatic materialization counts or immutable creation requirements. None of these mutations invalidates basic Prototype details. Simulation mutations update/invalidate their own detail/list/queue/summary/trial resources as appropriate.
+- [x] Update route loaders and context hooks to request the Variant list independently; remove the composite catalogue shortcut.
+- [x] Remove stale `catalogue` names from active frontend APIs, schemas, query keys, route consumers, and development query registrations.
+- [x] Add query-key contract tests for independent Variant reads and Variant-scoped Simulation lists/Simulation-scoped detail resources.
+- [ ] Run frontend type/lint/test/build checks. The required package tooling/dependencies are unavailable in the authoring environment, so compiler/runtime verification remains pending.
+
+**Exit condition:** Frontend API/query/cache source now has independent, typed operations matching the backend. Automated package validation remains open until run in an environment with the repository toolchain.
 
 ### Milestone 5 — Refactor development fixtures, mocks, and scenarios
 

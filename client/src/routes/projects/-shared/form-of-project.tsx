@@ -1,4 +1,4 @@
-import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
+import type { ResponseOfProjectDetails } from "@/shared/api/generated/projects/commands";
 
 import { ErrorFromProjectApi } from "@/features/projects/data-access/api-of-project";
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
@@ -48,8 +48,8 @@ interface PropsOfFormOfProject {
   defaultValues: ValuesOfFormOfProject;
   mode: "create" | "edit";
   onCancel: () => Promise<unknown>;
-  onSuccess: (project: DtoOfProject) => Promise<unknown>;
-  submit: (values: ValuesOfFormOfProject) => Promise<DtoOfProject>;
+  onSuccess: (project: ResponseOfProjectDetails) => Promise<unknown>;
+  submit: (values: ValuesOfFormOfProject) => Promise<ResponseOfProjectDetails>;
 }
 
 const FormOfProject = ({
@@ -59,7 +59,11 @@ const FormOfProject = ({
   onSuccess,
   submit,
 }: PropsOfFormOfProject) => {
-  const form = useFormForEntity<ValuesOfFormOfProject, DtoOfProject, FieldOfFormOfProject>({
+  const form = useFormForEntity<
+    ValuesOfFormOfProject,
+    ResponseOfProjectDetails,
+    FieldOfFormOfProject
+  >({
     allowedFields: FIELDS_OF_FORM_OF_PROJECT,
     defaultValues,
     getNameOfRecord: (project) => project.name,

@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import type { RequestToCreateVariant } from "@/shared/api/generated/variants/commands";
+import type { RequestToCreateVariant_Deserialize } from "@/shared/api/generated/variants/commands";
 
 import {
   createMockVariant,
-  getMockCatalogueOfVariant,
-  resetMockVariantCatalogues,
+  getMockAutomaticVariantMaterializationOfPrototype,
+  getMockRequirementsForVariantCreation,
+  getMockVariantsOfPrototype,
+  resetMockVariants,
   updateMockActivationOfVariant,
   updateMockAnnotationsOfVariant,
 } from "@/features/variants/development/mock-of-variant";
@@ -20,11 +22,11 @@ const COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS = 1;
 const COUNT_OF_VARIANTS = 1;
 const COUNT_OF_OPTION_CATEGORIES = 1;
 const COUNT_OF_OPTION_ITEMS = 2;
-const COUNT_OF_ORIGIN_DEFINITIONS = 1;
+const COUNT_OF_FAILED_AUTOMATIC_BASE_CONFIGURATIONS = 0;
 
 const requestToCreateAlternativeVariant = (
-  overrides: Partial<RequestToCreateVariant> = {},
-): RequestToCreateVariant => ({
+  overrides: Partial<RequestToCreateVariant_Deserialize> = {},
+): RequestToCreateVariant_Deserialize => ({
   idOfPrototype: ID_OF_PROTOTYPE,
   isActive: true,
   name: "Alternative Adugo",
@@ -39,33 +41,56 @@ const requestToCreateAlternativeVariant = (
 });
 
 beforeEach(() => {
-  resetMockVariantCatalogues();
+  resetMockVariants();
 });
 
-describe("Adugo Variant mock", () => {
-  it("contains the inspected choices but automatically materializes only the Default Game", () => {
-    const catalogue = getMockCatalogueOfVariant(ID_OF_PROTOTYPE);
+describe("Adugo Variant mock operation reads", () => {
+  it("returns Variant creation requirements without exposing Origin Definitions", () => {
+    const requirements = getMockRequirementsForVariantCreation(ID_OF_PROTOTYPE);
 
-    expect(catalogue.countOfAutomaticBaseConfigurations).toBe(
-      COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS,
-    );
-    expect(catalogue.variants).toHaveLength(COUNT_OF_VARIANTS);
-    expect(catalogue.inspection.categoriesOfOptions).toHaveLength(COUNT_OF_OPTION_CATEGORIES);
-    expect(catalogue.inspection.categoriesOfOptions[0].items).toHaveLength(COUNT_OF_OPTION_ITEMS);
-    expect(catalogue.inspection.originDefinitions).toHaveLength(COUNT_OF_ORIGIN_DEFINITIONS);
-    expect(catalogue.variants[0].optionSelections).toEqual([
-      {
-        idOfOptionCategory: ID_OF_OPTION_CATEGORY,
-        idOfOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL,
-      },
-    ]);
-    expect(catalogue.variants[0].origins).toEqual([
-      expect.objectContaining({ displayName: "Default Game", kind: "defaultGame" }),
-    ]);
+    expect(requirements.idOfPrototype).toBe(ID_OF_PROTOTYPE);
+    expect(requirements.categoriesOfOptions).toHaveLength(COUNT_OF_OPTION_CATEGORIES);
+    expect(requirements.categoriesOfOptions[0].items).toHaveLength(COUNT_OF_OPTION_ITEMS);
+    expect(requirements).not.toHaveProperty("originDefinitions");
   });
 
+  it("returns only the current Variant list from its own read", () => {
+    const result = getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
+
+    expect(result.status).toBe("ok");
+    if (result.status === "ok") {
+      expect(result.data).toHaveLength(COUNT_OF_VARIANTS);
+      expect(result.data[0].optionSelections).toEqual([
+        {
+          idOfOptionCategory: ID_OF_OPTION_CATEGORY,
+          idOfOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL,
+        },
+      ]);
+      expect(result.data[0].origins).toEqual([
+        expect.objectContaining({ displayName: "Default Game", kind: "defaultGame" }),
+      ]);
+    }
+  });
+
+  it("returns automatic materialization counts independently of the Variant list", () => {
+    const materialization = getMockAutomaticVariantMaterializationOfPrototype(ID_OF_PROTOTYPE);
+
+    expect(materialization.countOfAutomaticBaseConfigurations).toBe(
+      COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS,
+    );
+    expect(materialization.countOfSuccessfulAutomaticBaseConfigurations).toBe(
+      COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS,
+    );
+    expect(materialization.countOfFailedAutomaticBaseConfigurations).toBe(
+      COUNT_OF_FAILED_AUTOMATIC_BASE_CONFIGURATIONS,
+    );
+    expect(materialization.diagnostics).toEqual([]);
+  });
+});
+
+describe("Adugo Variant mock mutations", () => {
   it("creates a valid configuration with no matching named Origin", () => {
-    getMockCatalogueOfVariant(ID_OF_PROTOTYPE);
+    getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
 
     const result = createMockVariant(requestToCreateAlternativeVariant());
 
@@ -80,7 +105,7 @@ describe("Adugo Variant mock", () => {
   });
 
   it("reuses an equivalent Variant without overwriting annotations or activation", () => {
-    getMockCatalogueOfVariant(ID_OF_PROTOTYPE);
+    getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
     const firstCreation = createMockVariant(requestToCreateAlternativeVariant());
     expect(firstCreation.status).toBe("ok");
     if (firstCreation.status !== "ok") {
@@ -106,7 +131,7 @@ describe("Adugo Variant mock", () => {
   });
 
   it("rejects incomplete or invalid Option Selections", () => {
-    getMockCatalogueOfVariant(ID_OF_PROTOTYPE);
+    getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
 
     const result = createMockVariant(requestToCreateAlternativeVariant({ optionSelections: [] }));
 
@@ -116,20 +141,34 @@ describe("Adugo Variant mock", () => {
     }
   });
 
-  it("stages activation updates in the in-memory catalogue", () => {
-    getMockCatalogueOfVariant(ID_OF_PROTOTYPE);
+  it("updates activations and returns no replacement list payload", () => {
+    getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
     const result = updateMockActivationOfVariant({
       idOfPrototype: ID_OF_PROTOTYPE,
       updates: [{ idOfVariant: ID_OF_DEFAULT_VARIANT, isActive: false }],
     });
 
-    expect(result.status).toBe("ok");
-    if (result.status === "ok") {
-      expect(result.data.variants[0].isActive).toBe(false);
+    expect(result).toEqual({ data: null, status: "ok" });
+    const updatedVariants = getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
+    expect(updatedVariants.status).toBe("ok");
+    if (updatedVariants.status === "ok") {
+      expect(updatedVariants.data[0].isActive).toBe(false);
     }
   });
 
-  it("rejects annotations when the prototype catalogue does not exist", () => {
+  it("rejects activation updates when the prototype inspection does not exist", () => {
+    const result = updateMockActivationOfVariant({
+      idOfPrototype: ID_OF_PROTOTYPE,
+      updates: [{ idOfVariant: ID_OF_DEFAULT_VARIANT, isActive: false }],
+    });
+
+    expect(result.status).toBe("error");
+    if (result.status === "error") {
+      expect(result.error.code).toBe(ERROR_CODES_OF_VARIANT.inspectionOfPrototypeNotFound);
+    }
+  });
+
+  it("rejects annotations when the Variant does not exist", () => {
     const result = updateMockAnnotationsOfVariant({
       idOfPrototype: ID_OF_PROTOTYPE,
       idOfVariant: ID_OF_DEFAULT_VARIANT,
@@ -144,7 +183,7 @@ describe("Adugo Variant mock", () => {
   });
 
   it("rejects a new configuration whose name is already used by a sibling Variant", () => {
-    getMockCatalogueOfVariant(ID_OF_PROTOTYPE);
+    getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
     const update = updateMockAnnotationsOfVariant({
       idOfPrototype: ID_OF_PROTOTYPE,
       idOfVariant: ID_OF_DEFAULT_VARIANT,
@@ -161,7 +200,7 @@ describe("Adugo Variant mock", () => {
   });
 
   it("allows annotations but rejects duplicate sibling names", () => {
-    getMockCatalogueOfVariant(ID_OF_PROTOTYPE);
+    getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
     const firstUpdate = updateMockAnnotationsOfVariant({
       idOfPrototype: ID_OF_PROTOTYPE,
       idOfVariant: ID_OF_DEFAULT_VARIANT,

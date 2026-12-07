@@ -1,4 +1,7 @@
-import type { DtoOfPrototypeSummary } from "@/shared/api/generated/prototypes/commands";
+import type {
+  PrototypeInProjectList,
+  ResponseOfPrototypeCreation,
+} from "@/shared/api/generated/prototypes/commands";
 
 import { ErrorFromPrototypeApi } from "@/features/prototypes/data-access/api-of-prototype";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
@@ -85,26 +88,24 @@ const FieldsOfFormOfPrototype = withForm({
   },
 });
 
-interface PropsOfFormOfPrototype {
+type ResponseOfPrototypeForm = PrototypeInProjectList | ResponseOfPrototypeCreation;
+
+interface PropsOfFormOfPrototype<TResponse extends ResponseOfPrototypeForm> {
   defaultValues: ValuesOfFormOfPrototype;
   mode: "create" | "edit";
   onCancel: () => Promise<unknown>;
-  onSuccess: (prototype: DtoOfPrototypeSummary) => Promise<unknown>;
-  submit: (values: ValuesOfFormOfPrototype) => Promise<DtoOfPrototypeSummary>;
+  onSuccess: (prototype: TResponse) => Promise<unknown>;
+  submit: (values: ValuesOfFormOfPrototype) => Promise<TResponse>;
 }
 
-const FormOfPrototype = ({
+const FormOfPrototype = <TResponse extends ResponseOfPrototypeForm>({
   defaultValues,
   mode,
   onCancel,
   onSuccess,
   submit,
-}: PropsOfFormOfPrototype) => {
-  const form = useFormForEntity<
-    ValuesOfFormOfPrototype,
-    DtoOfPrototypeSummary,
-    FieldOfFormOfPrototype
-  >({
+}: PropsOfFormOfPrototype<TResponse>) => {
+  const form = useFormForEntity<ValuesOfFormOfPrototype, TResponse, FieldOfFormOfPrototype>({
     allowedFields:
       mode === "create" ? FIELDS_OF_FORM_OF_PROTOTYPE : FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT,
     defaultValues,

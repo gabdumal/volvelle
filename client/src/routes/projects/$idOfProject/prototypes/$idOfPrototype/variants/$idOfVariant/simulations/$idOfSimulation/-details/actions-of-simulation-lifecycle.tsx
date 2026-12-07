@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
 
 import { capabilitiesOfSimulationStatus } from "@/features/simulations/model/status-of-simulation";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
@@ -23,7 +23,7 @@ interface PropsOfActionsOfSimulationLifecycle {
   onPause: () => void;
   onResume: () => void;
   onStop: () => void;
-  simulation: DtoOfSimulation;
+  simulation: ResponseOfSimulationDetails;
 }
 
 const ActionsOfSimulationLifecycle = ({

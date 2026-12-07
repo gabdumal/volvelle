@@ -3,10 +3,14 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
   SCHEMA_OF_LUDII_REGISTERED_AGENT,
-  SCHEMA_OF_QUEUED_SIMULATION,
-  SCHEMA_OF_SIMULATION,
   SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY,
+  SCHEMA_OF_SIMULATION_CREATION,
+  SCHEMA_OF_SIMULATION_DETAILS,
+  SCHEMA_OF_SIMULATION_IN_QUEUE,
+  SCHEMA_OF_SIMULATION_IN_VARIANT_LIST,
+  SCHEMA_OF_SIMULATION_LIFECYCLE,
   SCHEMA_OF_SIMULATION_QUEUE_STATUS,
+  SCHEMA_OF_SIMULATION_UPDATE,
   parseConfigurationOfSimulation,
   parseResultOfTrial,
 } from "@/features/simulations/data-access/schemas-of-simulation";
@@ -124,16 +128,16 @@ describe("Simulation API response schemas", () => {
   } as const;
 
   it("validates queued simulation entries and positions", () => {
-    expect(SCHEMA_OF_QUEUED_SIMULATION.safeParse({ queuePosition: 1, simulation }).success).toBe(
+    expect(SCHEMA_OF_SIMULATION_IN_QUEUE.safeParse({ queuePosition: 1, simulation }).success).toBe(
       true,
     );
-    expect(SCHEMA_OF_QUEUED_SIMULATION.safeParse({ queuePosition: 0, simulation }).success).toBe(
+    expect(SCHEMA_OF_SIMULATION_IN_QUEUE.safeParse({ queuePosition: 0, simulation }).success).toBe(
       false,
     );
   });
 
   it("validates the simulation DTO without exposing a master seed", () => {
-    expect(SCHEMA_OF_SIMULATION.safeParse(simulation).success).toBe(true);
+    expect(SCHEMA_OF_SIMULATION_DETAILS.safeParse(simulation).success).toBe(true);
     const configuration: unknown = JSON.parse(simulation.configurationJson);
     expect(configuration).not.toHaveProperty("masterSeed");
     expect(SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY.safeParse(configuration).success).toBe(
@@ -145,10 +149,22 @@ describe("Simulation API response schemas", () => {
     expect(parsedConfiguration?.variant?.optionsInEffect).toEqual(["Board Size=3"]);
   });
 
+  it("validates separate operation response schemas with the same snapshot fields", () => {
+    expect(SCHEMA_OF_SIMULATION_CREATION.safeParse(simulation).success).toBe(true);
+    expect(SCHEMA_OF_SIMULATION_UPDATE.safeParse(simulation).success).toBe(true);
+    expect(SCHEMA_OF_SIMULATION_LIFECYCLE.safeParse(simulation).success).toBe(true);
+    expect(SCHEMA_OF_SIMULATION_IN_VARIANT_LIST.safeParse(simulation).success).toBe(true);
+  });
+
+  it("requires serialized nullable fields to be present", () => {
+    const { finishedAt: _finishedAt, ...simulationWithoutFinishedAt } = simulation;
+    expect(SCHEMA_OF_SIMULATION_DETAILS.safeParse(simulationWithoutFinishedAt).success).toBe(false);
+  });
+
   it("rejects simulation statuses that are not part of the backend lifecycle enum", () => {
-    expect(SCHEMA_OF_SIMULATION.safeParse({ ...simulation, status: "futureState" }).success).toBe(
-      false,
-    );
+    expect(
+      SCHEMA_OF_SIMULATION_DETAILS.safeParse({ ...simulation, status: "futureState" }).success,
+    ).toBe(false);
   });
 
   it("validates worker utilization and rejects occupancy above pool capacity", () => {

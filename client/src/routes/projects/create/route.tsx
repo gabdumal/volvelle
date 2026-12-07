@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
+import type { ResponseOfProjectDetails } from "@/shared/api/generated/projects/commands";
 
 import { useCreateMutationOfProject } from "@/features/projects/data-access/mutations-of-project";
 import { DEFAULT_VALUES_OF_FORM_OF_PROJECT } from "@/features/projects/forms/schemas/schema-of-form-of-project";
@@ -24,7 +24,7 @@ const PageForProjectCreation = ({ ancestors }: PropsOfPageForProjectCreation) =>
   const submit = async (values: typeof DEFAULT_VALUES_OF_FORM_OF_PROJECT) =>
     await mutation.mutateAsync({ name: values.name.trim(), notes: values.notes });
 
-  const handleSuccess = async (_project: DtoOfProject): Promise<void> => {
+  const handleSuccess = async (_project: ResponseOfProjectDetails): Promise<void> => {
     await navigate({ to: "/projects" });
   };
 

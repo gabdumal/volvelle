@@ -1,11 +1,12 @@
 import type {
   DtoOfLudiiAgentsForGame,
-  DtoOfLudiiRegisteredAgent,
-  DtoOfQueuedSimulation,
-  DtoOfSimulation,
-  DtoOfSimulationQueueStatus,
-  DtoOfSimulationSummary,
-  DtoOfTrial,
+  DtoOfLudiiRegisteredAgent_Serialize,
+  ResponseOfSimulationDetails_Serialize,
+  ResponseOfSimulationQueueStatus_Serialize,
+  ResponseOfSimulationSummary_Serialize,
+  SimulationInQueue_Serialize,
+  SimulationInVariantList_Serialize,
+  TrialInSimulationList_Serialize,
 } from "@/shared/api/generated/simulations/commands";
 
 import { IDS_OF_DEVELOPMENT_FIXTURES } from "@/shared/development/ids-of-development-fixtures";
@@ -65,7 +66,7 @@ const SIMULATION = {
   startedAt: DATE_OF_FIXTURE,
   status: "running",
   updatedAt: DATE_OF_FIXTURE,
-} satisfies DtoOfSimulation;
+} satisfies ResponseOfSimulationDetails_Serialize;
 
 const COMPLETED_SIMULATION = {
   ...SIMULATION,
@@ -77,7 +78,7 @@ const COMPLETED_SIMULATION = {
   name: "Adugo — completed baseline",
   notes: "A completed simulation fixture.",
   status: "completed",
-} satisfies DtoOfSimulation;
+} satisfies ResponseOfSimulationDetails_Serialize;
 
 const QUEUED_SIMULATION = {
   ...SIMULATION,
@@ -87,45 +88,47 @@ const QUEUED_SIMULATION = {
   notes: "A queued simulation fixture.",
   startedAt: null,
   status: "queued",
-} satisfies DtoOfSimulation;
+} satisfies ResponseOfSimulationDetails_Serialize;
 
-const SIMULATIONS = [SIMULATION] satisfies DtoOfSimulation[];
-const SIMULATIONS_WITH_COMPLETED = [COMPLETED_SIMULATION] satisfies DtoOfSimulation[];
-const SIMULATIONS_WITH_QUEUED = [QUEUED_SIMULATION] satisfies DtoOfSimulation[];
-const EMPTY_SIMULATIONS: DtoOfSimulation[] = [];
+const SIMULATIONS = [SIMULATION] satisfies SimulationInVariantList_Serialize[];
+const SIMULATIONS_WITH_COMPLETED = [
+  COMPLETED_SIMULATION,
+] satisfies SimulationInVariantList_Serialize[];
+const SIMULATIONS_WITH_QUEUED = [QUEUED_SIMULATION] satisfies SimulationInVariantList_Serialize[];
+const EMPTY_SIMULATIONS: SimulationInVariantList_Serialize[] = [];
 
 const QUEUED_SIMULATIONS = [
   { queuePosition: 1, simulation: QUEUED_SIMULATION },
-] satisfies DtoOfQueuedSimulation[];
-const EMPTY_QUEUED_SIMULATIONS: DtoOfQueuedSimulation[] = [];
+] satisfies SimulationInQueue_Serialize[];
+const EMPTY_QUEUED_SIMULATIONS: SimulationInQueue_Serialize[] = [];
 
 const SIMULATION_QUEUE_STATUS = {
   countOfLeasedWorkers: 1,
   countOfQueuedSimulations: QUEUED_SIMULATIONS.length,
   idOfActiveSimulation: SIMULATION.id,
   workerPoolCapacity: WORKER_POOL_CAPACITY,
-} satisfies DtoOfSimulationQueueStatus;
+} satisfies ResponseOfSimulationQueueStatus_Serialize;
 
 const SIMULATION_QUEUE_STATUS_ACTIVE = {
   countOfLeasedWorkers: 1,
   countOfQueuedSimulations: 0,
   idOfActiveSimulation: SIMULATION.id,
   workerPoolCapacity: WORKER_POOL_CAPACITY,
-} satisfies DtoOfSimulationQueueStatus;
+} satisfies ResponseOfSimulationQueueStatus_Serialize;
 
 const SIMULATION_QUEUE_STATUS_IDLE = {
   countOfLeasedWorkers: 0,
   countOfQueuedSimulations: 0,
   idOfActiveSimulation: null,
   workerPoolCapacity: WORKER_POOL_CAPACITY,
-} satisfies DtoOfSimulationQueueStatus;
+} satisfies ResponseOfSimulationQueueStatus_Serialize;
 
 const SIMULATION_QUEUE_STATUS_WITH_WAITING = {
   countOfLeasedWorkers: 0,
   countOfQueuedSimulations: QUEUED_SIMULATIONS.length,
   idOfActiveSimulation: null,
   workerPoolCapacity: WORKER_POOL_CAPACITY,
-} satisfies DtoOfSimulationQueueStatus;
+} satisfies ResponseOfSimulationQueueStatus_Serialize;
 
 const SUMMARY_OF_SIMULATION = {
   averageCountOfMoves: 24.5,
@@ -155,7 +158,7 @@ const SUMMARY_OF_SIMULATION = {
       numberOfPlayer: 2,
     },
   ],
-} satisfies DtoOfSimulationSummary;
+} satisfies ResponseOfSimulationSummary_Serialize;
 
 const SUMMARY_OF_QUEUED_SIMULATION = {
   averageCountOfMoves: null,
@@ -170,7 +173,7 @@ const SUMMARY_OF_QUEUED_SIMULATION = {
   countOfTrialsWithoutUniqueWinner: 0,
   countOfTruncatedTrials: 0,
   players: [],
-} satisfies DtoOfSimulationSummary;
+} satisfies ResponseOfSimulationSummary_Serialize;
 
 const SUMMARY_OF_COMPLETED_SIMULATION = {
   averageCountOfMoves: 18,
@@ -200,7 +203,7 @@ const SUMMARY_OF_COMPLETED_SIMULATION = {
       numberOfPlayer: 2,
     },
   ],
-} satisfies DtoOfSimulationSummary;
+} satisfies ResponseOfSimulationSummary_Serialize;
 
 const TRIALS = [
   {
@@ -274,7 +277,7 @@ const TRIALS = [
     status: "pending",
     terminationReason: null,
   },
-] satisfies DtoOfTrial[];
+] satisfies TrialInSimulationList_Serialize[];
 
 const TRIALS_OF_QUEUED_SIMULATION = [
   {
@@ -337,7 +340,7 @@ const TRIALS_OF_QUEUED_SIMULATION = [
     status: "pending",
     terminationReason: null,
   },
-] satisfies DtoOfTrial[];
+] satisfies TrialInSimulationList_Serialize[];
 
 const COMPLETED_TRIALS = [
   {
@@ -363,7 +366,7 @@ const COMPLETED_TRIALS = [
     status: "completed",
     terminationReason: "The game ended normally.",
   },
-] satisfies DtoOfTrial[];
+] satisfies TrialInSimulationList_Serialize[];
 
 const REGISTERED_AGENTS = [
   {
@@ -390,9 +393,9 @@ const REGISTERED_AGENTS = [
     seedability: "GUARANTEED",
     seedabilityDetails: "The agent uses its supplied random seed.",
   },
-] satisfies DtoOfLudiiRegisteredAgent[];
+] satisfies DtoOfLudiiRegisteredAgent_Serialize[];
 
-const EMPTY_REGISTERED_AGENTS: DtoOfLudiiRegisteredAgent[] = [];
+const EMPTY_REGISTERED_AGENTS: DtoOfLudiiRegisteredAgent_Serialize[] = [];
 
 const AGENTS_FOR_VARIANT = {
   countOfPlayers: 2,

@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import type { DtoOfPrototypeSummary } from "@/shared/api/generated/prototypes/commands";
+import type { ResponseOfPrototypeCreation } from "@/shared/api/generated/prototypes/commands";
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
@@ -41,7 +41,7 @@ const PageForPrototypeCreation = ({
   const submit = async (values: ValuesOfFormOfPrototype) =>
     await mutation.mutateAsync({ ...values, idOfProject, name: values.name.trim() });
 
-  const handleSuccess = async (prototype: DtoOfPrototypeSummary): Promise<void> => {
+  const handleSuccess = async (prototype: ResponseOfPrototypeCreation): Promise<void> => {
     await navigate({
       params: { idOfProject, idOfPrototype: prototype.id },
       to: "/projects/$idOfProject/prototypes/$idOfPrototype",

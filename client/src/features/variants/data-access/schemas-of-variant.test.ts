@@ -1,18 +1,21 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type {
-  DtoOfVariant,
-  DtoOfVariantCatalogue,
-  DtoOfVariantCreation,
-  InspectionOfPrototype,
-  RequestToCreateVariant,
+  OptionSelection,
+  RequestToCreateVariant_Deserialize,
+  ResponseOfAutomaticVariantMaterialization_Serialize,
+  ResponseOfVariantCreationRequirements_Serialize,
+  ResponseOfVariantCreation_Serialize,
+  VariantInPrototypeList_Serialize,
 } from "@/shared/api/generated/variants/commands";
 
 import {
-  SCHEMA_OF_CATALOGUE_OF_VARIANTS,
+  SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
   SCHEMA_OF_REQUEST_TO_CREATE_VARIANT,
-  SCHEMA_OF_VARIANT,
   SCHEMA_OF_VARIANT_CREATION,
+  SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
+  SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST,
+  SCHEMA_OF_VARIANT_UPDATE,
 } from "@/features/variants/data-access/schemas-of-variant";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 
@@ -22,7 +25,7 @@ const ID_OF_OPTION_ITEM = "option-item-9x9";
 const ID_OF_DEFAULT_ORIGIN = "origin-definition-default";
 const INCREMENT_OF_GRAPHEME_LIMIT = 1;
 
-const OPTION_SELECTION = {
+const OPTION_SELECTION: OptionSelection = {
   idOfOptionCategory: ID_OF_OPTION_CATEGORY,
   idOfOptionItem: ID_OF_OPTION_ITEM,
 };
@@ -33,7 +36,20 @@ const ORIGIN = {
   kind: "defaultGame",
 } as const;
 
-const INSPECTION = {
+const VARIANT: VariantInPrototypeList_Serialize = {
+  fingerprint: "sha256:test",
+  id: "variant-id",
+  idOfPrototype: ID_OF_PROTOTYPE,
+  isActive: true,
+  metadataOfGame: { countOfBoardSites: null, countOfPlayers: 2, name: "Tic-Tac-Toe" },
+  name: null,
+  notes: "",
+  optionSelections: [OPTION_SELECTION],
+  optionsInEffect: [],
+  origins: [ORIGIN],
+};
+
+const CREATION_REQUIREMENTS: ResponseOfVariantCreationRequirements_Serialize = {
   categoriesOfOptions: [
     {
       declarationOrder: 0,
@@ -56,51 +72,19 @@ const INSPECTION = {
     },
   ],
   defaultOptionsInEffect: ["Board Size/9x9"],
-  metadataOfGame: { countOfBoardSites: 81, countOfPlayers: 2, name: "Tic-Tac-Toe" },
-  originDefinitions: [
-    {
-      categories: [
-        {
-          idOfBaseOptionItem: ID_OF_OPTION_ITEM,
-          idOfOptionCategory: ID_OF_OPTION_CATEGORY,
-          idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM],
-          selectionMode: "fixed",
-        },
-      ],
-      declarationOrder: 0,
-      displayName: "Default Game",
-      id: ID_OF_DEFAULT_ORIGIN,
-      idOfPrototype: ID_OF_PROTOTYPE,
-      kind: "defaultGame",
-      priority: 0,
-    },
-  ],
-} satisfies InspectionOfPrototype;
-
-const variant: DtoOfVariant = {
-  fingerprint: "sha256:test",
-  id: "variant-id",
   idOfPrototype: ID_OF_PROTOTYPE,
-  isActive: true,
-  metadataOfGame: { countOfBoardSites: null, countOfPlayers: 2, name: "Tic-Tac-Toe" },
-  name: null,
-  notes: "",
-  optionSelections: [OPTION_SELECTION],
-  optionsInEffect: [],
-  origins: [ORIGIN],
+  metadataOfGame: { countOfBoardSites: 81, countOfPlayers: 2, name: "Tic-Tac-Toe" },
 };
 
-const catalogue: DtoOfVariantCatalogue = {
+const AUTOMATIC_MATERIALIZATION: ResponseOfAutomaticVariantMaterialization_Serialize = {
   countOfAutomaticBaseConfigurations: 1,
   countOfFailedAutomaticBaseConfigurations: 0,
   countOfSuccessfulAutomaticBaseConfigurations: 1,
   diagnostics: [],
   idOfPrototype: ID_OF_PROTOTYPE,
-  inspection: INSPECTION,
-  variants: [variant],
 };
 
-const createRequest: RequestToCreateVariant = {
+const CREATE_REQUEST: RequestToCreateVariant_Deserialize = {
   idOfPrototype: ID_OF_PROTOTYPE,
   isActive: true,
   name: "Configured Variant",
@@ -108,16 +92,21 @@ const createRequest: RequestToCreateVariant = {
   optionSelections: [OPTION_SELECTION],
 };
 
-const creation: DtoOfVariantCreation = { alreadyExisted: false, variant };
+const CREATION: ResponseOfVariantCreation_Serialize = {
+  alreadyExisted: false,
+  variant: VARIANT,
+};
 
-describe("Variant response schemas", () => {
-  it("accepts a Variant with no Origins", () => {
-    expect(SCHEMA_OF_VARIANT.safeParse({ ...variant, origins: [] }).success).toBe(true);
+describe("Variant list and update schemas", () => {
+  it("accepts a serialized Variant with no Origin attribution", () => {
+    expect(SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.safeParse({ ...VARIANT, origins: [] }).success).toBe(
+      true,
+    );
   });
 
-  it("accepts multiple named Origins and complete option selections", () => {
-    const withMultipleOrigins = {
-      ...variant,
+  it("accepts multiple Origin attributions", () => {
+    const variantWithMultipleOrigins = {
+      ...VARIANT,
       origins: [
         ORIGIN,
         {
@@ -129,7 +118,15 @@ describe("Variant response schemas", () => {
       ],
     };
 
-    expect(SCHEMA_OF_VARIANT.safeParse(withMultipleOrigins).success).toBe(true);
+    expect(SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.safeParse(variantWithMultipleOrigins).success).toBe(
+      true,
+    );
+  });
+
+  it("requires serialized nullable fields to be present", () => {
+    const { name: _name, ...variantWithoutName } = VARIANT;
+
+    expect(SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.safeParse(variantWithoutName).success).toBe(false);
   });
 
   it("rejects names exceeding the domain grapheme limit", () => {
@@ -137,7 +134,9 @@ describe("Variant response schemas", () => {
       RULES_OF_VARIANT.name.maxGraphemes + INCREMENT_OF_GRAPHEME_LIMIT,
     );
 
-    expect(SCHEMA_OF_VARIANT.safeParse({ ...variant, name: overlongName }).success).toBe(false);
+    expect(
+      SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.safeParse({ ...VARIANT, name: overlongName }).success,
+    ).toBe(false);
   });
 
   it("rejects notes exceeding the domain grapheme limit", () => {
@@ -145,19 +144,45 @@ describe("Variant response schemas", () => {
       RULES_OF_VARIANT.notes.maxGraphemes + INCREMENT_OF_GRAPHEME_LIMIT,
     );
 
-    expect(SCHEMA_OF_VARIANT.safeParse({ ...variant, notes: overlongNotes }).success).toBe(false);
+    expect(
+      SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.safeParse({ ...VARIANT, notes: overlongNotes }).success,
+    ).toBe(false);
+  });
+
+  it("validates the independent Variant update response shape", () => {
+    expect(SCHEMA_OF_VARIANT_UPDATE.safeParse(VARIANT).success).toBe(true);
   });
 });
 
-describe("Variant catalogue schema", () => {
-  it("validates inspection, option categories, items, and Origin Definitions", () => {
-    expect(SCHEMA_OF_CATALOGUE_OF_VARIANTS.safeParse(catalogue).success).toBe(true);
+describe("Variant creation requirements schema", () => {
+  it("validates only game metadata, default options, and Option Categories/Items", () => {
+    expect(SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS.safeParse(CREATION_REQUIREMENTS).success).toBe(
+      true,
+    );
+    expect(CREATION_REQUIREMENTS).not.toHaveProperty("originDefinitions");
   });
 
-  it("accepts an empty Variant catalogue with automatic generation diagnostics", () => {
-    const emptyCatalogue = {
-      ...catalogue,
-      countOfAutomaticBaseConfigurations: 1,
+  it("requires every serializable nullable metadata field", () => {
+    const { countOfBoardSites: _countOfBoardSites, ...metadataOfGame } =
+      CREATION_REQUIREMENTS.metadataOfGame;
+    const invalidRequirements = { ...CREATION_REQUIREMENTS, metadataOfGame };
+
+    expect(SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS.safeParse(invalidRequirements).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("Automatic Variant materialization schema", () => {
+  it("accepts counts and diagnostics independently of the Variant list", () => {
+    expect(
+      SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION.safeParse(AUTOMATIC_MATERIALIZATION).success,
+    ).toBe(true);
+  });
+
+  it("preserves failed configuration diagnostics when no variants were materialized", () => {
+    const failedMaterialization = {
+      ...AUTOMATIC_MATERIALIZATION,
       countOfFailedAutomaticBaseConfigurations: 1,
       countOfSuccessfulAutomaticBaseConfigurations: 0,
       diagnostics: [
@@ -170,37 +195,37 @@ describe("Variant catalogue schema", () => {
           severity: "error" as const,
         },
       ],
-      variants: [],
     };
 
-    expect(SCHEMA_OF_CATALOGUE_OF_VARIANTS.safeParse(emptyCatalogue).success).toBe(true);
+    expect(
+      SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION.safeParse(failedMaterialization).success,
+    ).toBe(true);
   });
 });
 
 describe("Variant creation schemas", () => {
-  it("accepts a complete create request", () => {
-    expect(SCHEMA_OF_REQUEST_TO_CREATE_VARIANT.safeParse(createRequest).success).toBe(true);
-  });
-
-  it("allows an omitted optional name and rejects unknown request fields", () => {
-    const requestWithoutName: RequestToCreateVariant = {
-      idOfPrototype: createRequest.idOfPrototype,
-      isActive: createRequest.isActive,
-      notes: createRequest.notes,
-      optionSelections: createRequest.optionSelections,
+  it("accepts a complete create request and an omitted optional name", () => {
+    const requestWithoutName: RequestToCreateVariant_Deserialize = {
+      idOfPrototype: CREATE_REQUEST.idOfPrototype,
+      isActive: CREATE_REQUEST.isActive,
+      notes: CREATE_REQUEST.notes,
+      optionSelections: CREATE_REQUEST.optionSelections,
     };
-    const requestWithUnknownField = { ...createRequest, unknown: true };
 
+    expect(SCHEMA_OF_REQUEST_TO_CREATE_VARIANT.safeParse(CREATE_REQUEST).success).toBe(true);
     expect(SCHEMA_OF_REQUEST_TO_CREATE_VARIANT.safeParse(requestWithoutName).success).toBe(true);
-    expect(SCHEMA_OF_REQUEST_TO_CREATE_VARIANT.safeParse(requestWithUnknownField).success).toBe(
-      false,
-    );
   });
 
-  it("validates the created/reused Variant response", () => {
-    expect(SCHEMA_OF_VARIANT_CREATION.safeParse(creation).success).toBe(true);
+  it("rejects unknown create-request fields", () => {
     expect(
-      SCHEMA_OF_VARIANT_CREATION.safeParse({ ...creation, alreadyExisted: "yes" }).success,
+      SCHEMA_OF_REQUEST_TO_CREATE_VARIANT.safeParse({ ...CREATE_REQUEST, unknown: true }).success,
+    ).toBe(false);
+  });
+
+  it("validates the created/reused Variant response and its idempotency flag", () => {
+    expect(SCHEMA_OF_VARIANT_CREATION.safeParse(CREATION).success).toBe(true);
+    expect(
+      SCHEMA_OF_VARIANT_CREATION.safeParse({ ...CREATION, alreadyExisted: "yes" }).success,
     ).toBe(false);
   });
 });

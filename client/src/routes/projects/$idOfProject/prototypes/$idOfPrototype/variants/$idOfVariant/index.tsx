@@ -1,7 +1,7 @@
 import { IconPencil } from "@tabler/icons-react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
+import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
 
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
@@ -37,10 +37,10 @@ interface PropsOfPageForVariantDetails {
   idOfPrototype: string;
   onRetryContext: () => Promise<void>;
   refreshErrorOfContext: Error | null;
-  variant: DtoOfVariant;
+  variant: VariantInPrototypeList;
 }
 
-const SectionOfVariantConfiguration = ({ variant }: { variant: DtoOfVariant }) => {
+const SectionOfVariantConfiguration = ({ variant }: { variant: VariantInPrototypeList }) => {
   const detailsOfMetadata = [
     variant.metadataOfGame.name,
     variant.metadataOfGame.countOfPlayers === null
@@ -121,7 +121,7 @@ const PageForVariantDetails = ({
     >
       {refreshErrorOfContext === null ? null : (
         <DataRefreshWarning
-          description="The latest project, prototype, or variant catalogue information could not be loaded. Previously loaded information remains available and may be out of date."
+          description="The latest project, prototype, or variant information could not be loaded. Previously loaded information remains available and may be out of date."
           error={refreshErrorOfContext}
           headingLevel="h2"
           onRetry={onRetryContext}
@@ -175,7 +175,7 @@ const Route = createFileRoute(
     await startQueryWithDevelopmentState({
       abortController,
       idOfRoute: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
-      optionsOfQuery: queriesOfSimulation.listOfVariant(params.idOfVariant),
+      optionsOfQuery: queriesOfSimulation.list(params.idOfVariant),
       preload,
       queryClient: context.queryClient,
     });

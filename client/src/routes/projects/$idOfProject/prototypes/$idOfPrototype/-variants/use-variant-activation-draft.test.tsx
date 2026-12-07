@@ -2,7 +2,7 @@ import { act, fireEvent, render, renderHook, screen } from "@testing-library/rea
 import { type PropsWithChildren, useState } from "react";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { DtoOfVariant, DtoOfVariantCatalogue } from "@/shared/api/generated/variants/commands";
+import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
 
 import {
   ProviderOfVariantWorkspaceState,
@@ -12,16 +12,11 @@ import { useVariantActivationDraft } from "@/routes/projects/$idOfProject/protot
 
 const COUNT_OF_PLAYERS = 2;
 const COUNT_OF_VARIANTS = 2;
-const COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS = COUNT_OF_VARIANTS;
-const COUNT_OF_SUCCESSFUL_AUTOMATIC_BASE_CONFIGURATIONS = COUNT_OF_VARIANTS;
-const COUNT_OF_FAILED_AUTOMATIC_BASE_CONFIGURATIONS = 0;
 const COUNT_OF_INITIAL_HIDDEN_VARIANTS = 1;
 const COUNT_OF_INITIAL_INCLUDED_VARIANTS = 1;
 const COUNT_OF_HIDDEN_VARIANTS_AFTER_INCLUSION = 0;
 const ID_OF_PROTOTYPE = "prototype";
 const ID_OF_DEFAULT_ORIGIN = "default-origin";
-const INDEX_OF_FIRST_DECLARATION = 0;
-const PRIORITY_OF_DEFAULT_ORIGIN = 0;
 const ID_OF_FIRST_VARIANT = "first-variant";
 const ID_OF_SECOND_VARIANT = "second-variant";
 
@@ -31,7 +26,7 @@ const ORIGIN_OF_DEFAULT_GAME = {
   kind: "defaultGame",
 } as const;
 
-const createVariant = (id: string, isActive = false): DtoOfVariant => ({
+const createVariant = (id: string, isActive = false): VariantInPrototypeList => ({
   fingerprint: `sha256:${id}`,
   id,
   idOfPrototype: ID_OF_PROTOTYPE,
@@ -48,40 +43,11 @@ const createVariant = (id: string, isActive = false): DtoOfVariant => ({
   origins: [ORIGIN_OF_DEFAULT_GAME],
 });
 
-const createCatalogue = (variants: readonly DtoOfVariant[]): DtoOfVariantCatalogue => ({
-  countOfAutomaticBaseConfigurations: COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS,
-  countOfFailedAutomaticBaseConfigurations: COUNT_OF_FAILED_AUTOMATIC_BASE_CONFIGURATIONS,
-  countOfSuccessfulAutomaticBaseConfigurations: COUNT_OF_SUCCESSFUL_AUTOMATIC_BASE_CONFIGURATIONS,
-  diagnostics: [],
-  idOfPrototype: ID_OF_PROTOTYPE,
-  inspection: {
-    categoriesOfOptions: [],
-    defaultOptionsInEffect: [],
-    metadataOfGame: {
-      countOfBoardSites: null,
-      countOfPlayers: COUNT_OF_PLAYERS,
-      name: "Test game",
-    },
-    originDefinitions: [
-      {
-        categories: [],
-        declarationOrder: INDEX_OF_FIRST_DECLARATION,
-        displayName: "Default Game",
-        id: ID_OF_DEFAULT_ORIGIN,
-        idOfPrototype: ID_OF_PROTOTYPE,
-        kind: "defaultGame",
-        priority: PRIORITY_OF_DEFAULT_ORIGIN,
-      },
-    ],
-  },
-  variants: [...variants],
-});
-
 const wrapper = ({ children }: PropsWithChildren) => (
   <ProviderOfVariantWorkspaceState>{children}</ProviderOfVariantWorkspaceState>
 );
 
-const useDraftWithWorkspace = (variants: readonly DtoOfVariant[]) => {
+const useDraftWithWorkspace = (variants: readonly VariantInPrototypeList[]) => {
   const draft = useVariantActivationDraft({ variants });
   const { setViewOfVariantWorkspace, viewOfVariantWorkspace } = useStateOfVariantWorkspace();
 
@@ -93,7 +59,7 @@ const VARIANT_HIDDEN_INITIALLY = createVariant(ID_OF_SECOND_VARIANT);
 const INITIAL_VARIANTS = [VARIANT_INCLUDED_INITIALLY, VARIANT_HIDDEN_INITIALLY];
 
 interface PropsOfDraftConsumer {
-  variants: readonly DtoOfVariant[];
+  variants: readonly VariantInPrototypeList[];
 }
 
 const DraftConsumer = ({ variants }: PropsOfDraftConsumer) => {
@@ -115,7 +81,7 @@ const DraftConsumer = ({ variants }: PropsOfDraftConsumer) => {
 };
 
 interface PropsOfDraftHarness {
-  variants: readonly DtoOfVariant[];
+  variants: readonly VariantInPrototypeList[];
 }
 
 const DraftHarness = ({ variants }: PropsOfDraftHarness) => {
@@ -228,7 +194,7 @@ describe("useVariantActivationDraft", () => {
     expect(screen.getByLabelText("Unsaved activation updates").textContent).toBe("1");
   });
 
-  it("uses the saved catalogue as the new baseline and returns to Included", () => {
+  it("clears the saved draft after the list query is refreshed and returns to Included", () => {
     const savedVariants = [VARIANT_INCLUDED_INITIALLY, createVariant(ID_OF_SECOND_VARIANT, true)];
     const { rerender, result } = renderHook(({ variants }) => useDraftWithWorkspace(variants), {
       initialProps: { variants: INITIAL_VARIANTS },
@@ -238,7 +204,7 @@ describe("useVariantActivationDraft", () => {
     act(() => {
       result.current.setViewOfVariantWorkspace("manage");
       result.current.draft.setActivationOfVariant(ID_OF_SECOND_VARIANT, true);
-      result.current.draft.applySavedCatalogue(createCatalogue(savedVariants));
+      result.current.draft.applySavedChanges();
     });
     rerender({ variants: savedVariants });
 

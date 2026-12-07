@@ -7,8 +7,8 @@ import {
 } from "@tanstack/react-router";
 
 import type {
-  DtoOfPrototype,
-  DtoOfPrototypeSummary,
+  PrototypeInProjectList,
+  ResponseOfPrototypeDetails,
 } from "@/shared/api/generated/prototypes/commands";
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
@@ -33,7 +33,7 @@ import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-devel
 interface PropsOfPageForPrototypeEditing {
   ancestors: readonly AncestorOfResource[];
   onRetryResources: () => Promise<void>;
-  prototype: DtoOfPrototype;
+  prototype: ResponseOfPrototypeDetails;
   refreshErrorOfResources: Error | null;
 }
 
@@ -55,7 +55,7 @@ const PageForPrototypeEditing = ({
       notes: values.notes,
     });
 
-  const handleSuccess = async (updatedPrototype: DtoOfPrototypeSummary): Promise<void> => {
+  const handleSuccess = async (updatedPrototype: PrototypeInProjectList): Promise<void> => {
     await navigate({
       params: {
         idOfProject: updatedPrototype.idOfProject,

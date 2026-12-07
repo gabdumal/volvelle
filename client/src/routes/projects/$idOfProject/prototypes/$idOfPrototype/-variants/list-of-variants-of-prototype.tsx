@@ -1,7 +1,7 @@
 import { IconAlertCircle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
+import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
 
 import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
 import {
@@ -17,37 +17,37 @@ import { EMPTY } from "@/shared/lib/utils";
 import { stateOfQuery } from "@/shared/query/state-of-query";
 
 const hasVariantsForWorkspace = (
-  variants: readonly DtoOfVariant[],
+  variants: readonly VariantInPrototypeList[],
 ): variants is VariantsForWorkspace => variants.length > EMPTY;
 
-const EmptyStateOfVariantCatalogue = () => (
+const EmptyStateOfVariantList = () => (
   <EmptyState
-    description="No variants could be generated from this prototype. Review its Ludii description."
+    description="No variants are attached to this prototype yet."
     icon={<IconAlertCircle />}
-    title="No variants generated"
-    tone="danger"
+    title="No variants yet"
+    tone="neutral"
   />
 );
 
-interface PropsOfVariantCatalogueOfPrototype {
+interface PropsOfListOfVariantsOfPrototype {
   idOfProject: string;
   idOfPrototype: string;
   isActive: boolean;
 }
 
-const VariantCatalogueOfPrototype = ({
+const ListOfVariantsOfPrototype = ({
   idOfProject,
   idOfPrototype,
   isActive,
-}: PropsOfVariantCatalogueOfPrototype) => {
-  const queryOfCatalogue = useQuery({
-    ...queriesOfVariant.catalogue(idOfPrototype),
+}: PropsOfListOfVariantsOfPrototype) => {
+  const queryOfVariants = useQuery({
+    ...queriesOfVariant.list(idOfPrototype),
     enabled: isActive,
     retry: false,
   });
-  const stateOfCatalogue = stateOfQuery(queryOfCatalogue);
-  const retryCatalogue = async (): Promise<void> => {
-    await queryOfCatalogue.refetch({ throwOnError: true });
+  const stateOfVariants = stateOfQuery(queryOfVariants);
+  const retryVariants = async (): Promise<void> => {
+    await queryOfVariants.refetch({ throwOnError: true });
   };
 
   if (!isActive) {
@@ -55,7 +55,7 @@ const VariantCatalogueOfPrototype = ({
   }
 
   return (() => {
-    switch (stateOfCatalogue.kind) {
+    switch (stateOfVariants.kind) {
       case "loading":
         return (
           <div className="flex flex-col gap-2">
@@ -80,9 +80,9 @@ const VariantCatalogueOfPrototype = ({
       case "error":
         return (
           <StateOfDataLoadingError
-            description="The variant catalogue could not be loaded. Check the application status and try again."
-            error={stateOfCatalogue.error}
-            onRetry={retryCatalogue}
+            description="The variant list could not be loaded. Check the application status and try again."
+            error={stateOfVariants.error}
+            onRetry={retryVariants}
             title="Could not load variants"
           />
         );
@@ -90,22 +90,22 @@ const VariantCatalogueOfPrototype = ({
       case "data":
         return (
           <div className="flex min-w-0 flex-col gap-3">
-            {typeof stateOfCatalogue.refreshError === "undefined" ? null : (
+            {typeof stateOfVariants.refreshError === "undefined" ? null : (
               <DataRefreshWarning
-                error={stateOfCatalogue.refreshError}
+                error={stateOfVariants.refreshError}
                 headingLevel="h2"
-                onRetry={retryCatalogue}
+                onRetry={retryVariants}
               />
             )}
-            {hasVariantsForWorkspace(stateOfCatalogue.data.variants) ? (
+            {hasVariantsForWorkspace(stateOfVariants.data) ? (
               <WorkspaceOfVariants
                 idOfProject={idOfProject}
                 idOfPrototype={idOfPrototype}
-                key={stateOfCatalogue.data.idOfPrototype}
-                variants={stateOfCatalogue.data.variants}
+                key={idOfPrototype}
+                variants={stateOfVariants.data}
               />
             ) : (
-              <EmptyStateOfVariantCatalogue />
+              <EmptyStateOfVariantList />
             )}
           </div>
         );
@@ -114,11 +114,11 @@ const VariantCatalogueOfPrototype = ({
         return null;
 
       default: {
-        const unhandledState: never = stateOfCatalogue;
+        const unhandledState: never = stateOfVariants;
         throw new Error("Unsupported query state.", { cause: unhandledState });
       }
     }
   })();
 };
 
-export { VariantCatalogueOfPrototype };
+export { ListOfVariantsOfPrototype };

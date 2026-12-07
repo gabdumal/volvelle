@@ -1,6 +1,6 @@
 import type {
-  DtoOfPrototype,
-  DtoOfPrototypeSummary,
+  PrototypeInProjectList,
+  ResponseOfPrototypeDetails,
 } from "@/shared/api/generated/prototypes/commands";
 
 import { IDS_OF_DEVELOPMENT_FIXTURES } from "@/shared/development/ids-of-development-fixtures";
@@ -69,16 +69,16 @@ const PROTOTYPE = {
   name: "Adugo",
   nameOfSourceFile: "Adugo.lud",
   notes: "A traditional Brazilian hunt game used as a development fixture.",
-} satisfies DtoOfPrototype;
+} satisfies ResponseOfPrototypeDetails;
 
 const SECONDARY_PROTOTYPE = {
   id: IDS_OF_DEVELOPMENT_FIXTURES.prototypeSecondary,
   idOfProject: IDS_OF_DEVELOPMENT_FIXTURES.project,
   name: "Adugo alternative",
   notes: "A second prototype for collection scenarios.",
-} satisfies DtoOfPrototypeSummary;
+} satisfies PrototypeInProjectList;
 
-const PROTOTYPES = [PROTOTYPE, SECONDARY_PROTOTYPE] satisfies DtoOfPrototypeSummary[];
-const EMPTY_PROTOTYPES: DtoOfPrototypeSummary[] = [];
+const PROTOTYPES = [PROTOTYPE, SECONDARY_PROTOTYPE] satisfies PrototypeInProjectList[];
+const EMPTY_PROTOTYPES: PrototypeInProjectList[] = [];
 
 export { EMPTY_PROTOTYPES, PROTOTYPE, PROTOTYPES, SECONDARY_PROTOTYPE };

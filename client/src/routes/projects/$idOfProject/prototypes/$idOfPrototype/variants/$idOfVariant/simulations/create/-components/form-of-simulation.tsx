@@ -3,7 +3,7 @@ import { useId } from "react";
 
 import type {
   DtoOfLudiiRegisteredAgent,
-  DtoOfSimulation,
+  ResponseOfSimulationCreation,
 } from "@/shared/api/generated/simulations/commands";
 
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
@@ -511,9 +511,9 @@ interface PropsOfFormOfSimulation {
   defaultValues: ValuesOfFormOfSimulation;
   idOfVariant: string;
   onCancel: () => Promise<unknown>;
-  onSuccess: (simulation: DtoOfSimulation) => Promise<unknown>;
+  onSuccess: (simulation: ResponseOfSimulationCreation) => Promise<unknown>;
   registeredAgentNames: readonly string[];
-  submit: (values: ValuesOfFormOfSimulation) => Promise<DtoOfSimulation>;
+  submit: (values: ValuesOfFormOfSimulation) => Promise<ResponseOfSimulationCreation>;
 }
 
 const FormOfSimulation = ({
@@ -533,18 +533,20 @@ const FormOfSimulation = ({
     registeredNamesOfAgentsBeingInspected,
     retryAgentConfigurations,
   } = useAgentConfigurationsForAssignments(idOfVariant);
-  const form = useFormForEntity<ValuesOfFormOfSimulation, DtoOfSimulation, FieldOfFormOfSimulation>(
-    {
-      allowedFields: FIELDS_OF_FORM_OF_SIMULATION,
-      defaultValues,
-      getNameOfRecord: (simulation) => simulation.name,
-      mode: "create",
-      namesOfEntity: DEFINITION_OF_SIMULATION.names,
-      onSuccess,
-      submit,
-      validator: SCHEMA_OF_FORM_OF_SIMULATION,
-    },
-  );
+  const form = useFormForEntity<
+    ValuesOfFormOfSimulation,
+    ResponseOfSimulationCreation,
+    FieldOfFormOfSimulation
+  >({
+    allowedFields: FIELDS_OF_FORM_OF_SIMULATION,
+    defaultValues,
+    getNameOfRecord: (simulation) => simulation.name,
+    mode: "create",
+    namesOfEntity: DEFINITION_OF_SIMULATION.names,
+    onSuccess,
+    submit,
+    validator: SCHEMA_OF_FORM_OF_SIMULATION,
+  });
 
   return (
     <form.AppForm>

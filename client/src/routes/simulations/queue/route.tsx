@@ -4,8 +4,8 @@ import { IconActivity } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 
 import type {
-  DtoOfSimulation,
-  DtoOfSimulationSummary,
+  ResponseOfSimulationDetails,
+  ResponseOfSimulationSummary,
 } from "@/shared/api/generated/simulations/commands";
 
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
@@ -29,7 +29,7 @@ interface PropsOfCardForSimulation {
   description?: string;
   heading?: string;
   leading?: ReactNode;
-  simulation: DtoOfSimulation;
+  simulation: ResponseOfSimulationDetails;
 }
 
 const CardForSimulation = ({
@@ -76,7 +76,7 @@ const BlockOfSimulationTrialProgress = ({
   summary,
 }: {
   countOfTrialsRequested: number;
-  summary: DtoOfSimulationSummary;
+  summary: ResponseOfSimulationSummary;
 }) => (
   <div className="flex min-w-0 flex-col gap-2">
     <HeadingBlock level="h3" title="Trial progress" />

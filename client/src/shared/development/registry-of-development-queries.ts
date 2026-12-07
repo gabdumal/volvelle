@@ -1,34 +1,42 @@
-import type { DtoOfProject, DtoOfProjectSummary } from "@/shared/api/generated/projects/commands";
 import type {
-  DtoOfPrototype,
-  DtoOfPrototypeSummary,
+  ProjectListItem,
+  ResponseOfProjectDetails,
+} from "@/shared/api/generated/projects/commands";
+import type {
+  PrototypeInProjectList,
+  ResponseOfPrototypeDetails,
 } from "@/shared/api/generated/prototypes/commands";
 import type {
   DtoOfLudiiAgentsForGame,
-  DtoOfLudiiRegisteredAgent,
-  DtoOfQueuedSimulation,
-  DtoOfSimulation,
-  DtoOfSimulationQueueStatus,
-  DtoOfSimulationSummary,
-  DtoOfTrial,
+  DtoOfLudiiRegisteredAgent_Serialize,
+  ResponseOfSimulationDetails_Serialize,
+  ResponseOfSimulationQueueStatus_Serialize,
+  ResponseOfSimulationSummary_Serialize,
+  SimulationInQueue_Serialize,
+  SimulationInVariantList_Serialize,
+  TrialInSimulationList_Serialize,
 } from "@/shared/api/generated/simulations/commands";
-import type { DtoOfVariantCatalogue } from "@/shared/api/generated/variants/commands";
+import type {
+  ResponseOfVariantCreationRequirements_Serialize,
+  VariantInPrototypeList_Serialize,
+} from "@/shared/api/generated/variants/commands";
 
 /** The response data type associated with every query that can be overridden. */
 interface DataByIdOfDevelopmentQuery {
-  "projects:detail": DtoOfProject;
-  "projects:list": DtoOfProjectSummary[];
-  "prototypes:detail": DtoOfPrototype;
-  "prototypes:list": DtoOfPrototypeSummary[];
-  "simulations:agent-configurations": DtoOfLudiiRegisteredAgent[];
-  "simulations:agents-for-variant": DtoOfLudiiAgentsForGame;
-  "simulations:detail": DtoOfSimulation;
-  "simulations:list-of-variant": DtoOfSimulation[];
-  "simulations:queue": DtoOfQueuedSimulation[];
-  "simulations:queue-status": DtoOfSimulationQueueStatus;
-  "simulations:summary": DtoOfSimulationSummary;
-  "simulations:trials": DtoOfTrial[];
-  "variants:catalogue": DtoOfVariantCatalogue;
+  "projects:detail": ResponseOfProjectDetails;
+  "projects:list": ProjectListItem[];
+  "prototypes:detail": ResponseOfPrototypeDetails;
+  "prototypes:list": PrototypeInProjectList[];
+  "simulations:agent-configurations": DtoOfLudiiRegisteredAgent_Serialize[];
+  "simulations:agents": DtoOfLudiiAgentsForGame;
+  "simulations:detail": ResponseOfSimulationDetails_Serialize;
+  "simulations:list": SimulationInVariantList_Serialize[];
+  "simulations:queue": SimulationInQueue_Serialize[];
+  "simulations:queue-status": ResponseOfSimulationQueueStatus_Serialize;
+  "simulations:summary": ResponseOfSimulationSummary_Serialize;
+  "simulations:trials": TrialInSimulationList_Serialize[];
+  "variants:creation-requirements": ResponseOfVariantCreationRequirements_Serialize;
+  "variants:list": VariantInPrototypeList_Serialize[];
 }
 
 type IdOfDevelopmentQuery = keyof DataByIdOfDevelopmentQuery;
@@ -45,14 +53,15 @@ const REGISTRY_OF_DEVELOPMENT_QUERIES = {
   "prototypes:detail": "Prototype detail",
   "prototypes:list": "Prototype list",
   "simulations:agent-configurations": "Configurations of selected agents",
-  "simulations:agents-for-variant": "Agents compatible with a variant",
+  "simulations:agents": "Agents compatible with a Variant",
   "simulations:detail": "Simulation detail",
-  "simulations:list-of-variant": "Simulations of a variant",
+  "simulations:list": "Simulation list",
   "simulations:queue": "Simulation queue",
   "simulations:queue-status": "Simulation queue status",
   "simulations:summary": "Simulation summary",
   "simulations:trials": "Simulation trials",
-  "variants:catalogue": "Variant catalogue",
+  "variants:creation-requirements": "Variant creation requirements",
+  "variants:list": "Variant list",
 } satisfies Record<IdOfDevelopmentQuery, string>;
 
 const isIdOfDevelopmentQuery = (idOfQuery: string): idOfQuery is IdOfDevelopmentQuery =>

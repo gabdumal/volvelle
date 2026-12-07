@@ -1,8 +1,8 @@
 import { mutationOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type {
-  DtoOfPrototype,
-  UpdateRequestOfPrototype,
+  RequestToUpdatePrototype,
+  ResponseOfPrototypeDetails,
 } from "@/shared/api/generated/prototypes/commands";
 
 import { apiOfPrototype } from "@/features/prototypes/data-access/api-of-prototype";
@@ -16,8 +16,8 @@ import {
 } from "@/shared/query/operations-of-query-cache";
 
 interface RequestOfDeletePrototype {
-  idOfProject: DtoOfPrototype["idOfProject"];
-  idOfPrototype: DtoOfPrototype["id"];
+  idOfProject: ResponseOfPrototypeDetails["idOfProject"];
+  idOfPrototype: ResponseOfPrototypeDetails["id"];
 }
 
 const mutationsOfPrototype = {
@@ -34,7 +34,7 @@ const mutationsOfPrototype = {
     }),
   update: () =>
     mutationOptions({
-      mutationFn: async (request: UpdateRequestOfPrototype) => await apiOfPrototype.update(request),
+      mutationFn: async (request: RequestToUpdatePrototype) => await apiOfPrototype.update(request),
       mutationKey: ["prototypes", "update"],
     }),
 };

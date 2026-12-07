@@ -22,7 +22,7 @@ const useVariantRouteContext = ({
 }: PropsOfUseVariantRouteContext) => {
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const queryOfPrototype = useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
-  const queryOfCatalogue = useSuspenseQuery(queriesOfVariant.catalogue(idOfPrototype));
+  const queryOfVariants = useSuspenseQuery(queriesOfVariant.list(idOfPrototype));
   const refreshErrorOfProject = throwIfQueryHasError(
     queryOfProject,
     DEFINITION_OF_PROJECT.isNotFoundError,
@@ -31,22 +31,22 @@ const useVariantRouteContext = ({
     queryOfPrototype,
     DEFINITION_OF_PROTOTYPE.isNotFoundError,
   );
-  const refreshErrorOfCatalogue = throwIfQueryHasError(
-    queryOfCatalogue,
+  const refreshErrorOfVariants = throwIfQueryHasError(
+    queryOfVariants,
     DEFINITION_OF_VARIANT.isNotFoundError,
   );
   const refreshErrorOfContext =
-    refreshErrorOfProject ?? refreshErrorOfPrototype ?? refreshErrorOfCatalogue;
+    refreshErrorOfProject ?? refreshErrorOfPrototype ?? refreshErrorOfVariants;
   const { data: project } = queryOfProject;
   const { data: prototype } = queryOfPrototype;
-  const { data: catalogue } = queryOfCatalogue;
-  const variant = catalogue.variants.find((candidate) => candidate.id === idOfVariant);
+  const { data: variants } = queryOfVariants;
+  const variant = variants.find((candidate) => candidate.id === idOfVariant);
 
   const retryContext = async (): Promise<void> => {
     await Promise.all([
       queryOfProject.refetch({ throwOnError: true }),
       queryOfPrototype.refetch({ throwOnError: true }),
-      queryOfCatalogue.refetch({ throwOnError: true }),
+      queryOfVariants.refetch({ throwOnError: true }),
     ]);
   };
 

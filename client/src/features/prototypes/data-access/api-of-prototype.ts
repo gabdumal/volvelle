@@ -1,8 +1,9 @@
 import {
   SCHEMA_OF_DELETE_PROTOTYPE_RESPONSE,
-  SCHEMA_OF_PROTOTYPE,
+  SCHEMA_OF_PROTOTYPE_CREATION,
+  SCHEMA_OF_PROTOTYPE_DETAILS,
   SCHEMA_OF_PROTOTYPE_LIST,
-  SCHEMA_OF_SUMMARY_OF_PROTOTYPE,
+  SCHEMA_OF_PROTOTYPE_LIST_ITEM,
 } from "@/features/prototypes/data-access/schemas-of-prototype";
 import {
   ErrorFromCommandApi,
@@ -11,10 +12,11 @@ import {
 } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfPrototype,
-  type CreateRequestOfPrototype,
-  type DtoOfPrototype,
-  type DtoOfPrototypeSummary,
-  type UpdateRequestOfPrototype,
+  type PrototypeInProjectList,
+  type RequestToCreatePrototype,
+  type RequestToUpdatePrototype,
+  type ResponseOfPrototypeCreation,
+  type ResponseOfPrototypeDetails,
   commands,
 } from "@/shared/api/generated/prototypes/commands";
 import { ERROR_CODES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/errors";
@@ -30,46 +32,40 @@ const executePrototypeCommand = createValidatedCommandExecutor<CommandErrorOfPro
 );
 
 const apiOfPrototype = {
-  create: async (request: CreateRequestOfPrototype): Promise<DtoOfPrototypeSummary> =>
+  create: async (request: RequestToCreatePrototype): Promise<ResponseOfPrototypeCreation> =>
     await executePrototypeCommand({
       command: async () => await commands.createPrototypeForProject(request),
       commandName: "create that prototype",
-      nameOfResource: "prototype",
-      schema: SCHEMA_OF_SUMMARY_OF_PROTOTYPE,
+      nameOfResource: "prototype creation",
+      schema: SCHEMA_OF_PROTOTYPE_CREATION,
     }),
-  delete: async (
-    idOfProject: DtoOfPrototype["idOfProject"],
-    idOfPrototype: DtoOfPrototype["id"],
-  ): Promise<null> =>
+  delete: async (idOfProject: string, idOfPrototype: string): Promise<null> =>
     await executePrototypeCommand({
       command: async () => await commands.deletePrototypeOfProject(idOfProject, idOfPrototype),
       commandName: "delete that prototype",
       nameOfResource: "prototype deletion",
       schema: SCHEMA_OF_DELETE_PROTOTYPE_RESPONSE,
     }),
-  get: async (
-    idOfProject: DtoOfPrototype["idOfProject"],
-    idOfPrototype: DtoOfPrototype["id"],
-  ): Promise<DtoOfPrototype> =>
+  get: async (idOfProject: string, idOfPrototype: string): Promise<ResponseOfPrototypeDetails> =>
     await executePrototypeCommand({
       command: async () => await commands.getPrototypeOfProject(idOfProject, idOfPrototype),
       commandName: "load that prototype",
-      nameOfResource: "prototype",
-      schema: SCHEMA_OF_PROTOTYPE,
+      nameOfResource: "prototype details",
+      schema: SCHEMA_OF_PROTOTYPE_DETAILS,
     }),
-  list: async (idOfProject: DtoOfPrototype["idOfProject"]): Promise<DtoOfPrototypeSummary[]> =>
+  list: async (idOfProject: string): Promise<PrototypeInProjectList[]> =>
     await executePrototypeCommand({
       command: async () => await commands.listPrototypesOfProject(idOfProject),
       commandName: "load prototypes",
       nameOfResource: "prototype list",
       schema: SCHEMA_OF_PROTOTYPE_LIST,
     }),
-  update: async (request: UpdateRequestOfPrototype): Promise<DtoOfPrototypeSummary> =>
+  update: async (request: RequestToUpdatePrototype): Promise<PrototypeInProjectList> =>
     await executePrototypeCommand({
       command: async () => await commands.updatePrototypeOfProject(request),
       commandName: "update that prototype",
-      nameOfResource: "prototype",
-      schema: SCHEMA_OF_SUMMARY_OF_PROTOTYPE,
+      nameOfResource: "prototype list item",
+      schema: SCHEMA_OF_PROTOTYPE_LIST_ITEM,
     }),
 };
 

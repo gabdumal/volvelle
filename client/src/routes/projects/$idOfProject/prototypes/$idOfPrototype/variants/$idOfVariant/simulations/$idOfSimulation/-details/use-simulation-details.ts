@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
 
 import { useLifecycleMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import {
@@ -22,10 +22,10 @@ interface ErrorOfLifecycleAction {
   action: ActionOfLifecycle;
   error: Error;
   idOfSimulation: string;
-  statusOfSimulation: DtoOfSimulation["status"];
+  statusOfSimulation: ResponseOfSimulationDetails["status"];
 }
 
-const useSimulationDetails = (simulation: DtoOfSimulation) => {
+const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
   const isPolling = shouldPollSimulation(simulation);
   const queryClient = useQueryClient();
   const summaryQuery = useQuery(queriesOfSimulation.summary(simulation.id, isPolling));

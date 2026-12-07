@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
 
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
 import { useDeleteMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
@@ -40,7 +40,7 @@ interface PropsOfPageForSimulationDetails {
   idOfPrototype: string;
   onRetryPageData: () => Promise<void>;
   refreshErrorOfPageData: Error | null;
-  simulation: DtoOfSimulation;
+  simulation: ResponseOfSimulationDetails;
 }
 
 const DESCRIPTION_OF_SIMULATION_DELETION =

@@ -9,7 +9,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 
-import type { DtoOfProjectSummary } from "@/shared/api/generated/projects/commands";
+import type { ProjectListItem } from "@/shared/api/generated/projects/commands";
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
@@ -38,7 +38,7 @@ interface PropsOfPageForProjectList {
   queryOfSearch: string;
 }
 
-const columnsOfProject = createColumnsOfEntity<DtoOfProjectSummary>({
+const columnsOfProject = createColumnsOfEntity<ProjectListItem>({
   getSearchableText: (project) => `${project.name} ${project.notes}`,
   namesOfEntity: DEFINITION_OF_PROJECT.names,
   renderNameLink: (project) => (
@@ -46,7 +46,7 @@ const columnsOfProject = createColumnsOfEntity<DtoOfProjectSummary>({
   ),
 });
 
-const MobileRowOfProject = ({ record: project }: { record: DtoOfProjectSummary }) => (
+const MobileRowOfProject = ({ record: project }: { record: ProjectListItem }) => (
   <MobileRowOfResource
     name={project.name}
     render={<Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />}
@@ -59,7 +59,7 @@ const TableOfProjects = ({
   onSearchChange,
   valueOfSearch,
 }: {
-  data: DtoOfProjectSummary[];
+  data: ProjectListItem[];
   isLoading?: boolean;
   onSearchChange: (value: string) => void;
   valueOfSearch: string;

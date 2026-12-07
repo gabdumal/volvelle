@@ -1,4 +1,7 @@
-import type { DtoOfProject, DtoOfProjectSummary } from "@/shared/api/generated/projects/commands";
+import type {
+  ProjectListItem,
+  ResponseOfProjectDetails,
+} from "@/shared/api/generated/projects/commands";
 
 import { IDS_OF_DEVELOPMENT_FIXTURES } from "@/shared/development/ids-of-development-fixtures";
 
@@ -6,15 +9,15 @@ const PROJECT = {
   id: IDS_OF_DEVELOPMENT_FIXTURES.project,
   name: "Adugo research",
   notes: "Development fixture for project pages and project selectors.",
-} satisfies DtoOfProject;
+} satisfies ResponseOfProjectDetails;
 
 const SECONDARY_PROJECT = {
   id: IDS_OF_DEVELOPMENT_FIXTURES.projectSecondary,
   name: "Abstract strategy games",
   notes: "A second project used to exercise populated collection states.",
-} satisfies DtoOfProject;
+} satisfies ResponseOfProjectDetails;
 
-const PROJECTS = [PROJECT, SECONDARY_PROJECT] satisfies DtoOfProjectSummary[];
-const EMPTY_PROJECTS: DtoOfProjectSummary[] = [];
+const PROJECTS = [PROJECT, SECONDARY_PROJECT] satisfies ProjectListItem[];
+const EMPTY_PROJECTS: ProjectListItem[] = [];
 
 export { EMPTY_PROJECTS, PROJECT, PROJECTS, SECONDARY_PROJECT };

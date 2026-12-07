@@ -22,9 +22,10 @@ import {
   TRIALS_OF_QUEUED_SIMULATION,
 } from "@/features/simulations/development/fixtures-of-simulation";
 import {
-  CATALOGUE_OF_VARIANTS,
-  EMPTY_CATALOGUE_OF_VARIANTS,
+  EMPTY_VARIANTS_OF_PROTOTYPE,
   VARIANT,
+  VARIANTS_OF_PROTOTYPE,
+  VARIANT_CREATION_REQUIREMENTS,
   VARIANT_WITHOUT_ORIGIN,
 } from "@/features/variants/development/fixtures-of-variant";
 import {
@@ -33,12 +34,9 @@ import {
 } from "@/shared/development/registry-of-development-queries";
 import { REGISTRY_OF_DEVELOPMENT_ROUTES } from "@/shared/development/registry-of-development-routes";
 import { validateDevelopmentScenarios } from "@/shared/development/validate-development-scenarios";
-import { EMPTY } from "@/shared/lib/utils";
 
 const NEGATIVE_DELAY_IN_MILLISECONDS = -1;
-const COUNT_OF_OPTION_CATEGORIES_IN_EMPTY_CATALOGUE = 2;
-const COUNT_OF_ORIGIN_DEFINITIONS_IN_EMPTY_CATALOGUE = 2;
-const COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS_IN_EMPTY_CATALOGUE = 2;
+const COUNT_OF_OPTION_CATEGORIES_FOR_VARIATION = 2;
 const MINIMUM_COUNT_OF_OPTION_ITEMS_FOR_VARIATION = 2;
 const COUNT_OF_ORIGINS_ON_VARIANT = 2;
 
@@ -64,17 +62,27 @@ describe("development scenario validation", () => {
       { expectedState: "error", id: "projects:error", idOfQuery: "projects:list" },
       { expectedState: "pending", id: "prototypes:loading", idOfQuery: "prototypes:list" },
       { expectedState: "error", id: "prototypes:error", idOfQuery: "prototypes:list" },
-      { expectedState: "pending", id: "variants:loading", idOfQuery: "variants:catalogue" },
-      { expectedState: "error", id: "variants:error", idOfQuery: "variants:catalogue" },
+      { expectedState: "pending", id: "variants:loading", idOfQuery: "variants:list" },
+      { expectedState: "error", id: "variants:error", idOfQuery: "variants:list" },
+      {
+        expectedState: "pending",
+        id: "variants:creation-requirements-loading",
+        idOfQuery: "variants:creation-requirements",
+      },
+      {
+        expectedState: "error",
+        id: "variants:creation-requirements-error",
+        idOfQuery: "variants:creation-requirements",
+      },
       {
         expectedState: "pending",
         id: "simulations:variant-history-loading",
-        idOfQuery: "simulations:list-of-variant",
+        idOfQuery: "simulations:list",
       },
       {
         expectedState: "error",
         id: "simulations:variant-history-error",
-        idOfQuery: "simulations:list-of-variant",
+        idOfQuery: "simulations:list",
       },
       {
         expectedState: "pending",
@@ -133,8 +141,12 @@ describe("development scenario validation", () => {
     }
 
     for (const id of idsOfScenariosWithVariantAncestor) {
-      expect(scenarios[id].queries["variants:catalogue"]).toEqual({
-        data: CATALOGUE_OF_VARIANTS,
+      expect(scenarios[id].queries["variants:list"]).toEqual({
+        data: VARIANTS_OF_PROTOTYPE,
+        state: "success",
+      });
+      expect(scenarios[id].queries["variants:creation-requirements"]).toEqual({
+        data: VARIANT_CREATION_REQUIREMENTS,
         state: "success",
       });
     }
@@ -178,7 +190,10 @@ describe("development scenario validation", () => {
 
   it("keeps the shared fixture relationships coherent across features", () => {
     expect(PROTOTYPE.idOfProject).toBe(PROJECT.id);
-    expect(CATALOGUE_OF_VARIANTS.idOfPrototype).toBe(PROTOTYPE.id);
+    // oxlint-disable-next-line typescript/no-unnecessary-condition
+    expect(VARIANTS_OF_PROTOTYPE.every((variant) => variant.idOfPrototype === PROTOTYPE.id)).toBe(
+      true,
+    );
     expect(VARIANT.idOfPrototype).toBe(PROTOTYPE.id);
     expect(SIMULATION.idOfVariant).toBe(VARIANT.id);
     expect(SIMULATION_QUEUE_STATUS.idOfActiveSimulation).toBe(SIMULATION.id);
@@ -210,36 +225,25 @@ describe("development scenario validation", () => {
     );
   });
 
-  it("keeps inspection available when all automatic base configurations fail", () => {
-    const { data } =
-      CONFIGURATION_OF_DEVELOPMENT_SCENARIOS.scenarios["variants:empty"].queries[
-        "variants:catalogue"
-      ];
+  it("keeps Variant list and creation requirements independently available", () => {
+    const { queries } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS.scenarios["variants:empty"];
 
-    expect(data.variants).toEqual([]);
-    expect(data.inspection.categoriesOfOptions).toHaveLength(
-      COUNT_OF_OPTION_CATEGORIES_IN_EMPTY_CATALOGUE,
-    );
-    expect(data.inspection.originDefinitions).toHaveLength(
-      COUNT_OF_ORIGIN_DEFINITIONS_IN_EMPTY_CATALOGUE,
-    );
-    expect(data.countOfAutomaticBaseConfigurations).toBe(
-      COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS_IN_EMPTY_CATALOGUE,
-    );
-    expect(data.countOfSuccessfulAutomaticBaseConfigurations).toBe(EMPTY);
-    expect(data.countOfFailedAutomaticBaseConfigurations).toBe(
-      COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS_IN_EMPTY_CATALOGUE,
-    );
-    expect(data.diagnostics).toContainEqual(expect.objectContaining({ severity: "error" }));
-    expect(data).toEqual(EMPTY_CATALOGUE_OF_VARIANTS);
+    expect(queries["variants:list"]).toEqual({
+      data: EMPTY_VARIANTS_OF_PROTOTYPE,
+      state: "success",
+    });
+    expect(queries["variants:creation-requirements"]).toEqual({
+      data: VARIANT_CREATION_REQUIREMENTS,
+      state: "success",
+    });
   });
 
   it("covers multiple Origins and a Variant without any Origin attribution", () => {
-    expect(CATALOGUE_OF_VARIANTS.inspection.categoriesOfOptions).toHaveLength(
-      COUNT_OF_OPTION_CATEGORIES_IN_EMPTY_CATALOGUE,
+    expect(VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions).toHaveLength(
+      COUNT_OF_OPTION_CATEGORIES_FOR_VARIATION,
     );
     expect(
-      CATALOGUE_OF_VARIANTS.inspection.categoriesOfOptions.every(
+      VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions.every(
         (category) => category.items.length >= MINIMUM_COUNT_OF_OPTION_ITEMS_FOR_VARIATION,
       ),
     ).toBe(true);

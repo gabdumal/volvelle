@@ -1,13 +1,15 @@
-import type { DtoOfPrototype } from "@/shared/api/generated/prototypes/commands";
+import type { ResponseOfPrototypeDetails } from "@/shared/api/generated/prototypes/commands";
 
 import { apiOfPrototype } from "@/features/prototypes/data-access/api-of-prototype";
 import { createEntityQueries } from "@/shared/query/create-entity-queries";
 
 const keysOfPrototype = {
   all: ["prototypes"] as const,
-  detail: (idOfProject: DtoOfPrototype["idOfProject"], idOfPrototype: DtoOfPrototype["id"]) =>
-    ["prototypes", "detail", idOfProject, idOfPrototype] as const,
-  list: (idOfProject: DtoOfPrototype["idOfProject"]) =>
+  detail: (
+    idOfProject: ResponseOfPrototypeDetails["idOfProject"],
+    idOfPrototype: ResponseOfPrototypeDetails["id"],
+  ) => ["prototypes", "detail", idOfProject, idOfPrototype] as const,
+  list: (idOfProject: ResponseOfPrototypeDetails["idOfProject"]) =>
     ["prototypes", "list", idOfProject] as const,
 };
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
+import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
 
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 import { createSchemaOfEntityNotes } from "@/shared/forms/schemas/schema-of-entity-notes";
@@ -21,7 +21,7 @@ const FIELDS_OF_FORM_OF_VARIANT_ANNOTATIONS = ["name", "notes"] as const;
 type FieldOfFormOfVariantAnnotations = (typeof FIELDS_OF_FORM_OF_VARIANT_ANNOTATIONS)[number];
 
 const getValuesOfFormOfVariantAnnotations = (
-  variant: DtoOfVariant,
+  variant: VariantInPrototypeList,
 ): ValuesOfFormOfVariantAnnotations => ({
   name: variant.name ?? "",
   notes: variant.notes,

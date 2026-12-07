@@ -1,27 +1,48 @@
 import type {
   CommandErrorOfVariant,
-  DtoOfVariantCatalogue_Serialize,
-  DtoOfVariantCreation_Serialize,
-  DtoOfVariant_Serialize,
-  InspectionOfPrototype_Serialize,
+  DiagnosticOfAutomaticVariantMaterialization_Serialize,
+  KindOfOriginDefinition,
+  OptionCategoryOfPrototype_Serialize,
   OptionSelection,
-  RequestToCreateVariant,
-  RequestToUpdateActivationOfVariants,
-  RequestToUpdateAnnotationsOfVariant,
+  RequestToCreateVariant_Deserialize as RequestToCreateVariantDeserialize,
+  RequestToUpdateVariantActivations,
+  RequestToUpdateVariantAnnotations_Deserialize,
+  ResponseOfAutomaticVariantMaterialization_Serialize,
+  ResponseOfVariantCreationRequirements_Serialize,
+  ResponseOfVariantCreation_Serialize,
+  ResponseOfVariantUpdate_Serialize,
+  VariantInPrototypeList_Serialize,
 } from "@/shared/api/generated/variants/commands";
 
 import { ERROR_CODES_OF_VARIANT } from "@/shared/api/generated/variants/errors";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 import { countGraphemes } from "@/shared/lib/strings";
 
+type RequestToUpdateVariantAnnotationsDeserialize = RequestToUpdateVariantAnnotations_Deserialize;
+
 type ResultOfMock<TData> =
   | { data: TData; status: "ok" }
   | { error: CommandErrorOfVariant; status: "error" };
 
-/*
- * The Adugo source used by this mock has one End Rules category with two choices and no named
- * rulesets. The alternative configuration is valid but has no matching Origin Definition.
- */
+interface RuleOfOriginCategory {
+  idOfOptionCategory: string;
+  idsOfAllowedOptionItems: string[];
+}
+
+interface RuleOfOrigin {
+  categories: RuleOfOriginCategory[];
+  displayName: string;
+  id: string;
+  kind: KindOfOriginDefinition;
+}
+
+interface StateOfMockPrototype {
+  automaticMaterialization: ResponseOfAutomaticVariantMaterialization_Serialize;
+  creationRequirements: ResponseOfVariantCreationRequirements_Serialize;
+  origins: RuleOfOrigin[];
+  variants: VariantInPrototypeList_Serialize[];
+}
+
 const ID_OF_DEFAULT_VARIANT = "00000000-0000-4000-8000-000000000001";
 const ID_OF_OPTION_CATEGORY_END_RULES = "mock-option-category-end-rules";
 const ID_OF_OPTION_ITEM_CAPTURE_ALL = "mock-option-item-capture-all-dogs";
@@ -38,7 +59,9 @@ const COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS = 1;
 
 let nextMockVariantId = INITIAL_MOCK_VARIANT_SEQUENCE;
 
-const createMockInspection = (idOfPrototype: string): InspectionOfPrototype_Serialize => ({
+const createMockCreationRequirements = (
+  idOfPrototype: string,
+): ResponseOfVariantCreationRequirements_Serialize => ({
   categoriesOfOptions: [
     {
       declarationOrder: INDEX_OF_FIRST_DECLARATION,
@@ -70,25 +93,8 @@ const createMockInspection = (idOfPrototype: string): InspectionOfPrototype_Seri
     },
   ],
   defaultOptionsInEffect: ["End Rules: Capture all the dogs"],
+  idOfPrototype,
   metadataOfGame: { countOfBoardSites: null, countOfPlayers: COUNT_OF_PLAYERS, name: "Adugo" },
-  originDefinitions: [
-    {
-      categories: [
-        {
-          idOfBaseOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL,
-          idOfOptionCategory: ID_OF_OPTION_CATEGORY_END_RULES,
-          idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM_CAPTURE_ALL],
-          selectionMode: "fixed",
-        },
-      ],
-      declarationOrder: INDEX_OF_FIRST_DECLARATION,
-      displayName: "Default Game",
-      id: ID_OF_ORIGIN_DEFINITION_DEFAULT_GAME,
-      idOfPrototype,
-      kind: "defaultGame",
-      priority: LENGTH_OF_EMPTY_COLLECTION,
-    },
-  ],
 });
 
 const optionSelection = (idOfOptionItem: string): OptionSelection => ({
@@ -96,39 +102,57 @@ const optionSelection = (idOfOptionItem: string): OptionSelection => ({
   idOfOptionItem,
 });
 
-const createMockCatalogue = (idOfPrototype: string): DtoOfVariantCatalogue_Serialize => {
-  const inspection = createMockInspection(idOfPrototype);
-  const defaultOrigin = {
-    displayName: "Default Game",
-    idOfOriginDefinition: ID_OF_ORIGIN_DEFINITION_DEFAULT_GAME,
-    kind: "defaultGame" as const,
-  };
-
-  return {
-    countOfAutomaticBaseConfigurations: COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS,
-    countOfFailedAutomaticBaseConfigurations: LENGTH_OF_EMPTY_COLLECTION,
-    countOfSuccessfulAutomaticBaseConfigurations: COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS,
-    diagnostics: [],
-    idOfPrototype,
-    inspection,
-    variants: [
+const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype => {
+  const creationRequirements = createMockCreationRequirements(idOfPrototype);
+  const defaultOrigin: RuleOfOrigin = {
+    categories: [
       {
-        fingerprint: "mock:adugo-default-configuration",
-        id: ID_OF_DEFAULT_VARIANT,
-        idOfPrototype,
-        isActive: true,
-        metadataOfGame: { ...inspection.metadataOfGame },
-        name: null,
-        notes: "",
-        optionSelections: [optionSelection(ID_OF_OPTION_ITEM_CAPTURE_ALL)],
-        optionsInEffect: ["End Rules: Capture all the dogs"],
-        origins: [defaultOrigin],
+        idOfOptionCategory: ID_OF_OPTION_CATEGORY_END_RULES,
+        idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM_CAPTURE_ALL],
       },
     ],
+    displayName: "Default Game",
+    id: ID_OF_ORIGIN_DEFINITION_DEFAULT_GAME,
+    kind: "defaultGame",
+  };
+  const variants: VariantInPrototypeList_Serialize[] = [
+    {
+      fingerprint: "mock:adugo-default-configuration",
+      id: ID_OF_DEFAULT_VARIANT,
+      idOfPrototype,
+      isActive: true,
+      metadataOfGame: { ...creationRequirements.metadataOfGame },
+      name: null,
+      notes: "",
+      optionSelections: [optionSelection(ID_OF_OPTION_ITEM_CAPTURE_ALL)],
+      optionsInEffect: ["End Rules: Capture all the dogs"],
+      origins: [
+        {
+          displayName: defaultOrigin.displayName,
+          idOfOriginDefinition: defaultOrigin.id,
+          kind: defaultOrigin.kind,
+        },
+      ],
+    },
+  ];
+
+  return {
+    automaticMaterialization: {
+      countOfAutomaticBaseConfigurations: COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS,
+      countOfFailedAutomaticBaseConfigurations: LENGTH_OF_EMPTY_COLLECTION,
+      countOfSuccessfulAutomaticBaseConfigurations: COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS,
+      diagnostics: [],
+      idOfPrototype,
+    },
+    creationRequirements,
+    origins: [defaultOrigin],
+    variants,
   };
 };
 
-const cloneVariant = (variant: DtoOfVariant_Serialize): DtoOfVariant_Serialize => ({
+const cloneVariant = (
+  variant: VariantInPrototypeList_Serialize,
+): VariantInPrototypeList_Serialize => ({
   ...variant,
   metadataOfGame: { ...variant.metadataOfGame },
   optionSelections: variant.optionSelections.map((selection) => ({ ...selection })),
@@ -136,11 +160,11 @@ const cloneVariant = (variant: DtoOfVariant_Serialize): DtoOfVariant_Serialize =
   origins: variant.origins.map((origin) => ({ ...origin })),
 });
 
-const cloneInspection = (
-  inspection: InspectionOfPrototype_Serialize,
-): InspectionOfPrototype_Serialize => ({
-  ...inspection,
-  categoriesOfOptions: inspection.categoriesOfOptions.map((category) => ({
+const cloneCreationRequirements = (
+  requirements: ResponseOfVariantCreationRequirements_Serialize,
+): ResponseOfVariantCreationRequirements_Serialize => ({
+  ...requirements,
+  categoriesOfOptions: requirements.categoriesOfOptions.map((category) => ({
     ...category,
     items: category.items.map((item) => ({
       ...item,
@@ -149,42 +173,34 @@ const cloneInspection = (
     })),
     tagsOfArguments: [...category.tagsOfArguments],
   })),
-  defaultOptionsInEffect: [...inspection.defaultOptionsInEffect],
-  metadataOfGame: { ...inspection.metadataOfGame },
-  originDefinitions: inspection.originDefinitions.map((origin) => ({
-    ...origin,
-    categories: origin.categories.map((category) => ({
-      ...category,
-      idsOfAllowedOptionItems: [...category.idsOfAllowedOptionItems],
-    })),
-  })),
+  defaultOptionsInEffect: [...requirements.defaultOptionsInEffect],
+  metadataOfGame: { ...requirements.metadataOfGame },
 });
 
-const cloneCatalogue = (
-  catalogue: DtoOfVariantCatalogue_Serialize,
-): DtoOfVariantCatalogue_Serialize => ({
-  ...catalogue,
-  diagnostics: catalogue.diagnostics.map((diagnostic) => ({
-    ...diagnostic,
-    optionsOfRequest: [...diagnostic.optionsOfRequest],
-    origins: diagnostic.origins.map((origin) => ({ ...origin })),
-  })),
-  inspection: cloneInspection(catalogue.inspection),
-  variants: catalogue.variants.map(cloneVariant),
+const cloneAutomaticMaterialization = (
+  materialization: ResponseOfAutomaticVariantMaterialization_Serialize,
+): ResponseOfAutomaticVariantMaterialization_Serialize => ({
+  ...materialization,
+  diagnostics: materialization.diagnostics.map(
+    (diagnostic): DiagnosticOfAutomaticVariantMaterialization_Serialize => ({
+      ...diagnostic,
+      optionsOfRequest: [...diagnostic.optionsOfRequest],
+      origins: diagnostic.origins.map((origin) => ({ ...origin })),
+    }),
+  ),
 });
 
-const CATALOGUES_BY_PROTOTYPE = new Map<string, DtoOfVariantCatalogue_Serialize>();
+const STATES_OF_MOCK_PROTOTYPES = new Map<string, StateOfMockPrototype>();
 
-const catalogueOfPrototype = (idOfPrototype: string): DtoOfVariantCatalogue_Serialize => {
-  const existingCatalogue = CATALOGUES_BY_PROTOTYPE.get(idOfPrototype);
-
-  if (typeof existingCatalogue !== "undefined") {
-    return existingCatalogue;
+const stateOfMockPrototype = (idOfPrototype: string): StateOfMockPrototype => {
+  const existingState = STATES_OF_MOCK_PROTOTYPES.get(idOfPrototype);
+  if (typeof existingState !== "undefined") {
+    return existingState;
   }
 
-  const catalogue = createMockCatalogue(idOfPrototype);
-  CATALOGUES_BY_PROTOTYPE.set(idOfPrototype, catalogue);
-  return catalogue;
+  const state = createMockStateOfPrototype(idOfPrototype);
+  STATES_OF_MOCK_PROTOTYPES.set(idOfPrototype, state);
+  return state;
 };
 
 const commandErrorOfMock = (
@@ -212,12 +228,11 @@ const keyOfName = (name: string | null): string | null =>
   name?.normalize("NFC").toLocaleLowerCase("en") ?? null;
 
 const hasDuplicateName = (
-  variants: readonly DtoOfVariant_Serialize[],
+  variants: readonly VariantInPrototypeList_Serialize[],
   name: string | null,
   idOfVariantToExclude?: string,
 ): boolean => {
   const keyOfNewName = keyOfName(name);
-
   return (
     keyOfNewName !== null &&
     variants.some(
@@ -227,10 +242,10 @@ const hasDuplicateName = (
 };
 
 const normalizeOptionSelections = (
-  inspection: InspectionOfPrototype_Serialize,
+  categories: readonly OptionCategoryOfPrototype_Serialize[],
   selections: readonly OptionSelection[],
 ): OptionSelection[] | null => {
-  if (selections.length !== inspection.categoriesOfOptions.length) {
+  if (selections.length !== categories.length) {
     return null;
   }
 
@@ -239,12 +254,11 @@ const normalizeOptionSelections = (
     if (selectionsByCategory.has(selection.idOfOptionCategory)) {
       return null;
     }
-
     selectionsByCategory.set(selection.idOfOptionCategory, selection.idOfOptionItem);
   }
 
   const normalized: OptionSelection[] = [];
-  for (const category of inspection.categoriesOfOptions) {
+  for (const category of categories) {
     const idOfOptionItem = selectionsByCategory.get(category.id);
     if (
       typeof idOfOptionItem === "undefined" ||
@@ -252,24 +266,21 @@ const normalizeOptionSelections = (
     ) {
       return null;
     }
-
     normalized.push({ idOfOptionCategory: category.id, idOfOptionItem });
   }
-
   return normalized;
 };
 
 const matchingOriginsOfVariant = (
-  inspection: InspectionOfPrototype_Serialize,
+  origins: readonly RuleOfOrigin[],
   selections: readonly OptionSelection[],
-): DtoOfVariant_Serialize["origins"] => {
+): VariantInPrototypeList_Serialize["origins"] => {
   const selectionsByCategory = new Map(
     selections.map((selection) => [selection.idOfOptionCategory, selection.idOfOptionItem]),
   );
-
-  return inspection.originDefinitions
-    .filter((originDefinition) =>
-      originDefinition.categories.every((category) => {
+  return origins
+    .filter((origin) =>
+      origin.categories.every((category) => {
         const idOfSelectedItem = selectionsByCategory.get(category.idOfOptionCategory);
         return (
           typeof idOfSelectedItem !== "undefined" &&
@@ -277,18 +288,17 @@ const matchingOriginsOfVariant = (
         );
       }),
     )
-    .map((originDefinition) => ({
-      displayName: originDefinition.displayName,
-      idOfOriginDefinition: originDefinition.id,
-      kind: originDefinition.kind,
+    .map((origin) => ({
+      displayName: origin.displayName,
+      idOfOriginDefinition: origin.id,
+      kind: origin.kind,
     }));
 };
 
 const validateCreationAnnotations = (
-  request: RequestToCreateVariant,
+  request: RequestToCreateVariantDeserialize,
 ): CommandErrorOfVariant | null => {
   const name = request.name?.trim() ?? "";
-
   if (name.length > LENGTH_OF_EMPTY_COLLECTION) {
     if (countGraphemes(name) > RULES_OF_VARIANT.name.maxGraphemes) {
       return commandErrorOfMock(
@@ -304,7 +314,6 @@ const validateCreationAnnotations = (
       "name",
     );
   }
-
   if (countGraphemes(request.notes) > RULES_OF_VARIANT.notes.maxGraphemes) {
     return commandErrorOfMock(
       ERROR_CODES_OF_VARIANT.notesAreTooLong,
@@ -312,27 +321,32 @@ const validateCreationAnnotations = (
       "notes",
     );
   }
-
   return null;
 };
 
-const getMockCatalogueOfVariant = (idOfPrototype: string): DtoOfVariantCatalogue_Serialize =>
-  cloneCatalogue(catalogueOfPrototype(idOfPrototype));
+const getMockVariantsOfPrototype = (
+  idOfPrototype: string,
+): ResultOfMock<VariantInPrototypeList_Serialize[]> => ({
+  data: stateOfMockPrototype(idOfPrototype).variants.map(cloneVariant),
+  status: "ok",
+});
+
+const getMockRequirementsForVariantCreation = (
+  idOfPrototype: string,
+): ResponseOfVariantCreationRequirements_Serialize =>
+  cloneCreationRequirements(stateOfMockPrototype(idOfPrototype).creationRequirements);
+
+const getMockAutomaticVariantMaterializationOfPrototype = (
+  idOfPrototype: string,
+): ResponseOfAutomaticVariantMaterialization_Serialize =>
+  cloneAutomaticMaterialization(stateOfMockPrototype(idOfPrototype).automaticMaterialization);
 
 const createMockVariant = (
-  request: RequestToCreateVariant,
-): ResultOfMock<DtoOfVariantCreation_Serialize> => {
-  const catalogue = CATALOGUES_BY_PROTOTYPE.get(request.idOfPrototype);
-
-  if (typeof catalogue === "undefined") {
-    return errorOfMock(
-      ERROR_CODES_OF_VARIANT.catalogueOfVariantsNotFound,
-      "The variant catalogue could not be found.",
-    );
-  }
-
+  request: RequestToCreateVariantDeserialize,
+): ResultOfMock<ResponseOfVariantCreation_Serialize> => {
+  const state = stateOfMockPrototype(request.idOfPrototype);
   const normalizedSelections = normalizeOptionSelections(
-    catalogue.inspection,
+    state.creationRequirements.categoriesOfOptions,
     request.optionSelections,
   );
   if (normalizedSelections === null) {
@@ -343,13 +357,12 @@ const createMockVariant = (
   }
 
   const keyOfRequestedSelections = keyOfSelections(normalizedSelections);
-  const existingVariant = catalogue.variants.find(
+  const existingVariant = state.variants.find(
     (variant) => keyOfSelections(variant.optionSelections) === keyOfRequestedSelections,
   );
-
   if (typeof existingVariant !== "undefined") {
-    // Reconcile every matching Origin without changing annotations or activation.
-    existingVariant.origins = matchingOriginsOfVariant(catalogue.inspection, normalizedSelections);
+    // Reconcile Origins without changing the existing Variant's annotations or activation.
+    existingVariant.origins = matchingOriginsOfVariant(state.origins, normalizedSelections);
     return {
       data: { alreadyExisted: true, variant: cloneVariant(existingVariant) },
       status: "ok",
@@ -363,7 +376,7 @@ const createMockVariant = (
 
   const trimmedName = request.name?.trim() ?? "";
   const name = trimmedName.length > LENGTH_OF_EMPTY_COLLECTION ? trimmedName : null;
-  if (hasDuplicateName(catalogue.variants, name)) {
+  if (hasDuplicateName(state.variants, name)) {
     return errorOfMock(
       ERROR_CODES_OF_VARIANT.nameIsDuplicate,
       "Another variant in this prototype already uses that name.",
@@ -372,50 +385,44 @@ const createMockVariant = (
   }
 
   const itemsById = new Map(
-    catalogue.inspection.categoriesOfOptions.flatMap((category) =>
+    state.creationRequirements.categoriesOfOptions.flatMap((category) =>
       category.items.map((item) => [item.id, item] as const),
     ),
   );
   const optionsInEffect = normalizedSelections.map(
     (selection) => itemsById.get(selection.idOfOptionItem)?.selection ?? "",
   );
-  const variant: DtoOfVariant_Serialize = {
+  const variant: VariantInPrototypeList_Serialize = {
     fingerprint: `mock:${keyOfSelections(normalizedSelections)}`,
     id: `mock-variant-${nextMockVariantId}`,
     idOfPrototype: request.idOfPrototype,
     isActive: request.isActive,
-    metadataOfGame: { ...catalogue.inspection.metadataOfGame },
+    metadataOfGame: { ...state.creationRequirements.metadataOfGame },
     name,
     notes: request.notes,
     optionSelections: normalizedSelections,
     optionsInEffect,
-    origins: matchingOriginsOfVariant(catalogue.inspection, normalizedSelections),
+    origins: matchingOriginsOfVariant(state.origins, normalizedSelections),
   };
   nextMockVariantId += INCREMENT_OF_VARIANT_SEQUENCE;
-  catalogue.variants.push(variant);
+  state.variants.push(variant);
 
-  return {
-    data: { alreadyExisted: false, variant: cloneVariant(variant) },
-    status: "ok",
-  };
+  return { data: { alreadyExisted: false, variant: cloneVariant(variant) }, status: "ok" };
 };
 
 const updateMockActivationOfVariant = (
-  request: RequestToUpdateActivationOfVariants,
-): ResultOfMock<DtoOfVariantCatalogue_Serialize> => {
-  const catalogue = CATALOGUES_BY_PROTOTYPE.get(request.idOfPrototype);
-
-  if (typeof catalogue === "undefined") {
+  request: RequestToUpdateVariantActivations,
+): ResultOfMock<null> => {
+  const state = STATES_OF_MOCK_PROTOTYPES.get(request.idOfPrototype);
+  if (typeof state === "undefined") {
     return errorOfMock(
-      ERROR_CODES_OF_VARIANT.catalogueOfVariantsNotFound,
-      "The variant catalogue could not be found.",
+      ERROR_CODES_OF_VARIANT.inspectionOfPrototypeNotFound,
+      "The prototype inspection could not be found.",
     );
   }
 
-  const idsOfVariants = new Set(catalogue.variants.map((variant) => variant.id));
-  const updatesAreValid = request.updates.every((update) => idsOfVariants.has(update.idOfVariant));
-
-  if (!updatesAreValid) {
+  const idsOfVariants = new Set(state.variants.map((variant) => variant.id));
+  if (!request.updates.every((update) => idsOfVariants.has(update.idOfVariant))) {
     return errorOfMock(
       ERROR_CODES_OF_VARIANT.invalidUpdateOfActivation,
       "One or more variants do not belong to this prototype.",
@@ -423,34 +430,29 @@ const updateMockActivationOfVariant = (
   }
 
   for (const update of request.updates) {
-    const variant = catalogue.variants.find((candidate) => candidate.id === update.idOfVariant);
-
+    const variant = state.variants.find((candidate) => candidate.id === update.idOfVariant);
     if (typeof variant !== "undefined") {
       variant.isActive = update.isActive;
     }
   }
-
-  return { data: cloneCatalogue(catalogue), status: "ok" };
+  return { data: null, status: "ok" };
 };
 
 const updateMockAnnotationsOfVariant = (
-  request: RequestToUpdateAnnotationsOfVariant,
-): ResultOfMock<DtoOfVariant_Serialize> => {
-  const catalogue = CATALOGUES_BY_PROTOTYPE.get(request.idOfPrototype);
-
-  if (typeof catalogue === "undefined") {
+  request: RequestToUpdateVariantAnnotationsDeserialize,
+): ResultOfMock<ResponseOfVariantUpdate_Serialize> => {
+  const state = STATES_OF_MOCK_PROTOTYPES.get(request.idOfPrototype);
+  if (typeof state === "undefined") {
     return errorOfMock(ERROR_CODES_OF_VARIANT.variantNotFound, "The variant could not be found.");
   }
 
-  const variant = catalogue.variants.find((candidate) => candidate.id === request.idOfVariant);
-
+  const variant = state.variants.find((candidate) => candidate.id === request.idOfVariant);
   if (typeof variant === "undefined") {
     return errorOfMock(ERROR_CODES_OF_VARIANT.variantNotFound, "The variant could not be found.");
   }
 
   const trimmedName = request.name?.trim() ?? "";
   const name = trimmedName.length > LENGTH_OF_EMPTY_COLLECTION ? trimmedName : null;
-
   if (name !== null && countGraphemes(name) > RULES_OF_VARIANT.name.maxGraphemes) {
     return errorOfMock(
       ERROR_CODES_OF_VARIANT.nameIsTooLong,
@@ -458,7 +460,6 @@ const updateMockAnnotationsOfVariant = (
       "name",
     );
   }
-
   if (countGraphemes(request.notes) > RULES_OF_VARIANT.notes.maxGraphemes) {
     return errorOfMock(
       ERROR_CODES_OF_VARIANT.notesAreTooLong,
@@ -466,8 +467,7 @@ const updateMockAnnotationsOfVariant = (
       "notes",
     );
   }
-
-  if (hasDuplicateName(catalogue.variants, name, variant.id)) {
+  if (hasDuplicateName(state.variants, name, variant.id)) {
     return errorOfMock(
       ERROR_CODES_OF_VARIANT.nameIsDuplicate,
       "Another variant in this prototype already uses that name.",
@@ -477,18 +477,25 @@ const updateMockAnnotationsOfVariant = (
 
   variant.name = name;
   variant.notes = request.notes;
-  return { data: cloneVariant(variant), status: "ok" };
+  return {
+    data: {
+      ...cloneVariant(variant),
+    },
+    status: "ok",
+  };
 };
 
-const resetMockVariantCatalogues = (): void => {
-  CATALOGUES_BY_PROTOTYPE.clear();
+const resetMockVariants = (): void => {
+  STATES_OF_MOCK_PROTOTYPES.clear();
   nextMockVariantId = INITIAL_MOCK_VARIANT_SEQUENCE;
 };
 
 export {
   createMockVariant,
-  getMockCatalogueOfVariant,
-  resetMockVariantCatalogues,
+  getMockAutomaticVariantMaterializationOfPrototype,
+  getMockRequirementsForVariantCreation,
+  getMockVariantsOfPrototype,
+  resetMockVariants,
   updateMockActivationOfVariant,
   updateMockAnnotationsOfVariant,
 };

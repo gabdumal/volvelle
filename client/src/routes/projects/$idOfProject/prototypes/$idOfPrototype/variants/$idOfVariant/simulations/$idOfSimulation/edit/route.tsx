@@ -6,7 +6,10 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 
-import type { DtoOfSimulation } from "@/shared/api/generated/simulations/commands";
+import type {
+  ResponseOfSimulationDetails,
+  ResponseOfSimulationUpdate,
+} from "@/shared/api/generated/simulations/commands";
 
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
 import { useUpdateAnnotationsMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
@@ -40,8 +43,8 @@ import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-devel
 interface PropsOfFormOfSimulationAnnotations {
   defaultValues: ValuesOfFormOfSimulationAnnotations;
   onCancel: () => Promise<unknown>;
-  onSuccess: (simulation: DtoOfSimulation) => Promise<unknown>;
-  submit: (values: ValuesOfFormOfSimulationAnnotations) => Promise<DtoOfSimulation>;
+  onSuccess: (simulation: ResponseOfSimulationUpdate) => Promise<unknown>;
+  submit: (values: ValuesOfFormOfSimulationAnnotations) => Promise<ResponseOfSimulationUpdate>;
 }
 
 const FormOfSimulationAnnotations = ({
@@ -52,7 +55,7 @@ const FormOfSimulationAnnotations = ({
 }: PropsOfFormOfSimulationAnnotations) => {
   const form = useFormForEntity<
     ValuesOfFormOfSimulationAnnotations,
-    DtoOfSimulation,
+    ResponseOfSimulationUpdate,
     FieldOfFormOfSimulationAnnotations
   >({
     allowedFields: FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS,
@@ -103,7 +106,7 @@ interface PropsOfPageForSimulationEditing {
   idOfPrototype: string;
   onRetryPageData: () => Promise<void>;
   refreshErrorOfPageData: Error | null;
-  simulation: DtoOfSimulation;
+  simulation: ResponseOfSimulationDetails;
 }
 
 const PageForSimulationEditing = ({

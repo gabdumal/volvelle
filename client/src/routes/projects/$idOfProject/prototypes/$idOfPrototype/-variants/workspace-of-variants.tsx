@@ -1,7 +1,7 @@
 import { IconEyeOff } from "@tabler/icons-react";
 import { type ReactElement, type ReactNode, useMemo } from "react";
 
-import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
+import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
 import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
 
 import { useUpdateActivationMutationOfVariant } from "@/features/variants/data-access/mutations-of-variant";
@@ -29,7 +29,7 @@ import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 
-type VariantsForWorkspace = readonly [DtoOfVariant, ...DtoOfVariant[]];
+type VariantsForWorkspace = readonly [VariantInPrototypeList, ...VariantInPrototypeList[]];
 
 const LENGTH_OF_EMPTY_COLLECTION = 0;
 const COUNT_FOR_SINGULAR_CHANGE_LABEL = 1;
@@ -56,12 +56,12 @@ interface PropsOfTableOfVariants {
   idOfPrototype: string;
   include?: IncludeColumnOfVariant;
   onBulkActivationChange?: (
-    variantsAfterFiltering: readonly DtoOfVariant[],
+    variantsAfterFiltering: readonly VariantInPrototypeList[],
     isActive: boolean,
   ) => void;
   renderResults?: (countOfFilteredVariants: number) => ReactNode;
   title: string;
-  variants: readonly DtoOfVariant[];
+  variants: readonly VariantInPrototypeList[];
 }
 
 const CLASS_OF_TABLE_COLUMN: Readonly<Record<string, string>> = {
@@ -216,7 +216,7 @@ interface PropsOfTableOfActiveVariants {
   countOfTotalVariants: number;
   idOfProject: string;
   idOfPrototype: string;
-  variants: readonly DtoOfVariant[];
+  variants: readonly VariantInPrototypeList[];
 }
 
 const EmptyStateOfIncludedVariants = () => {
@@ -309,7 +309,7 @@ const PanelForVariantManagement = ({
   const handleApply = (): void => {
     mutation
       .mutateAsync({ idOfPrototype, updates: draft.updatesOfActivation })
-      .then(draft.applySavedCatalogue)
+      .then(draft.applySavedChanges)
       .catch(() => {
         // Keep staged changes visible and show the mutation error below the table.
       });

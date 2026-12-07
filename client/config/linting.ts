@@ -14,12 +14,11 @@ const nativeRules = {
   "func-style": "warn",
   "id-length": ["error", { exceptions: ["_"] }],
   // Enforce camelCase/PascalCase identifiers and UPPER_SNAKE_CASE constants.
+  // filterFn_ and sortFn_ are genuine prefixes from Tanstack Table
+  // _Serialize and _Deserialize are genuine suffixes from Specta
   "id-match": [
     "error",
-    // TanStack Table v9 exports these API identifiers with underscores.
-    // The id-match rule cannot scope exceptions to an import source, so whitelist
-    // only the exported names used from @tanstack/react-table.
-    "^(?:_|filterFn_includesString|sortFn_alphanumeric|sortFn_text|_*[a-z][a-zA-Z0-9]*_*|_*[A-Z][a-zA-Z0-9]*_*|_*[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_*)$",
+    "^(?:_?(?:[a-z][a-zA-Z0-9]*|[A-Z][a-zA-Z0-9]*(?:_(?:Serialize|Deserialize))?|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)|filterFn_includesString|sortFn_alphanumeric|sortFn_text)$",
     {
       classFields: true,
       properties: true,

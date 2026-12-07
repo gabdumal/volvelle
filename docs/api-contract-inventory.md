@@ -58,14 +58,14 @@ The following map records the original pre-Milestone-1 command contract baseline
 
 ### 2.3 Variants
 
-| Current command | Current request | Current response | Current contract / status | Frontend consumer (to be migrated in Milestones 3–5) |
+| Current command | Current request | Current response | Current contract / status | Frontend consumer |
 |---|---|---|---|---|
-| `create_variant` | `RequestToCreateVariant` | `ResponseOfVariantCreation` | Implemented; returns the created/reused Variant and `alreadyExisted` | `apiOfVariant.create`; creation mutation |
-| `list_variants_of_prototype` | `id_of_prototype` | `Vec<VariantInPrototypeList>` | Implemented; returns only Variant list items | Replaces `apiOfVariant.getCatalogue`; target query `variants:list` |
-| `get_requirements_for_variant_creation` | `id_of_prototype` | `ResponseOfVariantCreationRequirements` | Implemented; returns game metadata, defaults, Option Categories and Items only | New dedicated creation-requirements API/query |
-| `get_automatic_variant_materialization_of_prototype` | `id_of_prototype` | `ResponseOfAutomaticVariantMaterialization` | Implemented; returns only automatic candidate counts and diagnostics | New independent materialization API/query if workspace consumes diagnostics |
-| `update_activation_of_variants` | `RequestToUpdateVariantActivations` | `()` | Implemented; mutation result carries no composite workspace payload | `apiOfVariant.updateActivation`; frontend must invalidate/refetch `variants:list` |
-| `update_annotations_of_variant` | `RequestToUpdateVariantAnnotations` | `ResponseOfVariantUpdate` | Implemented | `apiOfVariant.updateAnnotations`; annotation mutation |
+| `create_variant` | `RequestToCreateVariant` | `ResponseOfVariantCreation` | Implemented; returns the created/reused Variant and `alreadyExisted` | `apiOfVariant.create`; invalidates `variants:list` |
+| `list_variants_of_prototype` | `id_of_prototype` | `Vec<VariantInPrototypeList>` | Implemented; returns only Variant list items | `apiOfVariant.list`; `variants:list` |
+| `get_requirements_for_variant_creation` | `id_of_prototype` | `ResponseOfVariantCreationRequirements` | Implemented; returns game metadata, defaults, Option Categories and Items only | `apiOfVariant.getCreationRequirements`; `variants:creation-requirements` |
+| `get_automatic_variant_materialization_of_prototype` | `id_of_prototype` | `ResponseOfAutomaticVariantMaterialization` | Implemented; returns only automatic candidate counts and diagnostics | `apiOfVariant.getAutomaticMaterialization`; no query until a consumer exists |
+| `update_activation_of_variants` | `RequestToUpdateVariantActivations` | `()` | Implemented; mutation result carries no composite workspace payload | `apiOfVariant.updateActivation`; invalidates `variants:list` |
+| `update_annotations_of_variant` | `RequestToUpdateVariantAnnotations` | `ResponseOfVariantUpdate` | Implemented | `apiOfVariant.updateAnnotations`; invalidates `variants:list` |
 
 **Retired aggregate:** The baseline `get_catalogue_of_prototype` / `DtoOfVariantCatalogue` / `ResponseOfPrototypeVariantWorkspace` path combined Prototype inspection, Variants, and automatic materialization counts/diagnostics. Milestone 2 removed the command, Tauri response type, and aggregate persistence projection. The former `CatalogueFromStorage` was removed; persistence now has separate reads for inspection requirements, Variant list items, and automatic materialization results. Variant creation and annotation updates also consume the narrower reads rather than loading the old aggregate.
 
@@ -104,25 +104,28 @@ The Rust implementation module formerly named `variants/catalogue` is now `varia
 
 ## 3. Current query identifier inventory
 
-The currently registered resource-operation identifiers are:
+The active frontend query identifiers now name the resource operation. Parent IDs and selected agent names are query-key parameters, not parts of the identifier.
 
-| Current identifier | Planned identifier / action |
+| Current identifier | Query key scope |
 |---|---|
-| `projects:list` | `projects:list` |
-| `projects:detail` | `projects:detail` |
-| `prototypes:list` | `prototypes:list` |
-| `prototypes:detail` | `prototypes:detail` |
-| `variants:catalogue` | Retire; split into `variants:list`, `variants:creation-requirements`, and optionally `variants:automatic-materialization` |
-| `simulations:list-of-variant` | `simulations:list` (Variant ID remains a query-key parameter) |
-| `simulations:detail` | `simulations:detail` |
-| `simulations:queue` | `simulations:queue` |
-| `simulations:queue-status` | `simulations:queue-status` |
-| `simulations:trials` | `simulations:trials` |
-| `simulations:summary` | `simulations:summary` |
-| `simulations:agents-for-variant` | Replace relationship-shaped name with an agent-discovery operation identifier, with Variant ID in the key |
-| `simulations:agent-configurations` | Replace with an agent-inspection operation identifier, with Variant ID and selected agent names in the key |
+| `projects:detail` | Project ID |
+| `projects:list` | none |
+| `prototypes:detail` | Project ID, Prototype ID |
+| `prototypes:list` | Project ID |
+| `variants:list` | Prototype ID |
+| `variants:creation-requirements` | Prototype ID |
+| `simulations:agents` | Variant ID |
+| `simulations:agent-configurations` | Variant ID, normalized registered agent names |
+| `simulations:detail` | Simulation ID |
+| `simulations:list` | Variant ID |
+| `simulations:queue` | none |
+| `simulations:queue-status` | none |
+| `simulations:summary` | Simulation ID |
+| `simulations:trials` | Simulation ID |
 
-Development scenario registries and example scenarios also contain state labels such as `variants:loading`, `variants:error`, `variants:empty`, `variants:populated`, `simulations:variant-history`, and `simulations:variant-history-*`. These are scenario IDs, not necessarily query identifiers. They must be reviewed and renamed only where they encode the retired API concept; do not confuse scenario state IDs with query keys.
+`apiOfVariant.getAutomaticMaterialization(idOfPrototype)` is available as a separately validated API operation. No React Query identifier/key is registered for it because the current workspace does not consume the counts or diagnostics. Add a dedicated `variants:automatic-materialization` query only alongside a concrete UI consumer.
+
+Scenario IDs such as `variants:loading`, `variants:error`, `variants:empty`, `variants:populated`, and `simulations:variant-history` describe development scenarios; they are not query identifiers. Scenario query overrides use the operation identifiers listed above. Variant list and creation-requirements pending/error/success states remain independently overridable.
 
 Query identifier sources include feature query definitions, `client/src/shared/development/registry-of-development-queries.ts`, `client/src/app/composition/schemas-of-development-queries.ts`, and the example scenario files under `client/src/app/composition/`.
 
@@ -130,15 +133,15 @@ Query identifier sources include feature query definitions, `client/src/shared/d
 
 | Concern | Current location(s) | Required migration |
 |---|---|---|
-| Generated command/type bindings | `client/src/shared/api/generated/{projects,prototypes,variants,simulations}/commands.ts` | Regenerate from Rust after Milestones 1–2; do not hand-edit |
-| Command wrappers and runtime validation | `client/src/shared/api/api-for-commands.ts`, feature `data-access/api-of-*.ts` | Update types, command calls, schemas, and resource wording per operation |
-| Runtime response schemas | Feature `data-access/schemas-of-*.ts` | One schema per operation response/projection; remove generic entity schema reuse where meaning differs |
+| Generated command/type bindings | `client/src/shared/api/generated/{projects,prototypes,variants,simulations}/commands.ts` | Source snapshot contains the Milestone 1–2 operation contracts and Specta phase types; regenerate from Rust when the toolchain is available, never hand-edit |
+| Command wrappers and runtime validation | `client/src/shared/api/api-for-commands.ts`, feature `data-access/api-of-*.ts` | Use operation-specific request/response types, command calls, schemas, and resource wording |
+| Runtime response schemas | Feature `data-access/schemas-of-*.ts` | One named schema per operation response/projection; simulation response operations retain separate schema/type names even where fields match |
 | Query identifiers and keys | Feature `data-access/queries-of-*.ts` | Use operation/resource identifiers; parent IDs are key parameters |
 | Mutation/cache invalidation | Feature `data-access/mutations-of-*.ts` and `shared/query/operations-of-query-cache.ts` | Invalidate only reads affected by each operation |
-| Development fixtures and mocks | Feature `development/fixtures-of-*.ts`; Variant `mock-of-variant.ts` | Split catalogue fixture into Variant list, creation requirements, and materialization diagnostics |
-| Development query schema/registry | `app/composition/schemas-of-development-queries.ts`, `shared/development/registry-of-development-queries.ts` | Register independent operation query states |
-| Scenario examples/tests | `app/composition/scenarios.example.ts`, `scenarios.example.test.ts`, route tests | Update query names and preserve independent pending/error/success states |
-| Routes and views | `client/src/routes/`, feature views/components | Ensure each UI section loads its own operation; do not depend on aggregate catalogue |
+| Development fixtures and mocks | Feature `development/fixtures-of-*.ts`; Variant `mock-of-variant.ts` | The Variant fixture/mock layer now stores and returns list, creation requirements, and materialization diagnostics independently; broader scenario coverage continues in Milestone 5 |
+| Development query schema/registry | `app/composition/schemas-of-development-queries.ts`, `shared/development/registry-of-development-queries.ts` | Register `variants:list`, `variants:creation-requirements`, and operation-oriented Simulation queries separately |
+| Scenario examples/tests | `app/composition/scenarios.example.ts`, `scenarios.example.test.ts`, route tests | Scenario query overrides now use the current operation IDs; additional Milestone 5 scenario expansion remains |
+| Routes and views | `client/src/routes/`, feature views/components | Route loaders/context hooks use Prototype details and Variant list independently; no active frontend catalogue adapter remains |
 
 ## 5. Kotlin JSON-RPC boundary inventory
 
@@ -195,10 +198,10 @@ If implementation work establishes that a real SQL schema change is necessary, t
 
 The following are confirmed migration hotspots, not a mechanical global-replace list:
 
-- **Completed in Milestone 1:** Rust/Tauri entity-mirror contracts and ambiguous request names across Projects, Prototypes, Variants, and Simulations were replaced with operation-oriented contracts and contextual projections. The generated TypeScript bindings remain to be regenerated in Milestone 3; frontend adapters/schemas remain for Milestones 3–5.
-- **Completed in Milestone 2:** The backend Variant aggregate ownership (`features/variants/catalogue/*`, `CatalogueFromStorage`, `get_catalogue_of_prototype`, `DtoOfVariantCatalogue`, and `DiagnosticOfVariantCatalogue`) was removed/renamed. Corresponding frontend API/schema/query/mock/scenario names remain to be migrated in Milestones 3–5.
-- Simulation list relationship naming: `list_simulations_of_variant`, `apiOfSimulation.listOfVariant`, and `simulations:list-of-variant`.
-- Agent discovery/inspection relationship naming: `list_ludii_agents_for_variant`, `inspect_ludii_agents_for_variant`, `simulations:agents-for-variant`, and `simulations:agent-configurations`.
+- **Completed in Milestone 1:** Rust/Tauri entity-mirror contracts and ambiguous request names across Projects, Prototypes, Variants, and Simulations were replaced with operation-oriented contracts and contextual projections. The supplied generated binding files reflect those operation contracts; fresh regeneration remains pending.
+- **Completed in Milestone 2:** The backend Variant aggregate ownership (`features/variants/catalogue/*`, `CatalogueFromStorage`, `get_catalogue_of_prototype`, `DtoOfVariantCatalogue`, and `DiagnosticOfVariantCatalogue`) was removed/renamed.
+- **Implemented in Milestones 3–4:** Hand-authored frontend schemas, APIs, query identifiers, cache keys, mutations, route loaders, and development query schema registrations use operation-specific contracts. Generated files were not hand-edited. Exporter/compiler/test validation remains pending because the authoring environment has no Rust or pnpm toolchain.
+- Simulation list uses `apiOfSimulation.list` and `simulations:list`, with the Variant ID in the query key. Agent discovery and inspection use `apiOfSimulation.listAgents` / `inspectAgents`, registered as `simulations:agents` / `simulations:agent-configurations`.
 - Frontend generic entity helpers and naming (`schemas-of-entity`, `create-entity-queries`, `form-for-entity`, data table helpers) are shared UI abstractions, not necessarily API DTOs. Keep them unless the full consumer audit shows they encode entity-mirror contracts.
 
 ## 8. Ordered implementation map
@@ -234,60 +237,64 @@ This section makes the cross-layer dependency map explicit. Tests listed here ar
 
 ### Projects
 
-| Tauri operation | Frontend API method | Runtime response schema | Query/mutation | Current tests and fixtures |
-|---|---|---|---|---|
-| `create_project` | `apiOfProject.create` | `SCHEMA_OF_PROJECT` | mutation `projects:create` | `data-access/api-of-project.test.ts`; `development/fixtures-of-project.ts` |
-| `get_project` | `apiOfProject.get` | `SCHEMA_OF_PROJECT` | `projects:detail`, key `['projects','detail',id]` | `data-access/api-of-project.test.ts`; route/detail tests |
-| `list_projects` | `apiOfProject.list` | `SCHEMA_OF_PROJECT_LIST` | `projects:list`, key `['projects','list']` | `data-access/api-of-project.test.ts`; `development/fixtures-of-project.ts` |
-| `update_project` | `apiOfProject.update` | `SCHEMA_OF_PROJECT` | mutation `projects:update`; updates detail cache | `data-access/api-of-project.test.ts` |
-| `delete_project` | `apiOfProject.delete` | `SCHEMA_OF_DELETE_PROJECT_RESPONSE` (`null`) | mutation `projects:delete`; removes detail cache | `data-access/api-of-project.test.ts` |
+| Tauri operation | Frontend API method | Runtime response schema | Query/mutation and cache behavior |
+|---|---|---|---|
+| `create_project` | `apiOfProject.create` | `SCHEMA_OF_PROJECT_DETAILS` | mutation `projects:create`; invalidates the Project list |
+| `get_project` | `apiOfProject.get` | `SCHEMA_OF_PROJECT_DETAILS` | `projects:detail`, key `['projects','detail',id]` |
+| `list_projects` | `apiOfProject.list` | `SCHEMA_OF_PROJECT_LIST` (`ProjectListItem[]`) | `projects:list`, key `['projects','list']` |
+| `update_project` | `apiOfProject.update` | `SCHEMA_OF_PROJECT_DETAILS` | mutation `projects:update`; synchronizes detail and invalidates list |
+| `delete_project` | `apiOfProject.delete` | `SCHEMA_OF_DELETE_PROJECT_RESPONSE` (`null`) | mutation `projects:delete`; removes detail and invalidates list |
 
 Shared query construction is in `shared/query/create-entity-queries.ts`; query definitions/keys are in `features/projects/data-access/queries-of-project.ts`; mutations are in `mutations-of-project.ts`; response schemas are in `schemas-of-project.ts`.
 
 ### Prototypes
 
-| Tauri operation | Frontend API method | Runtime response schema | Query/mutation | Current tests and fixtures |
-|---|---|---|---|---|
-| `create_prototype_for_project` | `apiOfPrototype.create` | `SCHEMA_OF_SUMMARY_OF_PROTOTYPE` | mutation `prototypes:create`; invalidates project-scoped list | `data-access/api-of-prototype.test.ts`; `development/fixtures-of-prototype.ts` |
-| `get_prototype_of_project` | `apiOfPrototype.get` | `SCHEMA_OF_PROTOTYPE` | `prototypes:detail`, key includes Project and Prototype IDs | `data-access/api-of-prototype.test.ts`; Prototype detail route tests |
-| `list_prototypes_of_project` | `apiOfPrototype.list` | `SCHEMA_OF_PROTOTYPE_LIST` | `prototypes:list`, key includes Project ID | `data-access/api-of-prototype.test.ts`; `development/fixtures-of-prototype.ts` |
-| `update_prototype_of_project` | `apiOfPrototype.update` | `SCHEMA_OF_SUMMARY_OF_PROTOTYPE` | mutation `prototypes:update`; updates detail cache | `data-access/api-of-prototype.test.ts` |
-| `delete_prototype_of_project` | `apiOfPrototype.delete` | `SCHEMA_OF_DELETE_PROTOTYPE_RESPONSE` (`null`) | mutation `prototypes:delete`; removes detail cache | `data-access/api-of-prototype.test.ts` |
+| Tauri operation | Frontend API method | Runtime response schema | Query/mutation and cache behavior |
+|---|---|---|---|
+| `create_prototype_for_project` | `apiOfPrototype.create` | `SCHEMA_OF_PROTOTYPE_CREATION` | mutation `prototypes:create`; invalidates project-scoped list |
+| `get_prototype_of_project` | `apiOfPrototype.get` | `SCHEMA_OF_PROTOTYPE_DETAILS` | `prototypes:detail`, key includes Project and Prototype IDs; contains basic detail only |
+| `list_prototypes_of_project` | `apiOfPrototype.list` | `SCHEMA_OF_PROTOTYPE_LIST` (`PrototypeInProjectList[]`) | `prototypes:list`, key includes Project ID |
+| `update_prototype_of_project` | `apiOfPrototype.update` | `SCHEMA_OF_PROTOTYPE_LIST_ITEM` | mutation `prototypes:update`; invalidates detail and project-scoped list |
+| `delete_prototype_of_project` | `apiOfPrototype.delete` | `SCHEMA_OF_DELETE_PROTOTYPE_RESPONSE` (`null`) | mutation `prototypes:delete`; removes detail and invalidates list |
 
 Shared query construction is in `shared/query/create-entity-queries.ts`; query definitions/keys are in `features/prototypes/data-access/queries-of-prototype.ts`; mutations are in `mutations-of-prototype.ts`; response schemas are in `schemas-of-prototype.ts`; form validation is under `forms/schemas/`.
 
 ### Variants
 
-| Tauri operation | Frontend API method | Runtime response schema | Query/mutation | Current tests and fixtures |
-|---|---|---|---|---|
-| `create_variant` | `apiOfVariant.create` | `SCHEMA_OF_VARIANT_CREATION` | mutation `variants:create`; currently invalidates catalogue | `data-access/api-of-variant.test.ts`, `schemas-of-variant.test.ts`, `development/mock-of-variant.test.ts`; `development/fixtures-of-variant.ts`, `development/mock-of-variant.ts` |
-| `get_catalogue_of_prototype` | `apiOfVariant.getCatalogue` | `SCHEMA_OF_CATALOGUE_OF_VARIANTS` | `variants:catalogue`, key `['variants','catalogue',idOfPrototype]` | `data-access/api-of-variant.test.ts`, `schemas-of-variant.test.ts`; Variant fixtures/mock |
-| `update_activation_of_variants` | `apiOfVariant.updateActivation` | `SCHEMA_OF_CATALOGUE_OF_VARIANTS` | mutation `variants:update-activation`; writes catalogue cache and invalidates related data | `data-access/api-of-variant.test.ts`, `schemas-of-variant.test.ts`; mock tests |
-| `update_annotations_of_variant` | `apiOfVariant.updateAnnotations` | `SCHEMA_OF_VARIANT` | mutation `variants:update-annotations`; invalidates catalogue-related data | `data-access/api-of-variant.test.ts`, `schemas-of-variant.test.ts`; mock tests |
+| Tauri operation | Frontend API method | Runtime response schema | Query/mutation and cache behavior |
+|---|---|---|---|
+| `create_variant` | `apiOfVariant.create` | `SCHEMA_OF_VARIANT_CREATION` | mutation `variants:create`; invalidates only `variants:list` for the resulting Prototype |
+| `list_variants_of_prototype` | `apiOfVariant.list` | `SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.array()` | `variants:list`, key `['variants','list',idOfPrototype]` |
+| `get_requirements_for_variant_creation` | `apiOfVariant.getCreationRequirements` | `SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS` | `variants:creation-requirements`, key `['variants','creation-requirements',idOfPrototype]` |
+| `get_automatic_variant_materialization_of_prototype` | `apiOfVariant.getAutomaticMaterialization` | `SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION` | validated API operation; no query registered until a UI consumer exists |
+| `update_activation_of_variants` | `apiOfVariant.updateActivation` | `z.null()` | mutation `variants:update-activation`; invalidates `variants:list` for the Prototype |
+| `update_annotations_of_variant` | `apiOfVariant.updateAnnotations` | `SCHEMA_OF_VARIANT_UPDATE` | mutation `variants:update-annotations`; invalidates the corresponding Prototype's Variant list |
 
-Variant query definitions/keys are in `features/variants/data-access/queries-of-variant.ts`; mutations are in `mutations-of-variant.ts`; schemas are in `schemas-of-variant.ts`. The single `SCHEMA_OF_CATALOGUE_OF_VARIANTS` currently validates a response combining inspection, Variants, and materialization diagnostics. This entire dependency chain must split in Milestones 2–5. The Variant fixture/mock layer currently synthesizes the combined read and must be separated at the same time.
+Variant query definitions/keys are in `features/variants/data-access/queries-of-variant.ts`; mutations are in `mutations-of-variant.ts`; operation response schemas and contract tests are in `schemas-of-variant.ts` and `schemas-of-variant.test.ts`; API tests are in `api-of-variant.test.ts`. `queries-of-variant.test.ts` verifies the independent list and requirements keys. The route loader and workspace use only the Variant list operation; Prototype details and creation requirements remain separate.
+
+The development fixtures and mock implementation were split as part of this migration, ahead of the broader Milestone 5 fixture/scenario audit. Their remaining operation-specific scenario expansion and test coverage are still tracked in Milestone 5.
 
 ### Simulations
 
-| Tauri operation | Frontend API method | Runtime response schema | Query/mutation | Current tests and fixtures |
-|---|---|---|---|---|
-| `list_ludii_agents_for_variant` | `apiOfSimulation.listLudiiAgentsForVariant` | `SCHEMA_OF_LUDII_AGENTS_FOR_GAME` | `simulations:agents-for-variant`; key includes Variant ID | `data-access/api-of-simulation.test.ts`, `schemas-of-simulation.test.ts`; fixture `fixtures-of-simulation.ts` |
-| `inspect_ludii_agents_for_variant` | `apiOfSimulation.inspectLudiiAgentsForVariant` | `SCHEMA_OF_LUDII_REGISTERED_AGENT.array()` | `simulations:agent-configurations`; key includes Variant ID and normalized names | `data-access/api-of-simulation.test.ts`, `schemas-of-simulation.test.ts` |
-| `create_simulation` | `apiOfSimulation.create` | `SCHEMA_OF_SIMULATION` | mutation `simulations:create`; seeds detail cache and invalidates queue/list | `data-access/api-of-simulation.test.ts`, `schemas-of-simulation.test.ts`; form schema tests and fixtures |
-| `update_annotations_of_simulation` | `apiOfSimulation.updateAnnotations` | `SCHEMA_OF_SIMULATION` | mutation `simulations:update-annotations`; updates detail cache | `data-access/api-of-simulation.test.ts`, `schemas-of-simulation.test.ts` |
-| `delete_simulation` | `apiOfSimulation.delete` | `SCHEMA_OF_DELETE_SIMULATION_RESPONSE` (`null`) | mutation `simulations:delete`; removes simulation-scoped queries | `data-access/api-of-simulation.test.ts` |
-| `get_simulation` | `apiOfSimulation.get` | `SCHEMA_OF_SIMULATION` | `simulations:detail`; key includes Simulation ID | `data-access/api-of-simulation.test.ts`, `queries-of-simulation.test.ts` |
-| `list_simulations_of_variant` | `apiOfSimulation.listOfVariant` | `SCHEMA_OF_SIMULATION.array()` | `simulations:list-of-variant`; key includes Variant ID | `data-access/api-of-simulation.test.ts`, `queries-of-simulation.test.ts` |
-| `list_queued_simulations` | `apiOfSimulation.listQueued` | `SCHEMA_OF_QUEUED_SIMULATION.array()` | `simulations:queue` | `data-access/api-of-simulation.test.ts`, `queries-of-simulation.test.ts` |
-| `get_simulation_queue_status` | `apiOfSimulation.getQueueStatus` | `SCHEMA_OF_SIMULATION_QUEUE_STATUS` | `simulations:queue-status` | `data-access/api-of-simulation.test.ts`, `schemas-of-simulation.test.ts`, `queries-of-simulation.test.ts` |
-| `list_trials_of_simulation` | `apiOfSimulation.listTrials` | `SCHEMA_OF_TRIAL.array()` | `simulations:trials`; key includes Simulation ID | `data-access/api-of-simulation.test.ts`, `queries-of-simulation.test.ts` |
-| `get_simulation_summary` | `apiOfSimulation.getSummary` | `SCHEMA_OF_SIMULATION_SUMMARY` | `simulations:summary`; key includes Simulation ID | `data-access/api-of-simulation.test.ts`, `schemas-of-simulation.test.ts`, `queries-of-simulation.test.ts` |
-| `pause_simulation` | `apiOfSimulation.pause` | `SCHEMA_OF_SIMULATION` | lifecycle mutation helper; detail/queue/list invalidation | `data-access/api-of-simulation.test.ts`, lifecycle/queue route tests |
-| `resume_simulation` | `apiOfSimulation.resume` | `SCHEMA_OF_SIMULATION` | lifecycle mutation helper; detail/queue/list invalidation | `data-access/api-of-simulation.test.ts`, lifecycle/queue route tests |
-| `stop_simulation` | `apiOfSimulation.stop` | `SCHEMA_OF_SIMULATION` | lifecycle mutation helper; detail/queue/list invalidation | `data-access/api-of-simulation.test.ts`, lifecycle/queue route tests |
-| `cancel_simulation` | `apiOfSimulation.cancel` | `SCHEMA_OF_SIMULATION` | lifecycle mutation helper; detail/queue/list invalidation | `data-access/api-of-simulation.test.ts`, lifecycle/queue route tests |
+| Tauri operation | Frontend API method | Runtime response schema | Query/mutation and cache behavior |
+|---|---|---|---|
+| `list_ludii_agents_for_variant` | `apiOfSimulation.listAgents` | `SCHEMA_OF_LUDII_AGENTS_FOR_GAME` | `simulations:agents`, key includes Variant ID |
+| `inspect_ludii_agents_for_variant` | `apiOfSimulation.inspectAgents` | `SCHEMA_OF_LUDII_REGISTERED_AGENT.array()` | `simulations:agent-configurations`, key includes Variant ID and sorted unique names |
+| `create_simulation` | `apiOfSimulation.create` | `SCHEMA_OF_SIMULATION_CREATION` | mutation `simulations:create`; seeds detail and invalidates queue, queue status, and Variant-scoped list |
+| `update_annotations_of_simulation` | `apiOfSimulation.updateAnnotations` | `SCHEMA_OF_SIMULATION_UPDATE` | mutation `simulations:update-annotations`; synchronizes detail and invalidates queue and Variant-scoped list |
+| `delete_simulation` | `apiOfSimulation.delete` | `SCHEMA_OF_DELETE_SIMULATION_RESPONSE` (`null`) | mutation `simulations:delete`; removes Simulation-scoped queries and invalidates queue/list |
+| `get_simulation` | `apiOfSimulation.get` | `SCHEMA_OF_SIMULATION_DETAILS` | `simulations:detail`, key includes Simulation ID |
+| `list_simulations_of_variant` | `apiOfSimulation.list` | `SCHEMA_OF_SIMULATION_IN_VARIANT_LIST.array()` | `simulations:list`, key includes Variant ID |
+| `list_queued_simulations` | `apiOfSimulation.listQueued` | `SCHEMA_OF_SIMULATION_IN_QUEUE.array()` | `simulations:queue` |
+| `get_simulation_queue_status` | `apiOfSimulation.getQueueStatus` | `SCHEMA_OF_SIMULATION_QUEUE_STATUS` | `simulations:queue-status` |
+| `list_trials_of_simulation` | `apiOfSimulation.listTrials` | `SCHEMA_OF_TRIAL_IN_SIMULATION_LIST.array()` | `simulations:trials`, key includes Simulation ID |
+| `get_simulation_summary` | `apiOfSimulation.getSummary` | `SCHEMA_OF_SIMULATION_SUMMARY` | `simulations:summary`, key includes Simulation ID |
+| `pause_simulation` | `apiOfSimulation.pause` | `SCHEMA_OF_SIMULATION_LIFECYCLE` | lifecycle mutation helper; synchronizes detail and invalidates queue/status/trials/summary |
+| `resume_simulation` | `apiOfSimulation.resume` | `SCHEMA_OF_SIMULATION_LIFECYCLE` | lifecycle mutation helper; synchronizes detail and invalidates queue/status/trials/summary |
+| `stop_simulation` | `apiOfSimulation.stop` | `SCHEMA_OF_SIMULATION_LIFECYCLE` | lifecycle mutation helper; synchronizes detail and invalidates queue/status/trials/summary |
+| `cancel_simulation` | `apiOfSimulation.cancel` | `SCHEMA_OF_SIMULATION_LIFECYCLE` | lifecycle mutation helper; synchronizes detail and invalidates queue/status/trials/summary |
 
-Simulation query definitions/keys are in `features/simulations/data-access/queries-of-simulation.ts`; mutations are in `mutations-of-simulation.ts`; response schemas are in `schemas-of-simulation.ts`; create/annotation form schemas are under `forms/schemas/`; fixtures are in `development/fixtures-of-simulation.ts`. Queue route tests are under `routes/simulations/queue/`.
+Simulation query definitions/keys are in `features/simulations/data-access/queries-of-simulation.ts`; mutations are in `mutations-of-simulation.ts`; operation response schemas are in `schemas-of-simulation.ts`; create/annotation form schemas are under `forms/schemas/`; fixtures are in `development/fixtures-of-simulation.ts`. Query-key tests assert Variant/Simulation scoping and queue tests cover polling.
 
 ## 11. Inventory notes and confidence boundaries
 
@@ -314,7 +321,7 @@ Milestone 1 applied the Tauri contract-name migration in `client/src-tauri/src` 
 | `DtoOfPrototypeSummary` | `ResponseOfPrototypeCreation` or `PrototypeInProjectList`, according to the consuming operation |
 | `DtoOfVariant` | `VariantInPrototypeList` for list/create nesting; `ResponseOfVariantUpdate` for annotation updates |
 | `DtoOfVariantCreation` | `ResponseOfVariantCreation` |
-| `DtoOfVariantCatalogue` | `ResponseOfPrototypeVariantWorkspace` (transitional; retire in Milestone 2) |
+| `DtoOfVariantCatalogue` | Removed in Milestone 2; replaced by independent `VariantInPrototypeList[]`, `ResponseOfVariantCreationRequirements`, and `ResponseOfAutomaticVariantMaterialization` operations |
 | `RequestToUpdateAnnotationsOfVariant` | `RequestToUpdateVariantAnnotations` |
 | `RequestToUpdateActivationOfVariants` | `RequestToUpdateVariantActivations` |
 | `UpdateOfVariantActivation` | `VariantActivationUpdate` |

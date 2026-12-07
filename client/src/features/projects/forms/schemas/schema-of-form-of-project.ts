@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
+import type { ResponseOfProjectDetails } from "@/shared/api/generated/projects/commands";
 
 import { RULES_OF_PROJECT } from "@/shared/api/generated/projects/rules";
 import { createSchemaOfEntityName } from "@/shared/forms/schemas/schema-of-entity-name";
@@ -19,7 +19,7 @@ const DEFAULT_VALUES_OF_FORM_OF_PROJECT: ValuesOfFormOfProject = {
 };
 
 const getValuesOfFormOfProject = (
-  project: Pick<DtoOfProject, "name" | "notes">,
+  project: Pick<ResponseOfProjectDetails, "name" | "notes">,
 ): ValuesOfFormOfProject => ({
   name: project.name,
   notes: project.notes,

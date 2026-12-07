@@ -1,6 +1,6 @@
 import { mutationOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
-import type { DtoOfProject } from "@/shared/api/generated/projects/commands";
+import type { ResponseOfProjectDetails } from "@/shared/api/generated/projects/commands";
 
 import { apiOfProject } from "@/features/projects/data-access/api-of-project";
 import {
@@ -67,7 +67,7 @@ const useDeleteMutationOfProject = () => {
 
   return useMutation({
     ...mutationsOfProject.delete(),
-    onSuccess: async (_data, idOfProject: DtoOfProject["id"]) => {
+    onSuccess: async (_data, idOfProject: ResponseOfProjectDetails["id"]) => {
       await removeEntityFromQueryCache({
         keyOfDetailQuery: queriesOfProject.detail(idOfProject).queryKey,
         keyOfListQuery: keysOfProject.list(),

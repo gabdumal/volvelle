@@ -36,7 +36,7 @@ const ErrorStateForVariantRoute = ({ error }: ErrorComponentProps) => {
       error={error}
       idOfRoute={ID_OF_ROUTE_FOR_VARIANT}
       nameOfEntity={DEFINITION_OF_VARIANT.names.singular}
-      optionsOfQuery={queriesOfVariant.catalogue(idOfPrototype)}
+      optionsOfQuery={queriesOfVariant.list(idOfPrototype)}
       returnToParent={{
         nameOfParent: "prototype",
         renderLinkToParent: (
@@ -57,19 +57,19 @@ const Route = createFileRoute(
   component: Outlet,
   errorComponent: ErrorStateForVariantRoute,
   loader: async ({ abortController, context, params, preload }) => {
-    const catalogue = await loadEntityWithDevelopmentState({
+    const variants = await loadEntityWithDevelopmentState({
       abortController,
       definitionOfEntity: DEFINITION_OF_VARIANT,
       idOfRoute: ID_OF_ROUTE_FOR_VARIANT,
-      optionsOfQuery: queriesOfVariant.catalogue(params.idOfPrototype),
+      optionsOfQuery: queriesOfVariant.list(params.idOfPrototype),
       preload,
       queryClient: context.queryClient,
     });
 
-    if (catalogue === null) {
+    if (variants === null) {
       return null;
     }
-    if (!catalogue.variants.some((variant) => variant.id === params.idOfVariant)) {
+    if (!variants.some((variant) => variant.id === params.idOfVariant)) {
       throw notFound({ routeId: ID_OF_ROUTE_FOR_VARIANT });
     }
 
