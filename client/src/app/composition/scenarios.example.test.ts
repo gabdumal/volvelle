@@ -23,7 +23,9 @@ import {
 } from "@/features/simulations/development/fixtures-of-simulation";
 import {
   CATALOGUE_OF_VARIANTS,
+  EMPTY_CATALOGUE_OF_VARIANTS,
   VARIANT,
+  VARIANT_WITHOUT_ORIGIN,
 } from "@/features/variants/development/fixtures-of-variant";
 import {
   type IdOfDevelopmentQuery,
@@ -34,6 +36,11 @@ import { validateDevelopmentScenarios } from "@/shared/development/validate-deve
 import { EMPTY } from "@/shared/lib/utils";
 
 const NEGATIVE_DELAY_IN_MILLISECONDS = -1;
+const COUNT_OF_OPTION_CATEGORIES_IN_EMPTY_CATALOGUE = 2;
+const COUNT_OF_ORIGIN_DEFINITIONS_IN_EMPTY_CATALOGUE = 2;
+const COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS_IN_EMPTY_CATALOGUE = 2;
+const MINIMUM_COUNT_OF_OPTION_ITEMS_FOR_VARIATION = 2;
+const COUNT_OF_ORIGINS_ON_VARIANT = 2;
 
 describe("development scenario validation", () => {
   it("accepts the example configuration and validates query fixtures", () => {
@@ -203,15 +210,41 @@ describe("development scenario validation", () => {
     );
   });
 
-  it("models an empty catalogue as failed variant generation", () => {
+  it("keeps inspection available when all automatic base configurations fail", () => {
     const { data } =
       CONFIGURATION_OF_DEVELOPMENT_SCENARIOS.scenarios["variants:empty"].queries[
         "variants:catalogue"
       ];
 
     expect(data.variants).toEqual([]);
-    expect(data.countOfFailedCandidates).toBeGreaterThan(EMPTY);
+    expect(data.inspection.categoriesOfOptions).toHaveLength(
+      COUNT_OF_OPTION_CATEGORIES_IN_EMPTY_CATALOGUE,
+    );
+    expect(data.inspection.originDefinitions).toHaveLength(
+      COUNT_OF_ORIGIN_DEFINITIONS_IN_EMPTY_CATALOGUE,
+    );
+    expect(data.countOfAutomaticBaseConfigurations).toBe(
+      COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS_IN_EMPTY_CATALOGUE,
+    );
+    expect(data.countOfSuccessfulAutomaticBaseConfigurations).toBe(EMPTY);
+    expect(data.countOfFailedAutomaticBaseConfigurations).toBe(
+      COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS_IN_EMPTY_CATALOGUE,
+    );
     expect(data.diagnostics).toContainEqual(expect.objectContaining({ severity: "error" }));
+    expect(data).toEqual(EMPTY_CATALOGUE_OF_VARIANTS);
+  });
+
+  it("covers multiple Origins and a Variant without any Origin attribution", () => {
+    expect(CATALOGUE_OF_VARIANTS.inspection.categoriesOfOptions).toHaveLength(
+      COUNT_OF_OPTION_CATEGORIES_IN_EMPTY_CATALOGUE,
+    );
+    expect(
+      CATALOGUE_OF_VARIANTS.inspection.categoriesOfOptions.every(
+        (category) => category.items.length >= MINIMUM_COUNT_OF_OPTION_ITEMS_FOR_VARIATION,
+      ),
+    ).toBe(true);
+    expect(VARIANT.origins).toHaveLength(COUNT_OF_ORIGINS_ON_VARIANT);
+    expect(VARIANT_WITHOUT_ORIGIN.origins).toEqual([]);
   });
 
   it("rejects an active scenario that is not registered", () => {

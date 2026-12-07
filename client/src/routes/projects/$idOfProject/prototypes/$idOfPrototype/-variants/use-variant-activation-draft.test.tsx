@@ -12,15 +12,24 @@ import { useVariantActivationDraft } from "@/routes/projects/$idOfProject/protot
 
 const COUNT_OF_PLAYERS = 2;
 const COUNT_OF_VARIANTS = 2;
-const COUNT_OF_CANDIDATES = COUNT_OF_VARIANTS;
-const COUNT_OF_SUCCESSFUL_CANDIDATES = COUNT_OF_VARIANTS;
-const COUNT_OF_FAILED_CANDIDATES = 0;
+const COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS = COUNT_OF_VARIANTS;
+const COUNT_OF_SUCCESSFUL_AUTOMATIC_BASE_CONFIGURATIONS = COUNT_OF_VARIANTS;
+const COUNT_OF_FAILED_AUTOMATIC_BASE_CONFIGURATIONS = 0;
 const COUNT_OF_INITIAL_HIDDEN_VARIANTS = 1;
 const COUNT_OF_INITIAL_INCLUDED_VARIANTS = 1;
 const COUNT_OF_HIDDEN_VARIANTS_AFTER_INCLUSION = 0;
 const ID_OF_PROTOTYPE = "prototype";
+const ID_OF_DEFAULT_ORIGIN = "default-origin";
+const INDEX_OF_FIRST_DECLARATION = 0;
+const PRIORITY_OF_DEFAULT_ORIGIN = 0;
 const ID_OF_FIRST_VARIANT = "first-variant";
 const ID_OF_SECOND_VARIANT = "second-variant";
+
+const ORIGIN_OF_DEFAULT_GAME = {
+  displayName: "Default Game",
+  idOfOriginDefinition: ID_OF_DEFAULT_ORIGIN,
+  kind: "defaultGame",
+} as const;
 
 const createVariant = (id: string, isActive = false): DtoOfVariant => ({
   fingerprint: `sha256:${id}`,
@@ -34,17 +43,37 @@ const createVariant = (id: string, isActive = false): DtoOfVariant => ({
   },
   name: id,
   notes: "",
+  optionSelections: [],
   optionsInEffect: [],
-  origins: [{ kind: "defaultGame" }],
-  primaryOrigin: { kind: "defaultGame" },
+  origins: [ORIGIN_OF_DEFAULT_GAME],
 });
 
 const createCatalogue = (variants: readonly DtoOfVariant[]): DtoOfVariantCatalogue => ({
-  countOfCandidates: COUNT_OF_CANDIDATES,
-  countOfFailedCandidates: COUNT_OF_FAILED_CANDIDATES,
-  countOfSuccessfulCandidates: COUNT_OF_SUCCESSFUL_CANDIDATES,
+  countOfAutomaticBaseConfigurations: COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS,
+  countOfFailedAutomaticBaseConfigurations: COUNT_OF_FAILED_AUTOMATIC_BASE_CONFIGURATIONS,
+  countOfSuccessfulAutomaticBaseConfigurations: COUNT_OF_SUCCESSFUL_AUTOMATIC_BASE_CONFIGURATIONS,
   diagnostics: [],
   idOfPrototype: ID_OF_PROTOTYPE,
+  inspection: {
+    categoriesOfOptions: [],
+    defaultOptionsInEffect: [],
+    metadataOfGame: {
+      countOfBoardSites: null,
+      countOfPlayers: COUNT_OF_PLAYERS,
+      name: "Test game",
+    },
+    originDefinitions: [
+      {
+        categories: [],
+        declarationOrder: INDEX_OF_FIRST_DECLARATION,
+        displayName: "Default Game",
+        id: ID_OF_DEFAULT_ORIGIN,
+        idOfPrototype: ID_OF_PROTOTYPE,
+        kind: "defaultGame",
+        priority: PRIORITY_OF_DEFAULT_ORIGIN,
+      },
+    ],
+  },
   variants: [...variants],
 });
 

@@ -5,12 +5,20 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
+	createVariant: (request: RequestToCreateVariant_Deserialize, options?: InvokeOptions) => typedError<DtoOfVariantCreation_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("create_variant", { request }, options)),
 	getCatalogueOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<DtoOfVariantCatalogue_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_catalogue_of_prototype", { idOfPrototype }, options)),
 	updateActivationOfVariants: (request: RequestToUpdateActivationOfVariants, options?: InvokeOptions) => typedError<DtoOfVariantCatalogue_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_activation_of_variants", { request }, options)),
 	updateAnnotationsOfVariant: (request: RequestToUpdateAnnotationsOfVariant_Deserialize, options?: InvokeOptions) => typedError<DtoOfVariant_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_annotations_of_variant", { request }, options)),
 };
 
 /* Types */
+export type CategoryOfOriginDefinition = {
+	idOfOptionCategory: string,
+	selectionMode: SelectionModeOfOriginDefinition,
+	idOfBaseOptionItem: string,
+	idsOfAllowedOptionItems: string[],
+};
+
 export type CommandErrorOfVariant = CommandErrorOfVariant_Serialize | CommandErrorOfVariant_Deserialize;
 
 export type CommandErrorOfVariant_Deserialize = {
@@ -45,27 +53,46 @@ export type DiagnosticOfVariantCatalogue_Serialize = {
 	origins: OriginOfVariant[],
 };
 
+export type DtoOfOptionArgument = {
+	name: string,
+	expression: string,
+};
+
+export type DtoOfVariant = DtoOfVariant_Serialize | DtoOfVariant_Deserialize;
+
 export type DtoOfVariantCatalogue = DtoOfVariantCatalogue_Serialize | DtoOfVariantCatalogue_Deserialize;
 
 export type DtoOfVariantCatalogue_Deserialize = {
 	idOfPrototype: string,
+	inspection: InspectionOfPrototype_Deserialize,
 	variants: DtoOfVariant_Deserialize[],
 	diagnostics: DiagnosticOfVariantCatalogue_Deserialize[],
-	countOfCandidates: number,
-	countOfSuccessfulCandidates: number,
-	countOfFailedCandidates: number,
+	countOfAutomaticBaseConfigurations: number,
+	countOfSuccessfulAutomaticBaseConfigurations: number,
+	countOfFailedAutomaticBaseConfigurations: number,
 };
 
 export type DtoOfVariantCatalogue_Serialize = {
 	idOfPrototype: string,
+	inspection: InspectionOfPrototype_Serialize,
 	variants: DtoOfVariant_Serialize[],
 	diagnostics: DiagnosticOfVariantCatalogue_Serialize[],
-	countOfCandidates: number,
-	countOfSuccessfulCandidates: number,
-	countOfFailedCandidates: number,
+	countOfAutomaticBaseConfigurations: number,
+	countOfSuccessfulAutomaticBaseConfigurations: number,
+	countOfFailedAutomaticBaseConfigurations: number,
 };
 
-export type DtoOfVariant = DtoOfVariant_Serialize | DtoOfVariant_Deserialize;
+export type DtoOfVariantCreation = DtoOfVariantCreation_Serialize | DtoOfVariantCreation_Deserialize;
+
+export type DtoOfVariantCreation_Deserialize = {
+	variant: DtoOfVariant_Deserialize,
+	alreadyExisted: boolean,
+};
+
+export type DtoOfVariantCreation_Serialize = {
+	variant: DtoOfVariant_Serialize,
+	alreadyExisted: boolean,
+};
 
 export type DtoOfVariant_Deserialize = {
 	id: string,
@@ -74,7 +101,7 @@ export type DtoOfVariant_Deserialize = {
 	notes: string,
 	fingerprint: string,
 	optionsInEffect: string[],
-	primaryOrigin: OriginOfVariant,
+	optionSelections: OptionSelection[],
 	origins: OriginOfVariant[],
 	metadataOfGame: MetadataOfGame_Deserialize,
 	isActive: boolean,
@@ -87,13 +114,31 @@ export type DtoOfVariant_Serialize = {
 	notes: string,
 	fingerprint: string,
 	optionsInEffect: string[],
-	primaryOrigin: OriginOfVariant,
+	optionSelections: OptionSelection[],
 	origins: OriginOfVariant[],
 	metadataOfGame: MetadataOfGame_Serialize,
 	isActive: boolean,
 };
 
 export type FieldOfVariant = "name" | "notes";
+
+export type InspectionOfPrototype = InspectionOfPrototype_Serialize | InspectionOfPrototype_Deserialize;
+
+export type InspectionOfPrototype_Deserialize = {
+	metadataOfGame: MetadataOfGame_Deserialize,
+	defaultOptionsInEffect: string[],
+	categoriesOfOptions: OptionCategoryOfPrototype_Deserialize[],
+	originDefinitions: OriginDefinitionOfPrototype[],
+};
+
+export type InspectionOfPrototype_Serialize = {
+	metadataOfGame: MetadataOfGame_Serialize,
+	defaultOptionsInEffect: string[],
+	categoriesOfOptions: OptionCategoryOfPrototype_Serialize[],
+	originDefinitions: OriginDefinitionOfPrototype[],
+};
+
+export type KindOfOriginDefinition = "defaultGame" | "ruleset";
 
 /**  Metadata read from the successfully compiled Ludii game. */
 export type MetadataOfGame = MetadataOfGame_Serialize | MetadataOfGame_Deserialize;
@@ -112,14 +157,88 @@ export type MetadataOfGame_Serialize = {
 	countOfBoardSites: number | null,
 };
 
-/**
- *  Immutable provenance for a compiled variant.
- * 
- *  Provenance indexes use `u32` so Specta can export them as precise JavaScript
- *  `number` values. Conversion from Ludii's `usize` indexes is checked when
- *  candidate origins are created.
- */
-export type OriginOfVariant = { kind: "defaultGame" } | { kind: "ruleset"; indexOfDeclaration: number; indexOfConfiguration: number; heading: string } | { kind: "cartesianCombination"; indexOfCombination: number };
+export type OptionCategoryOfPrototype = OptionCategoryOfPrototype_Serialize | OptionCategoryOfPrototype_Deserialize;
+
+export type OptionCategoryOfPrototype_Deserialize = {
+	id: string,
+	idOfPrototype: string,
+	tag: string,
+	heading: string,
+	tagsOfArguments: string[],
+	declarationOrder: number,
+	items: OptionItemOfCategory_Deserialize[],
+};
+
+export type OptionCategoryOfPrototype_Serialize = {
+	id: string,
+	idOfPrototype: string,
+	tag: string,
+	heading: string,
+	tagsOfArguments: string[],
+	declarationOrder: number,
+	items: OptionItemOfCategory_Serialize[],
+};
+
+export type OptionItemOfCategory = OptionItemOfCategory_Serialize | OptionItemOfCategory_Deserialize;
+
+export type OptionItemOfCategory_Deserialize = {
+	id: string,
+	headingsOfMenu: string[],
+	selection: string,
+	description?: string | null,
+	priority: number,
+	declarationOrder: number,
+	arguments: DtoOfOptionArgument[],
+};
+
+export type OptionItemOfCategory_Serialize = {
+	id: string,
+	headingsOfMenu: string[],
+	selection: string,
+	description: string | null,
+	priority: number,
+	declarationOrder: number,
+	arguments: DtoOfOptionArgument[],
+};
+
+export type OptionSelection = {
+	idOfOptionCategory: string,
+	idOfOptionItem: string,
+};
+
+export type OriginDefinitionOfPrototype = {
+	id: string,
+	idOfPrototype: string,
+	kind: KindOfOriginDefinition,
+	displayName: string,
+	declarationOrder: number,
+	priority: number,
+	categories: CategoryOfOriginDefinition[],
+};
+
+export type OriginOfVariant = {
+	idOfOriginDefinition: string,
+	kind: KindOfOriginDefinition,
+	displayName: string,
+};
+
+export type RequestToCreateVariant = RequestToCreateVariant_Serialize | RequestToCreateVariant_Deserialize;
+
+export type RequestToCreateVariant_Deserialize = {
+	idOfPrototype: string,
+	name?: string | null,
+	notes: string,
+	optionSelections: OptionSelection[],
+	isActive: boolean,
+};
+
+export type RequestToCreateVariant_Serialize = {
+	idOfPrototype: string,
+	name: string | null,
+	notes: string,
+	optionSelections: OptionSelection[],
+	isActive: boolean,
+};
 
 export type RequestToUpdateActivationOfVariants = {
 	idOfPrototype: string,
@@ -141,6 +260,8 @@ export type RequestToUpdateAnnotationsOfVariant_Serialize = {
 	name: string | null,
 	notes: string,
 };
+
+export type SelectionModeOfOriginDefinition = "fixed" | "variation";
 
 export type SeverityOfVariantCatalogueDiagnostic = "warning" | "error";
 

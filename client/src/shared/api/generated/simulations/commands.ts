@@ -98,6 +98,24 @@ export type DtoOfLudiiRegisteredAgent_Serialize = {
 	error: string | null,
 };
 
+export type DtoOfPlayerStatisticsInSimulation = DtoOfPlayerStatisticsInSimulation_Serialize | DtoOfPlayerStatisticsInSimulation_Deserialize;
+
+export type DtoOfPlayerStatisticsInSimulation_Deserialize = {
+	numberOfPlayer: number,
+	countOfCompletedTrials: number,
+	countOfWins: number,
+	countOfFirstPlaces: number,
+	averageRank?: number | null,
+};
+
+export type DtoOfPlayerStatisticsInSimulation_Serialize = {
+	numberOfPlayer: number,
+	countOfCompletedTrials: number,
+	countOfWins: number,
+	countOfFirstPlaces: number,
+	averageRank: number | null,
+};
+
 export type DtoOfQueuedSimulation = DtoOfQueuedSimulation_Serialize | DtoOfQueuedSimulation_Deserialize;
 
 export type DtoOfQueuedSimulation_Deserialize = {
@@ -126,56 +144,6 @@ export type DtoOfSimulationQueueStatus_Serialize = {
 	countOfQueuedSimulations: number,
 	countOfLeasedWorkers: number,
 	workerPoolCapacity: number,
-};
-
-export type DtoOfSimulation_Deserialize = {
-	id: string,
-	idOfVariant: string,
-	name: string,
-	notes: string,
-	status: StatusOfSimulation,
-	fingerprintOfConfiguration: string,
-	countOfTrialsRequested: number,
-	configurationJson: string,
-	messageOfFailure?: string | null,
-	createdAt: string,
-	updatedAt: string,
-	startedAt?: string | null,
-	finishedAt?: string | null,
-};
-
-export type DtoOfSimulation_Serialize = {
-	id: string,
-	idOfVariant: string,
-	name: string,
-	notes: string,
-	status: StatusOfSimulation,
-	fingerprintOfConfiguration: string,
-	countOfTrialsRequested: number,
-	configurationJson: string,
-	messageOfFailure: string | null,
-	createdAt: string,
-	updatedAt: string,
-	startedAt: string | null,
-	finishedAt: string | null,
-};
-
-export type DtoOfPlayerStatisticsInSimulation = DtoOfPlayerStatisticsInSimulation_Serialize | DtoOfPlayerStatisticsInSimulation_Deserialize;
-
-export type DtoOfPlayerStatisticsInSimulation_Deserialize = {
-	numberOfPlayer: number,
-	countOfCompletedTrials: number,
-	countOfWins: number,
-	countOfFirstPlaces: number,
-	averageRank?: number | null,
-};
-
-export type DtoOfPlayerStatisticsInSimulation_Serialize = {
-	numberOfPlayer: number,
-	countOfCompletedTrials: number,
-	countOfWins: number,
-	countOfFirstPlaces: number,
-	averageRank: number | null,
 };
 
 export type DtoOfSimulationSummary = DtoOfSimulationSummary_Serialize | DtoOfSimulationSummary_Deserialize;
@@ -208,6 +176,38 @@ export type DtoOfSimulationSummary_Serialize = {
 	averageDurationInMilliseconds: number | null,
 	averageCountOfMoves: number | null,
 	players: DtoOfPlayerStatisticsInSimulation_Serialize[],
+};
+
+export type DtoOfSimulation_Deserialize = {
+	id: string,
+	idOfVariant: string,
+	name: string,
+	notes: string,
+	status: StatusOfSimulation,
+	fingerprintOfConfiguration: string,
+	countOfTrialsRequested: number,
+	configurationJson: string,
+	messageOfFailure?: string | null,
+	createdAt: string,
+	updatedAt: string,
+	startedAt?: string | null,
+	finishedAt?: string | null,
+};
+
+export type DtoOfSimulation_Serialize = {
+	id: string,
+	idOfVariant: string,
+	name: string,
+	notes: string,
+	status: StatusOfSimulation,
+	fingerprintOfConfiguration: string,
+	countOfTrialsRequested: number,
+	configurationJson: string,
+	messageOfFailure: string | null,
+	createdAt: string,
+	updatedAt: string,
+	startedAt: string | null,
+	finishedAt: string | null,
 };
 
 export type DtoOfTrial = DtoOfTrial_Serialize | DtoOfTrial_Deserialize;

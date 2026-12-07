@@ -1,8 +1,11 @@
 import {
   SCHEMA_OF_CATALOGUE_OF_VARIANTS,
+  SCHEMA_OF_REQUEST_TO_CREATE_VARIANT,
   SCHEMA_OF_VARIANT,
+  SCHEMA_OF_VARIANT_CREATION,
 } from "@/features/variants/data-access/schemas-of-variant";
 import {
+  createMockVariant,
   getMockCatalogueOfVariant,
   updateMockActivationOfVariant,
   updateMockAnnotationsOfVariant,
@@ -16,6 +19,8 @@ import {
   type CommandErrorOfVariant,
   type DtoOfVariant,
   type DtoOfVariantCatalogue,
+  type DtoOfVariantCreation,
+  type RequestToCreateVariant,
   type RequestToUpdateActivationOfVariants,
   type RequestToUpdateAnnotationsOfVariant,
   commands,
@@ -47,6 +52,24 @@ const unwrapMockResult = <TData>(
 };
 
 const apiOfVariant = {
+  create: async (request: RequestToCreateVariant): Promise<DtoOfVariantCreation> => {
+    const validatedRequest = SCHEMA_OF_REQUEST_TO_CREATE_VARIANT.parse(request);
+
+    if (USE_MOCK_VARIANT_DATA) {
+      return validateApiResponse(
+        SCHEMA_OF_VARIANT_CREATION,
+        unwrapMockResult(createMockVariant(validatedRequest)),
+        "variant creation",
+      );
+    }
+
+    return await executeVariantCommand({
+      command: async () => await commands.createVariant(validatedRequest),
+      commandName: "create variant",
+      nameOfResource: "variant creation",
+      schema: SCHEMA_OF_VARIANT_CREATION,
+    });
+  },
   getCatalogue: async (idOfPrototype: string): Promise<DtoOfVariantCatalogue> => {
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse(

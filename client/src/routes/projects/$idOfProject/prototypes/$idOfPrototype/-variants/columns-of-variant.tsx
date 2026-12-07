@@ -63,7 +63,7 @@ const LinkToVariant = ({
 const LENGTH_OF_EMPTY_COLLECTION = 0;
 
 const isFilterForOriginOfVariant = (value: unknown): value is FilterForOriginOfVariant =>
-  value === "all" || value === "default" || value === "ruleset" || value === "cartesian";
+  value === "all" || value === "default" || value === "ruleset" || value === "unmatched";
 
 const isFilterForStatusOfVariant = (value: unknown): value is FilterForStatusOfVariant =>
   value === "all" || value === "included" || value === "hidden";

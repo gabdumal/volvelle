@@ -1,6 +1,7 @@
 import { mutationOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type {
+  RequestToCreateVariant,
   RequestToUpdateActivationOfVariants,
   RequestToUpdateAnnotationsOfVariant,
 } from "@/shared/api/generated/variants/commands";
@@ -13,6 +14,11 @@ import {
 } from "@/shared/query/operations-of-query-cache";
 
 const mutationsOfVariant = {
+  create: () =>
+    mutationOptions({
+      mutationFn: async (request: RequestToCreateVariant) => await apiOfVariant.create(request),
+      mutationKey: ["variants", "create"],
+    }),
   updateActivation: () =>
     mutationOptions({
       mutationFn: async (request: RequestToUpdateActivationOfVariants) =>
@@ -25,6 +31,19 @@ const mutationsOfVariant = {
         await apiOfVariant.updateAnnotations(request),
       mutationKey: ["variants", "update-annotations"],
     }),
+};
+
+const useCreateVariantMutationOfVariant = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    ...mutationsOfVariant.create(),
+    onSuccess: async ({ variant }) => {
+      await invalidateQueriesInQueryCache(queryClient, [
+        keysOfVariant.catalogue(variant.idOfPrototype),
+      ]);
+    },
+  });
 };
 
 const useUpdateActivationMutationOfVariant = () => {
@@ -58,4 +77,8 @@ const useUpdateAnnotationsMutationOfVariant = () => {
   });
 };
 
-export { useUpdateActivationMutationOfVariant, useUpdateAnnotationsMutationOfVariant };
+export {
+  useCreateVariantMutationOfVariant,
+  useUpdateActivationMutationOfVariant,
+  useUpdateAnnotationsMutationOfVariant,
+};

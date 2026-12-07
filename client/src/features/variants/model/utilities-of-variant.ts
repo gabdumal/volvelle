@@ -1,34 +1,29 @@
 import type { DtoOfVariant, OriginOfVariant } from "@/shared/api/generated/variants/commands";
 
-type FilterForOriginOfVariant = "all" | "default" | "ruleset" | "cartesian";
+type FilterForOriginOfVariant = "all" | "default" | "ruleset" | "unmatched";
 type FilterForStatusOfVariant = "all" | "included" | "hidden";
 
 const LENGTH_OF_EMPTY_COLLECTION = 0;
 
 const KIND_OF_ORIGIN_BY_FILTER = {
-  cartesian: "cartesianCombination",
   default: "defaultGame",
   ruleset: "ruleset",
-} as const satisfies Record<Exclude<FilterForOriginOfVariant, "all">, OriginOfVariant["kind"]>;
+} as const satisfies Record<
+  Exclude<FilterForOriginOfVariant, "all" | "unmatched">,
+  OriginOfVariant["kind"]
+>;
 
 const labelOfVariant = (variant: DtoOfVariant): string => variant.name ?? "Unnamed variant";
 
-const labelOfOriginOfVariant = (origin: OriginOfVariant): string => {
-  if (origin.kind === "defaultGame") {
-    return "Default game";
-  }
-
-  if (origin.kind === "ruleset") {
-    const heading = origin.heading.trim();
-    return heading.length > LENGTH_OF_EMPTY_COLLECTION ? `Ruleset · ${heading}` : "Ruleset";
-  }
-
-  return "Option combination";
-};
+const labelOfOriginOfVariant = (origin: OriginOfVariant): string => origin.displayName;
 
 const hasOriginOfType = (variant: DtoOfVariant, filter: FilterForOriginOfVariant): boolean => {
   if (filter === "all") {
     return true;
+  }
+
+  if (filter === "unmatched") {
+    return variant.origins.length === LENGTH_OF_EMPTY_COLLECTION;
   }
 
   const expectedKind = KIND_OF_ORIGIN_BY_FILTER[filter];

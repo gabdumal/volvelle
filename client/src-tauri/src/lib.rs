@@ -84,6 +84,7 @@ mod binding_tests {
         let variant_commands =
             fs::read_to_string(directory.path().join("variants/commands.ts")).unwrap();
         for command in [
+            "createVariant",
             "getCatalogueOfPrototype",
             "updateActivationOfVariants",
             "updateAnnotationsOfVariant",
@@ -94,7 +95,13 @@ mod binding_tests {
             );
         }
         assert!(variant_commands.contains("DtoOfVariantCatalogue"));
+        assert!(variant_commands.contains("DtoOfVariantCreation"));
+        assert!(variant_commands.contains("RequestToCreateVariant"));
+        assert!(variant_commands.contains("InspectionOfPrototype"));
+        assert!(variant_commands.contains("OptionSelection"));
+        assert!(variant_commands.contains("OriginDefinitionOfPrototype"));
         assert!(variant_commands.contains("optionsInEffect"));
+        assert!(variant_commands.contains("optionSelections"));
         assert!(variant_commands.contains("optionsOfRequest: string[]"));
         assert!(!variant_commands.contains("effectiveOptions"));
         assert!(!variant_commands.contains("requestedOptions"));
@@ -107,6 +114,10 @@ mod binding_tests {
         assert!(variant_commands.contains("idOfOriginDefinition: string"));
         assert!(variant_commands.contains("displayName: string"));
         assert!(variant_commands.contains("declarationOrder: number"));
+        let variant_errors =
+            fs::read_to_string(directory.path().join("variants/errors.ts")).unwrap();
+        assert!(variant_errors.contains("invalidOptionConfiguration"));
+        assert!(variant_errors.contains("compilationFailed"));
         assert!(!variant_commands.contains("indexOfDeclaration: number"));
         assert!(!variant_commands.contains("indexOfConfiguration: number"));
         assert!(!variant_commands.contains("indexOfCombination: number"));

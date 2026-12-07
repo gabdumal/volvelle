@@ -78,6 +78,24 @@ pnpm build
 - `pnpm test:watch` runs the Vite Plus test runner in watch mode.
 - `pnpm build` runs the non-formatting/non-linting Vite Plus checks and builds the frontend.
 
+#### Fixing common lint and type-check errors
+
+Fix the code that causes a diagnostic. **Do not add lint/type suppression directives or weaken lint rules, check scripts, or ignore patterns unless the user directly approves that specific change.** This includes `oxlint-disable`, `eslint-disable`, TypeScript directives such as `@ts-ignore` or `@ts-nocheck`, rule changes to `off`/`warn`, and exclusions from lint/type-check scripts. Existing suppressions in the repository are historical exceptions, not examples to copy. If a rule appears incompatible with the intended implementation, explain the conflict and request approval rather than bypassing the check.
+
+Common diagnostics in this codebase:
+
+| Diagnostic | Preferred resolution |
+| --- | --- |
+| `no-magic-numbers` | Give a meaningful, domain-specific name to a repeated or significant numeric value (for example, a grapheme-limit increment or expected item count). Reuse an existing shared constant only when its meaning is an exact match. Avoid opaque names such as `VALUE` or creating a generic constant that hides the reason for the number. |
+| `no-undefined` | Do not assign `undefined` just to represent an omitted optional field. Construct an object without that property. Use explicit checks such as `typeof value === "string"`, a null check, or a property-presence check when the distinction matters. |
+| `strict-boolean-expressions` | Do not use nullable strings, numbers, or optional values directly as conditions. Express the intended state explicitly, such as `value !== null`, `typeof value === "string"`, or `trimmedValue.length > LENGTH_OF_EMPTY_STRING`. |
+| `prefer-nullish-coalescing` | Use `??` when only `null`/`undefined` should trigger a fallback. Use an explicit length/emptiness check when blank strings should also map to a fallback; do not use ` | | ` merely to collapse a nullable string. |
+| Type mismatch between generated `*_Serialize` and `*_Deserialize` DTOs | Specta-generated DTO aliases are unions. Tauri command results use the `*_Serialize` shape, where nullable fields are present and set to `null`; input/deserialization shapes may allow those fields to be omitted. Type command mocks and backend-shaped fixtures with the concrete `*_Serialize` type. Keep request fixtures aligned with the accepted input shape. |
+| Widened string literal in a fixture (for example, `"ruleset"` inferred as `string`) | Give the fixture a contextual type or use `satisfies` against the relevant domain type. This checks the shape without an unsafe assertion and preserves the literal union. |
+| Filename check failure | Use the repository's kebab-case source filename convention and run `pnpm check:filenames` from `client/`. |
+
+Recommended loop: run `pnpm check` to see the complete diagnostics, fix the underlying causes, then run `pnpm check` again. Use `pnpm check:fix` only for supported automatic formatting/lint fixes; it is not a substitute for reviewing remaining diagnostics. Do not change lint configuration just to get a green result.
+
 The frontend checks do not include a custom dependency-graph/architecture checker. Feature and shared-module boundaries described below are project conventions and should be reviewed when moving files or adding imports.
 
 ### Frontend development override scenarios
@@ -241,7 +259,6 @@ The database uses SQLite foreign keys and WAL mode. The connection pool configur
 
 Project deletion has an additional lifecycle requirement. The Rust command asks the simulation coordinator to cancel all simulations nested under the project and waits for worker-control release before persistence deletes anything. Persistence then obtains an immediate write transaction and rechecks that no descendant simulation is non-terminal. Terminal simulation rows are deleted first because their variant foreign key is `ON DELETE RESTRICT`; each row's trial history cascades. The project is deleted only after that check, allowing existing foreign keys to cascade through prototypes, inspection metadata, Origin Definitions, and Variants. The command retries this sequence a bounded number of times if a new simulation races with deletion. Do not replace this coordination with a direct project-row delete or a blanket cascade that bypasses worker shutdown.
 
-
 ## Working in the codebase
 
 The [Architecture guide](architecture.md#4-application-routes-and-frontend-composition) is the source of truth for module ownership, import direction, route composition, query/loading boundaries, and collection/detail presentation. Keep route-specific UI beside its route, domain behavior inside its feature, and shared code limited to stable cross-feature infrastructure.
@@ -261,3 +278,13 @@ Test behavior at the boundary that owns it: frontend tests for schemas, API adap
 Prefer real boundary objects where practical (for example, a real QueryClient for query-state tests), deterministic fixtures, fake workers, barriers, and injectable dependencies. Avoid long sleeps, duplicated tests of shared aliases, and tests that assert only implementation details without protecting observable behavior. Keep tests beside the code they cover using `*.test.ts` or `*.test.tsx`; the `-` route convention keeps them out of route generation.
 
 Concurrency tests and parallel-execution tests prove different things: fake-worker barriers verify overlapping work and scheduler ordering, while separate JVM processes verify the process boundary. Benchmarks—not concurrency tests—are required to establish throughput or speedup.
+
+## Compress current state of the codebase
+
+```sh
+git archive \
+        --worktree-attributes \
+        --format=zip \
+        --output=volvelle.zip \
+        HEAD
+```

@@ -4,10 +4,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import type { DtoOfVariant } from "@/shared/api/generated/variants/commands";
 
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
-import {
-  labelOfOriginOfVariant,
-  labelOfVariant,
-} from "@/features/variants/model/utilities-of-variant";
+import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import {
   BadgesOfVariantOptions,
   BadgesOfVariantOrigins,
@@ -60,11 +57,12 @@ const SectionOfVariantConfiguration = ({ variant }: { variant: DtoOfVariant }) =
   return (
     <Section title="Compiled configuration">
       <ListOfDescriptionEntries>
-        <EntryOfDescriptionList term="Primary origin">
-          {labelOfOriginOfVariant(variant.primaryOrigin)}
-        </EntryOfDescriptionList>
-        <EntryOfDescriptionList term="All origins">
-          <BadgesOfVariantOrigins origins={variant.origins} />
+        <EntryOfDescriptionList term="Origins">
+          {variant.origins.length > EMPTY ? (
+            <BadgesOfVariantOrigins origins={variant.origins} />
+          ) : (
+            <span className="text-muted-foreground">No matching Origin</span>
+          )}
         </EntryOfDescriptionList>
         <EntryOfDescriptionList term="Options in effect">
           {variant.optionsInEffect.length > EMPTY ? (

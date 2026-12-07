@@ -38,7 +38,7 @@ const OPTIONS_OF_ORIGIN_FILTER: readonly OptionOfSelectWithLabel[] = [
   { label: "All origins", value: "all" },
   { label: "Default game", value: "default" },
   { label: "Rulesets", value: "ruleset" },
-  { label: "Option combinations", value: "cartesian" },
+  { label: "No matching Origin", value: "unmatched" },
 ];
 
 const OPTIONS_OF_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
