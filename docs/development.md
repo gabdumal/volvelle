@@ -59,15 +59,39 @@ The Tauri `beforeBuildCommand` stages the Kotlin distributions, regenerates API 
 
 ## API contracts and generated bindings
 
-Follow [API Contract Design and Naming](api-contracts.md) for all Rust/Tauri request and response types, frontend aliases, list projections, query identifiers, and read-operation boundaries. API DTOs describe operations; they are not generic copies of domain entities. In particular, keep Prototype details, Variant listing, Variant creation requirements, and automatic materialization results as independent operations.
+Follow the normative [API Contract Design and Naming](api-contracts.md) for all Rust/Tauri requests, responses, list projections, frontend aliases, query identifiers, and read-operation boundaries. Use the [API Contract Inventory and Migration Map](api-contract-inventory.md) to locate each command, consumer, query, fixture, test, and persistence boundary. Requests use `RequestTo<Action><Subject>`, operation responses use `ResponseOf<Subject><Purpose>`, and list results use contextual projections such as `PrototypeInProjectList`. Contracts describe operations, not entity mirrors; shared operations reuse a contract only when their meaning and wire shape genuinely match. Prototype details, Variant listing, Variant creation requirements, read-only Prototype configuration, and automatic materialization remain independent operations.
 
-The Tauri Specta exporter is authoritative for generated TypeScript bindings. From `client/`, run it directly after changing Rust command signatures or API contract types:
+The Tauri Specta exporter is authoritative for generated TypeScript bindings. Change Rust command/DTO source first, then run the exporter from `client/`:
 
 ```sh
 cargo run --manifest-path src-tauri/Cargo.toml --bin export_bindings
 ```
 
-Review the generated diff, then update frontend Zod schemas/API adapters/tests. Preserve Specta-generated `_Serialize` and `_Deserialize` names; do not rename generated output manually or weaken lint rules to accommodate it.
+The exporter writes feature modules under `client/src/shared/api/generated/`. Review the generated diff and commit the regenerated output when it changes. Never hand-edit generated files or rename Specta's `_Serialize`/`_Deserialize` symbols. Update frontend Zod schemas, API adapters, fixtures, mocks, development query registrations, and tests against the generated serialized result shape. Keep an application model only when it is a genuinely transformed concept; do not redeclare generated response fields in a feature model.
+
+#### API contract verification workflow
+
+Run the focused Specta contract test from `client/` after regenerating bindings:
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --lib binding_tests::exports_feature_commands_rules_names_and_error_constants_into_separate_files
+```
+
+This test builds the feature bindings in a temporary directory and asserts that the registered commands, operation response/request types, serialized fields, rules, names, and error constants are exported. It complements rather than replaces the checked-in generated diff review. Run the full Rust test suite after the focused test:
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --all-features
+```
+
+Then run the frontend contract consumers and integration checks from `client/`:
+
+```sh
+pnpm check
+pnpm test
+pnpm build
+```
+
+`pnpm check` verifies formatting, lint, types, and filenames; `pnpm test` covers schemas, adapters, query/mutation behavior, fixtures, scenario validation, and rendered interactions; `pnpm build` verifies the production frontend build and its development-only module isolation assertion. When a change adds or renames a route, also verify the regenerated `src/routeTree.gen.ts` diff. Do not weaken checks or add suppressions to make a contract migration pass.
 
 ## Checks and tests
 
@@ -102,7 +126,7 @@ Common diagnostics in this codebase:
 | `no-undefined` | Do not assign `undefined` just to represent an omitted optional field. Construct an object without that property. Use explicit checks such as `typeof value === "string"`, a null check, or a property-presence check when the distinction matters. |
 | `strict-boolean-expressions` | Do not use nullable strings, numbers, or optional values directly as conditions. Express the intended state explicitly, such as `value !== null`, `typeof value === "string"`, or `trimmedValue.length > LENGTH_OF_EMPTY_STRING`. |
 | `prefer-nullish-coalescing` | Use `??` when only `null`/`undefined` should trigger a fallback. Use an explicit length/emptiness check when blank strings should also map to a fallback; do not use ` | | ` merely to collapse a nullable string. |
-| Type mismatch between generated `*_Serialize` and `*_Deserialize` DTOs | Specta-generated DTO aliases are unions. Tauri command results use the `*_Serialize` shape, where nullable fields are present and set to `null`; input/deserialization shapes may allow those fields to be omitted. Type command mocks and backend-shaped fixtures with the concrete `*_Serialize` type. Keep request fixtures aligned with the accepted input shape. |
+| Type mismatch between generated `*_Serialize` and `*_Deserialize` contracts | Specta-generated contract aliases are unions. Tauri command results use the `*_Serialize` shape, where nullable fields are present and set to `null`; input/deserialization shapes may allow those fields to be omitted. Type command mocks and backend-shaped fixtures with the concrete `*_Serialize` type. Keep request fixtures aligned with the accepted input shape. |
 | Widened string literal in a fixture (for example, `"ruleset"` inferred as `string`) | Give the fixture a contextual type or use `satisfies` against the relevant domain type. This checks the shape without an unsafe assertion and preserves the literal union. |
 | Filename check failure | Use the repository's kebab-case source filename convention and run `pnpm check:filenames` from `client/`. |
 
@@ -114,7 +138,7 @@ The frontend checks do not include a custom dependency-graph/architecture checke
 
 The frontend has one named-scenario configuration for both TanStack Router and TanStack Query. It is initialized before React mounts, and the default `normal` scenario leaves all route and query behavior connected to the real application/backend.
 
-The tracked reference catalogue is `client/src/app/composition/scenarios.example.ts`. To create a private local selection, copy it from the repository root:
+The tracked reference scenario catalogue is `client/src/app/composition/scenarios.example.ts`. This is development tooling for route/query overrides, not a Variant API or domain collection. To create a private local selection, copy it from the repository root:
 
 ```sh
 cp client/src/app/composition/scenarios.example.ts client/src/app/composition/scenarios.local.ts
@@ -128,7 +152,7 @@ The Vite production build includes an assertion plugin that inspects emitted chu
 
 #### Route scenarios
 
-The route registry is derived from TanStack Router's generated route tree and is exhaustive at compile time for routes with development-aware loaders. The static `/` Overview route is intentionally excluded so it remains a stable recovery destination. The manual Variant creation route is covered by the same full-route presets; its requirements query retains independent loading and error scenarios. The reference catalogue includes full-route presets, so the selected state applies to whichever registered route is navigated to:
+The route registry is derived from TanStack Router's generated route tree and is exhaustive at compile time for routes with development-aware loaders. The static `/` Overview route is intentionally excluded so it remains a stable recovery destination. The manual Variant creation route is covered by the same full-route presets; its requirements query retains independent loading and error scenarios. The reference scenario catalogue includes full-route presets, so the selected state applies to whichever registered route is navigated to:
 
 - `routes:all-pending` keeps foreground navigation pending until Router aborts it.
 - `routes:all-errors` throws an unexpected route error.
@@ -140,7 +164,7 @@ Route overrides are applied only during foreground navigation. Speculative Route
 
 #### Query scenarios
 
-The query registry contains 15 logical query families. Every registered family has an operation response type, a Zod response schema, and an entry in the global pending, error, and success presets:
+The query registry contains 16 logical query families. Every registered family has an operation response type, a Zod response schema, and an entry in the global pending, error, and success presets:
 
 - `queries:all-pending`
 - `queries:all-errors`
@@ -150,7 +174,7 @@ Feature and page presets include:
 
 - Collections: `projects:populated`, `projects:empty`, `projects:error`, `projects:loading`, `prototypes:populated`, `prototypes:empty`, `prototypes:error`, `prototypes:loading`, `variants:populated`, `variants:empty`, `variants:empty-after-failed-automatic-materialization`, `variants:error`, and `variants:loading`.
 - Simulation setup and detail: `simulations:agent-discovery`, `simulations:agent-discovery-empty`, `simulations:completed-detail`, `simulations:queued-before-dispatch`, `simulations:variant-history`, and `simulations:variant-history-empty`.
-- Independently loaded Variant reads: `variants:creation-requirements-loading`, `variants:creation-requirements-error`, `variants:automatic-materialization-loading`, and `variants:automatic-materialization-error`, in addition to the Variant-list `variants:loading` and `variants:error` states.
+- Independently loaded Variant reads: `variants:creation-requirements-loading` / `variants:creation-requirements-error`, `variants:automatic-materialization-loading` / `variants:automatic-materialization-error`, and `variants:prototype-configuration-loading` / `variants:prototype-configuration-error`, in addition to the Variant-list `variants:loading` and `variants:error` states.
 - Independently loaded Simulation sections: `simulations:summary-error`, `simulations:summary-loading`, `simulations:trials-error`, `simulations:trials-loading`, `simulations:variant-history-error`, and `simulations:variant-history-loading`.
 
 Queue presets are grouped by behavior:
@@ -239,17 +263,9 @@ The sidecar's blocking JSON-RPC waits are moved to the Tauri blocking pool so th
 
 The global scheduler allows exactly one simulation to own the SQLite execution lease at a time. Trials of that simulation can overlap on separate workers. See [Architecture](architecture.md) for FIFO, pause/resume, stop/cancel, failure, recovery, and shutdown semantics.
 
-## Generated bindings and routes
+## Generated routes and build resources
 
-Rust Tauri DTOs and commands are the source of truth for generated TypeScript API bindings. After changing a Tauri DTO or command, run from `client/`:
-
-```sh
-cargo run --manifest-path src-tauri/Cargo.toml --bin export_bindings
-```
-
-The generated modules are written under `client/src/shared/api/generated/`. Do not hand-edit those files; change the Rust source and regenerate.
-
-TanStack Router generates `client/src/routeTree.gen.ts` from `client/src/routes/`. Do not edit the generated route tree by hand. Use a directory for each URL segment, `route.tsx` for directory route definitions, and `index.tsx` for index child routes. The static root Overview page is `routes/index.tsx`; the simulation queue page is `routes/simulations/queue/route.tsx`. Parenthesized folders are pathless organizational groups; `-`-prefixed files and folders are excluded from route generation and are used for colocated implementation and tests. Add or change route files, then allow the router plugin to regenerate the tree during development/build.
+TanStack Router generates `client/src/routeTree.gen.ts` from `client/src/routes/`. Do not edit the generated route tree by hand. Use a directory for each URL segment, `route.tsx` for directory route definitions, and `index.tsx` for index child routes. The static root Overview page is `routes/index.tsx`; the simulation queue page is `routes/simulations/queue/route.tsx`. Parenthesized folders are pathless organizational groups; `-`-prefixed files and folders are excluded from route generation and are used for colocated implementation and tests. Add or change route files, then allow the router plugin to regenerate the tree during development/build. For Specta API binding generation and verification, follow [API contracts and generated bindings](#api-contracts-and-generated-bindings).
 
 `prepare-ludii-service.sh` stages the separately built production distributions under:
 
@@ -303,4 +319,4 @@ git archive \
 ```
 
 
-For the repository-wide command and consumer migration map, see [API Contract Inventory and Migration Map](api-contract-inventory.md).
+For the normative request/response naming and boundary rules, see [API Contract Design and Naming](api-contracts.md). For the repository-wide command, frontend consumer, query, Kotlin RPC, and SQL map, see the [API Contract Inventory and Migration Map](api-contract-inventory.md).

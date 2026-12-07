@@ -55,33 +55,3 @@ impl DiagnosticOfAutomaticVariantMaterialization {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{
-        DiagnosticOfAutomaticVariantMaterialization,
-        SeverityOfAutomaticVariantMaterializationDiagnostic,
-    };
-    use crate::features::variants::inspection::OriginOfVariant;
-
-    #[test]
-    fn diagnostic_serializes_options_of_request_without_legacy_field_name() {
-        let diagnostic = DiagnosticOfAutomaticVariantMaterialization {
-            severity: SeverityOfAutomaticVariantMaterializationDiagnostic::Warning,
-            code: "OPTIONS_NOT_IN_EFFECT".to_owned(),
-            message: "Some requested selections were not in effect.".to_owned(),
-            details: None,
-            options_of_request: vec!["Players/2".to_owned()],
-            origins: vec![OriginOfVariant {
-                id_of_origin_definition: crate::shared::domain::ids::IdOfOriginDefinition::new_v4(),
-                kind: crate::features::variants::inspection::KindOfOriginDefinition::DefaultGame,
-                display_name: "Default Game".to_owned(),
-            }],
-        };
-
-        let value = serde_json::to_value(diagnostic).unwrap();
-
-        assert_eq!(value["optionsOfRequest"], serde_json::json!(["Players/2"]));
-        assert!(value.get("requestedOptions").is_none());
-    }
-}

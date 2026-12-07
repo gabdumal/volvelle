@@ -8,13 +8,13 @@ The desktop application uses React, TypeScript, TanStack Router/Query/Form, Taur
 
 The root route (`/`) is a lightweight Overview page with links to the main workspace areas. The global simulation queue is available at `/simulations/queue`; it shows the active simulation, the FIFO waiting queue, queue positions, and worker-pool utilization. Only one simulation executes at a time; trials belonging to that simulation can execute concurrently in separate reusable JVM workers.
 
-The application supports project, prototype, and variant workflows; simulation creation with player-to-agent assignments; simulation details, results, and trial history; lifecycle actions; and editing simulation name and notes. A simulation's execution configuration is immutable after creation. The application does not expose a seed or promise deterministic replay.
+The application supports project, prototype, and variant workflows; simulation creation with player-to-agent assignments; simulation details, results, and trial history; lifecycle actions; and editing simulation name and notes. Successful Project, Prototype, Variant, and Simulation creation opens the created resource's Details page (equivalent Variant reuse opens the existing Variant). A simulation's execution configuration is immutable after creation. The application does not expose a seed or promise deterministic replay.
 
 ## Documentation
 
 - [Architecture](docs/architecture.md) — system ownership, domain and persistence invariants, frontend composition and loading policy, simulation scheduling, lifecycle, and known limitations.
-- [API contract design](docs/api-contracts.md) — operation-oriented request/response DTO rules, independent read responsibilities, naming, and Specta-generated type policy.
-- [API contract inventory](docs/api-contract-inventory.md) — repository-wide command, consumer, query, Kotlin RPC, and SQL migration map.
+- [API contract design](docs/api-contracts.md) — normative operation-oriented request/response rules, independent read responsibilities, naming, and Specta-generated type policy.
+- [API contract inventory](docs/api-contract-inventory.md) — command-by-command implementation map covering consumers, query identifiers, Kotlin RPC, and SQL migrations.
 - [Development guide](docs/development.md) — prerequisites, setup, run/build commands, development scenarios, checks, tests, generated artifacts, migrations, and local data.
 - [Variant workflow and API refactoring plan](docs/variant-implementation-plan.md) — milestones for manual Variant creation and the codebase-wide API contract refactor.
 

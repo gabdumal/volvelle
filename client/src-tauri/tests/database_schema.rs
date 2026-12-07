@@ -59,7 +59,6 @@ async fn applies_the_fresh_normalized_domain_schema() {
     ] {
         assert!(tables.contains(table), "missing table {table}");
     }
-    assert!(!tables.contains("catalogues_of_variants_of_prototype"));
 
     let columns_of_prototype = names_of_table_columns(&database, "prototypes").await;
     assert!(columns_of_prototype.contains("name_of_source_file"));

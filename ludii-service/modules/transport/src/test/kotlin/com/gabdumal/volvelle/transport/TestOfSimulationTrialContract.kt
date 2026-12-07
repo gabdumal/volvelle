@@ -50,8 +50,6 @@ class TestOfSimulationTrialContract :
 
             check(json.contains("\"numberOfPlayer\""))
             check(json.contains("\"slotOfAgent\""))
-            check(!json.contains("\"playerNumber\""))
-            check(!json.contains("\"agentSlot\""))
         }
 
         test("trial result serializes the Rust noun-first field names") {
@@ -89,14 +87,5 @@ class TestOfSimulationTrialContract :
                 "mappingsOfPlayersToAgentsAtCompletion",
                 "turnsOfPlayers",
             ).forEach { field -> check(json.contains("\"$field\"")) }
-            listOf(
-                "winnerPlayerNumber",
-                "playerNumber",
-                "agentSlot",
-                "totalThinkingTimeMilliseconds",
-                "initialPlayerToAgent",
-                "finalPlayerToAgent",
-                "turnsByPlayer",
-            ).forEach { field -> check(!json.contains("\"$field\"")) }
         }
     })

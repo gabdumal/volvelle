@@ -19,13 +19,16 @@ interface PropsOfPageForProjectCreation {
 
 const PageForProjectCreation = ({ ancestors }: PropsOfPageForProjectCreation) => {
   const mutation = useCreateMutationOfProject();
-  const navigate = useNavigate();
+  const navigate = useNavigate({ from: "/projects/create" });
 
   const submit = async (values: typeof DEFAULT_VALUES_OF_FORM_OF_PROJECT) =>
     await mutation.mutateAsync({ name: values.name.trim(), notes: values.notes });
 
-  const handleSuccess = async (_project: ResponseOfProjectDetails): Promise<void> => {
-    await navigate({ to: "/projects" });
+  const handleSuccess = async (project: ResponseOfProjectDetails): Promise<void> => {
+    await navigate({
+      params: { idOfProject: project.id },
+      to: "/projects/$idOfProject",
+    });
   };
 
   return (

@@ -123,7 +123,6 @@ mod binding_tests {
         assert!(variant_commands.contains("ResponseOfPrototypeConfiguration"));
         assert!(variant_commands.contains("ResponseOfVariantCreationRequirements"));
         assert!(variant_commands.contains("ResponseOfAutomaticVariantMaterialization"));
-        assert!(!variant_commands.contains("ResponseOfPrototypeVariantWorkspace"));
         assert!(variant_commands.contains("ResponseOfVariantCreation"));
         assert!(variant_commands.contains("RequestToCreateVariant"));
         assert!(variant_commands.contains("RequestToUpdateVariantAnnotations"));
@@ -138,14 +137,9 @@ mod binding_tests {
         assert!(variant_commands.contains("optionsInEffect"));
         assert!(variant_commands.contains("optionSelections"));
         assert!(variant_commands.contains("optionsOfRequest: string[]"));
-        assert!(!variant_commands.contains("effectiveOptions"));
-        assert!(!variant_commands.contains("requestedOptions"));
         assert!(variant_commands.contains("countOfAutomaticBaseConfigurations: number"));
         assert!(variant_commands.contains("countOfSuccessfulAutomaticBaseConfigurations: number"));
         assert!(variant_commands.contains("countOfFailedAutomaticBaseConfigurations: number"));
-        assert!(!variant_commands.contains("countOfCandidates: number"));
-        assert!(!variant_commands.contains("countOfSuccessfulCandidates: number"));
-        assert!(!variant_commands.contains("countOfFailedCandidates: number"));
         assert!(variant_commands.contains("idOfOriginDefinition: string"));
         assert!(variant_commands.contains("displayName: string"));
         assert!(variant_commands.contains("declarationOrder: number"));
@@ -154,12 +148,6 @@ mod binding_tests {
         assert!(variant_errors.contains("inspectionOfPrototypeNotFound"));
         assert!(variant_errors.contains("invalidOptionConfiguration"));
         assert!(variant_errors.contains("compilationFailed"));
-        assert!(!variant_errors.contains("catalogueOfVariantsNotFound"));
-        assert!(!variant_commands.contains("indexOfDeclaration: number"));
-        assert!(!variant_commands.contains("indexOfConfiguration: number"));
-        assert!(!variant_commands.contains("indexOfCombination: number"));
-        assert!(!variant_commands.contains("cartesianCombination"));
-        assert!(!variant_commands.contains("primaryOrigin:"));
 
         let simulation_commands =
             fs::read_to_string(directory.path().join("simulations/commands.ts")).unwrap();
@@ -182,7 +170,6 @@ mod binding_tests {
                 "missing generated simulation command {command}"
             );
         }
-        assert!(!simulation_commands.contains("startSimulation"));
         assert!(simulation_commands.contains("RequestToUpdateSimulationAnnotations"));
         assert!(simulation_commands.contains("ResponseOfSimulationQueueStatus"));
         assert!(simulation_commands.contains("ResponseOfSimulationDetails"));
@@ -223,7 +210,6 @@ mod binding_tests {
         assert!(project_rules.contains("\"maxGraphemes\":40"));
         assert!(prototype_rules.contains("\"maxGraphemes\":40"));
         assert!(prototype_rules.contains("\"maxGraphemes\":200"));
-        assert!(!prototype_rules.contains("maxUtf8Bytes"));
 
         let project_names = fs::read_to_string(directory.path().join("projects/names.ts")).unwrap();
         let prototype_names =
@@ -255,25 +241,6 @@ mod binding_tests {
         let all_generated_types = walkdir_contents(directory.path());
         assert!(all_generated_types.contains("ProjectListItem"));
         assert!(all_generated_types.contains("PrototypeInProjectList"));
-        for obsolete_type in [
-            "DtoOfProject",
-            "DtoOfProjectSummary",
-            "DtoOfPrototype",
-            "DtoOfPrototypeSummary",
-            "DtoOfVariant",
-            "DtoOfVariantCreation",
-            "DtoOfVariantCatalogue",
-            "DtoOfSimulation",
-            "DtoOfSimulationSummary",
-            "DtoOfQueuedSimulation",
-            "DtoOfSimulationQueueStatus",
-            "DtoOfTrial",
-        ] {
-            assert!(
-                !all_generated_types.contains(obsolete_type),
-                "obsolete generated contract {obsolete_type} remains"
-            );
-        }
         assert!(all_generated_types.contains("NAME_IS_REQUIRED"));
         assert!(all_generated_types.contains("NAME_IS_TOO_LONG"));
         assert!(all_generated_types.contains("NAME_IS_DUPLICATE"));

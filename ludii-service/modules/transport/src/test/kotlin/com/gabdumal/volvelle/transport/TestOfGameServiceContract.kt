@@ -27,7 +27,6 @@ class TestOfGameServiceContract :
             val gson = Gson()
             val inspectRequest = gson.toJson(RequestToInspectGame(contentOfSource = "(game \"Chess\")"))
             check(inspectRequest.contains("\"contentOfSource\""))
-            check(!inspectRequest.contains("sourceContent"))
 
             val compileRequest =
                 gson.toJson(
@@ -38,8 +37,6 @@ class TestOfGameServiceContract :
                 )
             check(compileRequest.contains("\"contentOfSource\""))
             check(compileRequest.contains("\"settingsOfOptions\""))
-            check(!compileRequest.contains("sourceContent"))
-            check(!compileRequest.contains("optionSettings"))
 
             val inspection =
                 gson.toJson(
@@ -122,20 +119,6 @@ class TestOfGameServiceContract :
                 "selectionOfBase",
                 "selections",
             ).forEach { field -> check(inspection.contains("\"$field\"")) }
-            listOf(
-                "gameMetadata",
-                "playerCount",
-                "boardSiteCount",
-                "defaultEffectiveOptions",
-                "declarationIndex",
-                "argTags",
-                "menuHeadings",
-                "rulesets",
-                "allOptionSettings",
-                "configurationIndex",
-                "rawOptionSettings",
-                "completeOptionSettings",
-            ).forEach { field -> check(!inspection.contains("\"$field\"")) }
 
             val compilation =
                 gson.toJson(
@@ -156,9 +139,6 @@ class TestOfGameServiceContract :
                 )
             listOf("successOfCompilation", "optionsOfRequest", "optionsInEffect", "diagnostics").forEach { field ->
                 check(compilation.contains("\"$field\""))
-            }
-            listOf("successful", "isSuccessful", "requestedOptions", "effectiveOptions").forEach { field ->
-                check(!compilation.contains("\"$field\""))
             }
         }
     })

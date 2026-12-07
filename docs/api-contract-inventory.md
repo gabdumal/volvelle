@@ -30,7 +30,7 @@ Generated files are outputs of the Rust/Specta exporter. They must be regenerate
 
 ## 2. Tauri command inventory and proposed contract map
 
-The following map records the original pre-Milestone-1 command contract baseline for the four feature command modules. Sections 2.1, 2.2, and 2.4 retain baseline names to make the cross-feature migration traceable; Section 2.3 records the applied Milestone 1–2 Variant API. The command count is now 31 after the composite Variant read was replaced by three independent reads. `()` denotes a command with no response payload. `id` parameters currently passed as positional strings remain candidates for operation-specific request structs only when doing so improves the actual contract; do not introduce wrappers merely for naming symmetry.
+The following map records the original pre-Milestone-1 command contract baseline for the four feature command modules. Sections 2.1, 2.2, and 2.4 retain baseline names to make the cross-feature migration traceable; Section 2.3 records the applied Milestone 1–2 Variant API. Splitting the former composite Variant read into three independent reads increased the command surface from 29 to 31; Milestone 7 added the read-only Prototype-configuration operation, bringing the current surface to 32 commands. `()` denotes a command with no response payload. `id` parameters currently passed as positional strings remain candidates for operation-specific request structs only when doing so improves the actual contract; do not introduce wrappers merely for naming symmetry.
 
 ### 2.1 Projects
 

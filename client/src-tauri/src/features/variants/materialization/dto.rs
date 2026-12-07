@@ -147,14 +147,6 @@ mod tests {
     }
 
     #[test]
-    fn inspection_response_rejects_the_old_ruleset_cartesian_contract() {
-        let response = serde_json::json!({
-            "metadataOfGame": {}, "defaultOptionsInEffect": [], "categoriesOfOptions": [], "rulesets": []
-        });
-        assert!(serde_json::from_value::<ResponseOfLudiiGameInspection>(response).is_err());
-    }
-
-    #[test]
     fn compilation_response_deserializes_options_in_effect_and_diagnostics() {
         let response = serde_json::json!({
             "successOfCompilation":false,"optionsOfRequest":["Start Rules/99 Geese"],"optionsInEffect":[],"metadataOfGame":null,

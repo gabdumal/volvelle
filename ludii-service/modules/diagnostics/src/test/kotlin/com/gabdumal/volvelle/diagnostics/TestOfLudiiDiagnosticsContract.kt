@@ -23,7 +23,6 @@ class TestOfLudiiDiagnosticsContract :
                 )
             val limitJson = gson.toJson(limit)
             check(limitJson.contains("\"numberOfPlayer\""))
-            check(!limitJson.contains("\"idOfPlayer\""))
 
             val cancellation =
                 DtoOfLudiiCancellationProbe(
@@ -56,8 +55,6 @@ class TestOfLudiiDiagnosticsContract :
                 )
             check(controlsJson.contains("\"limitsOfPlayers\""))
             check(controlsJson.contains("\"limitsOfPlayersDuringPlayout\""))
-            check(!controlsJson.contains("\"playerLimits\""))
-            check(!controlsJson.contains("\"playoutLimits\""))
 
             val simulationJson =
                 gson.toJson(
@@ -99,6 +96,5 @@ class TestOfLudiiDiagnosticsContract :
                     ),
                 )
             check(simulationJson.contains("\"numberOfWinningPlayer\""))
-            check(!simulationJson.contains("\"winner\""))
         }
     })

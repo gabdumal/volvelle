@@ -1,6 +1,6 @@
 # Variant Workflow and API Contract Refactoring Plan
 
-**Status:** Updated against `volvelle(20261207-070338).zip` on 2026-12-07. Milestones 0–8 are applied in source. Full Rust/Specta and frontend verification remain pending because the authoring environment lacks the Rust toolchain, pnpm, and installed frontend dependencies; Kotlin verification is attempted through the checked-in Gradle wrapper. Milestones 9–10 remain open.
+**Status:** Updated against `volvelle(20261207-073757).zip` on 2026-12-07. Milestones 0–9 are applied in source. Full Rust/Specta and frontend verification remain pending because the authoring environment lacks the Rust toolchain, pnpm, and installed frontend dependencies. Milestone 10 remains open.
 
 **Objective:** Complete manual Variant creation and its surrounding UX while refactoring the entire Tauri API contract surface to use operation-oriented request/response types, meaningful noun-first names, and independently scoped reads. This is not a narrow Phase 3–7 continuation. It is a coordinated cross-layer refactor.
 
@@ -48,7 +48,7 @@ The backend create operation remains idempotent for equivalent complete configur
 - Select exactly one Option Item per Option Category; backend validation and Ludii compilation remain authoritative.
 - Origins are attribution, not identity. A Variant may have zero, one, or multiple matching Origin Definitions; there is no primary Origin.
 - Origin Definitions and inspection are Prototype-owned and survive Variant deletion.
-- Creation forms navigate to the created entity's Details page when a Details route exists. Project creation still needs this adjustment; Prototype and Simulation already do so.
+- Successful Project, Prototype, Variant, and Simulation creation navigates to the created entity's Details page. Equivalent Variant reuse navigates to the existing Variant's Details page; returning to the form preserves the submitted selections.
 - Never disable or weaken lint, formatting, type-check, or filename checks without the user's direct approval. See `AGENTS.md` and `docs/development.md`.
 
 ## 2. Baseline work already present
@@ -82,7 +82,7 @@ The milestones are ordered to establish the API architecture before building fur
 
 **Purpose:** Establish the complete scope before renaming public command contracts.
 
-**Completed artifact:** [API Contract Inventory and Migration Map](api-contract-inventory.md). It records all 29 Tauri commands, current and proposed request/response contracts, frontend consumers, query identifiers, Kotlin JSON-RPC boundaries, and the persisted SQL schema/migration inventory. No application code or SQL was changed in this milestone.
+**Completed artifact:** [API Contract Inventory and Migration Map](api-contract-inventory.md). It records the original 29-command Tauri baseline, the subsequent 32-command operation surface, request/response contracts, frontend consumers, query identifiers, Kotlin JSON-RPC boundaries, and the persisted SQL schema/migration inventory. No application code or SQL was changed in this milestone.
 
 - [x] Inventory every Tauri command in all feature and shared/integration command modules (the supplied snapshot exposes Projects, Prototypes, Variants, and Simulations command families; no Settings Tauri command module is present).
 - [x] For every command, record its operation, request shape, response shape, current Rust type, generated TypeScript type, frontend API adapter, Zod schema, query/mutation, fixture/mock, and tests.
@@ -246,30 +246,17 @@ The milestones are ordered to establish the API architecture before building fur
 
 ### Milestone 9 — Creation navigation, documentation, and architecture cleanup
 
-- [ ] Change Project creation success navigation to the newly created Project Details page.
-- [ ] Keep Prototype and Simulation creation navigation to their new Details pages.
-- [ ] Add the Variant creation route and independent query responsibilities to the architecture route/data-loading documentation.
-- [ ] Update `README.md`, `AGENTS.md`, `docs/architecture.md`, `docs/development.md`, and this plan to link to and consistently apply `docs/api-contracts.md` and `docs/api-contract-inventory.md`.
-- [ ] Remove old catalogue/DTO terminology from architecture and development documentation when it describes the former combined API/domain concept.
-- [ ] Preserve the distinction between the legitimate tracked development *scenario catalogue* and the rejected Variant Catalogue domain/API concept.
-- [ ] Document generation of Specta bindings, contract test workflow, and the naming policy in the development guide.
+**Implementation status: Applied.** Project creation now follows the same create-then-open-Details behavior as Prototype and Simulation creation. Architecture, development, contributor, and API documentation consistently link to the normative API contract rules and the command-by-command migration inventory.
 
-**Exit condition:** Documentation describes the implemented API and query boundaries; no stale plan or architecture text instructs developers to use the retired model.
+- [x] Change Project creation success navigation to the newly created Project Details page.
+- [x] Keep Prototype and Simulation creation navigation to their new Details pages; document all successful creation destinations and Variant reuse behavior.
+- [x] Add the Variant creation route and independent query responsibilities to the architecture route/data-loading documentation.
+- [x] Update `README.md`, `AGENTS.md`, `docs/architecture.md`, `docs/development.md`, and this plan to link to and consistently apply `docs/api-contracts.md` and `docs/api-contract-inventory.md`.
+- [x] Remove stale terminology from architecture and development guidance where it described the retired combined Variant API/domain concept; describe independent reads and prohibit combined workspace responses directly.
+- [x] Preserve and explicitly distinguish the legitimate tracked development scenario catalogue from application API/domain concepts.
+- [x] Document Specta binding generation, the focused Rust contract test, full Rust test command, frontend check/test/build workflow, and the naming policy in the development guide.
 
-### Milestone 10 — Full verification and delivery
-
-- [ ] Run Rust formatting, `cargo check`, Clippy with warnings denied, and Rust tests, including Specta binding tests.
-- [ ] Regenerate TypeScript bindings and verify the generated diff is stable/reproducible.
-- [ ] Run frontend `pnpm check`, filename checks, all tests, and production build.
-- [ ] Run Kotlin formatting, ktlint, Detekt, and tests if Kotlin contracts were changed.
-- [ ] Verify Tauri command registration and frontend command references match.
-- [ ] Verify query keys, scenario registries, schemas, and fixtures have no stale operation IDs.
-- [ ] Verify no new lint/type suppressions or weakened checks were introduced.
-- [ ] Search for obsolete DTO names, `variants:catalogue`, `get_catalogue_of_prototype`, and other retired names.
-- [ ] Inspect database migrations and confirm no migration was introduced solely for API DTO renaming.
-- [ ] Validate the final unified patch against a clean extraction of the supplied archive.
-
-**Exit condition:** All available checks pass, unavailable checks are explicitly documented, generated bindings match Rust, and the patch applies cleanly to the supplied baseline.
+**Exit condition:** **Met.** Project creation opens the created Project's Details page. Documentation describes the implemented API and query boundaries, directs contributors to the normative naming rules and inventory, and no longer describes the retired combined Variant response as a current architecture concept. The development scenario catalogue remains clearly documented as separate tooling. Full repository verification remains in Milestone 10.
 
 ## 4. Open product decision
 
