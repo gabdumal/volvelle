@@ -22,6 +22,7 @@ import {
 } from "@/features/simulations/data-access/schemas-of-simulation";
 import {
   SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
+  SCHEMA_OF_PROTOTYPE_CONFIGURATION,
   SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
   SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST,
 } from "@/features/variants/data-access/schemas-of-variant";
@@ -42,6 +43,7 @@ const SCHEMAS_OF_DEVELOPMENT_QUERIES = {
   "variants:automatic-materialization": SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
   "variants:creation-requirements": SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
   "variants:list": z.array(SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST),
+  "variants:prototype-configuration": SCHEMA_OF_PROTOTYPE_CONFIGURATION,
 } satisfies SchemasOfDevelopmentQueries;
 
 export { SCHEMAS_OF_DEVELOPMENT_QUERIES };

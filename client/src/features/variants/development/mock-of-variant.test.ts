@@ -8,6 +8,7 @@ import type {
 import {
   createMockVariant,
   getMockAutomaticVariantMaterializationOfPrototype,
+  getMockPrototypeConfiguration,
   getMockRequirementsForVariantCreation,
   getMockVariantsOfPrototype,
   resetMockVariants,
@@ -56,6 +57,26 @@ describe("Adugo Variant mock operation reads", () => {
     expect(requirements.categoriesOfOptions).toHaveLength(COUNT_OF_OPTION_CATEGORIES);
     expect(requirements.categoriesOfOptions[0].items).toHaveLength(COUNT_OF_OPTION_ITEMS);
     expect(requirements).not.toHaveProperty("originDefinitions");
+  });
+
+  it("returns a separate read-only Prototype configuration with Origin Definitions", () => {
+    const configuration = getMockPrototypeConfiguration(ID_OF_PROTOTYPE);
+
+    expect(configuration.idOfPrototype).toBe(ID_OF_PROTOTYPE);
+    expect(configuration.categoriesOfOptions).toHaveLength(COUNT_OF_OPTION_CATEGORIES);
+    expect(configuration.originDefinitions).toHaveLength(COUNT_OF_MATCHING_ORIGINS);
+    expect(configuration.originDefinitions[0].categories[0].selectionMode).toBe("fixed");
+    expect(configuration.originDefinitions[1].categories[0].selectionMode).toBe("variation");
+  });
+
+  it("returns detached Prototype configuration snapshots", () => {
+    const firstRead = getMockPrototypeConfiguration(ID_OF_PROTOTYPE);
+    firstRead.originDefinitions[0].categories[0].idsOfAllowedOptionItems.push("modified");
+
+    const secondRead = getMockPrototypeConfiguration(ID_OF_PROTOTYPE);
+    expect(secondRead.originDefinitions[0].categories[0].idsOfAllowedOptionItems).toEqual([
+      ID_OF_OPTION_ITEM_CAPTURE_ALL,
+    ]);
   });
 
   it("returns only the current Variant list from its own read", () => {
@@ -116,7 +137,7 @@ describe("Adugo Variant mock operation reads", () => {
 });
 
 describe("Adugo Variant mock mutations", () => {
-  it("creates a valid configuration with no matching named Origin", () => {
+  it("matches a variable Origin when its selected Option Item is allowed", () => {
     getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
 
     const result = createMockVariant(requestToCreateAlternativeVariant());
@@ -124,7 +145,9 @@ describe("Adugo Variant mock mutations", () => {
     expect(result.status).toBe("ok");
     if (result.status === "ok") {
       expect(result.data.alreadyExisted).toBe(false);
-      expect(result.data.variant.origins).toEqual([]);
+      expect(result.data.variant.origins).toEqual([
+        expect.objectContaining({ displayName: "Standard Ruleset", kind: "ruleset" }),
+      ]);
       expect(result.data.variant.optionsInEffect).toEqual([
         "End Rules: Capture at least five dogs",
       ]);

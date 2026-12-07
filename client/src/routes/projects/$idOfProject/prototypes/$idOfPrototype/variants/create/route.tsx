@@ -53,7 +53,9 @@ const PageForVariantCreation = ({
   requirements,
 }: PropsOfPageForVariantCreation) => {
   const mutation = useCreateVariantMutationOfVariant();
-  const navigate = useNavigate({ from: ID_OF_ROUTE_FOR_VARIANT_CREATION });
+  const navigate = useNavigate({
+    from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create",
+  });
   const detailsOfGame = [
     requirements.metadataOfGame.name,
     requirements.metadataOfGame.countOfPlayers === null
@@ -112,7 +114,9 @@ const PageForVariantCreation = ({
 
 const RouteViewForVariantCreation = () => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
-  const requirements = useLoaderData({ from: ID_OF_ROUTE_FOR_VARIANT_CREATION });
+  const requirements = useLoaderData({
+    from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create",
+  });
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const queryOfPrototype = useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
   const refreshErrorOfProject = throwIfQueryHasError(
@@ -177,7 +181,7 @@ const ErrorStateForVariantCreationRoute = ({ error }: ErrorComponentProps) => {
   );
 };
 
-const Route = createFileRoute(ID_OF_ROUTE_FOR_VARIANT_CREATION)({
+const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype/variants/create")({
   component: RouteViewForVariantCreation,
   errorComponent: ErrorStateForVariantCreationRoute,
   loader: async ({ abortController, context, params, preload }) =>

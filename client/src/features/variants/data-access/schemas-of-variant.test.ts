@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import type { ResponseOfPrototypeConfiguration } from "@/features/variants/model/prototype-configuration";
 import type {
   OptionSelection,
   RequestToCreateVariant_Deserialize,
@@ -11,6 +12,7 @@ import type {
 
 import {
   SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
+  SCHEMA_OF_PROTOTYPE_CONFIGURATION,
   SCHEMA_OF_REQUEST_TO_CREATE_VARIANT,
   SCHEMA_OF_VARIANT_CREATION,
   SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
@@ -23,7 +25,9 @@ const ID_OF_PROTOTYPE = "prototype-id";
 const ID_OF_OPTION_CATEGORY = "option-category-board-size";
 const ID_OF_OPTION_ITEM = "option-item-9x9";
 const ID_OF_DEFAULT_ORIGIN = "origin-definition-default";
+const INDEX_OF_FIRST_DECLARATION = 0;
 const INCREMENT_OF_GRAPHEME_LIMIT = 1;
+const PRIORITY_OF_DEFAULT_OPTION = 10;
 
 const OPTION_SELECTION: OptionSelection = {
   idOfOptionCategory: ID_OF_OPTION_CATEGORY,
@@ -74,6 +78,29 @@ const CREATION_REQUIREMENTS: ResponseOfVariantCreationRequirements_Serialize = {
   defaultOptionsInEffect: ["Board Size/9x9"],
   idOfPrototype: ID_OF_PROTOTYPE,
   metadataOfGame: { countOfBoardSites: 81, countOfPlayers: 2, name: "Tic-Tac-Toe" },
+};
+
+const PROTOTYPE_CONFIGURATION: ResponseOfPrototypeConfiguration = {
+  categoriesOfOptions: CREATION_REQUIREMENTS.categoriesOfOptions,
+  idOfPrototype: ID_OF_PROTOTYPE,
+  originDefinitions: [
+    {
+      categories: [
+        {
+          idOfBaseOptionItem: ID_OF_OPTION_ITEM,
+          idOfOptionCategory: ID_OF_OPTION_CATEGORY,
+          idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM],
+          selectionMode: "fixed",
+        },
+      ],
+      declarationOrder: INDEX_OF_FIRST_DECLARATION,
+      displayName: "Default Game",
+      id: ID_OF_DEFAULT_ORIGIN,
+      idOfPrototype: ID_OF_PROTOTYPE,
+      kind: "defaultGame",
+      priority: PRIORITY_OF_DEFAULT_OPTION,
+    },
+  ],
 };
 
 const AUTOMATIC_MATERIALIZATION: ResponseOfAutomaticVariantMaterialization_Serialize = {
@@ -170,6 +197,28 @@ describe("Variant creation requirements schema", () => {
     expect(SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS.safeParse(invalidRequirements).success).toBe(
       false,
     );
+  });
+});
+
+describe("Prototype configuration reference schema", () => {
+  it("accepts Option Categories and read-only Origin Definition rules", () => {
+    expect(SCHEMA_OF_PROTOTYPE_CONFIGURATION.safeParse(PROTOTYPE_CONFIGURATION).success).toBe(true);
+  });
+
+  it("validates fixed and variable Origin Category rules", () => {
+    const variableOrigin = {
+      ...PROTOTYPE_CONFIGURATION,
+      originDefinitions: PROTOTYPE_CONFIGURATION.originDefinitions.map((origin) => ({
+        ...origin,
+        categories: origin.categories.map((category) => ({
+          ...category,
+          idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM, "option-item-another"],
+          selectionMode: "variation" as const,
+        })),
+      })),
+    };
+
+    expect(SCHEMA_OF_PROTOTYPE_CONFIGURATION.safeParse(variableOrigin).success).toBe(true);
   });
 });
 

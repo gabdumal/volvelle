@@ -1,7 +1,10 @@
 import { IconEyeOff } from "@tabler/icons-react";
 import { type ReactElement, type ReactNode, useMemo } from "react";
 
-import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
+import type {
+  OptionCategoryOfPrototype_Serialize,
+  VariantInPrototypeList,
+} from "@/shared/api/generated/variants/commands";
 import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
 
 import { useUpdateActivationMutationOfVariant } from "@/features/variants/data-access/mutations-of-variant";
@@ -49,6 +52,7 @@ const OPTIONS_OF_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
 
 interface PropsOfTableOfVariants {
   actionsOfSection?: ReactNode;
+  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
   description: string;
   emptyStateWhenNoData?: ReactElement;
   footer?: ReactNode;
@@ -73,6 +77,7 @@ const CLASS_OF_TABLE_COLUMN: Readonly<Record<string, string>> = {
 
 const TableOfVariants = ({
   actionsOfSection,
+  categoriesOfOptions,
   description,
   emptyStateWhenNoData,
   footer,
@@ -84,24 +89,22 @@ const TableOfVariants = ({
   title,
   variants,
 }: PropsOfTableOfVariants) => {
-  const optionsOfVariants = useMemo(
-    () =>
-      Array.from(new Set(variants.flatMap((variant) => variant.optionsInEffect))).sort(
-        (left, right) => left.localeCompare(right),
-      ),
-    [variants],
-  );
   const optionsOfOptionFilter = useMemo(
     () => [
-      { label: "All options", value: "all" },
-      ...optionsOfVariants.map((option) => ({ label: option, value: option })),
+      { label: "All Option Items", value: "all" },
+      ...categoriesOfOptions.flatMap((category) =>
+        category.items.map((item) => ({
+          label: `${category.heading}: ${item.headingsOfMenu.join(" / ")}`,
+          value: item.id,
+        })),
+      ),
     ],
-    [optionsOfVariants],
+    [categoriesOfOptions],
   );
   const dataOfTable = useMemo(() => [...variants], [variants]);
   const columns = useMemo(
-    () => createColumnsOfVariant({ idOfProject, idOfPrototype, include }),
-    [idOfProject, idOfPrototype, include],
+    () => createColumnsOfVariant({ categoriesOfOptions, idOfProject, idOfPrototype, include }),
+    [categoriesOfOptions, idOfProject, idOfPrototype, include],
   );
 
   return (
@@ -113,7 +116,7 @@ const TableOfVariants = ({
         idsOfHiddenColumns={[
           "search",
           "filterForOriginOfVariant",
-          "filterForOptionsInEffectOfVariant",
+          "filterForOptionItemOfVariant",
           "filterForStatusOfVariant",
         ]}
         sizeOfPage={20}
@@ -145,8 +148,8 @@ const TableOfVariants = ({
                     table={table}
                   />
                   <SelectForDataTableFilter
-                    ariaLabel="Filter by option in effect"
-                    idOfColumn="filterForOptionsInEffectOfVariant"
+                    ariaLabel="Filter by selected Option Item"
+                    idOfColumn="filterForOptionItemOfVariant"
                     options={optionsOfOptionFilter}
                     table={table}
                   />
@@ -213,6 +216,7 @@ const TableOfVariants = ({
 };
 
 interface PropsOfTableOfActiveVariants {
+  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
   countOfTotalVariants: number;
   idOfProject: string;
   idOfPrototype: string;
@@ -245,6 +249,7 @@ const EmptyStateOfIncludedVariants = () => {
 };
 
 const TableOfActiveVariants = ({
+  categoriesOfOptions,
   countOfTotalVariants,
   idOfProject,
   idOfPrototype,
@@ -254,6 +259,7 @@ const TableOfActiveVariants = ({
 
   return (
     <TableOfVariants
+      categoriesOfOptions={categoriesOfOptions}
       description="Recommended variants."
       emptyStateWhenNoData={<EmptyStateOfIncludedVariants />}
       idOfProject={idOfProject}
@@ -276,12 +282,14 @@ const TableOfActiveVariants = ({
 };
 
 interface PropsOfPanelForVariantManagement {
+  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
   draft: ReturnType<typeof useVariantActivationDraft>;
   idOfProject: string;
   idOfPrototype: string;
 }
 
 const PanelForVariantManagement = ({
+  categoriesOfOptions,
   draft,
   idOfProject,
   idOfPrototype,
@@ -325,6 +333,7 @@ const PanelForVariantManagement = ({
           <Badge variant="secondary">{draft.countsOfActivation.countOfHiddenVariants} hidden</Badge>
         </div>
       }
+      categoriesOfOptions={categoriesOfOptions}
       description="Choose which variants are rec&shy;om&shy;mended."
       footer={
         <>
@@ -375,12 +384,14 @@ const PanelForVariantManagement = ({
 };
 
 interface PropsOfWorkspaceOfVariants {
+  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
   idOfProject: string;
   idOfPrototype: string;
   variants: VariantsForWorkspace;
 }
 
 const WorkspaceOfVariants = ({
+  categoriesOfOptions,
   idOfProject,
   idOfPrototype,
   variants,
@@ -408,6 +419,7 @@ const WorkspaceOfVariants = ({
         <div className="pt-1">
           <TabsContent className="w-full min-w-0" value="included">
             <TableOfActiveVariants
+              categoriesOfOptions={categoriesOfOptions}
               countOfTotalVariants={variants.length}
               idOfProject={idOfProject}
               idOfPrototype={idOfPrototype}
@@ -416,6 +428,7 @@ const WorkspaceOfVariants = ({
           </TabsContent>
           <TabsContent className="w-full min-w-0" value="manage">
             <PanelForVariantManagement
+              categoriesOfOptions={categoriesOfOptions}
               draft={draft}
               idOfProject={idOfProject}
               idOfPrototype={idOfPrototype}

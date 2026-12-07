@@ -12,6 +12,8 @@ const keysOfVariant = {
   creationRequirements: (idOfPrototype: string) =>
     ["variants", "creation-requirements", idOfPrototype] as const,
   list: (idOfPrototype: string) => ["variants", "list", idOfPrototype] as const,
+  prototypeConfiguration: (idOfPrototype: string) =>
+    ["variants", "prototype-configuration", idOfPrototype] as const,
 };
 
 const queriesOfVariant = {
@@ -38,6 +40,14 @@ const queriesOfVariant = {
         async () => await apiOfVariant.list(idOfPrototype),
       ),
       queryKey: keysOfVariant.list(idOfPrototype),
+    }),
+  prototypeConfiguration: (idOfPrototype: string) =>
+    queryOptions<DataOfDevelopmentQuery<"variants:prototype-configuration">>({
+      queryFn: queryFunctionWithDevelopmentState(
+        "variants:prototype-configuration",
+        async () => await apiOfVariant.getPrototypeConfiguration(idOfPrototype),
+      ),
+      queryKey: keysOfVariant.prototypeConfiguration(idOfPrototype),
     }),
 };
 

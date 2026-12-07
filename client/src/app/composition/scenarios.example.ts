@@ -49,6 +49,7 @@ import {
   AUTOMATIC_VARIANT_MATERIALIZATION,
   EMPTY_VARIANTS_OF_PROTOTYPE,
   FAILED_AUTOMATIC_VARIANT_MATERIALIZATION,
+  PROTOTYPE_CONFIGURATION,
   VARIANTS_OF_PROTOTYPE,
   VARIANT_CREATION_REQUIREMENTS,
 } from "@/features/variants/development/fixtures-of-variant";
@@ -76,6 +77,7 @@ const OVERRIDES_OF_VARIANT_DETAILS = {
   },
   "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
   "variants:list": { data: VARIANTS_OF_PROTOTYPE, state: "success" },
+  "variants:prototype-configuration": { data: PROTOTYPE_CONFIGURATION, state: "success" },
 } satisfies OverridesOfDevelopmentQueries;
 
 const OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS = {
@@ -99,6 +101,7 @@ const OVERRIDES_OF_ALL_QUERIES_PENDING = {
   "variants:automatic-materialization": OVERRIDE_OF_PENDING_QUERY,
   "variants:creation-requirements": OVERRIDE_OF_PENDING_QUERY,
   "variants:list": OVERRIDE_OF_PENDING_QUERY,
+  "variants:prototype-configuration": OVERRIDE_OF_PENDING_QUERY,
 } satisfies OverridesOfEveryDevelopmentQuery;
 
 const OVERRIDES_OF_ALL_QUERIES_ERROR = {
@@ -117,6 +120,7 @@ const OVERRIDES_OF_ALL_QUERIES_ERROR = {
   "variants:automatic-materialization": OVERRIDE_OF_ERROR_QUERY,
   "variants:creation-requirements": OVERRIDE_OF_ERROR_QUERY,
   "variants:list": OVERRIDE_OF_ERROR_QUERY,
+  "variants:prototype-configuration": OVERRIDE_OF_ERROR_QUERY,
 } satisfies OverridesOfEveryDevelopmentQuery;
 
 const OVERRIDES_OF_ALL_QUERIES_SUCCESS = {
@@ -138,6 +142,7 @@ const OVERRIDES_OF_ALL_QUERIES_SUCCESS = {
   },
   "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
   "variants:list": { data: VARIANTS_OF_PROTOTYPE, state: "success" },
+  "variants:prototype-configuration": { data: PROTOTYPE_CONFIGURATION, state: "success" },
 } satisfies OverridesOfEveryDevelopmentQuery;
 
 const createOverridesOfEveryRoute = (
@@ -267,6 +272,18 @@ const SCENARIOS_OF_QUERY_STATES = {
     queries: {
       ...OVERRIDES_OF_VARIANT_DETAILS,
       "variants:list": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "variants:prototype-configuration-error": {
+    queries: {
+      ...OVERRIDES_OF_VARIANT_DETAILS,
+      "variants:prototype-configuration": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "variants:prototype-configuration-loading": {
+    queries: {
+      ...OVERRIDES_OF_VARIANT_DETAILS,
+      "variants:prototype-configuration": OVERRIDE_OF_PENDING_QUERY,
     },
   },
 } satisfies Record<string, ScenarioOfDevelopment>;
@@ -463,6 +480,7 @@ const SCENARIOS = {
       },
       "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
       "variants:list": { data: EMPTY_VARIANTS_OF_PROTOTYPE, state: "success" },
+      "variants:prototype-configuration": { data: PROTOTYPE_CONFIGURATION, state: "success" },
     },
   },
   "variants:empty-after-failed-automatic-materialization": {
@@ -474,6 +492,7 @@ const SCENARIOS = {
       },
       "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
       "variants:list": { data: EMPTY_VARIANTS_OF_PROTOTYPE, state: "success" },
+      "variants:prototype-configuration": { data: PROTOTYPE_CONFIGURATION, state: "success" },
     },
   },
   "variants:populated": {
@@ -485,6 +504,7 @@ const SCENARIOS = {
       },
       "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
       "variants:list": { data: VARIANTS_OF_PROTOTYPE, state: "success" },
+      "variants:prototype-configuration": { data: PROTOTYPE_CONFIGURATION, state: "success" },
     },
   },
 } satisfies Record<string, ScenarioOfDevelopment>;

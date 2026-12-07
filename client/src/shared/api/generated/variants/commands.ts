@@ -6,6 +6,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	createVariant: (request: RequestToCreateVariant_Deserialize, options?: InvokeOptions) => typedError<ResponseOfVariantCreation_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("create_variant", { request }, options)),
+	getConfigurationOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<ResponseOfPrototypeConfiguration_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_configuration_of_prototype", { idOfPrototype }, options)),
 	listVariantsOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<VariantInPrototypeList_Serialize[], CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("list_variants_of_prototype", { idOfPrototype }, options)),
 	getRequirementsForVariantCreation: (idOfPrototype: string, options?: InvokeOptions) => typedError<ResponseOfVariantCreationRequirements_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_requirements_for_variant_creation", { idOfPrototype }, options)),
 	getAutomaticVariantMaterializationOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<ResponseOfAutomaticVariantMaterialization_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_automatic_variant_materialization_of_prototype", { idOfPrototype }, options)),
@@ -14,6 +15,13 @@ export const commands = {
 };
 
 /* Types */
+export type CategoryOfOriginDefinition = {
+	idOfOptionCategory: string,
+	selectionMode: SelectionModeOfOriginDefinition,
+	idOfBaseOptionItem: string,
+	idsOfAllowedOptionItems: string[],
+};
+
 export type CommandErrorOfVariant = CommandErrorOfVariant_Serialize | CommandErrorOfVariant_Deserialize;
 
 export type CommandErrorOfVariant_Deserialize = {
@@ -123,6 +131,16 @@ export type OptionSelection = {
 	idOfOptionItem: string,
 };
 
+export type OriginDefinitionOfPrototype = {
+	id: string,
+	idOfPrototype: string,
+	kind: KindOfOriginDefinition,
+	displayName: string,
+	declarationOrder: number,
+	priority: number,
+	categories: CategoryOfOriginDefinition[],
+};
+
 export type OriginOfVariant = {
 	idOfOriginDefinition: string,
 	kind: KindOfOriginDefinition,
@@ -186,6 +204,20 @@ export type ResponseOfAutomaticVariantMaterialization_Serialize = {
 	countOfFailedAutomaticBaseConfigurations: number,
 };
 
+export type ResponseOfPrototypeConfiguration = ResponseOfPrototypeConfiguration_Serialize | ResponseOfPrototypeConfiguration_Deserialize;
+
+export type ResponseOfPrototypeConfiguration_Deserialize = {
+	idOfPrototype: string,
+	categoriesOfOptions: OptionCategoryOfPrototype_Deserialize[],
+	originDefinitions: OriginDefinitionOfPrototype[],
+};
+
+export type ResponseOfPrototypeConfiguration_Serialize = {
+	idOfPrototype: string,
+	categoriesOfOptions: OptionCategoryOfPrototype_Serialize[],
+	originDefinitions: OriginDefinitionOfPrototype[],
+};
+
 export type ResponseOfVariantCreation = ResponseOfVariantCreation_Serialize | ResponseOfVariantCreation_Deserialize;
 
 export type ResponseOfVariantCreationRequirements = ResponseOfVariantCreationRequirements_Serialize | ResponseOfVariantCreationRequirements_Deserialize;
@@ -241,6 +273,8 @@ export type ResponseOfVariantUpdate_Serialize = {
 	metadataOfGame: MetadataOfGame_Serialize,
 	isActive: boolean,
 };
+
+export type SelectionModeOfOriginDefinition = "fixed" | "variation";
 
 export type SeverityOfAutomaticVariantMaterializationDiagnostic = "warning" | "error";
 

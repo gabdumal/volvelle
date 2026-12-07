@@ -37,8 +37,9 @@ const hasOriginOfType = (
   return variant.origins.some((origin) => origin.kind === expectedKind);
 };
 
-const hasOptionInEffect = (variant: VariantInPrototypeList, filter: string): boolean =>
-  filter === "all" || variant.optionsInEffect.includes(filter);
+const hasOptionSelection = (variant: VariantInPrototypeList, idOfOptionItem: string): boolean =>
+  idOfOptionItem === "all" ||
+  variant.optionSelections.some((selection) => selection.idOfOptionItem === idOfOptionItem);
 
 const hasStatusOfVariant = (
   variant: VariantInPrototypeList,
@@ -86,7 +87,7 @@ const countActivationStates = (
 export {
   countActivationStates,
   createActivationUpdates,
-  hasOptionInEffect,
+  hasOptionSelection,
   hasOriginOfType,
   hasStatusOfVariant,
   labelOfVariant,

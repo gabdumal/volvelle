@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type {
   OptionCategoryOfPrototype_Serialize,
@@ -32,7 +32,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
-import { Field, FieldDescription, FieldError } from "@/shared/components/ui/field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldTitle,
+} from "@/shared/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { useAppForm, withForm } from "@/shared/forms/hooks-of-app-form";
@@ -170,6 +177,12 @@ const FormOfVariantCreation = ({
   requirements,
   submit,
 }: PropsOfFormOfVariantCreation) => {
+  const idOfIncludedOption = useId();
+  const idOfIncludedLabel = `${idOfIncludedOption}-label`;
+  const idOfIncludedDescription = `${idOfIncludedOption}-description`;
+  const idOfHiddenOption = useId();
+  const idOfHiddenLabel = `${idOfHiddenOption}-label`;
+  const idOfHiddenDescription = `${idOfHiddenOption}-description`;
   const [submissionError, setSubmissionError] = useState<{
     error: unknown;
     kind: "creation" | "navigation";
@@ -291,32 +304,49 @@ const FormOfVariantCreation = ({
                 <Field data-invalid={hasErrors}>
                   <RadioGroup
                     aria-label="Workspace inclusion"
+                    aria-required
                     onValueChange={(value) => {
                       if (isActivationOfVariantCreation(value)) {
                         field.handleChange(value);
                       }
                     }}
-                    required
                     value={field.state.value}
                   >
-                    <label className="flex items-center gap-3 rounded-xl border p-3">
-                      <RadioGroupItem value="included" />
-                      <span>
-                        <span className="block font-medium">Included</span>
-                        <span className="block text-sm text-muted-foreground">
-                          Make this Variant available in the Included workspace view.
-                        </span>
-                      </span>
-                    </label>
-                    <label className="flex items-center gap-3 rounded-xl border p-3">
-                      <RadioGroupItem value="hidden" />
-                      <span>
-                        <span className="block font-medium">Hidden</span>
-                        <span className="block text-sm text-muted-foreground">
-                          Keep this Variant out of the Included workspace view.
-                        </span>
-                      </span>
-                    </label>
+                    <FieldLabel
+                      className="w-full rounded-xl border p-3"
+                      htmlFor={idOfIncludedOption}
+                    >
+                      <Field orientation="horizontal">
+                        <FieldContent>
+                          <FieldTitle id={idOfIncludedLabel}>Included</FieldTitle>
+                          <FieldDescription id={idOfIncludedDescription}>
+                            Make this Variant available in the Included workspace view.
+                          </FieldDescription>
+                        </FieldContent>
+                        <RadioGroupItem
+                          aria-describedby={idOfIncludedDescription}
+                          aria-labelledby={idOfIncludedLabel}
+                          id={idOfIncludedOption}
+                          value="included"
+                        />
+                      </Field>
+                    </FieldLabel>
+                    <FieldLabel className="w-full rounded-xl border p-3" htmlFor={idOfHiddenOption}>
+                      <Field orientation="horizontal">
+                        <FieldContent>
+                          <FieldTitle id={idOfHiddenLabel}>Hidden</FieldTitle>
+                          <FieldDescription id={idOfHiddenDescription}>
+                            Keep this Variant out of the Included workspace view.
+                          </FieldDescription>
+                        </FieldContent>
+                        <RadioGroupItem
+                          aria-describedby={idOfHiddenDescription}
+                          aria-labelledby={idOfHiddenLabel}
+                          id={idOfHiddenOption}
+                          value="hidden"
+                        />
+                      </Field>
+                    </FieldLabel>
                   </RadioGroup>
                   <FieldError errors={messages.map((message) => ({ message }))} />
                 </Field>

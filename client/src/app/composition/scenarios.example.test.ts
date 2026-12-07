@@ -7,6 +7,7 @@ import {
   AUTOMATIC_VARIANT_MATERIALIZATION,
   EMPTY_VARIANTS_OF_PROTOTYPE,
   FAILED_AUTOMATIC_VARIANT_MATERIALIZATION,
+  PROTOTYPE_CONFIGURATION,
   VARIANTS_OF_PROTOTYPE,
   VARIANT_CREATION_REQUIREMENTS,
 } from "@/features/variants/development/fixtures-of-variant";
@@ -37,6 +38,16 @@ const SCENARIOS_OF_VARIANT_QUERY_STATES = [
     expectedState: "error",
     id: "variants:automatic-materialization-error",
     idOfQuery: "variants:automatic-materialization",
+  },
+  {
+    expectedState: "pending",
+    id: "variants:prototype-configuration-loading",
+    idOfQuery: "variants:prototype-configuration",
+  },
+  {
+    expectedState: "error",
+    id: "variants:prototype-configuration-error",
+    idOfQuery: "variants:prototype-configuration",
   },
 ] as const;
 
@@ -80,6 +91,9 @@ describe("Variant development scenarios", () => {
       expect(queries["variants:automatic-materialization"].state).toBe(
         idOfQuery === "variants:automatic-materialization" ? expectedState : "success",
       );
+      expect(queries["variants:prototype-configuration"].state).toBe(
+        idOfQuery === "variants:prototype-configuration" ? expectedState : "success",
+      );
     },
   );
 
@@ -108,6 +122,10 @@ describe("Variant development scenarios", () => {
         data: AUTOMATIC_VARIANT_MATERIALIZATION,
         state: "success",
       });
+      expect(queries["variants:prototype-configuration"]).toEqual({
+        data: PROTOTYPE_CONFIGURATION,
+        state: "success",
+      });
     }
   });
 
@@ -126,6 +144,10 @@ describe("Variant development scenarios", () => {
       data: AUTOMATIC_VARIANT_MATERIALIZATION,
       state: "success",
     });
+    expect(queries["variants:prototype-configuration"]).toEqual({
+      data: PROTOTYPE_CONFIGURATION,
+      state: "success",
+    });
   });
 
   it("retains failed automatic materialization diagnostics when no base Variant exists", () => {
@@ -141,6 +163,10 @@ describe("Variant development scenarios", () => {
     });
     expect(queries["variants:automatic-materialization"]).toEqual({
       data: FAILED_AUTOMATIC_VARIANT_MATERIALIZATION,
+      state: "success",
+    });
+    expect(queries["variants:prototype-configuration"]).toEqual({
+      data: PROTOTYPE_CONFIGURATION,
       state: "success",
     });
     expect(FAILED_AUTOMATIC_VARIANT_MATERIALIZATION.countOfFailedAutomaticBaseConfigurations).toBe(

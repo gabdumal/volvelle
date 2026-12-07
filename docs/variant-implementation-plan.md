@@ -1,6 +1,6 @@
 # Variant Workflow and API Contract Refactoring Plan
 
-**Status:** Updated against `volvelle(20261207-044245).zip` on 2026-12-07. Milestones 0–2 are applied; Milestones 3–6 are applied in source. Fresh Specta regeneration and Rust/frontend verification remain unverified because the authoring environment lacks the Rust toolchain, pnpm, and installed frontend dependencies. Milestones 7–10 remain open unless specifically noted below.
+**Status:** Updated against `volvelle(20261207-055700).zip` on 2026-12-07. Milestones 0–2 are applied; Milestones 3–7 are applied in source. Fresh Specta regeneration and Rust/frontend verification remain unverified because the authoring environment lacks the Rust toolchain, pnpm, and installed frontend dependencies. Milestones 8–10 remain open unless specifically noted below.
 
 **Objective:** Complete manual Variant creation and its surrounding UX while refactoring the entire Tauri API contract surface to use operation-oriented request/response types, meaningful noun-first names, and independently scoped reads. This is not a narrow Phase 3–7 continuation. It is a coordinated cross-layer refactor.
 
@@ -17,19 +17,20 @@ A DTO must exist to carry a request to an API operation or a response from an AP
 - List projections use meaningful noun-first contextual names (for example, `PrototypeInProjectList`).
 - Specta `_Serialize` and `_Deserialize` generated names remain untouched.
 
-### 1.2 Three independent Prototype/Variant read responsibilities
+### 1.2 Independent Prototype/Variant read responsibilities
 
 These operations must have independent commands, response contracts, frontend APIs, query keys, loading/error states, and cache invalidation rules:
 
 1. **Prototype details:** `get_prototype_of_project` returns only basic Prototype information. It must not return Variants, creation requirements, or automatic materialization diagnostics.
 2. **Variant list:** `list_variants_of_prototype` returns only the Variants attached to the specified Prototype (`Vec<VariantInPrototypeList>`). It must not return inspection or form requirements.
-3. **Variant creation requirements:** `get_requirements_for_variant_creation` returns only the inspected information needed to construct the form (`ResponseOfVariantCreationRequirements`). It must not include existing Variants.
+3. **Variant creation requirements:** `get_requirements_for_variant_creation` returns only the inspected information needed to construct the form (`ResponseOfVariantCreationRequirements`). It must not include existing Variants or Origin Definitions.
+4. **Read-only Prototype configuration reference:** `get_configuration_of_prototype` returns Option Categories/Items and Origin Definitions (`ResponseOfPrototypeConfiguration`) for workspace inspection and labels. It is not a creation-preset read; Origin Definitions remain backend attribution rules.
 
-The frontend query identifiers are `prototypes:detail`, `variants:list`, and `variants:creation-requirements`. Parent IDs are query-key parameters, not part of the query identifier. Do not introduce `prototypes:ofProject`, `variants:ofPrototype`, `DtoOfPrototypeVariants`, `DtoOfProjectPrototypes`, or a collection/catalogue wrapper.
+The frontend query identifiers are `prototypes:detail`, `variants:list`, `variants:creation-requirements`, and `variants:prototype-configuration`. Parent IDs are query-key parameters, not part of the query identifier. Do not introduce `prototypes:ofProject`, `variants:ofPrototype`, `DtoOfPrototypeVariants`, `DtoOfProjectPrototypes`, or a collection/catalogue wrapper.
 
 ### 1.3 Automatic materialization is a separate concern
 
-Initial automatic base-Variant materialization is neither Variant identity nor Variant creation requirements. Its counts and diagnostics must have an independently scoped response, proposed as `ResponseOfAutomaticVariantMaterialization`, retrieved by `get_automatic_variant_materialization_of_prototype` if the workspace continues to display them. Do not put these fields on Prototype details, Variant list items, or creation requirements.
+Initial automatic base-Variant materialization is neither Variant identity nor Variant creation requirements. Its counts and diagnostics have an independently scoped response, `ResponseOfAutomaticVariantMaterialization`, retrieved by `get_automatic_variant_materialization_of_prototype` for the workspace summary. Do not put these fields on Prototype details, Variant list items, or creation requirements.
 
 ### 1.4 Variant creation and duplicate reuse
 
@@ -210,18 +211,21 @@ The milestones are ordered to establish the API architecture before building fur
 
 ### Milestone 7 — Rebuild the Prototype Variants workspace and Variant Details
 
-- [ ] Load the Variant list independently from Prototype details and creation requirements.
-- [ ] Add the Create Variant action and route.
-- [ ] Present the read-only Option Category/Item and Origin Definition reference using the appropriate inspection/requirements read contract, without treating Origins as selectable presets.
-- [ ] Load automatic materialization statistics/diagnostics independently and show them separately from the Variant list.
-- [ ] Make an empty Variant list a valid state. Explain failed automatic base materialization when diagnostics exist, but always allow manual Variant creation.
-- [ ] Keep Included/Manage views, filtering, pagination, and staged activation where semantics remain valid.
-- [ ] Display each Variant's selected Option Items by category and zero or more Origin attributions.
-- [ ] Remove Primary Origin and Cartesian-combination presentation/filter assumptions.
-- [ ] Preserve annotation editing and simulation navigation.
-- [ ] Test independent section loading/errors and empty states so one failed read does not hide other usable sections.
+**Status: Applied in source; automated verification pending.** The workspace and details now use independent reads and preserve local recovery when one read fails.
 
-**Exit condition:** Workspace and details consume the correct independent operations and no longer depend on a catalogue aggregate.
+- [x] Load the Variant list independently from Prototype details and creation requirements.
+- [x] Expose the existing Create Variant route through a workspace action, including when the list is empty or unavailable.
+- [x] Present a read-only Option Category/Item and Origin Definition reference through a dedicated Prototype-configuration read; Origins are never selectable presets.
+- [x] Load automatic materialization statistics/diagnostics independently and show them separately from the Variant list.
+- [x] Make an empty Variant list a valid state. Explain failed automatic base materialization when diagnostics exist, but always allow manual Variant creation.
+- [x] Keep Included/Manage views, filtering, pagination, and staged activation where semantics remain valid.
+- [x] Display each Variant's selected Option Items by category and zero or more Origin attributions.
+- [x] Remove Primary Origin and Cartesian-combination presentation/filter assumptions.
+- [x] Preserve annotation editing and simulation navigation.
+- [x] Add independent loading/error scenarios for each workspace read and cover empty lists and failed automatic materialization.
+- [ ] Run Rust, frontend, and Specta-binding verification when the repository toolchain is available.
+
+**Exit condition:** Source implementation is applied. Workspace and details consume the correct independent operations and no longer depend on a catalogue aggregate; automated verification remains pending.
 
 ### Milestone 8 — Complete operation-oriented naming across the whole application
 

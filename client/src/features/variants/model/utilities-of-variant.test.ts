@@ -5,7 +5,7 @@ import type { VariantInPrototypeList } from "@/shared/api/generated/variants/com
 import {
   countActivationStates,
   createActivationUpdates,
-  hasOptionInEffect,
+  hasOptionSelection,
   hasOriginOfType,
   hasStatusOfVariant,
   labelOfOriginOfVariant,
@@ -33,7 +33,10 @@ const variant = (overrides: Partial<VariantInPrototypeList> = {}): VariantInProt
   metadataOfGame: { countOfBoardSites: 81, countOfPlayers: 2, name: "Test game" },
   name: null,
   notes: "",
-  optionSelections: [],
+  optionSelections: [
+    { idOfOptionCategory: "category-board-size", idOfOptionItem: "item-9x9" },
+    { idOfOptionCategory: "category-players", idOfOptionItem: "item-players-2" },
+  ],
   optionsInEffect: ["Board Size/9x9", "Players/2"],
   origins: [originRuleset],
   ...overrides,
@@ -53,9 +56,9 @@ describe("Variant management helpers", () => {
     const includedVariant = variant({ isActive: true, origins: [originDefault, originRuleset] });
     const hiddenVariant = variant({ isActive: false, origins: [] });
 
-    expect(hasOptionInEffect(includedVariant, "all")).toBe(true);
-    expect(hasOptionInEffect(includedVariant, "Players/2")).toBe(true);
-    expect(hasOptionInEffect(includedVariant, "Players/4")).toBe(false);
+    expect(hasOptionSelection(includedVariant, "all")).toBe(true);
+    expect(hasOptionSelection(includedVariant, "item-players-2")).toBe(true);
+    expect(hasOptionSelection(includedVariant, "item-players-4")).toBe(false);
     expect(hasOriginOfType(includedVariant, "default")).toBe(true);
     expect(hasOriginOfType(includedVariant, "ruleset")).toBe(true);
     expect(hasOriginOfType(hiddenVariant, "unmatched")).toBe(true);

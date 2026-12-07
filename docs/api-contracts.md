@@ -77,6 +77,7 @@ The following names are the authoritative Rust/Specta contract names introduced 
 | Variant list | — | `VariantInPrototypeList[]` |
 | Variant creation requirements | — | `ResponseOfVariantCreationRequirements` |
 | Automatic base-Variant materialization | — | `ResponseOfAutomaticVariantMaterialization` |
+| Read-only Prototype configuration reference | — | `ResponseOfPrototypeConfiguration` (Option Categories/Items and Origin Definitions) |
 | Simulation create | `RequestToCreateSimulation` | `ResponseOfSimulationCreation` |
 | Simulation details | — | `ResponseOfSimulationDetails` |
 | Simulation annotation update | `RequestToUpdateSimulationAnnotations` | `ResponseOfSimulationUpdate` |
@@ -113,11 +114,12 @@ Prototype details, Variant listing, and Variant creation requirements are separa
 | Basic Prototype details | `get_prototype_of_project` | `ResponseOfPrototypeDetails` | Only basic Prototype information; no Variant list or form requirements |
 | List Variants attached to a Prototype | `list_variants_of_prototype` | `VariantInPrototypeList[]` | Only the Variants belonging to the requested Prototype |
 | Obtain Variant form requirements | `get_requirements_for_variant_creation` | `ResponseOfVariantCreationRequirements` | Option Categories, selectable Option Items, default selections, and the inspection-derived information actually needed to build the form |
+| Read Prototype configuration reference | `get_configuration_of_prototype` | `ResponseOfPrototypeConfiguration` | Read-only Option Categories/Items and Origin Definitions for workspace labels and attribution context |
 | Create or reuse a Variant | `create_variant` | `ResponseOfVariantCreation` | The resulting Variant plus `alreadyExisted` |
 
 The create-requirements response is not a Variant list and must not include existing Variant records. The Variant-list response must not include inspection/form data. The Prototype detail response must remain basic.
 
-Origin matching remains backend responsibility. The creation form does not offer a Ruleset/Origin selector. `ResponseOfVariantCreationRequirements` deliberately excludes Origin Definitions; if the workspace later needs to display their definitions, add a separate read-only Prototype-configuration operation rather than expanding the creation-form contract.
+Origin matching remains backend responsibility. The creation form does not offer a Ruleset/Origin selector. `ResponseOfVariantCreationRequirements` deliberately excludes Origin Definitions. The workspace and Variant Details use the separate, read-only `get_configuration_of_prototype` operation for reference labels and attribution context; this response does not make Origins selectable presets.
 
 ### Automatic base-Variant materialization
 
@@ -138,9 +140,10 @@ Examples:
 | `apiOfVariant.list(idOfPrototype)` | `variants:list` | `['variants', 'list', idOfPrototype]` |
 | `apiOfVariant.getCreationRequirements(idOfPrototype)` | `variants:creation-requirements` | `['variants', 'creation-requirements', idOfPrototype]` |
 | `apiOfVariant.getAutomaticMaterialization(idOfPrototype)` | `variants:automatic-materialization` | `['variants', 'automatic-materialization', idOfPrototype]` |
+| `apiOfVariant.getPrototypeConfiguration(idOfPrototype)` | `variants:prototype-configuration` | `['variants', 'prototype-configuration', idOfPrototype]` |
 | `apiOfSimulation.list(idOfVariant)` | `simulations:list` | `['simulations', 'list', idOfVariant]` |
 
-Automatic materialization is queried independently from the Variant list and creation requirements. Variant create, activation, and annotation mutations do not invalidate this read because they do not change automatic materialization results. Do not encode parent relationships into query identifiers (`prototypes:ofProject`, `variants:ofPrototype`). The identifier names the resource operation; the key parameters establish scope.
+Automatic materialization is queried independently from the Variant list and creation requirements. The read-only Prototype configuration reference is also separate: it supplies the workspace's Option Category/Item labels and Origin Definition attribution rules, without turning Origins into creation presets. The creation-requirements response continues to exclude Origin Definitions. Variant create, activation, and annotation mutations do not invalidate the automatic materialization read because they do not change automatic materialization results. Do not encode parent relationships into query identifiers (`prototypes:ofProject`, `variants:ofPrototype`). The identifier names the resource operation; the key parameters establish scope.
 
 ## 7. Specta-generated TypeScript names
 

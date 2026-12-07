@@ -25,6 +25,13 @@ pub async fn get_requirements_for_variant_creation(
     persistence::get_inspection_of_prototype(database, id_of_prototype).await
 }
 
+pub async fn get_configuration_of_prototype(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+) -> Result<InspectionOfPrototype, ErrorOfVariantPersistence> {
+    persistence::get_inspection_of_prototype(database, id_of_prototype).await
+}
+
 pub async fn list_variants_of_prototype(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,

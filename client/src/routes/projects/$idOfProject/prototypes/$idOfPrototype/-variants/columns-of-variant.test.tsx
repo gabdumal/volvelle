@@ -7,6 +7,7 @@ const onChangeOfActivation = vi.fn<(idOfVariant: string, isIncluded: boolean) =>
 describe("Variant table columns", () => {
   it("uses the same three display columns in both tabs", () => {
     const columns = createColumnsOfVariant({
+      categoriesOfOptions: [],
       idOfProject: "project",
       idOfPrototype: "prototype",
     });
@@ -19,10 +20,12 @@ describe("Variant table columns", () => {
 
   it("adds the Include column only when the management controls are supplied", () => {
     const includedColumns = createColumnsOfVariant({
+      categoriesOfOptions: [],
       idOfProject: "project",
       idOfPrototype: "prototype",
     });
     const managementColumns = createColumnsOfVariant({
+      categoriesOfOptions: [],
       idOfProject: "project",
       idOfPrototype: "prototype",
       include: { disabled: false, onChange: onChangeOfActivation },

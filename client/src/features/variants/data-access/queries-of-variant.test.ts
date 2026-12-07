@@ -19,6 +19,14 @@ describe("Variant query keys", () => {
     ]);
   });
 
+  it("scopes the read-only Prototype configuration independently by Prototype", () => {
+    expect(queriesOfVariant.prototypeConfiguration("prototype-23").queryKey).toEqual([
+      "variants",
+      "prototype-configuration",
+      "prototype-23",
+    ]);
+  });
+
   it("scopes creation requirements independently by Prototype", () => {
     expect(queriesOfVariant.creationRequirements("prototype-23").queryKey).toEqual([
       "variants",

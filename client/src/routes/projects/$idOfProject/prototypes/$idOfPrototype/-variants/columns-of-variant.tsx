@@ -1,13 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 
-import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
+import type {
+  OptionCategoryOfPrototype_Serialize,
+  VariantInPrototypeList,
+} from "@/shared/api/generated/variants/commands";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 
 import {
   type FilterForOriginOfVariant,
   type FilterForStatusOfVariant,
-  hasOptionInEffect,
+  hasOptionSelection,
   hasOriginOfType,
   hasStatusOfVariant,
   labelOfOriginOfVariant,
@@ -15,7 +18,7 @@ import {
   searchableTextOfVariant,
 } from "@/features/variants/model/utilities-of-variant";
 import {
-  BadgesOfVariantOptions,
+  BadgesOfVariantOptionSelections,
   BadgesOfVariantOrigins,
 } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/badges-of-variant";
 import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
@@ -29,6 +32,7 @@ interface IncludeColumnOfVariant {
 }
 
 interface OptionsOfVariantColumns {
+  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
   idOfProject: string;
   idOfPrototype: string;
   include?: IncludeColumnOfVariant;
@@ -60,8 +64,6 @@ const LinkToVariant = ({
   </ButtonForEntityName>
 );
 
-const LENGTH_OF_EMPTY_COLLECTION = 0;
-
 const isFilterForOriginOfVariant = (value: unknown): value is FilterForOriginOfVariant =>
   value === "all" || value === "default" || value === "ruleset" || value === "unmatched";
 
@@ -69,6 +71,7 @@ const isFilterForStatusOfVariant = (value: unknown): value is FilterForStatusOfV
   value === "all" || value === "included" || value === "hidden";
 
 const createColumnsOfVariant = ({
+  categoriesOfOptions,
   idOfProject,
   idOfPrototype,
   include,
@@ -109,14 +112,11 @@ const createColumnsOfVariant = ({
   const columnForOptions = helperOfColumns.accessor(
     (variant) => variant.optionsInEffect.join(" "),
     {
-      cell: ({ row }) =>
-        row.original.optionsInEffect.length > LENGTH_OF_EMPTY_COLLECTION ? (
-          <BadgesOfVariantOptions options={row.original.optionsInEffect} />
-        ) : (
-          <span className="text-xs text-muted-foreground">Default options</span>
-        ),
+      cell: ({ row }) => (
+        <BadgesOfVariantOptionSelections categories={categoriesOfOptions} variant={row.original} />
+      ),
       enableSorting: false,
-      header: "Options",
+      header: "Selected Items by Category",
       id: "options",
     },
   );
@@ -130,14 +130,14 @@ const createColumnsOfVariant = ({
     header: () => null,
     id: "filterForOriginOfVariant",
   });
-  const columnForFilterOfOptionsInEffectOfVariant = helperOfColumns.accessor(
-    (variant) => variant.optionsInEffect,
+  const columnForFilterOfOptionItemOfVariant = helperOfColumns.accessor(
+    (variant) => variant.optionSelections.map((selection) => selection.idOfOptionItem),
     {
       enableSorting: false,
       filterFn: (row, _idOfColumn, valueOfFilter) =>
-        hasOptionInEffect(row.original, typeof valueOfFilter === "string" ? valueOfFilter : "all"),
+        hasOptionSelection(row.original, typeof valueOfFilter === "string" ? valueOfFilter : "all"),
       header: () => null,
-      id: "filterForOptionsInEffectOfVariant",
+      id: "filterForOptionItemOfVariant",
     },
   );
   const columnForFilterOfStatusOfVariant = helperOfColumns.accessor((variant) => variant.isActive, {
@@ -187,7 +187,7 @@ const createColumnsOfVariant = ({
     columnForOrigins,
     columnForOptions,
     columnForFilterOfOriginOfVariant,
-    columnForFilterOfOptionsInEffectOfVariant,
+    columnForFilterOfOptionItemOfVariant,
     columnForFilterOfStatusOfVariant,
     columnOfSearch,
   ] as const;

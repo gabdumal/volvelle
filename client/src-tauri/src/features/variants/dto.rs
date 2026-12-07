@@ -2,7 +2,10 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::{
-    inspection::{InspectionOfPrototype, OptionSelection, OriginOfVariant},
+    inspection::{
+        InspectionOfPrototype, OptionCategoryOfPrototype, OptionSelection,
+        OriginDefinitionOfPrototype, OriginOfVariant,
+    },
     materialization::DiagnosticOfAutomaticVariantMaterialization,
     model::{MetadataOfGame, Variant},
 };
@@ -145,6 +148,24 @@ pub struct ResponseOfAutomaticVariantMaterialization {
     pub count_of_automatic_base_configurations: u32,
     pub count_of_successful_automatic_base_configurations: u32,
     pub count_of_failed_automatic_base_configurations: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ResponseOfPrototypeConfiguration {
+    pub id_of_prototype: String,
+    pub categories_of_options: Vec<OptionCategoryOfPrototype>,
+    pub origin_definitions: Vec<OriginDefinitionOfPrototype>,
+}
+
+impl ResponseOfPrototypeConfiguration {
+    pub fn new(id_of_prototype: String, inspection: InspectionOfPrototype) -> Self {
+        Self {
+            id_of_prototype,
+            categories_of_options: inspection.categories_of_options,
+            origin_definitions: inspection.origin_definitions,
+        }
+    }
 }
 
 impl ResponseOfAutomaticVariantMaterialization {

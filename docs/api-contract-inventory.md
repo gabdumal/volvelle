@@ -1,6 +1,6 @@
 # API Contract Inventory and Migration Map
 
-**Baseline:** `volvelle(20261207-025617).zip` (2026-12-07); updated after Milestones 1–2.
+**Baseline:** `volvelle(20261207-025617).zip` (2026-12-07); updated after Milestones 1–2 and Milestone 7.
 
 **Purpose:** Milestone 0 inventory for the codebase-wide API contract refactor. This is a migration map, not an implementation specification for every field. Where a proposed contract needs a final field-level decision, that is called out rather than inferred from a type name.
 
@@ -8,7 +8,7 @@
 
 ## 1. Scope and boundary inventory
 
-The Tauri API is currently organized into four command families in `client/src-tauri/src/features`: Projects, Prototypes, Variants, and Simulations. The command registration and Specta export are centralized through the application setup/exporter. The inventory baseline contained 29 Tauri commands; after Milestone 2 replaces one composite read with three independent reads, the command surface contains 31 commands. There is no separate Settings Tauri command family in this snapshot.
+The Tauri API is currently organized into four command families in `client/src-tauri/src/features`: Projects, Prototypes, Variants, and Simulations. The command registration and Specta export are centralized through the application setup/exporter. The inventory baseline contained 29 Tauri commands; after Milestone 2 replaces one composite read with three independent reads, the command surface contains 32 commands after Milestone 7 adds the read-only Prototype-configuration read. There is no separate Settings Tauri command family in this snapshot.
 
 The frontend has corresponding feature data-access modules, generated Specta bindings under `client/src/shared/api/generated`, Zod schemas, fixtures/mocks, query/mutation definitions, and development scenario registries. The principal hand-authored feature boundaries are:
 
@@ -64,10 +64,11 @@ The following map records the original pre-Milestone-1 command contract baseline
 | `list_variants_of_prototype` | `id_of_prototype` | `Vec<VariantInPrototypeList>` | Implemented; returns only Variant list items | `apiOfVariant.list`; `variants:list` |
 | `get_requirements_for_variant_creation` | `id_of_prototype` | `ResponseOfVariantCreationRequirements` | Implemented; returns game metadata, defaults, Option Categories and Items only | `apiOfVariant.getCreationRequirements`; `variants:creation-requirements` |
 | `get_automatic_variant_materialization_of_prototype` | `id_of_prototype` | `ResponseOfAutomaticVariantMaterialization` | Implemented; returns only automatic candidate counts and diagnostics | `apiOfVariant.getAutomaticMaterialization`; `variants:automatic-materialization` |
+| `get_configuration_of_prototype` | `id_of_prototype` | `ResponseOfPrototypeConfiguration` | Implemented in Milestone 7; read-only Option Categories/Items and Origin Definitions, separate from creation requirements | `apiOfVariant.getPrototypeConfiguration`; `variants:prototype-configuration` |
 | `update_activation_of_variants` | `RequestToUpdateVariantActivations` | `()` | Implemented; mutation result carries no composite workspace payload | `apiOfVariant.updateActivation`; invalidates `variants:list` |
 | `update_annotations_of_variant` | `RequestToUpdateVariantAnnotations` | `ResponseOfVariantUpdate` | Implemented | `apiOfVariant.updateAnnotations`; invalidates `variants:list` |
 
-**Retired aggregate:** The baseline `get_catalogue_of_prototype` / `DtoOfVariantCatalogue` / `ResponseOfPrototypeVariantWorkspace` path combined Prototype inspection, Variants, and automatic materialization counts/diagnostics. Milestone 2 removed the command, Tauri response type, and aggregate persistence projection. The former `CatalogueFromStorage` was removed; persistence now has separate reads for inspection requirements, Variant list items, and automatic materialization results. Variant creation and annotation updates also consume the narrower reads rather than loading the old aggregate.
+**Retired aggregate:** The baseline `get_catalogue_of_prototype` / `DtoOfVariantCatalogue` / `ResponseOfPrototypeVariantWorkspace` path combined Prototype inspection, Variants, and automatic materialization counts/diagnostics. Milestone 2 removed the command, Tauri response type, and aggregate persistence projection. The former `CatalogueFromStorage` was removed. Persistence exposes narrow reads for Prototype inspection, Variant list items, and automatic materialization results; the Tauri API presents creation requirements and the read-only Prototype configuration as separate response projections of inspection data. Variant creation and annotation updates also consume the narrower reads rather than loading the old aggregate.
 
 **Variant response contract map:**
 
@@ -75,6 +76,7 @@ The following map records the original pre-Milestone-1 command contract baseline
 - `VariantInPrototypeList` is the contextual list projection, also nested in creation outcomes.
 - `ResponseOfVariantUpdate` is the annotation-update result.
 - `ResponseOfVariantCreationRequirements` contains only the form's metadata/defaults/Option Categories and Items. Origin Definitions are deliberately excluded: they are backend attribution rules, not selectable presets.
+- `ResponseOfPrototypeConfiguration` is a separate read-only reference projection of Option Categories/Items and Origin Definitions for the workspace and Variant detail views; Origin Definitions remain attribution/reference data, not selectable creation presets.
 - `ResponseOfAutomaticVariantMaterialization` contains only automatic base-configuration counts and diagnostics.
 - `RequestToUpdateVariantActivations` and `VariantActivationUpdate` preserve batch activation semantics; the command returns `()` so frontend cache invalidation remains an explicit, separate concern.
 
@@ -115,6 +117,7 @@ The active frontend query identifiers now name the resource operation. Parent ID
 | `variants:list` | Prototype ID |
 | `variants:creation-requirements` | Prototype ID |
 | `variants:automatic-materialization` | Prototype ID |
+| `variants:prototype-configuration` | Prototype ID |
 | `simulations:agents` | Variant ID |
 | `simulations:agent-configurations` | Variant ID, normalized registered agent names |
 | `simulations:detail` | Simulation ID |
@@ -124,9 +127,9 @@ The active frontend query identifiers now name the resource operation. Parent ID
 | `simulations:summary` | Simulation ID |
 | `simulations:trials` | Simulation ID |
 
-`apiOfVariant.getAutomaticMaterialization(idOfPrototype)` has its own validated React Query operation, `variants:automatic-materialization`, keyed by Prototype ID. It is independently overridable in development scenarios. Variant create, activation, and annotation mutations do not invalidate this query because those operations do not change automatic materialization results. The workspace may consume this query when its diagnostics panel is introduced.
+`apiOfVariant.getAutomaticMaterialization(idOfPrototype)` has its own validated React Query operation, `variants:automatic-materialization`, keyed by Prototype ID. It is independently overridable in development scenarios. Variant create, activation, and annotation mutations do not invalidate this query because those operations do not change automatic materialization results. The workspace consumes this query for its independent diagnostics panel.
 
-Scenario IDs such as `variants:loading`, `variants:error`, `variants:empty`, `variants:populated`, and `simulations:variant-history` describe development scenarios; they are not query identifiers. Scenario query overrides use the operation identifiers listed above. Variant list, creation-requirements, and automatic-materialization pending/error/success states remain independently overridable.
+Scenario IDs such as `variants:loading`, `variants:error`, `variants:empty`, `variants:populated`, and `simulations:variant-history` describe development scenarios; they are not query identifiers. Scenario query overrides use the operation identifiers listed above. Variant list, creation-requirements, automatic-materialization, and Prototype-configuration pending/error/success states remain independently overridable.
 
 Query identifier sources include feature query definitions, `client/src/shared/development/registry-of-development-queries.ts`, `client/src/app/composition/schemas-of-development-queries.ts`, and the example scenario files under `client/src/app/composition/`.
 
@@ -139,10 +142,10 @@ Query identifier sources include feature query definitions, `client/src/shared/d
 | Runtime response schemas | Feature `data-access/schemas-of-*.ts` | One named schema per operation response/projection; simulation response operations retain separate schema/type names even where fields match |
 | Query identifiers and keys | Feature `data-access/queries-of-*.ts` | Use operation/resource identifiers; parent IDs are key parameters |
 | Mutation/cache invalidation | Feature `data-access/mutations-of-*.ts` and `shared/query/operations-of-query-cache.ts` | Invalidate only reads affected by each operation |
-| Development fixtures and mocks | Feature `development/fixtures-of-*.ts`; Variant `mock-of-variant.ts` | The Variant fixture/mock layer now stores and returns list, creation requirements, and materialization diagnostics independently; broader scenario coverage continues in Milestone 5 |
-| Development query schema/registry | `app/composition/schemas-of-development-queries.ts`, `shared/development/registry-of-development-queries.ts` | Register `variants:list`, `variants:creation-requirements`, and operation-oriented Simulation queries separately |
+| Development fixtures and mocks | Feature `development/fixtures-of-*.ts`; Variant `mock-of-variant.ts` | The Variant fixture/mock layer now stores and returns the Variant list, creation requirements, Prototype configuration, and materialization diagnostics independently; broader scenario coverage continues in Milestone 5 |
+| Development query schema/registry | `app/composition/schemas-of-development-queries.ts`, `shared/development/registry-of-development-queries.ts` | Register `variants:list`, `variants:creation-requirements`, `variants:prototype-configuration`, and operation-oriented Simulation queries separately |
 | Scenario examples/tests | `app/composition/scenarios.example.ts`, `scenarios.example.test.ts`, route tests | Scenario query overrides now use the current operation IDs; additional Milestone 5 scenario expansion remains |
-| Routes and views | `client/src/routes/`, feature views/components | Route loaders/context hooks use Prototype details and Variant list independently; no active frontend catalogue adapter remains |
+| Routes and views | `client/src/routes/`, feature views/components | Route loaders/context hooks use Prototype details and Variant list independently; the workspace and Variant detail views also consume the separate read-only Prototype-configuration reference; no active frontend catalogue adapter remains |
 
 ## 5. Kotlin JSON-RPC boundary inventory
 
@@ -214,7 +217,7 @@ The following are confirmed migration hotspots, not a mechanical global-replace 
 | 3 | Milestone 3 — Specta and schemas | Generated bindings and frontend schema locations in §§1 and 4 | Reproducible generated TypeScript contracts and per-operation schemas |
 | 4 | Milestone 4 — Frontend APIs/queries/cache | Query inventory in §3 and consumer map in §4 | Operation-scoped APIs, keys, mutations, and invalidation |
 | 5 | Milestone 5 — Fixtures/mocks/scenarios | Development consumers in §4 | Independent fixture/mock/scenario states |
-| 6–7 | Milestones 6–7 — Variant creation/workspace | Variant read/write contracts in §2.3 | Manual creation form and independent workspace sections |
+| 6–7 | Milestones 6–7 — Variant creation/workspace | Variant read/write contracts in §2.3 | Manual creation form, read-only Prototype configuration reference, and independent workspace sections |
 | 8 | Milestone 8 — Whole-app naming pass | All command families in §2 and Kotlin boundary in §5 | Consistent API naming, with transport boundary protected |
 | 9–10 | Milestones 9–10 — Documentation/verification | Full migration map and SQL policy | Updated docs, full tests, clean final patch |
 
@@ -268,12 +271,13 @@ Shared query construction is in `shared/query/create-entity-queries.ts`; query d
 | `list_variants_of_prototype` | `apiOfVariant.list` | `SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.array()` | `variants:list`, key `['variants','list',idOfPrototype]` |
 | `get_requirements_for_variant_creation` | `apiOfVariant.getCreationRequirements` | `SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS` | `variants:creation-requirements`, key `['variants','creation-requirements',idOfPrototype]` |
 | `get_automatic_variant_materialization_of_prototype` | `apiOfVariant.getAutomaticMaterialization` | `SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION` | `variants:automatic-materialization`, key `['variants','automatic-materialization',idOfPrototype]`; not invalidated by manual Variant mutations |
+| `get_configuration_of_prototype` | `apiOfVariant.getPrototypeConfiguration` | `SCHEMA_OF_PROTOTYPE_CONFIGURATION` | `variants:prototype-configuration`, key `['variants','prototype-configuration',idOfPrototype]`; read-only reference, separate from creation requirements |
 | `update_activation_of_variants` | `apiOfVariant.updateActivation` | `z.null()` | mutation `variants:update-activation`; invalidates `variants:list` for the Prototype |
 | `update_annotations_of_variant` | `apiOfVariant.updateAnnotations` | `SCHEMA_OF_VARIANT_UPDATE` | mutation `variants:update-annotations`; invalidates the corresponding Prototype's Variant list |
 
-Variant query definitions/keys are in `features/variants/data-access/queries-of-variant.ts`; mutations are in `mutations-of-variant.ts`; operation response schemas and contract tests are in `schemas-of-variant.ts` and `schemas-of-variant.test.ts`; API tests are in `api-of-variant.test.ts`. `queries-of-variant.test.ts` verifies the independent list, creation-requirements, and automatic-materialization keys. The route loader and workspace use only the Variant list operation; Prototype details and creation requirements remain separate.
+Variant query definitions/keys are in `features/variants/data-access/queries-of-variant.ts`; mutations are in `mutations-of-variant.ts`; operation response schemas and contract tests are in `schemas-of-variant.ts` and `schemas-of-variant.test.ts`; API tests are in `api-of-variant.test.ts`. `queries-of-variant.test.ts` verifies the independent list, creation-requirements, automatic-materialization, and Prototype-configuration keys. The route loader uses the Variant list operation; the workspace also consumes the independent configuration and materialization reads, while Prototype details and creation requirements remain separate.
 
-Development fixtures, mocks, and scenarios are kept operation-specific. The reference scenarios include independent list, creation-requirements, and automatic-materialization states, including successful inspection with an empty list and failed automatic base materialization with retained diagnostics.
+Development fixtures, mocks, and scenarios are kept operation-specific. The reference scenarios include independent list, creation-requirements, Prototype-configuration, and automatic-materialization states, including successful inspection with an empty list and failed automatic base materialization with retained diagnostics.
 
 ### Simulations
 

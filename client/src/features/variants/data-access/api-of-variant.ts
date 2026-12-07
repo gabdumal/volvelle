@@ -1,7 +1,11 @@
+import { invoke } from "@tauri-apps/api/core";
 import { z } from "zod";
+
+import type { ResponseOfPrototypeConfiguration } from "@/features/variants/model/prototype-configuration";
 
 import {
   SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
+  SCHEMA_OF_PROTOTYPE_CONFIGURATION,
   SCHEMA_OF_REQUEST_TO_CREATE_VARIANT,
   SCHEMA_OF_VARIANT_CREATION,
   SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
@@ -11,6 +15,7 @@ import {
 import {
   createMockVariant,
   getMockAutomaticVariantMaterializationOfPrototype,
+  getMockPrototypeConfiguration,
   getMockRequirementsForVariantCreation,
   getMockVariantsOfPrototype,
   updateMockActivationOfVariant,
@@ -20,9 +25,11 @@ import {
   ErrorFromCommandApi,
   createValidatedCommandExecutor,
   isCommandLoadError,
+  isErrorFromTauriCommand,
 } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfVariant,
+  type CommandErrorOfVariant_Serialize,
   type RequestToCreateVariant_Deserialize as RequestToCreateVariantDeserialize,
   type RequestToUpdateVariantActivations,
   type RequestToUpdateVariantAnnotations_Deserialize,
@@ -112,6 +119,53 @@ const apiOfVariant = {
       commandName: "load Variant creation requirements",
       nameOfResource: "Variant creation requirements",
       schema: SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
+    });
+  },
+  getPrototypeConfiguration: async (
+    idOfPrototype: string,
+  ): Promise<ResponseOfPrototypeConfiguration> => {
+    if (USE_MOCK_VARIANT_DATA) {
+      return validateApiResponse(
+        SCHEMA_OF_PROTOTYPE_CONFIGURATION,
+        getMockPrototypeConfiguration(idOfPrototype),
+        "Prototype configuration",
+      );
+    }
+    return await executeVariantCommand({
+      command: async () => {
+        try {
+          const data = await invoke<ResponseOfPrototypeConfiguration>(
+            "get_configuration_of_prototype",
+            { idOfPrototype },
+          );
+          return { data, status: "ok" as const };
+        } catch (error: unknown) {
+          if (!isErrorFromTauriCommand(error)) {
+            throw error;
+          }
+          const { field } = error;
+          if (
+            typeof field !== "undefined" &&
+            field !== null &&
+            field !== "name" &&
+            field !== "notes"
+          ) {
+            throw new Error(
+              "The Prototype configuration command returned an invalid error field.",
+              { cause: error },
+            );
+          }
+          const commandError: CommandErrorOfVariant_Serialize = {
+            code: error.code,
+            field: field ?? null,
+            message: error.message,
+          };
+          return { error: commandError, status: "error" as const };
+        }
+      },
+      commandName: "load Prototype configuration",
+      nameOfResource: "Prototype configuration",
+      schema: SCHEMA_OF_PROTOTYPE_CONFIGURATION,
     });
   },
   list: async (idOfPrototype: string): Promise<VariantInPrototypeList_Serialize[]> => {

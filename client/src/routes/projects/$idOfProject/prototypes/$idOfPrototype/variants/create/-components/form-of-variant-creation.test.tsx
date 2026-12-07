@@ -55,7 +55,7 @@ describe("FormOfVariantCreation", () => {
 
     renderForm(submit, { onSuccess });
     await user.type(screen.getByRole("textbox", { name: "Name (optional)" }), "Manual setup");
-    await user.click(screen.getByRole("radio", { name: /Included/u }));
+    await user.click(screen.getByRole("radio", { name: "Included" }));
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     await waitFor(() => {
@@ -81,12 +81,17 @@ describe("FormOfVariantCreation", () => {
     renderForm(submit, { onOpenExistingVariant, onSuccess });
     const nameField = screen.getByRole("textbox", { name: "Name (optional)" });
     await user.type(nameField, "Keep these entries");
-    await user.click(screen.getByRole("radio", { name: /Hidden/u }));
+    const hiddenOption = screen.getByRole("radio", { name: "Hidden" });
+    await user.click(hiddenOption);
+    expect(hiddenOption).toBeChecked();
     const boardSizeSelector = screen.getByRole("combobox", { name: "Board Size" });
     await user.click(boardSizeSelector);
     await user.click(await screen.findByRole("option", { name: "9 × 9" }));
     await user.click(screen.getByRole("button", { name: "Create" }));
 
+    await waitFor(() => {
+      expect(submit).toHaveBeenCalledTimes(EXPECTED_CALL_COUNT_OF_SUBMISSION);
+    });
     expect(await screen.findByText("An equivalent Variant already exists")).toBeInTheDocument();
     expect(onSuccess).not.toHaveBeenCalled();
     expect(onOpenExistingVariant).not.toHaveBeenCalled();
@@ -99,7 +104,7 @@ describe("FormOfVariantCreation", () => {
 
     await user.click(screen.getByRole("button", { name: "Return to form" }));
     expect(nameField).toHaveValue("Keep these entries");
-    expect(screen.getByRole("radio", { name: /Hidden/u })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Hidden" })).toBeChecked();
     expect(boardSizeSelector).toHaveTextContent("9 × 9");
 
     await user.click(screen.getByRole("button", { name: "Create" }));
@@ -118,13 +123,13 @@ describe("FormOfVariantCreation", () => {
     renderForm(submit);
     const nameField = screen.getByRole("textbox", { name: "Name (optional)" });
     await user.type(nameField, "Retry this configuration");
-    await user.click(screen.getByRole("radio", { name: /Included/u }));
+    await user.click(screen.getByRole("radio", { name: "Included" }));
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(await screen.findByText("Variant creation failed")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Technical details" }));
     expect(await screen.findByText("Ludii compilation failed.")).toBeInTheDocument();
     expect(nameField).toHaveValue("Retry this configuration");
-    expect(screen.getByRole("radio", { name: /Included/u })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Included" })).toBeChecked();
   });
 });

@@ -1,6 +1,11 @@
 import { z } from "zod";
 
 import type {
+  CategoryOfOriginDefinition,
+  OriginDefinitionOfPrototype,
+  ResponseOfPrototypeConfiguration,
+} from "@/features/variants/model/prototype-configuration";
+import type {
   DiagnosticOfAutomaticVariantMaterialization_Serialize,
   MetadataOfGame_Serialize,
   OptionCategoryOfPrototype_Serialize,
@@ -56,6 +61,29 @@ const SCHEMA_OF_OPTION_CATEGORY_OF_PROTOTYPE = z.object({
   tag: z.string(),
   tagsOfArguments: z.array(z.string()),
 }) satisfies z.ZodType<OptionCategoryOfPrototype_Serialize>;
+
+const SCHEMA_OF_CATEGORY_OF_ORIGIN_DEFINITION = z.object({
+  idOfBaseOptionItem: SCHEMA_OF_ENTITY_ID,
+  idOfOptionCategory: SCHEMA_OF_ENTITY_ID,
+  idsOfAllowedOptionItems: z.array(SCHEMA_OF_ENTITY_ID),
+  selectionMode: z.enum(["fixed", "variation"]),
+}) satisfies z.ZodType<CategoryOfOriginDefinition>;
+
+const SCHEMA_OF_ORIGIN_DEFINITION_OF_PROTOTYPE = z.object({
+  categories: z.array(SCHEMA_OF_CATEGORY_OF_ORIGIN_DEFINITION),
+  declarationOrder: z.number().int().nonnegative(),
+  displayName: z.string(),
+  id: SCHEMA_OF_ENTITY_ID,
+  idOfPrototype: SCHEMA_OF_ENTITY_ID,
+  kind: z.enum(["defaultGame", "ruleset"]),
+  priority: z.number().int(),
+}) satisfies z.ZodType<OriginDefinitionOfPrototype>;
+
+const SCHEMA_OF_PROTOTYPE_CONFIGURATION = z.object({
+  categoriesOfOptions: z.array(SCHEMA_OF_OPTION_CATEGORY_OF_PROTOTYPE),
+  idOfPrototype: SCHEMA_OF_ENTITY_ID,
+  originDefinitions: z.array(SCHEMA_OF_ORIGIN_DEFINITION_OF_PROTOTYPE),
+}) satisfies z.ZodType<ResponseOfPrototypeConfiguration>;
 
 const SCHEMA_OF_ORIGIN_OF_VARIANT = z.object({
   displayName: z.string(),
@@ -136,7 +164,10 @@ const SCHEMA_OF_VARIANT_CREATION = z.object({
 
 export {
   SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
+  SCHEMA_OF_CATEGORY_OF_ORIGIN_DEFINITION,
+  SCHEMA_OF_ORIGIN_DEFINITION_OF_PROTOTYPE,
   SCHEMA_OF_ORIGIN_OF_VARIANT,
+  SCHEMA_OF_PROTOTYPE_CONFIGURATION,
   SCHEMA_OF_REQUEST_TO_CREATE_VARIANT,
   SCHEMA_OF_VARIANT_CREATION,
   SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,

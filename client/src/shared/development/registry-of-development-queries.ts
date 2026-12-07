@@ -1,3 +1,4 @@
+import type { ResponseOfPrototypeConfiguration } from "@/features/variants/model/prototype-configuration";
 import type {
   ProjectListItem,
   ResponseOfProjectDetails,
@@ -39,6 +40,7 @@ interface DataByIdOfDevelopmentQuery {
   "variants:automatic-materialization": ResponseOfAutomaticVariantMaterialization_Serialize;
   "variants:creation-requirements": ResponseOfVariantCreationRequirements_Serialize;
   "variants:list": VariantInPrototypeList_Serialize[];
+  "variants:prototype-configuration": ResponseOfPrototypeConfiguration;
 }
 
 type IdOfDevelopmentQuery = keyof DataByIdOfDevelopmentQuery;
@@ -65,6 +67,7 @@ const REGISTRY_OF_DEVELOPMENT_QUERIES = {
   "variants:automatic-materialization": "Automatic Variant materialization",
   "variants:creation-requirements": "Variant creation requirements",
   "variants:list": "Variant list",
+  "variants:prototype-configuration": "Prototype configuration reference",
 } satisfies Record<IdOfDevelopmentQuery, string>;
 
 const isIdOfDevelopmentQuery = (idOfQuery: string): idOfQuery is IdOfDevelopmentQuery =>

@@ -10,8 +10,8 @@ use super::{
     dto::{
         RequestToCreateVariant, RequestToUpdateVariantActivations,
         RequestToUpdateVariantAnnotations, ResponseOfAutomaticVariantMaterialization,
-        ResponseOfVariantCreation, ResponseOfVariantCreationRequirements, ResponseOfVariantUpdate,
-        VariantInPrototypeList,
+        ResponseOfPrototypeConfiguration, ResponseOfVariantCreation,
+        ResponseOfVariantCreationRequirements, ResponseOfVariantUpdate, VariantInPrototypeList,
     },
     errors::CommandErrorOfVariant,
     model::AnnotationsOfVariant,
@@ -42,6 +42,21 @@ pub async fn create_variant(
         already_existed: result.already_existed,
     })
     .map_err(Into::into)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_configuration_of_prototype(
+    state: State<'_, StateOfApp>,
+    id_of_prototype: String,
+) -> Result<ResponseOfPrototypeConfiguration, CommandErrorOfVariant> {
+    let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
+    operations::get_configuration_of_prototype(&state.database, id_of_prototype)
+        .await
+        .map(|inspection| {
+            ResponseOfPrototypeConfiguration::new(id_of_prototype.to_string(), inspection)
+        })
+        .map_err(Into::into)
 }
 
 #[tauri::command]

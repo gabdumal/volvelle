@@ -92,6 +92,7 @@ mod binding_tests {
             fs::read_to_string(directory.path().join("variants/commands.ts")).unwrap();
         for command in [
             "createVariant",
+            "getConfigurationOfPrototype",
             "listVariantsOfPrototype",
             "getRequirementsForVariantCreation",
             "getAutomaticVariantMaterializationOfPrototype",
@@ -103,6 +104,23 @@ mod binding_tests {
                 "missing generated command {command}"
             );
         }
+        let prototype_configuration = variant_commands
+            .split("export type ResponseOfPrototypeConfiguration_Serialize = {")
+            .nth(1)
+            .and_then(|response| response.split("};").next())
+            .expect("missing Prototype configuration response shape");
+        assert!(
+            prototype_configuration.contains("originDefinitions: OriginDefinitionOfPrototype[]")
+        );
+
+        let creation_requirements = variant_commands
+            .split("export type ResponseOfVariantCreationRequirements_Serialize = {")
+            .nth(1)
+            .and_then(|response| response.split("};").next())
+            .expect("missing Variant creation requirements response shape");
+        assert!(!creation_requirements.contains("originDefinitions"));
+
+        assert!(variant_commands.contains("ResponseOfPrototypeConfiguration"));
         assert!(variant_commands.contains("ResponseOfVariantCreationRequirements"));
         assert!(variant_commands.contains("ResponseOfAutomaticVariantMaterialization"));
         assert!(!variant_commands.contains("ResponseOfPrototypeVariantWorkspace"));
@@ -117,7 +135,6 @@ mod binding_tests {
         assert!(variant_commands.contains("OptionSelection"));
         assert!(variant_commands.contains("categoriesOfOptions"));
         assert!(variant_commands.contains("defaultOptionsInEffect"));
-        assert!(!variant_commands.contains("originDefinitions: OriginDefinitionOfPrototype[]"));
         assert!(variant_commands.contains("optionsInEffect"));
         assert!(variant_commands.contains("optionSelections"));
         assert!(variant_commands.contains("optionsOfRequest: string[]"));

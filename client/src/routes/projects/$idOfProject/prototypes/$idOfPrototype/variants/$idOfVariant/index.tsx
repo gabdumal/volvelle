@@ -1,11 +1,14 @@
 import { IconPencil } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 
 import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
 
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
+import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import {
+  BadgesOfVariantOptionSelections,
   BadgesOfVariantOptions,
   BadgesOfVariantOrigins,
 } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/badges-of-variant";
@@ -15,6 +18,7 @@ import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototype
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
+import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Page } from "@/shared/components/layout/page";
 import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { Section } from "@/shared/components/layout/section";
@@ -28,7 +32,9 @@ import {
 } from "@/shared/components/resources/list-of-description-entries";
 import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
 import { Button } from "@/shared/components/ui/button";
+import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
+import { stateOfQuery } from "@/shared/query/state-of-query";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 interface PropsOfPageForVariantDetails {
@@ -40,7 +46,21 @@ interface PropsOfPageForVariantDetails {
   variant: VariantInPrototypeList;
 }
 
-const SectionOfVariantConfiguration = ({ variant }: { variant: VariantInPrototypeList }) => {
+const SectionOfVariantConfiguration = ({
+  idOfPrototype,
+  variant,
+}: {
+  idOfPrototype: string;
+  variant: VariantInPrototypeList;
+}) => {
+  const queryOfConfiguration = useQuery({
+    ...queriesOfVariant.prototypeConfiguration(idOfPrototype),
+    retry: false,
+  });
+  const stateOfConfiguration = stateOfQuery(queryOfConfiguration);
+  const retryConfiguration = async (): Promise<void> => {
+    await queryOfConfiguration.refetch({ throwOnError: true });
+  };
   const detailsOfMetadata = [
     variant.metadataOfGame.name,
     variant.metadataOfGame.countOfPlayers === null
@@ -53,6 +73,22 @@ const SectionOfVariantConfiguration = ({ variant }: { variant: VariantInPrototyp
     .filter((detail): detail is string => detail !== null)
     .join(" · ");
   const labelOfMetadata = detailsOfMetadata.length > EMPTY ? detailsOfMetadata : "Not available";
+  const selectedOptionItems = (() => {
+    if (stateOfConfiguration.kind === "data") {
+      return (
+        <BadgesOfVariantOptionSelections
+          categories={stateOfConfiguration.data.categoriesOfOptions}
+          variant={variant}
+        />
+      );
+    }
+
+    if (variant.optionsInEffect.length > EMPTY) {
+      return <BadgesOfVariantOptions options={variant.optionsInEffect} />;
+    }
+
+    return <span className="text-muted-foreground">Default options</span>;
+  })();
 
   return (
     <Section title="Compiled configuration">
@@ -64,12 +100,17 @@ const SectionOfVariantConfiguration = ({ variant }: { variant: VariantInPrototyp
             <span className="text-muted-foreground">No matching Origin</span>
           )}
         </EntryOfDescriptionList>
-        <EntryOfDescriptionList term="Options in effect">
-          {variant.optionsInEffect.length > EMPTY ? (
-            <BadgesOfVariantOptions options={variant.optionsInEffect} />
-          ) : (
-            <span className="text-muted-foreground">Default options</span>
-          )}
+        <EntryOfDescriptionList term="Selected Option Items">
+          {selectedOptionItems}
+          {stateOfConfiguration.kind === "loading" ? (
+            <Skeleton aria-label="Loading Option Category labels" className="mt-2 h-6 w-40" />
+          ) : null}
+          {stateOfConfiguration.kind === "error" ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Option Category labels are unavailable; compiled option descriptions are shown
+              instead.
+            </p>
+          ) : null}
         </EntryOfDescriptionList>
         <EntryOfDescriptionList term="Game metadata">{labelOfMetadata}</EntryOfDescriptionList>
         <EntryOfDescriptionList term="Fingerprint">
@@ -78,6 +119,22 @@ const SectionOfVariantConfiguration = ({ variant }: { variant: VariantInPrototyp
           </code>
         </EntryOfDescriptionList>
       </ListOfDescriptionEntries>
+      {stateOfConfiguration.kind === "error" ? (
+        <StateOfDataLoadingError
+          description="The read-only Option Category reference could not be loaded. Variant details and simulation navigation remain available."
+          error={stateOfConfiguration.error}
+          onRetry={retryConfiguration}
+          title="Prototype configuration unavailable"
+        />
+      ) : null}
+      {stateOfConfiguration.kind === "data" &&
+      typeof stateOfConfiguration.refreshError !== "undefined" ? (
+        <DataRefreshWarning
+          error={stateOfConfiguration.refreshError}
+          headingLevel="h3"
+          onRetry={retryConfiguration}
+        />
+      ) : null}
     </Section>
   );
 };
@@ -128,7 +185,7 @@ const PageForVariantDetails = ({
         />
       )}
       <SectionOfResourceDetails notes={variant.notes} />
-      <SectionOfVariantConfiguration variant={variant} />
+      <SectionOfVariantConfiguration idOfPrototype={idOfPrototype} variant={variant} />
       <SectionOfSimulationsForVariant
         idOfProject={idOfProject}
         idOfPrototype={idOfPrototype}
