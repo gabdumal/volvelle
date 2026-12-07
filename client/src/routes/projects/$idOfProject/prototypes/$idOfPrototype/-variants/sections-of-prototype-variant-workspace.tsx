@@ -1,7 +1,7 @@
-import type { ResponseOfPrototypeConfiguration } from "@/features/variants/model/prototype-configuration";
 import type {
   OptionCategoryOfPrototype_Serialize,
   ResponseOfAutomaticVariantMaterialization_Serialize,
+  ResponseOfPrototypeConfiguration_Serialize,
 } from "@/shared/api/generated/variants/commands";
 
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
@@ -13,7 +13,7 @@ import { EMPTY } from "@/shared/lib/utils";
 import { stateOfQuery } from "@/shared/query/state-of-query";
 
 interface PropsOfPrototypeConfigurationReference {
-  configuration: ResponseOfPrototypeConfiguration | undefined;
+  configuration: ResponseOfPrototypeConfiguration_Serialize | undefined;
   error: Error | null;
   isLoading: boolean;
   onRetry: () => Promise<void>;

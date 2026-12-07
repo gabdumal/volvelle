@@ -1,6 +1,6 @@
-import type { ResponseOfPrototypeConfiguration } from "@/features/variants/model/prototype-configuration";
 import type {
   ResponseOfAutomaticVariantMaterialization_Serialize,
+  ResponseOfPrototypeConfiguration_Serialize,
   ResponseOfVariantCreationRequirements_Serialize,
   VariantInPrototypeList_Serialize,
 } from "@/shared/api/generated/variants/commands";
@@ -137,7 +137,7 @@ const PROTOTYPE_CONFIGURATION = {
       priority: PRIORITY_OF_NO_PREFERENCE,
     },
   ],
-} satisfies ResponseOfPrototypeConfiguration;
+} satisfies ResponseOfPrototypeConfiguration_Serialize;
 
 const VARIANT = {
   fingerprint: "development:strategy-game-default",

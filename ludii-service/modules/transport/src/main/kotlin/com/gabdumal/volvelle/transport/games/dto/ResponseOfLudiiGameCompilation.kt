@@ -1,6 +1,6 @@
 package com.gabdumal.volvelle.transport.games.dto
 
-data class DtoOfGameCompilation(
+data class ResponseOfLudiiGameCompilation(
     val successOfCompilation: Boolean,
     val optionsOfRequest: List<String>,
     val optionsInEffect: List<String>,

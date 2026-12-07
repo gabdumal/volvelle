@@ -1,7 +1,8 @@
 mod support;
 
 use volvelle_lib::features::variants::materialization::{
-    DtoOfGameCompilation, DtoOfGameInspection, DtoOfGameMetadata, ServiceForLudiiGame,
+    DtoOfGameMetadata, OriginDefinitionInLudiiInspection, ResponseOfLudiiGameCompilation,
+    ResponseOfLudiiGameInspection, ServiceForLudiiGame,
 };
 
 use volvelle_lib::features::{
@@ -19,20 +20,21 @@ use volvelle_lib::features::{
 struct NoOptionsLudiiService;
 
 impl ServiceForLudiiGame for NoOptionsLudiiService {
-    fn inspect_game(&self, _content_of_source: &str) -> Result<DtoOfGameInspection, String> {
-        Ok(DtoOfGameInspection {
+    fn inspect_game(
+        &self,
+        _content_of_source: &str,
+    ) -> Result<ResponseOfLudiiGameInspection, String> {
+        Ok(ResponseOfLudiiGameInspection {
             metadata_of_game: DtoOfGameMetadata::default(),
             default_options_in_effect: Vec::new(),
             categories_of_options: Vec::new(),
-            origin_definitions: vec![
-                volvelle_lib::features::variants::materialization::DtoOfOriginDefinition {
-                    kind: "defaultGame".to_owned(),
-                    display_name: "Default Game".to_owned(),
-                    index_of_declaration: 0,
-                    priority: 0,
-                    categories: Vec::new(),
-                },
-            ],
+            origin_definitions: vec![OriginDefinitionInLudiiInspection {
+                kind: "defaultGame".to_owned(),
+                display_name: "Default Game".to_owned(),
+                index_of_declaration: 0,
+                priority: 0,
+                categories: Vec::new(),
+            }],
         })
     }
 
@@ -40,8 +42,8 @@ impl ServiceForLudiiGame for NoOptionsLudiiService {
         &self,
         _content_of_source: &str,
         settings_of_options: &[String],
-    ) -> Result<DtoOfGameCompilation, String> {
-        Ok(DtoOfGameCompilation {
+    ) -> Result<ResponseOfLudiiGameCompilation, String> {
+        Ok(ResponseOfLudiiGameCompilation {
             success_of_compilation: true,
             options_of_request: settings_of_options.to_vec(),
             options_in_effect: Vec::new(),

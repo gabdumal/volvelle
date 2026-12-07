@@ -1,19 +1,19 @@
 package com.gabdumal.volvelle.service.ludii.inspection
 
-import com.gabdumal.volvelle.transport.games.dto.DtoOfOriginDefinition
-import com.gabdumal.volvelle.transport.games.dto.DtoOfOriginDefinitionCategory
+import com.gabdumal.volvelle.transport.games.dto.CategoryOfOriginDefinitionInLudiiInspection
+import com.gabdumal.volvelle.transport.games.dto.OriginDefinitionInLudiiInspection
 import game.Game
 import main.options.OptionCategory
 
 /** Maps Ludii's named rulesets to persistent Origin Definition descriptions. */
 class MapperOfLudiiRulesets {
-    fun map(game: Game): List<DtoOfOriginDefinition> {
+    fun map(game: Game): List<OriginDefinitionInLudiiInspection> {
         val optionCategories = game.description().gameOptions().categories()
         val defaultSelections = game.description().gameOptions().allOptionStrings(game.options)
         val defaultSelectionsByHeading = defaultSelections.associateBy(::headingOfSelection)
 
         val defaultOrigin =
-            DtoOfOriginDefinition(
+            OriginDefinitionInLudiiInspection(
                 kind = "defaultGame",
                 displayName = "Default Game",
                 indexOfDeclaration = 0,
@@ -23,7 +23,7 @@ class MapperOfLudiiRulesets {
                         val selection =
                             defaultSelectionsByHeading[category.heading()]
                                 ?: error("Ludii did not resolve a default selection for '${category.heading()}'.")
-                        DtoOfOriginDefinitionCategory(
+                        CategoryOfOriginDefinitionInLudiiInspection(
                             headingOfOptionCategory = category.heading(),
                             selectionMode = "fixed",
                             selectionOfBase = selection,
@@ -51,7 +51,7 @@ class MapperOfLudiiRulesets {
                             val fixedSelection =
                                 primarySelection ?: defaultSelection
                                     ?: error("No base selection is available for option category '$heading'.")
-                            DtoOfOriginDefinitionCategory(
+                            CategoryOfOriginDefinitionInLudiiInspection(
                                 headingOfOptionCategory = heading,
                                 selectionMode = "fixed",
                                 selectionOfBase = fixedSelection,
@@ -75,7 +75,7 @@ class MapperOfLudiiRulesets {
                                     .map { option -> selectionForOption(category, option.menuHeadings().toList()) }
                                     .filter { it == baseSelection || it in declaredSelections }
 
-                            DtoOfOriginDefinitionCategory(
+                            CategoryOfOriginDefinitionInLudiiInspection(
                                 headingOfOptionCategory = heading,
                                 selectionMode = "variation",
                                 selectionOfBase = baseSelection,
@@ -84,7 +84,7 @@ class MapperOfLudiiRulesets {
                         }
                     }
 
-                DtoOfOriginDefinition(
+                OriginDefinitionInLudiiInspection(
                     kind = "ruleset",
                     displayName = ruleset.heading().removePrefix("Ruleset/"),
                     indexOfDeclaration = indexOfDeclaration + 1,

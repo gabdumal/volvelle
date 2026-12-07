@@ -1,7 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
 import { z } from "zod";
-
-import type { ResponseOfPrototypeConfiguration } from "@/features/variants/model/prototype-configuration";
 
 import {
   SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
@@ -25,15 +22,14 @@ import {
   ErrorFromCommandApi,
   createValidatedCommandExecutor,
   isCommandLoadError,
-  isErrorFromTauriCommand,
 } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfVariant,
-  type CommandErrorOfVariant_Serialize,
   type RequestToCreateVariant_Deserialize as RequestToCreateVariantDeserialize,
   type RequestToUpdateVariantActivations,
   type RequestToUpdateVariantAnnotations_Deserialize,
   type ResponseOfAutomaticVariantMaterialization_Serialize,
+  type ResponseOfPrototypeConfiguration_Serialize,
   type ResponseOfVariantCreationRequirements_Serialize,
   type ResponseOfVariantCreation_Serialize,
   type ResponseOfVariantUpdate_Serialize,
@@ -123,7 +119,7 @@ const apiOfVariant = {
   },
   getPrototypeConfiguration: async (
     idOfPrototype: string,
-  ): Promise<ResponseOfPrototypeConfiguration> => {
+  ): Promise<ResponseOfPrototypeConfiguration_Serialize> => {
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse(
         SCHEMA_OF_PROTOTYPE_CONFIGURATION,
@@ -132,37 +128,7 @@ const apiOfVariant = {
       );
     }
     return await executeVariantCommand({
-      command: async () => {
-        try {
-          const data = await invoke<ResponseOfPrototypeConfiguration>(
-            "get_configuration_of_prototype",
-            { idOfPrototype },
-          );
-          return { data, status: "ok" as const };
-        } catch (error: unknown) {
-          if (!isErrorFromTauriCommand(error)) {
-            throw error;
-          }
-          const { field } = error;
-          if (
-            typeof field !== "undefined" &&
-            field !== null &&
-            field !== "name" &&
-            field !== "notes"
-          ) {
-            throw new Error(
-              "The Prototype configuration command returned an invalid error field.",
-              { cause: error },
-            );
-          }
-          const commandError: CommandErrorOfVariant_Serialize = {
-            code: error.code,
-            field: field ?? null,
-            message: error.message,
-          };
-          return { error: commandError, status: "error" as const };
-        }
-      },
+      command: async () => await commands.getConfigurationOfPrototype(idOfPrototype),
       commandName: "load Prototype configuration",
       nameOfResource: "Prototype configuration",
       schema: SCHEMA_OF_PROTOTYPE_CONFIGURATION,

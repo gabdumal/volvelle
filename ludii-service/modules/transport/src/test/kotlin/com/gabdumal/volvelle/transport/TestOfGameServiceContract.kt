@@ -1,16 +1,16 @@
 package com.gabdumal.volvelle.transport
 
-import com.gabdumal.volvelle.transport.games.dto.DtoOfGameCompilation
+import com.gabdumal.volvelle.transport.games.dto.CategoryOfOriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.DtoOfGameDiagnostic
-import com.gabdumal.volvelle.transport.games.dto.DtoOfGameInspection
 import com.gabdumal.volvelle.transport.games.dto.DtoOfGameMetadata
 import com.gabdumal.volvelle.transport.games.dto.DtoOfOptionArgument
 import com.gabdumal.volvelle.transport.games.dto.DtoOfOptionCategory
 import com.gabdumal.volvelle.transport.games.dto.DtoOfOptionChoice
-import com.gabdumal.volvelle.transport.games.dto.DtoOfOriginDefinition
-import com.gabdumal.volvelle.transport.games.dto.DtoOfOriginDefinitionCategory
+import com.gabdumal.volvelle.transport.games.dto.OriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
+import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
+import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameInspection
 import com.google.gson.Gson
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainAll
@@ -43,7 +43,7 @@ class TestOfGameServiceContract :
 
             val inspection =
                 gson.toJson(
-                    DtoOfGameInspection(
+                    ResponseOfLudiiGameInspection(
                         metadataOfGame = DtoOfGameMetadata(countOfPlayers = 2, countOfBoardSites = 33),
                         defaultOptionsInEffect = emptyList(),
                         categoriesOfOptions =
@@ -73,14 +73,14 @@ class TestOfGameServiceContract :
                             ),
                         originDefinitions =
                             listOf(
-                                DtoOfOriginDefinition(
+                                OriginDefinitionInLudiiInspection(
                                     kind = "defaultGame",
                                     displayName = "Default Game",
                                     indexOfDeclaration = 0,
                                     priority = 0,
                                     categories =
                                         listOf(
-                                            DtoOfOriginDefinitionCategory(
+                                            CategoryOfOriginDefinitionInLudiiInspection(
                                                 headingOfOptionCategory = "Start Rules",
                                                 selectionMode = "fixed",
                                                 selectionOfBase = "Start Rules/13 Geese",
@@ -88,14 +88,14 @@ class TestOfGameServiceContract :
                                             ),
                                         ),
                                 ),
-                                DtoOfOriginDefinition(
+                                OriginDefinitionInLudiiInspection(
                                     kind = "ruleset",
                                     displayName = "Thirteen Geese",
                                     indexOfDeclaration = 1,
                                     priority = 0,
                                     categories =
                                         listOf(
-                                            DtoOfOriginDefinitionCategory(
+                                            CategoryOfOriginDefinitionInLudiiInspection(
                                                 headingOfOptionCategory = "Start Rules",
                                                 selectionMode = "fixed",
                                                 selectionOfBase = "Start Rules/13 Geese",
@@ -139,7 +139,7 @@ class TestOfGameServiceContract :
 
             val compilation =
                 gson.toJson(
-                    DtoOfGameCompilation(
+                    ResponseOfLudiiGameCompilation(
                         successOfCompilation = true,
                         optionsOfRequest = emptyList(),
                         optionsInEffect = emptyList(),

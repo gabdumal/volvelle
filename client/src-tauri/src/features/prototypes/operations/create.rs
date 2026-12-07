@@ -78,8 +78,8 @@ mod tests {
     use crate::{
         features::variants::{
             materialization::{
-                DtoOfGameCompilation, DtoOfGameDiagnostic, DtoOfGameInspection, DtoOfGameMetadata,
-                ServiceForLudiiGame,
+                DtoOfGameDiagnostic, DtoOfGameMetadata, OriginDefinitionInLudiiInspection,
+                ResponseOfLudiiGameCompilation, ResponseOfLudiiGameInspection, ServiceForLudiiGame,
             },
             operations as operations_of_variant, persistence as persistence_of_variant,
         },
@@ -98,8 +98,11 @@ mod tests {
     }
 
     impl ServiceForLudiiGame for MockLudiiService {
-        fn inspect_game(&self, _content_of_source: &str) -> Result<DtoOfGameInspection, String> {
-            Ok(DtoOfGameInspection {
+        fn inspect_game(
+            &self,
+            _content_of_source: &str,
+        ) -> Result<ResponseOfLudiiGameInspection, String> {
+            Ok(ResponseOfLudiiGameInspection {
                 metadata_of_game: DtoOfGameMetadata {
                     name: Some("Test game".to_owned()),
                     count_of_players: Some(2),
@@ -107,15 +110,13 @@ mod tests {
                 },
                 default_options_in_effect: Vec::new(),
                 categories_of_options: Vec::new(),
-                origin_definitions: vec![
-                    crate::features::variants::materialization::DtoOfOriginDefinition {
-                        kind: "defaultGame".to_owned(),
-                        display_name: "Default Game".to_owned(),
-                        index_of_declaration: 0,
-                        priority: 0,
-                        categories: Vec::new(),
-                    },
-                ],
+                origin_definitions: vec![OriginDefinitionInLudiiInspection {
+                    kind: "defaultGame".to_owned(),
+                    display_name: "Default Game".to_owned(),
+                    index_of_declaration: 0,
+                    priority: 0,
+                    categories: Vec::new(),
+                }],
             })
         }
 
@@ -123,8 +124,8 @@ mod tests {
             &self,
             _content_of_source: &str,
             settings_of_options: &[String],
-        ) -> Result<DtoOfGameCompilation, String> {
-            Ok(DtoOfGameCompilation {
+        ) -> Result<ResponseOfLudiiGameCompilation, String> {
+            Ok(ResponseOfLudiiGameCompilation {
                 success_of_compilation: !self.fail_compilation,
                 options_of_request: settings_of_options.to_vec(),
                 options_in_effect: if self.fail_compilation {

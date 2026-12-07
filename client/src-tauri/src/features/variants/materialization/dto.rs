@@ -27,26 +27,26 @@ pub struct DtoOfGameMetadata {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfGameInspection {
+pub struct ResponseOfLudiiGameInspection {
     pub metadata_of_game: DtoOfGameMetadata,
     pub default_options_in_effect: Vec<String>,
     pub categories_of_options: Vec<DtoOfOptionCategory>,
-    pub origin_definitions: Vec<DtoOfOriginDefinition>,
+    pub origin_definitions: Vec<OriginDefinitionInLudiiInspection>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfOriginDefinition {
+pub struct OriginDefinitionInLudiiInspection {
     pub kind: String,
     pub display_name: String,
     pub index_of_declaration: usize,
     pub priority: i32,
-    pub categories: Vec<DtoOfOriginDefinitionCategory>,
+    pub categories: Vec<CategoryOfOriginDefinitionInLudiiInspection>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfOriginDefinitionCategory {
+pub struct CategoryOfOriginDefinitionInLudiiInspection {
     pub heading_of_option_category: String,
     pub selection_mode: String,
     pub selection_of_base: String,
@@ -83,7 +83,7 @@ pub struct DtoOfOptionArgument {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfGameCompilation {
+pub struct ResponseOfLudiiGameCompilation {
     pub success_of_compilation: bool,
     pub options_of_request: Vec<String>,
     pub options_in_effect: Vec<String>,
@@ -103,7 +103,8 @@ pub struct DtoOfGameDiagnostic {
 #[cfg(test)]
 mod tests {
     use super::{
-        DtoOfGameCompilation, DtoOfGameInspection, RequestToCompileGame, RequestToInspectGame,
+        RequestToCompileGame, RequestToInspectGame, ResponseOfLudiiGameCompilation,
+        ResponseOfLudiiGameInspection,
     };
 
     #[test]
@@ -133,7 +134,7 @@ mod tests {
                 "categories":[{"headingOfOptionCategory":"Start Rules","selectionMode":"fixed","selectionOfBase":"Start Rules/13 Geese","selections":["Start Rules/13 Geese"]}]
             }]
         });
-        let inspection: DtoOfGameInspection = serde_json::from_value(response).unwrap();
+        let inspection: ResponseOfLudiiGameInspection = serde_json::from_value(response).unwrap();
         assert_eq!(inspection.origin_definitions.len(), 2);
         assert_eq!(
             inspection.origin_definitions[1].display_name,
@@ -150,7 +151,7 @@ mod tests {
         let response = serde_json::json!({
             "metadataOfGame": {}, "defaultOptionsInEffect": [], "categoriesOfOptions": [], "rulesets": []
         });
-        assert!(serde_json::from_value::<DtoOfGameInspection>(response).is_err());
+        assert!(serde_json::from_value::<ResponseOfLudiiGameInspection>(response).is_err());
     }
 
     #[test]
@@ -159,7 +160,7 @@ mod tests {
             "successOfCompilation":false,"optionsOfRequest":["Start Rules/99 Geese"],"optionsInEffect":[],"metadataOfGame":null,
             "diagnostics":[{"code":"GAME_COMPILATION_FAILED","message":"Invalid configuration","details":"The option selection is not valid."}]
         });
-        let compilation: DtoOfGameCompilation = serde_json::from_value(response).unwrap();
+        let compilation: ResponseOfLudiiGameCompilation = serde_json::from_value(response).unwrap();
         assert!(!compilation.success_of_compilation);
         assert_eq!(compilation.options_of_request, vec!["Start Rules/99 Geese"]);
         assert_eq!(compilation.diagnostics[0].code, "GAME_COMPILATION_FAILED");

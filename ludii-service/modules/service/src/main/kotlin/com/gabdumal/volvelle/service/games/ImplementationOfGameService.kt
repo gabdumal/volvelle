@@ -1,10 +1,10 @@
 package com.gabdumal.volvelle.service.games
 
 import com.gabdumal.volvelle.transport.games.ServiceOfGame
-import com.gabdumal.volvelle.transport.games.dto.DtoOfGameCompilation
-import com.gabdumal.volvelle.transport.games.dto.DtoOfGameInspection
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
+import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
+import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameInspection
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 
@@ -14,12 +14,12 @@ class ImplementationOfGameService(
     private val handlerOfCompilation: HandlerOfGameCompilation,
     private val executor: Executor,
 ) : ServiceOfGame {
-    override fun inspectGame(request: RequestToInspectGame): CompletableFuture<DtoOfGameInspection> =
+    override fun inspectGame(request: RequestToInspectGame): CompletableFuture<ResponseOfLudiiGameInspection> =
         CompletableFuture.supplyAsync({
             handlerOfInspection.inspect(request)
         }, executor)
 
-    override fun compileGame(request: RequestToCompileGame): CompletableFuture<DtoOfGameCompilation> =
+    override fun compileGame(request: RequestToCompileGame): CompletableFuture<ResponseOfLudiiGameCompilation> =
         CompletableFuture.supplyAsync({
             handlerOfCompilation.compile(request)
         }, executor)

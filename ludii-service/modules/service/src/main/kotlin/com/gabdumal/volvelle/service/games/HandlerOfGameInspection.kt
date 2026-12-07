@@ -6,8 +6,8 @@ import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfSourceMaterializat
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.executeLudiiOperation
 import com.gabdumal.volvelle.service.validation.requireContentOfSource
-import com.gabdumal.volvelle.transport.games.dto.DtoOfGameInspection
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
+import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameInspection
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
@@ -16,10 +16,10 @@ class HandlerOfGameInspection(
     private val loader: LoaderOfLudiiGame,
     private val inspector: InspectorOfLudiiGame,
 ) {
-    fun inspect(request: RequestToInspectGame): DtoOfGameInspection =
+    fun inspect(request: RequestToInspectGame): ResponseOfLudiiGameInspection =
         inspectSource(requireContentOfSource(request.contentOfSource))
 
-    private fun inspectSource(contentOfSource: String): DtoOfGameInspection =
+    private fun inspectSource(contentOfSource: String): ResponseOfLudiiGameInspection =
         try {
             loader.withMaterializedSource(contentOfSource) { fileOfSource ->
                 executeLudiiOperation("inspect the game") {

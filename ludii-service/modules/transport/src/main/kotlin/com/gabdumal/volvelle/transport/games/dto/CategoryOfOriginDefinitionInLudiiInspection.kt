@@ -1,7 +1,7 @@
 package com.gabdumal.volvelle.transport.games.dto
 
 /** Selections that one Origin Definition permits for one Ludii option category. */
-data class DtoOfOriginDefinitionCategory(
+data class CategoryOfOriginDefinitionInLudiiInspection(
     val headingOfOptionCategory: String,
     /** Wire values are "fixed" and "variation". */
     val selectionMode: String,

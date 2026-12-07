@@ -9,7 +9,7 @@ use crate::{
 };
 
 use super::{
-    dto::{DtoOfGameCompilation, DtoOfGameInspection},
+    dto::{ResponseOfLudiiGameCompilation, ResponseOfLudiiGameInspection},
     errors::{
         DiagnosticOfAutomaticVariantMaterialization, ErrorOfAutomaticVariantMaterialization,
         SeverityOfAutomaticVariantMaterializationDiagnostic,
@@ -18,13 +18,16 @@ use super::{
 
 /// Boundary implemented by the persistent Kotlin Ludii sidecar and by test doubles.
 pub trait ServiceForLudiiGame {
-    fn inspect_game(&self, content_of_source: &str) -> Result<DtoOfGameInspection, String>;
+    fn inspect_game(
+        &self,
+        content_of_source: &str,
+    ) -> Result<ResponseOfLudiiGameInspection, String>;
 
     fn compile_game(
         &self,
         content_of_source: &str,
         settings_of_options: &[String],
-    ) -> Result<DtoOfGameCompilation, String>;
+    ) -> Result<ResponseOfLudiiGameCompilation, String>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -339,7 +342,7 @@ fn key_of_selections(selections: &[OptionSelection]) -> String {
 }
 
 fn compilation_matches_request(
-    compilation: &DtoOfGameCompilation,
+    compilation: &ResponseOfLudiiGameCompilation,
     options_of_request: &[String],
 ) -> bool {
     key_of_settings(&compilation.options_of_request) == key_of_settings(options_of_request)
@@ -356,7 +359,7 @@ fn key_of_settings(settings: &[String]) -> String {
 
 fn append_compilation_diagnostics(
     diagnostics: &mut Vec<DiagnosticOfAutomaticVariantMaterialization>,
-    compilation: &DtoOfGameCompilation,
+    compilation: &ResponseOfLudiiGameCompilation,
     options_of_request: &[String],
     origins: &[OriginOfVariant],
 ) {
@@ -403,9 +406,10 @@ mod tests {
         features::variants::{
             inspection::KindOfOriginDefinition,
             materialization::{
-                DtoOfGameCompilation, DtoOfGameDiagnostic, DtoOfGameInspection, DtoOfGameMetadata,
-                DtoOfOptionCategory, DtoOfOptionChoice, DtoOfOriginDefinition,
-                DtoOfOriginDefinitionCategory, ServiceForLudiiGame, materialize_automatic_variants,
+                CategoryOfOriginDefinitionInLudiiInspection, DtoOfGameDiagnostic,
+                DtoOfGameMetadata, DtoOfOptionCategory, DtoOfOptionChoice,
+                OriginDefinitionInLudiiInspection, ResponseOfLudiiGameCompilation,
+                ResponseOfLudiiGameInspection, ServiceForLudiiGame, materialize_automatic_variants,
             },
         },
         shared::domain::ids::IdOfPrototype,
@@ -415,13 +419,16 @@ mod tests {
 
     #[derive(Clone)]
     struct MockLudiiService {
-        inspection: DtoOfGameInspection,
+        inspection: ResponseOfLudiiGameInspection,
         failures: Vec<String>,
         request_error: bool,
     }
 
     impl ServiceForLudiiGame for MockLudiiService {
-        fn inspect_game(&self, _content_of_source: &str) -> Result<DtoOfGameInspection, String> {
+        fn inspect_game(
+            &self,
+            _content_of_source: &str,
+        ) -> Result<ResponseOfLudiiGameInspection, String> {
             Ok(self.inspection.clone())
         }
 
@@ -429,7 +436,7 @@ mod tests {
             &self,
             _content_of_source: &str,
             settings_of_options: &[String],
-        ) -> Result<DtoOfGameCompilation, String> {
+        ) -> Result<ResponseOfLudiiGameCompilation, String> {
             if self.request_error {
                 return Err("Mock compilation transport failure".to_owned());
             }
@@ -437,7 +444,7 @@ mod tests {
                 key_of_settings(std::slice::from_ref(failed))
                     == key_of_settings(settings_of_options)
             }) {
-                return Ok(DtoOfGameCompilation {
+                return Ok(ResponseOfLudiiGameCompilation {
                     success_of_compilation: false,
                     options_of_request: settings_of_options.to_vec(),
                     options_in_effect: Vec::new(),
@@ -449,7 +456,7 @@ mod tests {
                     }],
                 });
             }
-            Ok(DtoOfGameCompilation {
+            Ok(ResponseOfLudiiGameCompilation {
                 success_of_compilation: true,
                 options_of_request: settings_of_options.to_vec(),
                 options_in_effect: settings_of_options.to_vec(),
@@ -463,7 +470,7 @@ mod tests {
         }
     }
 
-    fn inspection() -> DtoOfGameInspection {
+    fn inspection() -> ResponseOfLudiiGameInspection {
         let category = DtoOfOptionCategory {
             index_of_declaration: 0,
             heading: "Board Size".to_owned(),
@@ -486,24 +493,25 @@ mod tests {
                 },
             ],
         };
-        let origin = |kind: &str,
-                      name: &str,
-                      index: usize,
-                      mode: &str,
-                      base: &str,
-                      selections: Vec<String>| DtoOfOriginDefinition {
-            kind: kind.to_owned(),
-            display_name: name.to_owned(),
-            index_of_declaration: index,
-            priority: 0,
-            categories: vec![DtoOfOriginDefinitionCategory {
-                heading_of_option_category: "Board Size".to_owned(),
-                selection_mode: mode.to_owned(),
-                selection_of_base: base.to_owned(),
-                selections,
-            }],
-        };
-        DtoOfGameInspection {
+        let origin =
+            |kind: &str,
+             name: &str,
+             index: usize,
+             mode: &str,
+             base: &str,
+             selections: Vec<String>| OriginDefinitionInLudiiInspection {
+                kind: kind.to_owned(),
+                display_name: name.to_owned(),
+                index_of_declaration: index,
+                priority: 0,
+                categories: vec![CategoryOfOriginDefinitionInLudiiInspection {
+                    heading_of_option_category: "Board Size".to_owned(),
+                    selection_mode: mode.to_owned(),
+                    selection_of_base: base.to_owned(),
+                    selections,
+                }],
+            };
+        ResponseOfLudiiGameInspection {
             metadata_of_game: DtoOfGameMetadata {
                 name: Some("Test".to_owned()),
                 count_of_players: Some(2),

@@ -1,4 +1,3 @@
-import type { ResponseOfPrototypeConfiguration } from "@/features/variants/model/prototype-configuration";
 import type {
   ProjectListItem,
   ResponseOfProjectDetails,
@@ -19,6 +18,7 @@ import type {
 } from "@/shared/api/generated/simulations/commands";
 import type {
   ResponseOfAutomaticVariantMaterialization_Serialize,
+  ResponseOfPrototypeConfiguration_Serialize,
   ResponseOfVariantCreationRequirements_Serialize,
   VariantInPrototypeList_Serialize,
 } from "@/shared/api/generated/variants/commands";
@@ -40,7 +40,7 @@ interface DataByIdOfDevelopmentQuery {
   "variants:automatic-materialization": ResponseOfAutomaticVariantMaterialization_Serialize;
   "variants:creation-requirements": ResponseOfVariantCreationRequirements_Serialize;
   "variants:list": VariantInPrototypeList_Serialize[];
-  "variants:prototype-configuration": ResponseOfPrototypeConfiguration;
+  "variants:prototype-configuration": ResponseOfPrototypeConfiguration_Serialize;
 }
 
 type IdOfDevelopmentQuery = keyof DataByIdOfDevelopmentQuery;

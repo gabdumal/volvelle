@@ -7,9 +7,9 @@ import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.executeLudiiOperation
 import com.gabdumal.volvelle.service.validation.invalidRequest
 import com.gabdumal.volvelle.service.validation.requireContentOfSource
-import com.gabdumal.volvelle.transport.games.dto.DtoOfGameCompilation
 import com.gabdumal.volvelle.transport.games.dto.DtoOfGameDiagnostic
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
+import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
 import java.io.File
 
 /** A bad candidate is returned as a normal compilation result; it never kills the sidecar. */
@@ -17,7 +17,8 @@ class HandlerOfGameCompilation(
     private val loader: LoaderOfLudiiGame,
     private val compiler: CompilerOfLudiiGame,
 ) {
-    fun compile(request: RequestToCompileGame): DtoOfGameCompilation = compileValidated(validateRequest(request))
+    fun compile(request: RequestToCompileGame): ResponseOfLudiiGameCompilation =
+        compileValidated(validateRequest(request))
 
     private fun validateRequest(request: RequestToCompileGame): RequestOfValidatedCompilation {
         val contentOfSource = requireContentOfSource(request.contentOfSource)
@@ -39,7 +40,7 @@ class HandlerOfGameCompilation(
         return RequestOfValidatedCompilation(contentOfSource, optionsOfRequest)
     }
 
-    private fun compileValidated(request: RequestOfValidatedCompilation): DtoOfGameCompilation =
+    private fun compileValidated(request: RequestOfValidatedCompilation): ResponseOfLudiiGameCompilation =
         try {
             loader.withMaterializedSource(request.contentOfSource) { fileOfSource ->
                 compileCandidate(fileOfSource, request.settingsOfOptions)
@@ -51,13 +52,13 @@ class HandlerOfGameCompilation(
     private fun compileCandidate(
         fileOfSource: File,
         optionsOfRequest: List<String>,
-    ): DtoOfGameCompilation =
+    ): ResponseOfLudiiGameCompilation =
         try {
             val compiled =
                 executeLudiiOperation("compile the requested configuration") {
                     compiler.compile(fileOfSource, optionsOfRequest)
                 }
-            DtoOfGameCompilation(
+            ResponseOfLudiiGameCompilation(
                 successOfCompilation = compiled.diagnostics.isEmpty(),
                 optionsOfRequest = optionsOfRequest,
                 optionsInEffect = compiled.optionsInEffect,
@@ -72,7 +73,7 @@ class HandlerOfGameCompilation(
     private fun failureOfCompilation(
         optionsOfRequest: List<String>,
         exception: ExceptionOfLudiiOperation,
-    ) = DtoOfGameCompilation(
+    ) = ResponseOfLudiiGameCompilation(
         successOfCompilation = false,
         optionsOfRequest = optionsOfRequest,
         optionsInEffect = emptyList(),
@@ -94,7 +95,7 @@ class HandlerOfGameCompilation(
     private fun failureOfSourceMaterialization(
         optionsOfRequest: List<String>,
         exception: ExceptionOfSourceMaterialization,
-    ) = DtoOfGameCompilation(
+    ) = ResponseOfLudiiGameCompilation(
         successOfCompilation = false,
         optionsOfRequest = optionsOfRequest,
         optionsInEffect = emptyList(),

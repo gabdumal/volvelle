@@ -12,8 +12,7 @@ use crate::{
 };
 
 use super::materialization::{
-    DtoOfGameInspection, DtoOfOptionArgument,
-    DtoOfOriginDefinition as DtoOfInspectedOriginDefinition,
+    DtoOfOptionArgument, OriginDefinitionInLudiiInspection, ResponseOfLudiiGameInspection,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -143,7 +142,7 @@ pub enum ErrorOfPrototypeInspection {
 impl InspectionOfPrototype {
     pub fn from_ludii_inspection(
         id_of_prototype: IdOfPrototype,
-        inspection: &DtoOfGameInspection,
+        inspection: &ResponseOfLudiiGameInspection,
     ) -> Result<Self, ErrorOfPrototypeInspection> {
         let mut categories_of_options = Vec::with_capacity(inspection.categories_of_options.len());
         let mut ids_by_category_heading = HashMap::new();
@@ -393,7 +392,7 @@ impl InspectionOfPrototype {
 
 fn build_origin_definition(
     id_of_prototype: IdOfPrototype,
-    inspected: &DtoOfInspectedOriginDefinition,
+    inspected: &OriginDefinitionInLudiiInspection,
     categories_by_heading: &HashMap<&str, &OptionCategoryOfPrototype>,
 ) -> Result<OriginDefinitionOfPrototype, ErrorOfPrototypeInspection> {
     let kind = match inspected.kind.as_str() {
@@ -511,12 +510,12 @@ fn to_u32(value: usize) -> Result<u32, ErrorOfPrototypeInspection> {
 mod tests {
     use super::*;
     use crate::features::variants::materialization::{
-        DtoOfGameInspection, DtoOfGameMetadata, DtoOfOptionCategory, DtoOfOptionChoice,
-        DtoOfOriginDefinition as DtoOfInspectedOriginDefinition, DtoOfOriginDefinitionCategory,
+        CategoryOfOriginDefinitionInLudiiInspection, DtoOfGameMetadata, DtoOfOptionCategory,
+        DtoOfOptionChoice, OriginDefinitionInLudiiInspection, ResponseOfLudiiGameInspection,
     };
 
-    fn inspection() -> DtoOfGameInspection {
-        DtoOfGameInspection {
+    fn inspection() -> ResponseOfLudiiGameInspection {
+        ResponseOfLudiiGameInspection {
             metadata_of_game: DtoOfGameMetadata::default(),
             default_options_in_effect: vec!["Board Size/7".to_owned()],
             categories_of_options: vec![DtoOfOptionCategory {
@@ -549,24 +548,24 @@ mod tests {
                 ],
             }],
             origin_definitions: vec![
-                DtoOfInspectedOriginDefinition {
+                OriginDefinitionInLudiiInspection {
                     kind: "defaultGame".to_owned(),
                     display_name: "Default Game".to_owned(),
                     index_of_declaration: 0,
                     priority: 0,
-                    categories: vec![DtoOfOriginDefinitionCategory {
+                    categories: vec![CategoryOfOriginDefinitionInLudiiInspection {
                         heading_of_option_category: "Board Size".to_owned(),
                         selection_mode: "fixed".to_owned(),
                         selection_of_base: "Board Size/7".to_owned(),
                         selections: vec!["Board Size/7".to_owned()],
                     }],
                 },
-                DtoOfInspectedOriginDefinition {
+                OriginDefinitionInLudiiInspection {
                     kind: "ruleset".to_owned(),
                     display_name: "Small".to_owned(),
                     index_of_declaration: 1,
                     priority: 0,
-                    categories: vec![DtoOfOriginDefinitionCategory {
+                    categories: vec![CategoryOfOriginDefinitionInLudiiInspection {
                         heading_of_option_category: "Board Size".to_owned(),
                         selection_mode: "variation".to_owned(),
                         selection_of_base: "Board Size/7".to_owned(),

@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use specta::Type;
 
 use crate::features::variants::materialization::{
-    DtoOfGameCompilation, DtoOfGameInspection, RequestToCompileGame, RequestToInspectGame,
-    ServiceForLudiiGame,
+    RequestToCompileGame, RequestToInspectGame, ResponseOfLudiiGameCompilation,
+    ResponseOfLudiiGameInspection, ServiceForLudiiGame,
 };
 
 use std::{
@@ -229,7 +229,10 @@ impl RuntimeOfLudii {
 }
 
 impl ServiceForLudiiGame for RuntimeOfLudii {
-    fn inspect_game(&self, content_of_source: &str) -> Result<DtoOfGameInspection, String> {
+    fn inspect_game(
+        &self,
+        content_of_source: &str,
+    ) -> Result<ResponseOfLudiiGameInspection, String> {
         self.request_typed(
             "game.inspect",
             &RequestToInspectGame {
@@ -242,7 +245,7 @@ impl ServiceForLudiiGame for RuntimeOfLudii {
         &self,
         content_of_source: &str,
         settings_of_options: &[String],
-    ) -> Result<DtoOfGameCompilation, String> {
+    ) -> Result<ResponseOfLudiiGameCompilation, String> {
         self.request_typed(
             "game.compile",
             &RequestToCompileGame {

@@ -3,9 +3,10 @@ mod errors;
 mod generator;
 
 pub use dto::{
-    DtoOfGameCompilation, DtoOfGameDiagnostic, DtoOfGameInspection, DtoOfGameMetadata,
-    DtoOfOptionArgument, DtoOfOptionCategory, DtoOfOptionChoice, DtoOfOriginDefinition,
-    DtoOfOriginDefinitionCategory, RequestToCompileGame, RequestToInspectGame,
+    CategoryOfOriginDefinitionInLudiiInspection, DtoOfGameDiagnostic, DtoOfGameMetadata,
+    DtoOfOptionArgument, DtoOfOptionCategory, DtoOfOptionChoice, OriginDefinitionInLudiiInspection,
+    RequestToCompileGame, RequestToInspectGame, ResponseOfLudiiGameCompilation,
+    ResponseOfLudiiGameInspection,
 };
 pub use errors::{
     DiagnosticOfAutomaticVariantMaterialization, ErrorOfAutomaticVariantMaterialization,

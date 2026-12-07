@@ -2,18 +2,16 @@ import { z } from "zod";
 
 import type {
   CategoryOfOriginDefinition,
-  OriginDefinitionOfPrototype,
-  ResponseOfPrototypeConfiguration,
-} from "@/features/variants/model/prototype-configuration";
-import type {
   DiagnosticOfAutomaticVariantMaterialization_Serialize,
   MetadataOfGame_Serialize,
   OptionCategoryOfPrototype_Serialize,
   OptionItemOfCategory_Serialize,
   OptionSelection,
+  OriginDefinitionOfPrototype,
   OriginOfVariant,
   RequestToCreateVariant_Deserialize,
   ResponseOfAutomaticVariantMaterialization_Serialize,
+  ResponseOfPrototypeConfiguration_Serialize,
   ResponseOfVariantCreationRequirements_Serialize,
   ResponseOfVariantCreation_Serialize,
   ResponseOfVariantUpdate_Serialize,
@@ -83,7 +81,7 @@ const SCHEMA_OF_PROTOTYPE_CONFIGURATION = z.object({
   categoriesOfOptions: z.array(SCHEMA_OF_OPTION_CATEGORY_OF_PROTOTYPE),
   idOfPrototype: SCHEMA_OF_ENTITY_ID,
   originDefinitions: z.array(SCHEMA_OF_ORIGIN_DEFINITION_OF_PROTOTYPE),
-}) satisfies z.ZodType<ResponseOfPrototypeConfiguration>;
+}) satisfies z.ZodType<ResponseOfPrototypeConfiguration_Serialize>;
 
 const SCHEMA_OF_ORIGIN_OF_VARIANT = z.object({
   displayName: z.string(),

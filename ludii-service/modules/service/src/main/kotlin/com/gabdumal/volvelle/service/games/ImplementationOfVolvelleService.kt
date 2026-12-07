@@ -2,10 +2,10 @@ package com.gabdumal.volvelle.service.games
 
 import com.gabdumal.volvelle.transport.ServiceOfVolvelle
 import com.gabdumal.volvelle.transport.games.ServiceOfGame
-import com.gabdumal.volvelle.transport.games.dto.DtoOfGameCompilation
-import com.gabdumal.volvelle.transport.games.dto.DtoOfGameInspection
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
+import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
+import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameInspection
 import com.gabdumal.volvelle.transport.ludii.ServiceOfLudiiAgents
 import com.gabdumal.volvelle.transport.ludii.dto.DtoOfLudiiAgentsForGame
 import com.gabdumal.volvelle.transport.ludii.dto.DtoOfLudiiRegisteredAgent
@@ -18,10 +18,10 @@ class ImplementationOfVolvelleService(
     private val serviceOfGame: ServiceOfGame,
     private val serviceOfLudiiAgents: ServiceOfLudiiAgents,
 ) : ServiceOfVolvelle {
-    override fun inspectGame(request: RequestToInspectGame): CompletableFuture<DtoOfGameInspection> =
+    override fun inspectGame(request: RequestToInspectGame): CompletableFuture<ResponseOfLudiiGameInspection> =
         serviceOfGame.inspectGame(request)
 
-    override fun compileGame(request: RequestToCompileGame): CompletableFuture<DtoOfGameCompilation> =
+    override fun compileGame(request: RequestToCompileGame): CompletableFuture<ResponseOfLudiiGameCompilation> =
         serviceOfGame.compileGame(request)
 
     override fun listLudiiAgentsForGame(

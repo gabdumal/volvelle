@@ -1,6 +1,6 @@
 # Variant Workflow and API Contract Refactoring Plan
 
-**Status:** Updated against `volvelle(20261207-055700).zip` on 2026-12-07. Milestones 0–2 are applied; Milestones 3–7 are applied in source. Fresh Specta regeneration and Rust/frontend verification remain unverified because the authoring environment lacks the Rust toolchain, pnpm, and installed frontend dependencies. Milestones 8–10 remain open unless specifically noted below.
+**Status:** Updated against `volvelle(20261207-070338).zip` on 2026-12-07. Milestones 0–8 are applied in source. Full Rust/Specta and frontend verification remain pending because the authoring environment lacks the Rust toolchain, pnpm, and installed frontend dependencies; Kotlin verification is attempted through the checked-in Gradle wrapper. Milestones 9–10 remain open.
 
 **Objective:** Complete manual Variant creation and its surrounding UX while refactoring the entire Tauri API contract surface to use operation-oriented request/response types, meaningful noun-first names, and independently scoped reads. This is not a narrow Phase 3–7 continuation. It is a coordinated cross-layer refactor.
 
@@ -231,15 +231,18 @@ The milestones are ordered to establish the API architecture before building fur
 
 **Purpose:** Ensure this is a codebase-wide convention, not a Variant-only exception.
 
-- [ ] Apply the approved request/response/list-item naming to every Projects, Prototypes, Variants, and Simulations command and all other Tauri API command families identified in Milestone 0.
-- [ ] Review shared API helpers and generic collection components so they accept operation-specific response types without reintroducing entity DTO conventions.
-- [ ] Update forms, tables, columns, route context, hooks, mutations, error handling, development registries, tests, and imports.
-- [ ] Review Kotlin JSON-RPC contracts separately; rename only contracts whose names obscure their operation/purpose, preserving the boundary between Ludii transport data and Volvelle domain concepts.
-- [ ] Search the full repository for `DtoOf`, `Catalogue`, `Summary`, old command names, and old query identifiers. Review every match; do not mechanically rename legitimate domain concepts or unrelated catalogue wording.
-- [ ] Remove obsolete compatibility aliases once all consumers are migrated.
-- [ ] Do not add lint suppressions, weaken `id-match`, or alter lint configuration to accommodate generated names.
+- [x] Audit all 32 registered Tauri commands across Projects, Prototypes, Variants, and Simulations. Their Rust request/response/list-item contracts and Specta command bindings use the approved operation-oriented names; positional identifier arguments remain positional rather than gaining artificial wrapper requests.
+- [x] Review shared API executors, query factories, forms, data-table components, columns, route context, hooks, mutations, error handling, development registries, fixtures, and tests. Shared helpers are generic over operation-specific response types and do not define transport/entity mirror DTOs; no unnecessary renames were introduced.
+- [x] Verify operation names, API adapters, Zod response schemas, query identifiers, cache keys, development overrides, and generated command references for every feature family. `simulations:agents` and `simulations:agent-configurations` remain the agent-discovery operations; parent identifiers are query-key parameters.
+- [x] Review Kotlin JSON-RPC separately. Rename the top-level `game.inspect` and `game.compile` result contracts to `ResponseOfLudiiGameInspection` and `ResponseOfLudiiGameCompilation` on both Kotlin and Rust sides. Preserve method names, JSON field names, nested Ludii transport payloads, and the agent-discovery projections surfaced through generated Tauri bindings.
+- [x] Search the repository for `DtoOf`, `Catalogue`, `Summary`, retired command names, and obsolete query identifiers. Reviewed matches are documented: remaining `DtoOf...` symbols are integration/nested transport payloads or historical negative assertions; `Summary` names describe real simulation results/domain calculations; catalogue references are historical documentation or the distinct development scenario catalogue.
+- [x] Confirm there are no active compatibility aliases for the retired Volvelle entity-mirror contracts.
+- [x] Preserve lint, format, type-check, and filename enforcement; no suppressions or configuration changes were added.
+- [x] Clarify the raw Ludii Origin Definition inspection payload names at the Kotlin/Rust boundary, remove the Rust import alias, and map explicitly into Volvelle domain types without changing JSON field names.
+- [x] Remove the duplicate hand-authored Prototype-configuration TypeScript model; use Specta’s `ResponseOfPrototypeConfiguration_Serialize` contract in adapters, schemas, fixtures, mocks, and workspace query types. Route the read through the generated Tauri command wrapper instead of duplicating command error handling.
+- [ ] Run Rust/Specta and frontend checks when the required toolchains are available.
 
-**Exit condition:** All API boundary types have a documented operation/purpose; no active API DTO is named as a generic entity mirror; no obsolete Variant catalogue contract remains.
+**Exit condition:** The Tauri API surface and reviewed Kotlin operation results use documented operation/purpose names. Remaining `DtoOf...` types are confined to named Ludii integration payloads rather than Volvelle entity mirrors; no obsolete Variant catalogue contract or compatibility alias remains. Full automated verification is pending.
 
 ### Milestone 9 — Creation navigation, documentation, and architecture cleanup
 

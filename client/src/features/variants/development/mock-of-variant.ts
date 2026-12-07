@@ -1,14 +1,14 @@
-import type { ResponseOfPrototypeConfiguration } from "@/features/variants/model/prototype-configuration";
 import type {
   CommandErrorOfVariant,
   DiagnosticOfAutomaticVariantMaterialization_Serialize,
-  KindOfOriginDefinition,
   OptionCategoryOfPrototype_Serialize,
   OptionSelection,
+  OriginDefinitionOfPrototype,
   RequestToCreateVariant_Deserialize as RequestToCreateVariantDeserialize,
   RequestToUpdateVariantActivations,
   RequestToUpdateVariantAnnotations_Deserialize,
   ResponseOfAutomaticVariantMaterialization_Serialize,
+  ResponseOfPrototypeConfiguration_Serialize,
   ResponseOfVariantCreationRequirements_Serialize,
   ResponseOfVariantCreation_Serialize,
   ResponseOfVariantUpdate_Serialize,
@@ -25,27 +25,10 @@ type ResultOfMock<TData> =
   | { data: TData; status: "ok" }
   | { error: CommandErrorOfVariant; status: "error" };
 
-interface RuleOfOriginCategory {
-  idOfBaseOptionItem: string;
-  idOfOptionCategory: string;
-  idsOfAllowedOptionItems: string[];
-  selectionMode: "fixed" | "variation";
-}
-
-interface RuleOfOrigin {
-  categories: RuleOfOriginCategory[];
-  declarationOrder: number;
-  displayName: string;
-  id: string;
-  kind: KindOfOriginDefinition;
-  priority: number;
-}
-
 interface StateOfMockPrototype {
   automaticMaterialization: ResponseOfAutomaticVariantMaterialization_Serialize;
   creationRequirements: ResponseOfVariantCreationRequirements_Serialize;
-  origins: RuleOfOrigin[];
-  prototypeConfiguration: ResponseOfPrototypeConfiguration;
+  prototypeConfiguration: ResponseOfPrototypeConfiguration_Serialize;
   variants: VariantInPrototypeList_Serialize[];
 }
 
@@ -110,7 +93,7 @@ const optionSelection = (idOfOptionItem: string): OptionSelection => ({
 });
 
 const matchingOriginsOfVariant = (
-  origins: readonly RuleOfOrigin[],
+  origins: readonly OriginDefinitionOfPrototype[],
   selections: readonly OptionSelection[],
 ): VariantInPrototypeList_Serialize["origins"] => {
   const selectionsByCategory = new Map(
@@ -135,7 +118,7 @@ const matchingOriginsOfVariant = (
 
 const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype => {
   const creationRequirements = createMockCreationRequirements(idOfPrototype);
-  const defaultOrigin: RuleOfOrigin = {
+  const defaultOrigin: OriginDefinitionOfPrototype = {
     categories: [
       {
         idOfBaseOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL,
@@ -147,10 +130,11 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
     declarationOrder: INDEX_OF_FIRST_DECLARATION,
     displayName: "Default Game",
     id: ID_OF_ORIGIN_DEFINITION_DEFAULT_GAME,
+    idOfPrototype,
     kind: "defaultGame",
     priority: PRIORITY_OF_DEFAULT_OPTION,
   };
-  const standardRulesetOrigin: RuleOfOrigin = {
+  const standardRulesetOrigin: OriginDefinitionOfPrototype = {
     categories: [
       {
         idOfBaseOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL,
@@ -162,10 +146,11 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
     declarationOrder: INDEX_OF_SECOND_DECLARATION,
     displayName: "Standard Ruleset",
     id: ID_OF_ORIGIN_DEFINITION_STANDARD_RULESET,
+    idOfPrototype,
     kind: "ruleset",
     priority: LENGTH_OF_EMPTY_COLLECTION,
   };
-  const origins = [defaultOrigin, standardRulesetOrigin];
+  const originDefinitions = [defaultOrigin, standardRulesetOrigin];
   const selectionsOfDefaultVariant = [optionSelection(ID_OF_OPTION_ITEM_CAPTURE_ALL)];
   const variants: VariantInPrototypeList_Serialize[] = [
     {
@@ -189,18 +174,10 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
     },
   ];
 
-  const prototypeConfiguration: ResponseOfPrototypeConfiguration = {
+  const prototypeConfiguration: ResponseOfPrototypeConfiguration_Serialize = {
     categoriesOfOptions: creationRequirements.categoriesOfOptions,
     idOfPrototype,
-    originDefinitions: origins.map((origin) => ({
-      categories: origin.categories.map((category) => ({ ...category })),
-      declarationOrder: origin.declarationOrder,
-      displayName: origin.displayName,
-      id: origin.id,
-      idOfPrototype,
-      kind: origin.kind,
-      priority: origin.priority,
-    })),
+    originDefinitions,
   };
 
   return {
@@ -212,7 +189,6 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
       idOfPrototype,
     },
     creationRequirements,
-    origins,
     prototypeConfiguration,
     variants,
   };
@@ -251,8 +227,8 @@ const cloneCreationRequirements = (
 });
 
 const clonePrototypeConfiguration = (
-  configuration: ResponseOfPrototypeConfiguration,
-): ResponseOfPrototypeConfiguration => ({
+  configuration: ResponseOfPrototypeConfiguration_Serialize,
+): ResponseOfPrototypeConfiguration_Serialize => ({
   ...configuration,
   categoriesOfOptions: cloneOptionCategories(configuration.categoriesOfOptions),
   originDefinitions: configuration.originDefinitions.map((origin) => ({
@@ -394,7 +370,9 @@ const getMockVariantsOfPrototype = (
   status: "ok",
 });
 
-const getMockPrototypeConfiguration = (idOfPrototype: string): ResponseOfPrototypeConfiguration =>
+const getMockPrototypeConfiguration = (
+  idOfPrototype: string,
+): ResponseOfPrototypeConfiguration_Serialize =>
   clonePrototypeConfiguration(stateOfMockPrototype(idOfPrototype).prototypeConfiguration);
 
 const getMockRequirementsForVariantCreation = (
@@ -428,7 +406,10 @@ const createMockVariant = (
   );
   if (typeof existingVariant !== "undefined") {
     // Reconcile Origins without changing the existing Variant's annotations or activation.
-    existingVariant.origins = matchingOriginsOfVariant(state.origins, normalizedSelections);
+    existingVariant.origins = matchingOriginsOfVariant(
+      state.prototypeConfiguration.originDefinitions,
+      normalizedSelections,
+    );
     return {
       data: { alreadyExisted: true, variant: cloneVariant(existingVariant) },
       status: "ok",
@@ -468,7 +449,10 @@ const createMockVariant = (
     notes: request.notes,
     optionSelections: normalizedSelections,
     optionsInEffect,
-    origins: matchingOriginsOfVariant(state.origins, normalizedSelections),
+    origins: matchingOriginsOfVariant(
+      state.prototypeConfiguration.originDefinitions,
+      normalizedSelections,
+    ),
   };
   nextMockVariantId += INCREMENT_OF_VARIANT_SEQUENCE;
   state.variants.push(variant);

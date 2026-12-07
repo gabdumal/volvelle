@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ResponseOfPrototypeConfiguration } from "@/features/variants/model/prototype-configuration";
 import type {
   OptionSelection,
   RequestToCreateVariant_Deserialize,
   ResponseOfAutomaticVariantMaterialization_Serialize,
+  ResponseOfPrototypeConfiguration_Serialize,
   ResponseOfVariantCreationRequirements_Serialize,
   ResponseOfVariantCreation_Serialize,
   VariantInPrototypeList_Serialize,
@@ -80,7 +80,7 @@ const CREATION_REQUIREMENTS: ResponseOfVariantCreationRequirements_Serialize = {
   metadataOfGame: { countOfBoardSites: 81, countOfPlayers: 2, name: "Tic-Tac-Toe" },
 };
 
-const PROTOTYPE_CONFIGURATION: ResponseOfPrototypeConfiguration = {
+const PROTOTYPE_CONFIGURATION: ResponseOfPrototypeConfiguration_Serialize = {
   categoriesOfOptions: CREATION_REQUIREMENTS.categoriesOfOptions,
   idOfPrototype: ID_OF_PROTOTYPE,
   originDefinitions: [

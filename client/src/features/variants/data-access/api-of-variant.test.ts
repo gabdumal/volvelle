@@ -1,7 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-
-import type { ResponseOfPrototypeConfiguration } from "@/features/variants/model/prototype-configuration";
 
 import {
   ErrorFromVariantApi,
@@ -11,14 +8,13 @@ import {
 import {
   type RequestToCreateVariant_Deserialize,
   type ResponseOfAutomaticVariantMaterialization_Serialize,
+  type ResponseOfPrototypeConfiguration_Serialize,
   type ResponseOfVariantCreationRequirements_Serialize,
   type ResponseOfVariantCreation_Serialize,
   type VariantInPrototypeList_Serialize,
   commands,
 } from "@/shared/api/generated/variants/commands";
 import { ERROR_CODES_OF_VARIANT } from "@/shared/api/generated/variants/errors";
-
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const ID_OF_PROTOTYPE = "prototype-id";
 const ID_OF_OPTION_CATEGORY = "category-board-size";
@@ -57,7 +53,7 @@ const CREATION_REQUIREMENTS: ResponseOfVariantCreationRequirements_Serialize = {
   metadataOfGame: { countOfBoardSites: null, countOfPlayers: 2, name: "Test game" },
 };
 
-const PROTOTYPE_CONFIGURATION: ResponseOfPrototypeConfiguration = {
+const PROTOTYPE_CONFIGURATION: ResponseOfPrototypeConfiguration_Serialize = {
   categoriesOfOptions: [],
   idOfPrototype: ID_OF_PROTOTYPE,
   originDefinitions: [],
@@ -118,23 +114,25 @@ describe("Variant operation APIs", () => {
     expect(getRequirements).toHaveBeenCalledWith(ID_OF_PROTOTYPE);
   });
 
-  it("loads the read-only Prototype configuration separately from creation requirements", async () => {
-    const invokePrototypeConfiguration = vi.mocked(invoke);
-    invokePrototypeConfiguration.mockResolvedValue(PROTOTYPE_CONFIGURATION);
+  it("loads the read-only Prototype configuration through its generated command", async () => {
+    const getConfiguration = vi
+      .spyOn(commands, "getConfigurationOfPrototype")
+      .mockResolvedValue({ data: PROTOTYPE_CONFIGURATION, status: "ok" });
 
     await expect(apiOfVariant.getPrototypeConfiguration(ID_OF_PROTOTYPE)).resolves.toEqual(
       PROTOTYPE_CONFIGURATION,
     );
-    expect(invokePrototypeConfiguration).toHaveBeenCalledWith("get_configuration_of_prototype", {
-      idOfPrototype: ID_OF_PROTOTYPE,
-    });
+    expect(getConfiguration).toHaveBeenCalledWith(ID_OF_PROTOTYPE);
   });
 
   it("preserves structured Tauri errors from the Prototype configuration read", async () => {
-    vi.mocked(invoke).mockRejectedValue({
-      code: ERROR_CODES_OF_VARIANT.inspectionOfPrototypeNotFound,
-      field: null,
-      message: "Prototype inspection was not found.",
+    vi.spyOn(commands, "getConfigurationOfPrototype").mockResolvedValue({
+      error: {
+        code: ERROR_CODES_OF_VARIANT.inspectionOfPrototypeNotFound,
+        field: null,
+        message: "Prototype inspection was not found.",
+      },
+      status: "error",
     });
 
     await expect(apiOfVariant.getPrototypeConfiguration(ID_OF_PROTOTYPE)).rejects.toMatchObject({

@@ -1,6 +1,6 @@
 # API Contract Inventory and Migration Map
 
-**Baseline:** `volvelle(20261207-025617).zip` (2026-12-07); updated after Milestones 1–2 and Milestone 7.
+**Baseline:** `volvelle(20261207-070338).zip` (2026-12-07); updated after Milestones 1–2 and Milestones 7–8.
 
 **Purpose:** Milestone 0 inventory for the codebase-wide API contract refactor. This is a migration map, not an implementation specification for every field. Where a proposed contract needs a final field-level decision, that is called out rather than inferred from a type name.
 
@@ -153,12 +153,12 @@ Kotlin JSON-RPC is a separate Ludii/service integration boundary, not the Volvel
 
 | Kotlin service | RPC operation(s) | Current request/response contracts |
 |---|---|---|
-| `games/ServiceOfGame.kt` | `inspectGame`, `compileGame` | `RequestToInspectGame`, `DtoOfGameInspection`, `RequestToCompileGame`, `DtoOfGameCompilation` |
-| `ludii/ServiceOfLudiiAgents.kt` | `listLudiiAgentsForGame`, `inspectLudiiAgents` | `RequestToInspectLudiiAgents` → `DtoOfLudiiAgentsForGame`; `RequestToInspectLudiiAgentConfigurations` → `List<DtoOfLudiiRegisteredAgent>` (review whether the response DTO names should be operation-specific or remain stable Ludii transport projections) |
+| `games/ServiceOfGame.kt` | `inspectGame`, `compileGame` | `RequestToInspectGame` → `ResponseOfLudiiGameInspection`; `RequestToCompileGame` → `ResponseOfLudiiGameCompilation` |
+| `ludii/ServiceOfLudiiAgents.kt` | `listLudiiAgentsForGame`, `inspectLudiiAgents` | `RequestToInspectLudiiAgents` → `DtoOfLudiiAgentsForGame`; `RequestToInspectLudiiAgentConfigurations` → `List<DtoOfLudiiRegisteredAgent>` (retained as stable Ludii runtime projections surfaced through generated Tauri bindings) |
 | `simulations/ServiceOfLudiiSimulation.kt` | `executeLudiiTrial` | `RequestToExecuteLudiiTrial` → `ResponseOfLudiiTrialExecution` |
 | `ServiceOfHost.kt` | `log` | Host logging transport; not a Volvelle domain API DTO |
 
-The Kotlin transport DTO set also includes `DtoOfGameDiagnostic`, `DtoOfGameMetadata`, `DtoOfOptionArgument`, `DtoOfOptionCategory`, `DtoOfOptionChoice`, `DtoOfOriginDefinition`, `DtoOfOriginDefinitionCategory`, and `DtoOfLudiiDiagnostics`. These are currently data structures describing Ludii inspection/diagnostic output. Do not mechanically rename them as part of the Tauri refactor. First determine whether each is an RPC operation result, a nested transport payload, or a stable external Ludii representation. `RequestToInspectGame` and `RequestToCompileGame` already use action-oriented request naming.
+The Kotlin transport DTO set also includes `DtoOfGameDiagnostic`, `DtoOfGameMetadata`, `DtoOfOptionArgument`, `DtoOfOptionCategory`, `DtoOfOptionChoice`, and `DtoOfLudiiDiagnostics`. These are nested Ludii inspection/diagnostic payloads, not top-level operation results. The two Origin Definition inspection payloads are named `OriginDefinitionInLudiiInspection` and `CategoryOfOriginDefinitionInLudiiInspection` so they cannot be confused with Volvelle's normalized `OriginDefinitionOfPrototype` and `CategoryOfOriginDefinition` models. Milestone 8 renamed the top-level game operation responses to `ResponseOfLudiiGameInspection` and `ResponseOfLudiiGameCompilation`; the follow-up clarified the nested Origin Definition shapes. JSON-RPC method names and JSON field names remain unchanged. Agent discovery and registered-agent projections retain their descriptive `DtoOfLudii...` names because they are also exposed through the generated Tauri contract. Changing those names is coupled to authoritative Specta regeneration and must not be done by editing generated TypeScript manually.
 
 Kotlin transport contract tests are under `ludii-service/modules/transport/src/test` and diagnostics contract tests under `ludii-service/modules/diagnostics/src/test`.
 
@@ -207,6 +207,7 @@ The following are confirmed migration hotspots, not a mechanical global-replace 
 - **Implemented in Milestones 3–4:** Hand-authored frontend schemas, APIs, query identifiers, cache keys, mutations, route loaders, and development query schema registrations use operation-specific contracts. Generated files were not hand-edited. Exporter/compiler/test validation remains pending because the authoring environment has no Rust or pnpm toolchain.
 - Simulation list uses `apiOfSimulation.list` and `simulations:list`, with the Variant ID in the query key. Agent discovery and inspection use `apiOfSimulation.listAgents` / `inspectAgents`, registered as `simulations:agents` / `simulations:agent-configurations`.
 - Frontend generic entity helpers and naming (`schemas-of-entity`, `create-entity-queries`, `form-for-entity`, data table helpers) are shared UI abstractions, not necessarily API DTOs. Keep them unless the full consumer audit shows they encode entity-mirror contracts.
+- **Completed in Milestone 8:** The full Tauri command surface remains the four inventoried feature families (Projects, Prototypes, Variants, Simulations); generated command bindings and hand-authored adapters use the matching operation names, response schemas, and query identifiers. Shared API executors are generic over each operation's concrete response type, while form and table helpers use generic data parameters rather than API DTO mirrors. The Ludii `game.inspect` / `game.compile` top-level response names were clarified as `ResponseOfLudiiGameInspection` / `ResponseOfLudiiGameCompilation` on both Kotlin and Rust sides. Nested Ludii payloads and agent-discovery projections remain scoped to the integration boundary as described in [API Contract Design and Naming](api-contracts.md#3-rusttauri-contract-names-selected-for-milestone-1).
 
 ## 8. Ordered implementation map
 
@@ -306,7 +307,7 @@ Simulation query definitions/keys are in `features/simulations/data-access/queri
 - Command signatures and Rust DTO declarations were inspected directly in the baseline source. Generated TypeScript command modules were also inspected to confirm the current Specta contract names.
 - Frontend API method/schema/query mappings were inspected in the four feature data-access modules. Test/fixture file references identify the current feature-level suites; they are not a claim that every operation already has a dedicated isolated test.
 - The SQL counts in §6 are based on the sole checked-in migration: 17 tables, 14 indexes, and 52 triggers.
-- The Kotlin audit covers the transport services and DTO package in the supplied tree. Kotlin DTO names are not proposed for wholesale conversion until each type's actual RPC role is confirmed.
+- The Kotlin audit covers the transport services, service implementations, and DTO package in the supplied tree. Top-level game inspection/compilation responses were renamed by operation; nested Ludii payloads and agent projections were reviewed and retained as integration contracts.
 - This is an inventory of the supplied source archive. It does not include untracked developer files, local database contents, or external deployments.
 
 
