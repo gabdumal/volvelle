@@ -5,7 +5,7 @@ Use this file as the short operational guide for repository work. Human-facing s
 ## Workflow
 
 1. **Establish context.** Read the relevant route/symbol and its callers. For cross-layer behavior, trace only the necessary path through UI, feature/data access, generated contracts, backend, and persistence. Inspect nearby tests and fixtures. Treat the current checkout as authoritative.
-2. **Respect decisions.** Implement only what the user authorized. Preserve explicitly deferred decisions and unrelated working-tree changes. Search for usages before changing shared APIs or conventions. For Tauri request/response naming and operation boundaries, follow the normative [API contract design](docs/api-contracts.md); use the [API contract inventory](docs/api-contract-inventory.md) as the command-by-command implementation map. Follow the [architecture guide](docs/architecture.md) for ownership, loading, and composition boundaries. Do not create entity-mirror DTOs or collection wrappers.
+2. **Respect decisions.** Implement only what the user authorized. Preserve explicitly deferred decisions and unrelated working-tree changes. Search for usages before changing shared APIs or conventions. Follow [the architecture guide](docs/architecture.md) for ownership, operation boundaries, loading, and composition. Follow [the development guide](docs/development.md) for Specta generation, API contract conventions, and validation. Do not create entity-mirror DTOs or collection wrappers.
 3. **Edit at the source.** Update authoritative code before generated/derived output, then use the repository's generator. Prefer root-cause fixes and existing patterns over casts, duplicate abstractions, or local workarounds.
 4. **Validate narrowly, then broadly.** Run the closest relevant tests/checks first; run broader checks when practical. Inspect the final diff for unintended changes. Report commands that were skipped and why.
 5. **Deliver exactly one patch file and nothing else.** The only deliverable is a unified Git `.patch` file against the exact supplied archive/revision. Do not create, attach, or link a ZIP, source-file bundle, standalone edited documents, reports, summaries-as-files, or any other artifact unless the user explicitly asks for one. The final response must contain exactly one artifact link: the patch. Validate it with `git apply --check` against a clean copy of the exact base archive.
@@ -54,11 +54,11 @@ Run Kotlin commands from `ludii-service/`:
 ./gradlew test
 ```
 
-Use only scripts/tooling configured by the repository. For prerequisites, full setup, generated bindings and their contract tests, scenarios, migrations, and lint troubleshooting, see the [development guide](docs/development.md). Apply the [API contract design](docs/api-contracts.md) and [API contract inventory](docs/api-contract-inventory.md) together with the [architecture guide](docs/architecture.md).
+Use only scripts/tooling configured by the repository. For prerequisites, full setup, generated bindings and their contract tests, scenarios, migrations, API contract conventions, and lint troubleshooting, see the [development guide](docs/development.md). Use the [architecture guide](docs/architecture.md) for current system boundaries and the [simulation execution and notifications migration plan](docs/simulation-execution-and-notifications-migration-plan.md) for authorized future work.
 
 ## Patch and reporting requirements
 
-- Use repository-relative paths and include relevant changes to `AGENTS.md` and documentation. When changing API contracts, update the operation inventory/conventions in `docs/api-contracts.md` and the implementation plan.
+- Use repository-relative paths and include relevant changes to `AGENTS.md` and documentation. When changing API contracts, update the relevant architecture/development documentation and generated bindings; keep future cross-layer work aligned with its migration plan.
 - Validate against a clean extraction of the supplied base, not only the edited working tree.
 - The patch file is the sole deliverable and the sole artifact link. Do not include additional downloads.
 - The final response must include the exact command `git apply ~/Downloads/<actual-patch-filename>.patch` with the real filename substituted, run from the repository root.

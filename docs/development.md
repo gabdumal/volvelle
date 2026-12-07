@@ -57,9 +57,9 @@ pnpm tauri build
 
 The Tauri `beforeBuildCommand` stages the Kotlin distributions, regenerates API bindings, checks/builds the frontend, and then packages the app resources.
 
-## API contracts and generated bindings
+## Tauri API contracts and generated bindings
 
-Follow the normative [API Contract Design and Naming](api-contracts.md) for all Rust/Tauri requests, responses, list projections, frontend aliases, query identifiers, and read-operation boundaries. Use the [API Contract Inventory and Migration Map](api-contract-inventory.md) to locate each command, consumer, query, fixture, test, and persistence boundary. Requests use `RequestTo<Action><Subject>`, operation responses use `ResponseOf<Subject><Purpose>`, and list results use contextual projections such as `PrototypeInProjectList`. Contracts describe operations, not entity mirrors; shared operations reuse a contract only when their meaning and wire shape genuinely match. Prototype details, Variant listing, Variant creation requirements, read-only Prototype configuration, and automatic materialization remain independent operations.
+Treat Tauri request/response types as operation contracts, not copies of domain entities. Prefer `RequestTo<Action><Subject>` for requests, `ResponseOf<Subject><Purpose>` for operation responses, and contextual nouns such as `PrototypeInProjectList` for distinct list projections. Do not introduce entity-mirror DTOs or collection wrappers. Reuse a contract only when operations have the same meaning and wire shape. Keep Prototype details, Variant listing, Variant creation requirements, read-only Prototype configuration, and automatic materialization as independent reads. Rust command declarations are authoritative; Specta generates TypeScript transport bindings.
 
 The Tauri Specta exporter is authoritative for generated TypeScript bindings. Change Rust command/DTO source first, then run the exporter from `client/`:
 
@@ -91,7 +91,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm check` verifies formatting, lint, types, and filenames; `pnpm test` covers schemas, adapters, query/mutation behavior, fixtures, scenario validation, and rendered interactions; `pnpm build` verifies the production frontend build and its development-only module isolation assertion. When a change adds or renames a route, also verify the regenerated `src/routeTree.gen.ts` diff. Do not weaken checks or add suppressions to make a contract migration pass.
+`pnpm check` verifies formatting, lint, types, and filenames; `pnpm test` covers the focused frontend contract and behavior tests that remain in the repository; `pnpm build` verifies the production frontend build and its development-only module isolation assertion. When a change adds or renames a route, also verify the regenerated `src/routeTree.gen.ts` diff. Do not weaken checks or add suppressions to make a contract migration pass.
 
 ## Checks and tests
 
@@ -183,13 +183,13 @@ Queue presets are grouped by behavior:
 - Primary queue queries: `queue:initial-loading`, `queue:status-error`, `queue:waiting-error`, and `queue:both-errors`.
 - Active Simulation sections: `queue:active-detail-pending`, `queue:active-detail-error`, `queue:active-summary-pending`, and `queue:active-summary-error`.
 
-Cached-data error precedence is tested by seeding the QueryClient in the queue component tests; it is not represented by separate scenario IDs. Frontend-only interactions such as hiding all variants are tested as UI behavior, not as scenario configuration.
+Cached-data error precedence is handled by the query-state model: stale successful data remains visible after a failed refresh, with a separate refresh warning and retry action. Scenario IDs describe route/query loading states, not every frontend-only interaction.
 
 A scenario may override only the route and query families relevant to that page; unspecified entries use the real implementation. Query overrides are selected by logical query family, not by entity ID. Consequently, each detail query family has one canonical fixture, and the primary fixture IDs should be used for direct detail-route testing. Additional rows in populated collection fixtures are summary-only presentation data.
 
 Query states are `pending`, `error`, and `success`. Pending overrides wait until TanStack Query cancels the request. Error overrides throw the configured message. Success overrides return typed fixture data. Optional response delays apply to error/success states and are abort-aware.
 
-`OverviewOfSimulationQueue` has rendered-component tests using the real QueryClient and active scenario runtime. They cover loading skeletons, empty states, active/queued combinations, independent failures, retry behavior, and error precedence when a failed query has cached data. Those tests seed cached data directly so the same scenario can test both initial and refetch failure behavior. Scenario validation and fixture-relationship checks live in `client/src/app/composition/scenarios.example.test.ts`.
+The frontend test suite is intentionally selective. It focuses on schema validation, API command/response boundaries, query/cache behavior, Simulation status rules, resource loading, and critical form submission/deletion behavior. It does not maintain a rendered-component test for every table, feedback state, or queue presentation, and the reference scenario catalogue is not backed by a dedicated scenario-catalogue test file. Keep new tests only when they protect a meaningful domain rule, contract, state transition, or critical user workflow; avoid tests of routine presentation and implementation details.
 
 During development startup, all scenarios in the selected configuration are validated before the application mounts. Validation checks the active scenario, registered route/query identifiers, allowed states, non-negative integer response delays, non-empty error messages, and successful query fixtures against the Zod schema for their query family. Invalid configurations fail fast with path-specific errors; they do not silently fall back to normal behavior.
 
@@ -252,7 +252,7 @@ The Rust worker pool is lazy, reusable, and bounded. Its default capacity is two
 VOLVELLE_SIMULATION_WORKER_COUNT=4 pnpm tauri dev
 ```
 
-The accepted range is 1–8; invalid values are logged and fall back to the default of 2. The setting applies to the application-wide pool, not to an individual simulation. Each trial uses one worker process, and multiple trials from the one active simulation can be dispatched concurrently up to pool capacity.
+The accepted range is 1–8; invalid values are logged and fall back to the default of 2. The setting applies to the application-wide pool, not to an individual simulation. Each trial uses one worker process, and multiple trials from the one active simulation can be dispatched concurrently up to pool capacity. This environment-variable interface is the current configuration surface; a user-facing execution-settings workflow is planned in the [migration plan](simulation-execution-and-notifications-migration-plan.md).
 
 The application has two separate JVM process roles:
 
@@ -295,7 +295,7 @@ The [Architecture guide](architecture.md#4-application-routes-and-frontend-compo
 ### Naming and code style
 
 - Use PascalCase for Rust/Kotlin types and TypeScript components/types; use `snake_case` for Rust fields/functions and `camelCase` for Kotlin/TypeScript fields/functions. Source filenames use kebab-case.
-- Prefer noun-first relationship names such as `nameOfGame`, `countOfPlayers`, `slotOfAgent`, and `totalThinkingTimeInMilliseconds`. For components and types, lead with the semantic head noun and express its relationship with a preposition. API contract types follow `docs/api-contracts.md`: requests use `RequestTo<Action><Subject>`, responses use `ResponseOf<Subject><Purpose>`, and distinct list projections use contextual nouns such as `PrototypeInProjectList`. Do not introduce entity-mirror names such as `DtoOfProject` or vague `DtoOfProjectSummary` types. Avoid generic role nouns such as `Component` or `Content` when the actual responsibility can be named, and avoid reversed or unnecessarily nested constructions. Use `count` for quantities and `number` for an individual player's index.
+- Prefer noun-first relationship names such as `nameOfGame`, `countOfPlayers`, `slotOfAgent`, and `totalThinkingTimeInMilliseconds`. For components and types, lead with the semantic head noun and express its relationship with a preposition. Tauri API contract types follow the operation-oriented conventions in [Tauri API contracts and generated bindings](#tauri-api-contracts-and-generated-bindings): requests use `RequestTo<Action><Subject>`, responses use `ResponseOf<Subject><Purpose>`, and distinct list projections use contextual nouns such as `PrototypeInProjectList`. Do not introduce entity-mirror names such as `DtoOfProject` or vague `DtoOfProjectSummary` types. Avoid generic role nouns such as `Component` or `Content` when the actual responsibility can be named, and avoid reversed or unnecessarily nested constructions. Use `count` for quantities and `number` for an individual player's index.
 - Keep verb-first names for operations and hooks (`createProject`, `handleSubmit`, `useSimulationQueueViewModel`); noun-first naming applies to components, types, and values rather than actions. Use sentence case for user-facing text. Write domain entity names as ordinary nouns in prose, not as capitalized labels.
 - Prefer direct imports from defining modules. Do not add barrel files solely to shorten imports. Keep `shared/components/ui/` close to its upstream shadcn implementation; compose those primitives rather than introducing application-specific behavior there.
 - Rust entities use `build(attributes)` for new values and `reconstitute(id, attributes)` for persisted identity. Keep constructor inputs in named structs rather than long positional argument lists.
@@ -319,4 +319,4 @@ git archive \
 ```
 
 
-For the normative request/response naming and boundary rules, see [API Contract Design and Naming](api-contracts.md). For the repository-wide command, frontend consumer, query, Kotlin RPC, and SQL map, see the [API Contract Inventory and Migration Map](api-contract-inventory.md).
+For planned cross-layer improvements to Kotlin–Ludii execution, simulation notifications and lifecycle, and execution settings, see the [Simulation execution and notifications migration plan](simulation-execution-and-notifications-migration-plan.md).

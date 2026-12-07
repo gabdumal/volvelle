@@ -42,7 +42,7 @@ Project
 ```
 
 - A **project** owns prototypes. Project names are unique across the database.
-- A **prototype** belongs to one project and stores a designer-facing name, notes, normalized `.lud` filename, and exact immutable source text. Prototype names are unique within a project.
+- A **prototype** belongs to one project and stores a designer-facing name, notes, normalized `.lud` filename, and exact immutable source text. Its Ludii description is immutable for the entire lifetime of the Prototype: there is no source replacement or revision workflow, and none is planned. A changed description requires creating a new Prototype. Prototype names are unique within a project.
 - A **prototype inspection** is the immutable interpretation of the Prototype's Ludii source. It stores all declared Option Categories and Items, the default effective selections, and every named Origin Definition.
 - An **Origin Definition** is a durable configuration source extracted from the Ludii description: either `Default Game` or a named Ruleset. It records one base Item for every Option Category, and for each category whether its selection is fixed or may vary among a declared set of Items. A Ruleset's displayed name is its Ludii name; it is not expanded with variation combinations. Origin Definitions are independent of compiled Variants and survive Variant deletion.
 - A **variant** is one successfully compiled, complete Option Item selection for a Prototype. It stores effective options, the selected Item in every Option Category, a versioned fingerprint, Ludii metadata, editable name/notes, and activation state. It can be associated with zero or more Origin Definitions. Each Variant–Origin Definition pair is unique; its associations are the complete set of definitions that allow that exact selection. Variant names are optional and unique within a prototype.
@@ -85,7 +85,7 @@ The command retries the cancellation/deletion sequence up to three times if the 
 
 ## API operations and response boundaries
 
-API request/response types are contracts for operations, not DTO copies of domain entities. Their naming and design follow the normative [API Contract Design and Naming](api-contracts.md); the [API Contract Inventory and Migration Map](api-contract-inventory.md) records each command and its consumers. Rust/Tauri command declarations are authoritative; Specta generates the TypeScript transport bindings. Preserve generated `_Serialize`/`_Deserialize` names and use meaningful application-facing aliases only where they improve clarity. The [development guide](development.md#api-contracts-and-generated-bindings) documents generation and verification.
+API request/response types are contracts for operations, not DTO copies of domain entities. Rust/Tauri command declarations are authoritative; Specta generates the TypeScript transport bindings. Preserve generated `_Serialize`/`_Deserialize` names and use meaningful application-facing aliases only where they improve clarity. Prefer operation-specific request/response names and contextual list projections; do not create entity-mirror DTOs or collection wrappers. The [development guide](development.md#tauri-api-contracts-and-generated-bindings) documents the conventions, generation, and verification workflow.
 
 Prototype and Variant data have independent read responsibilities:
 
@@ -158,7 +158,7 @@ The route tree is also the primary UI ownership tree:
 
 - Every URL segment is represented by a directory, and the route definition lives inside that directory. Use `route.tsx` for the directory route and `index.tsx` for its index child. For example, `/projects/create` is `routes/projects/create/route.tsx`, `/projects/$idOfProject/edit` is `routes/projects/$idOfProject/edit/route.tsx`, and `/projects/$idOfProject` is the index child `routes/projects/$idOfProject/index.tsx` under its parent `route.tsx`.
 - `routes/index.tsx` defines the static Overview page at `/`. It deliberately has no data loaders or feature-specific dependencies so it remains a dependable destination from unknown-error and not-found states.
-- The global simulation queue is a normal route at `/simulations/queue`, defined by `routes/simulations/queue/route.tsx`. Its view model and tests are colocated in `routes/simulations/queue/`.
+- The global simulation queue is a normal route at `/simulations/queue`, defined by `routes/simulations/queue/route.tsx`. Its view model is colocated in `routes/simulations/queue/`.
 - A route file owns URL parameters/search, loaders, route-level validation, and the page component registered with TanStack Router. Define the page and its small local components directly in that route file; only extract substantial or independently meaningful implementations into colocated `-` files/directories.
 - Route-specific components, tables, columns, filters, mobile rows, and forms live beside their owning route. Components used only within one page should normally be defined in that page module, kept unexported, and split into more files only when they have a meaningful independent responsibility or make the page module materially harder to navigate.
 - For larger route implementations, use files or subdirectories beginning with `-` (for example, `-details/` or `-create/`). TanStack Router excludes these from route generation, so they provide colocation without creating URLs. Put cross-page helpers under the nearest common route's `-shared/` directory when their consumers belong to the same route subtree.
@@ -235,7 +235,7 @@ For the Prototype Variant workspace and manual creation route, preserve these co
 | `variants:automatic-materialization` | Workspace materialization section | Independent diagnostics query; it does not gate manual creation |
 | `variants:creation-requirements` | `/projects/$idOfProject/prototypes/$idOfPrototype/variants/create` | The only blocking Variant-specific read for the creation page |
 
-The read boundaries and query-key convention are normative in [API Contract Design and Naming](api-contracts.md) and mapped to their commands in the [API Contract Inventory](api-contract-inventory.md).
+These independent read boundaries and query-key conventions are part of the current architecture. Keep them separate when changing the API or workspace.
 
 A route loader should not await a secondary collection merely to populate the query cache. Doing so delays the `Page` chrome and turns a section-level failure into a route transition failure. Conversely, avoid moving URL-defining entity loads into ordinary `useQuery` calls after the page has rendered: parent loaders should establish the resource hierarchy before child screens render. `useSuspenseQuery` is appropriate when data is fundamental and guaranteed by a matched loader, or when a deliberate local Suspense boundary is the desired loading behavior. TanStack Query's Suspense hooks do not throw a refetch error when cached data exists, so call `throwIfQueryHasError` after all hooks in a component to forward a settled error to the Router error boundary. For independently recoverable sections, prefer `useQuery` plus `stateOfQuery` so failures remain local to that section.
 
@@ -285,7 +285,7 @@ Simulation creation loads compatible agents in the TanStack Router route loader 
 - Trial history uses `DataTableOfRecords<TrialInSimulationHistory>`, not `DataTableOfEntities`: trials are records, not named resource entities. The table supports text search across trial number/status/winner/duration/details, a status filter, trial-number sorting (descending initially), client-side pagination (20 rows per page), filtered-result counts, a horizontal-scroll layout, and a table skeleton during loading. An initial query failure replaces only the trial-history section with retryable feedback; a failed background refresh preserves cached records and shows a refresh warning. The current trial query loads the trial history as a whole; pagination is client-side, not server-side.
 - Simulation editing exposes only name and notes. Deleting a simulation cancels active execution as needed, waits for worker control to be released, and removes its trial history. Deleting a Project coordinates the same cancellation/release process for all nested simulations before removing simulation history and the project hierarchy.
 - `useSimulationQueueViewModel` lives beside the simulation queue route and owns queue/status, active-simulation and active-progress queries plus worker-utilization derivation. It exposes independent initial errors and background-refresh errors for queue status, waiting simulations, active simulation details, and active progress so one failed query does not hide another query's failure or usable data. `useSimulationDetails` lives beside the simulation detail sections and owns summary/trial queries, lifecycle mutations and final refresh after the simulation leaves an active state. Summary and trial history therefore do not remain behind the terminal simulation status.
-- Global queue and queue-status polling intentionally remain at one-second intervals even while the queue is idle. The queue can be modified by another window or process, and those changes do not invalidate this window's local React Query cache. Active simulation detail, summary, trial-history and variant lists continue polling only while their simulation is active. A not-found simulation response stops the corresponding background polling rather than generating repeated requests for a deleted record.
+- Global queue and queue-status polling currently run at one-second intervals, including while the queue is idle, because another window or process can modify the queue without invalidating this window's React Query cache. Active simulation detail, summary, trial-history and Variant lists poll only while their simulation is active. A not-found Simulation response stops the corresponding background polling. Replacing this polling with same-process notifications and an appropriate cross-process invalidation strategy is planned; see the [Simulation execution and notifications migration plan](simulation-execution-and-notifications-migration-plan.md).
 
 ## 5. Simulation scheduling and execution
 
@@ -360,6 +360,8 @@ Trial claiming is atomic:
 Multiple trials in one simulation may be `running` simultaneously. A trial must never be claimed by two workers. Aggregation uses stable trial identity/number, not execution or completion order. A simulation completes only when all requested trials have resolved successfully as `completed` or `truncated`.
 
 ## 6. Lifecycle, recovery, and shutdown
+
+The transitions below describe the current implementation baseline. The distinction between graceful Stop (`stopped`) and forceful Cancel (`cancelled`) is implemented, but the final product/domain semantics and terminology are scheduled for explicit review before lifecycle changes are made. See Milestone 0 and Milestone 2 of the [Simulation execution and notifications migration plan](simulation-execution-and-notifications-migration-plan.md).
 
 Simulation states:
 
@@ -454,11 +456,24 @@ Different seeds can legitimately produce the same outcome. A differing trace in 
 
 Diagnostic probes live in `:diagnostics` and are not included in the production sidecar or worker distributions. Production game/agent adapters live in `:service`.
 
-## 9. Verification strategy and remaining validation
+## 9. Established decisions and planned evolution
+
+The following decisions are established and should not be reopened without new requirements:
+
+- **Prototype source immutability:** a Prototype's Ludii description never changes. Inspection metadata and Origin Definitions are immutable for that Prototype's lifetime. A different description is represented by a new Prototype, not a source revision or replacement operation.
+- **Randomness:** Volvelle does not guarantee deterministic replay. The game-context seed and internal randomness assessments remain useful metadata, but agent randomness may be independent and uncontrolled.
+- **Rust–Kotlin JSON-RPC contracts:** Rust and Kotlin remain co-developed and packaged together. Each side keeps its own serialization and contract tests; no separate shared JSON-fixture system is planned.
+- **Architecture boundaries:** document ownership and dependency direction and enforce them through review. No automated architecture-boundary verification script is planned.
+- **Execution settings:** worker capacity remains application-level configuration, not per-Simulation execution data. A user-facing settings experience is future work, not part of the current implementation.
+- **Manual Variant activation:** Variant creation requires an explicit activation choice. Whether the form should eventually default to Included or Hidden remains an open product decision; do not silently choose a default.
+
+The next cross-layer improvement is planned as one coordinated migration rather than four independent features. It combines Kotlin–Ludii execution improvements, simulation lifecycle semantics, event-driven state updates with cross-process consistency, and execution settings. Its incremental milestones and exit criteria are recorded in the [Simulation execution and notifications migration plan](simulation-execution-and-notifications-migration-plan.md). None of those milestones should be treated as implemented merely because the current architecture documents the baseline behavior.
+
+## 10. Verification strategy and remaining validation
 
 The repository contains tests at the boundaries that own each behavior:
 
-- **Frontend:** form schemas, API response validation, query polling, progress calculations, table behavior, and user-facing components.
+- **Frontend:** focused tests for form schemas, API response validation, query/cache behavior, simulation status rules, resource loading, and critical submission/deletion flows. The suite intentionally does not attempt to test every presentational component or routine rendering detail.
 - **Rust:** domain rules, SQLite constraints/migrations, FIFO activation, exclusive lease acquisition, atomic trial claims, worker pool acquisition/reuse/retirement, lifecycle transitions, concurrent dispatch, cancellation races, recovery, and shutdown.
 - **Kotlin:** Ludii source inspection/compilation, game-filtered agent discovery, selected-agent inspection, trial execution, JSON-RPC contracts, and real worker-process behavior.
 
@@ -466,7 +481,7 @@ Concurrency and parallel execution have different proof requirements. A determin
 
 Run the complete local checks from the [development guide](development.md) before merging or packaging. In particular, run frontend checks/tests, Rust formatting/Clippy/tests, Kotlin formatting/static analysis/tests, and a packaged Tauri scenario that verifies no child JVM remains after application exit.
 
-## 10. Known limitations and deferred capabilities
+## 11. Known limitations and deferred capabilities
 
 The following are not current product guarantees or implemented features:
 
@@ -476,9 +491,12 @@ The following are not current product guarantees or implemented features:
 4. **Partial cancellation traces:** forceful process termination may leave a cancelled trial without a partial move trace; cooperative checkpoints are not generally available.
 5. **Variant-list scaling:** large Variant lists do not yet have a separately designed resource ceiling/pagination contract. Initial automatic materialization progress/cancellation is also not exposed as a dedicated workflow.
 6. **Deeper randomness diagnostics:** internal seedability assessments are best-effort observations, not an exhaustive proof of all random sources or deterministic replay.
-7. **Performance baselines:** a committed benchmark matrix for worker counts 1, 2, 4, and 8 and representative games/agents is still needed before changing pool defaults.
+7. **Performance baselines:** a committed benchmark matrix for worker counts 1, 2, 4, and 8 and representative games/agents is still needed before changing pool defaults. End-to-end stage instrumentation and a focused Kotlin–Ludii adapter are planned in the migration plan.
+8. **Simulation notifications:** the frontend still polls persisted queue and Simulation state. Same-process Tauri notifications and a cross-process invalidation mechanism are not implemented.
+9. **Kotlin execution adapter:** agent default-limit reflection still occurs during action selection, and the Ludii `startNewStep(...)` call remains a direct positional invocation. Both are planned simplifications.
+10. **Execution settings:** worker capacity is configured through an environment variable. A user-facing application-level execution-settings workflow is planned; per-Simulation worker settings are not.
 
-## 11. Code map
+## 12. Code map
 
 ```text
 client/src/routes/                            Directory-based TanStack routes and route-owned page composition

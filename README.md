@@ -13,10 +13,8 @@ The application supports project, prototype, and variant workflows; simulation c
 ## Documentation
 
 - [Architecture](docs/architecture.md) — system ownership, domain and persistence invariants, frontend composition and loading policy, simulation scheduling, lifecycle, and known limitations.
-- [API contract design](docs/api-contracts.md) — normative operation-oriented request/response rules, independent read responsibilities, naming, and Specta-generated type policy.
-- [API contract inventory](docs/api-contract-inventory.md) — command-by-command implementation map covering consumers, query identifiers, Kotlin RPC, and SQL migrations.
 - [Development guide](docs/development.md) — prerequisites, setup, run/build commands, development scenarios, checks, tests, generated artifacts, migrations, and local data.
-- [Variant workflow and API refactoring plan](docs/variant-implementation-plan.md) — milestones for manual Variant creation and the codebase-wide API contract refactor.
+- [Simulation execution and notifications migration plan](docs/simulation-execution-and-notifications-migration-plan.md) — planned, incremental work spanning Kotlin–Ludii integration, simulation lifecycle, event-driven state updates, and execution settings.
 
 ## Repository layout
 
