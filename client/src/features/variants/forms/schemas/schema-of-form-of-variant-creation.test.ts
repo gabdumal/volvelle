@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { VARIANT_CREATION_REQUIREMENTS } from "@/features/variants/development/fixtures-of-variant";
+import {
+  type ValidatedValuesOfFormOfVariantCreation,
+  createDefaultValuesOfFormOfVariantCreation,
+  createRequestOfVariant,
+  createSchemaOfFormOfVariantCreation,
+  replaceSelectionOfOptionCategory,
+} from "@/features/variants/forms/schemas/schema-of-form-of-variant-creation";
+import { AT_LEAST_ONE, EMPTY } from "@/shared/lib/utils";
+
+const DEFAULT_VALUES = createDefaultValuesOfFormOfVariantCreation(VARIANT_CREATION_REQUIREMENTS);
+const VALID_VALUES: ValidatedValuesOfFormOfVariantCreation = {
+  ...DEFAULT_VALUES,
+  activation: "included",
+  name: "  Large board  ",
+  notes: "Designer notes",
+};
+
+const getValuesWithoutDefaultForPlayers = () => ({
+  ...VALID_VALUES,
+  optionSelections: DEFAULT_VALUES.optionSelections.filter(
+    (selection) =>
+      selection.idOfOptionCategory !==
+      VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[AT_LEAST_ONE].id,
+  ),
+});
+
+describe("Variant creation form schema", () => {
+  it("initializes one selection per category from the Default Game configuration", () => {
+    expect(DEFAULT_VALUES.optionSelections).toEqual([
+      {
+        idOfOptionCategory: VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[EMPTY].id,
+        idOfOptionItem: VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[EMPTY].items[EMPTY].id,
+      },
+      {
+        idOfOptionCategory: VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[AT_LEAST_ONE].id,
+        idOfOptionItem:
+          VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[AT_LEAST_ONE].items[EMPTY].id,
+      },
+    ]);
+    expect(DEFAULT_VALUES.activation).toBe("");
+  });
+
+  it("requires an explicit activation choice and exactly one available Item per category", () => {
+    const schema = createSchemaOfFormOfVariantCreation(VARIANT_CREATION_REQUIREMENTS);
+
+    expect(schema.safeParse(VALID_VALUES).success).toBe(true);
+    expect(schema.safeParse({ ...VALID_VALUES, activation: "" }).success).toBe(false);
+    expect(schema.safeParse({ ...VALID_VALUES, optionSelections: [] }).success).toBe(false);
+    expect(schema.safeParse(getValuesWithoutDefaultForPlayers()).success).toBe(false);
+  });
+
+  it("replaces only the selected category and preserves the remaining selections", () => {
+    const [boardCategory, playerCategory] = DEFAULT_VALUES.optionSelections;
+    const idOfAlternativeBoardItem =
+      VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[EMPTY].items[AT_LEAST_ONE].id;
+
+    expect(
+      replaceSelectionOfOptionCategory(
+        DEFAULT_VALUES.optionSelections,
+        boardCategory.idOfOptionCategory,
+        idOfAlternativeBoardItem,
+      ),
+    ).toEqual([
+      playerCategory,
+      {
+        idOfOptionCategory: boardCategory.idOfOptionCategory,
+        idOfOptionItem: idOfAlternativeBoardItem,
+      },
+    ]);
+    expect(
+      replaceSelectionOfOptionCategory(
+        DEFAULT_VALUES.optionSelections,
+        boardCategory.idOfOptionCategory,
+        null,
+      ),
+    ).toEqual([playerCategory]);
+  });
+
+  it("rejects an Item that does not belong to its selected category", () => {
+    const schema = createSchemaOfFormOfVariantCreation(VARIANT_CREATION_REQUIREMENTS);
+    const invalidValues = {
+      ...VALID_VALUES,
+      optionSelections: [
+        {
+          idOfOptionCategory: VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[EMPTY].id,
+          idOfOptionItem:
+            VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[AT_LEAST_ONE].items[EMPTY].id,
+        },
+        VALID_VALUES.optionSelections[AT_LEAST_ONE],
+      ],
+    };
+
+    expect(schema.safeParse(invalidValues).success).toBe(false);
+  });
+
+  it("builds an operation request in category order without expanding combinations", () => {
+    const request = createRequestOfVariant(VARIANT_CREATION_REQUIREMENTS, {
+      ...VALID_VALUES,
+      activation: "hidden",
+      optionSelections: [...VALID_VALUES.optionSelections].reverse(),
+    });
+
+    expect(request).toEqual({
+      idOfPrototype: VARIANT_CREATION_REQUIREMENTS.idOfPrototype,
+      isActive: false,
+      name: "Large board",
+      notes: "Designer notes",
+      optionSelections: DEFAULT_VALUES.optionSelections,
+    });
+    expect(request.optionSelections).toHaveLength(
+      VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions.length,
+    );
+  });
+
+  it("sends an empty optional name as null", () => {
+    const request = createRequestOfVariant(VARIANT_CREATION_REQUIREMENTS, {
+      ...VALID_VALUES,
+      name: "  ",
+    });
+
+    expect(request.name).toBeNull();
+  });
+
+  it("allows a requirements response with no Option Categories", () => {
+    const requirementsWithoutCategories = {
+      ...VARIANT_CREATION_REQUIREMENTS,
+      categoriesOfOptions: [],
+      defaultOptionsInEffect: [],
+    };
+    const defaultValues = createDefaultValuesOfFormOfVariantCreation(requirementsWithoutCategories);
+    const schema = createSchemaOfFormOfVariantCreation(requirementsWithoutCategories);
+
+    expect(defaultValues.optionSelections).toEqual([]);
+    expect(schema.safeParse({ ...defaultValues, activation: "included" }).success).toBe(true);
+    expect(
+      createRequestOfVariant(requirementsWithoutCategories, {
+        ...defaultValues,
+        activation: "included",
+      }).optionSelections,
+    ).toEqual([]);
+  });
+});

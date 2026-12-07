@@ -128,7 +128,7 @@ The Vite production build includes an assertion plugin that inspects emitted chu
 
 #### Route scenarios
 
-The route registry is derived from TanStack Router's generated route tree and is exhaustive at compile time for routes with development-aware loaders. The static `/` Overview route is intentionally excluded so it remains a stable recovery destination. The reference catalogue includes full-route presets, so the selected state applies to whichever registered route is navigated to:
+The route registry is derived from TanStack Router's generated route tree and is exhaustive at compile time for routes with development-aware loaders. The static `/` Overview route is intentionally excluded so it remains a stable recovery destination. The manual Variant creation route is covered by the same full-route presets; its requirements query retains independent loading and error scenarios. The reference catalogue includes full-route presets, so the selected state applies to whichever registered route is navigated to:
 
 - `routes:all-pending` keeps foreground navigation pending until Router aborts it.
 - `routes:all-errors` throws an unexpected route error.

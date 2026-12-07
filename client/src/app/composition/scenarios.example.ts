@@ -162,6 +162,7 @@ const createOverridesOfEveryRoute = (
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create": {
     state,
   },
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create": { state },
   "/projects/$idOfProject/prototypes/create": { state },
   "/projects/create": { state },
   "/settings": { state },

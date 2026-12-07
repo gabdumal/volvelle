@@ -134,7 +134,7 @@ The TanStack Router route tree is generated from `client/src/routes/`. The root 
 | `/projects/$idOfProject/edit` | Edit project |
 | `/projects/$idOfProject/prototypes/create` | Create prototype |
 | `/projects/$idOfProject/prototypes/$idOfPrototype` | Basic Prototype details and independently loaded Variant workspace |
-| `/projects/$idOfProject/prototypes/$idOfPrototype/variants/create` *(planned)* | Create a Variant using independently loaded creation requirements |
+| `/projects/$idOfProject/prototypes/$idOfPrototype/variants/create` | Create a Variant using independently loaded creation requirements |
 | `/projects/$idOfProject/prototypes/$idOfPrototype/edit` | Edit prototype annotations |
 | `/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant` | Variant details, configuration, activation, and simulation table |
 | `/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit` | Edit variant annotations |
@@ -142,6 +142,8 @@ The TanStack Router route tree is generated from `client/src/routes/`. The root 
 | `/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation` | Simulation details, results, and lifecycle actions |
 | `/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit` | Edit simulation name and notes |
 | `/settings` | Application settings |
+
+The manual Variant creation route awaits only `variants:creation-requirements` before rendering. Its form initializes one Item selection per Option Category from the Default Game configuration and submits stable category/Item IDs; the frontend does not expand combinations or expose Ruleset/Origin selectors. The user explicitly chooses Included or Hidden because the default activation policy remains undecided. A newly created Variant opens its Details page. An idempotent reuse result opens an informational Dialog that either navigates to the existing Variant or returns to the still-populated form without changing the existing Variant's annotations or activation. Compilation and validation failures retain form state.
 
 Simulation routes are nested under the owning variant so the project/prototype/variant context remains available for breadcrumbs and navigation. The `simulations/route.tsx` file provides the nested route outlet; `simulations/create/route.tsx`, `simulations/$idOfSimulation/index.tsx`, and `simulations/$idOfSimulation/edit/route.tsx` implement the create, detail, and edit pages. A simulation detail/edit route validates that the simulation belongs to the variant named by the URL.
 

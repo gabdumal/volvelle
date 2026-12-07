@@ -1,6 +1,6 @@
 # Variant Workflow and API Contract Refactoring Plan
 
-**Status:** Updated against `volvelle(20261207-042417).zip` on 2026-12-07. Milestones 0–2 are applied; Milestones 3–5 are applied in source. Fresh Specta regeneration and Rust/frontend verification remain unverified because the authoring environment lacks the Rust toolchain, pnpm, and installed frontend dependencies. Milestones 6–10 remain open unless specifically noted below.
+**Status:** Updated against `volvelle(20261207-044245).zip` on 2026-12-07. Milestones 0–2 are applied; Milestones 3–6 are applied in source. Fresh Specta regeneration and Rust/frontend verification remain unverified because the authoring environment lacks the Rust toolchain, pnpm, and installed frontend dependencies. Milestones 7–10 remain open unless specifically noted below.
 
 **Objective:** Complete manual Variant creation and its surrounding UX while refactoring the entire Tauri API contract surface to use operation-oriented request/response types, meaningful noun-first names, and independently scoped reads. This is not a narrow Phase 3–7 continuation. It is a coordinated cross-layer refactor.
 
@@ -192,18 +192,21 @@ The milestones are ordered to establish the API architecture before building fur
 
 **Route:** `/projects/$idOfProject/prototypes/$idOfPrototype/variants/create`
 
-- [ ] Load only `variants:creation-requirements` for form construction; do not load a Variant list or Prototype detail response as a substitute for requirements.
-- [ ] Render one selector per Option Category and its selectable Items.
-- [ ] Initialize selections from the Default Game configuration supplied by requirements.
-- [ ] Present headings/descriptions and stable Item identities; store selections by category and Item IDs.
-- [ ] Submit exactly one Item per category. No frontend Cartesian expansion and no Ruleset selector.
-- [ ] Preserve the existing product decision about the explicit `isActive` request field; activation default remains open until decided.
-- [ ] On new creation, navigate to the returned Variant Details page.
-- [ ] On duplicate reuse, show the informational Dialog with “View existing Variant” and “Return to form”; preserve selections until the user chooses.
-- [ ] On compilation/validation errors, retain selections and show actionable diagnostics.
-- [ ] Test form defaults, selection changes, completeness, request shape, loading/error states, duplicate outcomes, and navigation.
+**Implementation status: Applied in source; automated frontend verification pending.** The route loader awaits only the dedicated `variants:creation-requirements` query for form construction. Parent Project and Prototype details are read from their already-matched route context solely for breadcrumbs and stale-context warnings. No Variant-list or automatic-materialization query is loaded by this form route.
 
-**Exit condition:** The creation form depends only on its dedicated requirements contract and has complete new/reused/failure behavior.
+- [x] Load only `variants:creation-requirements` for form construction; do not load a Variant list or Prototype detail response as a substitute for requirements.
+- [x] Render one selector per Option Category and its selectable Items, ordered by declaration order.
+- [x] Initialize selections from the Default Game configuration supplied by requirements.
+- [x] Present Option Category headings, Item menu headings/descriptions, and stable Item identities; store selections by category and Item IDs.
+- [x] Submit exactly one Item per category. No frontend Cartesian expansion and no Ruleset selector.
+- [x] Keep activation default undecided: neither Included nor Hidden is preselected, and the user must explicitly choose the request's `isActive` value.
+- [x] On new creation, navigate to the returned Variant Details page.
+- [x] On duplicate reuse, show the informational Dialog with “View existing Variant” and “Return to form”; preserve selections and annotations until the user chooses.
+- [x] On compilation/validation errors, retain selections and show actionable diagnostics; name/notes field validation is attached to the corresponding field.
+- [x] Test defaults, selection replacement, completeness, item/category matching, request shape, successful creation, duplicate reuse, form preservation, and compilation failure feedback. The route is included in the development route-state registry; the existing dedicated requirements query scenarios cover loading and error states.
+- [ ] Run frontend checks and tests. The repository's pnpm/Vite Plus tooling and dependencies are unavailable in the authoring environment.
+
+**Exit condition:** Source implementation is complete. Automated frontend checks remain pending until run in an environment with the repository toolchain.
 
 ### Milestone 7 — Rebuild the Prototype Variants workspace and Variant Details
 
