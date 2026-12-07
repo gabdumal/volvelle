@@ -23,15 +23,15 @@ pub enum ErrorOfVariantCatalogue {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub enum SeverityOfVariantCatalogueDiagnostic {
+pub enum SeverityOfAutomaticVariantMaterializationDiagnostic {
     Warning,
     Error,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DiagnosticOfVariantCatalogue {
-    pub severity: SeverityOfVariantCatalogueDiagnostic,
+pub struct DiagnosticOfAutomaticVariantMaterialization {
+    pub severity: SeverityOfAutomaticVariantMaterializationDiagnostic,
     pub code: String,
     pub message: String,
     pub details: Option<String>,
@@ -39,14 +39,14 @@ pub struct DiagnosticOfVariantCatalogue {
     pub origins: Vec<super::super::inspection::OriginOfVariant>,
 }
 
-impl DiagnosticOfVariantCatalogue {
+impl DiagnosticOfAutomaticVariantMaterialization {
     pub(crate) fn from_diagnostic_of_game(
         diagnostic: DtoOfGameDiagnostic,
         options_of_request: &[String],
         origins: &[super::super::inspection::OriginOfVariant],
     ) -> Self {
         Self {
-            severity: SeverityOfVariantCatalogueDiagnostic::Error,
+            severity: SeverityOfAutomaticVariantMaterializationDiagnostic::Error,
             code: diagnostic.code,
             message: diagnostic.message,
             details: diagnostic.details,
@@ -58,13 +58,16 @@ impl DiagnosticOfVariantCatalogue {
 
 #[cfg(test)]
 mod tests {
-    use super::{DiagnosticOfVariantCatalogue, SeverityOfVariantCatalogueDiagnostic};
+    use super::{
+        DiagnosticOfAutomaticVariantMaterialization,
+        SeverityOfAutomaticVariantMaterializationDiagnostic,
+    };
     use crate::features::variants::inspection::OriginOfVariant;
 
     #[test]
     fn diagnostic_serializes_options_of_request_without_legacy_field_name() {
-        let diagnostic = DiagnosticOfVariantCatalogue {
-            severity: SeverityOfVariantCatalogueDiagnostic::Warning,
+        let diagnostic = DiagnosticOfAutomaticVariantMaterialization {
+            severity: SeverityOfAutomaticVariantMaterializationDiagnostic::Warning,
             code: "OPTIONS_NOT_IN_EFFECT".to_owned(),
             message: "Some requested selections were not in effect.".to_owned(),
             details: None,

@@ -5,14 +5,14 @@ use super::model::Project;
 
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CreateRequestOfProject {
+pub struct RequestToCreateProject {
     pub name: String,
     pub notes: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct UpdateRequestOfProject {
+pub struct RequestToUpdateProject {
     pub id: String,
     pub name: String,
     pub notes: String,
@@ -20,7 +20,7 @@ pub struct UpdateRequestOfProject {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DtoOfProject {
+pub struct ResponseOfProjectDetails {
     pub id: String,
     pub name: String,
     pub notes: String,
@@ -28,13 +28,13 @@ pub struct DtoOfProject {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DtoOfProjectSummary {
+pub struct ProjectListItem {
     pub id: String,
     pub name: String,
     pub notes: String,
 }
 
-impl From<Project> for DtoOfProject {
+impl From<Project> for ResponseOfProjectDetails {
     fn from(project: Project) -> Self {
         Self {
             id: project.id().to_string(),
@@ -44,7 +44,7 @@ impl From<Project> for DtoOfProject {
     }
 }
 
-impl From<&Project> for DtoOfProjectSummary {
+impl From<&Project> for ProjectListItem {
     fn from(project: &Project) -> Self {
         Self {
             id: project.id().to_string(),

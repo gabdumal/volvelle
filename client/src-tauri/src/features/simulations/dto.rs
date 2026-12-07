@@ -10,7 +10,7 @@ use super::{
 
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RequestToUpdateAnnotationsOfSimulation {
+pub struct RequestToUpdateSimulationAnnotations {
     pub id: String,
     pub name: String,
     pub notes: String,
@@ -81,62 +81,72 @@ impl TryFrom<RequestToCreateSimulation> for RequestToCreateSimulationDomain {
     }
 }
 
+macro_rules! define_response_of_simulation_snapshot {
+    ($name:ident) => {
+        #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+        #[serde(rename_all = "camelCase")]
+        pub struct $name {
+            pub id: String,
+            pub id_of_variant: String,
+            pub name: String,
+            pub notes: String,
+            pub status: StatusOfSimulation,
+            pub fingerprint_of_configuration: String,
+            pub count_of_trials_requested: u32,
+            pub configuration_json: String,
+            pub message_of_failure: Option<String>,
+            pub created_at: String,
+            pub updated_at: String,
+            pub started_at: Option<String>,
+            pub finished_at: Option<String>,
+        }
+
+        impl TryFrom<Simulation> for $name {
+            type Error = serde_json::Error;
+
+            fn try_from(simulation: Simulation) -> Result<Self, Self::Error> {
+                Ok(Self {
+                    id: simulation.id().to_string(),
+                    id_of_variant: simulation.configuration().variant.id.to_string(),
+                    name: simulation.name().to_string(),
+                    notes: simulation.notes().to_string(),
+                    status: simulation.status(),
+                    fingerprint_of_configuration: simulation
+                        .fingerprint_of_configuration()
+                        .0
+                        .clone(),
+                    count_of_trials_requested: simulation.configuration().count_of_trials_requested,
+                    configuration_json: serialize_configuration_for_frontend(
+                        simulation.configuration(),
+                    )?,
+                    message_of_failure: simulation.message_of_failure().map(str::to_owned),
+                    created_at: simulation.created_at().to_owned(),
+                    updated_at: simulation.updated_at().to_owned(),
+                    started_at: simulation.started_at().map(str::to_owned),
+                    finished_at: simulation.finished_at().map(str::to_owned),
+                })
+            }
+        }
+    };
+}
+
+// The same snapshot shape is intentionally named for each operation/context that owns it.
+define_response_of_simulation_snapshot!(ResponseOfSimulationCreation);
+define_response_of_simulation_snapshot!(ResponseOfSimulationDetails);
+define_response_of_simulation_snapshot!(ResponseOfSimulationUpdate);
+define_response_of_simulation_snapshot!(ResponseOfSimulationLifecycle);
+define_response_of_simulation_snapshot!(SimulationInVariantList);
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DtoOfSimulation {
-    pub id: String,
-    pub id_of_variant: String,
-    pub name: String,
-    pub notes: String,
-    pub status: StatusOfSimulation,
-    pub fingerprint_of_configuration: String,
-    pub count_of_trials_requested: u32,
-    pub configuration_json: String,
-    pub message_of_failure: Option<String>,
-    pub created_at: String,
-    pub updated_at: String,
-    pub started_at: Option<String>,
-    pub finished_at: Option<String>,
-}
-
-impl TryFrom<Simulation> for DtoOfSimulation {
-    type Error = serde_json::Error;
-
-    fn try_from(simulation: Simulation) -> Result<Self, Self::Error> {
-        Ok(Self {
-            id: simulation.id().to_string(),
-            id_of_variant: simulation.configuration().variant.id.to_string(),
-            name: simulation.name().to_string(),
-            notes: simulation.notes().to_string(),
-            status: simulation.status(),
-            fingerprint_of_configuration: simulation.fingerprint_of_configuration().0.clone(),
-            count_of_trials_requested: simulation.configuration().count_of_trials_requested,
-            configuration_json: serialize_configuration_for_frontend(simulation.configuration())?,
-            message_of_failure: simulation.message_of_failure().map(str::to_owned),
-            created_at: simulation.created_at().to_owned(),
-            updated_at: simulation.updated_at().to_owned(),
-            started_at: simulation.started_at().map(str::to_owned),
-            finished_at: simulation.finished_at().map(str::to_owned),
-        })
-    }
-}
-
-/// Serializes the immutable configuration for UI diagnostics without exposing
-/// the internal master seed. The seed remains persisted in the trusted backend
-/// snapshot and is used only to derive trial seeds.
-fn serialize_configuration_for_frontend(
-    configuration: &ConfigurationOfSimulation,
-) -> Result<String, serde_json::Error> {
-    let mut value = serde_json::to_value(configuration)?;
-    if let Some(object) = value.as_object_mut() {
-        object.remove("masterSeed");
-    }
-    serde_json::to_string(&value)
+pub struct SimulationInQueue {
+    pub queue_position: u32,
+    pub simulation: ResponseOfSimulationDetails,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DtoOfSimulationQueueStatus {
+pub struct ResponseOfSimulationQueueStatus {
     pub id_of_active_simulation: Option<String>,
     pub count_of_queued_simulations: u32,
     pub count_of_leased_workers: u32,
@@ -145,14 +155,7 @@ pub struct DtoOfSimulationQueueStatus {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DtoOfQueuedSimulation {
-    pub queue_position: u32,
-    pub simulation: DtoOfSimulation,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct DtoOfTrial {
+pub struct TrialInSimulationList {
     pub id: String,
     pub id_of_simulation: String,
     pub number: u32,
@@ -165,7 +168,7 @@ pub struct DtoOfTrial {
     pub finished_at: Option<String>,
 }
 
-impl TryFrom<Trial> for DtoOfTrial {
+impl TryFrom<Trial> for TrialInSimulationList {
     type Error = serde_json::Error;
 
     fn try_from(trial: Trial) -> Result<Self, Self::Error> {
@@ -188,7 +191,7 @@ impl TryFrom<Trial> for DtoOfTrial {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DtoOfPlayerStatisticsInSimulation {
+pub struct PlayerStatisticsInSimulationSummary {
     pub number_of_player: u32,
     pub count_of_completed_trials: u32,
     pub count_of_wins: u32,
@@ -198,7 +201,7 @@ pub struct DtoOfPlayerStatisticsInSimulation {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DtoOfSimulationSummary {
+pub struct ResponseOfSimulationSummary {
     pub count_of_trials_requested: u32,
     pub count_of_pending_trials: u32,
     pub count_of_running_trials: u32,
@@ -210,10 +213,10 @@ pub struct DtoOfSimulationSummary {
     pub count_of_trials_without_unique_winner: u32,
     pub average_duration_in_milliseconds: Option<f64>,
     pub average_count_of_moves: Option<f64>,
-    pub players: Vec<DtoOfPlayerStatisticsInSimulation>,
+    pub players: Vec<PlayerStatisticsInSimulationSummary>,
 }
 
-impl From<super::operations::SummaryOfSimulation> for DtoOfSimulationSummary {
+impl From<super::operations::SummaryOfSimulation> for ResponseOfSimulationSummary {
     fn from(summary: super::operations::SummaryOfSimulation) -> Self {
         Self {
             count_of_trials_requested: summary.count_of_trials_requested,
@@ -230,7 +233,7 @@ impl From<super::operations::SummaryOfSimulation> for DtoOfSimulationSummary {
             players: summary
                 .players
                 .into_iter()
-                .map(|player| DtoOfPlayerStatisticsInSimulation {
+                .map(|player| PlayerStatisticsInSimulationSummary {
                     number_of_player: player.number_of_player,
                     count_of_completed_trials: player.count_of_completed_trials,
                     count_of_wins: player.count_of_wins,
@@ -240,6 +243,19 @@ impl From<super::operations::SummaryOfSimulation> for DtoOfSimulationSummary {
                 .collect(),
         }
     }
+}
+
+/// Serializes the immutable configuration for UI diagnostics without exposing
+/// the internal master seed. The seed remains persisted in the trusted backend
+/// snapshot and is used only to derive trial seeds.
+fn serialize_configuration_for_frontend(
+    configuration: &ConfigurationOfSimulation,
+) -> Result<String, serde_json::Error> {
+    let mut value = serde_json::to_value(configuration)?;
+    if let Some(object) = value.as_object_mut() {
+        object.remove("masterSeed");
+    }
+    serde_json::to_string(&value)
 }
 
 trait ToLowerCamelCase {
@@ -258,7 +274,10 @@ impl ToLowerCamelCase for String {
 
 #[cfg(test)]
 mod tests {
-    use super::{AssignmentOfAgentForSimulation, RequestToCreateSimulation, StatusOfSimulation};
+    use super::{
+        AssignmentOfAgentForSimulation, RequestToCreateSimulation,
+        RequestToUpdateSimulationAnnotations, StatusOfSimulation,
+    };
     use crate::{
         features::simulations::{
             model::{
@@ -288,6 +307,20 @@ mod tests {
                 parameters_json: Some("{}".to_owned()),
             }],
         }
+    }
+
+    #[test]
+    fn annotation_update_request_uses_the_operation_specific_contract() {
+        let request =
+            serde_json::from_value::<RequestToUpdateSimulationAnnotations>(serde_json::json!({
+                "id": "00000000-0000-4000-8000-000000000001",
+                "name": "Updated simulation",
+                "notes": "Updated notes"
+            }))
+            .unwrap();
+
+        assert_eq!(request.name, "Updated simulation");
+        assert_eq!(request.notes, "Updated notes");
     }
 
     #[test]

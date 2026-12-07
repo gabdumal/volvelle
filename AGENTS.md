@@ -8,7 +8,14 @@ Use this file as the short operational guide for repository work. Human-facing s
 2. **Respect decisions.** Implement only what the user authorized. Preserve explicitly deferred decisions and unrelated working-tree changes. Search for usages before changing shared APIs or conventions. For Tauri request/response naming and operation boundaries, follow `docs/api-contracts.md`; use `docs/api-contract-inventory.md` as the migration map during the codebase-wide refactor. Do not create entity-mirror DTOs or collection wrappers.
 3. **Edit at the source.** Update authoritative code before generated/derived output, then use the repository's generator. Prefer root-cause fixes and existing patterns over casts, duplicate abstractions, or local workarounds.
 4. **Validate narrowly, then broadly.** Run the closest relevant tests/checks first; run broader checks when practical. Inspect the final diff for unintended changes. Report commands that were skipped and why.
-5. **Deliver a patch.** Unless the user requests another format, provide a unified Git patch against the exact supplied archive/revision. Validate it with `git apply --check` against a clean copy of that base and give the exact command to apply it from the repository root.
+5. **Deliver exactly one patch file.** The only deliverable is a unified Git `.patch` file against the exact supplied archive/revision. Do not create or attach a ZIP, source-file bundle, standalone edited documents, reports, or any other deliverable unless the user explicitly asks for one. Validate the patch with `git apply --check` against a clean copy of the exact base archive.
+6. **Always give the exact apply command.** The final response must include the actual patch filename in this command, exactly in this form, intended to be run from the repository root after the user saves the linked patch in `~/Downloads/`:
+
+   ```sh
+   git apply ~/Downloads/<actual-patch-filename>.patch
+   ```
+
+   Replace the placeholder with the patch's real filename. Do not omit the command, use an ellipsis/placeholder in the final answer, or substitute a different command. The patch link is the only artifact link in the final response.
 
 ## Lint and type-check integrity — mandatory
 
@@ -51,5 +58,7 @@ Use only scripts/tooling configured by the repository. For prerequisites, full s
 
 - Use repository-relative paths and include relevant changes to `AGENTS.md` and documentation. When changing API contracts, update the operation inventory/conventions in `docs/api-contracts.md` and the implementation plan.
 - Validate against a clean extraction of the supplied base, not only the edited working tree.
+- The patch file is the sole deliverable and the sole artifact link. Do not include additional downloads.
+- The final response must include the exact command `git apply ~/Downloads/<actual-patch-filename>.patch` with the real filename substituted, run from the repository root.
 - State the outcome, key files/behavior changed, actual validation results, and any limitation. Never claim an unrun check passed.
 - Keep the response focused; do not reproduce source files or give a progress narrative in place of a result.

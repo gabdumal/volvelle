@@ -63,13 +63,13 @@ The following map covers every command currently decorated with `#[tauri::comman
 | `create_variant` | `RequestToCreateVariant` | `DtoOfVariantCreation` | Keep `RequestToCreateVariant`; rename response to `ResponseOfVariantCreation`, containing the created/reused Variant and `alreadyExisted` | `apiOfVariant.create`; creation mutation |
 | `get_catalogue_of_prototype` | `id_of_prototype` | `DtoOfVariantCatalogue` | Retire; replace with `list_variants_of_prototype` → `Vec<VariantInPrototypeList>` and `get_requirements_for_variant_creation` → `ResponseOfVariantCreationRequirements`; add a separate automatic-materialization read only if consumed | Currently `apiOfVariant.getCatalogue`; `variants:catalogue`; variant workspace |
 | `update_activation_of_variants` | `RequestToUpdateActivationOfVariants` | `DtoOfVariantCatalogue` | Keep batch request unless operation analysis warrants a better action name; return the affected `Vec<VariantInPrototypeList>` (or a narrowly scoped activation response if the list projection is not the same contract) | `apiOfVariant.updateActivation`; activation mutation |
-| `update_annotations_of_variant` | `RequestToUpdateAnnotationsOfVariant` | `DtoOfVariant` | Keep request semantics with approved `RequestToUpdateVariant`/annotations naming decision; return a purpose-specific Variant details/update response | `apiOfVariant.updateAnnotations`; annotation mutation |
+| `update_annotations_of_variant` | `RequestToUpdateAnnotationsOfVariant` | `DtoOfVariant` | `RequestToUpdateVariantAnnotations` → `ResponseOfVariantUpdate` | `apiOfVariant.updateAnnotations`; annotation mutation |
 
 **Observed aggregate:** `DtoOfVariantCatalogue` currently combines Prototype inspection, all Variants, automatic materialization diagnostics, and candidate/success/failure counts. It is assembled from `CatalogueFromStorage`; there is no SQL table named catalogue. The aggregate is an application read model, not a persisted domain entity. `DiagnosticOfVariantCatalogue` is similarly named after that aggregate and must be reconsidered in the materialization/diagnostics boundary.
 
 **Variant response candidate map:**
 
-- `DtoOfVariant` → contextual `VariantInPrototypeList` for list results and a separate `ResponseOfVariantDetails` only if a distinct details operation is introduced; do not retain it as a generic entity mirror.
+- `DtoOfVariant` → contextual `VariantInPrototypeList` for list results and creation nesting, plus `ResponseOfVariantUpdate` for the annotation-update operation; do not retain it as a generic entity mirror.
 - `DtoOfVariantCreation` → `ResponseOfVariantCreation`.
 - `DtoOfVariantCatalogue` → remove; split its fields by responsibility.
 - `InspectionOfPrototype` → `ResponseOfVariantCreationRequirements` only for the subset required by form construction; any richer read-only Prototype configuration view should have its own operation/purpose contract.
@@ -293,3 +293,38 @@ Simulation query definitions/keys are in `features/simulations/data-access/queri
 - The SQL counts in §6 are based on the sole checked-in migration: 17 tables, 14 indexes, and 52 triggers.
 - The Kotlin audit covers the transport services and DTO package in the supplied tree. Kotlin DTO names are not proposed for wholesale conversion until each type's actual RPC role is confirmed.
 - This is an inventory of the supplied source archive. It does not include untracked developer files, local database contents, or external deployments.
+
+
+## 12. Milestone 1 implementation result
+
+Milestone 1 applied the Tauri contract-name migration in `client/src-tauri/src` without changing command operation names, JSON field names, persisted schema, SQL migration files, or Ludii/Kotlin JSON-RPC contracts.
+
+| Baseline Rust contract | Current Rust contract after Milestone 1 |
+|---|---|
+| `CreateRequestOfProject` | `RequestToCreateProject` |
+| `UpdateRequestOfProject` | `RequestToUpdateProject` |
+| `DtoOfProject` | `ResponseOfProjectDetails` |
+| `DtoOfProjectSummary` | `ProjectListItem` |
+| `CreateRequestOfPrototype` | `RequestToCreatePrototype` |
+| `UpdateRequestOfPrototype` | `RequestToUpdatePrototype` |
+| `DtoOfPrototype` | `ResponseOfPrototypeDetails` |
+| `DtoOfPrototypeSummary` | `ResponseOfPrototypeCreation` or `PrototypeInProjectList`, according to the consuming operation |
+| `DtoOfVariant` | `VariantInPrototypeList` for list/create nesting; `ResponseOfVariantUpdate` for annotation updates |
+| `DtoOfVariantCreation` | `ResponseOfVariantCreation` |
+| `DtoOfVariantCatalogue` | `ResponseOfPrototypeVariantWorkspace` (transitional; retire in Milestone 2) |
+| `RequestToUpdateAnnotationsOfVariant` | `RequestToUpdateVariantAnnotations` |
+| `RequestToUpdateActivationOfVariants` | `RequestToUpdateVariantActivations` |
+| `UpdateOfVariantActivation` | `VariantActivationUpdate` |
+| `DiagnosticOfVariantCatalogue` | `DiagnosticOfAutomaticVariantMaterialization` |
+| `SeverityOfVariantCatalogueDiagnostic` | `SeverityOfAutomaticVariantMaterializationDiagnostic` |
+| `RequestToUpdateAnnotationsOfSimulation` | `RequestToUpdateSimulationAnnotations` |
+| `DtoOfSimulation` | `ResponseOfSimulationCreation`, `ResponseOfSimulationDetails`, `ResponseOfSimulationUpdate`, `ResponseOfSimulationLifecycle`, or `SimulationInVariantList`, according to the command |
+| `DtoOfQueuedSimulation` | `SimulationInQueue` |
+| `DtoOfSimulationQueueStatus` | `ResponseOfSimulationQueueStatus` |
+| `DtoOfTrial` | `TrialInSimulationList` |
+| `DtoOfSimulationSummary` | `ResponseOfSimulationSummary` |
+| `DtoOfPlayerStatisticsInSimulation` | `PlayerStatisticsInSimulationSummary` |
+
+The separate simulation response names currently serialize the same snapshot fields as the former shared DTO. This preserves the wire shape while making each command's purpose explicit. `DtoOfLudiiAgentsForGame` and `DtoOfLudiiRegisteredAgent` remain unchanged because they are Ludii runtime integration types, not Volvelle-owned entity mirrors.
+
+**Validation limitation:** The environment used to author this patch does not have `cargo`, `rustc`, or `rustfmt` installed. Rust formatting, compile, Clippy, and test results therefore remain unverified and the Milestone 1 exit condition stays open pending those checks. The migration is still limited to code and documentation; the SQL migration was not modified.

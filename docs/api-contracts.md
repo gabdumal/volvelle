@@ -26,7 +26,7 @@ Use `RequestTo<Action><Subject>` for operation inputs:
 - `RequestToCreateProject`
 - `RequestToUpdatePrototype`
 - `RequestToCreateVariant`
-- `RequestToUpdateAnnotationsOfSimulation`
+- `RequestToUpdateSimulationAnnotations`
 
 The name describes the action and its subject. Do not use generic names such as `Payload`, `Input`, or `Data` when the operation is known.
 
@@ -51,15 +51,44 @@ List operations normally return arrays, not collection-wrapper DTOs. When a list
 - `PrototypeInProjectList`
 - `VariantInPrototypeList`
 - `SimulationInVariantList`
-- `TrialInSimulationHistory`
+- `TrialInSimulationList`
 
 The operation expresses the collection; the item type expresses the projection. Do not create `DtoOfProjectPrototypes`, `DtoOfPrototypeVariants`, `Catalogue`, or `Collection` wrappers merely to represent a parent-child association.
 
 ### Other purpose-specific data
 
-Use a noun-first name that communicates the actual contract, for example `QueuedSimulationInQueue` or `PlayerStatisticsInSimulationSummary`. Do not use `DtoOf...` as a universal prefix.
+Use a noun-first name that communicates the actual contract, for example `SimulationInQueue` or `PlayerStatisticsInSimulationSummary`. Do not use `DtoOf...` as a universal prefix.
 
-## 3. Domain entities and API contracts are different
+## 3. Rust/Tauri contract names selected for Milestone 1
+
+The following names are the authoritative Rust/Specta contract names introduced by Milestone 1. These are API contracts, not renames of domain entities:
+
+| Feature / responsibility | Request contract | Response / projection contract |
+|---|---|---|
+| Project create | `RequestToCreateProject` | `ResponseOfProjectDetails` |
+| Project details and update | `RequestToUpdateProject` for update | `ResponseOfProjectDetails` |
+| Project list | — | `ProjectListItem[]` |
+| Prototype create | `RequestToCreatePrototype` | `ResponseOfPrototypeCreation` |
+| Prototype details | — | `ResponseOfPrototypeDetails` |
+| Prototype list and update result | `RequestToUpdatePrototype` for update | `PrototypeInProjectList[]` / `PrototypeInProjectList` |
+| Variant create | `RequestToCreateVariant` | `ResponseOfVariantCreation` containing the resulting Variant projection |
+| Variant annotation update | `RequestToUpdateVariantAnnotations` | `ResponseOfVariantUpdate` |
+| Batch Variant activation | `RequestToUpdateVariantActivations` with `VariantActivationUpdate` entries | Transitional `ResponseOfPrototypeVariantWorkspace` |
+| Existing composite Prototype/Variant workspace read | — | Transitional `ResponseOfPrototypeVariantWorkspace` |
+| Simulation create | `RequestToCreateSimulation` | `ResponseOfSimulationCreation` |
+| Simulation details | — | `ResponseOfSimulationDetails` |
+| Simulation annotation update | `RequestToUpdateSimulationAnnotations` | `ResponseOfSimulationUpdate` |
+| Simulation lifecycle actions | — | `ResponseOfSimulationLifecycle` |
+| Simulations belonging to a Variant | — | `SimulationInVariantList[]` |
+| Queue | — | `SimulationInQueue[]` and `ResponseOfSimulationQueueStatus` |
+| Simulation trial history | — | `TrialInSimulationList[]` |
+| Simulation summary | — | `ResponseOfSimulationSummary` with `PlayerStatisticsInSimulationSummary` entries |
+
+`ResponseOfPrototypeVariantWorkspace` is intentionally transitional: it replaces the vague aggregate DTO name while preserving the current wire payload until Milestone 2 splits the read into independent Variant listing, Variant creation requirements, and automatic-materialization operations. It must not become a permanent compatibility wrapper. Similarly, the simulation snapshot response types currently share a wire shape, but use separate names because their operation purposes differ; their serialization must remain identical until a later contract decision changes a specific operation.
+
+The `DtoOfLudiiAgentsForGame` and `DtoOfLudiiRegisteredAgent` types returned by agent discovery/inspection remain integration transport projections from the Ludii runtime boundary. They are not renamed as though they were Volvelle-owned domain DTOs in this milestone. Kotlin JSON-RPC DTOs also remain unchanged.
+
+## 4. Domain entities and API contracts are different
 
 Domain types remain named for the domain concepts they model: `Project`, `Prototype`, `Variant`, `Simulation`, `Trial`, `OriginDefinition`, and so on. They own domain invariants and behavior.
 
@@ -73,7 +102,7 @@ API request/response types are projections shaped for a particular operation. Th
 
 Do not force a one-to-one mapping between domain entities and API types. Do not let frontend components or Zod schemas depend on Rust domain-model implementation details.
 
-## 4. Operation boundaries for Prototype and Variant
+## 5. Operation boundaries for Prototype and Variant
 
 Prototype details, Variant listing, and Variant creation requirements are separate operations. They must not be folded into one composite “catalogue” response.
 
@@ -94,7 +123,7 @@ Initial automatic materialization is a separate process from user-created Varian
 
 The current workspace displays materialization outcomes. During implementation, provide a separately scoped read operation and response if the UI still requires those outcomes independently. The proposed contract is `get_automatic_variant_materialization_of_prototype` returning `ResponseOfAutomaticVariantMaterialization`. Keep this operation read-only and scoped by `idOfPrototype`.
 
-## 5. Query and API naming
+## 6. Query and API naming
 
 Frontend API methods describe the operation with concise verbs. Parent identifiers scope the operation; they do not become artificial query names.
 
@@ -111,7 +140,7 @@ Examples:
 
 Do not encode parent relationships into query identifiers (`prototypes:ofProject`, `variants:ofPrototype`). The identifier names the resource operation; the key parameters establish scope.
 
-## 6. Specta-generated TypeScript names
+## 7. Specta-generated TypeScript names
 
 Specta-generated names are generated transport types, not the naming model for hand-authored application contracts. Preserve Specta's generated `_Serialize` and `_Deserialize` names exactly. Do not hand-edit generated output or weaken `id-match` to accommodate it.
 
@@ -119,7 +148,7 @@ When application code needs a clearer name, introduce a local type alias at the 
 
 Generated files must be regenerated from authoritative Rust declarations using the repository's documented exporter. Never rename generated symbols manually as a lasting solution.
 
-## 7. Project-wide refactoring procedure
+## 8. Project-wide refactoring procedure
 
 For each feature (Projects, Prototypes, Variants, Simulations, and any other Tauri command family):
 
@@ -135,7 +164,7 @@ For each feature (Projects, Prototypes, Variants, Simulations, and any other Tau
 
 Do not rename database tables, migrations, internal domain types, or Kotlin JSON-RPC contracts merely to match Tauri DTO naming. Change those only when the audit establishes that the same conceptual mistake exists at that boundary and the change is justified independently. A DTO-only refactor must not cause unnecessary persistence migrations.
 
-## 8. Completion criteria
+## 9. Completion criteria
 
 The refactor is complete when every API request/response type has an identified operation and purpose; no type exists solely as an entity mirror; independent read responsibilities have independent contracts and query lifecycles; generated bindings match Rust; frontend schemas and mocks match the wire contract; old names are absent from active code and documentation; and all relevant checks and tests pass without suppressing lint or type rules.
 

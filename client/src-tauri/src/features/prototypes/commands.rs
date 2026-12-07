@@ -8,7 +8,8 @@ use crate::{
 
 use super::{
     dto::{
-        CreateRequestOfPrototype, DtoOfPrototype, DtoOfPrototypeSummary, UpdateRequestOfPrototype,
+        PrototypeInProjectList, RequestToCreatePrototype, RequestToUpdatePrototype,
+        ResponseOfPrototypeCreation, ResponseOfPrototypeDetails,
     },
     errors::CommandErrorOfPrototype,
     operations,
@@ -19,8 +20,8 @@ use super::{
 pub async fn create_prototype_for_project(
     state: State<'_, StateOfApp>,
     ludii_service: State<'_, RuntimeOfLudii>,
-    request: CreateRequestOfPrototype,
-) -> Result<DtoOfPrototypeSummary, CommandErrorOfPrototype> {
+    request: RequestToCreatePrototype,
+) -> Result<ResponseOfPrototypeCreation, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&request.id_of_project)?;
     operations::create_prototype_for_project(
         &state.database,
@@ -32,7 +33,7 @@ pub async fn create_prototype_for_project(
         request.content,
     )
     .await
-    .map(|prototype| DtoOfPrototypeSummary::from(&prototype))
+    .map(|prototype| ResponseOfPrototypeCreation::from(&prototype))
     .map_err(Into::into)
 }
 
@@ -42,12 +43,12 @@ pub async fn get_prototype_of_project(
     state: State<'_, StateOfApp>,
     id_of_project: String,
     id_of_prototype: String,
-) -> Result<DtoOfPrototype, CommandErrorOfPrototype> {
+) -> Result<ResponseOfPrototypeDetails, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&id_of_project)?;
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
     operations::get_prototype(&state.database, id_of_project, id_of_prototype)
         .await
-        .map(DtoOfPrototype::from)
+        .map(ResponseOfPrototypeDetails::from)
         .map_err(Into::into)
 }
 
@@ -56,14 +57,14 @@ pub async fn get_prototype_of_project(
 pub async fn list_prototypes_of_project(
     state: State<'_, StateOfApp>,
     id_of_project: String,
-) -> Result<Vec<DtoOfPrototypeSummary>, CommandErrorOfPrototype> {
+) -> Result<Vec<PrototypeInProjectList>, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&id_of_project)?;
     operations::list_prototypes_of_project(&state.database, id_of_project)
         .await
         .map(|prototypes| {
             prototypes
                 .into_iter()
-                .map(DtoOfPrototypeSummary::from)
+                .map(PrototypeInProjectList::from)
                 .collect()
         })
         .map_err(Into::into)
@@ -73,8 +74,8 @@ pub async fn list_prototypes_of_project(
 #[specta::specta]
 pub async fn update_prototype_of_project(
     state: State<'_, StateOfApp>,
-    request: UpdateRequestOfPrototype,
-) -> Result<DtoOfPrototypeSummary, CommandErrorOfPrototype> {
+    request: RequestToUpdatePrototype,
+) -> Result<PrototypeInProjectList, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&request.id_of_project)?;
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     operations::update_prototype(
@@ -86,7 +87,7 @@ pub async fn update_prototype_of_project(
         request.name_of_source_file,
     )
     .await
-    .map(DtoOfPrototypeSummary::from)
+    .map(PrototypeInProjectList::from)
     .map_err(Into::into)
 }
 
@@ -116,11 +117,11 @@ fn parse_id_of_prototype(id: &str) -> Result<IdOfPrototype, CommandErrorOfProtot
 mod tests {
     use serde_json::json;
 
-    use super::UpdateRequestOfPrototype;
+    use super::RequestToUpdatePrototype;
 
     #[test]
     fn prototype_update_contract_rejects_content_changes() {
-        let update = serde_json::from_value::<UpdateRequestOfPrototype>(json!({
+        let update = serde_json::from_value::<RequestToUpdatePrototype>(json!({
             "idOfProject": "00000000-0000-4000-8000-000000000001",
             "idOfPrototype": "00000000-0000-4000-8000-000000000002",
             "name": "Updated",

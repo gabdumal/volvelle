@@ -8,8 +8,9 @@ use crate::{
 
 use super::{
     dto::{
-        DtoOfVariant, DtoOfVariantCatalogue, DtoOfVariantCreation, RequestToCreateVariant,
-        RequestToUpdateActivationOfVariants, RequestToUpdateAnnotationsOfVariant,
+        RequestToCreateVariant, RequestToUpdateVariantActivations,
+        RequestToUpdateVariantAnnotations, ResponseOfPrototypeVariantWorkspace,
+        ResponseOfVariantCreation, ResponseOfVariantUpdate, VariantInPrototypeList,
     },
     errors::CommandErrorOfVariant,
     model::AnnotationsOfVariant,
@@ -23,7 +24,7 @@ pub async fn create_variant(
     state: State<'_, StateOfApp>,
     ludii_service: State<'_, RuntimeOfLudii>,
     request: RequestToCreateVariant,
-) -> Result<DtoOfVariantCreation, CommandErrorOfVariant> {
+) -> Result<ResponseOfVariantCreation, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     operations::create_variant(
         &state.database,
@@ -35,8 +36,8 @@ pub async fn create_variant(
         request.is_active,
     )
     .await
-    .map(|result| DtoOfVariantCreation {
-        variant: DtoOfVariant::from(&result.variant),
+    .map(|result| ResponseOfVariantCreation {
+        variant: VariantInPrototypeList::from(&result.variant),
         already_existed: result.already_existed,
     })
     .map_err(Into::into)
@@ -47,11 +48,11 @@ pub async fn create_variant(
 pub async fn get_catalogue_of_prototype(
     state: State<'_, StateOfApp>,
     id_of_prototype: String,
-) -> Result<DtoOfVariantCatalogue, CommandErrorOfVariant> {
+) -> Result<ResponseOfPrototypeVariantWorkspace, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
     operations::get_catalogue_of_prototype(&state.database, id_of_prototype)
         .await
-        .map(DtoOfVariantCatalogue::from)
+        .map(ResponseOfPrototypeVariantWorkspace::from)
         .map_err(Into::into)
 }
 
@@ -59,8 +60,8 @@ pub async fn get_catalogue_of_prototype(
 #[specta::specta]
 pub async fn update_activation_of_variants(
     state: State<'_, StateOfApp>,
-    request: RequestToUpdateActivationOfVariants,
-) -> Result<DtoOfVariantCatalogue, CommandErrorOfVariant> {
+    request: RequestToUpdateVariantActivations,
+) -> Result<ResponseOfPrototypeVariantWorkspace, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     let updates = request
         .updates
@@ -75,7 +76,7 @@ pub async fn update_activation_of_variants(
 
     operations::update_activation_of_variants(&state.database, id_of_prototype, updates)
         .await
-        .map(DtoOfVariantCatalogue::from)
+        .map(ResponseOfPrototypeVariantWorkspace::from)
         .map_err(Into::into)
 }
 
@@ -83,8 +84,8 @@ pub async fn update_activation_of_variants(
 #[specta::specta]
 pub async fn update_annotations_of_variant(
     state: State<'_, StateOfApp>,
-    request: RequestToUpdateAnnotationsOfVariant,
-) -> Result<DtoOfVariant, CommandErrorOfVariant> {
+    request: RequestToUpdateVariantAnnotations,
+) -> Result<ResponseOfVariantUpdate, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     let id_of_variant = parse_id_of_variant(&request.id_of_variant)?;
 
@@ -98,7 +99,7 @@ pub async fn update_annotations_of_variant(
         },
     )
     .await
-    .map(|variant| DtoOfVariant::from(&variant))
+    .map(|variant| ResponseOfVariantUpdate::from(&variant))
     .map_err(Into::into)
 }
 
@@ -114,11 +115,11 @@ fn parse_id_of_variant(id: &str) -> Result<IdOfVariant, CommandErrorOfVariant> {
 mod tests {
     use serde_json::json;
 
-    use super::{RequestToUpdateActivationOfVariants, RequestToUpdateAnnotationsOfVariant};
+    use super::{RequestToUpdateVariantActivations, RequestToUpdateVariantAnnotations};
 
     #[test]
     fn annotation_request_accepts_an_unnamed_variant() {
-        let request = serde_json::from_value::<RequestToUpdateAnnotationsOfVariant>(json!({
+        let request = serde_json::from_value::<RequestToUpdateVariantAnnotations>(json!({
             "idOfPrototype": "00000000-0000-4000-8000-000000000001",
             "idOfVariant": "00000000-0000-4000-8000-000000000002",
             "name": null,
@@ -132,7 +133,7 @@ mod tests {
 
     #[test]
     fn activation_request_preserves_a_batch_of_staged_changes() {
-        let request = serde_json::from_value::<RequestToUpdateActivationOfVariants>(json!({
+        let request = serde_json::from_value::<RequestToUpdateVariantActivations>(json!({
             "idOfPrototype": "00000000-0000-4000-8000-000000000001",
             "updates": [
                 { "idOfVariant": "00000000-0000-4000-8000-000000000002", "isActive": true },

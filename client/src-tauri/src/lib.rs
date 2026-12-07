@@ -61,7 +61,10 @@ mod binding_tests {
             );
         }
 
-        assert!(project_commands.contains("DtoOfProjectSummary"));
+        assert!(project_commands.contains("ResponseOfProjectDetails"));
+        assert!(project_commands.contains("ProjectListItem"));
+        assert!(project_commands.contains("RequestToCreateProject"));
+        assert!(project_commands.contains("RequestToUpdateProject"));
 
         let prototype_commands =
             fs::read_to_string(directory.path().join("prototypes/commands.ts")).unwrap();
@@ -78,7 +81,11 @@ mod binding_tests {
             );
         }
 
-        assert!(prototype_commands.contains("DtoOfPrototypeSummary"));
+        assert!(prototype_commands.contains("ResponseOfPrototypeCreation"));
+        assert!(prototype_commands.contains("ResponseOfPrototypeDetails"));
+        assert!(prototype_commands.contains("PrototypeInProjectList"));
+        assert!(prototype_commands.contains("RequestToCreatePrototype"));
+        assert!(prototype_commands.contains("RequestToUpdatePrototype"));
         assert!(prototype_commands.contains("nameOfSourceFile"));
 
         let variant_commands =
@@ -94,9 +101,15 @@ mod binding_tests {
                 "missing generated command {command}"
             );
         }
-        assert!(variant_commands.contains("DtoOfVariantCatalogue"));
-        assert!(variant_commands.contains("DtoOfVariantCreation"));
+        assert!(variant_commands.contains("ResponseOfPrototypeVariantWorkspace"));
+        assert!(variant_commands.contains("ResponseOfVariantCreation"));
         assert!(variant_commands.contains("RequestToCreateVariant"));
+        assert!(variant_commands.contains("RequestToUpdateVariantAnnotations"));
+        assert!(variant_commands.contains("RequestToUpdateVariantActivations"));
+        assert!(variant_commands.contains("VariantActivationUpdate"));
+        assert!(variant_commands.contains("VariantInPrototypeList"));
+        assert!(variant_commands.contains("ResponseOfVariantUpdate"));
+        assert!(variant_commands.contains("DiagnosticOfAutomaticVariantMaterialization"));
         assert!(variant_commands.contains("InspectionOfPrototype"));
         assert!(variant_commands.contains("OptionSelection"));
         assert!(variant_commands.contains("OriginDefinitionOfPrototype"));
@@ -146,8 +159,14 @@ mod binding_tests {
             );
         }
         assert!(!simulation_commands.contains("startSimulation"));
-        assert!(simulation_commands.contains("DtoOfSimulationQueueStatus"));
-        assert!(simulation_commands.contains("DtoOfSimulation"));
+        assert!(simulation_commands.contains("RequestToUpdateSimulationAnnotations"));
+        assert!(simulation_commands.contains("ResponseOfSimulationQueueStatus"));
+        assert!(simulation_commands.contains("ResponseOfSimulationDetails"));
+        assert!(simulation_commands.contains("ResponseOfSimulationCreation"));
+        assert!(simulation_commands.contains("ResponseOfSimulationUpdate"));
+        assert!(simulation_commands.contains("ResponseOfSimulationLifecycle"));
+        assert!(simulation_commands.contains("SimulationInVariantList"));
+        assert!(simulation_commands.contains("SimulationInQueue"));
         assert!(simulation_commands.contains("export type StatusOfSimulation ="));
         for status in [
             r#""queued""#,
@@ -167,8 +186,8 @@ mod binding_tests {
             );
         }
         assert!(simulation_commands.contains("status: StatusOfSimulation"));
-        assert!(simulation_commands.contains("DtoOfTrial"));
-        assert!(simulation_commands.contains("DtoOfSimulationSummary"));
+        assert!(simulation_commands.contains("TrialInSimulationList"));
+        assert!(simulation_commands.contains("ResponseOfSimulationSummary"));
         assert!(simulation_commands.contains("DtoOfLudiiAgentsForGame"));
         assert!(simulation_commands.contains("DtoOfLudiiRegisteredAgent"));
 
@@ -210,8 +229,27 @@ mod binding_tests {
         assert!(prototype_errors.contains("noVariantsCompiled"));
 
         let all_generated_types = walkdir_contents(directory.path());
-        assert!(all_generated_types.contains("DtoOfProjectSummary"));
-        assert!(all_generated_types.contains("DtoOfPrototypeSummary"));
+        assert!(all_generated_types.contains("ProjectListItem"));
+        assert!(all_generated_types.contains("PrototypeInProjectList"));
+        for obsolete_type in [
+            "DtoOfProject",
+            "DtoOfProjectSummary",
+            "DtoOfPrototype",
+            "DtoOfPrototypeSummary",
+            "DtoOfVariant",
+            "DtoOfVariantCreation",
+            "DtoOfVariantCatalogue",
+            "DtoOfSimulation",
+            "DtoOfSimulationSummary",
+            "DtoOfQueuedSimulation",
+            "DtoOfSimulationQueueStatus",
+            "DtoOfTrial",
+        ] {
+            assert!(
+                !all_generated_types.contains(obsolete_type),
+                "obsolete generated contract {obsolete_type} remains"
+            );
+        }
         assert!(all_generated_types.contains("NAME_IS_REQUIRED"));
         assert!(all_generated_types.contains("NAME_IS_TOO_LONG"));
         assert!(all_generated_types.contains("NAME_IS_DUPLICATE"));

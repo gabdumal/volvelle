@@ -7,7 +7,9 @@ use crate::{
 };
 
 use super::{
-    dto::{CreateRequestOfProject, DtoOfProject, DtoOfProjectSummary, UpdateRequestOfProject},
+    dto::{
+        ProjectListItem, RequestToCreateProject, RequestToUpdateProject, ResponseOfProjectDetails,
+    },
     errors::{CommandErrorOfProject, ErrorOfProject},
     operations,
 };
@@ -16,11 +18,11 @@ use super::{
 #[specta::specta]
 pub async fn create_project(
     state: State<'_, StateOfApp>,
-    request: CreateRequestOfProject,
-) -> Result<DtoOfProject, CommandErrorOfProject> {
+    request: RequestToCreateProject,
+) -> Result<ResponseOfProjectDetails, CommandErrorOfProject> {
     operations::create_project(&state.database, request.name, request.notes)
         .await
-        .map(DtoOfProject::from)
+        .map(ResponseOfProjectDetails::from)
         .map_err(Into::into)
 }
 
@@ -29,11 +31,11 @@ pub async fn create_project(
 pub async fn get_project(
     state: State<'_, StateOfApp>,
     id: String,
-) -> Result<DtoOfProject, CommandErrorOfProject> {
+) -> Result<ResponseOfProjectDetails, CommandErrorOfProject> {
     let id_of_project = parse_id_of_project(&id)?;
     operations::get_project(&state.database, id_of_project)
         .await
-        .map(DtoOfProject::from)
+        .map(ResponseOfProjectDetails::from)
         .map_err(Into::into)
 }
 
@@ -41,10 +43,10 @@ pub async fn get_project(
 #[specta::specta]
 pub async fn list_projects(
     state: State<'_, StateOfApp>,
-) -> Result<Vec<DtoOfProjectSummary>, CommandErrorOfProject> {
+) -> Result<Vec<ProjectListItem>, CommandErrorOfProject> {
     operations::list_projects(&state.database)
         .await
-        .map(|projects| projects.iter().map(DtoOfProjectSummary::from).collect())
+        .map(|projects| projects.iter().map(ProjectListItem::from).collect())
         .map_err(Into::into)
 }
 
@@ -52,12 +54,12 @@ pub async fn list_projects(
 #[specta::specta]
 pub async fn update_project(
     state: State<'_, StateOfApp>,
-    request: UpdateRequestOfProject,
-) -> Result<DtoOfProject, CommandErrorOfProject> {
+    request: RequestToUpdateProject,
+) -> Result<ResponseOfProjectDetails, CommandErrorOfProject> {
     let id_of_project = parse_id_of_project(&request.id)?;
     operations::update_project(&state.database, id_of_project, request.name, request.notes)
         .await
-        .map(DtoOfProject::from)
+        .map(ResponseOfProjectDetails::from)
         .map_err(Into::into)
 }
 

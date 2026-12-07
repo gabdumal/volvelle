@@ -1,6 +1,6 @@
 # Variant Workflow and API Contract Refactoring Plan
 
-**Status:** Planning baseline updated against `volvelle(20261207-015228).zip` on 2026-12-06. The earlier Variant-model work (the Rust inspection/Origin/creation behavior and the first frontend contract/mock integration) is present in the supplied snapshot. It is not considered complete against the newly approved API contract architecture: the current combined Variant catalogue response must be split, API DTO naming must be refactored across the application, and the earlier frontend work must be adapted to the new operation boundaries.
+**Status:** Planning baseline updated against `volvelle(20261207-024225).zip` on 2026-12-06. Milestone 0 is complete. Milestone 1 contract implementation is applied in Rust/Tauri; Rust formatting, compilation, and tests remain unverified because the authoring environment does not contain `cargo`, `rustc`, or `rustfmt`. The earlier Variant-model work (the Rust inspection/Origin/creation behavior and the first frontend contract/mock integration) is present in the supplied snapshot. It is not considered complete against the newly approved API contract architecture: the current combined Variant catalogue response must be split, API DTO naming must be refactored across the application, and the earlier frontend work must be adapted to the new operation boundaries.
 
 **Objective:** Complete manual Variant creation and its surrounding UX while refactoring the entire Tauri API contract surface to use operation-oriented request/response types, meaningful noun-first names, and independently scoped reads. This is not a narrow Phase 3–7 continuation. It is a coordinated cross-layer refactor.
 
@@ -97,16 +97,19 @@ The milestones are ordered to establish the API architecture before building fur
 
 **Purpose:** Replace entity-centric and ambiguous DTO names at the authoritative API boundary.
 
-- [ ] Rename Project contracts by operation: project creation/details/update responses and `ProjectListItem` where a distinct list projection is required.
-- [ ] Rename Prototype contracts by operation: `ResponseOfPrototypeCreation`, `ResponseOfPrototypeDetails`, `PrototypeInProjectList`, and any genuinely distinct update response. Do not retain `DtoOfPrototypeSummary` as a generic entity DTO.
-- [ ] Rename Simulation contracts by operation: creation/details/update/lifecycle responses, simulation list item, queue item/status, summary, and trial-history item. Avoid a single generic `DtoOfSimulation` if its use sites represent different API contracts.
-- [ ] Rename Variant request/response contracts using the approved convention, including `ResponseOfVariantCreation` and contextual list-item type `VariantInPrototypeList`.
-- [ ] Rename or remove all `DtoOf...` types that exist only as entity mirrors. Preserve domain model types and behavior.
-- [ ] Reuse structurally identical contracts only when their semantics match; document intentional reuse rather than creating near-duplicate types.
-- [ ] Update Rust command signatures, conversion implementations, error mapping, binding contract tests, and all Rust call sites.
-- [ ] Keep database schema and migrations unchanged unless the inventory identifies a real persisted-model issue; DTO naming alone is not grounds for a migration.
+**Implementation status: Applied; toolchain validation pending.** The Rust/Tauri command signatures now use operation-oriented requests and responses and contextual list projections. This is deliberately limited to the Tauri contract layer; generated TypeScript is deferred to Milestone 3 and frontend adapters/schemas are deferred to Milestones 3–5.
 
-**Exit condition:** Rust command declarations expose operation-oriented request/response contracts and compile/test at the Rust layer.
+- [x] Rename Project requests to `RequestToCreateProject` and `RequestToUpdateProject`; use `ResponseOfProjectDetails` for create/get/update and `ProjectListItem` for list results.
+- [x] Rename Prototype requests to `RequestToCreatePrototype` and `RequestToUpdatePrototype`; use `ResponseOfPrototypeCreation`, `ResponseOfPrototypeDetails`, and `PrototypeInProjectList` for their respective operation results.
+- [x] Rename Variant annotation and batch-activation requests to `RequestToUpdateVariantAnnotations` and `RequestToUpdateVariantActivations`, with `VariantActivationUpdate` entries; use `ResponseOfVariantCreation`, `ResponseOfVariantUpdate`, and `VariantInPrototypeList` for the respective operation results and list projection.
+- [x] Give the existing composite Variant workspace response the transitional name `ResponseOfPrototypeVariantWorkspace`; rename automatic materialization diagnostics to `DiagnosticOfAutomaticVariantMaterialization`. The composite read remains for Milestone 2 to split.
+- [x] Give Simulation creation, details, update, and lifecycle results their operation-specific names; introduce `SimulationInVariantList`, `SimulationInQueue`, `ResponseOfSimulationQueueStatus`, `ResponseOfSimulationSummary`, `PlayerStatisticsInSimulationSummary`, and `TrialInSimulationList`.
+- [x] Remove Tauri-owned generic `DtoOf...` entity-mirror types. Preserve domain model types and Ludii integration transport projections.
+- [x] Update Rust command signatures, conversion implementations, Specta binding contract assertions, and Rust call sites.
+- [x] Keep SQL schema and migration files unchanged; no persistence change was identified.
+- [ ] Run `cargo fmt --all`, `cargo check`, Clippy, and Rust tests. These could not be run in the authoring environment because `cargo`, `rustc`, and `rustfmt` are not installed.
+
+**Exit condition:** Contract implementation is applied. The compile/test portion of the exit condition remains open until the Rust checks pass in an environment with the repository's stable Rust toolchain. Specta-generated TypeScript and frontend migration are subsequent milestones, not omitted M1 work.
 
 ### Milestone 2 — Split Prototype and Variant read operations
 

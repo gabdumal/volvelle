@@ -8,7 +8,8 @@ pub use dto::{
     DtoOfOriginDefinitionCategory, RequestToCompileGame, RequestToInspectGame,
 };
 pub use errors::{
-    DiagnosticOfVariantCatalogue, ErrorOfVariantCatalogue, SeverityOfVariantCatalogueDiagnostic,
+    DiagnosticOfAutomaticVariantMaterialization, ErrorOfVariantCatalogue,
+    SeverityOfAutomaticVariantMaterializationDiagnostic,
 };
 pub use generator::{
     CatalogueOfGeneratedVariants, PartsOfGeneratedVariantCatalogue, ServiceForLudiiGame,
