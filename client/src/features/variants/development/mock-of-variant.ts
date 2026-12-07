@@ -48,6 +48,7 @@ const ID_OF_OPTION_CATEGORY_END_RULES = "mock-option-category-end-rules";
 const ID_OF_OPTION_ITEM_CAPTURE_ALL = "mock-option-item-capture-all-dogs";
 const ID_OF_OPTION_ITEM_CAPTURE_FIVE = "mock-option-item-capture-five-dogs";
 const ID_OF_ORIGIN_DEFINITION_DEFAULT_GAME = "mock-origin-definition-default-game";
+const ID_OF_ORIGIN_DEFINITION_STANDARD_RULESET = "mock-origin-definition-standard-ruleset";
 const LENGTH_OF_EMPTY_COLLECTION = 0;
 const COUNT_OF_PLAYERS = 2;
 const INDEX_OF_FIRST_DECLARATION = 0;
@@ -102,6 +103,30 @@ const optionSelection = (idOfOptionItem: string): OptionSelection => ({
   idOfOptionItem,
 });
 
+const matchingOriginsOfVariant = (
+  origins: readonly RuleOfOrigin[],
+  selections: readonly OptionSelection[],
+): VariantInPrototypeList_Serialize["origins"] => {
+  const selectionsByCategory = new Map(
+    selections.map((selection) => [selection.idOfOptionCategory, selection.idOfOptionItem]),
+  );
+  return origins
+    .filter((origin) =>
+      origin.categories.every((category) => {
+        const idOfSelectedItem = selectionsByCategory.get(category.idOfOptionCategory);
+        return (
+          typeof idOfSelectedItem !== "undefined" &&
+          category.idsOfAllowedOptionItems.includes(idOfSelectedItem)
+        );
+      }),
+    )
+    .map((origin) => ({
+      displayName: origin.displayName,
+      idOfOriginDefinition: origin.id,
+      kind: origin.kind,
+    }));
+};
+
 const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype => {
   const creationRequirements = createMockCreationRequirements(idOfPrototype);
   const defaultOrigin: RuleOfOrigin = {
@@ -115,6 +140,19 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
     id: ID_OF_ORIGIN_DEFINITION_DEFAULT_GAME,
     kind: "defaultGame",
   };
+  const standardRulesetOrigin: RuleOfOrigin = {
+    categories: [
+      {
+        idOfOptionCategory: ID_OF_OPTION_CATEGORY_END_RULES,
+        idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM_CAPTURE_ALL],
+      },
+    ],
+    displayName: "Standard Ruleset",
+    id: ID_OF_ORIGIN_DEFINITION_STANDARD_RULESET,
+    kind: "ruleset",
+  };
+  const origins = [defaultOrigin, standardRulesetOrigin];
+  const selectionsOfDefaultVariant = [optionSelection(ID_OF_OPTION_ITEM_CAPTURE_ALL)];
   const variants: VariantInPrototypeList_Serialize[] = [
     {
       fingerprint: "mock:adugo-default-configuration",
@@ -124,8 +162,9 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
       metadataOfGame: { ...creationRequirements.metadataOfGame },
       name: null,
       notes: "",
-      optionSelections: [optionSelection(ID_OF_OPTION_ITEM_CAPTURE_ALL)],
+      optionSelections: selectionsOfDefaultVariant,
       optionsInEffect: ["End Rules: Capture all the dogs"],
+      // The stored base Variant can have a partial legacy attribution; reusing it reconciles all Origins.
       origins: [
         {
           displayName: defaultOrigin.displayName,
@@ -145,7 +184,7 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
       idOfPrototype,
     },
     creationRequirements,
-    origins: [defaultOrigin],
+    origins,
     variants,
   };
 };
@@ -269,30 +308,6 @@ const normalizeOptionSelections = (
     normalized.push({ idOfOptionCategory: category.id, idOfOptionItem });
   }
   return normalized;
-};
-
-const matchingOriginsOfVariant = (
-  origins: readonly RuleOfOrigin[],
-  selections: readonly OptionSelection[],
-): VariantInPrototypeList_Serialize["origins"] => {
-  const selectionsByCategory = new Map(
-    selections.map((selection) => [selection.idOfOptionCategory, selection.idOfOptionItem]),
-  );
-  return origins
-    .filter((origin) =>
-      origin.categories.every((category) => {
-        const idOfSelectedItem = selectionsByCategory.get(category.idOfOptionCategory);
-        return (
-          typeof idOfSelectedItem !== "undefined" &&
-          category.idsOfAllowedOptionItems.includes(idOfSelectedItem)
-        );
-      }),
-    )
-    .map((origin) => ({
-      displayName: origin.displayName,
-      idOfOriginDefinition: origin.id,
-      kind: origin.kind,
-    }));
 };
 
 const validateCreationAnnotations = (

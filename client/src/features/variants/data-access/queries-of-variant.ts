@@ -7,12 +7,22 @@ import { queryFunctionWithDevelopmentState } from "@/shared/query/query-function
 
 const keysOfVariant = {
   all: ["variants"] as const,
+  automaticMaterialization: (idOfPrototype: string) =>
+    ["variants", "automatic-materialization", idOfPrototype] as const,
   creationRequirements: (idOfPrototype: string) =>
     ["variants", "creation-requirements", idOfPrototype] as const,
   list: (idOfPrototype: string) => ["variants", "list", idOfPrototype] as const,
 };
 
 const queriesOfVariant = {
+  automaticMaterialization: (idOfPrototype: string) =>
+    queryOptions<DataOfDevelopmentQuery<"variants:automatic-materialization">>({
+      queryFn: queryFunctionWithDevelopmentState(
+        "variants:automatic-materialization",
+        async () => await apiOfVariant.getAutomaticMaterialization(idOfPrototype),
+      ),
+      queryKey: keysOfVariant.automaticMaterialization(idOfPrototype),
+    }),
   creationRequirements: (idOfPrototype: string) =>
     queryOptions<DataOfDevelopmentQuery<"variants:creation-requirements">>({
       queryFn: queryFunctionWithDevelopmentState(

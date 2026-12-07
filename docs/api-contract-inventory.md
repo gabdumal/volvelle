@@ -63,7 +63,7 @@ The following map records the original pre-Milestone-1 command contract baseline
 | `create_variant` | `RequestToCreateVariant` | `ResponseOfVariantCreation` | Implemented; returns the created/reused Variant and `alreadyExisted` | `apiOfVariant.create`; invalidates `variants:list` |
 | `list_variants_of_prototype` | `id_of_prototype` | `Vec<VariantInPrototypeList>` | Implemented; returns only Variant list items | `apiOfVariant.list`; `variants:list` |
 | `get_requirements_for_variant_creation` | `id_of_prototype` | `ResponseOfVariantCreationRequirements` | Implemented; returns game metadata, defaults, Option Categories and Items only | `apiOfVariant.getCreationRequirements`; `variants:creation-requirements` |
-| `get_automatic_variant_materialization_of_prototype` | `id_of_prototype` | `ResponseOfAutomaticVariantMaterialization` | Implemented; returns only automatic candidate counts and diagnostics | `apiOfVariant.getAutomaticMaterialization`; no query until a consumer exists |
+| `get_automatic_variant_materialization_of_prototype` | `id_of_prototype` | `ResponseOfAutomaticVariantMaterialization` | Implemented; returns only automatic candidate counts and diagnostics | `apiOfVariant.getAutomaticMaterialization`; `variants:automatic-materialization` |
 | `update_activation_of_variants` | `RequestToUpdateVariantActivations` | `()` | Implemented; mutation result carries no composite workspace payload | `apiOfVariant.updateActivation`; invalidates `variants:list` |
 | `update_annotations_of_variant` | `RequestToUpdateVariantAnnotations` | `ResponseOfVariantUpdate` | Implemented | `apiOfVariant.updateAnnotations`; invalidates `variants:list` |
 
@@ -114,6 +114,7 @@ The active frontend query identifiers now name the resource operation. Parent ID
 | `prototypes:list` | Project ID |
 | `variants:list` | Prototype ID |
 | `variants:creation-requirements` | Prototype ID |
+| `variants:automatic-materialization` | Prototype ID |
 | `simulations:agents` | Variant ID |
 | `simulations:agent-configurations` | Variant ID, normalized registered agent names |
 | `simulations:detail` | Simulation ID |
@@ -123,9 +124,9 @@ The active frontend query identifiers now name the resource operation. Parent ID
 | `simulations:summary` | Simulation ID |
 | `simulations:trials` | Simulation ID |
 
-`apiOfVariant.getAutomaticMaterialization(idOfPrototype)` is available as a separately validated API operation. No React Query identifier/key is registered for it because the current workspace does not consume the counts or diagnostics. Add a dedicated `variants:automatic-materialization` query only alongside a concrete UI consumer.
+`apiOfVariant.getAutomaticMaterialization(idOfPrototype)` has its own validated React Query operation, `variants:automatic-materialization`, keyed by Prototype ID. It is independently overridable in development scenarios. Variant create, activation, and annotation mutations do not invalidate this query because those operations do not change automatic materialization results. The workspace may consume this query when its diagnostics panel is introduced.
 
-Scenario IDs such as `variants:loading`, `variants:error`, `variants:empty`, `variants:populated`, and `simulations:variant-history` describe development scenarios; they are not query identifiers. Scenario query overrides use the operation identifiers listed above. Variant list and creation-requirements pending/error/success states remain independently overridable.
+Scenario IDs such as `variants:loading`, `variants:error`, `variants:empty`, `variants:populated`, and `simulations:variant-history` describe development scenarios; they are not query identifiers. Scenario query overrides use the operation identifiers listed above. Variant list, creation-requirements, and automatic-materialization pending/error/success states remain independently overridable.
 
 Query identifier sources include feature query definitions, `client/src/shared/development/registry-of-development-queries.ts`, `client/src/app/composition/schemas-of-development-queries.ts`, and the example scenario files under `client/src/app/composition/`.
 
@@ -266,13 +267,13 @@ Shared query construction is in `shared/query/create-entity-queries.ts`; query d
 | `create_variant` | `apiOfVariant.create` | `SCHEMA_OF_VARIANT_CREATION` | mutation `variants:create`; invalidates only `variants:list` for the resulting Prototype |
 | `list_variants_of_prototype` | `apiOfVariant.list` | `SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.array()` | `variants:list`, key `['variants','list',idOfPrototype]` |
 | `get_requirements_for_variant_creation` | `apiOfVariant.getCreationRequirements` | `SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS` | `variants:creation-requirements`, key `['variants','creation-requirements',idOfPrototype]` |
-| `get_automatic_variant_materialization_of_prototype` | `apiOfVariant.getAutomaticMaterialization` | `SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION` | validated API operation; no query registered until a UI consumer exists |
+| `get_automatic_variant_materialization_of_prototype` | `apiOfVariant.getAutomaticMaterialization` | `SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION` | `variants:automatic-materialization`, key `['variants','automatic-materialization',idOfPrototype]`; not invalidated by manual Variant mutations |
 | `update_activation_of_variants` | `apiOfVariant.updateActivation` | `z.null()` | mutation `variants:update-activation`; invalidates `variants:list` for the Prototype |
 | `update_annotations_of_variant` | `apiOfVariant.updateAnnotations` | `SCHEMA_OF_VARIANT_UPDATE` | mutation `variants:update-annotations`; invalidates the corresponding Prototype's Variant list |
 
-Variant query definitions/keys are in `features/variants/data-access/queries-of-variant.ts`; mutations are in `mutations-of-variant.ts`; operation response schemas and contract tests are in `schemas-of-variant.ts` and `schemas-of-variant.test.ts`; API tests are in `api-of-variant.test.ts`. `queries-of-variant.test.ts` verifies the independent list and requirements keys. The route loader and workspace use only the Variant list operation; Prototype details and creation requirements remain separate.
+Variant query definitions/keys are in `features/variants/data-access/queries-of-variant.ts`; mutations are in `mutations-of-variant.ts`; operation response schemas and contract tests are in `schemas-of-variant.ts` and `schemas-of-variant.test.ts`; API tests are in `api-of-variant.test.ts`. `queries-of-variant.test.ts` verifies the independent list, creation-requirements, and automatic-materialization keys. The route loader and workspace use only the Variant list operation; Prototype details and creation requirements remain separate.
 
-The development fixtures and mock implementation were split as part of this migration, ahead of the broader Milestone 5 fixture/scenario audit. Their remaining operation-specific scenario expansion and test coverage are still tracked in Milestone 5.
+Development fixtures, mocks, and scenarios are kept operation-specific. The reference scenarios include independent list, creation-requirements, and automatic-materialization states, including successful inspection with an empty list and failed automatic base materialization with retained diagnostics.
 
 ### Simulations
 

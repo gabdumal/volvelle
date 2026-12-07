@@ -11,6 +11,14 @@ describe("Variant query keys", () => {
     ]);
   });
 
+  it("scopes automatic materialization independently by Prototype", () => {
+    expect(queriesOfVariant.automaticMaterialization("prototype-23").queryKey).toEqual([
+      "variants",
+      "automatic-materialization",
+      "prototype-23",
+    ]);
+  });
+
   it("scopes creation requirements independently by Prototype", () => {
     expect(queriesOfVariant.creationRequirements("prototype-23").queryKey).toEqual([
       "variants",

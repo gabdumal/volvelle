@@ -1,6 +1,6 @@
 # Variant Workflow and API Contract Refactoring Plan
 
-**Status:** Updated against `volvelle(20261207-031644).zip` on 2026-12-07. Milestones 0–2 are applied; Milestones 3–4 are applied in hand-authored frontend schemas, APIs, queries, mutations, route consumers, development query registrations, and documentation. Fresh Specta regeneration and Rust/frontend verification remain unverified because the authoring environment lacks `cargo`, `rustc`, `rustfmt`, and pnpm dependencies. Milestones 5–10 remain open unless specifically noted below.
+**Status:** Updated against `volvelle(20261207-042417).zip` on 2026-12-07. Milestones 0–2 are applied; Milestones 3–5 are applied in source. Fresh Specta regeneration and Rust/frontend verification remain unverified because the authoring environment lacks the Rust toolchain, pnpm, and installed frontend dependencies. Milestones 6–10 remain open unless specifically noted below.
 
 **Objective:** Complete manual Variant creation and its surrounding UX while refactoring the entire Tauri API contract surface to use operation-oriented request/response types, meaningful noun-first names, and independently scoped reads. This is not a narrow Phase 3–7 continuation. It is a coordinated cross-layer refactor.
 
@@ -159,7 +159,7 @@ The milestones are ordered to establish the API architecture before building fur
 - [x] Refactor Projects and Prototypes APIs to use operation-oriented response contracts and contextual list-item projections.
 - [x] Implement `apiOfVariant.list(idOfPrototype)` and query `variants:list` with key `['variants', 'list', idOfPrototype]`.
 - [x] Implement `apiOfVariant.getCreationRequirements(idOfPrototype)` and query `variants:creation-requirements` with its own key and schema.
-- [x] Keep the automatic-materialization API operation separate; no query is registered because the current workspace does not consume those diagnostics/counts.
+- [x] Keep the automatic-materialization API operation separate from the workspace query consumers at this milestone; Milestone 5 adds a separately registered query for development scenario coverage.
 - [x] Keep Prototype detail query `prototypes:detail` basic and independent of Variant/requirements queries.
 - [x] Refactor Simulation APIs and query identifiers: `simulations:list`, `simulations:detail`, `simulations:summary`, `simulations:trials`, queue status, `simulations:agents`, and `simulations:agent-configurations`.
 - [x] Replace relationship-shaped query identifiers such as `simulations:list-of-variant` with resource/operation identifiers; keep parent IDs and normalized agent names only in query-key parameters.
@@ -175,15 +175,18 @@ The milestones are ordered to establish the API architecture before building fur
 
 **Purpose:** Make development behavior accurately model the new independent contracts.
 
-- [ ] Replace the old combined catalogue fixture with separate fixtures for Variant list, creation requirements, and automatic materialization results.
-- [ ] Keep Prototype detail fixtures limited to basic Prototype information.
-- [ ] Ensure the mock create operation validates complete selections, reuses equivalent Variants, reconciles Origins, and preserves existing annotations/activation on reuse.
-- [ ] Update Project, Prototype, Variant, and Simulation fixtures to the new operation response types and contextual list projections.
-- [ ] Update scenario query identifiers and schemas, including independent pending/error/success scenarios for Variant list, creation requirements, and materialization diagnostics.
-- [ ] Preserve scenarios for zero Variants with successful inspection, failed automatic materialization, zero/multiple Origins, and multiple selectable options.
-- [ ] Verify development-only modules remain excluded from production bundles.
+**Implementation status: Applied in source; automated validation pending.** The fixture set uses distinct Variant list, creation-requirements, and automatic-materialization responses. The development query registry includes the independent automatic-materialization read so its loading/error/success state can be exercised before the workspace diagnostics panel is introduced.
 
-**Exit condition:** Every API operation has accurate fixtures/mocks, and scenarios can independently exercise its loading, error, empty, and success states.
+- [x] Keep Variant list, creation requirements, and automatic materialization results in separate operation fixtures; no composite catalogue fixture remains.
+- [x] Keep Prototype detail fixtures limited to basic Prototype information.
+- [x] Ensure the mock create operation validates complete selections, reuses equivalent Variants, reconciles all matching Origins, and preserves existing annotations/activation on reuse.
+- [x] Keep Project, Prototype, Variant, and Simulation fixtures typed with operation response types and contextual list projections.
+- [x] Register `variants:automatic-materialization` with its own key, response type, Zod schema, and independent pending/error/success scenario states.
+- [x] Preserve scenarios for an empty Variant list with successful inspection, failed automatic materialization with retained diagnostics, zero/multiple Origins, and multiple selectable Options.
+- [x] Keep the Vite production-bundle assertion that rejects development fixtures/scenarios and devtools from production chunks.
+- [ ] Run frontend checks and tests, and execute a production build to verify development-only modules remain excluded. Toolchain/dependencies are unavailable in the authoring environment.
+
+**Exit condition:** Every API read used by the workspace has accurate fixtures/mocks, and scenarios independently exercise loading, error, empty, and success states. Automated package verification remains pending.
 
 ### Milestone 6 — Implement manual Variant creation using dedicated requirements
 

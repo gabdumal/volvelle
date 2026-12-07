@@ -137,10 +137,10 @@ Examples:
 | `apiOfPrototype.list(idOfProject)` | `prototypes:list` | `['prototypes', 'list', idOfProject]` |
 | `apiOfVariant.list(idOfPrototype)` | `variants:list` | `['variants', 'list', idOfPrototype]` |
 | `apiOfVariant.getCreationRequirements(idOfPrototype)` | `variants:creation-requirements` | `['variants', 'creation-requirements', idOfPrototype]` |
-| `apiOfVariant.getAutomaticMaterialization(idOfPrototype)` | API operation only; no query registered yet | Add `['variants', 'automatic-materialization', idOfPrototype]` only when a UI consumer is implemented |
+| `apiOfVariant.getAutomaticMaterialization(idOfPrototype)` | `variants:automatic-materialization` | `['variants', 'automatic-materialization', idOfPrototype]` |
 | `apiOfSimulation.list(idOfVariant)` | `simulations:list` | `['simulations', 'list', idOfVariant]` |
 
-Do not encode parent relationships into query identifiers (`prototypes:ofProject`, `variants:ofPrototype`). The identifier names the resource operation; the key parameters establish scope.
+Automatic materialization is queried independently from the Variant list and creation requirements. Variant create, activation, and annotation mutations do not invalidate this read because they do not change automatic materialization results. Do not encode parent relationships into query identifiers (`prototypes:ofProject`, `variants:ofPrototype`). The identifier names the resource operation; the key parameters establish scope.
 
 ## 7. Specta-generated TypeScript names
 

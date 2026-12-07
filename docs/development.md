@@ -140,7 +140,7 @@ Route overrides are applied only during foreground navigation. Speculative Route
 
 #### Query scenarios
 
-The query registry contains 13 logical query families. Every registered family has a response DTO type, a Zod response schema, and an entry in the global pending, error, and success presets:
+The query registry contains 15 logical query families. Every registered family has an operation response type, a Zod response schema, and an entry in the global pending, error, and success presets:
 
 - `queries:all-pending`
 - `queries:all-errors`
@@ -148,8 +148,9 @@ The query registry contains 13 logical query families. Every registered family h
 
 Feature and page presets include:
 
-- Collections: `projects:populated`, `projects:empty`, `projects:error`, `projects:loading`, `prototypes:populated`, `prototypes:empty`, `prototypes:error`, `prototypes:loading`, `variants:populated`, `variants:empty`, `variants:error`, and `variants:loading`.
+- Collections: `projects:populated`, `projects:empty`, `projects:error`, `projects:loading`, `prototypes:populated`, `prototypes:empty`, `prototypes:error`, `prototypes:loading`, `variants:populated`, `variants:empty`, `variants:empty-after-failed-automatic-materialization`, `variants:error`, and `variants:loading`.
 - Simulation setup and detail: `simulations:agent-discovery`, `simulations:agent-discovery-empty`, `simulations:completed-detail`, `simulations:queued-before-dispatch`, `simulations:variant-history`, and `simulations:variant-history-empty`.
+- Independently loaded Variant reads: `variants:creation-requirements-loading`, `variants:creation-requirements-error`, `variants:automatic-materialization-loading`, and `variants:automatic-materialization-error`, in addition to the Variant-list `variants:loading` and `variants:error` states.
 - Independently loaded Simulation sections: `simulations:summary-error`, `simulations:summary-loading`, `simulations:trials-error`, `simulations:trials-loading`, `simulations:variant-history-error`, and `simulations:variant-history-loading`.
 
 Queue presets are grouped by behavior:

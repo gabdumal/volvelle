@@ -17,6 +17,7 @@ import type {
   TrialInSimulationList_Serialize,
 } from "@/shared/api/generated/simulations/commands";
 import type {
+  ResponseOfAutomaticVariantMaterialization_Serialize,
   ResponseOfVariantCreationRequirements_Serialize,
   VariantInPrototypeList_Serialize,
 } from "@/shared/api/generated/variants/commands";
@@ -35,6 +36,7 @@ interface DataByIdOfDevelopmentQuery {
   "simulations:queue-status": ResponseOfSimulationQueueStatus_Serialize;
   "simulations:summary": ResponseOfSimulationSummary_Serialize;
   "simulations:trials": TrialInSimulationList_Serialize[];
+  "variants:automatic-materialization": ResponseOfAutomaticVariantMaterialization_Serialize;
   "variants:creation-requirements": ResponseOfVariantCreationRequirements_Serialize;
   "variants:list": VariantInPrototypeList_Serialize[];
 }
@@ -60,6 +62,7 @@ const REGISTRY_OF_DEVELOPMENT_QUERIES = {
   "simulations:queue-status": "Simulation queue status",
   "simulations:summary": "Simulation summary",
   "simulations:trials": "Simulation trials",
+  "variants:automatic-materialization": "Automatic Variant materialization",
   "variants:creation-requirements": "Variant creation requirements",
   "variants:list": "Variant list",
 } satisfies Record<IdOfDevelopmentQuery, string>;

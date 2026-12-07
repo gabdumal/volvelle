@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import type { RequestToCreateVariant_Deserialize } from "@/shared/api/generated/variants/commands";
+import type {
+  OptionSelection,
+  RequestToCreateVariant_Deserialize,
+} from "@/shared/api/generated/variants/commands";
 
 import {
   createMockVariant,
@@ -20,6 +23,7 @@ const ID_OF_OPTION_ITEM_CAPTURE_ALL = "mock-option-item-capture-all-dogs";
 const ID_OF_OPTION_ITEM_CAPTURE_FIVE = "mock-option-item-capture-five-dogs";
 const COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS = 1;
 const COUNT_OF_VARIANTS = 1;
+const COUNT_OF_MATCHING_ORIGINS = 2;
 const COUNT_OF_OPTION_CATEGORIES = 1;
 const COUNT_OF_OPTION_ITEMS = 2;
 const COUNT_OF_FAILED_AUTOMATIC_BASE_CONFIGURATIONS = 0;
@@ -68,6 +72,29 @@ describe("Adugo Variant mock operation reads", () => {
       ]);
       expect(result.data[0].origins).toEqual([
         expect.objectContaining({ displayName: "Default Game", kind: "defaultGame" }),
+      ]);
+    }
+  });
+
+  it("returns detached snapshots instead of mutable references to mock state", () => {
+    const firstRead = getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
+    expect(firstRead.status).toBe("ok");
+    if (firstRead.status !== "ok") {
+      return;
+    }
+
+    firstRead.data[0].origins[0].displayName = "Modified outside mock state";
+    firstRead.data[0].optionSelections[0].idOfOptionItem = "modified-outside-mock-state";
+
+    const secondRead = getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
+    expect(secondRead.status).toBe("ok");
+    if (secondRead.status === "ok") {
+      expect(secondRead.data[0].origins[0].displayName).toBe("Default Game");
+      expect(secondRead.data[0].optionSelections).toEqual([
+        {
+          idOfOptionCategory: ID_OF_OPTION_CATEGORY,
+          idOfOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL,
+        },
       ]);
     }
   });
@@ -130,14 +157,68 @@ describe("Adugo Variant mock mutations", () => {
     }
   });
 
-  it("rejects incomplete or invalid Option Selections", () => {
+  it("reconciles every matching Origin when reusing the automatic base Variant", () => {
     getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
 
-    const result = createMockVariant(requestToCreateAlternativeVariant({ optionSelections: [] }));
+    const result = createMockVariant(
+      requestToCreateAlternativeVariant({
+        name: "A different annotation",
+        optionSelections: [
+          {
+            idOfOptionCategory: ID_OF_OPTION_CATEGORY,
+            idOfOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL,
+          },
+        ],
+      }),
+    );
 
-    expect(result.status).toBe("error");
-    if (result.status === "error") {
-      expect(result.error.code).toBe(ERROR_CODES_OF_VARIANT.invalidOptionConfiguration);
+    expect(result.status).toBe("ok");
+    if (result.status === "ok") {
+      expect(result.data.alreadyExisted).toBe(true);
+      expect(result.data.variant.id).toBe(ID_OF_DEFAULT_VARIANT);
+      expect(result.data.variant.name).toBeNull();
+      expect(result.data.variant.origins).toHaveLength(COUNT_OF_MATCHING_ORIGINS);
+    }
+  });
+
+  it("rejects unknown, duplicate, and incomplete Option Selections", () => {
+    const invalidSelections: { description: string; selections: OptionSelection[] }[] = [
+      {
+        description: "an unknown category",
+        selections: [
+          { idOfOptionCategory: "unknown-category", idOfOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL },
+        ],
+      },
+      {
+        description: "an unknown item",
+        selections: [{ idOfOptionCategory: ID_OF_OPTION_CATEGORY, idOfOptionItem: "unknown-item" }],
+      },
+      {
+        description: "a duplicate category",
+        selections: [
+          {
+            idOfOptionCategory: ID_OF_OPTION_CATEGORY,
+            idOfOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL,
+          },
+          {
+            idOfOptionCategory: ID_OF_OPTION_CATEGORY,
+            idOfOptionItem: ID_OF_OPTION_ITEM_CAPTURE_FIVE,
+          },
+        ],
+      },
+      { description: "a missing category selection", selections: [] },
+    ];
+
+    getMockVariantsOfPrototype(ID_OF_PROTOTYPE);
+    for (const { description, selections } of invalidSelections) {
+      const result = createMockVariant(
+        requestToCreateAlternativeVariant({ optionSelections: selections }),
+      );
+
+      expect(result.status, description).toBe("error");
+      if (result.status === "error") {
+        expect(result.error.code).toBe(ERROR_CODES_OF_VARIANT.invalidOptionConfiguration);
+      }
     }
   });
 

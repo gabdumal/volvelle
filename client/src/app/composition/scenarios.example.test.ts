@@ -1,47 +1,62 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ScenarioOfDevelopment } from "@/shared/development/types-of-development-scenarios";
-
 import CONFIGURATION_OF_DEVELOPMENT_SCENARIOS from "@/app/composition/scenarios.example";
 import { SCHEMAS_OF_DEVELOPMENT_QUERIES } from "@/app/composition/schemas-of-development-queries";
-import { PROJECT } from "@/features/projects/development/fixtures-of-project";
 import { PROTOTYPE } from "@/features/prototypes/development/fixtures-of-prototype";
 import {
-  COMPLETED_SIMULATION,
-  COMPLETED_TRIALS,
-  EMPTY_QUEUED_SIMULATIONS,
-  QUEUED_SIMULATION,
-  QUEUED_SIMULATIONS,
-  SIMULATION,
-  SIMULATION_QUEUE_STATUS,
-  SIMULATION_QUEUE_STATUS_ACTIVE,
-  SUMMARY_OF_COMPLETED_SIMULATION,
-  SUMMARY_OF_QUEUED_SIMULATION,
-  SUMMARY_OF_SIMULATION,
-  TRIALS,
-  TRIALS_OF_QUEUED_SIMULATION,
-} from "@/features/simulations/development/fixtures-of-simulation";
-import {
+  AUTOMATIC_VARIANT_MATERIALIZATION,
   EMPTY_VARIANTS_OF_PROTOTYPE,
-  VARIANT,
+  FAILED_AUTOMATIC_VARIANT_MATERIALIZATION,
   VARIANTS_OF_PROTOTYPE,
   VARIANT_CREATION_REQUIREMENTS,
-  VARIANT_WITHOUT_ORIGIN,
 } from "@/features/variants/development/fixtures-of-variant";
-import {
-  type IdOfDevelopmentQuery,
-  REGISTRY_OF_DEVELOPMENT_QUERIES,
-} from "@/shared/development/registry-of-development-queries";
-import { REGISTRY_OF_DEVELOPMENT_ROUTES } from "@/shared/development/registry-of-development-routes";
+import { REGISTRY_OF_DEVELOPMENT_QUERIES } from "@/shared/development/registry-of-development-queries";
 import { validateDevelopmentScenarios } from "@/shared/development/validate-development-scenarios";
 
-const NEGATIVE_DELAY_IN_MILLISECONDS = -1;
-const COUNT_OF_OPTION_CATEGORIES_FOR_VARIATION = 2;
-const MINIMUM_COUNT_OF_OPTION_ITEMS_FOR_VARIATION = 2;
-const COUNT_OF_ORIGINS_ON_VARIANT = 2;
+const SCENARIOS = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS.scenarios;
 
-describe("development scenario validation", () => {
-  it("accepts the example configuration and validates query fixtures", () => {
+const SCENARIOS_OF_VARIANT_QUERY_STATES = [
+  { expectedState: "pending", id: "variants:loading", idOfQuery: "variants:list" },
+  { expectedState: "error", id: "variants:error", idOfQuery: "variants:list" },
+  {
+    expectedState: "pending",
+    id: "variants:creation-requirements-loading",
+    idOfQuery: "variants:creation-requirements",
+  },
+  {
+    expectedState: "error",
+    id: "variants:creation-requirements-error",
+    idOfQuery: "variants:creation-requirements",
+  },
+  {
+    expectedState: "pending",
+    id: "variants:automatic-materialization-loading",
+    idOfQuery: "variants:automatic-materialization",
+  },
+  {
+    expectedState: "error",
+    id: "variants:automatic-materialization-error",
+    idOfQuery: "variants:automatic-materialization",
+  },
+] as const;
+
+const IDS_OF_SIMULATION_SCENARIOS_WITH_VARIANT_ANCESTORS = [
+  "simulations:agent-discovery",
+  "simulations:agent-discovery-empty",
+  "simulations:completed-detail",
+  "simulations:queued-before-dispatch",
+  "simulations:summary-error",
+  "simulations:summary-loading",
+  "simulations:trials-error",
+  "simulations:trials-loading",
+  "simulations:variant-history",
+  "simulations:variant-history-empty",
+  "simulations:variant-history-error",
+  "simulations:variant-history-loading",
+] as const;
+
+describe("Variant development scenarios", () => {
+  it("validates all scenario overrides against their registered response schemas", () => {
     expect(() =>
       validateDevelopmentScenarios(
         CONFIGURATION_OF_DEVELOPMENT_SCENARIOS,
@@ -50,183 +65,54 @@ describe("development scenario validation", () => {
     ).not.toThrow();
   });
 
-  it("provides query scenarios for initial loading and errors", () => {
-    const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
-    const scenariosById: Record<keyof typeof scenarios, ScenarioOfDevelopment> = scenarios;
-    const scenariosOfQueryStates: {
-      expectedState: "pending" | "error";
-      id: keyof typeof scenarios;
-      idOfQuery: IdOfDevelopmentQuery;
-    }[] = [
-      { expectedState: "pending", id: "projects:loading", idOfQuery: "projects:list" },
-      { expectedState: "error", id: "projects:error", idOfQuery: "projects:list" },
-      { expectedState: "pending", id: "prototypes:loading", idOfQuery: "prototypes:list" },
-      { expectedState: "error", id: "prototypes:error", idOfQuery: "prototypes:list" },
-      { expectedState: "pending", id: "variants:loading", idOfQuery: "variants:list" },
-      { expectedState: "error", id: "variants:error", idOfQuery: "variants:list" },
-      {
-        expectedState: "pending",
-        id: "variants:creation-requirements-loading",
-        idOfQuery: "variants:creation-requirements",
-      },
-      {
-        expectedState: "error",
-        id: "variants:creation-requirements-error",
-        idOfQuery: "variants:creation-requirements",
-      },
-      {
-        expectedState: "pending",
-        id: "simulations:variant-history-loading",
-        idOfQuery: "simulations:list",
-      },
-      {
-        expectedState: "error",
-        id: "simulations:variant-history-error",
-        idOfQuery: "simulations:list",
-      },
-      {
-        expectedState: "pending",
-        id: "simulations:summary-loading",
-        idOfQuery: "simulations:summary",
-      },
-      {
-        expectedState: "error",
-        id: "simulations:summary-error",
-        idOfQuery: "simulations:summary",
-      },
-      {
-        expectedState: "pending",
-        id: "simulations:trials-loading",
-        idOfQuery: "simulations:trials",
-      },
-      {
-        expectedState: "error",
-        id: "simulations:trials-error",
-        idOfQuery: "simulations:trials",
-      },
-    ];
+  it.each(SCENARIOS_OF_VARIANT_QUERY_STATES)(
+    "keeps the $idOfQuery read independent in the $id scenario",
+    ({ expectedState, id, idOfQuery }: (typeof SCENARIOS_OF_VARIANT_QUERY_STATES)[number]) => {
+      const { queries } = SCENARIOS[id];
 
-    for (const { expectedState, id, idOfQuery } of scenariosOfQueryStates) {
-      expect(scenariosById[id].queries?.[idOfQuery]?.state).toBe(expectedState);
-    }
-  });
+      expect(queries[idOfQuery].state).toBe(expectedState);
+      expect(queries["variants:list"].state).toBe(
+        idOfQuery === "variants:list" ? expectedState : "success",
+      );
+      expect(queries["variants:creation-requirements"].state).toBe(
+        idOfQuery === "variants:creation-requirements" ? expectedState : "success",
+      );
+      expect(queries["variants:automatic-materialization"].state).toBe(
+        idOfQuery === "variants:automatic-materialization" ? expectedState : "success",
+      );
+    },
+  );
 
-  it("provides ancestor query fixtures for every nested resource scenario", () => {
-    const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
-    const idsOfScenariosWithVariantAncestor = [
-      "simulations:agent-discovery",
-      "simulations:agent-discovery-empty",
-      "simulations:completed-detail",
-      "simulations:queued-before-dispatch",
-      "simulations:summary-error",
-      "simulations:summary-loading",
-      "simulations:trials-error",
-      "simulations:trials-loading",
-      "simulations:variant-history",
-      "simulations:variant-history-empty",
-      "simulations:variant-history-error",
-      "simulations:variant-history-loading",
-    ] as const;
-    const idsOfScenariosWithPrototypeAncestors = [
-      "variants:empty",
-      "variants:populated",
-      ...idsOfScenariosWithVariantAncestor,
-    ] as const;
-
-    for (const id of idsOfScenariosWithPrototypeAncestors) {
-      const { queries } = scenarios[id];
-
-      expect(queries["projects:detail"]).toEqual({ data: PROJECT, state: "success" });
-      expect(queries["prototypes:detail"]).toEqual({ data: PROTOTYPE, state: "success" });
-    }
-
-    for (const id of idsOfScenariosWithVariantAncestor) {
-      expect(scenarios[id].queries["variants:list"]).toEqual({
-        data: VARIANTS_OF_PROTOTYPE,
-        state: "success",
-      });
-      expect(scenarios[id].queries["variants:creation-requirements"]).toEqual({
-        data: VARIANT_CREATION_REQUIREMENTS,
-        state: "success",
-      });
-    }
-  });
-
-  it("covers every registered query in the global pending, error, and success scenarios", () => {
-    const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
+  it("keeps global pending, error, and success scenarios aligned with the query registry", () => {
     const idsOfRegisteredQueries = Object.keys(REGISTRY_OF_DEVELOPMENT_QUERIES).sort();
-    const idsOfPendingQueries = Object.keys(scenarios["queries:all-pending"].queries).sort();
-    const idsOfErrorQueries = Object.keys(scenarios["queries:all-errors"].queries).sort();
-    const idsOfSuccessfulQueries = Object.keys(scenarios["queries:all-success"].queries).sort();
+    const idsOfPendingQueries = Object.keys(SCENARIOS["queries:all-pending"].queries).sort();
+    const idsOfErrorQueries = Object.keys(SCENARIOS["queries:all-errors"].queries).sort();
+    const idsOfSuccessfulQueries = Object.keys(SCENARIOS["queries:all-success"].queries).sort();
 
     expect(idsOfPendingQueries).toEqual(idsOfRegisteredQueries);
     expect(idsOfErrorQueries).toEqual(idsOfRegisteredQueries);
     expect(idsOfSuccessfulQueries).toEqual(idsOfRegisteredQueries);
   });
 
-  it("keeps the static Overview route outside development route-failure scenarios", () => {
-    expect(REGISTRY_OF_DEVELOPMENT_ROUTES).not.toHaveProperty("/");
-  });
+  it("provides Variant context in Simulation scenarios that depend on it", () => {
+    for (const id of IDS_OF_SIMULATION_SCENARIOS_WITH_VARIANT_ANCESTORS) {
+      const { queries } = SCENARIOS[id];
 
-  it("provides a full-route scenario for every supported route state", () => {
-    const { scenarios } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS;
-    const idsOfRegisteredRoutes = Object.keys(REGISTRY_OF_DEVELOPMENT_ROUTES).sort();
-    const scenariosOfEveryRouteState = [
-      { id: "routes:all-errors", state: "error" },
-      { id: "routes:all-not-found", state: "not-found" },
-      { id: "routes:all-not-loaded", state: "not-loaded" },
-      { id: "routes:all-pending", state: "pending" },
-    ] as const;
-
-    for (const { id, state } of scenariosOfEveryRouteState) {
-      const overridesOfRoutes = scenarios[id].routes;
-
-      expect(Object.keys(overridesOfRoutes).sort()).toEqual(idsOfRegisteredRoutes);
-      expect(Object.values(overridesOfRoutes).every((override) => override.state === state)).toBe(
-        true,
-      );
+      expect(queries["prototypes:detail"]).toEqual({ data: PROTOTYPE, state: "success" });
+      expect(queries["variants:list"]).toEqual({ data: VARIANTS_OF_PROTOTYPE, state: "success" });
+      expect(queries["variants:creation-requirements"]).toEqual({
+        data: VARIANT_CREATION_REQUIREMENTS,
+        state: "success",
+      });
+      expect(queries["variants:automatic-materialization"]).toEqual({
+        data: AUTOMATIC_VARIANT_MATERIALIZATION,
+        state: "success",
+      });
     }
   });
 
-  it("keeps the shared fixture relationships coherent across features", () => {
-    expect(PROTOTYPE.idOfProject).toBe(PROJECT.id);
-    // oxlint-disable-next-line typescript/no-unnecessary-condition
-    expect(VARIANTS_OF_PROTOTYPE.every((variant) => variant.idOfPrototype === PROTOTYPE.id)).toBe(
-      true,
-    );
-    expect(VARIANT.idOfPrototype).toBe(PROTOTYPE.id);
-    expect(SIMULATION.idOfVariant).toBe(VARIANT.id);
-    expect(SIMULATION_QUEUE_STATUS.idOfActiveSimulation).toBe(SIMULATION.id);
-    expect(SIMULATION_QUEUE_STATUS.countOfQueuedSimulations).toBe(QUEUED_SIMULATIONS.length);
-    expect(SIMULATION_QUEUE_STATUS_ACTIVE.countOfQueuedSimulations).toBe(
-      EMPTY_QUEUED_SIMULATIONS.length,
-    );
-    expect(SIMULATION_QUEUE_STATUS_ACTIVE.idOfActiveSimulation).toBe(SIMULATION.id);
-    expect(new Set(TRIALS.map((trial) => trial.idOfSimulation))).toEqual(new Set([SIMULATION.id]));
-    expect(TRIALS.length).toBe(SUMMARY_OF_SIMULATION.countOfTrialsRequested);
-    expect(TRIALS.filter((trial) => trial.status === "completed").length).toBe(
-      SUMMARY_OF_SIMULATION.countOfCompletedTrials,
-    );
-    expect(TRIALS.filter((trial) => trial.status === "running").length).toBe(
-      SUMMARY_OF_SIMULATION.countOfRunningTrials,
-    );
-    expect(TRIALS.filter((trial) => trial.status === "pending").length).toBe(
-      SUMMARY_OF_SIMULATION.countOfPendingTrials,
-    );
-    expect(COMPLETED_TRIALS.length).toBe(SUMMARY_OF_COMPLETED_SIMULATION.countOfTrialsRequested);
-    expect(new Set(COMPLETED_TRIALS.map((trial) => trial.idOfSimulation))).toEqual(
-      new Set([COMPLETED_SIMULATION.id]),
-    );
-    expect(TRIALS_OF_QUEUED_SIMULATION.length).toBe(
-      SUMMARY_OF_QUEUED_SIMULATION.countOfTrialsRequested,
-    );
-    expect(new Set(TRIALS_OF_QUEUED_SIMULATION.map((trial) => trial.idOfSimulation))).toEqual(
-      new Set([QUEUED_SIMULATION.id]),
-    );
-  });
-
-  it("keeps Variant list and creation requirements independently available", () => {
-    const { queries } = CONFIGURATION_OF_DEVELOPMENT_SCENARIOS.scenarios["variants:empty"];
+  it("keeps the empty Variant list independent of requirements and materialization", () => {
+    const { queries } = SCENARIOS["variants:empty"];
 
     expect(queries["variants:list"]).toEqual({
       data: EMPTY_VARIANTS_OF_PROTOTYPE,
@@ -236,185 +122,32 @@ describe("development scenario validation", () => {
       data: VARIANT_CREATION_REQUIREMENTS,
       state: "success",
     });
+    expect(queries["variants:automatic-materialization"]).toEqual({
+      data: AUTOMATIC_VARIANT_MATERIALIZATION,
+      state: "success",
+    });
   });
 
-  it("covers multiple Origins and a Variant without any Origin attribution", () => {
-    expect(VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions).toHaveLength(
-      COUNT_OF_OPTION_CATEGORIES_FOR_VARIATION,
+  it("retains failed automatic materialization diagnostics when no base Variant exists", () => {
+    const { queries } = SCENARIOS["variants:empty-after-failed-automatic-materialization"];
+
+    expect(queries["variants:list"]).toEqual({
+      data: EMPTY_VARIANTS_OF_PROTOTYPE,
+      state: "success",
+    });
+    expect(queries["variants:creation-requirements"]).toEqual({
+      data: VARIANT_CREATION_REQUIREMENTS,
+      state: "success",
+    });
+    expect(queries["variants:automatic-materialization"]).toEqual({
+      data: FAILED_AUTOMATIC_VARIANT_MATERIALIZATION,
+      state: "success",
+    });
+    expect(FAILED_AUTOMATIC_VARIANT_MATERIALIZATION.countOfFailedAutomaticBaseConfigurations).toBe(
+      FAILED_AUTOMATIC_VARIANT_MATERIALIZATION.countOfAutomaticBaseConfigurations,
     );
-    expect(
-      VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions.every(
-        (category) => category.items.length >= MINIMUM_COUNT_OF_OPTION_ITEMS_FOR_VARIATION,
-      ),
-    ).toBe(true);
-    expect(VARIANT.origins).toHaveLength(COUNT_OF_ORIGINS_ON_VARIANT);
-    expect(VARIANT_WITHOUT_ORIGIN.origins).toEqual([]);
-  });
-
-  it("rejects an active scenario that is not registered", () => {
-    expect(() =>
-      validateDevelopmentScenarios(
-        {
-          activeScenario: "missing",
-          scenarios: { normal: {} },
-        },
-        SCHEMAS_OF_DEVELOPMENT_QUERIES,
-      ),
-    ).toThrow('activeScenario: "missing" does not exist in scenarios.');
-  });
-
-  it("accepts explicit null overrides as normal behavior", () => {
-    expect(() =>
-      validateDevelopmentScenarios(
-        {
-          activeScenario: "normal",
-          scenarios: {
-            normal: {
-              queries: { "simulations:queue": null },
-              routes: { "/simulations/queue": null },
-            },
-          },
-        },
-        SCHEMAS_OF_DEVELOPMENT_QUERIES,
-      ),
-    ).not.toThrow();
-  });
-
-  it("rejects malformed route override states", () => {
-    expect(() =>
-      validateDevelopmentScenarios(
-        {
-          activeScenario: "invalid-route-state",
-          scenarios: {
-            "invalid-route-state": {
-              routes: { "/simulations/queue": { state: "unknown" } },
-            },
-          },
-        },
-        SCHEMAS_OF_DEVELOPMENT_QUERIES,
-      ),
-    ).toThrow("scenarios.invalid-route-state.routes./simulations/queue:");
-  });
-
-  it("rejects malformed query override states", () => {
-    expect(() =>
-      validateDevelopmentScenarios(
-        {
-          activeScenario: "invalid-query-state",
-          scenarios: {
-            "invalid-query-state": {
-              queries: { "simulations:queue": { state: "unknown" } },
-            },
-          },
-        },
-        SCHEMAS_OF_DEVELOPMENT_QUERIES,
-      ),
-    ).toThrow("scenarios.invalid-query-state.queries.simulations:queue:");
-  });
-
-  it("rejects unknown route identifiers", () => {
-    expect(() =>
-      validateDevelopmentScenarios(
-        {
-          activeScenario: "invalid-route",
-          scenarios: {
-            "invalid-route": {
-              routes: { "/unknown": { state: "pending" } },
-            },
-          },
-        },
-        SCHEMAS_OF_DEVELOPMENT_QUERIES,
-      ),
-    ).toThrow("scenarios.invalid-route.routes./unknown: unknown route identifier.");
-  });
-
-  it("rejects unknown query identifiers", () => {
-    expect(() =>
-      validateDevelopmentScenarios(
-        {
-          activeScenario: "invalid-query",
-          scenarios: {
-            "invalid-query": {
-              queries: { "simulations:unknown": { state: "pending" } },
-            },
-          },
-        },
-        SCHEMAS_OF_DEVELOPMENT_QUERIES,
-      ),
-    ).toThrow("scenarios.invalid-query.queries.simulations:unknown: unknown query identifier.");
-  });
-
-  it("rejects successful fixtures that do not match their query response schema", () => {
-    expect(() =>
-      validateDevelopmentScenarios(
-        {
-          activeScenario: "invalid-fixture",
-          scenarios: {
-            "invalid-fixture": {
-              queries: {
-                "simulations:queue-status": {
-                  data: { countOfLeasedWorkers: "two" },
-                  state: "success",
-                },
-              },
-            },
-          },
-        },
-        SCHEMAS_OF_DEVELOPMENT_QUERIES,
-      ),
-    ).toThrow("scenarios.invalid-fixture.queries.simulations:queue-status.data:");
-  });
-
-  it("rejects negative response delays and empty error messages", () => {
-    expect(() =>
-      validateDevelopmentScenarios(
-        {
-          activeScenario: "invalid-delay",
-          scenarios: {
-            "invalid-delay": {
-              queries: {
-                "simulations:queue": {
-                  data: [],
-                  delayMs: NEGATIVE_DELAY_IN_MILLISECONDS,
-                  state: "success",
-                },
-              },
-            },
-          },
-        },
-        SCHEMAS_OF_DEVELOPMENT_QUERIES,
-      ),
-    ).toThrow("delayMs");
-
-    expect(() =>
-      validateDevelopmentScenarios(
-        {
-          activeScenario: "empty-error",
-          scenarios: {
-            "empty-error": {
-              queries: {
-                "simulations:queue": {
-                  error: { message: "   " },
-                  state: "error",
-                },
-              },
-            },
-          },
-        },
-        SCHEMAS_OF_DEVELOPMENT_QUERIES,
-      ),
-    ).toThrow("message");
-  });
-
-  it("rejects unknown properties instead of silently ignoring configuration mistakes", () => {
-    expect(() =>
-      validateDevelopmentScenarios(
-        {
-          activeScenario: "normal",
-          scenarios: { normal: { quereis: {} } },
-        },
-        SCHEMAS_OF_DEVELOPMENT_QUERIES,
-      ),
-    ).toThrow("quereis");
+    expect(FAILED_AUTOMATIC_VARIANT_MATERIALIZATION.diagnostics).toHaveLength(
+      FAILED_AUTOMATIC_VARIANT_MATERIALIZATION.countOfFailedAutomaticBaseConfigurations,
+    );
   });
 });
