@@ -20,6 +20,7 @@ import {
   AlertDialogTrigger,
 } from "@/shared/components/ui/alert-dialog";
 import { Button } from "@/shared/components/ui/button";
+import { reportError } from "@/shared/diagnostics/report-error";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
 interface PropsOfDialogForResourceDeletion {
@@ -61,7 +62,13 @@ const DialogForResourceDeletion = ({
 
     try {
       await onSuccess();
-    } catch {
+    } catch (navigationError: unknown) {
+      reportError(navigationError, {
+        boundary: "feedback",
+        component: "DialogForResourceDeletion",
+        operation: "navigate after successful deletion",
+        resource: namesOfEntity.singular,
+      });
       addWarningNotification({
         description: `The ${namesOfEntity.singular} was deleted, but navigation failed. Please return to the ${namesOfEntity.plural} list.`,
         title: "Navigation failed",

@@ -125,10 +125,18 @@ pnpm build
 - `pnpm check` runs Vite Plus checks, then the filename rules in `config/oxlint.filename.config.ts`.
 - `pnpm check:fix` runs Vite Plus with automatic fixes, then checks filenames. Fix any remaining issues reported by the command; automatic fixes do not guarantee that every lint or type error can be resolved.
 - `pnpm check:filenames` runs the filename rules separately.
-- The Oxlint configuration treats `no-undefined` as an error. For an intentionally unused `void` callback in a test, give the mock its explicit callback signature (for example, `vi.fn<(value: string) => void>()`). An untyped `vi.fn()` may infer a value-returning mock and fail the TypeScript `strict-void-return` check when passed to a `void` callback.
+- Frontend linting treats both `no-empty-function` and `no-undefined` as errors. Do not use empty callbacks, empty mock implementations, or `mockReturnValue(undefined)` as convenient no-ops. For an intentionally inert `void` callback in a test, create a mock with its explicit callback signature (for example, `vi.fn<(value: string) => void>()`); an untyped `vi.fn()` may infer a value-returning mock and fail TypeScript's `strict-void-return` check when passed to a `void` callback.
 - `pnpm test` runs the Vite Plus test runner.
 - `pnpm test:watch` runs the Vite Plus test runner in watch mode.
 - `pnpm build` runs the non-formatting/non-linting Vite Plus checks and builds the frontend.
+
+#### Frontend error reporting
+
+Use `reportError` from `shared/diagnostics/report-error.ts` for unexpected technical failures. It emits one structured `console.error` entry containing the boundary and safe feature/operation metadata while retaining the original Error object and its cause chain. Do not add direct `console.error` calls at feature, query, route, or component call sites; integrate reporting at the boundary with enough context. The shared `useReportError` hook is already used by common error feedback components and suppresses repeated reports for the same error or an already-reported underlying cause chain.
+
+Expected domain rejections (for example, invalid field values, duplicate names, confirmed not-found outcomes, and incompatible configuration) should remain console-silent. The known expected backend error-code set is centralized in `ErrorFromCommandApi`; new backend codes are reportable by default until deliberately classified. Abort errors are silent. Operational backend errors, IPC/transport failures, malformed command errors, invalid API responses, and unexpected exceptions should be reported. Keep reporter context free of request/form values and complete response payloads.
+
+`ErrorDetails` uses `getDiagnosticDetails` to show copyable technical information without stack traces or rejected payload values. Preserve diagnostic causes and schema issues in error classes; do not flatten them to strings or expose complete raw payloads in the UI. Add or update tests when introducing a backend error code so its expected-domain versus operational classification is explicit.
 
 #### Fixing common lint and type-check errors
 
@@ -138,13 +146,48 @@ Common diagnostics in this codebase:
 
 | Diagnostic | Preferred resolution |
 | --- | --- |
+| `no-empty-function` | Do not add `() => {}`, empty `catch` callbacks, or empty `mockImplementation` functions. For an intentionally inert typed callback in a test, use a signature-specific mock such as `vi.fn<(value: string) => void>()`. When a test must silence and inspect `console.error`, use `mockConsoleError()` from `@/test/mock-console-error`; it captures the arguments, so the mock has a meaningful purpose and the test can assert what was logged. In production, omit an optional callback, implement the required behavior, or propagate/handle the failure explicitly instead of swallowing it with an empty function. |
+| `no-undefined` | Do not use the `undefined` value explicitly, including `mockReturnValue(undefined)`. For optional object fields, omit the key or conditionally spread it only when a value exists. Use `null` only when the domain contract explicitly models a meaningful empty value; otherwise prefer a discriminated union or a separate branch. Use explicit checks such as `typeof value === "string"`, a null check, or a property-presence check when the distinction matters. |
 | `no-magic-numbers` | Give a meaningful, domain-specific name to a repeated or significant numeric value (for example, a grapheme-limit increment or expected item count). Reuse an existing shared constant only when its meaning is an exact match. Avoid opaque names such as `VALUE` or creating a generic constant that hides the reason for the number. |
-| `no-undefined` | Do not assign `undefined` just to represent an omitted optional field. Construct an object without that property. Use explicit checks such as `typeof value === "string"`, a null check, or a property-presence check when the distinction matters. |
 | `strict-boolean-expressions` | Do not use nullable strings, numbers, or optional values directly as conditions. Express the intended state explicitly, such as `value !== null`, `typeof value === "string"`, or `trimmedValue.length > LENGTH_OF_EMPTY_STRING`. |
 | `prefer-nullish-coalescing` | Use `??` when only `null`/`undefined` should trigger a fallback. Use an explicit length/emptiness check when blank strings should also map to a fallback; do not use ` | | ` merely to collapse a nullable string. |
 | Type mismatch between generated `*_Serialize` and `*_Deserialize` contracts | Specta-generated contract aliases are unions. Tauri command results use the `*_Serialize` shape, where nullable fields are present and set to `null`; input/deserialization shapes may allow those fields to be omitted. Type command mocks and backend-shaped fixtures with the concrete `*_Serialize` type. Keep request fixtures aligned with the accepted input shape. |
 | Widened string literal in a fixture (for example, `"ruleset"` inferred as `string`) | Give the fixture a contextual type or use `satisfies` against the relevant domain type. This checks the shape without an unsafe assertion and preserves the literal union. |
 | Frontend filename check failure | Use the client's kebab-case source filename convention and run `pnpm check:filenames` from `client/`. |
+
+For tests that assert diagnostic output, import and use the shared console spy:
+
+```ts
+import { mockConsoleError } from "@/test/mock-console-error";
+
+const { errorLogger, loggedCalls } = mockConsoleError();
+
+expect(loggedCalls).toHaveLength(COUNT_OF_EXPECTED_ERROR_LOGS);
+expect(errorLogger).toHaveBeenCalledWith(
+  "[Volvelle] Unexpected application failure",
+  expect.objectContaining({ boundary: "tauri-command" }),
+  expect.any(Error),
+);
+```
+
+`mockConsoleError` is defined in `client/src/test/mock-console-error.ts`. It replaces the console sink with an implementation that records the arguments; it neither prints test noise nor relies on an empty function or an explicit `undefined` return value. Restore spies after each test with `vi.restoreAllMocks()`.
+
+For a `void` callback that is intentionally inert in a test, prefer a typed mock with no implementation:
+
+```ts
+const onChange = vi.fn<(value: string) => void>();
+```
+
+For optional object properties, omit the property when there is no value instead of setting it to `undefined`:
+
+```ts
+const request = {
+  name,
+  ...(typeof description === "string" ? { description } : {}),
+};
+```
+
+Use `null` only when `null` is an intentional value in the domain/API contract. In production code, do not replace an empty callback with another silent no-op; either omit an optional callback, implement the required behavior, or propagate/handle the failure explicitly.
 
 Recommended loop: run `pnpm check` to see the complete diagnostics, fix the underlying causes, then run `pnpm check` again. Use `pnpm check:fix` only for supported automatic formatting/lint fixes; it is not a substitute for reviewing remaining diagnostics. Do not change lint configuration just to get a green result.
 

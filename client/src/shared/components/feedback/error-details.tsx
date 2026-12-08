@@ -7,27 +7,28 @@ import {
   CodeBlockContent,
   CodeBlockCopyButton,
   CodeBlockHeader,
+  CodeBlockTitle,
 } from "@/shared/components/ui/code-block";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/shared/components/ui/collapsible";
-import { getMessageOfError } from "@/shared/lib/errors";
+import { getDiagnosticDetails } from "@/shared/diagnostics/format-diagnostic-details";
 
 interface PropsOfErrorDetails {
   error: unknown;
 }
 
 const ErrorDetails = ({ error }: PropsOfErrorDetails) => {
-  const details = getMessageOfError(error, "No technical details were provided.");
+  const details = getDiagnosticDetails(error);
 
   return (
     <Collapsible className="w-full">
       <CollapsibleTrigger
         render={
           <Button className="w-full" size="sm" variant="ghost">
-            Technical details
+            Diagnostic details
             <IconChevronDown aria-hidden="true" />
           </Button>
         }
@@ -35,6 +36,7 @@ const ErrorDetails = ({ error }: PropsOfErrorDetails) => {
       <CollapsibleContent className="pt-2">
         <CodeBlock size="sm">
           <CodeBlockHeader>
+            <CodeBlockTitle>Diagnostic information</CodeBlockTitle>
             <CodeBlockActions>
               <CodeBlockCopyButton value={details} />
             </CodeBlockActions>

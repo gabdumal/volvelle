@@ -34,6 +34,7 @@ class ErrorFromSimulationApi extends ErrorFromCommandApi<CommandErrorOfSimulatio
 }
 
 const executeSimulationCommand = createValidatedCommandExecutor<CommandErrorOfSimulation>(
+  "simulations",
   (error) => new ErrorFromSimulationApi(error),
 );
 
@@ -41,6 +42,7 @@ const apiOfSimulation = {
   cancel: async (idOfSimulation: string) =>
     await executeSimulationCommand({
       command: async () => await commands.cancelSimulation(idOfSimulation),
+      commandIdentifier: "cancel_simulation",
       commandName: "cancel simulation",
       nameOfResource: "simulation lifecycle",
       schema: SCHEMA_OF_SIMULATION_LIFECYCLE,
@@ -48,6 +50,7 @@ const apiOfSimulation = {
   create: async (request: RequestToCreateSimulationDeserialize) =>
     await executeSimulationCommand({
       command: async () => await commands.createSimulation(request),
+      commandIdentifier: "create_simulation",
       commandName: "create simulation",
       nameOfResource: "simulation creation",
       schema: SCHEMA_OF_SIMULATION_CREATION,
@@ -55,6 +58,7 @@ const apiOfSimulation = {
   delete: async (idOfSimulation: string): Promise<null> =>
     await executeSimulationCommand({
       command: async () => await commands.deleteSimulation(idOfSimulation),
+      commandIdentifier: "delete_simulation",
       commandName: "delete simulation",
       nameOfResource: "simulation deletion",
       schema: SCHEMA_OF_DELETE_SIMULATION_RESPONSE,
@@ -62,6 +66,7 @@ const apiOfSimulation = {
   get: async (idOfSimulation: string) =>
     await executeSimulationCommand({
       command: async () => await commands.getSimulation(idOfSimulation),
+      commandIdentifier: "get_simulation",
       commandName: "load simulation",
       nameOfResource: "simulation details",
       schema: SCHEMA_OF_SIMULATION_DETAILS,
@@ -69,6 +74,7 @@ const apiOfSimulation = {
   getQueueStatus: async () =>
     await executeSimulationCommand({
       command: async () => await commands.getSimulationQueueStatus(),
+      commandIdentifier: "get_simulation_queue_status",
       commandName: "load simulation queue status",
       nameOfResource: "simulation queue status",
       schema: SCHEMA_OF_SIMULATION_QUEUE_STATUS,
@@ -76,6 +82,7 @@ const apiOfSimulation = {
   getSummary: async (idOfSimulation: string) =>
     await executeSimulationCommand({
       command: async () => await commands.getSimulationSummary(idOfSimulation),
+      commandIdentifier: "get_simulation_summary",
       commandName: "load simulation results",
       nameOfResource: "simulation summary",
       schema: SCHEMA_OF_SIMULATION_SUMMARY,
@@ -84,6 +91,7 @@ const apiOfSimulation = {
     await executeSimulationCommand({
       command: async () =>
         await commands.inspectLudiiAgentsForVariant(idOfVariant, registeredNames),
+      commandIdentifier: "inspect_ludii_agents_for_variant",
       commandName: "inspect selected Ludii agent configurations",
       nameOfResource: "selected Ludii agent configurations",
       schema: z.array(SCHEMA_OF_LUDII_REGISTERED_AGENT),
@@ -91,6 +99,7 @@ const apiOfSimulation = {
   list: async (idOfVariant: string) =>
     await executeSimulationCommand({
       command: async () => await commands.listSimulationsOfVariant(idOfVariant),
+      commandIdentifier: "list_simulations_of_variant",
       commandName: "load simulations for this Variant",
       nameOfResource: "simulation list",
       schema: SCHEMA_OF_SIMULATION_IN_VARIANT_LIST.array(),
@@ -98,6 +107,7 @@ const apiOfSimulation = {
   listAgents: async (idOfVariant: string) =>
     await executeSimulationCommand({
       command: async () => await commands.listLudiiAgentsForVariant(idOfVariant),
+      commandIdentifier: "list_ludii_agents_for_variant",
       commandName: "load agents compatible with this Variant",
       nameOfResource: "game-compatible Ludii agents",
       schema: SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
@@ -105,6 +115,7 @@ const apiOfSimulation = {
   listQueued: async () =>
     await executeSimulationCommand({
       command: async () => await commands.listQueuedSimulations(),
+      commandIdentifier: "list_queued_simulations",
       commandName: "load queued simulations",
       nameOfResource: "simulation queue",
       schema: SCHEMA_OF_SIMULATION_IN_QUEUE.array(),
@@ -112,6 +123,7 @@ const apiOfSimulation = {
   listTrials: async (idOfSimulation: string) =>
     await executeSimulationCommand({
       command: async () => await commands.listTrialsOfSimulation(idOfSimulation),
+      commandIdentifier: "list_trials_of_simulation",
       commandName: "load simulation trials",
       nameOfResource: "simulation trials",
       schema: SCHEMA_OF_TRIAL_IN_SIMULATION_LIST.array(),
@@ -119,6 +131,7 @@ const apiOfSimulation = {
   pause: async (idOfSimulation: string) =>
     await executeSimulationCommand({
       command: async () => await commands.pauseSimulation(idOfSimulation),
+      commandIdentifier: "pause_simulation",
       commandName: "pause simulation",
       nameOfResource: "simulation lifecycle",
       schema: SCHEMA_OF_SIMULATION_LIFECYCLE,
@@ -126,6 +139,7 @@ const apiOfSimulation = {
   resume: async (idOfSimulation: string) =>
     await executeSimulationCommand({
       command: async () => await commands.resumeSimulation(idOfSimulation),
+      commandIdentifier: "resume_simulation",
       commandName: "resume simulation",
       nameOfResource: "simulation lifecycle",
       schema: SCHEMA_OF_SIMULATION_LIFECYCLE,
@@ -133,6 +147,7 @@ const apiOfSimulation = {
   stop: async (idOfSimulation: string) =>
     await executeSimulationCommand({
       command: async () => await commands.stopSimulation(idOfSimulation),
+      commandIdentifier: "stop_simulation",
       commandName: "stop simulation",
       nameOfResource: "simulation lifecycle",
       schema: SCHEMA_OF_SIMULATION_LIFECYCLE,
@@ -140,6 +155,7 @@ const apiOfSimulation = {
   updateAnnotations: async (request: RequestToUpdateSimulationAnnotations) =>
     await executeSimulationCommand({
       command: async () => await commands.updateAnnotationsOfSimulation(request),
+      commandIdentifier: "update_annotations_of_simulation",
       commandName: "update simulation details",
       nameOfResource: "simulation update",
       schema: SCHEMA_OF_SIMULATION_UPDATE,

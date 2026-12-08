@@ -2,6 +2,7 @@ import type { DeepKeys } from "@tanstack/react-form";
 
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
+import { reportError } from "@/shared/diagnostics/report-error";
 import {
   type ErrorFromServerFieldOfFormOfEntity,
   applyErrorFromServerField,
@@ -88,7 +89,13 @@ const createOnSubmitOfFormForEntity =
 
     try {
       await props.onSuccess(entity);
-    } catch {
+    } catch (navigationError: unknown) {
+      reportError(navigationError, {
+        boundary: "feedback",
+        component: "createOnSubmitOfFormForEntity",
+        operation: `navigate after ${props.mode} succeeded`,
+        resource: props.namesOfEntity.singular,
+      });
       addNavigationErrorNotificationOfFormForEntity({
         mode: props.mode,
         nameOfRecord,

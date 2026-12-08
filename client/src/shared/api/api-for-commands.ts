@@ -9,6 +9,7 @@ import {
   ErrorForInvalidApiResponse,
   validateApiResponse,
 } from "@/shared/api/validation-of-api-response";
+import { reportError } from "@/shared/diagnostics/report-error";
 
 const isErrorFromTauriCommand = (error: unknown): error is ErrorFromTauriCommand => {
   if (typeof error !== "object" || error === null) {
@@ -26,16 +27,29 @@ const isErrorFromTauriCommand = (error: unknown): error is ErrorFromTauriCommand
   return "message" in error && typeof error.message === "string";
 };
 
+interface ContextOfCommandExecution {
+  boundary: "tauri-command";
+  commandIdentifier: string;
+  feature: string;
+  operation: string;
+  resource: string;
+}
+
 const unwrapResultOfCommand = <TData, TError extends ErrorFromTauriCommand>(
   result: ResultOfCommand<TData, TError>,
   createError: (error: TError) => Error,
+  context: ContextOfCommandExecution,
 ): TData => {
   if (result.status === "error") {
     if (!isErrorFromTauriCommand(result.error)) {
-      throw new ErrorForInvalidCommandResponse();
+      const error = new ErrorForInvalidCommandResponse(result.error);
+      reportError(error, context);
+      throw error;
     }
 
-    throw createError(result.error);
+    const error = createError(result.error);
+    reportError(error, context);
+    throw error;
   }
 
   return result.data;
@@ -43,45 +57,81 @@ const unwrapResultOfCommand = <TData, TError extends ErrorFromTauriCommand>(
 
 interface PropsOfExecuteCommand<TData, TError extends ErrorFromTauriCommand> {
   command: () => Promise<ResultOfCommand<TData, TError>>;
+  commandIdentifier: string;
   commandName: string;
   createError: (error: TError) => Error;
+  feature: string;
+  nameOfResource: string;
 }
 
 const executeCommand = async <TData, TError extends ErrorFromTauriCommand>({
   command,
+  commandIdentifier,
   commandName,
   createError,
+  feature,
+  nameOfResource,
 }: PropsOfExecuteCommand<TData, TError>): Promise<TData> => {
+  const context: ContextOfCommandExecution = {
+    boundary: "tauri-command",
+    commandIdentifier,
+    feature,
+    operation: commandName,
+    resource: nameOfResource,
+  };
+
   const result = await command().catch((error: unknown) => {
     if (error instanceof ErrorFromCommandApi) {
+      reportError(error, context);
       throw error;
     }
 
-    throw new ErrorFromCommandTransport(commandName, error);
+    const transportError = new ErrorFromCommandTransport(commandName, error);
+    reportError(transportError, context);
+    throw transportError;
   });
 
-  return unwrapResultOfCommand(result, createError);
+  return unwrapResultOfCommand(result, createError, context);
 };
 
-interface PropsOfExecuteValidatedCommand<
-  TData,
-  TError extends ErrorFromTauriCommand,
-> extends PropsOfExecuteCommand<TData, TError> {
+interface PropsOfExecuteValidatedCommand<TData, TError extends ErrorFromTauriCommand> {
+  command: () => Promise<ResultOfCommand<TData, TError>>;
+  commandIdentifier: string;
+  commandName: string;
   nameOfResource: string;
   schema: ZodType<TData>;
 }
 
-/** Binds domain error adaptation and response validation into one API boundary. */
+/**
+ * Binds feature error adaptation, command reporting, and response validation into one API boundary.
+ */
 const createValidatedCommandExecutor =
-  <TError extends ErrorFromTauriCommand>(createError: (error: TError) => Error) =>
+  <TError extends ErrorFromTauriCommand>(feature: string, createError: (error: TError) => Error) =>
   async <TData>({
     command,
+    commandIdentifier,
     commandName,
     nameOfResource,
     schema,
-  }: Omit<PropsOfExecuteValidatedCommand<TData, TError>, "createError">): Promise<TData> => {
-    const response = await executeCommand({ command, commandName, createError });
-    return validateApiResponse(schema, response, nameOfResource);
+  }: PropsOfExecuteValidatedCommand<TData, TError>): Promise<TData> => {
+    const response = await executeCommand({
+      command,
+      commandIdentifier,
+      commandName,
+      createError,
+      feature,
+      nameOfResource,
+    });
+    return validateApiResponse({
+      context: {
+        commandIdentifier,
+        feature,
+        operation: commandName,
+      },
+      nameOfResource,
+      response,
+      schema,
+    });
   };
 
 const isCommandLoadError = (error: unknown): boolean =>

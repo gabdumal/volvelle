@@ -260,6 +260,14 @@ A full-page not-found or error state must not leave the user stranded. Entity-sp
 
 Use `EmptyState` for successful empty results and unavailable content that has a distinct explanation. Use `StateOfDataLoadingError` when a query has no usable data and `ErrorAlert` for actionable inline failures such as form submission, lifecycle actions, deletion, or workspace mutations. Keep failure feedback beside the controls or content needed for recovery. Persist domain failures as normal resource content rather than transient notifications. Notification helpers in `shared/components/feedback/notifications/` are reserved for transient confirmations and non-critical post-success navigation feedback; actionable errors must not be communicated only through a toast.
 
+#### Error reporting and diagnostics
+
+User feedback and developer diagnostics are separate responsibilities. Feedback components explain what happened and provide recovery actions; `shared/diagnostics/report-error.ts` emits controlled developer diagnostics. Do not add ad hoc `console.error` calls. Report technical failures at the first boundary that has enough context, and rely on the reporter's cause-chain-aware deduplication when the same underlying failure is later wrapped or displayed by query, alert, or route feedback.
+
+Expected domain rejections (validation, duplicate names, not-found, incompatible configuration, and other explicitly classified business outcomes) do not produce console errors. Operational backend error codes, transport/IPC failures, malformed command responses, API response-schema mismatches, and unexpected route/action exceptions are reported once with safe context such as feature, command identifier, operation, resource, and boundary. Unknown backend error codes default to reportable until they are explicitly classified as expected domain outcomes. Abort errors are not reported.
+
+`ErrorFromCommandTransport`, `ErrorFromCommandApi`, `ErrorForInvalidCommandResponse`, and `ErrorForInvalidApiResponse` preserve their underlying cause or validation information. `ErrorDetails` presents sanitized, copyable diagnostic details without stack traces or rejected response payload values. The full Error object and cause chain remain available in the browser console. Never include request/form values, complete response bodies, or other potentially sensitive user data in reporter context. Feedback components (`ErrorAlert`, `StateOfDataLoadingError`, `DataRefreshWarning`, and `StateOfUnexpectedError`) use the shared reporting hook; do not add a second logger at their callers.
+
 `DialogForResourceDeletion` stays open after a failed deletion and shows its error in the dialog so the user can inspect details and retry. On success it closes, displays success feedback, and then runs the caller's navigation callback. A navigation failure after a successful delete is reported separately; it does not imply that deletion failed.
 
 Use `stateOfQuery` from `shared/query/state-of-query.ts` to distinguish initial loading, initial failure, successful data, stale data after a failed refresh, and idle/disabled queries. Keep stale data visible with a refresh warning and Retry action. A resource-specific not-found classifier may override stale data because a confirmed deletion is authoritative. Keep these decisions in the owning page or section rather than hiding them in a universal query renderer.
@@ -526,6 +534,7 @@ client/src/shared/hooks/                      Generic application hooks
 client/src/shared/lib/                        Domain-independent utilities and helpers
 client/src/shared/providers/                  Application-level context providers
 client/src/shared/query/                      Query keys/operations and production-safe, development-only scenario query adapter
+client/src/shared/diagnostics/                Structured, deduplicated frontend error reporting and safe diagnostic formatting
 client/src/shared/router/                     Shared route loading and development-only scenario adapter, error classification and collection search
 client/src-tauri/src/app/                     Rust/Tauri state and application setup
 client/src-tauri/src/features/                Rust domain models, operations, persistence and Tauri commands

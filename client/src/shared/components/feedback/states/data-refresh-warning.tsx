@@ -6,6 +6,9 @@ import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 import { ErrorDetails } from "@/shared/components/feedback/error-details";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
 import { Button } from "@/shared/components/ui/button";
+import { useReportError } from "@/shared/diagnostics/use-report-error";
+
+const ERROR_REPORT_CONTEXT = { boundary: "feedback", component: "DataRefreshWarning" } as const;
 
 interface PropsOfDataRefreshWarning {
   description?: string;
@@ -30,6 +33,7 @@ const DataRefreshWarning = ({
   } | null>(null);
   const retryFailureIsCurrent = retryFailure !== null && Object.is(retryFailure.sourceError, error);
   const errorToDisplay = retryFailureIsCurrent ? retryFailure.error : error;
+  useReportError(errorToDisplay, ERROR_REPORT_CONTEXT);
   const hasRetryFailed = retryFailureIsCurrent;
 
   let descriptionOfStatus = description;

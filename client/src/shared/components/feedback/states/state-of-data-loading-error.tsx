@@ -11,6 +11,12 @@ import {
 } from "@/shared/components/feedback/states/return-to-parent-action";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Button } from "@/shared/components/ui/button";
+import { useReportError } from "@/shared/diagnostics/use-report-error";
+
+const ERROR_REPORT_CONTEXT = {
+  boundary: "feedback",
+  component: "StateOfDataLoadingError",
+} as const;
 
 interface PropsOfStateOfDataLoadingError {
   description: string;
@@ -37,6 +43,7 @@ const StateOfDataLoadingError = ({
   const retryFailureIsCurrent = retryFailure !== null && Object.is(retryFailure.sourceError, error);
   const errorToDisplay = retryFailureIsCurrent ? retryFailure.error : error;
   const hasRetryFailed = retryFailureIsCurrent;
+  useReportError(errorToDisplay, ERROR_REPORT_CONTEXT);
 
   const descriptionOfError = hasRetryFailed
     ? `${description} The retry failed; this content is still unavailable.`

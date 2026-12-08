@@ -25,6 +25,7 @@ class ErrorFromProjectApi extends ErrorFromCommandApi<CommandErrorOfProject> {
 }
 
 const executeProjectCommand = createValidatedCommandExecutor<CommandErrorOfProject>(
+  "projects",
   (error) => new ErrorFromProjectApi(error),
 );
 
@@ -32,6 +33,7 @@ const apiOfProject = {
   create: async (request: RequestToCreateProject): Promise<ResponseOfProjectDetails> =>
     await executeProjectCommand({
       command: async () => await commands.createProject(request),
+      commandIdentifier: "create_project",
       commandName: "create that project",
       nameOfResource: "project details",
       schema: SCHEMA_OF_PROJECT_DETAILS,
@@ -39,6 +41,7 @@ const apiOfProject = {
   delete: async (id: ResponseOfProjectDetails["id"]): Promise<null> =>
     await executeProjectCommand({
       command: async () => await commands.deleteProject(id),
+      commandIdentifier: "delete_project",
       commandName: "delete that project",
       nameOfResource: "project deletion",
       schema: SCHEMA_OF_DELETE_PROJECT_RESPONSE,
@@ -46,6 +49,7 @@ const apiOfProject = {
   get: async (id: ResponseOfProjectDetails["id"]): Promise<ResponseOfProjectDetails> =>
     await executeProjectCommand({
       command: async () => await commands.getProject(id),
+      commandIdentifier: "get_project",
       commandName: "load that project",
       nameOfResource: "project details",
       schema: SCHEMA_OF_PROJECT_DETAILS,
@@ -53,6 +57,7 @@ const apiOfProject = {
   list: async (): Promise<ProjectInListOfProjects[]> =>
     await executeProjectCommand({
       command: commands.listProjects,
+      commandIdentifier: "list_projects",
       commandName: "load projects",
       nameOfResource: "project list",
       schema: SCHEMA_OF_PROJECT_LIST,
@@ -60,6 +65,7 @@ const apiOfProject = {
   update: async (request: RequestToUpdateProject): Promise<ResponseOfProjectDetails> =>
     await executeProjectCommand({
       command: async () => await commands.updateProject(request),
+      commandIdentifier: "update_project",
       commandName: "update that project",
       nameOfResource: "project details",
       schema: SCHEMA_OF_PROJECT_DETAILS,
