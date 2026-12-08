@@ -78,11 +78,20 @@ The shared entity error renderer was renamed from `ErrorComponentOfEntity` to `P
   - `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route.tsx`
   - `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit/route.tsx`
 
-## Deferred priorities
+## Frontend refactoring priorities
 
-The following findings were recorded during inspection but are deliberately not included in Step 1. They remain frontend refactoring work for later steps.
+The following findings were recorded during the initial inspection and were deliberately excluded from Step 1. Their implementation status is tracked here as the frontend refactoring proceeds.
 
 ### Priority 1 — Consolidate mutually exclusive query-state rendering
+
+**Status: implemented in this change.**
+
+**Implementation:**
+
+- `SectionOfPrototypeConfigurationReference` and `SectionOfAutomaticMaterializationSummary` now select their content through exhaustive IIFE `switch` expressions. Each keeps one shared `Section` wrapper outside the state match.
+- Both workspace components keep refresh warnings inside the `data` case, alongside the retained successfully loaded data. Their `idle` cases explicitly render no content, preserving the previous behavior.
+- `SectionOfSimulationSummary` now derives the summary-section content and the optional results section from one exhaustive IIFE `switch`. Its `Section` wrapper is rendered once, while `SectionOfSimulationResults` remains a sibling section and is only present for the `data` state.
+- `SectionOfSimulationTrialHistory` was inspected as a nearby reference and left unchanged because it already uses the intended common-wrapper and exhaustive-switch structure.
 
 **Target files:**
 
@@ -122,6 +131,6 @@ The following findings were recorded during inspection but are deliberately not 
 ## Progress tracking
 
 - [x] Step 1 — Consolidate the `Page` abstraction and entity-load error page.
-- [ ] Priority 1 — Consolidate mutually exclusive query-state rendering.
+- [x] Priority 1 — Consolidate mutually exclusive query-state rendering.
 - [ ] Priority 2 — Centralize repeated state-derived values.
 - [ ] Priority 3 — Remove repeated route-state page definitions and normalize small finite choices.

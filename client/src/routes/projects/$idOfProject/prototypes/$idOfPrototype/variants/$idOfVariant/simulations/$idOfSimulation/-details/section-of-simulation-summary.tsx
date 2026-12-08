@@ -19,61 +19,71 @@ const SectionOfSimulationSummary = ({
   onRetry,
   stateOfSummary,
 }: PropsOfSectionOfSimulationSummary) => {
-  switch (stateOfSummary.kind) {
-    case "error":
-      return (
-        <Section headingLevel="h2" title="Trial progress">
-          <StateOfDataLoadingError
-            description="The simulation summary could not be loaded. Trial progress and results are unavailable."
-            error={stateOfSummary.error}
-            headingLevel="h3"
-            onRetry={onRetry}
-            title="Simulation summary unavailable"
-          />
-        </Section>
-      );
-
-    case "loading":
-      return (
-        <Section headingLevel="h2" title="Trial progress">
-          <StateOfPendingContent headingLevel="h3" variant="empty" />
-        </Section>
-      );
-
-    case "idle":
-      return (
-        <Section headingLevel="h2" title="Trial progress">
-          <p className="text-sm text-muted-foreground">Trial progress is unavailable.</p>
-        </Section>
-      );
-
-    case "data":
-      return (
-        <>
-          <Section headingLevel="h2" title="Trial progress">
-            {typeof stateOfSummary.refreshError === "undefined" ? null : (
-              <DataRefreshWarning
-                description="The latest simulation summary could not be loaded. Previously loaded progress and results remain visible and may be out of date."
-                error={stateOfSummary.refreshError}
-                onRetry={onRetry}
-              />
-            )}
-            <ProgressOfSimulation
-              countOfTrialsRequested={countOfTrialsRequested}
-              summary={stateOfSummary.data}
+  const content = (() => {
+    switch (stateOfSummary.kind) {
+      case "error":
+        return {
+          content: (
+            <StateOfDataLoadingError
+              description="The simulation summary could not be loaded. Trial progress and results are unavailable."
+              error={stateOfSummary.error}
+              headingLevel="h3"
+              onRetry={onRetry}
+              title="Simulation summary unavailable"
             />
-          </Section>
-          <SectionOfSimulationResults summary={stateOfSummary.data} />
-        </>
-      );
+          ),
+          sectionOfResults: null,
+        };
 
-    default: {
-      const unhandledState: never = stateOfSummary;
-      throw new Error("Unsupported query state.", {
-        cause: unhandledState,
-      });
+      case "loading":
+        return {
+          content: <StateOfPendingContent headingLevel="h3" variant="empty" />,
+          sectionOfResults: null,
+        };
+
+      case "idle":
+        return {
+          content: <p className="text-sm text-muted-foreground">Trial progress is unavailable.</p>,
+          sectionOfResults: null,
+        };
+
+      case "data":
+        return {
+          content: (
+            <>
+              {typeof stateOfSummary.refreshError === "undefined" ? null : (
+                <DataRefreshWarning
+                  description="The latest simulation summary could not be loaded. Previously loaded progress and results remain visible and may be out of date."
+                  error={stateOfSummary.refreshError}
+                  onRetry={onRetry}
+                />
+              )}
+              <ProgressOfSimulation
+                countOfTrialsRequested={countOfTrialsRequested}
+                summary={stateOfSummary.data}
+              />
+            </>
+          ),
+          sectionOfResults: <SectionOfSimulationResults summary={stateOfSummary.data} />,
+        };
+
+      default: {
+        const unhandledState: never = stateOfSummary;
+        throw new Error("Unsupported query state.", {
+          cause: unhandledState,
+        });
+      }
     }
-  }
+  })();
+
+  return (
+    <>
+      <Section headingLevel="h2" title="Trial progress">
+        {content.content}
+      </Section>
+      {content.sectionOfResults}
+    </>
+  );
 };
 
 export { SectionOfSimulationSummary };
