@@ -1,16 +1,16 @@
 package com.gabdumal.volvelle.diagnostics.ludii.dto
 
 /** Runtime facts collected from the exact Ludii JAR loaded by Volvelle. */
-data class DtoOfLudiiCapabilities(
+data class LudiiCapabilities(
     val version: String,
     val javaVersion: String,
-    val classes: List<DtoOfLudiiClass>,
-    val discoveredAgents: List<DtoOfLudiiClass>,
-    val randomSources: List<DtoOfLudiiRandomSource>,
+    val classes: List<LudiiClass>,
+    val discoveredAgents: List<LudiiClass>,
+    val randomSources: List<LudiiRandomSource>,
     val notes: List<String>,
 )
 
-data class DtoOfLudiiClass(
+data class LudiiClass(
     val name: String,
     val present: Boolean,
     val constructors: List<String> = emptyList(),
@@ -26,7 +26,7 @@ data class DtoOfLudiiClass(
     val defaultMaxSearchDepthPerMove: Int? = null,
 )
 
-data class DtoOfLudiiRandomSource(
+data class LudiiRandomSource(
     val source: String,
     val seedControl: String,
     val details: String,
@@ -38,7 +38,7 @@ data class RequestToProbeLudiiSimulation(
     val maxActions: Int? = null,
 )
 
-data class DtoOfPlayerLimits(
+data class PlayerLimits(
     val numberOfPlayer: Int,
     val requestedMaxSeconds: Double,
     val observedMaxSeconds: Double?,
@@ -46,7 +46,7 @@ data class DtoOfPlayerLimits(
     val observedMaxSearchDepth: Int?,
 )
 
-data class DtoOfLudiiCancellationProbe(
+data class LudiiCancellationProbe(
     val countOfActivePlayers: Int,
     val countOfAgentsStarted: Int,
     val agentsObservingInterrupt: List<Int>,
@@ -59,7 +59,7 @@ data class DtoOfLudiiCancellationProbe(
     val allActiveAgentsObservedInterrupt: Boolean,
 )
 
-data class DtoOfLudiiAgentControlsProbe(
+data class LudiiAgentControlsProbe(
     val version: String,
     val nameOfGame: String,
     val classOfModel: String,
@@ -67,20 +67,20 @@ data class DtoOfLudiiAgentControlsProbe(
     val isSimultaneous: Boolean,
     val requestedMaxIterations: Int,
     val requestedMaxSearchDepth: Int,
-    val limitsOfPlayers: List<DtoOfPlayerLimits>,
-    val limitsOfPlayersDuringPlayout: List<DtoOfPlayerLimits>,
-    val cancellation: DtoOfLudiiCancellationProbe,
+    val limitsOfPlayers: List<PlayerLimits>,
+    val limitsOfPlayersDuringPlayout: List<PlayerLimits>,
+    val cancellation: LudiiCancellationProbe,
     val notes: List<String>,
 )
 
-data class DtoOfLudiiAgentTiming(
+data class LudiiAgentTiming(
     val slotOfAgent: Int,
     val countOfDecisions: Int,
     val totalThinkingTimeInMilliseconds: Long,
     val averageThinkingTimeInMilliseconds: Double,
 )
 
-data class DtoOfLudiiSimulationProbe(
+data class LudiiSimulationProbe(
     val version: String,
     val nameOfGame: String,
     val seed: Long,
@@ -97,7 +97,7 @@ data class DtoOfLudiiSimulationProbe(
     val mappingsOfPlayersToAgentsAtInitialization: List<Int>,
     val mappingsOfPlayersToAgentsAtCompletion: List<Int>,
     val durationOfPlayoutInMilliseconds: Long,
-    val timingsOfAgents: List<DtoOfLudiiAgentTiming>,
+    val timingsOfAgents: List<LudiiAgentTiming>,
     val moveTraceSerializationRoundTripMatches: Boolean,
     val serializedMoveTrace: List<String>,
     val trialOver: Boolean,
@@ -105,7 +105,7 @@ data class DtoOfLudiiSimulationProbe(
     val endType: String?,
     val ranking: List<Double>,
     val moveTrace: List<String>,
-    val compatibleAgents: List<DtoOfLudiiClass>,
+    val compatibleAgents: List<LudiiClass>,
     val sameSeedInitialStateMatches: Boolean,
     val differentSeedChangesInitialState: Boolean,
     val sameSeedReplayMatches: Boolean,

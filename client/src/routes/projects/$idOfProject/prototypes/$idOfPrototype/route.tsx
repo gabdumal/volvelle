@@ -37,7 +37,7 @@ const StateOfMissingPrototypeRoute = () => {
   );
 };
 
-const ErrorStateForPrototypeRoute = ({ error }: ErrorComponentProps) => {
+const ErrorStateForRouteToViewPrototypeDetails = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype } = useParams({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype",
   });
@@ -71,7 +71,7 @@ const OutletOfPrototypeRoute = () => {
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype")({
   component: OutletOfPrototypeRoute,
-  errorComponent: ErrorStateForPrototypeRoute,
+  errorComponent: ErrorStateForRouteToViewPrototypeDetails,
   loader: async ({ abortController, context, params, preload }) => {
     await loadEntityWithDevelopmentState({
       abortController,

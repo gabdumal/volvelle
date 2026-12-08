@@ -1,7 +1,9 @@
 package com.gabdumal.volvelle.service.ludii.inspection
 
 import com.gabdumal.volvelle.transport.games.dto.CategoryOfOriginDefinitionInLudiiInspection
+import com.gabdumal.volvelle.transport.games.dto.KindOfOriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.OriginDefinitionInLudiiInspection
+import com.gabdumal.volvelle.transport.games.dto.SelectionModeOfOriginDefinitionInLudiiInspection
 import game.Game
 import main.options.OptionCategory
 
@@ -14,7 +16,7 @@ class MapperOfLudiiRulesets {
 
         val defaultOrigin =
             OriginDefinitionInLudiiInspection(
-                kind = "defaultGame",
+                kind = KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME,
                 displayName = "Default Game",
                 indexOfDeclaration = 0,
                 priority = 0,
@@ -25,7 +27,7 @@ class MapperOfLudiiRulesets {
                                 ?: error("Ludii did not resolve a default selection for '${category.heading()}'.")
                         CategoryOfOriginDefinitionInLudiiInspection(
                             headingOfOptionCategory = category.heading(),
-                            selectionMode = "fixed",
+                            selectionMode = SelectionModeOfOriginDefinitionInLudiiInspection.FIXED,
                             selectionOfBase = selection,
                             selections = listOf(selection),
                         )
@@ -53,7 +55,7 @@ class MapperOfLudiiRulesets {
                                     ?: error("No base selection is available for option category '$heading'.")
                             CategoryOfOriginDefinitionInLudiiInspection(
                                 headingOfOptionCategory = heading,
-                                selectionMode = "fixed",
+                                selectionMode = SelectionModeOfOriginDefinitionInLudiiInspection.FIXED,
                                 selectionOfBase = fixedSelection,
                                 selections = listOf(fixedSelection),
                             )
@@ -77,7 +79,7 @@ class MapperOfLudiiRulesets {
 
                             CategoryOfOriginDefinitionInLudiiInspection(
                                 headingOfOptionCategory = heading,
-                                selectionMode = "variation",
+                                selectionMode = SelectionModeOfOriginDefinitionInLudiiInspection.VARIATION,
                                 selectionOfBase = baseSelection,
                                 selections = selections.distinct(),
                             )
@@ -85,7 +87,7 @@ class MapperOfLudiiRulesets {
                     }
 
                 OriginDefinitionInLudiiInspection(
-                    kind = "ruleset",
+                    kind = KindOfOriginDefinitionInLudiiInspection.RULESET,
                     displayName = ruleset.heading().removePrefix("Ruleset/"),
                     indexOfDeclaration = indexOfDeclaration + 1,
                     priority = ruleset.priority(),

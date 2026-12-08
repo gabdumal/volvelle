@@ -22,19 +22,19 @@ import {
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
-interface PropsOfPageForPrototypeCreation {
+interface PropsOfPageToCreatePrototype {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   onRetryProject: () => Promise<void>;
   refreshErrorOfProject: Error | null;
 }
 
-const PageForPrototypeCreation = ({
+const PageToCreatePrototype = ({
   ancestors,
   idOfProject,
   onRetryProject,
   refreshErrorOfProject,
-}: PropsOfPageForPrototypeCreation) => {
+}: PropsOfPageToCreatePrototype) => {
   const mutation = useCreateMutationOfPrototype();
   const navigate = useNavigate();
 
@@ -78,7 +78,7 @@ const PageForPrototypeCreation = ({
   );
 };
 
-const RouteViewForPrototypeCreation = () => {
+const ViewToCreatePrototype = () => {
   const { idOfProject } = RouteOfProject.useParams();
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const refreshErrorOfProject = throwIfQueryHasError(
@@ -91,7 +91,7 @@ const RouteViewForPrototypeCreation = () => {
   };
 
   return (
-    <PageForPrototypeCreation
+    <PageToCreatePrototype
       ancestors={createAncestorsOfPrototype(project)}
       idOfProject={idOfProject}
       onRetryProject={retryProject}
@@ -101,7 +101,7 @@ const RouteViewForPrototypeCreation = () => {
 };
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/create")({
-  component: RouteViewForPrototypeCreation,
+  component: ViewToCreatePrototype,
   loader: loaderForStateOfDevelopmentRoute("/projects/$idOfProject/prototypes/create"),
 });
 

@@ -3,7 +3,7 @@ use super::*;
 pub async fn get_variant_snapshot(
     database: &SqlitePool,
     id_of_variant: IdOfVariant,
-) -> Result<SnapshotOfVariantFromStorage, ErrorOfSimulationPersistence> {
+) -> Result<SnapshotOfVariantFromDatabase, ErrorOfSimulationPersistence> {
     let row = sqlx::query_as::<_, (String, String, String, String)>(
         "SELECT variants.fingerprint, variants.json_of_options_in_effect, \
          variants.json_of_metadata_of_game, prototypes.content \
@@ -24,7 +24,7 @@ pub async fn get_variant_snapshot(
         ));
     }
 
-    Ok(SnapshotOfVariantFromStorage {
+    Ok(SnapshotOfVariantFromDatabase {
         id: id_of_variant,
         content_of_source: row.3.clone(),
         fingerprint_of_source_content: super::super::model::fingerprint_of_ludii_source(&row.3),

@@ -1,8 +1,8 @@
 package com.gabdumal.volvelle.diagnostics.ludii
 
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiAgentControlsProbe
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiCancellationProbe
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfPlayerLimits
+import com.gabdumal.volvelle.diagnostics.ludii.dto.LudiiAgentControlsProbe
+import com.gabdumal.volvelle.diagnostics.ludii.dto.LudiiCancellationProbe
+import com.gabdumal.volvelle.diagnostics.ludii.dto.PlayerLimits
 import com.gabdumal.volvelle.diagnostics.ludii.dto.RequestToProbeLudiiSimulation
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import org.apache.commons.rng.core.source64.SplitMix64
@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 class ProbeOfLudiiAgentControls(
     private val loader: LoaderOfLudiiGame,
 ) {
-    fun probe(request: RequestToProbeLudiiSimulation): DtoOfLudiiAgentControlsProbe {
+    fun probe(request: RequestToProbeLudiiSimulation): LudiiAgentControlsProbe {
         val source =
             request.contentOfSource
                 ?.takeIf(String::isNotBlank)
@@ -31,7 +31,7 @@ class ProbeOfLudiiAgentControls(
         val limitsOfPlayersDuringPlayout = inspectPlayoutLimitForwarding(source, seed)
         val cancellation = inspectCooperativeCancellation(source, seed)
 
-        return DtoOfLudiiAgentControlsProbe(
+        return LudiiAgentControlsProbe(
             version = main.Constants.LUDEME_VERSION,
             nameOfGame = gameInfo.nameOfGame,
             classOfModel = gameInfo.classOfModel,
@@ -94,7 +94,7 @@ class ProbeOfLudiiAgentControls(
                 limitsOfPlayers =
                     (1..countOfPlayers).map { numberOfPlayer ->
                         val observed = recorded[numberOfPlayer]
-                        DtoOfPlayerLimits(
+                        PlayerLimits(
                             numberOfPlayer = numberOfPlayer,
                             requestedMaxSeconds = timeLimits[numberOfPlayer],
                             observedMaxSeconds = observed?.maxSeconds,
@@ -108,7 +108,7 @@ class ProbeOfLudiiAgentControls(
     private fun inspectPlayoutLimitForwarding(
         source: String,
         seed: Long,
-    ): List<DtoOfPlayerLimits> =
+    ): List<PlayerLimits> =
         loader.withMaterializedSource(source) { file ->
             val game = loader.loadDefault(file)
             val context = newContext(game, seed)
@@ -128,7 +128,7 @@ class ProbeOfLudiiAgentControls(
 
             (1..countOfPlayers).map { numberOfPlayer ->
                 val observed = recorded[numberOfPlayer]
-                DtoOfPlayerLimits(
+                PlayerLimits(
                     numberOfPlayer = numberOfPlayer,
                     requestedMaxSeconds = PLAYOUT_THINKING_TIME,
                     observedMaxSeconds = observed?.maxSeconds,
@@ -141,7 +141,7 @@ class ProbeOfLudiiAgentControls(
     private fun inspectCooperativeCancellation(
         source: String,
         seed: Long,
-    ): DtoOfLudiiCancellationProbe =
+    ): LudiiCancellationProbe =
         loader.withMaterializedSource(source) { file ->
             val game = loader.loadDefault(file)
             val context = newContext(game, seed)
@@ -183,7 +183,7 @@ class ProbeOfLudiiAgentControls(
             val durationOfInterruptInMilliseconds = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
             val countOfTrialMovesAfter = context.trial().numMoves()
 
-            DtoOfLudiiCancellationProbe(
+            LudiiCancellationProbe(
                 countOfActivePlayers = activePlayers.size,
                 countOfAgentsStarted = countOfAgentsStarted,
                 agentsObservingInterrupt = interruptedPlayers.toList(),
@@ -217,7 +217,7 @@ class ProbeOfLudiiAgentControls(
         val classOfModel: String,
         val isAlternating: Boolean,
         val isSimultaneous: Boolean,
-        val limitsOfPlayers: List<DtoOfPlayerLimits>,
+        val limitsOfPlayers: List<PlayerLimits>,
     )
 
     private class AgentOfRecordedLimits(

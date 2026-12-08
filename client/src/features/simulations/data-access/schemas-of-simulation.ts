@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import type {
-  DtoOfLudiiAgentsForGame,
-  DtoOfLudiiRegisteredAgent_Serialize,
+  LudiiAgentsForGame,
+  LudiiRegisteredAgent_Serialize,
   PlayerStatisticsInSimulationSummary_Serialize,
   ResponseOfSimulationCreation_Serialize,
   ResponseOfSimulationDetails_Serialize,
@@ -30,7 +30,7 @@ const SCHEMA_OF_LUDII_REGISTERED_AGENT = z.object({
   registeredName: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
   seedability: z.enum(["GUARANTEED", "NOT_GUARANTEED", "UNVERIFIED"]),
   seedabilityDetails: z.string(),
-}) satisfies z.ZodType<DtoOfLudiiRegisteredAgent_Serialize>;
+}) satisfies z.ZodType<LudiiRegisteredAgent_Serialize>;
 
 const SCHEMA_OF_LUDII_AGENTS_FOR_GAME = z.object({
   countOfPlayers: z.number().int().positive(),
@@ -44,7 +44,7 @@ const SCHEMA_OF_LUDII_AGENTS_FOR_GAME = z.object({
   notes: z.array(z.string()),
   registeredAgentNames: z.array(z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING)),
   version: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
-}) satisfies z.ZodType<DtoOfLudiiAgentsForGame>;
+}) satisfies z.ZodType<LudiiAgentsForGame>;
 
 const createSchemaOfSimulationRecord = () =>
   z.object({

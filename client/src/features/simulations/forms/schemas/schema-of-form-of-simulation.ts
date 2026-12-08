@@ -4,6 +4,7 @@ import type { RequestToCreateSimulation_Deserialize as RequestToCreateSimulation
 
 import {
   DEFAULT_COUNT_OF_TRIALS,
+  MAXIMUM_VALUE_OF_I32,
   MAXIMUM_VALUE_OF_U32,
   MINIMUM_POSITIVE_VALUE,
   PLAYER_NUMBER_OFFSET,
@@ -38,11 +39,21 @@ const SCHEMA_OF_OPTIONAL_POSITIVE_NUMBER_INPUT = z
     "Enter a positive finite number or leave blank to use the Ludii default.",
   );
 
-const SCHEMA_OF_OPTIONAL_POSITIVE_U32_INPUT = z
+const isPositiveI32Input = (value: string): boolean => {
+  const parsed = Number(value);
+  return (
+    value.trim().length > EMPTY &&
+    Number.isInteger(parsed) &&
+    parsed >= MINIMUM_POSITIVE_VALUE &&
+    parsed <= MAXIMUM_VALUE_OF_I32
+  );
+};
+
+const SCHEMA_OF_OPTIONAL_POSITIVE_I32_INPUT = z
   .string()
   .refine(
-    (value) => value.trim().length === EMPTY || isPositiveU32Input(value),
-    "Enter a positive 32-bit integer or leave blank to use the Ludii default.",
+    (value) => value.trim().length === EMPTY || isPositiveI32Input(value),
+    `Enter a positive integer no greater than ${MAXIMUM_VALUE_OF_I32.toLocaleString()} or leave blank to use the Ludii default.`,
   );
 
 const SCHEMA_OF_REQUIRED_POSITIVE_U32_INPUT = z
@@ -51,8 +62,8 @@ const SCHEMA_OF_REQUIRED_POSITIVE_U32_INPUT = z
 
 const SCHEMA_OF_ASSIGNMENT_INPUT = z.object({
   leniency: SCHEMA_OF_OPTIONAL_FINITE_NUMBER_INPUT,
-  maxIterationsPerMove: SCHEMA_OF_OPTIONAL_POSITIVE_U32_INPUT,
-  maxSearchDepthPerMove: SCHEMA_OF_OPTIONAL_POSITIVE_U32_INPUT,
+  maxIterationsPerMove: SCHEMA_OF_OPTIONAL_POSITIVE_I32_INPUT,
+  maxSearchDepthPerMove: SCHEMA_OF_OPTIONAL_POSITIVE_I32_INPUT,
   maxSecondsPerMove: SCHEMA_OF_OPTIONAL_POSITIVE_NUMBER_INPUT,
   registeredAgentName: z.string().min(AT_LEAST_ONE, "Choose a compatible agent for this player."),
 });
@@ -62,7 +73,7 @@ const SCHEMA_OF_FORM_OF_SIMULATION = z.object({
     .array(SCHEMA_OF_ASSIGNMENT_INPUT)
     .min(AT_LEAST_ONE, "At least one player assignment is required."),
   countOfTrialsRequested: SCHEMA_OF_REQUIRED_POSITIVE_U32_INPUT,
-  maxTurnsPerPlayer: SCHEMA_OF_OPTIONAL_POSITIVE_U32_INPUT,
+  maxTurnsPerPlayer: SCHEMA_OF_OPTIONAL_POSITIVE_I32_INPUT,
   name: createSchemaOfEntityName("simulation", RULES_OF_SIMULATION.name),
   notes: createSchemaOfEntityNotes(RULES_OF_SIMULATION.notes.maxGraphemes),
 });

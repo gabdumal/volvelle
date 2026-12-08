@@ -10,7 +10,7 @@ import {
 } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfProject,
-  type ProjectListItem,
+  type ProjectInListOfProjects,
   type RequestToCreateProject,
   type RequestToUpdateProject,
   type ResponseOfProjectDetails,
@@ -50,7 +50,7 @@ const apiOfProject = {
       nameOfResource: "project details",
       schema: SCHEMA_OF_PROJECT_DETAILS,
     }),
-  list: async (): Promise<ProjectListItem[]> =>
+  list: async (): Promise<ProjectInListOfProjects[]> =>
     await executeProjectCommand({
       command: commands.listProjects,
       commandName: "load projects",

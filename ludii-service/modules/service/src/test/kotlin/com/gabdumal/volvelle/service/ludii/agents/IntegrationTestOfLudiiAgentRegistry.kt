@@ -12,7 +12,10 @@ class IntegrationTestOfLudiiAgentRegistry :
     FunSpec({
         test("lists agents through Ludii's game-filtered registry") {
             val source = requireNotNull(javaClass.getResource("/games/Tic-Tac-Toe.lud")).readText()
-            val result = ListerOfLudiiAgents(LoaderOfLudiiGame()).list(RequestToInspectLudiiAgents(source))
+            val result =
+                ListerOfLudiiAgents(LoaderOfLudiiGame()).list(
+                    RequestToInspectLudiiAgents(source, emptyList()),
+                )
             val names = result.registeredAgentNames
 
             result.version shouldBe "1.3.14"
@@ -26,7 +29,10 @@ class IntegrationTestOfLudiiAgentRegistry :
 
         test("filters registered agents for simultaneous games") {
             val source = requireNotNull(javaClass.getResource("/games/Rock-Paper-Scissors.lud")).readText()
-            val result = ListerOfLudiiAgents(LoaderOfLudiiGame()).list(RequestToInspectLudiiAgents(source))
+            val result =
+                ListerOfLudiiAgents(LoaderOfLudiiGame()).list(
+                    RequestToInspectLudiiAgents(source, emptyList()),
+                )
             val names = result.registeredAgentNames
 
             result.isSimultaneous shouldBe true

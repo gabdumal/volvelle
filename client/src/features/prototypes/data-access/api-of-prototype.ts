@@ -34,35 +34,35 @@ const executePrototypeCommand = createValidatedCommandExecutor<CommandErrorOfPro
 const apiOfPrototype = {
   create: async (request: RequestToCreatePrototype): Promise<ResponseOfPrototypeCreation> =>
     await executePrototypeCommand({
-      command: async () => await commands.createPrototypeForProject(request),
+      command: async () => await commands.createPrototypeInProject(request),
       commandName: "create that prototype",
       nameOfResource: "prototype creation",
       schema: SCHEMA_OF_PROTOTYPE_CREATION,
     }),
   delete: async (idOfProject: string, idOfPrototype: string): Promise<null> =>
     await executePrototypeCommand({
-      command: async () => await commands.deletePrototypeOfProject(idOfProject, idOfPrototype),
+      command: async () => await commands.deletePrototypeInProject(idOfProject, idOfPrototype),
       commandName: "delete that prototype",
       nameOfResource: "prototype deletion",
       schema: SCHEMA_OF_DELETE_PROTOTYPE_RESPONSE,
     }),
   get: async (idOfProject: string, idOfPrototype: string): Promise<ResponseOfPrototypeDetails> =>
     await executePrototypeCommand({
-      command: async () => await commands.getPrototypeOfProject(idOfProject, idOfPrototype),
+      command: async () => await commands.getPrototypeInProject(idOfProject, idOfPrototype),
       commandName: "load that prototype",
       nameOfResource: "prototype details",
       schema: SCHEMA_OF_PROTOTYPE_DETAILS,
     }),
   list: async (idOfProject: string): Promise<PrototypeInProjectList[]> =>
     await executePrototypeCommand({
-      command: async () => await commands.listPrototypesOfProject(idOfProject),
+      command: async () => await commands.listPrototypesInProject(idOfProject),
       commandName: "load prototypes",
       nameOfResource: "prototype list",
       schema: SCHEMA_OF_PROTOTYPE_LIST,
     }),
   update: async (request: RequestToUpdatePrototype): Promise<PrototypeInProjectList> =>
     await executePrototypeCommand({
-      command: async () => await commands.updatePrototypeOfProject(request),
+      command: async () => await commands.updatePrototypeInProject(request),
       commandName: "update that prototype",
       nameOfResource: "prototype list item",
       schema: SCHEMA_OF_PROTOTYPE_LIST_ITEM,

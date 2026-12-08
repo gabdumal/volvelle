@@ -27,7 +27,7 @@ const StateOfMissingVariantRoute = () => {
   );
 };
 
-const ErrorStateForVariantRoute = ({ error }: ErrorComponentProps) => {
+const ErrorStateForRouteToViewVariantDetails = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype } = useParams({ from: ID_OF_ROUTE_FOR_VARIANT });
 
   return (
@@ -55,7 +55,7 @@ const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
 )({
   component: Outlet,
-  errorComponent: ErrorStateForVariantRoute,
+  errorComponent: ErrorStateForRouteToViewVariantDetails,
   loader: async ({ abortController, context, params, preload }) => {
     const variants = await loadEntityWithDevelopmentState({
       abortController,

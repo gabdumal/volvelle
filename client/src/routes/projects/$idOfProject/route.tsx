@@ -22,7 +22,7 @@ const StateOfMissingProjectRoute = () => (
   </Page>
 );
 
-const ErrorStateForProjectRoute = ({ error }: ErrorComponentProps) => {
+const ErrorStateForRouteToViewProjectDetails = ({ error }: ErrorComponentProps) => {
   const { idOfProject } = useParams({ from: "/projects/$idOfProject" });
 
   return (
@@ -39,7 +39,7 @@ const ErrorStateForProjectRoute = ({ error }: ErrorComponentProps) => {
 
 const Route = createFileRoute("/projects/$idOfProject")({
   component: Outlet,
-  errorComponent: ErrorStateForProjectRoute,
+  errorComponent: ErrorStateForRouteToViewProjectDetails,
   loader: async ({ abortController, context, params, preload }) => {
     await loadEntityWithDevelopmentState({
       abortController,

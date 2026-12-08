@@ -4,7 +4,7 @@ use tauri::State;
 
 use crate::{
     app::state::StateOfApp,
-    integrations::ludii::{DtoOfLudiiAgentsForGame, DtoOfLudiiRegisteredAgent, RuntimeOfLudii},
+    integrations::ludii::{LudiiAgentsForGame, LudiiRegisteredAgent, RuntimeOfLudii},
     shared::domain::ids::{IdOfSimulation, IdOfVariant, parse_typed_id},
 };
 
@@ -76,7 +76,7 @@ pub async fn list_ludii_agents_for_variant(
     state: State<'_, StateOfApp>,
     ludii_runtime: State<'_, RuntimeOfLudii>,
     id_of_variant: String,
-) -> Result<DtoOfLudiiAgentsForGame, CommandErrorOfSimulation> {
+) -> Result<LudiiAgentsForGame, CommandErrorOfSimulation> {
     let id_of_variant = parse_id_of_variant(&id_of_variant)?;
     let variant = persistence::get_variant_snapshot(&state.database, id_of_variant)
         .await
@@ -102,7 +102,7 @@ pub async fn inspect_ludii_agents_for_variant(
     ludii_runtime: State<'_, RuntimeOfLudii>,
     id_of_variant: String,
     registered_names: Vec<String>,
-) -> Result<Vec<DtoOfLudiiRegisteredAgent>, CommandErrorOfSimulation> {
+) -> Result<Vec<LudiiRegisteredAgent>, CommandErrorOfSimulation> {
     let id_of_variant = parse_id_of_variant(&id_of_variant)?;
     let variant = persistence::get_variant_snapshot(&state.database, id_of_variant)
         .await
@@ -219,7 +219,7 @@ fn unique_registered_agent_names(registered_names: &[String]) -> Vec<String> {
 }
 
 fn ensure_agents_are_compatible(
-    discovery: &DtoOfLudiiAgentsForGame,
+    discovery: &LudiiAgentsForGame,
     requested_names: &[String],
 ) -> Result<(), ErrorOfSimulationOperation> {
     let available_names = discovery
@@ -502,7 +502,7 @@ mod tests {
     use super::{ensure_agents_are_compatible, unique_registered_agent_names};
     use crate::{
         features::simulations::operations::ErrorOfSimulationOperation,
-        integrations::ludii::DtoOfLudiiAgentsForGame,
+        integrations::ludii::LudiiAgentsForGame,
     };
 
     #[test]
@@ -519,7 +519,7 @@ mod tests {
 
     #[test]
     fn compatibility_validation_rejects_names_not_reported_by_ludii() {
-        let discovery = DtoOfLudiiAgentsForGame {
+        let discovery = LudiiAgentsForGame {
             version: "1.3.14".to_owned(),
             java_version: "25".to_owned(),
             name_of_game: "Tic-Tac-Toe".to_owned(),

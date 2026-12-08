@@ -55,6 +55,70 @@ fn attributes(
 }
 
 #[test]
+fn execution_limits_must_fit_the_signed_32_bit_ludii_api() {
+    let mut attributes_with_invalid_turn_limit = attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    );
+    attributes_with_invalid_turn_limit.max_turns_per_player = Some(i32::MAX as u32 + 1);
+    assert!(matches!(
+        validate_attributes(&attributes_with_invalid_turn_limit),
+        Err(ErrorOfSimulation::InvalidMaximumTurnLimit)
+    ));
+
+    let mut attributes_with_invalid_iteration_limit = attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    );
+    attributes_with_invalid_iteration_limit.assignments[0]
+        .configuration
+        .max_iterations_per_move = Some(i32::MAX as u32 + 1);
+    assert!(matches!(
+        validate_attributes(&attributes_with_invalid_iteration_limit),
+        Err(ErrorOfSimulation::InvalidAgentLimit)
+    ));
+
+    let mut attributes_with_invalid_search_depth = attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    );
+    attributes_with_invalid_search_depth.assignments[0]
+        .configuration
+        .max_search_depth_per_move = Some(i32::MAX as u32 + 1);
+    assert!(matches!(
+        validate_attributes(&attributes_with_invalid_search_depth),
+        Err(ErrorOfSimulation::InvalidAgentLimit)
+    ));
+}
+
+#[test]
+fn legacy_unsigned_execution_limits_remain_readable_when_reconstituting_simulations() {
+    let mut attributes = attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    );
+    attributes.max_turns_per_player = Some(i32::MAX as u32 + 1);
+    for assignment in &mut attributes.assignments {
+        assignment.configuration.max_iterations_per_move = Some(i32::MAX as u32 + 1);
+        assignment.configuration.max_search_depth_per_move = Some(i32::MAX as u32 + 1);
+    }
+
+    let configuration = ConfigurationOfSimulation {
+        variant: attributes.variant,
+        count_of_trials_requested: attributes.count_of_trials_requested,
+        master_seed: 1,
+        max_turns_per_player: attributes.max_turns_per_player,
+        assignments: attributes.assignments,
+        assessment_of_game_randomness: attributes.assessment_of_game_randomness,
+        version_of_ludii: attributes.version_of_ludii,
+        version_of_java: attributes.version_of_java,
+        version_of_trial_seed_derivation: VERSION_OF_TRIAL_SEED_DERIVATION,
+    };
+
+    assert!(validate_configuration(&configuration).is_ok());
+}
+
+#[test]
 fn updating_annotations_preserves_the_immutable_execution_configuration() {
     let mut simulation = Simulation::build(attributes(
         SeedabilityOfRandomSource::Guaranteed,

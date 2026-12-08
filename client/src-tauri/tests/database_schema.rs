@@ -2,7 +2,7 @@ mod support;
 
 use std::collections::HashSet;
 
-use sqlx::SqlitePool;
+use sqlx::{Connection, SqliteConnection, SqlitePool};
 
 use volvelle_lib::shared::domain::ids::{IdOfOriginDefinition, IdOfPrototype, IdOfVariant};
 
@@ -27,6 +27,149 @@ async fn names_of_table_columns(database: &SqlitePool, table_name: &str) -> Hash
 }
 
 #[tokio::test]
+async fn relationship_table_rename_preserves_existing_rows_and_foreign_keys() {
+    let mut database = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    sqlx::query("PRAGMA foreign_keys = ON")
+        .execute(&mut database)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/001_initial_schema.sql"))
+        .execute(&mut database)
+        .await
+        .unwrap();
+
+    sqlx::query("INSERT INTO projects (id, name, key_of_name, notes) VALUES ('project-1', 'Project', 'project', '')")
+        .execute(&mut database)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO prototypes (id, id_of_project, name, key_of_name, notes, name_of_source_file, content) VALUES ('prototype-1', 'project-1', 'Prototype', 'prototype', '', 'game.lud', '(game \"Test\")')")
+        .execute(&mut database)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO option_categories_of_prototype (id, id_of_prototype, tag, heading, declaration_order, json_of_argument_tags) VALUES ('category-1', 'prototype-1', 'Board', 'Board Size', 0, '[]')")
+        .execute(&mut database)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO option_items_of_category (id, id_of_option_category, id_of_prototype, selection, json_of_headings_of_menu, description, priority, declaration_order, json_of_arguments) VALUES ('item-1', 'category-1', 'prototype-1', 'Board Size/7', '[\"Board Size\",\"7\"]', NULL, 0, 0, '[]')")
+        .execute(&mut database)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES ('origin-1', 'prototype-1', 'defaultGame', 'Default Game', 0, 0)")
+        .execute(&mut database)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO origin_definition_categories (id_of_origin_definition, id_of_option_category, id_of_prototype, selection_mode, id_of_base_option_item) VALUES ('origin-1', 'category-1', 'prototype-1', 'fixed', 'item-1')")
+        .execute(&mut database)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO origin_definition_items (id_of_origin_definition, id_of_option_category, id_of_option_item, id_of_prototype, is_base_selection) VALUES ('origin-1', 'category-1', 'item-1', 'prototype-1', 1)")
+        .execute(&mut database)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint, json_of_options_in_effect, json_of_metadata_of_game) VALUES ('variant-1', 'prototype-1', NULL, NULL, '', 'fingerprint', 1, '[]', '{}')")
+        .execute(&mut database)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO variant_option_selections (id_of_variant, id_of_option_category, id_of_option_item, id_of_prototype) VALUES ('variant-1', 'category-1', 'item-1', 'prototype-1')")
+        .execute(&mut database)
+        .await
+        .unwrap();
+
+    sqlx::raw_sql(include_str!(
+        "../migrations/002_rename_relationship_tables.sql"
+    ))
+    .execute(&mut database)
+    .await
+    .unwrap();
+
+    let tables_and_count_queries: [(&'static str, &'static str); 3] = [
+        (
+            "categories_of_origin_definition",
+            "SELECT COUNT(*) FROM categories_of_origin_definition",
+        ),
+        (
+            "items_of_origin_definition",
+            "SELECT COUNT(*) FROM items_of_origin_definition",
+        ),
+        (
+            "option_selections_of_variant",
+            "SELECT COUNT(*) FROM option_selections_of_variant",
+        ),
+    ];
+    for (table, count_query) in tables_and_count_queries {
+        let count = sqlx::query_scalar::<_, i64>(count_query)
+            .fetch_one(&mut database)
+            .await
+            .unwrap();
+        assert_eq!(count, 1, "the migration must preserve rows in {table}");
+    }
+
+    let selection_mode = sqlx::query_scalar::<_, String>(
+        "SELECT selection_mode FROM categories_of_origin_definition \
+         WHERE id_of_origin_definition = 'origin-1' AND id_of_option_category = 'category-1'",
+    )
+    .fetch_one(&mut database)
+    .await
+    .unwrap();
+    assert_eq!(selection_mode, "fixed");
+
+    let base_selection = sqlx::query_scalar::<_, i64>(
+        "SELECT is_base_selection FROM items_of_origin_definition \
+         WHERE id_of_origin_definition = 'origin-1' AND id_of_option_item = 'item-1'",
+    )
+    .fetch_one(&mut database)
+    .await
+    .unwrap();
+    assert_eq!(base_selection, 1);
+
+    let selected_item = sqlx::query_scalar::<_, String>(
+        "SELECT id_of_option_item FROM option_selections_of_variant \
+         WHERE id_of_variant = 'variant-1' AND id_of_option_category = 'category-1'",
+    )
+    .fetch_one(&mut database)
+    .await
+    .unwrap();
+    assert_eq!(selected_item, "item-1");
+
+    let referenced_tables =
+        sqlx::query_scalar::<_, String>("SELECT \"table\" FROM pragma_foreign_key_list(?)")
+            .bind("items_of_origin_definition")
+            .fetch_all(&mut database)
+            .await
+            .unwrap();
+    assert!(referenced_tables.contains(&"categories_of_origin_definition".to_owned()));
+
+    for statement in [
+        "UPDATE categories_of_origin_definition SET selection_mode = 'variation' WHERE id_of_origin_definition = 'origin-1'",
+        "UPDATE items_of_origin_definition SET is_base_selection = 0 WHERE id_of_origin_definition = 'origin-1'",
+        "UPDATE option_selections_of_variant SET id_of_option_item = 'item-1' WHERE id_of_variant = 'variant-1'",
+        "DELETE FROM categories_of_origin_definition WHERE id_of_origin_definition = 'origin-1'",
+        "DELETE FROM items_of_origin_definition WHERE id_of_origin_definition = 'origin-1'",
+        "DELETE FROM option_selections_of_variant WHERE id_of_variant = 'variant-1'",
+    ] {
+        assert!(
+            sqlx::query(statement).execute(&mut database).await.is_err(),
+            "renamed relationship table must retain its immutability trigger: {statement}"
+        );
+    }
+
+    sqlx::query("INSERT INTO option_items_of_category (id, id_of_option_category, id_of_prototype, selection, json_of_headings_of_menu, description, priority, declaration_order, json_of_arguments) VALUES ('item-2', 'category-1', 'prototype-1', 'Board Size/8', '[\"Board Size\",\"8\"]', NULL, 0, 1, '[]')")
+        .execute(&mut database)
+        .await
+        .unwrap();
+    let duplicate_base_selection = sqlx::query("INSERT INTO items_of_origin_definition (id_of_origin_definition, id_of_option_category, id_of_option_item, id_of_prototype, is_base_selection) VALUES ('origin-1', 'category-1', 'item-2', 'prototype-1', 1)")
+        .execute(&mut database)
+        .await;
+    assert!(duplicate_base_selection.is_err());
+
+    let foreign_key_violations = sqlx::query("PRAGMA foreign_key_check")
+        .fetch_all(&mut database)
+        .await
+        .unwrap();
+    assert!(foreign_key_violations.is_empty());
+}
+
+#[tokio::test]
 async fn applies_the_fresh_normalized_domain_schema() {
     let (_directory, database) = support::temporary_database().await;
 
@@ -35,9 +178,25 @@ async fn applies_the_fresh_normalized_domain_schema() {
             .fetch_all(&database)
             .await
             .unwrap();
-    assert_eq!(applied_migrations, vec![(1, "initial schema".to_owned())]);
+    assert_eq!(
+        applied_migrations,
+        vec![
+            (1, "initial schema".to_owned()),
+            (2, "rename relationship tables".to_owned()),
+        ]
+    );
 
     let tables = names_of_database_objects(&database, "table").await;
+    for obsolete_table in [
+        "origin_definition_categories",
+        "origin_definition_items",
+        "variant_option_selections",
+    ] {
+        assert!(
+            !tables.contains(obsolete_table),
+            "obsolete table {obsolete_table} must not remain in the current schema"
+        );
+    }
     for table in [
         "projects",
         "prototypes",
@@ -45,10 +204,10 @@ async fn applies_the_fresh_normalized_domain_schema() {
         "option_categories_of_prototype",
         "option_items_of_category",
         "origin_definitions_of_prototype",
-        "origin_definition_categories",
-        "origin_definition_items",
+        "categories_of_origin_definition",
+        "items_of_origin_definition",
         "variants_of_prototype",
-        "variant_option_selections",
+        "option_selections_of_variant",
         "origins_of_variant",
         "activation_of_variant",
         "diagnostics_of_variant",
@@ -108,11 +267,30 @@ async fn applies_the_fresh_normalized_domain_schema() {
     let indexes = names_of_database_objects(&database, "index").await;
     assert!(indexes.contains("ux_projects_key_of_name"));
     assert!(indexes.contains("ux_variants_of_prototype_id_of_prototype_key_of_name"));
+    assert!(indexes.contains("ux_one_base_item_per_category_of_origin_definition"));
+    assert!(!indexes.contains("ux_one_base_item_per_origin_definition_category"));
 
     let triggers = names_of_database_objects(&database, "trigger").await;
     assert!(triggers.contains("prevent_update_of_compiled_data_of_variant"));
     assert!(triggers.contains("prevent_insert_of_origin_definition_after_inspection"));
+    assert!(triggers.contains("prevent_insert_of_category_of_origin_definition_after_inspection"));
     assert!(triggers.contains("prevent_direct_deletion_of_origin_definition"));
+    assert!(triggers.contains("prevent_direct_deletion_of_option_selection_of_variant"));
+    for obsolete_trigger in [
+        "prevent_insert_of_origin_definition_category_after_inspection",
+        "prevent_insert_of_origin_definition_item_after_inspection",
+        "prevent_update_of_origin_definition_category",
+        "prevent_update_of_origin_definition_item",
+        "prevent_direct_deletion_of_origin_definition_category",
+        "prevent_direct_deletion_of_origin_definition_item",
+        "prevent_update_of_variant_option_selection",
+        "prevent_direct_deletion_of_variant_option_selection",
+    ] {
+        assert!(
+            !triggers.contains(obsolete_trigger),
+            "obsolete trigger {obsolete_trigger} must not remain in the current schema"
+        );
+    }
 
     let foreign_key_violations = sqlx::query("PRAGMA foreign_key_check")
         .fetch_all(&database)

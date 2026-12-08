@@ -1,11 +1,11 @@
 package com.gabdumal.volvelle.diagnostics
 
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiAgentControlsProbe
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiAgentTiming
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiCancellationProbe
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiClass
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiSimulationProbe
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfPlayerLimits
+import com.gabdumal.volvelle.diagnostics.ludii.dto.LudiiAgentControlsProbe
+import com.gabdumal.volvelle.diagnostics.ludii.dto.LudiiAgentTiming
+import com.gabdumal.volvelle.diagnostics.ludii.dto.LudiiCancellationProbe
+import com.gabdumal.volvelle.diagnostics.ludii.dto.LudiiClass
+import com.gabdumal.volvelle.diagnostics.ludii.dto.LudiiSimulationProbe
+import com.gabdumal.volvelle.diagnostics.ludii.dto.PlayerLimits
 import com.google.gson.Gson
 import io.kotest.core.spec.style.FunSpec
 
@@ -14,7 +14,7 @@ class TestOfLudiiDiagnosticsContract :
         test("diagnostic DTOs serialize noun-first player fields") {
             val gson = Gson()
             val limit =
-                DtoOfPlayerLimits(
+                PlayerLimits(
                     numberOfPlayer = 1,
                     requestedMaxSeconds = 1.25,
                     observedMaxSeconds = 1.25,
@@ -25,7 +25,7 @@ class TestOfLudiiDiagnosticsContract :
             check(limitJson.contains("\"numberOfPlayer\""))
 
             val cancellation =
-                DtoOfLudiiCancellationProbe(
+                LudiiCancellationProbe(
                     countOfActivePlayers = 1,
                     countOfAgentsStarted = 1,
                     agentsObservingInterrupt = listOf(1),
@@ -39,7 +39,7 @@ class TestOfLudiiDiagnosticsContract :
                 )
             val controlsJson =
                 gson.toJson(
-                    DtoOfLudiiAgentControlsProbe(
+                    LudiiAgentControlsProbe(
                         version = "1.3.14",
                         nameOfGame = "Tic-Tac-Toe",
                         classOfModel = "other.model.AlternatingMove",
@@ -58,7 +58,7 @@ class TestOfLudiiDiagnosticsContract :
 
             val simulationJson =
                 gson.toJson(
-                    DtoOfLudiiSimulationProbe(
+                    LudiiSimulationProbe(
                         version = "1.3.14",
                         nameOfGame = "Tic-Tac-Toe",
                         seed = 42,
@@ -75,7 +75,7 @@ class TestOfLudiiDiagnosticsContract :
                         mappingsOfPlayersToAgentsAtInitialization = listOf(1, 2),
                         mappingsOfPlayersToAgentsAtCompletion = listOf(1, 2),
                         durationOfPlayoutInMilliseconds = 1,
-                        timingsOfAgents = listOf(DtoOfLudiiAgentTiming(1, 1, 1, 1.0)),
+                        timingsOfAgents = listOf(LudiiAgentTiming(1, 1, 1, 1.0)),
                         moveTraceSerializationRoundTripMatches = true,
                         serializedMoveTrace = listOf("move"),
                         trialOver = true,
@@ -83,7 +83,7 @@ class TestOfLudiiDiagnosticsContract :
                         endType = "normal",
                         ranking = listOf(0.0, 1.0, 2.0),
                         moveTrace = listOf("move"),
-                        compatibleAgents = listOf(DtoOfLudiiClass("utils.RandomAI", true)),
+                        compatibleAgents = listOf(LudiiClass("utils.RandomAI", true)),
                         sameSeedInitialStateMatches = true,
                         differentSeedChangesInitialState = false,
                         sameSeedReplayMatches = true,

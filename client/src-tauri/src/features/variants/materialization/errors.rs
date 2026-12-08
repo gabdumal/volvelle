@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use thiserror::Error;
 
-use super::dto::DtoOfGameDiagnostic;
+use super::dto::GameDiagnostic;
 use crate::features::variants::errors::ErrorOfVariant;
 
 #[derive(Debug, Error)]
@@ -41,7 +41,7 @@ pub struct DiagnosticOfAutomaticVariantMaterialization {
 
 impl DiagnosticOfAutomaticVariantMaterialization {
     pub(crate) fn from_diagnostic_of_game(
-        diagnostic: DtoOfGameDiagnostic,
+        diagnostic: GameDiagnostic,
         options_of_request: &[String],
         origins: &[super::super::inspection::OriginOfVariant],
     ) -> Self {

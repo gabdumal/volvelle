@@ -34,7 +34,7 @@ import { loadQueryWithDevelopmentState } from "@/shared/router/loading-of-entity
 const ID_OF_ROUTE_FOR_VARIANT_CREATION =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create" as const;
 
-interface PropsOfPageForVariantCreation {
+interface PropsOfPageToCreateVariant {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
@@ -43,14 +43,14 @@ interface PropsOfPageForVariantCreation {
   requirements: ResponseOfVariantCreationRequirements_Serialize;
 }
 
-const PageForVariantCreation = ({
+const PageToCreateVariant = ({
   ancestors,
   idOfProject,
   idOfPrototype,
   onRetryContext,
   refreshErrorOfContext,
   requirements,
-}: PropsOfPageForVariantCreation) => {
+}: PropsOfPageToCreateVariant) => {
   const mutation = useCreateVariantMutationOfVariant();
   const navigate = useNavigate({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create",
@@ -112,7 +112,7 @@ const PageForVariantCreation = ({
   );
 };
 
-const RouteViewForVariantCreation = () => {
+const ViewToCreateVariant = () => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
   const requirements = useLoaderData({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create",
@@ -142,7 +142,7 @@ const RouteViewForVariantCreation = () => {
   };
 
   return (
-    <PageForVariantCreation
+    <PageToCreateVariant
       ancestors={createAncestorsOfPrototype(project, prototype)}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
@@ -153,7 +153,7 @@ const RouteViewForVariantCreation = () => {
   );
 };
 
-const ErrorStateForVariantCreationRoute = ({ error }: ErrorComponentProps) => {
+const ErrorStateForRouteToCreateVariant = ({ error }: ErrorComponentProps) => {
   const router = useRouter();
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
 
@@ -182,8 +182,8 @@ const ErrorStateForVariantCreationRoute = ({ error }: ErrorComponentProps) => {
 };
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype/variants/create")({
-  component: RouteViewForVariantCreation,
-  errorComponent: ErrorStateForVariantCreationRoute,
+  component: ViewToCreateVariant,
+  errorComponent: ErrorStateForRouteToCreateVariant,
   loader: async ({ abortController, context, params, preload }) =>
     await loadQueryWithDevelopmentState({
       abortController,

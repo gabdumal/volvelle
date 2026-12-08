@@ -4,6 +4,6 @@ data class ResponseOfLudiiGameCompilation(
     val successOfCompilation: Boolean,
     val optionsOfRequest: List<String>,
     val optionsInEffect: List<String>,
-    val metadataOfGame: DtoOfGameMetadata?,
-    val diagnostics: List<DtoOfGameDiagnostic>,
+    val metadataOfGame: GameMetadata?,
+    val diagnostics: List<GameDiagnostic>,
 )

@@ -79,14 +79,14 @@ const SectionForAppearance = () => {
   );
 };
 
-const RouteViewForSettings = () => (
+const ViewOfSettings = () => (
   <Page title="Settings" width="limited">
     <SectionForAppearance />
   </Page>
 );
 
 const Route = createFileRoute("/settings")({
-  component: RouteViewForSettings,
+  component: ViewOfSettings,
   loader: loaderForStateOfDevelopmentRoute("/settings"),
 });
 

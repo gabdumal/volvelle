@@ -3,7 +3,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
 
-const PageForOverview = () => (
+const PageToViewOverview = () => (
   <Page subtitle="A simple starting point for your workspace." title="Overview">
     <nav aria-label="Workspace destinations">
       <ul className="flex flex-col items-start gap-3">
@@ -22,6 +22,6 @@ const PageForOverview = () => (
   </Page>
 );
 
-const Route = createFileRoute("/")({ component: PageForOverview });
+const Route = createFileRoute("/")({ component: PageToViewOverview });
 
 export { Route };

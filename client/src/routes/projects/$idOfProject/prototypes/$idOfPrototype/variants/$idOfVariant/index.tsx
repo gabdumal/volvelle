@@ -36,7 +36,7 @@ import { EMPTY } from "@/shared/lib/utils";
 import { stateOfQuery } from "@/shared/query/state-of-query";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
-interface PropsOfPageForVariantDetails {
+interface PropsOfPageToViewVariantDetails {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
@@ -138,14 +138,14 @@ const SectionOfVariantConfiguration = ({
   );
 };
 
-const PageForVariantDetails = ({
+const PageToViewVariantDetails = ({
   ancestors,
   idOfProject,
   idOfPrototype,
   onRetryContext,
   refreshErrorOfContext,
   variant,
-}: PropsOfPageForVariantDetails) => {
+}: PropsOfPageToViewVariantDetails) => {
   const labelOfVariantForPage = labelOfVariant(variant);
 
   return (
@@ -194,7 +194,7 @@ const PageForVariantDetails = ({
   );
 };
 
-const RouteViewForVariantDetails = () => {
+const ViewOfVariantDetails = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const { project, prototype, refreshErrorOfContext, retryContext, variant } =
     useVariantRouteContext({
@@ -212,7 +212,7 @@ const RouteViewForVariantDetails = () => {
   }
 
   return (
-    <PageForVariantDetails
+    <PageToViewVariantDetails
       ancestors={createAncestorsOfVariant(project, prototype)}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
@@ -226,7 +226,7 @@ const RouteViewForVariantDetails = () => {
 const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/",
 )({
-  component: RouteViewForVariantDetails,
+  component: ViewOfVariantDetails,
   loader: async ({ abortController, context, params, preload }) => {
     await startQueryWithDevelopmentState({
       abortController,

@@ -9,8 +9,8 @@ export const commands = {
 	 *  Lists the game-filtered agents exposed by Ludii for a variant's immutable snapshot.
 	 *  The shared Kotlin sidecar is started lazily by `RuntimeOfLudii` on this first request.
 	 */
-	listLudiiAgentsForVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<DtoOfLudiiAgentsForGame, CommandErrorOfSimulation>(__TAURI_INVOKE("list_ludii_agents_for_variant", { idOfVariant }, options)),
-	inspectLudiiAgentsForVariant: (idOfVariant: string, registeredNames: string[], options?: InvokeOptions) => typedError<DtoOfLudiiRegisteredAgent_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("inspect_ludii_agents_for_variant", { idOfVariant, registeredNames }, options)),
+	listLudiiAgentsForVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<LudiiAgentsForGame, CommandErrorOfSimulation>(__TAURI_INVOKE("list_ludii_agents_for_variant", { idOfVariant }, options)),
+	inspectLudiiAgentsForVariant: (idOfVariant: string, registeredNames: string[], options?: InvokeOptions) => typedError<LudiiRegisteredAgent_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("inspect_ludii_agents_for_variant", { idOfVariant, registeredNames }, options)),
 	createSimulation: (request: RequestToCreateSimulation_Deserialize, options?: InvokeOptions) => typedError<ResponseOfSimulationCreation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("create_simulation", { request }, options)),
 	updateAnnotationsOfSimulation: (request: RequestToUpdateSimulationAnnotations, options?: InvokeOptions) => typedError<ResponseOfSimulationUpdate_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("update_annotations_of_simulation", { request }, options)),
 	deleteSimulation: (id: string, options?: InvokeOptions) => typedError<null, CommandErrorOfSimulation>(__TAURI_INVOKE("delete_simulation", { id }, options)),
@@ -56,7 +56,7 @@ export type CommandErrorOfSimulation = {
 	message: string,
 };
 
-export type DtoOfLudiiAgentsForGame = {
+export type LudiiAgentsForGame = {
 	version: string,
 	javaVersion: string,
 	nameOfGame: string,
@@ -70,9 +70,9 @@ export type DtoOfLudiiAgentsForGame = {
 	notes: string[],
 };
 
-export type DtoOfLudiiRegisteredAgent = DtoOfLudiiRegisteredAgent_Serialize | DtoOfLudiiRegisteredAgent_Deserialize;
+export type LudiiRegisteredAgent = LudiiRegisteredAgent_Serialize | LudiiRegisteredAgent_Deserialize;
 
-export type DtoOfLudiiRegisteredAgent_Deserialize = {
+export type LudiiRegisteredAgent_Deserialize = {
 	registeredName: string,
 	className?: string | null,
 	friendlyName?: string | null,
@@ -85,7 +85,7 @@ export type DtoOfLudiiRegisteredAgent_Deserialize = {
 	error?: string | null,
 };
 
-export type DtoOfLudiiRegisteredAgent_Serialize = {
+export type LudiiRegisteredAgent_Serialize = {
 	registeredName: string,
 	className: string | null,
 	friendlyName: string | null,

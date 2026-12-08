@@ -3,6 +3,7 @@ package com.gabdumal.volvelle.service.games
 import com.gabdumal.volvelle.service.ludii.compilation.CompilerOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.inspection.InspectorOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
+import com.gabdumal.volvelle.transport.games.dto.KindOfOriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
 import io.kotest.core.spec.style.FunSpec
@@ -22,7 +23,9 @@ class IntegrationTestOfLudiiGameService :
 
             inspection.defaultOptionsInEffect.shouldBeEmpty()
             inspection.categoriesOfOptions.shouldBeEmpty()
-            inspection.originDefinitions.filter { it.kind == "ruleset" }.shouldBeEmpty()
+            inspection.originDefinitions
+                .filter { it.kind == KindOfOriginDefinitionInLudiiInspection.RULESET }
+                .shouldBeEmpty()
             inspection.originDefinitions.single().displayName shouldBe "Default Game"
         }
 

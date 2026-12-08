@@ -31,7 +31,7 @@ pub struct ChangeOfVariantActivation {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AutomaticVariantMaterializationFromStorage {
+pub struct SummaryOfAutomaticVariantMaterializationFromDatabase {
     pub count_of_candidates: u32,
     pub count_of_successful_candidates: u32,
     pub count_of_failed_candidates: u32,
@@ -90,14 +90,14 @@ struct RowOfVariant {
 }
 
 #[derive(Debug, FromRow)]
-struct RowOfVariantOptionSelection {
+struct RowOfOptionSelectionOfVariant {
     id_of_variant: String,
     id_of_option_category: String,
     id_of_option_item: String,
 }
 
 #[derive(Debug, FromRow)]
-struct RowOfVariantOrigin {
+struct RowOfOriginOfVariant {
     id_of_variant: String,
     id_of_origin_definition: String,
     kind: String,
@@ -105,7 +105,7 @@ struct RowOfVariantOrigin {
 }
 
 #[derive(Debug, FromRow)]
-struct RowOfDiagnostic {
+struct RowOfVariantDiagnostic {
     severity: String,
     code: String,
     message: String,
@@ -226,7 +226,7 @@ async fn insert_option_and_origin_definitions(
 
         for category in &origin.categories {
             sqlx::query(
-                "INSERT INTO origin_definition_categories \
+                "INSERT INTO categories_of_origin_definition \
                  (id_of_origin_definition, id_of_option_category, id_of_prototype, selection_mode, id_of_base_option_item) \
                  VALUES (?, ?, ?, ?, ?)",
             )
@@ -240,7 +240,7 @@ async fn insert_option_and_origin_definitions(
 
             for id_of_item in &category.ids_of_allowed_option_items {
                 sqlx::query(
-                    "INSERT INTO origin_definition_items \
+                    "INSERT INTO items_of_origin_definition \
                      (id_of_origin_definition, id_of_option_category, id_of_option_item, id_of_prototype, is_base_selection) \
                      VALUES (?, ?, ?, ?, ?)",
                 )
@@ -357,7 +357,7 @@ async fn insert_variant(
 
     for selection in variant.option_selections() {
         sqlx::query(
-            "INSERT INTO variant_option_selections \
+            "INSERT INTO option_selections_of_variant \
              (id_of_variant, id_of_option_category, id_of_option_item, id_of_prototype) \
              VALUES (?, ?, ?, ?)",
         )
@@ -444,7 +444,7 @@ pub async fn insert_or_reuse_variant(
             ))
         })?;
         let stored_selections = sqlx::query_as::<_, (String, String)>(
-            "SELECT id_of_option_category, id_of_option_item FROM variant_option_selections \
+            "SELECT id_of_option_category, id_of_option_item FROM option_selections_of_variant \
              WHERE id_of_variant = ? ORDER BY id_of_option_category",
         )
         .bind(&id)
@@ -659,7 +659,7 @@ pub async fn list_variants_of_prototype(
 pub async fn get_automatic_variant_materialization_of_prototype(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
-) -> Result<AutomaticVariantMaterializationFromStorage, ErrorOfVariantPersistence> {
+) -> Result<SummaryOfAutomaticVariantMaterializationFromDatabase, ErrorOfVariantPersistence> {
     let row = sqlx::query_as::<_, RowOfAutomaticVariantMaterialization>(
         "SELECT count_of_automatic_base_configurations, \
          count_of_successful_automatic_base_configurations, \
@@ -692,7 +692,7 @@ pub async fn get_automatic_variant_materialization_of_prototype(
     }
 
     let diagnostics = load_diagnostics(database, id_of_prototype).await?;
-    Ok(AutomaticVariantMaterializationFromStorage {
+    Ok(SummaryOfAutomaticVariantMaterializationFromDatabase {
         count_of_candidates,
         count_of_successful_candidates,
         count_of_failed_candidates,
@@ -726,9 +726,9 @@ async fn load_variants(
     .fetch_all(database)
     .await?;
 
-    let selection_rows = sqlx::query_as::<_, RowOfVariantOptionSelection>(
+    let selection_rows = sqlx::query_as::<_, RowOfOptionSelectionOfVariant>(
         "SELECT s.id_of_variant, s.id_of_option_category, s.id_of_option_item \
-         FROM variant_option_selections s INNER JOIN variants_of_prototype v ON v.id = s.id_of_variant \
+         FROM option_selections_of_variant s INNER JOIN variants_of_prototype v ON v.id = s.id_of_variant \
          WHERE v.id_of_prototype = ? ORDER BY s.id_of_variant, s.id_of_option_category",
     )
     .bind(id_of_prototype.to_string())
@@ -751,7 +751,7 @@ async fn load_variants(
             });
     }
 
-    let origin_rows = sqlx::query_as::<_, RowOfVariantOrigin>(
+    let origin_rows = sqlx::query_as::<_, RowOfOriginOfVariant>(
         "SELECT a.id_of_variant, d.id AS id_of_origin_definition, d.kind, d.display_name \
          FROM origins_of_variant a INNER JOIN origin_definitions_of_prototype d \
            ON d.id = a.id_of_origin_definition AND d.id_of_prototype = a.id_of_prototype \
@@ -863,7 +863,7 @@ async fn load_diagnostics(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
 ) -> Result<Vec<DiagnosticOfAutomaticVariantMaterialization>, ErrorOfVariantPersistence> {
-    let rows = sqlx::query_as::<_, RowOfDiagnostic>(
+    let rows = sqlx::query_as::<_, RowOfVariantDiagnostic>(
         "SELECT severity, code, message, details, json_of_options_of_request, json_of_origins \
          FROM diagnostics_of_variant WHERE id_of_prototype = ? ORDER BY id_of_diagnostic",
     )

@@ -1,8 +1,8 @@
 mod support;
 
 use volvelle_lib::features::variants::materialization::{
-    DtoOfGameMetadata, OriginDefinitionInLudiiInspection, ResponseOfLudiiGameCompilation,
-    ResponseOfLudiiGameInspection, ServiceForLudiiGame,
+    GameMetadata, KindOfOriginDefinitionInLudiiInspection, OriginDefinitionInLudiiInspection,
+    ResponseOfLudiiGameCompilation, ResponseOfLudiiGameInspection, ServiceForLudiiGame,
 };
 
 use volvelle_lib::features::{
@@ -25,11 +25,11 @@ impl ServiceForLudiiGame for NoOptionsLudiiService {
         _content_of_source: &str,
     ) -> Result<ResponseOfLudiiGameInspection, String> {
         Ok(ResponseOfLudiiGameInspection {
-            metadata_of_game: DtoOfGameMetadata::default(),
+            metadata_of_game: GameMetadata::default(),
             default_options_in_effect: Vec::new(),
             categories_of_options: Vec::new(),
             origin_definitions: vec![OriginDefinitionInLudiiInspection {
-                kind: "defaultGame".to_owned(),
+                kind: KindOfOriginDefinitionInLudiiInspection::DefaultGame,
                 display_name: "Default Game".to_owned(),
                 index_of_declaration: 0,
                 priority: 0,
@@ -47,7 +47,7 @@ impl ServiceForLudiiGame for NoOptionsLudiiService {
             success_of_compilation: true,
             options_of_request: settings_of_options.to_vec(),
             options_in_effect: Vec::new(),
-            metadata_of_game: Some(DtoOfGameMetadata::default()),
+            metadata_of_game: Some(GameMetadata::default()),
             diagnostics: Vec::new(),
         })
     }

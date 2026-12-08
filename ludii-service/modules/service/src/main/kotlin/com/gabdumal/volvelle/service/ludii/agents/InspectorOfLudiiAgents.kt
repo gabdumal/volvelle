@@ -1,6 +1,6 @@
 package com.gabdumal.volvelle.service.ludii.agents
 
-import com.gabdumal.volvelle.transport.ludii.dto.DtoOfLudiiRegisteredAgent
+import com.gabdumal.volvelle.transport.ludii.dto.LudiiRegisteredAgent
 import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgentConfigurations
 import other.AI
 import utils.AIRegistry
@@ -8,14 +8,14 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Describes selected Ludii agents; results are cached because registry defaults are stable. */
 class InspectorOfLudiiAgents {
-    private val configurationsByRegisteredName = ConcurrentHashMap<String, DtoOfLudiiRegisteredAgent>()
+    private val configurationsByRegisteredName = ConcurrentHashMap<String, LudiiRegisteredAgent>()
 
-    fun inspect(request: RequestToInspectLudiiAgentConfigurations): List<DtoOfLudiiRegisteredAgent> =
+    fun inspect(request: RequestToInspectLudiiAgentConfigurations): List<LudiiRegisteredAgent> =
         request.registeredNames
             .distinct()
             .map(::inspectRegisteredAgent)
 
-    private fun inspectRegisteredAgent(registeredName: String): DtoOfLudiiRegisteredAgent {
+    private fun inspectRegisteredAgent(registeredName: String): LudiiRegisteredAgent {
         require(registeredName.isNotBlank()) { "registeredNames must not contain blank names." }
 
         configurationsByRegisteredName[registeredName]?.let {
@@ -40,12 +40,12 @@ class InspectorOfLudiiAgents {
         return configurationsByRegisteredName[registeredName] ?: inspected
     }
 
-    private fun describeRegisteredAgent(name: String): DtoOfLudiiRegisteredAgent =
+    private fun describeRegisteredAgent(name: String): LudiiRegisteredAgent =
         runCatching { AIRegistry.fromRegistry(name) }
             .fold(
                 onSuccess = { agent ->
                     if (agent == null) {
-                        DtoOfLudiiRegisteredAgent(
+                        LudiiRegisteredAgent(
                             registeredName = name,
                             className = null,
                             friendlyName = null,
@@ -64,7 +64,7 @@ class InspectorOfLudiiAgents {
                     }
                 },
                 onFailure = { failure ->
-                    DtoOfLudiiRegisteredAgent(
+                    LudiiRegisteredAgent(
                         registeredName = name,
                         className = null,
                         friendlyName = null,
@@ -80,9 +80,9 @@ class InspectorOfLudiiAgents {
                 },
             )
 
-    private fun AI.toDto(name: String): DtoOfLudiiRegisteredAgent {
+    private fun AI.toDto(name: String): LudiiRegisteredAgent {
         val seedability = seedabilityFor(javaClass.name)
-        return DtoOfLudiiRegisteredAgent(
+        return LudiiRegisteredAgent(
             registeredName = name,
             className = javaClass.name,
             friendlyName = friendlyName(),

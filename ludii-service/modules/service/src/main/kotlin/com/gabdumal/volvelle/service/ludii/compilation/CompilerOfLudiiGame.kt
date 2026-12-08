@@ -2,8 +2,8 @@ package com.gabdumal.volvelle.service.ludii.compilation
 
 import com.gabdumal.volvelle.service.ludii.inspection.ExtractorOfGameMetadata
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
-import com.gabdumal.volvelle.transport.games.dto.DtoOfGameDiagnostic
-import com.gabdumal.volvelle.transport.games.dto.DtoOfGameMetadata
+import com.gabdumal.volvelle.transport.games.dto.GameDiagnostic
+import com.gabdumal.volvelle.transport.games.dto.GameMetadata
 import java.io.File
 
 /** Compiles exactly one requested option-settings list through Ludii. */
@@ -31,7 +31,7 @@ class CompilerOfLudiiGame(
                 emptyList()
             } else {
                 listOf(
-                    DtoOfGameDiagnostic(
+                    GameDiagnostic(
                         code = "OPTIONS_NOT_IN_EFFECT",
                         message = "Ludii compiled the game without applying every requested option selection.",
                         details =
@@ -51,6 +51,6 @@ class CompilerOfLudiiGame(
 
 data class ResultOfGameCompilation(
     val optionsInEffect: List<String>,
-    val metadataOfGame: DtoOfGameMetadata,
-    val diagnostics: List<DtoOfGameDiagnostic>,
+    val metadataOfGame: GameMetadata,
+    val diagnostics: List<GameDiagnostic>,
 )

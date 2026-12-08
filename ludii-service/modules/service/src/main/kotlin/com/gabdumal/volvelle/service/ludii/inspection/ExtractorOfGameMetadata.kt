@@ -1,11 +1,11 @@
 package com.gabdumal.volvelle.service.ludii.inspection
 
-import com.gabdumal.volvelle.transport.games.dto.DtoOfGameMetadata
+import com.gabdumal.volvelle.transport.games.dto.GameMetadata
 import game.Game
 
 /** Extracts metadata through Ludii's public game, Players, and Board APIs. */
 class ExtractorOfGameMetadata {
-    fun extract(game: Game): DtoOfGameMetadata {
+    fun extract(game: Game): GameMetadata {
         val countOfBoardSites =
             try {
                 game.board().numSites()
@@ -14,7 +14,7 @@ class ExtractorOfGameMetadata {
                 null
             }
 
-        return DtoOfGameMetadata(
+        return GameMetadata(
             name = game.name(),
             countOfPlayers = game.players().count(),
             countOfBoardSites = countOfBoardSites,

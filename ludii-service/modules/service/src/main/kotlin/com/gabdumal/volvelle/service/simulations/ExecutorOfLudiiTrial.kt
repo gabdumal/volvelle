@@ -9,8 +9,10 @@ import com.gabdumal.volvelle.transport.simulations.dto.RankOfPlayer
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ResponseOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.ResultOfLudiiTrial
+import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TimingOfAgent
 import com.gabdumal.volvelle.transport.simulations.dto.TurnsOfPlayer
+import com.google.gson.JsonObject
 import org.apache.commons.rng.core.source64.SplitMix64
 import other.AI
 import other.context.Context
@@ -100,14 +102,19 @@ class ExecutorOfLudiiTrial(
         game: game.Game,
         countOfPlayers: Int,
     ): RuntimeOfAgents {
-        val metricsByAgent = request.assignments.associate { it.slotOfAgent to MetricsOfAgent() }
+        val metricsByAgent =
+            request.assignments.associate { it.slotOfAgent.toInt() to MetricsOfAgent() }
         val agents = MutableList<AI?>(countOfPlayers + 1) { null }
         val timeLimits = DoubleArray(countOfPlayers + 1)
         request.assignments.forEach { assignment ->
             val adapter =
-                createAgentAdapter(assignment, game, metricsByAgent.getValue(assignment.slotOfAgent))
-            agents[assignment.slotOfAgent] = adapter
-            timeLimits[assignment.slotOfAgent] =
+                createAgentAdapter(
+                    assignment,
+                    game,
+                    metricsByAgent.getValue(assignment.slotOfAgent.toInt()),
+                )
+            agents[assignment.slotOfAgent.toInt()] = adapter
+            timeLimits[assignment.slotOfAgent.toInt()] =
                 assignment.configuration.maxSecondsPerMove ?: adapter.defaultMaxSecondsPerMove
         }
         return RuntimeOfAgents(agents, timeLimits, metricsByAgent)
@@ -122,13 +129,14 @@ class ExecutorOfLudiiTrial(
             requireNotNull(resolveAgent(assignment.registeredAgentName)) {
                 "Ludii no longer registers agent '${assignment.registeredAgentName}'."
             }
-        require(assignment.configuration.parameters.isEmpty()) {
+        val parameters = assignment.configuration.parameters
+        require(parameters is JsonObject && parameters.size() == 0) {
             "Agent '${assignment.registeredAgentName}' has parameters that this Ludii adapter " +
                 "does not support yet."
         }
         assignment.configuration.leniency?.let(delegate::setLeniency)
         return AgentForExecution(assignment, delegate, metrics).apply {
-            initAI(game, assignment.slotOfAgent)
+            initAI(game, assignment.slotOfAgent.toInt())
         }
     }
 
@@ -148,7 +156,13 @@ class ExecutorOfLudiiTrial(
             check(activePlayers.isNotEmpty()) {
                 "Ludii reported an unfinished trial with no active player able to decide."
             }
-            if (reachedTurnLimit(activePlayers, turnsOfPlayers, request.maxTurnsPerPlayer)) {
+            if (
+                reachedTurnLimit(
+                    activePlayers,
+                    turnsOfPlayers,
+                    request.maxTurnsPerPlayer?.toInt(),
+                )
+            ) {
                 wasTruncated = true
                 break
             }
@@ -215,9 +229,9 @@ class ExecutorOfLudiiTrial(
                 countOfPlayers,
             )
         return if (trial.over()) {
-            OutcomeOfLudiiTrialExecution(status = "completed", result = result)
+            OutcomeOfLudiiTrialExecution.Completed(result)
         } else {
-            OutcomeOfLudiiTrialExecution(status = "truncated", result = result)
+            OutcomeOfLudiiTrialExecution.Truncated(result)
         }
     }
 
@@ -233,21 +247,21 @@ class ExecutorOfLudiiTrial(
         return ResultOfLudiiTrial(
             terminationReason =
                 if (playback.wasTruncated && !trial.over()) {
-                    "maxTurnLimitReached"
+                    TerminationReasonOfTrial.MAX_TURN_LIMIT_REACHED
                 } else {
-                    "gameEnded"
+                    TerminationReasonOfTrial.GAME_ENDED
                 },
-            numberOfWinningPlayer = status?.winner()?.takeIf { it > 0 },
+            numberOfWinningPlayer = status?.winner()?.takeIf { it > 0 }?.toLong(),
             ranking = createRanking(trial, countOfPlayers),
             endType = status?.endType()?.toString(),
-            countOfSetupMoves = initializedTrial.countOfSetupMoves,
-            countOfPlayoutMoves = max(0, trial.numMoves() - initializedTrial.countOfSetupMoves),
+            countOfSetupMoves = initializedTrial.countOfSetupMoves.toLong(),
+            countOfPlayoutMoves = max(0, trial.numMoves() - initializedTrial.countOfSetupMoves).toLong(),
             mappingsOfPlayersToAgentsAtInitialization = initializedTrial.mappingsAtInitialization,
             mappingsOfPlayersToAgentsAtCompletion = mappingsOfPlayersToAgents(context),
             timingsOfAgents = createTimings(agents.metricsByAgent),
             turnsOfPlayers = createTurnCounts(playback.turnsOfPlayers),
             durationInMilliseconds = playback.durationInMilliseconds,
-            versionOfMoveSerialization = VERSION_OF_MOVE_SERIALIZATION,
+            versionOfMoveSerialization = VERSION_OF_MOVE_SERIALIZATION.toLong(),
             serializedMoves = (0 until trial.numMoves()).map { trial.getMove(it).toTrialFormat(null) },
         )
     }
@@ -264,33 +278,37 @@ class ExecutorOfLudiiTrial(
             // at its uninitialized zero value. With one participant, their
             // ordinal position is necessarily rank 1; outcome remains in status.
             val normalizedRank = if (countOfPlayers == 1 && ludiiRank == 0.0) 1.0 else ludiiRank
-            RankOfPlayer(player, normalizedRank)
+            RankOfPlayer(player.toLong(), normalizedRank)
         }
     }
 
     private fun createTimings(metricsByAgent: Map<Int, MetricsOfAgent>): List<TimingOfAgent> =
         metricsByAgent.toSortedMap().map { (slot, metrics) ->
             TimingOfAgent(
-                slot,
-                metrics.countOfDecisions.get(),
+                slot.toLong(),
+                metrics.countOfDecisions.get().toLong(),
                 metrics.totalNanos.get() / NANOS_PER_MILLISECOND,
             )
         }
 
     private fun createTurnCounts(turnsOfPlayers: Map<Int, Int>): List<TurnsOfPlayer> =
-        turnsOfPlayers.toSortedMap().map { (player, turns) -> TurnsOfPlayer(player, turns) }
+        turnsOfPlayers.toSortedMap().map { (player, turns) ->
+            TurnsOfPlayer(player.toLong(), turns.toLong())
+        }
 
     private fun validateRequest(
         request: RequestToExecuteLudiiTrial,
         countOfPlayers: Int,
     ) {
-        require(request.numberOfTrial > 0) { "numberOfTrial must be positive." }
+        require(request.numberOfTrial in 1..MAXIMUM_VALUE_OF_U32) {
+            "numberOfTrial must be a positive unsigned 32-bit integer."
+        }
         require(request.contentOfSource.isNotBlank()) { "contentOfSource is required." }
         validateTurnLimit(request.maxTurnsPerPlayer)
         require(request.assignments.size == countOfPlayers) {
             "Exactly one agent assignment is required per player."
         }
-        val expected = (1..countOfPlayers).toSet()
+        val expected = (1L..countOfPlayers.toLong()).toSet()
         require(request.assignments.map(AgentForTrial::numberOfPlayer).toSet() == expected) {
             "Agent assignments must cover every player exactly once."
         }
@@ -303,9 +321,9 @@ class ExecutorOfLudiiTrial(
         request.assignments.forEach(::validateAgentLimits)
     }
 
-    private fun validateTurnLimit(maxTurnsPerPlayer: Int?) {
-        require(maxTurnsPerPlayer == null || maxTurnsPerPlayer > 0) {
-            "maxTurnsPerPlayer must be positive when supplied."
+    private fun validateTurnLimit(maxTurnsPerPlayer: Long?) {
+        require(maxTurnsPerPlayer == null || maxTurnsPerPlayer in 1..Int.MAX_VALUE.toLong()) {
+            "maxTurnsPerPlayer must be a positive signed 32-bit integer when supplied."
         }
     }
 
@@ -316,11 +334,13 @@ class ExecutorOfLudiiTrial(
         require(maxSecondsPerMove == null || (maxSecondsPerMove.isFinite() && maxSecondsPerMove > 0.0)) {
             "Agent thinking-time limits must be finite and positive."
         }
-        require(maxIterationsPerMove == null || maxIterationsPerMove > 0) {
-            "Agent iteration limits must be positive."
+        require(maxIterationsPerMove == null || maxIterationsPerMove in 1..Int.MAX_VALUE.toLong()) {
+            "Agent iteration limits must be positive 32-bit integers."
         }
-        require(maxSearchDepthPerMove == null || maxSearchDepthPerMove > 0) {
-            "Agent search-depth limits must be positive."
+        require(
+            maxSearchDepthPerMove == null || maxSearchDepthPerMove in 1..Int.MAX_VALUE.toLong(),
+        ) {
+            "Agent search-depth limits must be positive 32-bit integers."
         }
     }
 
@@ -337,14 +357,13 @@ class ExecutorOfLudiiTrial(
 
     private fun mappingsOfPlayersToAgents(context: Context): List<MappingOfPlayerToAgent> =
         (1..context.game().players().count()).map { player ->
-            MappingOfPlayerToAgent(player, context.state().playerToAgent(player))
+            MappingOfPlayerToAgent(player.toLong(), context.state().playerToAgent(player).toLong())
         }
 
     private fun failedResponse(failure: RuntimeException): ResponseOfLudiiTrialExecution =
         ResponseOfLudiiTrialExecution(
-            OutcomeOfLudiiTrialExecution(
-                status = "failed",
-                messageOfFailure = failure.message ?: failure.javaClass.name,
+            OutcomeOfLudiiTrialExecution.Failed(
+                failure.message ?: failure.javaClass.name,
             ),
         )
 
@@ -398,11 +417,11 @@ class ExecutorOfLudiiTrial(
             val configuredMaxSearchDepthPerMove = assignment.configuration.maxSearchDepthPerMove
             val seconds = configuredMaxSecondsPerMove ?: maxSeconds
             val iterations =
-                configuredMaxIterationsPerMove
+                configuredMaxIterationsPerMove?.toInt()
                     ?: defaultLimit(delegate, "maxIterationsPerMove")
                     ?: maxIterations
             val depth =
-                configuredMaxSearchDepthPerMove
+                configuredMaxSearchDepthPerMove?.toInt()
                     ?: defaultLimit(delegate, "maxSearchDepthPerMove")
                     ?: maxDepth
             metrics.countOfDecisions.incrementAndGet()
@@ -434,5 +453,6 @@ class ExecutorOfLudiiTrial(
     private companion object {
         const val VERSION_OF_MOVE_SERIALIZATION = 1
         const val NANOS_PER_MILLISECOND = 1_000_000L
+        const val MAXIMUM_VALUE_OF_U32 = 4_294_967_295L
     }
 }

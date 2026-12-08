@@ -406,10 +406,11 @@ mod tests {
         features::variants::{
             inspection::KindOfOriginDefinition,
             materialization::{
-                CategoryOfOriginDefinitionInLudiiInspection, DtoOfGameDiagnostic,
-                DtoOfGameMetadata, DtoOfOptionCategory, DtoOfOptionChoice,
+                CategoryOfOriginDefinitionInLudiiInspection, GameDiagnostic, GameMetadata,
+                KindOfOriginDefinitionInLudiiInspection, OptionCategory, OptionChoice,
                 OriginDefinitionInLudiiInspection, ResponseOfLudiiGameCompilation,
-                ResponseOfLudiiGameInspection, ServiceForLudiiGame, materialize_automatic_variants,
+                ResponseOfLudiiGameInspection, SelectionModeOfOriginDefinitionInLudiiInspection,
+                ServiceForLudiiGame, materialize_automatic_variants,
             },
         },
         shared::domain::ids::IdOfPrototype,
@@ -449,7 +450,7 @@ mod tests {
                     options_of_request: settings_of_options.to_vec(),
                     options_in_effect: Vec::new(),
                     metadata_of_game: None,
-                    diagnostics: vec![DtoOfGameDiagnostic {
+                    diagnostics: vec![GameDiagnostic {
                         code: "GAME_COMPILATION_FAILED".to_owned(),
                         message: "Mock compilation failed".to_owned(),
                         details: None,
@@ -460,7 +461,7 @@ mod tests {
                 success_of_compilation: true,
                 options_of_request: settings_of_options.to_vec(),
                 options_in_effect: settings_of_options.to_vec(),
-                metadata_of_game: Some(DtoOfGameMetadata {
+                metadata_of_game: Some(GameMetadata {
                     name: Some("Test".to_owned()),
                     count_of_players: Some(2),
                     count_of_board_sites: Some(9),
@@ -471,20 +472,20 @@ mod tests {
     }
 
     fn inspection() -> ResponseOfLudiiGameInspection {
-        let category = DtoOfOptionCategory {
+        let category = OptionCategory {
             index_of_declaration: 0,
             heading: "Board Size".to_owned(),
             tag: "Board".to_owned(),
             tags_of_arguments: vec!["size".to_owned()],
             choices: vec![
-                DtoOfOptionChoice {
+                OptionChoice {
                     headings_of_menu: vec!["7".to_owned()],
                     selection: "Board Size/7".to_owned(),
                     description: None,
                     priority: 1,
                     arguments: Vec::new(),
                 },
-                DtoOfOptionChoice {
+                OptionChoice {
                     headings_of_menu: vec!["8".to_owned()],
                     selection: "Board Size/8".to_owned(),
                     description: None,
@@ -494,25 +495,25 @@ mod tests {
             ],
         };
         let origin =
-            |kind: &str,
+            |kind: KindOfOriginDefinitionInLudiiInspection,
              name: &str,
              index: usize,
-             mode: &str,
+             mode: SelectionModeOfOriginDefinitionInLudiiInspection,
              base: &str,
              selections: Vec<String>| OriginDefinitionInLudiiInspection {
-                kind: kind.to_owned(),
+                kind,
                 display_name: name.to_owned(),
                 index_of_declaration: index,
                 priority: 0,
                 categories: vec![CategoryOfOriginDefinitionInLudiiInspection {
                     heading_of_option_category: "Board Size".to_owned(),
-                    selection_mode: mode.to_owned(),
+                    selection_mode: mode,
                     selection_of_base: base.to_owned(),
                     selections,
                 }],
             };
         ResponseOfLudiiGameInspection {
-            metadata_of_game: DtoOfGameMetadata {
+            metadata_of_game: GameMetadata {
                 name: Some("Test".to_owned()),
                 count_of_players: Some(2),
                 count_of_board_sites: Some(9),
@@ -521,26 +522,26 @@ mod tests {
             categories_of_options: vec![category],
             origin_definitions: vec![
                 origin(
-                    "defaultGame",
+                    KindOfOriginDefinitionInLudiiInspection::DefaultGame,
                     "Default Game",
                     0,
-                    "fixed",
+                    SelectionModeOfOriginDefinitionInLudiiInspection::Fixed,
                     "Board Size/7",
                     vec!["Board Size/7".to_owned()],
                 ),
                 origin(
-                    "ruleset",
+                    KindOfOriginDefinitionInLudiiInspection::Ruleset,
                     "Small",
                     1,
-                    "variation",
+                    SelectionModeOfOriginDefinitionInLudiiInspection::Variation,
                     "Board Size/7",
                     vec!["Board Size/7".to_owned(), "Board Size/8".to_owned()],
                 ),
                 origin(
-                    "ruleset",
+                    KindOfOriginDefinitionInLudiiInspection::Ruleset,
                     "Large",
                     2,
-                    "fixed",
+                    SelectionModeOfOriginDefinitionInLudiiInspection::Fixed,
                     "Board Size/8",
                     vec!["Board Size/8".to_owned()],
                 ),

@@ -37,7 +37,7 @@ import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 
 const TIMEOUT_TO_DOWNLOAD = 1_000;
 
-interface PropsOfPageForPrototypeDetails {
+interface PropsOfPageToViewPrototypeDetails {
   ancestors: readonly AncestorOfResource[];
   onRetryResources: () => Promise<void>;
   prototype: ResponseOfPrototypeDetails;
@@ -101,13 +101,13 @@ const OverviewOfPrototype = ({ prototype }: { prototype: ResponseOfPrototypeDeta
   </div>
 );
 
-const PageForPrototypeDetails = ({
+const PageToViewPrototypeDetails = ({
   ancestors,
   onRetryResources,
   prototype,
   refreshErrorOfResources,
   tab,
-}: PropsOfPageForPrototypeDetails) => {
+}: PropsOfPageToViewPrototypeDetails) => {
   const { id: idOfPrototype, idOfProject } = prototype;
   const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype" });
   const deleteMutation = useDeleteMutationOfPrototype();
@@ -173,7 +173,7 @@ const PageForPrototypeDetails = ({
   );
 };
 
-const RouteViewForPrototypeDetails = () => {
+const ViewOfPrototypeDetails = () => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
   const { tab } = RouteOfPrototype.useSearch();
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
@@ -197,7 +197,7 @@ const RouteViewForPrototypeDetails = () => {
   };
 
   return (
-    <PageForPrototypeDetails
+    <PageToViewPrototypeDetails
       ancestors={createAncestorsOfPrototype(project)}
       onRetryResources={retryResources}
       prototype={prototype}
@@ -208,7 +208,7 @@ const RouteViewForPrototypeDetails = () => {
 };
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype/")({
-  component: RouteViewForPrototypeDetails,
+  component: ViewOfPrototypeDetails,
 });
 
 export { Route };

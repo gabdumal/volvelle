@@ -12,7 +12,8 @@ use crate::{
 };
 
 use super::materialization::{
-    DtoOfOptionArgument, OriginDefinitionInLudiiInspection, ResponseOfLudiiGameInspection,
+    KindOfOriginDefinitionInLudiiInspection, OriginDefinitionInLudiiInspection,
+    ResponseOfLudiiGameInspection, SelectionModeOfOriginDefinitionInLudiiInspection,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -40,6 +41,13 @@ pub struct OptionSelection {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArgumentOfOptionItem {
+    pub name: String,
+    pub expression: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OptionItemOfCategory {
     #[specta(type = String)]
     pub id: IdOfOptionItem,
@@ -48,7 +56,7 @@ pub struct OptionItemOfCategory {
     pub description: Option<String>,
     pub priority: i32,
     pub declaration_order: u32,
-    pub arguments: Vec<DtoOfOptionArgument>,
+    pub arguments: Vec<ArgumentOfOptionItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -111,10 +119,6 @@ pub struct InspectionOfPrototype {
 
 #[derive(Debug, Error)]
 pub enum ErrorOfPrototypeInspection {
-    #[error("The Ludii inspection contains an unknown origin kind '{0}'.")]
-    UnknownOriginKind(String),
-    #[error("The Ludii inspection contains an unknown selection mode '{0}'.")]
-    UnknownSelectionMode(String),
     #[error("The Ludii inspection contains duplicate option category heading '{0}'.")]
     DuplicateOptionCategory(String),
     #[error(
@@ -174,7 +178,14 @@ impl InspectionOfPrototype {
                     description: choice.description.clone(),
                     priority: choice.priority,
                     declaration_order: to_u32(declaration_order)?,
-                    arguments: choice.arguments.clone(),
+                    arguments: choice
+                        .arguments
+                        .iter()
+                        .map(|argument| ArgumentOfOptionItem {
+                            name: argument.name.clone(),
+                            expression: argument.expression.clone(),
+                        })
+                        .collect(),
                 });
             }
 
@@ -395,14 +406,9 @@ fn build_origin_definition(
     inspected: &OriginDefinitionInLudiiInspection,
     categories_by_heading: &HashMap<&str, &OptionCategoryOfPrototype>,
 ) -> Result<OriginDefinitionOfPrototype, ErrorOfPrototypeInspection> {
-    let kind = match inspected.kind.as_str() {
-        "defaultGame" => KindOfOriginDefinition::DefaultGame,
-        "ruleset" => KindOfOriginDefinition::Ruleset,
-        other => {
-            return Err(ErrorOfPrototypeInspection::UnknownOriginKind(
-                other.to_owned(),
-            ));
-        }
+    let kind = match inspected.kind {
+        KindOfOriginDefinitionInLudiiInspection::DefaultGame => KindOfOriginDefinition::DefaultGame,
+        KindOfOriginDefinitionInLudiiInspection::Ruleset => KindOfOriginDefinition::Ruleset,
     };
 
     let mut categories = Vec::with_capacity(inspected.categories.len());
@@ -423,13 +429,12 @@ fn build_origin_definition(
                 category: inspected_category.heading_of_option_category.clone(),
             })?;
 
-        let mode = match inspected_category.selection_mode.as_str() {
-            "fixed" => SelectionModeOfOriginDefinition::Fixed,
-            "variation" => SelectionModeOfOriginDefinition::Variation,
-            other => {
-                return Err(ErrorOfPrototypeInspection::UnknownSelectionMode(
-                    other.to_owned(),
-                ));
+        let mode = match inspected_category.selection_mode {
+            SelectionModeOfOriginDefinitionInLudiiInspection::Fixed => {
+                SelectionModeOfOriginDefinition::Fixed
+            }
+            SelectionModeOfOriginDefinitionInLudiiInspection::Variation => {
+                SelectionModeOfOriginDefinition::Variation
             }
         };
         let id_of_base_option_item = category
@@ -510,35 +515,40 @@ fn to_u32(value: usize) -> Result<u32, ErrorOfPrototypeInspection> {
 mod tests {
     use super::*;
     use crate::features::variants::materialization::{
-        CategoryOfOriginDefinitionInLudiiInspection, DtoOfGameMetadata, DtoOfOptionCategory,
-        DtoOfOptionChoice, OriginDefinitionInLudiiInspection, ResponseOfLudiiGameInspection,
+        CategoryOfOriginDefinitionInLudiiInspection, GameMetadata,
+        KindOfOriginDefinitionInLudiiInspection, OptionArgument, OptionCategory, OptionChoice,
+        OriginDefinitionInLudiiInspection, ResponseOfLudiiGameInspection,
+        SelectionModeOfOriginDefinitionInLudiiInspection,
     };
 
     fn inspection() -> ResponseOfLudiiGameInspection {
         ResponseOfLudiiGameInspection {
-            metadata_of_game: DtoOfGameMetadata::default(),
+            metadata_of_game: GameMetadata::default(),
             default_options_in_effect: vec!["Board Size/7".to_owned()],
-            categories_of_options: vec![DtoOfOptionCategory {
+            categories_of_options: vec![OptionCategory {
                 index_of_declaration: 0,
                 heading: "Board Size".to_owned(),
                 tag: "Board".to_owned(),
                 tags_of_arguments: vec!["size".to_owned()],
                 choices: vec![
-                    DtoOfOptionChoice {
+                    OptionChoice {
                         headings_of_menu: vec!["Board Size".to_owned(), "7".to_owned()],
                         selection: "Board Size/7".to_owned(),
                         description: None,
                         priority: 1,
-                        arguments: Vec::new(),
+                        arguments: vec![OptionArgument {
+                            name: "boardSize".to_owned(),
+                            expression: "7".to_owned(),
+                        }],
                     },
-                    DtoOfOptionChoice {
+                    OptionChoice {
                         headings_of_menu: vec!["Board Size".to_owned(), "8".to_owned()],
                         selection: "Board Size/8".to_owned(),
                         description: None,
                         priority: 0,
                         arguments: Vec::new(),
                     },
-                    DtoOfOptionChoice {
+                    OptionChoice {
                         headings_of_menu: vec!["Board Size".to_owned(), "9".to_owned()],
                         selection: "Board Size/9".to_owned(),
                         description: None,
@@ -549,25 +559,25 @@ mod tests {
             }],
             origin_definitions: vec![
                 OriginDefinitionInLudiiInspection {
-                    kind: "defaultGame".to_owned(),
+                    kind: KindOfOriginDefinitionInLudiiInspection::DefaultGame,
                     display_name: "Default Game".to_owned(),
                     index_of_declaration: 0,
                     priority: 0,
                     categories: vec![CategoryOfOriginDefinitionInLudiiInspection {
                         heading_of_option_category: "Board Size".to_owned(),
-                        selection_mode: "fixed".to_owned(),
+                        selection_mode: SelectionModeOfOriginDefinitionInLudiiInspection::Fixed,
                         selection_of_base: "Board Size/7".to_owned(),
                         selections: vec!["Board Size/7".to_owned()],
                     }],
                 },
                 OriginDefinitionInLudiiInspection {
-                    kind: "ruleset".to_owned(),
+                    kind: KindOfOriginDefinitionInLudiiInspection::Ruleset,
                     display_name: "Small".to_owned(),
                     index_of_declaration: 1,
                     priority: 0,
                     categories: vec![CategoryOfOriginDefinitionInLudiiInspection {
                         heading_of_option_category: "Board Size".to_owned(),
-                        selection_mode: "variation".to_owned(),
+                        selection_mode: SelectionModeOfOriginDefinitionInLudiiInspection::Variation,
                         selection_of_base: "Board Size/7".to_owned(),
                         selections: vec!["Board Size/7".to_owned(), "Board Size/8".to_owned()],
                     }],
@@ -583,6 +593,13 @@ mod tests {
                 .unwrap();
         assert_eq!(inspected.categories_of_options.len(), 1);
         assert_eq!(inspected.categories_of_options[0].items.len(), 3);
+        assert_eq!(
+            inspected.categories_of_options[0].items[0].arguments,
+            vec![ArgumentOfOptionItem {
+                name: "boardSize".to_owned(),
+                expression: "7".to_owned(),
+            }]
+        );
         assert_eq!(inspected.origin_definitions.len(), 2);
         assert_eq!(inspected.origin_definitions[1].display_name, "Small");
         assert_eq!(

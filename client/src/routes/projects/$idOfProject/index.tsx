@@ -42,7 +42,7 @@ import {
   createHandlerForChangingCollectionSearch,
 } from "@/shared/router/search-for-collection";
 
-interface PropsOfPageForProjectDetails {
+interface PropsOfPageToViewProjectDetails {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   onRetryProject: () => Promise<void>;
@@ -55,7 +55,7 @@ interface PropsOfPageForProjectDetails {
 const DESCRIPTION_OF_EMPTY_PROTOTYPE_LIST =
   "Add a Ludii description to start exploring the rule configurations for this game.";
 
-const columnsOfPrototype = createColumnsOfEntity<PrototypeInProjectList>({
+const columnsOfPrototypes = createColumnsOfEntity<PrototypeInProjectList>({
   getSearchableText: (prototype) => `${prototype.name} ${prototype.notes}`,
   namesOfEntity: DEFINITION_OF_PROTOTYPE.names,
   renderNameLink: (prototype) => (
@@ -90,7 +90,7 @@ const TableOfPrototypes = ({
   valueOfSearch: string;
 }) => (
   <DataTableOfEntities
-    columns={columnsOfPrototype}
+    columns={columnsOfPrototypes}
     data={data}
     descriptionOfEmptyCollection={DESCRIPTION_OF_EMPTY_PROTOTYPE_LIST}
     getRowId={(prototype) => prototype.id}
@@ -107,7 +107,7 @@ const CollectionOfPrototypesOfProject = ({
   idOfProject,
   onSearchChange,
   queryOfSearch,
-}: Pick<PropsOfPageForProjectDetails, "idOfProject" | "onSearchChange" | "queryOfSearch">) => {
+}: Pick<PropsOfPageToViewProjectDetails, "idOfProject" | "onSearchChange" | "queryOfSearch">) => {
   const queryOfPrototypes = useQuery(queriesOfPrototype.list(idOfProject));
   const stateOfPrototypes = stateOfQuery(queryOfPrototypes);
   const retryLoadingPrototypes = async (): Promise<void> => {
@@ -169,7 +169,7 @@ const CollectionOfPrototypesOfProject = ({
   return contentOfPrototypes;
 };
 
-const PageForProjectDetails = ({
+const PageToViewProjectDetails = ({
   ancestors,
   idOfProject,
   onRetryProject,
@@ -177,7 +177,7 @@ const PageForProjectDetails = ({
   project,
   queryOfSearch,
   refreshErrorOfProject,
-}: PropsOfPageForProjectDetails) => {
+}: PropsOfPageToViewProjectDetails) => {
   const deleteMutation = useDeleteMutationOfProject();
   const navigate = useNavigate();
   const deleteRecord = async () => await deleteMutation.mutateAsync(project.id);
@@ -239,7 +239,7 @@ const PageForProjectDetails = ({
   );
 };
 
-const RouteViewForProjectDetails = () => {
+const ViewOfProjectDetails = () => {
   const { idOfProject } = RouteOfProject.useParams();
   const { searchTerm: termOfSearch } = useSearch({ from: "/projects/$idOfProject/" });
   const navigate = useNavigate({ from: "/projects/$idOfProject/" });
@@ -261,7 +261,7 @@ const RouteViewForProjectDetails = () => {
   });
 
   return (
-    <PageForProjectDetails
+    <PageToViewProjectDetails
       ancestors={createAncestorsOfProject()}
       idOfProject={idOfProject}
       onRetryProject={retryProject}
@@ -273,9 +273,10 @@ const RouteViewForProjectDetails = () => {
   );
 };
 
+// Keep TanStack Router options in this order; their declaration order affects TypeScript inference.
 /* oxlint-disable sort-keys */
 const Route = createFileRoute("/projects/$idOfProject/")({
-  component: RouteViewForProjectDetails,
+  component: ViewOfProjectDetails,
   validateSearch: SCHEMA_OF_SEARCH_OF_COLLECTION,
   search: {
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_COLLECTION)],

@@ -28,7 +28,7 @@ pub struct ResponseOfProjectDetails {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct ProjectListItem {
+pub struct ProjectInListOfProjects {
     pub id: String,
     pub name: String,
     pub notes: String,
@@ -44,7 +44,7 @@ impl From<Project> for ResponseOfProjectDetails {
     }
 }
 
-impl From<&Project> for ProjectListItem {
+impl From<&Project> for ProjectInListOfProjects {
     fn from(project: &Project) -> Self {
         Self {
             id: project.id().to_string(),

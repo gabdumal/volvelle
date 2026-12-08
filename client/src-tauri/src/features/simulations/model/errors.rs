@@ -11,7 +11,7 @@ pub enum ErrorOfSimulation {
     InvalidNotes(#[source] ErrorOfSimulationNotes),
     #[error("The requested number of trials must be greater than zero.")]
     InvalidRequestedTrialCount,
-    #[error("The maximum turn limit must be greater than zero when supplied.")]
+    #[error("The maximum turn limit must be a positive signed 32-bit integer when supplied.")]
     InvalidMaximumTurnLimit,
     #[error("The variant snapshot is invalid.")]
     InvalidVariantSnapshot,
@@ -23,7 +23,9 @@ pub enum ErrorOfSimulation {
     InvalidAgentAssignments,
     #[error("An agent registry name cannot be blank.")]
     InvalidAgentName,
-    #[error("An agent resource limit is invalid.")]
+    #[error(
+        "Agent resource limits must be positive values supported by Ludii's signed 32-bit API."
+    )]
     InvalidAgentLimit,
     #[error("Agent-specific parameters must be a JSON object.")]
     AgentParametersMustBeObject,

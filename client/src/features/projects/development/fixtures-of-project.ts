@@ -1,5 +1,5 @@
 import type {
-  ProjectListItem,
+  ProjectInListOfProjects,
   ResponseOfProjectDetails,
 } from "@/shared/api/generated/projects/commands";
 
@@ -17,7 +17,7 @@ const SECONDARY_PROJECT = {
   notes: "A second project used to exercise populated collection states.",
 } satisfies ResponseOfProjectDetails;
 
-const PROJECTS = [PROJECT, SECONDARY_PROJECT] satisfies ProjectListItem[];
-const EMPTY_PROJECTS: ProjectListItem[] = [];
+const PROJECTS = [PROJECT, SECONDARY_PROJECT] satisfies ProjectInListOfProjects[];
+const EMPTY_PROJECTS: ProjectInListOfProjects[] = [];
 
 export { EMPTY_PROJECTS, PROJECT, PROJECTS, SECONDARY_PROJECT };

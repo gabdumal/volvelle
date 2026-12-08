@@ -5,9 +5,9 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	createVariant: (request: RequestToCreateVariant_Deserialize, options?: InvokeOptions) => typedError<ResponseOfVariantCreation_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("create_variant", { request }, options)),
+	createVariantInPrototype: (request: RequestToCreateVariant_Deserialize, options?: InvokeOptions) => typedError<ResponseOfVariantCreation_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("create_variant_in_prototype", { request }, options)),
 	getConfigurationOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<ResponseOfPrototypeConfiguration_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_configuration_of_prototype", { idOfPrototype }, options)),
-	listVariantsOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<VariantInPrototypeList_Serialize[], CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("list_variants_of_prototype", { idOfPrototype }, options)),
+	listVariantsInPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<VariantInPrototypeList_Serialize[], CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("list_variants_in_prototype", { idOfPrototype }, options)),
 	getRequirementsForVariantCreation: (idOfPrototype: string, options?: InvokeOptions) => typedError<ResponseOfVariantCreationRequirements_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_requirements_for_variant_creation", { idOfPrototype }, options)),
 	getAutomaticVariantMaterializationOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<ResponseOfAutomaticVariantMaterialization_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_automatic_variant_materialization_of_prototype", { idOfPrototype }, options)),
 	updateActivationOfVariants: (request: RequestToUpdateVariantActivations, options?: InvokeOptions) => typedError<null, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_activation_of_variants", { request }, options)),
@@ -15,6 +15,11 @@ export const commands = {
 };
 
 /* Types */
+export type ArgumentOfOptionItem = {
+	name: string,
+	expression: string,
+};
+
 export type CategoryOfOriginDefinition = {
 	idOfOptionCategory: string,
 	selectionMode: SelectionModeOfOriginDefinition,
@@ -54,11 +59,6 @@ export type DiagnosticOfAutomaticVariantMaterialization_Serialize = {
 	details: string | null,
 	optionsOfRequest: string[],
 	origins: OriginOfVariant[],
-};
-
-export type DtoOfOptionArgument = {
-	name: string,
-	expression: string,
 };
 
 export type FieldOfVariant = "name" | "notes";
@@ -113,7 +113,7 @@ export type OptionItemOfCategory_Deserialize = {
 	description?: string | null,
 	priority: number,
 	declarationOrder: number,
-	arguments: DtoOfOptionArgument[],
+	arguments: ArgumentOfOptionItem[],
 };
 
 export type OptionItemOfCategory_Serialize = {
@@ -123,7 +123,7 @@ export type OptionItemOfCategory_Serialize = {
 	description: string | null,
 	priority: number,
 	declarationOrder: number,
-	arguments: DtoOfOptionArgument[],
+	arguments: ArgumentOfOptionItem[],
 };
 
 export type OptionSelection = {

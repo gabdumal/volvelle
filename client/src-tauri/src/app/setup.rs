@@ -17,7 +17,62 @@ use crate::{
 
 type BuilderOfSpecta = Builder<tauri::Wry>;
 
+fn builder_with_project_commands() -> BuilderOfSpecta {
+    Builder::<tauri::Wry>::new().commands(collect_commands![
+        projects::commands::create_project,
+        projects::commands::get_project,
+        projects::commands::list_projects,
+        projects::commands::update_project,
+        projects::commands::delete_project,
+    ])
+}
+
+fn builder_with_prototype_commands() -> BuilderOfSpecta {
+    Builder::<tauri::Wry>::new().commands(collect_commands![
+        prototypes::commands::create_prototype_in_project,
+        prototypes::commands::get_prototype_in_project,
+        prototypes::commands::list_prototypes_in_project,
+        prototypes::commands::update_prototype_in_project,
+        prototypes::commands::delete_prototype_in_project,
+    ])
+}
+
+fn builder_with_variant_commands() -> BuilderOfSpecta {
+    Builder::<tauri::Wry>::new().commands(collect_commands![
+        variants::commands::create_variant_in_prototype,
+        variants::commands::get_configuration_of_prototype,
+        variants::commands::list_variants_in_prototype,
+        variants::commands::get_requirements_for_variant_creation,
+        variants::commands::get_automatic_variant_materialization_of_prototype,
+        variants::commands::update_activation_of_variants,
+        variants::commands::update_annotations_of_variant,
+    ])
+}
+
+fn builder_with_simulation_commands() -> BuilderOfSpecta {
+    Builder::<tauri::Wry>::new().commands(collect_commands![
+        simulations::commands::list_ludii_agents_for_variant,
+        simulations::commands::inspect_ludii_agents_for_variant,
+        simulations::commands::create_simulation,
+        simulations::commands::update_annotations_of_simulation,
+        simulations::commands::delete_simulation,
+        simulations::commands::get_simulation,
+        simulations::commands::list_simulations_of_variant,
+        simulations::commands::list_queued_simulations,
+        simulations::commands::get_simulation_queue_status,
+        simulations::commands::list_trials_of_simulation,
+        simulations::commands::get_simulation_summary,
+        simulations::commands::pause_simulation,
+        simulations::commands::resume_simulation,
+        simulations::commands::stop_simulation,
+        simulations::commands::cancel_simulation,
+    ])
+}
+
 fn commands_builder() -> BuilderOfSpecta {
+    // Builder::commands replaces the previous command set. Register every feature in
+    // this single call; chaining feature builders would leave only the final feature
+    // available to the runtime invoke handler.
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             projects::commands::create_project,
@@ -25,14 +80,14 @@ fn commands_builder() -> BuilderOfSpecta {
             projects::commands::list_projects,
             projects::commands::update_project,
             projects::commands::delete_project,
-            prototypes::commands::create_prototype_for_project,
-            prototypes::commands::get_prototype_of_project,
-            prototypes::commands::list_prototypes_of_project,
-            prototypes::commands::update_prototype_of_project,
-            prototypes::commands::delete_prototype_of_project,
-            variants::commands::create_variant,
+            prototypes::commands::create_prototype_in_project,
+            prototypes::commands::get_prototype_in_project,
+            prototypes::commands::list_prototypes_in_project,
+            prototypes::commands::update_prototype_in_project,
+            prototypes::commands::delete_prototype_in_project,
+            variants::commands::create_variant_in_prototype,
             variants::commands::get_configuration_of_prototype,
-            variants::commands::list_variants_of_prototype,
+            variants::commands::list_variants_in_prototype,
             variants::commands::get_requirements_for_variant_creation,
             variants::commands::get_automatic_variant_materialization_of_prototype,
             variants::commands::update_activation_of_variants,
@@ -57,63 +112,19 @@ fn commands_builder() -> BuilderOfSpecta {
 }
 
 fn projects_commands_builder() -> BuilderOfSpecta {
-    Builder::<tauri::Wry>::new()
-        .commands(collect_commands![
-            projects::commands::create_project,
-            projects::commands::get_project,
-            projects::commands::list_projects,
-            projects::commands::update_project,
-            projects::commands::delete_project,
-        ])
-        .error_handling(ErrorHandlingMode::Result)
+    builder_with_project_commands().error_handling(ErrorHandlingMode::Result)
 }
 
 fn prototypes_commands_builder() -> BuilderOfSpecta {
-    Builder::<tauri::Wry>::new()
-        .commands(collect_commands![
-            prototypes::commands::create_prototype_for_project,
-            prototypes::commands::get_prototype_of_project,
-            prototypes::commands::list_prototypes_of_project,
-            prototypes::commands::update_prototype_of_project,
-            prototypes::commands::delete_prototype_of_project,
-        ])
-        .error_handling(ErrorHandlingMode::Result)
+    builder_with_prototype_commands().error_handling(ErrorHandlingMode::Result)
 }
 
 fn variants_commands_builder() -> BuilderOfSpecta {
-    Builder::<tauri::Wry>::new()
-        .commands(collect_commands![
-            variants::commands::create_variant,
-            variants::commands::get_configuration_of_prototype,
-            variants::commands::list_variants_of_prototype,
-            variants::commands::get_requirements_for_variant_creation,
-            variants::commands::get_automatic_variant_materialization_of_prototype,
-            variants::commands::update_activation_of_variants,
-            variants::commands::update_annotations_of_variant,
-        ])
-        .error_handling(ErrorHandlingMode::Result)
+    builder_with_variant_commands().error_handling(ErrorHandlingMode::Result)
 }
 
 fn simulations_commands_builder() -> BuilderOfSpecta {
-    Builder::<tauri::Wry>::new()
-        .commands(collect_commands![
-            simulations::commands::list_ludii_agents_for_variant,
-            simulations::commands::inspect_ludii_agents_for_variant,
-            simulations::commands::create_simulation,
-            simulations::commands::update_annotations_of_simulation,
-            simulations::commands::delete_simulation,
-            simulations::commands::get_simulation,
-            simulations::commands::list_simulations_of_variant,
-            simulations::commands::list_queued_simulations,
-            simulations::commands::get_simulation_queue_status,
-            simulations::commands::list_trials_of_simulation,
-            simulations::commands::get_simulation_summary,
-            simulations::commands::pause_simulation,
-            simulations::commands::resume_simulation,
-            simulations::commands::stop_simulation,
-            simulations::commands::cancel_simulation,
-        ])
-        .error_handling(ErrorHandlingMode::Result)
+    builder_with_simulation_commands().error_handling(ErrorHandlingMode::Result)
 }
 
 fn export_builder_file(builder: BuilderOfSpecta, path_of_generated_file: &Path) {
@@ -297,4 +308,65 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_command_builder_registers_commands_from_every_feature() {
+        let directory = tempfile::tempdir().expect("could not create temporary directory");
+        let path_of_bindings = directory.path().join("commands.ts");
+
+        commands_builder()
+            .export(
+                Typescript::default().layout(Layout::FlatFile),
+                &path_of_bindings,
+            )
+            .expect("could not export runtime command bindings");
+
+        let bindings =
+            fs::read_to_string(path_of_bindings).expect("could not read runtime command bindings");
+
+        for command_accessor in [
+            "createProject:",
+            "getProject:",
+            "listProjects:",
+            "updateProject:",
+            "deleteProject:",
+            "createPrototypeInProject:",
+            "getPrototypeInProject:",
+            "listPrototypesInProject:",
+            "updatePrototypeInProject:",
+            "deletePrototypeInProject:",
+            "createVariantInPrototype:",
+            "getConfigurationOfPrototype:",
+            "listVariantsInPrototype:",
+            "getRequirementsForVariantCreation:",
+            "getAutomaticVariantMaterializationOfPrototype:",
+            "updateActivationOfVariants:",
+            "updateAnnotationsOfVariant:",
+            "listLudiiAgentsForVariant:",
+            "inspectLudiiAgentsForVariant:",
+            "createSimulation:",
+            "updateAnnotationsOfSimulation:",
+            "deleteSimulation:",
+            "getSimulation:",
+            "listSimulationsOfVariant:",
+            "listQueuedSimulations:",
+            "getSimulationQueueStatus:",
+            "listTrialsOfSimulation:",
+            "getSimulationSummary:",
+            "pauseSimulation:",
+            "resumeSimulation:",
+            "stopSimulation:",
+            "cancelSimulation:",
+        ] {
+            assert!(
+                bindings.contains(command_accessor),
+                "runtime command builder is missing {command_accessor}"
+            );
+        }
+    }
 }

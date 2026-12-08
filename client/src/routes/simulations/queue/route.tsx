@@ -364,7 +364,7 @@ const OverviewOfSimulationQueue = () => {
   );
 };
 
-const PageForSimulationQueue = () => (
+const PageToViewSimulationQueue = () => (
   <Page
     subtitle="Simulations execute in FIFO order. One simulation runs at a time, while its trials use the
       available worker pool."
@@ -376,7 +376,7 @@ const PageForSimulationQueue = () => (
 );
 
 const Route = createFileRoute("/simulations/queue")({
-  component: PageForSimulationQueue,
+  component: PageToViewSimulationQueue,
   loader: async ({ abortController, context, preload }) => {
     // Render the page shell immediately; the queue sections observe these queries and
     // render their own loading, error, and empty states as the results arrive.

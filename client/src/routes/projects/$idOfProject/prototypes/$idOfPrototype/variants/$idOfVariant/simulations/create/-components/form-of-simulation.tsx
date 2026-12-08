@@ -2,7 +2,7 @@ import { IconChevronDown } from "@tabler/icons-react";
 import { useId } from "react";
 
 import type {
-  DtoOfLudiiRegisteredAgent,
+  LudiiRegisteredAgent_Serialize,
   ResponseOfSimulationCreation,
 } from "@/shared/api/generated/simulations/commands";
 
@@ -121,7 +121,7 @@ const FieldForSimulationPlayerAgent = withForm({
 interface PropsOfFieldsOfSimulationAgentLimits {
   countOfCustomLimits: number;
   index: number;
-  selectedAgent: DtoOfLudiiRegisteredAgent | null;
+  selectedAgent: LudiiRegisteredAgent_Serialize | null;
 }
 
 const DEFAULT_PROPS_OF_FIELDS_OF_SIMULATION_AGENT_LIMITS: PropsOfFieldsOfSimulationAgentLimits = {
@@ -222,13 +222,13 @@ interface PropsOfFieldSetOfSimulationPlayerAssignment {
   onAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
   optionsOfRegisteredAgents: readonly OptionOfSelectWithLabel[];
   registeredNamesOfAgentsBeingInspected: readonly string[];
-  selectedAgent: DtoOfLudiiRegisteredAgent | null;
+  selectedAgent: LudiiRegisteredAgent_Serialize | null;
 }
 
 interface PropsOfMessageOfAgentConfiguration {
   assignment: AssignmentOfSimulation;
   isInspecting: boolean;
-  selectedAgent: DtoOfLudiiRegisteredAgent | null;
+  selectedAgent: LudiiRegisteredAgent_Serialize | null;
 }
 
 const getMessageOfAgentConfiguration = ({
@@ -381,7 +381,7 @@ const FieldsOfSimulationDefinitions = withForm({
 });
 
 interface PropsOfFieldsOfSimulationPlayerAssignments {
-  agentConfigurations: readonly DtoOfLudiiRegisteredAgent[];
+  agentConfigurations: readonly LudiiRegisteredAgent_Serialize[];
   idOfPlayerAssignments: string;
   onAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
   registeredAgentNames: readonly string[];
@@ -449,7 +449,7 @@ const FieldsOfSimulationPlayerAssignments = withForm({
 });
 
 interface PropsOfFieldsOfFormOfSimulation {
-  agentConfigurations: readonly DtoOfLudiiRegisteredAgent[];
+  agentConfigurations: readonly LudiiRegisteredAgent_Serialize[];
   idOfPlayerAssignments: string;
   onAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
   registeredAgentNames: readonly string[];

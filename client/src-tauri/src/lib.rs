@@ -62,13 +62,40 @@ mod binding_tests {
         }
 
         assert!(project_commands.contains("ResponseOfProjectDetails"));
-        assert!(project_commands.contains("ProjectListItem"));
+        assert!(project_commands.contains("ProjectInListOfProjects"));
+        assert!(
+            !project_commands.contains("ProjectListItem"),
+            "legacy project-list contract name must not be exported"
+        );
+        let project_in_list = project_commands
+            .split("export type ProjectInListOfProjects = {")
+            .nth(1)
+            .and_then(|response| response.split("};").next())
+            .expect("missing Project-in-list response shape");
+        for field in ["id: string", "name: string", "notes: string"] {
+            assert!(
+                project_in_list.contains(field),
+                "missing Project-in-list field {field}"
+            );
+        }
         assert!(project_commands.contains("RequestToCreateProject"));
         assert!(project_commands.contains("RequestToUpdateProject"));
 
         let prototype_commands =
             fs::read_to_string(directory.path().join("prototypes/commands.ts")).unwrap();
         for command in [
+            "createPrototypeInProject",
+            "getPrototypeInProject",
+            "listPrototypesInProject",
+            "updatePrototypeInProject",
+            "deletePrototypeInProject",
+        ] {
+            assert!(
+                prototype_commands.contains(command),
+                "missing generated command {command}"
+            );
+        }
+        for obsolete_command in [
             "createPrototypeForProject",
             "getPrototypeOfProject",
             "listPrototypesOfProject",
@@ -76,8 +103,8 @@ mod binding_tests {
             "deletePrototypeOfProject",
         ] {
             assert!(
-                prototype_commands.contains(command),
-                "missing generated command {command}"
+                !prototype_commands.contains(obsolete_command),
+                "obsolete generated command {obsolete_command} must not remain"
             );
         }
 
@@ -91,9 +118,9 @@ mod binding_tests {
         let variant_commands =
             fs::read_to_string(directory.path().join("variants/commands.ts")).unwrap();
         for command in [
-            "createVariant",
+            "createVariantInPrototype",
             "getConfigurationOfPrototype",
-            "listVariantsOfPrototype",
+            "listVariantsInPrototype",
             "getRequirementsForVariantCreation",
             "getAutomaticVariantMaterializationOfPrototype",
             "updateActivationOfVariants",
@@ -102,6 +129,12 @@ mod binding_tests {
             assert!(
                 variant_commands.contains(command),
                 "missing generated command {command}"
+            );
+        }
+        for obsolete_command in ["createVariant: (", "listVariantsOfPrototype: ("] {
+            assert!(
+                !variant_commands.contains(obsolete_command),
+                "obsolete generated command {obsolete_command} must not remain"
             );
         }
         let prototype_configuration = variant_commands
@@ -132,6 +165,11 @@ mod binding_tests {
         assert!(variant_commands.contains("ResponseOfVariantUpdate"));
         assert!(variant_commands.contains("DiagnosticOfAutomaticVariantMaterialization"));
         assert!(variant_commands.contains("OptionSelection"));
+        assert!(variant_commands.contains("ArgumentOfOptionItem"));
+        assert!(
+            !variant_commands.contains("DtoOfOptionArgument"),
+            "Kotlin transport arguments must not leak into the generated domain contract"
+        );
         assert!(variant_commands.contains("categoriesOfOptions"));
         assert!(variant_commands.contains("defaultOptionsInEffect"));
         assert!(variant_commands.contains("optionsInEffect"));
@@ -199,8 +237,13 @@ mod binding_tests {
         assert!(simulation_commands.contains("status: StatusOfSimulation"));
         assert!(simulation_commands.contains("TrialInSimulationList"));
         assert!(simulation_commands.contains("ResponseOfSimulationSummary"));
-        assert!(simulation_commands.contains("DtoOfLudiiAgentsForGame"));
-        assert!(simulation_commands.contains("DtoOfLudiiRegisteredAgent"));
+        assert!(simulation_commands.contains("LudiiAgentsForGame"));
+        assert!(simulation_commands.contains("LudiiRegisteredAgent"));
+        assert!(
+            !simulation_commands.contains("DtoOfLudiiAgentsForGame")
+                && !simulation_commands.contains("DtoOfLudiiRegisteredAgent"),
+            "transport DTO prefixes must not appear in the generated public contract"
+        );
 
         let project_rules = fs::read_to_string(directory.path().join("projects/rules.ts")).unwrap();
         let prototype_rules =
@@ -239,7 +282,11 @@ mod binding_tests {
         assert!(prototype_errors.contains("noVariantsCompiled"));
 
         let all_generated_types = walkdir_contents(directory.path());
-        assert!(all_generated_types.contains("ProjectListItem"));
+        assert!(all_generated_types.contains("ProjectInListOfProjects"));
+        assert!(
+            !all_generated_types.contains("ProjectListItem"),
+            "legacy project-list contract name must not be generated"
+        );
         assert!(all_generated_types.contains("PrototypeInProjectList"));
         assert!(all_generated_types.contains("NAME_IS_REQUIRED"));
         assert!(all_generated_types.contains("NAME_IS_TOO_LONG"));

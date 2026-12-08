@@ -9,7 +9,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 
-import type { ProjectListItem } from "@/shared/api/generated/projects/commands";
+import type { ProjectInListOfProjects } from "@/shared/api/generated/projects/commands";
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
@@ -33,12 +33,12 @@ import {
 const DESCRIPTION_OF_EMPTY_PROJECT_LIST =
   "Projects keep your game ideas, prototypes, and experiments organized in one place.";
 
-interface PropsOfPageForProjectList {
+interface PropsOfPageToListProjects {
   onSearchChange: (value: string) => void;
   queryOfSearch: string;
 }
 
-const columnsOfProject = createColumnsOfEntity<ProjectListItem>({
+const columnsOfProjects = createColumnsOfEntity<ProjectInListOfProjects>({
   getSearchableText: (project) => `${project.name} ${project.notes}`,
   namesOfEntity: DEFINITION_OF_PROJECT.names,
   renderNameLink: (project) => (
@@ -46,7 +46,7 @@ const columnsOfProject = createColumnsOfEntity<ProjectListItem>({
   ),
 });
 
-const MobileRowOfProject = ({ record: project }: { record: ProjectListItem }) => (
+const MobileRowOfProject = ({ record: project }: { record: ProjectInListOfProjects }) => (
   <MobileRowOfResource
     name={project.name}
     render={<Link params={{ idOfProject: project.id }} to="/projects/$idOfProject" />}
@@ -59,13 +59,13 @@ const TableOfProjects = ({
   onSearchChange,
   valueOfSearch,
 }: {
-  data: ProjectListItem[];
+  data: ProjectInListOfProjects[];
   isLoading?: boolean;
   onSearchChange: (value: string) => void;
   valueOfSearch: string;
 }) => (
   <DataTableOfEntities
-    columns={columnsOfProject}
+    columns={columnsOfProjects}
     data={data}
     descriptionOfEmptyCollection={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
     getRowId={(project) => project.id}
@@ -77,7 +77,7 @@ const TableOfProjects = ({
   />
 );
 
-const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForProjectList) => {
+const PageToListProjects = ({ onSearchChange, queryOfSearch }: PropsOfPageToListProjects) => {
   const queryOfProjects = useQuery(queriesOfProject.list());
   const stateOfProjects = stateOfQuery(queryOfProjects);
 
@@ -152,7 +152,7 @@ const PageForProjectList = ({ onSearchChange, queryOfSearch }: PropsOfPageForPro
   );
 };
 
-const RouteViewForProjectList = () => {
+const ViewToListProjects = () => {
   const { searchTerm: termOfSearch } = useSearch({ from: "/projects/" });
   const navigate = useNavigate({ from: "/projects/" });
 
@@ -163,10 +163,10 @@ const RouteViewForProjectList = () => {
     });
   });
 
-  return <PageForProjectList onSearchChange={handleSearchChange} queryOfSearch={termOfSearch} />;
+  return <PageToListProjects onSearchChange={handleSearchChange} queryOfSearch={termOfSearch} />;
 };
 
-const ErrorStateForProjectListRoute = ({ error }: ErrorComponentProps) => (
+const ErrorStateForRouteToListProjects = ({ error }: ErrorComponentProps) => (
   <PageForEntityLoadError
     definitionOfEntity={DEFINITION_OF_PROJECT}
     error={error}
@@ -177,10 +177,11 @@ const ErrorStateForProjectListRoute = ({ error }: ErrorComponentProps) => (
   />
 );
 
+// Keep TanStack Router options in this order; their declaration order affects TypeScript inference.
 /* oxlint-disable sort-keys */
 const Route = createFileRoute("/projects/")({
-  component: RouteViewForProjectList,
-  errorComponent: ErrorStateForProjectListRoute,
+  component: ViewToListProjects,
+  errorComponent: ErrorStateForRouteToListProjects,
   validateSearch: SCHEMA_OF_SEARCH_OF_COLLECTION,
   search: {
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_COLLECTION)],

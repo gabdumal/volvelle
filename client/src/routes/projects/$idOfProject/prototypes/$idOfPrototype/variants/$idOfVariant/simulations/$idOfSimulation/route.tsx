@@ -33,7 +33,7 @@ const StateOfMissingSimulationRoute = () => {
   );
 };
 
-const ErrorStateForSimulationRoute = ({ error }: ErrorComponentProps) => {
+const ErrorStateForRouteToViewSimulationDetails = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = useParams({
     from: ID_OF_ROUTE_FOR_SIMULATION,
   });
@@ -63,7 +63,7 @@ const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
 )({
   component: Outlet,
-  errorComponent: ErrorStateForSimulationRoute,
+  errorComponent: ErrorStateForRouteToViewSimulationDetails,
   loader: async ({ abortController, context, params, preload }) => {
     const simulation = await loadEntityWithDevelopmentState({
       abortController,

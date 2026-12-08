@@ -171,7 +171,7 @@ impl ResponseOfPrototypeConfiguration {
 impl ResponseOfAutomaticVariantMaterialization {
     pub fn from_storage(
         id_of_prototype: String,
-        materialization: super::persistence::AutomaticVariantMaterializationFromStorage,
+        materialization: super::persistence::SummaryOfAutomaticVariantMaterializationFromDatabase,
     ) -> Self {
         Self {
             id_of_prototype,
@@ -253,7 +253,7 @@ mod tests {
     fn automatic_materialization_response_contains_only_counts_and_diagnostics() {
         let response = ResponseOfAutomaticVariantMaterialization::from_storage(
             crate::shared::domain::ids::IdOfPrototype::new_v4().to_string(),
-            super::super::persistence::AutomaticVariantMaterializationFromStorage {
+            super::super::persistence::SummaryOfAutomaticVariantMaterializationFromDatabase {
                 count_of_candidates: 3,
                 count_of_successful_candidates: 2,
                 count_of_failed_candidates: 1,

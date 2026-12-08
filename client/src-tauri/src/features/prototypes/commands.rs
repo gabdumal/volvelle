@@ -17,7 +17,7 @@ use super::{
 
 #[tauri::command]
 #[specta::specta]
-pub async fn create_prototype_for_project(
+pub async fn create_prototype_in_project(
     state: State<'_, StateOfApp>,
     ludii_service: State<'_, RuntimeOfLudii>,
     request: RequestToCreatePrototype,
@@ -39,7 +39,7 @@ pub async fn create_prototype_for_project(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_prototype_of_project(
+pub async fn get_prototype_in_project(
     state: State<'_, StateOfApp>,
     id_of_project: String,
     id_of_prototype: String,
@@ -54,7 +54,7 @@ pub async fn get_prototype_of_project(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_prototypes_of_project(
+pub async fn list_prototypes_in_project(
     state: State<'_, StateOfApp>,
     id_of_project: String,
 ) -> Result<Vec<PrototypeInProjectList>, CommandErrorOfPrototype> {
@@ -72,7 +72,7 @@ pub async fn list_prototypes_of_project(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn update_prototype_of_project(
+pub async fn update_prototype_in_project(
     state: State<'_, StateOfApp>,
     request: RequestToUpdatePrototype,
 ) -> Result<PrototypeInProjectList, CommandErrorOfPrototype> {
@@ -93,7 +93,7 @@ pub async fn update_prototype_of_project(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_prototype_of_project(
+pub async fn delete_prototype_in_project(
     state: State<'_, StateOfApp>,
     id_of_project: String,
     id_of_prototype: String,

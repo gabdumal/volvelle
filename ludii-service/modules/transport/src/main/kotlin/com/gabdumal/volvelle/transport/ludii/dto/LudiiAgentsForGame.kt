@@ -1,11 +1,11 @@
 package com.gabdumal.volvelle.transport.ludii.dto
 
 data class RequestToInspectLudiiAgents(
-    val contentOfSource: String?,
-    val settingsOfOptions: List<String> = emptyList(),
+    val contentOfSource: String,
+    val settingsOfOptions: List<String>,
 )
 
-data class DtoOfLudiiRegisteredAgent(
+data class LudiiRegisteredAgent(
     val registeredName: String,
     val className: String?,
     val friendlyName: String?,
@@ -18,7 +18,7 @@ data class DtoOfLudiiRegisteredAgent(
     val error: String? = null,
 )
 
-data class DtoOfLudiiAgentsForGame(
+data class LudiiAgentsForGame(
     val version: String,
     val javaVersion: String,
     val nameOfGame: String,

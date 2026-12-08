@@ -107,7 +107,9 @@ const SectionOfPrototypeConfigurationReference = ({
               <div className="grid min-w-0 gap-3">
                 <h3 className="text-sm font-semibold">Origin Definitions</h3>
                 {state.data.originDefinitions.length === EMPTY ? (
-                  <p className="text-sm text-muted-foreground">No Origin Definitions are declared.</p>
+                  <p className="text-sm text-muted-foreground">
+                    No Origin Definitions are declared.
+                  </p>
                 ) : (
                   <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                     {state.data.originDefinitions.map((origin) => (
@@ -215,7 +217,10 @@ const SectionOfAutomaticMaterializationSummary = ({
     switch (state.kind) {
       case "loading":
         return (
-          <div aria-label="Loading automatic materialization results" className="flex flex-col gap-2">
+          <div
+            aria-label="Loading automatic materialization results"
+            className="flex flex-col gap-2"
+          >
             <Skeleton className="h-8 w-full max-w-sm" />
             <Skeleton className="h-12 w-full" />
           </div>
@@ -260,8 +265,8 @@ const SectionOfAutomaticMaterializationSummary = ({
               </dl>
               {state.data.countOfFailedAutomaticBaseConfigurations > EMPTY ? (
                 <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
-                  Automatic base Variant materialization failed for one or more configurations. You can
-                  still create Variants manually.
+                  Automatic base Variant materialization failed for one or more configurations. You
+                  can still create Variants manually.
                 </p>
               ) : null}
               {state.data.diagnostics.length > EMPTY ? (
@@ -280,7 +285,9 @@ const SectionOfAutomaticMaterializationSummary = ({
                       ].join(":")}
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant={diagnostic.severity === "error" ? "destructive" : "secondary"}>
+                        <Badge
+                          variant={diagnostic.severity === "error" ? "destructive" : "secondary"}
+                        >
                           {diagnostic.severity}
                         </Badge>
                         <span className="text-xs text-muted-foreground">{diagnostic.code}</span>
@@ -296,7 +303,8 @@ const SectionOfAutomaticMaterializationSummary = ({
                       ) : null}
                       {diagnostic.origins.length > EMPTY ? (
                         <p className="text-xs text-muted-foreground">
-                          Origins: {diagnostic.origins.map((origin) => origin.displayName).join(", ")}
+                          Origins:{" "}
+                          {diagnostic.origins.map((origin) => origin.displayName).join(", ")}
                         </p>
                       ) : null}
                     </div>

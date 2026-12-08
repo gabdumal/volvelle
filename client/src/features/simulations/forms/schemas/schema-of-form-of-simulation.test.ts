@@ -7,6 +7,8 @@ import {
 } from "@/features/simulations/forms/schemas/schema-of-form-of-simulation";
 import {
   DEFAULT_COUNT_OF_TRIALS,
+  MAXIMUM_VALUE_OF_I32,
+  MAXIMUM_VALUE_OF_U32,
   PLAYER_NUMBER_OFFSET,
 } from "@/features/simulations/model/constants-of-simulation";
 import { AT_LEAST_ONE, EMPTY, INDEX_OF_SECOND } from "@/shared/lib/utils";
@@ -76,6 +78,25 @@ describe("Simulation creation form schema", () => {
         assignments: [{ ...VALID_ASSIGNMENT, registeredAgentName: "" }],
       }).success,
     ).toBe(false);
+  });
+
+  it("rejects Ludii limits outside the signed 32-bit API range while retaining unsigned trial counts", () => {
+    const unsupportedLimit = String(MAXIMUM_VALUE_OF_I32 + AT_LEAST_ONE);
+    for (const invalidValues of [
+      { assignments: [{ ...VALID_ASSIGNMENT, maxIterationsPerMove: unsupportedLimit }] },
+      { assignments: [{ ...VALID_ASSIGNMENT, maxSearchDepthPerMove: unsupportedLimit }] },
+      { maxTurnsPerPlayer: unsupportedLimit },
+    ]) {
+      expect(
+        SCHEMA_OF_FORM_OF_SIMULATION.safeParse({ ...VALID_VALUES, ...invalidValues }).success,
+      ).toBe(false);
+    }
+    expect(
+      SCHEMA_OF_FORM_OF_SIMULATION.safeParse({
+        ...VALID_VALUES,
+        countOfTrialsRequested: String(MAXIMUM_VALUE_OF_U32),
+      }).success,
+    ).toBe(true);
   });
 
   it("maps validated form values to the generated create-command contract", () => {

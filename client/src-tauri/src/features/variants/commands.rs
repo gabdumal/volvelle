@@ -21,7 +21,7 @@ use super::{
 
 #[tauri::command]
 #[specta::specta]
-pub async fn create_variant(
+pub async fn create_variant_in_prototype(
     state: State<'_, StateOfApp>,
     ludii_service: State<'_, RuntimeOfLudii>,
     request: RequestToCreateVariant,
@@ -61,7 +61,7 @@ pub async fn get_configuration_of_prototype(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_variants_of_prototype(
+pub async fn list_variants_in_prototype(
     state: State<'_, StateOfApp>,
     id_of_prototype: String,
 ) -> Result<Vec<VariantInPrototypeList>, CommandErrorOfVariant> {

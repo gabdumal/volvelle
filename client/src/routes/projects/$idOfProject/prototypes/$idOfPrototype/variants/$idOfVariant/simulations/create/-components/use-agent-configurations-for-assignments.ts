@@ -1,14 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type { DtoOfLudiiRegisteredAgent } from "@/shared/api/generated/simulations/commands";
+import type { LudiiRegisteredAgent_Serialize } from "@/shared/api/generated/simulations/commands";
 
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { EMPTY } from "@/shared/lib/utils";
 import { stateOfQuery } from "@/shared/query/state-of-query";
 
 interface ModelOfAgentConfigurationsForAssignments {
-  agentConfigurations: readonly DtoOfLudiiRegisteredAgent[];
+  agentConfigurations: readonly LudiiRegisteredAgent_Serialize[];
   errorOfAgentConfigurations: Error | null;
   handleAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
   refreshErrorOfAgentConfigurations: Error | null;

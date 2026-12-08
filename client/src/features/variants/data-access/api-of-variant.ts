@@ -76,7 +76,7 @@ const apiOfVariant = {
       );
     }
     return await executeVariantCommand({
-      command: async () => await commands.createVariant(validatedRequest),
+      command: async () => await commands.createVariantInPrototype(validatedRequest),
       commandName: "create variant",
       nameOfResource: "variant creation",
       schema: SCHEMA_OF_VARIANT_CREATION,
@@ -143,7 +143,7 @@ const apiOfVariant = {
       );
     }
     return await executeVariantCommand({
-      command: async () => await commands.listVariantsOfPrototype(idOfPrototype),
+      command: async () => await commands.listVariantsInPrototype(idOfPrototype),
       commandName: "load Variants for this Prototype",
       nameOfResource: "Variant list",
       schema: SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.array(),

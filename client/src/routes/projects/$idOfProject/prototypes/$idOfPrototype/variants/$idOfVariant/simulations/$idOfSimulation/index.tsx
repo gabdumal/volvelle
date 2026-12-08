@@ -33,7 +33,7 @@ import { EMPTY } from "@/shared/lib/utils";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
-interface PropsOfPageForSimulationDetails {
+interface PropsOfPageToViewSimulationDetails {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
@@ -45,14 +45,14 @@ interface PropsOfPageForSimulationDetails {
 const DESCRIPTION_OF_SIMULATION_DELETION =
   "Deleting this simulation cancels any active execution and permanently removes its trial history. This action cannot be undone.";
 
-const PageForSimulationDetails = ({
+const PageToViewSimulationDetails = ({
   ancestors,
   idOfProject,
   idOfPrototype,
   onRetryPageData,
   refreshErrorOfPageData,
   simulation,
-}: PropsOfPageForSimulationDetails) => {
+}: PropsOfPageToViewSimulationDetails) => {
   const {
     errorOfLifecycleAction,
     handleForceStop,
@@ -166,7 +166,7 @@ const PageForSimulationDetails = ({
   );
 };
 
-const RouteViewForSimulationDetails = () => {
+const ViewOfSimulationDetails = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const { idOfSimulation } = RouteOfSimulation.useParams();
   const queryOfSimulation = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
@@ -195,7 +195,7 @@ const RouteViewForSimulationDetails = () => {
   }
 
   return (
-    <PageForSimulationDetails
+    <PageToViewSimulationDetails
       ancestors={createAncestorsOfVariant(project, prototype, {
         id: variant.id,
         label: labelOfVariant(variant),
@@ -212,7 +212,7 @@ const RouteViewForSimulationDetails = () => {
 const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/",
 )({
-  component: RouteViewForSimulationDetails,
+  component: ViewOfSimulationDetails,
   loader: async ({ abortController, context, params, preload }) => {
     // Simulation metadata is required to render the page; summary and trial history are not.
     // Start those section queries without delaying the page shell.

@@ -3,6 +3,7 @@ package com.gabdumal.volvelle.service.ludii.inspection
 import com.gabdumal.volvelle.service.games.HandlerOfGameInspection
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
+import com.gabdumal.volvelle.transport.games.dto.SelectionModeOfOriginDefinitionInLudiiInspection
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -31,7 +32,8 @@ class TestOfLudiiRulesetMapper :
             dice.heading shouldBe "Dice"
             origin.categories.map { it.selections.size } shouldContainExactly listOf(2, 2, 2)
             origin.categories.forEach { category ->
-                category.selectionMode shouldBe "variation"
+                category.selectionMode shouldBe
+                    SelectionModeOfOriginDefinitionInLudiiInspection.VARIATION
                 (category.selectionOfBase in category.selections) shouldBe true
             }
         }
@@ -53,7 +55,9 @@ class TestOfLudiiRulesetMapper :
             val inspection = inspectFixture("Bajr.lud")
             val ruleset = inspection.originDefinitions.first { it.displayName != "Default Game" }
             ruleset.categories.map { it.headingOfOptionCategory } shouldContainExactly listOf("Board", "Players")
-            ruleset.categories.first().selectionMode shouldBe "fixed"
-            ruleset.categories.last().selectionMode shouldBe "variation"
+            ruleset.categories.first().selectionMode shouldBe
+                SelectionModeOfOriginDefinitionInLudiiInspection.FIXED
+            ruleset.categories.last().selectionMode shouldBe
+                SelectionModeOfOriginDefinitionInLudiiInspection.VARIATION
         }
     })

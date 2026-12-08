@@ -1,4 +1,5 @@
 use super::*;
+use crate::integrations::ludii_simulation::ConfigurationOfAgentForTrial;
 
 impl CoordinatorOfSimulations {
     pub(super) async fn run(
@@ -519,7 +520,7 @@ fn request_of_trial(
             number_of_player: assignment.number_of_player,
             slot_of_agent: assignment.slot_of_agent,
             registered_agent_name: assignment.registered_agent_name.clone(),
-            configuration: assignment.configuration.clone(),
+            configuration: ConfigurationOfAgentForTrial::from(&assignment.configuration),
             seed: derive_seed_of_trial(
                 configuration.master_seed,
                 trial.number(),

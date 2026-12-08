@@ -22,13 +22,37 @@ use crate::{
 
 pub const METHOD_OF_EXECUTE_LUDII_TRIAL: &str = "simulation.executeTrial";
 
+/// RPC representation owned by the Kotlin trial-execution contract.
+/// This deliberately remains separate from the Rust simulation-domain model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConfigurationOfAgentForTrial {
+    pub max_seconds_per_move: Option<f64>,
+    pub max_iterations_per_move: Option<u32>,
+    pub max_search_depth_per_move: Option<u32>,
+    pub leniency: Option<f64>,
+    pub parameters: serde_json::Value,
+}
+
+impl From<&ConfigurationOfAgent> for ConfigurationOfAgentForTrial {
+    fn from(configuration: &ConfigurationOfAgent) -> Self {
+        Self {
+            max_seconds_per_move: configuration.max_seconds_per_move,
+            max_iterations_per_move: configuration.max_iterations_per_move,
+            max_search_depth_per_move: configuration.max_search_depth_per_move,
+            leniency: configuration.leniency,
+            parameters: configuration.parameters.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentForTrial {
     pub number_of_player: u32,
     pub slot_of_agent: u32,
     pub registered_agent_name: String,
-    pub configuration: ConfigurationOfAgent,
+    pub configuration: ConfigurationOfAgentForTrial,
     /// A deterministic child seed. Agents that do not expose seed control may ignore it.
     pub seed: i64,
 }
@@ -135,8 +159,8 @@ mod tests {
     };
 
     use super::{
-        AgentForTrial, OutcomeOfLudiiTrialExecution, RequestToExecuteLudiiTrial,
-        ResponseOfLudiiTrialExecution, ServiceForLudiiTrialExecution,
+        AgentForTrial, ConfigurationOfAgentForTrial, OutcomeOfLudiiTrialExecution,
+        RequestToExecuteLudiiTrial, ResponseOfLudiiTrialExecution, ServiceForLudiiTrialExecution,
         execute_ludii_trial_on_blocking_pool,
     };
 
@@ -160,7 +184,7 @@ mod tests {
                 number_of_player: 1,
                 slot_of_agent: 1,
                 registered_agent_name: "Random".to_owned(),
-                configuration: ConfigurationOfAgent::default(),
+                configuration: ConfigurationOfAgentForTrial::from(&ConfigurationOfAgent::default()),
                 seed: -42,
             }],
         }

@@ -25,19 +25,19 @@ import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
-interface PropsOfPageForProjectEditing {
+interface PropsOfPageToEditProject {
   ancestors: readonly AncestorOfResource[];
   onRetryProject: () => Promise<void>;
   project: ResponseOfProjectDetails;
   refreshErrorOfProject: Error | null;
 }
 
-const PageForProjectEditing = ({
+const PageToEditProject = ({
   ancestors,
   onRetryProject,
   project,
   refreshErrorOfProject,
-}: PropsOfPageForProjectEditing) => {
+}: PropsOfPageToEditProject) => {
   const mutation = useUpdateMutationOfProject();
   const navigate = useNavigate();
 
@@ -79,7 +79,7 @@ const PageForProjectEditing = ({
   );
 };
 
-const RouteViewForProjectEditing = () => {
+const ViewToEditProject = () => {
   const { idOfProject } = RouteOfProject.useParams();
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const refreshErrorOfProject = throwIfQueryHasError(
@@ -92,7 +92,7 @@ const RouteViewForProjectEditing = () => {
   };
 
   return (
-    <PageForProjectEditing
+    <PageToEditProject
       ancestors={createAncestorsOfProject(project)}
       onRetryProject={retryProject}
       project={project}
@@ -102,7 +102,7 @@ const RouteViewForProjectEditing = () => {
 };
 
 // Keep retry local to the route whose loader failed.
-const ErrorStateForProjectEditingRoute = ({ error }: ErrorComponentProps) => {
+const ErrorStateForRouteToEditProject = ({ error }: ErrorComponentProps) => {
   const { idOfProject } = RouteOfProject.useParams();
 
   return (
@@ -121,8 +121,8 @@ const ErrorStateForProjectEditingRoute = ({ error }: ErrorComponentProps) => {
 };
 
 const Route = createFileRoute("/projects/$idOfProject/edit")({
-  component: RouteViewForProjectEditing,
-  errorComponent: ErrorStateForProjectEditingRoute,
+  component: ViewToEditProject,
+  errorComponent: ErrorStateForRouteToEditProject,
   loader: loaderForStateOfDevelopmentRoute("/projects/$idOfProject/edit"),
 });
 

@@ -8,9 +8,11 @@ import com.gabdumal.volvelle.transport.simulations.dto.RankOfPlayer
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ResponseOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.ResultOfLudiiTrial
+import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TimingOfAgent
 import com.gabdumal.volvelle.transport.simulations.dto.TurnsOfPlayer
 import com.google.gson.Gson
+import com.google.gson.JsonObject
 import io.kotest.core.spec.style.FunSpec
 
 class TestOfSimulationTrialContract :
@@ -20,20 +22,20 @@ class TestOfSimulationTrialContract :
                 RequestToExecuteLudiiTrial(
                     idOfSimulation = "simulation-1",
                     idOfTrial = "trial-1",
-                    numberOfTrial = 1,
+                    numberOfTrial = 4_294_967_295L,
                     expectedLudiiVersion = "1.3.14",
                     expectedJavaVersion = "25",
                     contentOfSource = "(game \"Chess\")",
                     settingsOfOptions = emptyList(),
-                    seedOfGame = 11L,
-                    seedOfPlayout = 12L,
+                    seedOfGame = Long.MIN_VALUE,
+                    seedOfPlayout = Long.MAX_VALUE,
                     maxTurnsPerPlayer = null,
-                    mappingsOfPlayersToAgentsAtInitialization = listOf(MappingOfPlayerToAgent(1, 1)),
+                    mappingsOfPlayersToAgentsAtInitialization = listOf(MappingOfPlayerToAgent(1L, 1L)),
                     assignments =
                         listOf(
                             AgentForTrial(
-                                numberOfPlayer = 1,
-                                slotOfAgent = 1,
+                                numberOfPlayer = 1L,
+                                slotOfAgent = 1L,
                                 registeredAgentName = "Random",
                                 configuration =
                                     ConfigurationOfAgentForTrial(
@@ -41,6 +43,7 @@ class TestOfSimulationTrialContract :
                                         maxIterationsPerMove = null,
                                         maxSearchDepthPerMove = null,
                                         leniency = null,
+                                        parameters = JsonObject(),
                                     ),
                                 seed = 13L,
                             ),
@@ -50,31 +53,31 @@ class TestOfSimulationTrialContract :
 
             check(json.contains("\"numberOfPlayer\""))
             check(json.contains("\"slotOfAgent\""))
+            check(json.contains("\"numberOfTrial\":4294967295"))
+            check(json.contains("\"seedOfGame\":-9223372036854775808"))
+            check(json.contains("\"seedOfPlayout\":9223372036854775807"))
         }
 
         test("trial result serializes the Rust noun-first field names") {
+            val result =
+                ResultOfLudiiTrial(
+                    terminationReason = TerminationReasonOfTrial.GAME_ENDED,
+                    numberOfWinningPlayer = 1L,
+                    ranking = listOf(RankOfPlayer(1L, 1.0)),
+                    endType = "normal",
+                    countOfSetupMoves = 0L,
+                    countOfPlayoutMoves = 1L,
+                    mappingsOfPlayersToAgentsAtInitialization = listOf(MappingOfPlayerToAgent(1L, 1L)),
+                    mappingsOfPlayersToAgentsAtCompletion = listOf(MappingOfPlayerToAgent(1L, 1L)),
+                    timingsOfAgents = listOf(TimingOfAgent(1L, 1L, 12L)),
+                    turnsOfPlayers = listOf(TurnsOfPlayer(1L, 1L)),
+                    durationInMilliseconds = 12L,
+                    versionOfMoveSerialization = 1L,
+                    serializedMoves = listOf("move"),
+                )
             val response =
                 ResponseOfLudiiTrialExecution(
-                    outcome =
-                        OutcomeOfLudiiTrialExecution(
-                            status = "completed",
-                            result =
-                                ResultOfLudiiTrial(
-                                    terminationReason = "gameEnded",
-                                    numberOfWinningPlayer = 1,
-                                    ranking = listOf(RankOfPlayer(1, 1.0)),
-                                    endType = "normal",
-                                    countOfSetupMoves = 0,
-                                    countOfPlayoutMoves = 1,
-                                    mappingsOfPlayersToAgentsAtInitialization = listOf(MappingOfPlayerToAgent(1, 1)),
-                                    mappingsOfPlayersToAgentsAtCompletion = listOf(MappingOfPlayerToAgent(1, 1)),
-                                    timingsOfAgents = listOf(TimingOfAgent(1, 1, 12L)),
-                                    turnsOfPlayers = listOf(TurnsOfPlayer(1, 1)),
-                                    durationInMilliseconds = 12L,
-                                    versionOfMoveSerialization = 1,
-                                    serializedMoves = listOf("move"),
-                                ),
-                        ),
+                    outcome = OutcomeOfLudiiTrialExecution.Completed(result),
                 )
             val json = Gson().toJson(response)
 
@@ -87,5 +90,40 @@ class TestOfSimulationTrialContract :
                 "mappingsOfPlayersToAgentsAtCompletion",
                 "turnsOfPlayers",
             ).forEach { field -> check(json.contains("\"$field\"")) }
+            check(json.contains("\"status\":\"completed\""))
+            check(!json.contains("messageOfFailure"))
+
+            val decoded = Gson().fromJson(json, ResponseOfLudiiTrialExecution::class.java)
+            check(decoded.outcome is OutcomeOfLudiiTrialExecution.Completed)
+
+            val truncatedJson =
+                Gson().toJson(
+                    ResponseOfLudiiTrialExecution(
+                        outcome = OutcomeOfLudiiTrialExecution.Truncated(result),
+                    ),
+                )
+            check(truncatedJson.contains("\"status\":\"truncated\""))
+            val decodedTruncated = Gson().fromJson(truncatedJson, ResponseOfLudiiTrialExecution::class.java)
+            check(decodedTruncated.outcome is OutcomeOfLudiiTrialExecution.Truncated)
+        }
+
+        test("failed trial outcomes serialize without a result and reject invalid shapes") {
+            val gson = Gson()
+            val response =
+                ResponseOfLudiiTrialExecution(
+                    OutcomeOfLudiiTrialExecution.Failed("agent failed"),
+                )
+            val json = gson.toJson(response)
+            check(json.contains("\"status\":\"failed\""))
+            check(json.contains("\"messageOfFailure\":\"agent failed\""))
+            check(!json.contains("\"result\""))
+            check(
+                runCatching {
+                    gson.fromJson(
+                        """{"outcome":{"status":"failed","result":{}}}""",
+                        ResponseOfLudiiTrialExecution::class.java,
+                    )
+                }.isFailure,
+            )
         }
     })

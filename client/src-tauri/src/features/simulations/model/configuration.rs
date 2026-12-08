@@ -118,10 +118,19 @@ pub struct AttributesOfSimulation {
 pub(super) fn validate_attributes(
     attributes: &AttributesOfSimulation,
 ) -> Result<(), ErrorOfSimulation> {
+    validate_attributes_with_execution_limit_range(attributes, true)
+}
+
+fn validate_attributes_with_execution_limit_range(
+    attributes: &AttributesOfSimulation,
+    enforce_signed_32_bit_ludii_limits: bool,
+) -> Result<(), ErrorOfSimulation> {
     if attributes.count_of_trials_requested == 0 {
         return Err(ErrorOfSimulation::InvalidRequestedTrialCount);
     }
-    if attributes.max_turns_per_player == Some(0) {
+    if attributes.max_turns_per_player.is_some_and(|limit| {
+        limit == 0 || (enforce_signed_32_bit_ludii_limits && limit > i32::MAX as u32)
+    }) {
         return Err(ErrorOfSimulation::InvalidMaximumTurnLimit);
     }
     if attributes.version_of_ludii.trim().is_empty() || attributes.version_of_java.trim().is_empty()
@@ -132,6 +141,7 @@ pub(super) fn validate_attributes(
     validate_assignments(
         &attributes.assignments,
         attributes.variant.metadata_of_game.count_of_players,
+        enforce_signed_32_bit_ludii_limits,
     )?;
     for reason in &attributes.assessment_of_game_randomness.details {
         if reason.trim().is_empty() {
@@ -155,7 +165,10 @@ pub(super) fn validate_configuration(
         name: "Simulation".to_owned(),
         notes: String::new(),
     };
-    validate_attributes(&attributes)
+    // Records created before the signed-Int limit was enforced may still contain
+    // full-range u32 values. Keep those immutable records readable; the Kotlin
+    // executor rejects unsupported values before converting them to Ludii Ints.
+    validate_attributes_with_execution_limit_range(&attributes, false)
 }
 
 fn validate_variant_snapshot(variant: &SnapshotOfVariant) -> Result<(), ErrorOfSimulation> {
@@ -188,6 +201,7 @@ fn validate_variant_snapshot(variant: &SnapshotOfVariant) -> Result<(), ErrorOfS
 fn validate_assignments(
     assignments: &[AssignmentOfAgentToPlayer],
     count_of_players: Option<i32>,
+    enforce_signed_32_bit_ludii_limits: bool,
 ) -> Result<(), ErrorOfSimulation> {
     let Some(count_of_players) = count_of_players.filter(|count| *count > 0) else {
         return Err(ErrorOfSimulation::InvalidPlayerCount);
@@ -215,8 +229,18 @@ fn validate_assignments(
         {
             return Err(ErrorOfSimulation::InvalidAgentLimit);
         }
-        if assignment.configuration.max_iterations_per_move == Some(0)
-            || assignment.configuration.max_search_depth_per_move == Some(0)
+        if assignment
+            .configuration
+            .max_iterations_per_move
+            .is_some_and(|limit| {
+                limit == 0 || (enforce_signed_32_bit_ludii_limits && limit > i32::MAX as u32)
+            })
+            || assignment
+                .configuration
+                .max_search_depth_per_move
+                .is_some_and(|limit| {
+                    limit == 0 || (enforce_signed_32_bit_ludii_limits && limit > i32::MAX as u32)
+                })
         {
             return Err(ErrorOfSimulation::InvalidAgentLimit);
         }

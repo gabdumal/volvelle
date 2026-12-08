@@ -89,8 +89,8 @@ API request/response types are contracts for operations, not DTO copies of domai
 
 Prototype and Variant data have independent read responsibilities:
 
-- `get_prototype_of_project` returns basic Prototype details only.
-- `list_variants_of_prototype` returns only Variants attached to that Prototype.
+- `get_prototype_in_project` returns basic Prototype details only.
+- `list_variants_in_prototype` returns only Variants attached to that Prototype.
 - `get_requirements_for_variant_creation` returns game metadata, default options, and Option Categories/Items needed to construct the creation form. It deliberately excludes Origin Definitions.
 - `get_configuration_of_prototype` returns the read-only Option Category/Item and Origin Definition reference used by the workspace and Variant Details. Origins remain attribution rules, never creation presets.
 - `get_automatic_variant_materialization_of_prototype` returns initial automatic base-Variant counts and diagnostics independently.
@@ -102,9 +102,9 @@ These operations have independent response contracts, query keys, loading/error 
 
 Rust owns validation and uniqueness. Names are normalized to Unicode NFD, full case-folded, and normalized again for canonical uniqueness keys. SQLite foreign keys and indexes enforce ownership and uniqueness. Triggers protect immutable prototype source, inspection metadata, Option Categories and Items, Origin Definitions, compiled Variant data, simulation execution configuration, queue/lease consistency, and trial lifecycle constraints. Variant–Origin associations are reconciled from the immutable definitions during every create-or-reuse operation.
 
-The SQLx migration baseline is `001_initial_schema.sql`. It defines Projects, Prototypes, immutable inspection metadata, normalized Option Categories and Items, durable Origin Definitions, compiled Variants and their Option Item selections, Variant–Origin associations, and the simulation/trial lifecycle tables and constraints.
+The SQLx schema is built from the ordered migrations `001_initial_schema.sql` and `002_rename_relationship_tables.sql`. The initial baseline defines Projects, Prototypes, immutable inspection metadata, normalized Option Categories and Items, durable Origin Definitions, compiled Variants and their Option Item selections, Variant–Origin associations, and the simulation/trial lifecycle tables and constraints. The second migration renames the Origin Definition category/item relationship tables and Variant option-selection relationship table without discarding their rows or foreign keys.
 
-This baseline intentionally replaces the previous migration history and is compatible only with a fresh local database. Do not apply it over an existing database that has the old migration checksums or tables. The [development guide](development.md) describes the required local reset.
+The `001_initial_schema.sql` baseline intentionally replaces the older four-migration history and is not compatible with databases that still carry those older migration checksums. Databases already at baseline version 1 can apply version 2 in place; existing rows, foreign-key relationships, and schema invariants are preserved. The [development guide](development.md) distinguishes these upgrade paths.
 
 Important database guarantees:
 
@@ -412,12 +412,12 @@ The sidecar is a separate, lazy-started JVM process. Its production JSON-RPC ope
 
 - `game.inspect`
 - `game.compile`
-- `ludii.agentsForGame`
+- `ludii.listAgentsForGame`
 - `ludii.inspectAgents`
 
 Agent handling is deliberately split into two operations:
 
-1. `ludii.agentsForGame` materializes/loads the variant's game snapshot and obtains compatible registered names from Ludii's `AIRegistry.generateValidAgentNames(game)`. The result includes game metadata and is cached in a bounded sidecar cache keyed by source/options fingerprint.
+1. `ludii.listAgentsForGame` materializes/loads the variant's game snapshot and obtains compatible registered names from Ludii's `AIRegistry.generateValidAgentNames(game)`. The result includes game metadata and is cached in a bounded sidecar cache keyed by source/options fingerprint.
 2. `ludii.inspectAgents` instantiates only the selected registered names through `AIRegistry.fromRegistry(name)` to inspect defaults and internal diagnostics. Successful results are cached by registered name.
 
 Simulation creation repeats compatibility validation against the current game snapshot before persisting assignments. Do not replace the game-filtered registry with classpath scanning, and do not exclude otherwise compatible agents because their complete random behavior cannot be classified. The frontend uses stable registered names as option labels; inspected friendly names/metadata do not change the selected value.
@@ -532,7 +532,7 @@ client/src-tauri/src/features/                Rust domain models, operations, pe
 client/src-tauri/src/infrastructure/           SQLite initialization and logging
 client/src-tauri/src/integrations/             Kotlin process supervision and JSON-RPC adapters
 client/src-tauri/src/shared/                  Shared Rust domain and infrastructure helpers
-client/src-tauri/migrations/                  Ordered SQLx migrations 001–004
+client/src-tauri/migrations/                  Ordered SQLx migrations 001–002
 ludii-service/modules/transport/               Production JSON-RPC contracts and DTOs
 ludii-service/modules/service/                 Production Ludii adapters, agent services and trial executor
 ludii-service/modules/diagnostics/             Diagnostic-only probes and tests

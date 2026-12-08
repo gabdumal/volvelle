@@ -1,19 +1,19 @@
 package com.gabdumal.volvelle.service.ludii.inspection
 
-import com.gabdumal.volvelle.transport.games.dto.DtoOfOptionArgument
-import com.gabdumal.volvelle.transport.games.dto.DtoOfOptionCategory
-import com.gabdumal.volvelle.transport.games.dto.DtoOfOptionChoice
+import com.gabdumal.volvelle.transport.games.dto.OptionArgument
+import com.gabdumal.volvelle.transport.games.dto.OptionCategory
+import com.gabdumal.volvelle.transport.games.dto.OptionChoice
 import game.Game
 
 /** Maps Ludii's declared option categories and their choices without hard-coded category names. */
 class MapperOfLudiiOptions {
-    fun map(game: Game): List<DtoOfOptionCategory> {
+    fun map(game: Game): List<OptionCategory> {
         val categories = game.description().gameOptions().categories()
 
         return categories.mapIndexed { indexOfDeclaration, category ->
             val headingOfCategory = category.heading()
 
-            DtoOfOptionCategory(
+            OptionCategory(
                 indexOfDeclaration = indexOfDeclaration,
                 heading = headingOfCategory,
                 tag = category.tag(),
@@ -31,14 +31,14 @@ class MapperOfLudiiOptions {
                             }
                         val selection = headingsOfSelection.joinToString("/")
 
-                        DtoOfOptionChoice(
+                        OptionChoice(
                             headingsOfMenu = headingsOfMenu,
                             selection = selection,
                             description = option.description()?.takeIf(String::isNotBlank),
                             priority = option.priority(),
                             arguments =
                                 option.arguments().map { argument ->
-                                    DtoOfOptionArgument(
+                                    OptionArgument(
                                         name = argument.name(),
                                         expression = argument.expression(),
                                     )

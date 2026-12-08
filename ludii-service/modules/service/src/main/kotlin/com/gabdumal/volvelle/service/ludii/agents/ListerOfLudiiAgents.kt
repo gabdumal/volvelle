@@ -5,7 +5,7 @@ import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfSourceMaterializat
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.executeLudiiOperation
 import com.gabdumal.volvelle.service.validation.requireContentOfSource
-import com.gabdumal.volvelle.transport.ludii.dto.DtoOfLudiiAgentsForGame
+import com.gabdumal.volvelle.transport.ludii.dto.LudiiAgentsForGame
 import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
 import utils.AIRegistry
 import java.nio.ByteBuffer
@@ -17,9 +17,9 @@ import java.util.concurrent.ConcurrentHashMap
 class ListerOfLudiiAgents(
     private val loader: LoaderOfLudiiGame,
 ) {
-    private val discoveriesByFingerprint = ConcurrentHashMap<String, DtoOfLudiiAgentsForGame>()
+    private val discoveriesByFingerprint = ConcurrentHashMap<String, LudiiAgentsForGame>()
 
-    fun list(request: RequestToInspectLudiiAgents): DtoOfLudiiAgentsForGame {
+    fun list(request: RequestToInspectLudiiAgents): LudiiAgentsForGame {
         val source = requireContentOfSource(request.contentOfSource)
         val fingerprint = fingerprintOf(source, request.settingsOfOptions)
         discoveriesByFingerprint[fingerprint]?.let { cached ->
@@ -64,7 +64,7 @@ class ListerOfLudiiAgents(
                         }
                     countOfCompatibleAgents = names.size
 
-                    DtoOfLudiiAgentsForGame(
+                    LudiiAgentsForGame(
                         version = main.Constants.LUDEME_VERSION,
                         javaVersion = System.getProperty("java.version"),
                         nameOfGame = game.name(),

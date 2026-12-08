@@ -7,8 +7,8 @@ use super::{
     materialization::ServiceForLudiiGame,
     model::{AnnotationsOfVariant, AttributesOfVariant, MetadataOfGame, Variant},
     persistence::{
-        self, AutomaticVariantMaterializationFromStorage, ChangeOfVariantActivation,
-        ErrorOfVariantPersistence,
+        self, ChangeOfVariantActivation, ErrorOfVariantPersistence,
+        SummaryOfAutomaticVariantMaterializationFromDatabase,
     },
 };
 
@@ -42,7 +42,7 @@ pub async fn list_variants_of_prototype(
 pub async fn get_automatic_variant_materialization_of_prototype(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
-) -> Result<AutomaticVariantMaterializationFromStorage, ErrorOfVariantPersistence> {
+) -> Result<SummaryOfAutomaticVariantMaterializationFromDatabase, ErrorOfVariantPersistence> {
     persistence::get_automatic_variant_materialization_of_prototype(database, id_of_prototype).await
 }
 
@@ -234,8 +234,8 @@ fn canonicalize_selections(mut selections: Vec<OptionSelection>) -> Vec<OptionSe
     selections
 }
 
-impl From<super::materialization::DtoOfGameMetadata> for MetadataOfGame {
-    fn from(metadata: super::materialization::DtoOfGameMetadata) -> Self {
+impl From<super::materialization::GameMetadata> for MetadataOfGame {
+    fn from(metadata: super::materialization::GameMetadata) -> Self {
         Self {
             name: metadata.name,
             count_of_players: metadata.count_of_players,

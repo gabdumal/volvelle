@@ -13,11 +13,11 @@ import {
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
-interface PropsOfPageForProjectCreation {
+interface PropsOfPageToCreateProject {
   ancestors: readonly AncestorOfResource[];
 }
 
-const PageForProjectCreation = ({ ancestors }: PropsOfPageForProjectCreation) => {
+const PageToCreateProject = ({ ancestors }: PropsOfPageToCreateProject) => {
   const mutation = useCreateMutationOfProject();
   const navigate = useNavigate({ from: "/projects/create" });
 
@@ -50,12 +50,10 @@ const PageForProjectCreation = ({ ancestors }: PropsOfPageForProjectCreation) =>
   );
 };
 
-const RouteViewForProjectCreation = () => (
-  <PageForProjectCreation ancestors={createAncestorsOfProject()} />
-);
+const ViewToCreateProject = () => <PageToCreateProject ancestors={createAncestorsOfProject()} />;
 
 const Route = createFileRoute("/projects/create")({
-  component: RouteViewForProjectCreation,
+  component: ViewToCreateProject,
   loader: loaderForStateOfDevelopmentRoute("/projects/create"),
 });
 

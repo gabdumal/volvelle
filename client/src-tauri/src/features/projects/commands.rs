@@ -8,7 +8,8 @@ use crate::{
 
 use super::{
     dto::{
-        ProjectListItem, RequestToCreateProject, RequestToUpdateProject, ResponseOfProjectDetails,
+        ProjectInListOfProjects, RequestToCreateProject, RequestToUpdateProject,
+        ResponseOfProjectDetails,
     },
     errors::{CommandErrorOfProject, ErrorOfProject},
     operations,
@@ -43,10 +44,10 @@ pub async fn get_project(
 #[specta::specta]
 pub async fn list_projects(
     state: State<'_, StateOfApp>,
-) -> Result<Vec<ProjectListItem>, CommandErrorOfProject> {
+) -> Result<Vec<ProjectInListOfProjects>, CommandErrorOfProject> {
     operations::list_projects(&state.database)
         .await
-        .map(|projects| projects.iter().map(ProjectListItem::from).collect())
+        .map(|projects| projects.iter().map(ProjectInListOfProjects::from).collect())
         .map_err(Into::into)
 }
 

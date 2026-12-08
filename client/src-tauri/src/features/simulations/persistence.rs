@@ -20,7 +20,7 @@ mod simulations;
 mod trials;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SnapshotOfVariantFromStorage {
+pub struct SnapshotOfVariantFromDatabase {
     pub id: IdOfVariant,
     pub content_of_source: String,
     pub fingerprint_of_source_content: String,

@@ -49,7 +49,7 @@ const StateOfUnavailableAgents = () => (
   />
 );
 
-interface PropsOfPageForSimulationCreation {
+interface PropsOfPageToCreateSimulation {
   ancestors: readonly AncestorOfResource[];
   countOfPlayers: number;
   idOfProject: string;
@@ -60,7 +60,7 @@ interface PropsOfPageForSimulationCreation {
   registeredAgentNames: readonly string[];
 }
 
-const PageForSimulationCreation = ({
+const PageToCreateSimulation = ({
   ancestors,
   countOfPlayers,
   idOfProject,
@@ -69,7 +69,7 @@ const PageForSimulationCreation = ({
   onRetryContext,
   refreshErrorOfContext,
   registeredAgentNames,
-}: PropsOfPageForSimulationCreation) => {
+}: PropsOfPageToCreateSimulation) => {
   const mutation = useCreateMutationOfSimulation();
   const [errorOfNavigation, setErrorOfNavigation] = useState<unknown>(null);
   const navigate = useNavigate({
@@ -152,7 +152,7 @@ const PageForSimulationCreation = ({
 const ID_OF_ROUTE_FOR_SIMULATION_CREATION =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create" as const;
 
-const ErrorStateForSimulationCreationRoute = ({ error }: ErrorComponentProps) => {
+const ErrorStateForRouteToCreateSimulation = ({ error }: ErrorComponentProps) => {
   const router = useRouter();
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const isAgentDiscoveryError = isAgentDiscoveryErrorOfSimulation(error);
@@ -185,7 +185,7 @@ const ErrorStateForSimulationCreationRoute = ({ error }: ErrorComponentProps) =>
   );
 };
 
-const RouteViewForSimulationCreation = () => {
+const ViewToCreateSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const agentDiscovery = useLoaderData({ from: ID_OF_ROUTE_FOR_SIMULATION_CREATION });
   const { project, prototype, refreshErrorOfContext, retryContext, variant } =
@@ -213,7 +213,7 @@ const RouteViewForSimulationCreation = () => {
   });
 
   return (
-    <PageForSimulationCreation
+    <PageToCreateSimulation
       ancestors={ancestors}
       countOfPlayers={agentDiscovery.countOfPlayers}
       idOfProject={idOfProject}
@@ -230,8 +230,8 @@ const RouteViewForSimulationCreation = () => {
 const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create",
 )({
-  component: RouteViewForSimulationCreation,
-  errorComponent: ErrorStateForSimulationCreationRoute,
+  component: ViewToCreateSimulation,
+  errorComponent: ErrorStateForRouteToCreateSimulation,
   loader: async ({ abortController, context, params, preload }) =>
     await loadQueryWithDevelopmentState({
       abortController,

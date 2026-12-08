@@ -1,8 +1,8 @@
 package com.gabdumal.volvelle.diagnostics.ludii
 
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiCapabilities
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiClass
-import com.gabdumal.volvelle.diagnostics.ludii.dto.DtoOfLudiiRandomSource
+import com.gabdumal.volvelle.diagnostics.ludii.dto.LudiiCapabilities
+import com.gabdumal.volvelle.diagnostics.ludii.dto.LudiiClass
+import com.gabdumal.volvelle.diagnostics.ludii.dto.LudiiRandomSource
 import game.Game
 import other.AI
 import java.io.File
@@ -15,7 +15,7 @@ class InspectorOfLudiiCapabilities(
     private val classLoader: ClassLoader =
         Thread.currentThread().contextClassLoader ?: InspectorOfLudiiCapabilities::class.java.classLoader,
 ) {
-    fun inspect(game: Game? = null): DtoOfLudiiCapabilities {
+    fun inspect(game: Game? = null): LudiiCapabilities {
         val candidates =
             listOf(
                 "other.GameLoader",
@@ -48,44 +48,44 @@ class InspectorOfLudiiCapabilities(
                     val type = loadClass(name) ?: return@mapNotNull null
                     if (!AI::class.java.isAssignableFrom(type) || type == AI::class.java) return@mapNotNull null
                     describeAgent(type, game)
-                }.sortedBy(DtoOfLudiiClass::name)
+                }.sortedBy(LudiiClass::name)
 
-        return DtoOfLudiiCapabilities(
+        return LudiiCapabilities(
             version = versionOfLudii(),
             javaVersion = System.getProperty("java.version") ?: "unknown",
             classes = inspected,
             discoveredAgents = agents,
             randomSources =
                 listOf(
-                    DtoOfLudiiRandomSource(
+                    LudiiRandomSource(
                         source = "Ludii Context rules RNG",
                         seedControl = "Supported through Context.rng().restoreState(SplitMix64(seed).saveState())",
                         details =
                             "Context.rng() returns the live SplitMix64 instance." +
                                 " Context has no public setSeed method.",
                     ),
-                    DtoOfLudiiRandomSource(
+                    LudiiRandomSource(
                         source = "Game.playout random fallback",
                         seedControl = "Supported through the final java.util.Random argument",
                         details =
                             "Passing null falls back to ThreadLocalRandom.current();" +
                                 " pass a seeded java.util.Random instead.",
                     ),
-                    DtoOfLudiiRandomSource(
+                    LudiiRandomSource(
                         source = "utils.RandomAI",
                         seedControl = "Not supported by its public API",
                         details =
                             "Ludii 1.3.14 RandomAI selects with ThreadLocalRandom.current()" +
                                 " and exposes no seed setter.",
                     ),
-                    DtoOfLudiiRandomSource(
+                    LudiiRandomSource(
                         source = "Interactive Model.randomStep fallback",
                         seedControl = "Not controlled by Context.rng() or game.playout's Random argument",
                         details =
                             "AlternatingMove, SimultaneousMove, and SimulationMove use ThreadLocalRandom for" +
                                 " interactive randomStep fallbacks. The standard game.playout paths instead receive the supplied Random for uniform fallback choices.",
                     ),
-                    DtoOfLudiiRandomSource(
+                    LudiiRandomSource(
                         source = "Built-in search agents and playout strategies",
                         seedControl = "No shared seed injection API",
                         details =
@@ -97,7 +97,7 @@ class InspectorOfLudiiCapabilities(
             notes =
                 listOf(
                     "Version is read from main.Constants.LUDEME_VERSION because the Ludii JAR manifest has no implementation version.",
-                    "The discoveredAgents class scan is a runtime inventory; use ludii.agentsForGame for the user-selectable names returned by utils.AIRegistry.generateValidAgentNames(game).",
+                    "The discoveredAgents class scan is a runtime inventory; use ludii.listAgentsForGame for the user-selectable names returned by utils.AIRegistry.generateValidAgentNames(game).",
                     "supportsGame is reported only when a game was supplied to inspect(game).",
                     "A seed must be propagated independently to Context.rng(), Game.playout's java.util.Random, and every selected agent/strategy random source.",
                     "This is a Phase 0 diagnostic inventory, not a promise that every third-party or dynamically loaded AI has been discovered.",
@@ -105,15 +105,15 @@ class InspectorOfLudiiCapabilities(
         )
     }
 
-    private fun describeClass(name: String): DtoOfLudiiClass {
-        val type = loadClass(name) ?: return DtoOfLudiiClass(name = name, present = false)
+    private fun describeClass(name: String): LudiiClass {
+        val type = loadClass(name) ?: return LudiiClass(name = name, present = false)
         return describeType(type)
     }
 
     private fun describeAgent(
         type: Class<*>,
         game: Game?,
-    ): DtoOfLudiiClass {
+    ): LudiiClass {
         val base = describeType(type)
         val hasPublicNoArgumentConstructor = type.constructors.any { it.parameterCount == 0 }
         if (!hasPublicNoArgumentConstructor || Modifier.isAbstract(type.modifiers)) {
@@ -139,9 +139,9 @@ class InspectorOfLudiiCapabilities(
         }
     }
 
-    private fun describeType(type: Class<*>): DtoOfLudiiClass =
+    private fun describeType(type: Class<*>): LudiiClass =
         try {
-            DtoOfLudiiClass(
+            LudiiClass(
                 name = type.name,
                 present = true,
                 constructors =
@@ -175,9 +175,9 @@ class InspectorOfLudiiCapabilities(
                 isAbstract = Modifier.isAbstract(type.modifiers),
             )
         } catch (failure: SecurityException) {
-            DtoOfLudiiClass(name = type.name, present = true, error = failure.message ?: "Access denied")
+            LudiiClass(name = type.name, present = true, error = failure.message ?: "Access denied")
         } catch (failure: LinkageError) {
-            DtoOfLudiiClass(name = type.name, present = true, error = failure.message ?: failure.javaClass.name)
+            LudiiClass(name = type.name, present = true, error = failure.message ?: failure.javaClass.name)
         }
 
     private fun discoverAgentClassNames(): Set<String> {

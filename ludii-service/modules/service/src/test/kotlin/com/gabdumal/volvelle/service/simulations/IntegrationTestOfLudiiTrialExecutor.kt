@@ -4,7 +4,11 @@ import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ConfigurationOfAgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
+import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
+import com.gabdumal.volvelle.transport.simulations.dto.ResultOfLudiiTrial
+import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
+import com.google.gson.JsonObject
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -24,16 +28,35 @@ class IntegrationTestOfLudiiTrialExecutor :
                 "Missing Ludii trial fixture: $nameOfFixture"
             }.bufferedReader().use { it.readText() }
 
+        fun completedResult(outcome: OutcomeOfLudiiTrialExecution): ResultOfLudiiTrial =
+            when (outcome) {
+                is OutcomeOfLudiiTrialExecution.Completed -> outcome.result
+                else -> error("Expected a completed trial, got $outcome.")
+            }
+
+        fun truncatedResult(outcome: OutcomeOfLudiiTrialExecution): ResultOfLudiiTrial =
+            when (outcome) {
+                is OutcomeOfLudiiTrialExecution.Truncated -> outcome.result
+                else -> error("Expected a truncated trial, got $outcome.")
+            }
+
+        fun shouldBeFailed(outcome: OutcomeOfLudiiTrialExecution) {
+            check(outcome is OutcomeOfLudiiTrialExecution.Failed) {
+                "Expected a failed trial, got $outcome."
+            }
+        }
+
         fun execute(
             nameOfFixture: String,
-            maxTurnsPerPlayer: Int? = null,
+            maxTurnsPerPlayer: Long? = null,
             executorOfTest: ExecutorOfLudiiTrial = executor,
             configurationOfAgent: ConfigurationOfAgentForTrial =
                 ConfigurationOfAgentForTrial(
                     maxSecondsPerMove = 1.0,
-                    maxIterationsPerMove = 100,
-                    maxSearchDepthPerMove = 10,
+                    maxIterationsPerMove = 100L,
+                    maxSearchDepthPerMove = 10L,
                     leniency = null,
+                    parameters = JsonObject(),
                 ),
         ) = loader.withMaterializedSource(loadSource(nameOfFixture)) { file ->
             val game = loader.loadDefault(file)
@@ -41,12 +64,15 @@ class IntegrationTestOfLudiiTrialExecutor :
             val agentName =
                 AIRegistry.generateValidAgentNames(game).firstOrNull { it == "Random" }
                     ?: error("The Random agent is unavailable for $nameOfFixture.")
-            val mapping = (1..countOfPlayers).map { player -> MappingOfPlayerToAgent(player, player) }
+            val mapping =
+                (1..countOfPlayers).map { player ->
+                    MappingOfPlayerToAgent(player.toLong(), player.toLong())
+                }
             executorOfTest.execute(
                 RequestToExecuteLudiiTrial(
                     idOfSimulation = "00000000-0000-4000-8000-000000000001",
                     idOfTrial = "00000000-0000-4000-8000-000000000002",
-                    numberOfTrial = 1,
+                    numberOfTrial = 1L,
                     expectedLudiiVersion = main.Constants.LUDEME_VERSION,
                     expectedJavaVersion = System.getProperty("java.version"),
                     contentOfSource = loadSource(nameOfFixture),
@@ -70,43 +96,39 @@ class IntegrationTestOfLudiiTrialExecutor :
         }
 
         test("executes an alternating deterministic game and preserves its full trial result") {
-            val outcome = execute("Tic-Tac-Toe.lud").outcome
+            val result = completedResult(execute("Tic-Tac-Toe.lud").outcome)
 
-            outcome.status shouldBe "completed"
-            outcome.result!!.ranking.size shouldBe 2
-            outcome.result!!.serializedMoves.isNotEmpty() shouldBe true
-            outcome.result!!.mappingsOfPlayersToAgentsAtInitialization shouldBe
+            result.ranking.size shouldBe 2
+            result.serializedMoves.isNotEmpty() shouldBe true
+            result.mappingsOfPlayersToAgentsAtInitialization shouldBe
                 listOf(
-                    MappingOfPlayerToAgent(1, 1),
-                    MappingOfPlayerToAgent(2, 2),
+                    MappingOfPlayerToAgent(1L, 1L),
+                    MappingOfPlayerToAgent(2L, 2L),
                 )
         }
 
         test("executes simultaneous decisions") {
-            val outcome = execute("Rock-Paper-Scissors.lud").outcome
+            val result = completedResult(execute("Rock-Paper-Scissors.lud").outcome)
 
-            outcome.status shouldBe "completed"
-            outcome.result!!.ranking.size shouldBe 2
-            outcome.result!!.timingsOfAgents.size shouldBe 2
+            result.ranking.size shouldBe 2
+            result.timingsOfAgents.size shouldBe 2
         }
 
         test("records a maximum-turn stop as truncated without a game ranking") {
-            val outcome = execute("Gavalata.lud", maxTurnsPerPlayer = 1).outcome
+            val result = truncatedResult(execute("Gavalata.lud", maxTurnsPerPlayer = 1L).outcome)
 
-            outcome.status shouldBe "truncated"
-            outcome.result!!.terminationReason shouldBe "maxTurnLimitReached"
-            outcome.result!!.ranking.shouldBeEmpty()
-            outcome.result!!.numberOfWinningPlayer shouldBe null
+            result.terminationReason shouldBe TerminationReasonOfTrial.MAX_TURN_LIMIT_REACHED
+            result.ranking.shouldBeEmpty()
+            result.numberOfWinningPlayer shouldBe null
         }
 
         test("normalizes Ludii's uninitialized rank slot for a completed single-player game") {
-            val outcome = execute("Minesweeper.lud").outcome
+            val result = completedResult(execute("Minesweeper.lud").outcome)
 
-            outcome.status shouldBe "completed"
-            outcome.result!!.ranking shouldBe
+            result.ranking shouldBe
                 listOf(
                     com.gabdumal.volvelle.transport.simulations.dto
-                        .RankOfPlayer(1, 1.0),
+                        .RankOfPlayer(1L, 1.0),
                 )
         }
 
@@ -126,29 +148,30 @@ class IntegrationTestOfLudiiTrialExecutor :
                         }
                     }
                 }
-            val outcome =
-                execute(
-                    "Broken Line.lud",
-                    maxTurnsPerPlayer = 100,
-                    executorOfTest = executorThatForcesSwap,
-                ).outcome
-
-            outcome.status shouldBe "completed"
-            outcome.result!!.serializedMoves.any { it.contains("Swap:") } shouldBe true
-            outcome.result!!.mappingsOfPlayersToAgentsAtInitialization shouldBe
-                listOf(
-                    MappingOfPlayerToAgent(1, 1),
-                    MappingOfPlayerToAgent(2, 2),
+            val result =
+                completedResult(
+                    execute(
+                        "Broken Line.lud",
+                        maxTurnsPerPlayer = 100L,
+                        executorOfTest = executorThatForcesSwap,
+                    ).outcome,
                 )
-            outcome.result!!.mappingsOfPlayersToAgentsAtCompletion shouldBe
+
+            result.serializedMoves.any { it.contains("Swap:") } shouldBe true
+            result.mappingsOfPlayersToAgentsAtInitialization shouldBe
                 listOf(
-                    MappingOfPlayerToAgent(1, 2),
-                    MappingOfPlayerToAgent(2, 1),
+                    MappingOfPlayerToAgent(1L, 1L),
+                    MappingOfPlayerToAgent(2L, 2L),
+                )
+            result.mappingsOfPlayersToAgentsAtCompletion shouldBe
+                listOf(
+                    MappingOfPlayerToAgent(1L, 2L),
+                    MappingOfPlayerToAgent(2L, 1L),
                 )
         }
 
         test("rejects a non-positive per-player turn limit") {
-            execute("Tic-Tac-Toe.lud", maxTurnsPerPlayer = 0).outcome.status shouldBe "failed"
+            shouldBeFailed(execute("Tic-Tac-Toe.lud", maxTurnsPerPlayer = 0L).outcome)
         }
 
         test("rejects non-finite per-agent thinking-time limits") {
@@ -158,12 +181,47 @@ class IntegrationTestOfLudiiTrialExecutor :
                     maxIterationsPerMove = null,
                     maxSearchDepthPerMove = null,
                     leniency = null,
+                    parameters = JsonObject(),
                 )
 
-            execute(
-                "Tic-Tac-Toe.lud",
-                configurationOfAgent = invalidConfiguration,
-            ).outcome.status shouldBe "failed"
+            shouldBeFailed(
+                execute(
+                    "Tic-Tac-Toe.lud",
+                    configurationOfAgent = invalidConfiguration,
+                ).outcome,
+            )
+        }
+
+        test("rejects per-player turn limits outside Ludii's signed 32-bit range") {
+            shouldBeFailed(
+                execute(
+                    "Tic-Tac-Toe.lud",
+                    maxTurnsPerPlayer = Int.MAX_VALUE.toLong() + 1L,
+                ).outcome,
+            )
+        }
+
+        test("rejects per-agent iteration and search-depth limits outside Ludii's signed 32-bit range") {
+            val invalidIterationLimit =
+                ConfigurationOfAgentForTrial(
+                    maxSecondsPerMove = null,
+                    maxIterationsPerMove = Int.MAX_VALUE.toLong() + 1L,
+                    maxSearchDepthPerMove = null,
+                    leniency = null,
+                    parameters = JsonObject(),
+                )
+            val invalidSearchDepthLimit =
+                invalidIterationLimit.copy(
+                    maxIterationsPerMove = null,
+                    maxSearchDepthPerMove = Int.MAX_VALUE.toLong() + 1L,
+                )
+
+            shouldBeFailed(
+                execute("Tic-Tac-Toe.lud", configurationOfAgent = invalidIterationLimit).outcome,
+            )
+            shouldBeFailed(
+                execute("Tic-Tac-Toe.lud", configurationOfAgent = invalidSearchDepthLimit).outcome,
+            )
         }
 
         test("rejects a worker running a different Ludii version") {
@@ -171,12 +229,15 @@ class IntegrationTestOfLudiiTrialExecutor :
                 loader.withMaterializedSource(loadSource("Tic-Tac-Toe.lud")) { file ->
                     val game = loader.loadDefault(file)
                     val count = game.players().count()
-                    val mapping = (1..count).map { MappingOfPlayerToAgent(it, it) }
+                    val mapping =
+                        (1..count).map { player ->
+                            MappingOfPlayerToAgent(player.toLong(), player.toLong())
+                        }
                     val agentName = AIRegistry.generateValidAgentNames(game).first { it == "Random" }
                     RequestToExecuteLudiiTrial(
                         idOfSimulation = "00000000-0000-4000-8000-000000000001",
                         idOfTrial = "00000000-0000-4000-8000-000000000002",
-                        numberOfTrial = 1,
+                        numberOfTrial = 1L,
                         expectedLudiiVersion = "0.0.0",
                         expectedJavaVersion = System.getProperty("java.version"),
                         contentOfSource = loadSource("Tic-Tac-Toe.lud"),
@@ -191,13 +252,13 @@ class IntegrationTestOfLudiiTrialExecutor :
                                     entry.numberOfPlayer,
                                     entry.slotOfAgent,
                                     agentName,
-                                    ConfigurationOfAgentForTrial(null, null, null, null),
+                                    ConfigurationOfAgentForTrial(null, null, null, null, JsonObject()),
                                     1000L + entry.slotOfAgent,
                                 )
                             },
                     )
                 }
 
-            executor.execute(request).outcome.status shouldBe "failed"
+            shouldBeFailed(executor.execute(request).outcome)
         }
     })

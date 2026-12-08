@@ -103,7 +103,7 @@ const FormOfVariantAnnotations = ({
   );
 };
 
-interface PropsOfPageForVariantEditing {
+interface PropsOfPageToEditVariant {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   onRetryContext: () => Promise<void>;
@@ -111,13 +111,13 @@ interface PropsOfPageForVariantEditing {
   variant: VariantInPrototypeList;
 }
 
-const PageForVariantEditing = ({
+const PageToEditVariant = ({
   ancestors,
   idOfProject,
   onRetryContext,
   refreshErrorOfContext,
   variant,
-}: PropsOfPageForVariantEditing) => {
+}: PropsOfPageToEditVariant) => {
   const mutation = useUpdateAnnotationsMutationOfVariant();
   const { idOfPrototype } = variant;
   const navigate = useNavigate({
@@ -181,7 +181,7 @@ const StateOfMissingVariantRoute = () => {
   );
 };
 
-const RouteViewForVariantEditing = () => {
+const ViewToEditVariant = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const { project, prototype, refreshErrorOfContext, retryContext, variant } =
     useVariantRouteContext({
@@ -199,7 +199,7 @@ const RouteViewForVariantEditing = () => {
   }
 
   return (
-    <PageForVariantEditing
+    <PageToEditVariant
       ancestors={createAncestorsOfVariant(project, prototype, {
         id: variant.id,
         label: labelOfVariant(variant),
@@ -212,7 +212,7 @@ const RouteViewForVariantEditing = () => {
   );
 };
 
-const ErrorStateForVariantEditingRoute = ({ error }: ErrorComponentProps) => {
+const ErrorStateForRouteToEditVariant = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
 
   return (
@@ -239,8 +239,8 @@ const ErrorStateForVariantEditingRoute = ({ error }: ErrorComponentProps) => {
 const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit",
 )({
-  component: RouteViewForVariantEditing,
-  errorComponent: ErrorStateForVariantEditingRoute,
+  component: ViewToEditVariant,
+  errorComponent: ErrorStateForRouteToEditVariant,
   loader: loaderForStateOfDevelopmentRoute(ID_OF_ROUTE_FOR_VARIANT_EDIT),
   notFoundComponent: StateOfMissingVariantRoute,
 });

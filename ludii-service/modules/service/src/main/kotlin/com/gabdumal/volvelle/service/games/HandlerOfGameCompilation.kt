@@ -7,7 +7,7 @@ import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.executeLudiiOperation
 import com.gabdumal.volvelle.service.validation.invalidRequest
 import com.gabdumal.volvelle.service.validation.requireContentOfSource
-import com.gabdumal.volvelle.transport.games.dto.DtoOfGameDiagnostic
+import com.gabdumal.volvelle.transport.games.dto.GameDiagnostic
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
 import java.io.File
@@ -22,7 +22,7 @@ class HandlerOfGameCompilation(
 
     private fun validateRequest(request: RequestToCompileGame): RequestOfValidatedCompilation {
         val contentOfSource = requireContentOfSource(request.contentOfSource)
-        val optionsOfRequest = request.settingsOfOptions.orEmpty().toList()
+        val optionsOfRequest = request.settingsOfOptions
         val validationErrors =
             buildList {
                 if (optionsOfRequest.any(String::isBlank)) {
@@ -80,7 +80,7 @@ class HandlerOfGameCompilation(
         metadataOfGame = null,
         diagnostics =
             listOf(
-                DtoOfGameDiagnostic(
+                GameDiagnostic(
                     code = "GAME_COMPILATION_FAILED",
                     message =
                         exception.message
@@ -102,7 +102,7 @@ class HandlerOfGameCompilation(
         metadataOfGame = null,
         diagnostics =
             listOf(
-                DtoOfGameDiagnostic(
+                GameDiagnostic(
                     code = "SOURCE_MATERIALIZATION_FAILED",
                     message = "The .lud source could not be prepared for compilation.",
                     details = exception.cause?.javaClass?.name,

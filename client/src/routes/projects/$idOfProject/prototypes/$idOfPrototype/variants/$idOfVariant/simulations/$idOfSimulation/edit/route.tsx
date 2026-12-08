@@ -99,7 +99,7 @@ const FormOfSimulationAnnotations = ({
   );
 };
 
-interface PropsOfPageForSimulationEditing {
+interface PropsOfPageToEditSimulation {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
@@ -108,14 +108,14 @@ interface PropsOfPageForSimulationEditing {
   simulation: ResponseOfSimulationDetails;
 }
 
-const PageForSimulationEditing = ({
+const PageToEditSimulation = ({
   ancestors,
   idOfProject,
   idOfPrototype,
   onRetryPageData,
   refreshErrorOfPageData,
   simulation,
-}: PropsOfPageForSimulationEditing) => {
+}: PropsOfPageToEditSimulation) => {
   const mutation = useUpdateAnnotationsMutationOfSimulation();
   const navigate = useNavigate({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit",
@@ -182,7 +182,7 @@ const StateOfMissingSimulationRoute = () => {
   );
 };
 
-const RouteViewForSimulationEditing = () => {
+const ViewToEditSimulation = () => {
   const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = RouteOfSimulation.useParams();
   const queryOfSimulation = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
   const { project, prototype, refreshErrorOfContext, retryContext, variant } =
@@ -206,7 +206,7 @@ const RouteViewForSimulationEditing = () => {
   }
 
   return (
-    <PageForSimulationEditing
+    <PageToEditSimulation
       ancestors={createAncestorsOfVariant(project, prototype, {
         id: variant.id,
         label: labelOfVariant(variant),
@@ -220,7 +220,7 @@ const RouteViewForSimulationEditing = () => {
   );
 };
 
-const ErrorStateForSimulationEditingRoute = ({ error }: ErrorComponentProps) => {
+const ErrorStateForRouteToEditSimulation = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = RouteOfSimulation.useParams();
 
   return (
@@ -247,8 +247,8 @@ const ErrorStateForSimulationEditingRoute = ({ error }: ErrorComponentProps) => 
 const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit",
 )({
-  component: RouteViewForSimulationEditing,
-  errorComponent: ErrorStateForSimulationEditingRoute,
+  component: ViewToEditSimulation,
+  errorComponent: ErrorStateForRouteToEditSimulation,
   loader: loaderForStateOfDevelopmentRoute(ID_OF_ROUTE_FOR_SIMULATION_EDIT),
   notFoundComponent: StateOfMissingSimulationRoute,
 });

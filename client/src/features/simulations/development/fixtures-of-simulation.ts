@@ -1,6 +1,6 @@
 import type {
-  DtoOfLudiiAgentsForGame,
-  DtoOfLudiiRegisteredAgent_Serialize,
+  LudiiAgentsForGame,
+  LudiiRegisteredAgent_Serialize,
   ResponseOfSimulationDetails_Serialize,
   ResponseOfSimulationQueueStatus_Serialize,
   ResponseOfSimulationSummary_Serialize,
@@ -393,9 +393,9 @@ const REGISTERED_AGENTS = [
     seedability: "GUARANTEED",
     seedabilityDetails: "The agent uses its supplied random seed.",
   },
-] satisfies DtoOfLudiiRegisteredAgent_Serialize[];
+] satisfies LudiiRegisteredAgent_Serialize[];
 
-const EMPTY_REGISTERED_AGENTS: DtoOfLudiiRegisteredAgent_Serialize[] = [];
+const EMPTY_REGISTERED_AGENTS: LudiiRegisteredAgent_Serialize[] = [];
 
 const AGENTS_FOR_VARIANT = {
   countOfPlayers: 2,
@@ -409,12 +409,12 @@ const AGENTS_FOR_VARIANT = {
   notes: [],
   registeredAgentNames: REGISTERED_AGENTS.map((agent) => agent.registeredName),
   version: VERSION_OF_LUDII,
-} satisfies DtoOfLudiiAgentsForGame;
+} satisfies LudiiAgentsForGame;
 
 const AGENTS_FOR_VARIANT_WITHOUT_REGISTERED_AGENTS = {
   ...AGENTS_FOR_VARIANT,
   registeredAgentNames: [],
-} satisfies DtoOfLudiiAgentsForGame;
+} satisfies LudiiAgentsForGame;
 
 export {
   AGENTS_FOR_VARIANT,

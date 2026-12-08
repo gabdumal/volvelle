@@ -30,19 +30,19 @@ import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
-interface PropsOfPageForPrototypeEditing {
+interface PropsOfPageToEditPrototype {
   ancestors: readonly AncestorOfResource[];
   onRetryResources: () => Promise<void>;
   prototype: ResponseOfPrototypeDetails;
   refreshErrorOfResources: Error | null;
 }
 
-const PageForPrototypeEditing = ({
+const PageToEditPrototype = ({
   ancestors,
   onRetryResources,
   prototype,
   refreshErrorOfResources,
-}: PropsOfPageForPrototypeEditing) => {
+}: PropsOfPageToEditPrototype) => {
   const mutation = useUpdateMutationOfPrototype();
   const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype/edit" });
 
@@ -98,7 +98,7 @@ const PageForPrototypeEditing = ({
   );
 };
 
-const RouteViewForPrototypeEditing = () => {
+const ViewToEditPrototype = () => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
   const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const queryOfPrototype = useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
@@ -121,7 +121,7 @@ const RouteViewForPrototypeEditing = () => {
   };
 
   return (
-    <PageForPrototypeEditing
+    <PageToEditPrototype
       ancestors={createAncestorsOfPrototype(project, prototype)}
       onRetryResources={retryResources}
       prototype={prototype}
@@ -130,7 +130,7 @@ const RouteViewForPrototypeEditing = () => {
   );
 };
 
-const ErrorStateForPrototypeEditingRoute = ({ error }: ErrorComponentProps) => {
+const ErrorStateForRouteToEditPrototype = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
 
   return (
@@ -155,8 +155,8 @@ const ErrorStateForPrototypeEditingRoute = ({ error }: ErrorComponentProps) => {
 };
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype/edit")({
-  component: RouteViewForPrototypeEditing,
-  errorComponent: ErrorStateForPrototypeEditingRoute,
+  component: ViewToEditPrototype,
+  errorComponent: ErrorStateForRouteToEditPrototype,
   loader: loaderForStateOfDevelopmentRoute("/projects/$idOfProject/prototypes/$idOfPrototype/edit"),
 });
 

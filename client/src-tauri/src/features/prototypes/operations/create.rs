@@ -78,8 +78,9 @@ mod tests {
     use crate::{
         features::variants::{
             materialization::{
-                DtoOfGameDiagnostic, DtoOfGameMetadata, OriginDefinitionInLudiiInspection,
-                ResponseOfLudiiGameCompilation, ResponseOfLudiiGameInspection, ServiceForLudiiGame,
+                GameDiagnostic, GameMetadata, KindOfOriginDefinitionInLudiiInspection,
+                OriginDefinitionInLudiiInspection, ResponseOfLudiiGameCompilation,
+                ResponseOfLudiiGameInspection, ServiceForLudiiGame,
             },
             operations as operations_of_variant, persistence as persistence_of_variant,
         },
@@ -103,7 +104,7 @@ mod tests {
             _content_of_source: &str,
         ) -> Result<ResponseOfLudiiGameInspection, String> {
             Ok(ResponseOfLudiiGameInspection {
-                metadata_of_game: DtoOfGameMetadata {
+                metadata_of_game: GameMetadata {
                     name: Some("Test game".to_owned()),
                     count_of_players: Some(2),
                     count_of_board_sites: Some(9),
@@ -111,7 +112,7 @@ mod tests {
                 default_options_in_effect: Vec::new(),
                 categories_of_options: Vec::new(),
                 origin_definitions: vec![OriginDefinitionInLudiiInspection {
-                    kind: "defaultGame".to_owned(),
+                    kind: KindOfOriginDefinitionInLudiiInspection::DefaultGame,
                     display_name: "Default Game".to_owned(),
                     index_of_declaration: 0,
                     priority: 0,
@@ -133,13 +134,13 @@ mod tests {
                 } else {
                     settings_of_options.to_vec()
                 },
-                metadata_of_game: Some(DtoOfGameMetadata {
+                metadata_of_game: Some(GameMetadata {
                     name: Some("Test game".to_owned()),
                     count_of_players: Some(2),
                     count_of_board_sites: Some(9),
                 }),
                 diagnostics: if self.fail_compilation {
-                    vec![DtoOfGameDiagnostic {
+                    vec![GameDiagnostic {
                         code: "GAME_COMPILATION_FAILED".to_owned(),
                         message: "Mock compilation failure".to_owned(),
                         details: None,

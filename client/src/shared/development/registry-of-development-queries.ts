@@ -1,5 +1,5 @@
 import type {
-  ProjectListItem,
+  ProjectInListOfProjects,
   ResponseOfProjectDetails,
 } from "@/shared/api/generated/projects/commands";
 import type {
@@ -7,8 +7,8 @@ import type {
   ResponseOfPrototypeDetails,
 } from "@/shared/api/generated/prototypes/commands";
 import type {
-  DtoOfLudiiAgentsForGame,
-  DtoOfLudiiRegisteredAgent_Serialize,
+  LudiiAgentsForGame,
+  LudiiRegisteredAgent_Serialize,
   ResponseOfSimulationDetails_Serialize,
   ResponseOfSimulationQueueStatus_Serialize,
   ResponseOfSimulationSummary_Serialize,
@@ -26,11 +26,11 @@ import type {
 /** The response data type associated with every query that can be overridden. */
 interface DataByIdOfDevelopmentQuery {
   "projects:detail": ResponseOfProjectDetails;
-  "projects:list": ProjectListItem[];
+  "projects:list": ProjectInListOfProjects[];
   "prototypes:detail": ResponseOfPrototypeDetails;
   "prototypes:list": PrototypeInProjectList[];
-  "simulations:agent-configurations": DtoOfLudiiRegisteredAgent_Serialize[];
-  "simulations:agents": DtoOfLudiiAgentsForGame;
+  "simulations:agent-configurations": LudiiRegisteredAgent_Serialize[];
+  "simulations:agents": LudiiAgentsForGame;
   "simulations:detail": ResponseOfSimulationDetails_Serialize;
   "simulations:list": SimulationInVariantList_Serialize[];
   "simulations:queue": SimulationInQueue_Serialize[];

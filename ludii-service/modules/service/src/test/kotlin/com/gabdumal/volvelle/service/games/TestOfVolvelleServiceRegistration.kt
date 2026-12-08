@@ -11,7 +11,7 @@ class TestOfVolvelleServiceRegistration :
                 setOf(
                     "game.inspect",
                     "game.compile",
-                    "ludii.agentsForGame",
+                    "ludii.listAgentsForGame",
                     "ludii.inspectAgents",
                 )
         }

@@ -86,7 +86,7 @@ describe("Variant operation APIs", () => {
     async (alreadyExisted) => {
       const result = createResult(alreadyExisted);
       const createVariant = vi
-        .spyOn(commands, "createVariant")
+        .spyOn(commands, "createVariantInPrototype")
         .mockResolvedValue({ data: result, status: "ok" });
 
       await expect(apiOfVariant.create(REQUEST_TO_CREATE_VARIANT)).resolves.toEqual(result);
@@ -96,7 +96,7 @@ describe("Variant operation APIs", () => {
 
   it("loads the Variant list without a composite inspection payload", async () => {
     const listVariants = vi
-      .spyOn(commands, "listVariantsOfPrototype")
+      .spyOn(commands, "listVariantsInPrototype")
       .mockResolvedValue({ data: [VARIANT], status: "ok" });
 
     await expect(apiOfVariant.list(ID_OF_PROTOTYPE)).resolves.toEqual([VARIANT]);

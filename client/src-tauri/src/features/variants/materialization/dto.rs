@@ -5,21 +5,21 @@ use specta::Type;
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestToInspectGame {
-    pub content_of_source: Option<String>,
+    pub content_of_source: String,
 }
 
 /// Rust representation of Kotlin's `RequestToCompileGame`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestToCompileGame {
-    pub content_of_source: Option<String>,
-    pub settings_of_options: Option<Vec<String>>,
+    pub content_of_source: String,
+    pub settings_of_options: Vec<String>,
 }
 
 /// Metadata returned by `game.inspect` and `game.compile`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfGameMetadata {
+pub struct GameMetadata {
     pub name: Option<String>,
     pub count_of_players: Option<i32>,
     pub count_of_board_sites: Option<i32>,
@@ -28,16 +28,30 @@ pub struct DtoOfGameMetadata {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResponseOfLudiiGameInspection {
-    pub metadata_of_game: DtoOfGameMetadata,
+    pub metadata_of_game: GameMetadata,
     pub default_options_in_effect: Vec<String>,
-    pub categories_of_options: Vec<DtoOfOptionCategory>,
+    pub categories_of_options: Vec<OptionCategory>,
     pub origin_definitions: Vec<OriginDefinitionInLudiiInspection>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum KindOfOriginDefinitionInLudiiInspection {
+    DefaultGame,
+    Ruleset,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SelectionModeOfOriginDefinitionInLudiiInspection {
+    Fixed,
+    Variation,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OriginDefinitionInLudiiInspection {
-    pub kind: String,
+    pub kind: KindOfOriginDefinitionInLudiiInspection,
     pub display_name: String,
     pub index_of_declaration: usize,
     pub priority: i32,
@@ -48,35 +62,35 @@ pub struct OriginDefinitionInLudiiInspection {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CategoryOfOriginDefinitionInLudiiInspection {
     pub heading_of_option_category: String,
-    pub selection_mode: String,
+    pub selection_mode: SelectionModeOfOriginDefinitionInLudiiInspection,
     pub selection_of_base: String,
     pub selections: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfOptionCategory {
+pub struct OptionCategory {
     pub index_of_declaration: usize,
     pub heading: String,
     pub tag: String,
     pub tags_of_arguments: Vec<String>,
-    pub choices: Vec<DtoOfOptionChoice>,
+    pub choices: Vec<OptionChoice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfOptionChoice {
+pub struct OptionChoice {
     pub headings_of_menu: Vec<String>,
     pub selection: String,
     pub description: Option<String>,
     pub priority: i32,
     #[serde(default)]
-    pub arguments: Vec<DtoOfOptionArgument>,
+    pub arguments: Vec<OptionArgument>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfOptionArgument {
+pub struct OptionArgument {
     pub name: String,
     pub expression: String,
 }
@@ -87,14 +101,14 @@ pub struct ResponseOfLudiiGameCompilation {
     pub success_of_compilation: bool,
     pub options_of_request: Vec<String>,
     pub options_in_effect: Vec<String>,
-    pub metadata_of_game: Option<DtoOfGameMetadata>,
+    pub metadata_of_game: Option<GameMetadata>,
     #[serde(default)]
-    pub diagnostics: Vec<DtoOfGameDiagnostic>,
+    pub diagnostics: Vec<GameDiagnostic>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DtoOfGameDiagnostic {
+pub struct GameDiagnostic {
     pub code: String,
     pub message: String,
     pub details: Option<String>,
@@ -104,13 +118,13 @@ pub struct DtoOfGameDiagnostic {
 mod tests {
     use super::{
         RequestToCompileGame, RequestToInspectGame, ResponseOfLudiiGameCompilation,
-        ResponseOfLudiiGameInspection,
+        ResponseOfLudiiGameInspection, SelectionModeOfOriginDefinitionInLudiiInspection,
     };
 
     #[test]
     fn inspection_request_uses_the_kotlin_camel_case_contract() {
         let request = RequestToInspectGame {
-            content_of_source: Some("(game \"Chess\")".to_owned()),
+            content_of_source: "(game \"Chess\")".to_owned(),
         };
         let value = serde_json::to_value(request).unwrap();
         assert_eq!(value["contentOfSource"], "(game \"Chess\")");
@@ -134,7 +148,8 @@ mod tests {
                 "categories":[{"headingOfOptionCategory":"Start Rules","selectionMode":"fixed","selectionOfBase":"Start Rules/13 Geese","selections":["Start Rules/13 Geese"]}]
             }]
         });
-        let inspection: ResponseOfLudiiGameInspection = serde_json::from_value(response).unwrap();
+        let inspection: ResponseOfLudiiGameInspection =
+            serde_json::from_value(response.clone()).unwrap();
         assert_eq!(inspection.origin_definitions.len(), 2);
         assert_eq!(
             inspection.origin_definitions[1].display_name,
@@ -142,7 +157,19 @@ mod tests {
         );
         assert_eq!(
             inspection.origin_definitions[1].categories[0].selection_mode,
-            "fixed"
+            SelectionModeOfOriginDefinitionInLudiiInspection::Fixed
+        );
+
+        let mut unsupported_kind = response.clone();
+        unsupported_kind["originDefinitions"][0]["kind"] = serde_json::json!("unrecognized");
+        assert!(serde_json::from_value::<ResponseOfLudiiGameInspection>(unsupported_kind).is_err());
+
+        let mut unsupported_selection_mode = response;
+        unsupported_selection_mode["originDefinitions"][0]["categories"][0]["selectionMode"] =
+            serde_json::json!("unrecognized");
+        assert!(
+            serde_json::from_value::<ResponseOfLudiiGameInspection>(unsupported_selection_mode)
+                .is_err()
         );
     }
 
@@ -161,8 +188,8 @@ mod tests {
     #[test]
     fn compilation_request_preserves_an_empty_selection_list() {
         let request = RequestToCompileGame {
-            content_of_source: Some("(game \"Tic-Tac-Toe\")".to_owned()),
-            settings_of_options: Some(Vec::new()),
+            content_of_source: "(game \"Tic-Tac-Toe\")".to_owned(),
+            settings_of_options: Vec::new(),
         };
         let value = serde_json::to_value(request).unwrap();
         assert_eq!(value["settingsOfOptions"], serde_json::json!([]));
