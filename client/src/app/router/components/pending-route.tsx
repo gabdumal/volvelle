@@ -1,10 +1,10 @@
 import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import { Page } from "@/shared/components/layout/page";
 
 const PendingRoute = () => (
-  <PageWithCenteredContent>
+  <Page contentLayout="centered">
     <StateOfPendingContent />
-  </PageWithCenteredContent>
+  </Page>
 );
 
 export { PendingRoute };

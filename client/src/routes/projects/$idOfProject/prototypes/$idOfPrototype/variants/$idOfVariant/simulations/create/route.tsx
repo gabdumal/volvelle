@@ -31,7 +31,6 @@ import { DataRefreshWarning } from "@/shared/components/feedback/states/data-ref
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Page } from "@/shared/components/layout/page";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
@@ -109,6 +108,7 @@ const PageForSimulationCreation = ({
     <Page
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Create simulation" />}
       title="Create simulation"
+      width="limited"
     >
       {refreshErrorOfContext === null ? null : (
         <DataRefreshWarning
@@ -158,7 +158,7 @@ const ErrorStateForSimulationCreationRoute = ({ error }: ErrorComponentProps) =>
   const isAgentDiscoveryError = isAgentDiscoveryErrorOfSimulation(error);
 
   return (
-    <PageWithCenteredContent>
+    <Page contentLayout="centered">
       <StateOfDataLoadingError
         description={
           isAgentDiscoveryError
@@ -181,7 +181,7 @@ const ErrorStateForSimulationCreationRoute = ({ error }: ErrorComponentProps) =>
         }}
         title={isAgentDiscoveryError ? "Agent discovery failed" : "Simulation creation unavailable"}
       />
-    </PageWithCenteredContent>
+    </Page>
   );
 };
 
@@ -197,9 +197,9 @@ const RouteViewForSimulationCreation = () => {
 
   if (typeof variant === "undefined") {
     return (
-      <PageWithCenteredContent>
+      <Page contentLayout="centered">
         <StateOfMissingVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
-      </PageWithCenteredContent>
+      </Page>
     );
   }
 

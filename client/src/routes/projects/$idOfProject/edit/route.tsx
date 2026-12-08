@@ -22,7 +22,7 @@ import {
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
-import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
+import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 interface PropsOfPageForProjectEditing {
@@ -52,6 +52,7 @@ const PageForProjectEditing = ({
     <Page
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Edit project" />}
       title="Edit project"
+      width="limited"
     >
       {refreshErrorOfProject === null ? null : (
         <DataRefreshWarning
@@ -105,7 +106,7 @@ const ErrorStateForProjectEditingRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject } = RouteOfProject.useParams();
 
   return (
-    <ErrorComponentOfEntity
+    <PageForEntityLoadError
       definitionOfEntity={DEFINITION_OF_PROJECT}
       error={error}
       idOfRoute="/projects/$idOfProject/edit"

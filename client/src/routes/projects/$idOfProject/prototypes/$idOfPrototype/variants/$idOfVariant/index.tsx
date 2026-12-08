@@ -20,7 +20,6 @@ import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Page } from "@/shared/components/layout/page";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import { Section } from "@/shared/components/layout/section";
 import {
   type AncestorOfResource,
@@ -206,9 +205,9 @@ const RouteViewForVariantDetails = () => {
 
   if (typeof variant === "undefined") {
     return (
-      <PageWithCenteredContent>
+      <Page contentLayout="centered">
         <StateOfMissingVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
-      </PageWithCenteredContent>
+      </Page>
     );
   }
 

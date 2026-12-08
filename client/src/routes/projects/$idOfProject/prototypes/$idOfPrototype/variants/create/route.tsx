@@ -23,7 +23,6 @@ import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Page } from "@/shared/components/layout/page";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
@@ -81,6 +80,7 @@ const PageForVariantCreation = ({
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Create Variant" />}
       subtitle={detailsOfGame.length > EMPTY ? detailsOfGame : "Game metadata unavailable"}
       title="Create Variant"
+      width="limited"
     >
       {refreshErrorOfContext === null ? null : (
         <DataRefreshWarning
@@ -158,7 +158,7 @@ const ErrorStateForVariantCreationRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
 
   return (
-    <PageWithCenteredContent>
+    <Page contentLayout="centered">
       <StateOfDataLoadingError
         description="The Option Categories and Items needed to create a Variant could not be loaded. Try again or return to the Prototype."
         error={error}
@@ -177,7 +177,7 @@ const ErrorStateForVariantCreationRoute = ({ error }: ErrorComponentProps) => {
         }}
         title="Variant creation requirements unavailable"
       />
-    </PageWithCenteredContent>
+    </Page>
   );
 };
 

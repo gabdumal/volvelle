@@ -1,10 +1,10 @@
 import { type ErrorComponentProps, Link } from "@tanstack/react-router";
 
 import { StateOfUnexpectedError } from "@/shared/components/feedback/states/state-of-unexpected-error";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import { Page } from "@/shared/components/layout/page";
 
 const ErrorRoute = ({ error }: ErrorComponentProps) => (
-  <PageWithCenteredContent>
+  <Page contentLayout="centered">
     <StateOfUnexpectedError
       error={error}
       returnToParent={{
@@ -12,7 +12,7 @@ const ErrorRoute = ({ error }: ErrorComponentProps) => (
         renderLinkToParent: <Link to="/" />,
       }}
     />
-  </PageWithCenteredContent>
+  </Page>
 );
 
 export { ErrorRoute };

@@ -22,8 +22,8 @@ import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
 import { capitalizeFirst } from "@/shared/lib/strings";
 import { stateOfQuery } from "@/shared/query/state-of-query";
-import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
   SCHEMA_OF_SEARCH_OF_COLLECTION,
@@ -167,7 +167,7 @@ const RouteViewForProjectList = () => {
 };
 
 const ErrorStateForProjectListRoute = ({ error }: ErrorComponentProps) => (
-  <ErrorComponentOfEntity
+  <PageForEntityLoadError
     definitionOfEntity={DEFINITION_OF_PROJECT}
     error={error}
     idOfRoute="/projects/"

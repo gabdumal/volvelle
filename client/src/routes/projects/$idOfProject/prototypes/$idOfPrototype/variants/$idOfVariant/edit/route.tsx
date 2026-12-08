@@ -29,7 +29,6 @@ import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
@@ -37,7 +36,7 @@ import {
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 import { EMPTY } from "@/shared/lib/utils";
-import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
+import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 interface PropsOfFormOfVariantAnnotations {
@@ -145,6 +144,7 @@ const PageForVariantEditing = ({
     <Page
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Edit variant" />}
       title="Edit variant"
+      width="limited"
     >
       {refreshErrorOfContext === null ? null : (
         <DataRefreshWarning
@@ -175,9 +175,9 @@ const ID_OF_ROUTE_FOR_VARIANT_EDIT =
 const StateOfMissingVariantRoute = () => {
   const { idOfProject, idOfPrototype } = RouteOfVariant.useParams();
   return (
-    <PageWithCenteredContent>
+    <Page contentLayout="centered">
       <StateOfMissingVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
-    </PageWithCenteredContent>
+    </Page>
   );
 };
 
@@ -192,9 +192,9 @@ const RouteViewForVariantEditing = () => {
 
   if (typeof variant === "undefined") {
     return (
-      <PageWithCenteredContent>
+      <Page contentLayout="centered">
         <StateOfMissingVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
-      </PageWithCenteredContent>
+      </Page>
     );
   }
 
@@ -216,7 +216,7 @@ const ErrorStateForVariantEditingRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
 
   return (
-    <ErrorComponentOfEntity
+    <PageForEntityLoadError
       definitionOfEntity={DEFINITION_OF_VARIANT}
       error={error}
       idOfRoute={ID_OF_ROUTE_FOR_VARIANT_EDIT}

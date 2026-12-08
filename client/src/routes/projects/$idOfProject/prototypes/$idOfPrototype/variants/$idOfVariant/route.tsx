@@ -10,9 +10,9 @@ import {
 import { DEFINITION_OF_VARIANT } from "@/features/variants/data-access/definition-of-variant";
 import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
 import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/state-of-missing-variant";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
-import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
+import { Page } from "@/shared/components/layout/page";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 const ID_OF_ROUTE_FOR_VARIANT =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant" as const;
@@ -21,9 +21,9 @@ const StateOfMissingVariantRoute = () => {
   const { idOfProject, idOfPrototype } = useParams({ from: ID_OF_ROUTE_FOR_VARIANT });
 
   return (
-    <PageWithCenteredContent>
+    <Page contentLayout="centered">
       <StateOfMissingVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
-    </PageWithCenteredContent>
+    </Page>
   );
 };
 
@@ -31,7 +31,7 @@ const ErrorStateForVariantRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject, idOfPrototype } = useParams({ from: ID_OF_ROUTE_FOR_VARIANT });
 
   return (
-    <ErrorComponentOfEntity
+    <PageForEntityLoadError
       definitionOfEntity={DEFINITION_OF_VARIANT}
       error={error}
       idOfRoute={ID_OF_ROUTE_FOR_VARIANT}

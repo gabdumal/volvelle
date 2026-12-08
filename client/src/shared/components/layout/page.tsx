@@ -7,24 +7,49 @@ import { HeadingBlock } from "@/shared/components/layout/heading-block";
 
 const variantsOfPage = cva("@container/page flex w-full grow flex-col gap-3", {
   defaultVariants: {
-    width: "standard",
+    width: "full",
   },
   variants: {
     width: {
       full: "",
-      standard: "max-w-3xl",
+      limited: "max-w-3xl",
     },
   },
 });
 
-interface PropsOfPage extends PropsWithChildren, VariantProps<typeof variantsOfPage> {
+const variantsOfPageContent = cva("flex w-full min-w-0 grow flex-col", {
+  defaultVariants: {
+    contentLayout: "standard",
+  },
+  variants: {
+    contentLayout: {
+      // Balances the app header and page-shell top spacing against the page bottom padding.
+      centered: "items-center justify-center gap-3 pt-3 text-center @2xl/page:pb-13",
+      standard: "gap-6 pt-3",
+    },
+  },
+});
+
+interface PropsOfPage
+  extends
+    PropsWithChildren,
+    VariantProps<typeof variantsOfPage>,
+    VariantProps<typeof variantsOfPageContent> {
   actions?: ReactNode;
   breadcrumbs?: ReactNode;
   subtitle?: string;
   title?: string;
 }
 
-const Page = ({ actions, breadcrumbs, children, subtitle, title, width }: PropsOfPage) => {
+const Page = ({
+  actions,
+  breadcrumbs,
+  children,
+  contentLayout,
+  subtitle,
+  title,
+  width,
+}: PropsOfPage) => {
   const hasHeader =
     typeof title !== "undefined" ||
     typeof subtitle !== "undefined" ||
@@ -45,7 +70,7 @@ const Page = ({ actions, breadcrumbs, children, subtitle, title, width }: PropsO
             )}
           </header>
         ) : null}
-        <div className="flex w-full min-w-0 grow flex-col gap-6 pt-3">{children}</div>
+        <div className={variantsOfPageContent({ contentLayout })}>{children}</div>
       </div>
     </div>
   );

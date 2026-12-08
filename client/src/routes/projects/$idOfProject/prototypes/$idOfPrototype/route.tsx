@@ -11,9 +11,9 @@ import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/defin
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { ProviderOfVariantWorkspaceState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/state-of-variant-workspace";
 import { StateOfMissingEntity } from "@/shared/components/feedback/states/state-of-missing-entity";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
-import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
+import { Page } from "@/shared/components/layout/page";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 const SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL = z.object({
   tab: z.enum(["overview", "variants"]).optional().catch("overview"),
@@ -25,7 +25,7 @@ const StateOfMissingPrototypeRoute = () => {
   });
 
   return (
-    <PageWithCenteredContent>
+    <Page contentLayout="centered">
       <StateOfMissingEntity
         namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
         returnToParent={{
@@ -33,7 +33,7 @@ const StateOfMissingPrototypeRoute = () => {
           renderLinkToParent: <Link params={{ idOfProject }} to="/projects/$idOfProject" />,
         }}
       />
-    </PageWithCenteredContent>
+    </Page>
   );
 };
 
@@ -43,7 +43,7 @@ const ErrorStateForPrototypeRoute = ({ error }: ErrorComponentProps) => {
   });
 
   return (
-    <ErrorComponentOfEntity
+    <PageForEntityLoadError
       definitionOfEntity={DEFINITION_OF_PROTOTYPE}
       error={error}
       idOfRoute="/projects/$idOfProject/prototypes/$idOfPrototype"

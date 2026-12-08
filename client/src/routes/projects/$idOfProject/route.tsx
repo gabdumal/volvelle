@@ -9,24 +9,24 @@ import {
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { StateOfMissingEntity } from "@/shared/components/feedback/states/state-of-missing-entity";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
-import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
+import { Page } from "@/shared/components/layout/page";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 const StateOfMissingProjectRoute = () => (
-  <PageWithCenteredContent>
+  <Page contentLayout="centered">
     <StateOfMissingEntity
       namesOfEntity={DEFINITION_OF_PROJECT.names}
       returnToParent={{ nameOfParent: "projects", renderLinkToParent: <Link to="/projects" /> }}
     />
-  </PageWithCenteredContent>
+  </Page>
 );
 
 const ErrorStateForProjectRoute = ({ error }: ErrorComponentProps) => {
   const { idOfProject } = useParams({ from: "/projects/$idOfProject" });
 
   return (
-    <ErrorComponentOfEntity
+    <PageForEntityLoadError
       definitionOfEntity={DEFINITION_OF_PROJECT}
       error={error}
       idOfRoute="/projects/$idOfProject"

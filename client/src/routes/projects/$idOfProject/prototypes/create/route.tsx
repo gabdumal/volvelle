@@ -52,6 +52,7 @@ const PageForPrototypeCreation = ({
     <Page
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Create prototype" />}
       title="Create prototype"
+      width="limited"
     >
       {refreshErrorOfProject === null ? null : (
         <DataRefreshWarning

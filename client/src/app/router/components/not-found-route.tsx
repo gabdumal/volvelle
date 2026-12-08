@@ -1,10 +1,10 @@
 import { StateOfMissingRoute } from "@/shared/components/feedback/states/state-of-missing-route";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
+import { Page } from "@/shared/components/layout/page";
 
 const NotFoundRoute = () => (
-  <PageWithCenteredContent>
+  <Page contentLayout="centered">
     <StateOfMissingRoute />
-  </PageWithCenteredContent>
+  </Page>
 );
 
 export { NotFoundRoute };

@@ -80,7 +80,7 @@ const SectionForAppearance = () => {
 };
 
 const RouteViewForSettings = () => (
-  <Page title="Settings">
+  <Page title="Settings" width="limited">
     <SectionForAppearance />
   </Page>
 );

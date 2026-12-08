@@ -29,7 +29,6 @@ import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
@@ -37,7 +36,7 @@ import {
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
-import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
+import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 interface PropsOfFormOfSimulationAnnotations {
@@ -145,6 +144,7 @@ const PageForSimulationEditing = ({
     <Page
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Edit simulation" />}
       title="Edit simulation"
+      width="limited"
     >
       {refreshErrorOfPageData === null ? null : (
         <DataRefreshWarning
@@ -172,13 +172,13 @@ const StateOfMissingSimulationRoute = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfSimulation.useParams();
 
   return (
-    <PageWithCenteredContent>
+    <Page contentLayout="centered">
       <StateOfMissingSimulation
         idOfProject={idOfProject}
         idOfPrototype={idOfPrototype}
         idOfVariant={idOfVariant}
       />
-    </PageWithCenteredContent>
+    </Page>
   );
 };
 
@@ -224,7 +224,7 @@ const ErrorStateForSimulationEditingRoute = ({ error }: ErrorComponentProps) => 
   const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = RouteOfSimulation.useParams();
 
   return (
-    <ErrorComponentOfEntity
+    <PageForEntityLoadError
       definitionOfEntity={DEFINITION_OF_SIMULATION}
       error={error}
       idOfRoute={ID_OF_ROUTE_FOR_SIMULATION_EDIT}

@@ -10,9 +10,9 @@ import {
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { StateOfMissingSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-shared/state-of-missing-simulation";
-import { PageWithCenteredContent } from "@/shared/components/layout/page-with-centered-content";
-import { ErrorComponentOfEntity } from "@/shared/router/error-component-of-entity";
+import { Page } from "@/shared/components/layout/page";
 import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 const ID_OF_ROUTE_FOR_SIMULATION =
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation" as const;
@@ -23,13 +23,13 @@ const StateOfMissingSimulationRoute = () => {
   });
 
   return (
-    <PageWithCenteredContent>
+    <Page contentLayout="centered">
       <StateOfMissingSimulation
         idOfProject={idOfProject}
         idOfPrototype={idOfPrototype}
         idOfVariant={idOfVariant}
       />
-    </PageWithCenteredContent>
+    </Page>
   );
 };
 
@@ -39,7 +39,7 @@ const ErrorStateForSimulationRoute = ({ error }: ErrorComponentProps) => {
   });
 
   return (
-    <ErrorComponentOfEntity
+    <PageForEntityLoadError
       definitionOfEntity={DEFINITION_OF_SIMULATION}
       error={error}
       idOfRoute={ID_OF_ROUTE_FOR_SIMULATION}

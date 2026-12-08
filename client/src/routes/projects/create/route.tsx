@@ -35,6 +35,7 @@ const PageForProjectCreation = ({ ancestors }: PropsOfPageForProjectCreation) =>
     <Page
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Create project" />}
       title="Create project"
+      width="limited"
     >
       <FormOfProject
         defaultValues={DEFAULT_VALUES_OF_FORM_OF_PROJECT}
