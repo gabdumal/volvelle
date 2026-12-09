@@ -27,7 +27,7 @@ async fn names_of_table_columns(database: &SqlitePool, table_name: &str) -> Hash
 }
 
 #[tokio::test]
-async fn relationship_table_rename_preserves_existing_rows_and_foreign_keys() {
+async fn initial_relationship_tables_enforce_ownership_and_immutability() {
     let mut database = SqliteConnection::connect("sqlite::memory:").await.unwrap();
     sqlx::query("PRAGMA foreign_keys = ON")
         .execute(&mut database)
@@ -38,11 +38,11 @@ async fn relationship_table_rename_preserves_existing_rows_and_foreign_keys() {
         .await
         .unwrap();
 
-    sqlx::query("INSERT INTO projects (id, name, key_of_name, notes) VALUES ('project-1', 'Project', 'project', '')")
+    sqlx::query("INSERT INTO projects (id, name, key_of_name, notes) VALUES ('project-1', 'project', 'project', '')")
         .execute(&mut database)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO prototypes (id, id_of_project, name, key_of_name, notes, name_of_source_file, content) VALUES ('prototype-1', 'project-1', 'Prototype', 'prototype', '', 'game.lud', '(game \"Test\")')")
+    sqlx::query("INSERT INTO prototypes (id, id_of_project, name, key_of_name, notes, name_of_source_file, content) VALUES ('prototype-1', 'project-1', 'prototype', 'prototype', '', 'game.lud', '(game \"Test\")')")
         .execute(&mut database)
         .await
         .unwrap();
@@ -54,15 +54,15 @@ async fn relationship_table_rename_preserves_existing_rows_and_foreign_keys() {
         .execute(&mut database)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES ('origin-1', 'prototype-1', 'defaultGame', 'Default Game', 0, 0)")
+    sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES ('origin-1', 'prototype-1', 'defaultGame', 'Default game', 0, 0)")
         .execute(&mut database)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO origin_definition_categories (id_of_origin_definition, id_of_option_category, id_of_prototype, selection_mode, id_of_base_option_item) VALUES ('origin-1', 'category-1', 'prototype-1', 'fixed', 'item-1')")
+    sqlx::query("INSERT INTO categories_of_origin_definition (id_of_origin_definition, id_of_option_category, id_of_prototype, selection_mode, id_of_base_option_item) VALUES ('origin-1', 'category-1', 'prototype-1', 'fixed', 'item-1')")
         .execute(&mut database)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO origin_definition_items (id_of_origin_definition, id_of_option_category, id_of_option_item, id_of_prototype, is_base_selection) VALUES ('origin-1', 'category-1', 'item-1', 'prototype-1', 1)")
+    sqlx::query("INSERT INTO items_of_origin_definition (id_of_origin_definition, id_of_option_category, id_of_option_item, id_of_prototype, is_base_selection) VALUES ('origin-1', 'category-1', 'item-1', 'prototype-1', 1)")
         .execute(&mut database)
         .await
         .unwrap();
@@ -70,17 +70,10 @@ async fn relationship_table_rename_preserves_existing_rows_and_foreign_keys() {
         .execute(&mut database)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO variant_option_selections (id_of_variant, id_of_option_category, id_of_option_item, id_of_prototype) VALUES ('variant-1', 'category-1', 'item-1', 'prototype-1')")
+    sqlx::query("INSERT INTO option_selections_of_variant (id_of_variant, id_of_option_category, id_of_option_item, id_of_prototype) VALUES ('variant-1', 'category-1', 'item-1', 'prototype-1')")
         .execute(&mut database)
         .await
         .unwrap();
-
-    sqlx::raw_sql(include_str!(
-        "../migrations/002_rename_relationship_tables.sql"
-    ))
-    .execute(&mut database)
-    .await
-    .unwrap();
 
     let tables_and_count_queries: [(&'static str, &'static str); 3] = [
         (
@@ -101,7 +94,10 @@ async fn relationship_table_rename_preserves_existing_rows_and_foreign_keys() {
             .fetch_one(&mut database)
             .await
             .unwrap();
-        assert_eq!(count, 1, "the migration must preserve rows in {table}");
+        assert_eq!(
+            count, 1,
+            "the baseline must create and preserve rows in {table}"
+        );
     }
 
     let selection_mode = sqlx::query_scalar::<_, String>(
@@ -149,7 +145,7 @@ async fn relationship_table_rename_preserves_existing_rows_and_foreign_keys() {
     ] {
         assert!(
             sqlx::query(statement).execute(&mut database).await.is_err(),
-            "renamed relationship table must retain its immutability trigger: {statement}"
+            "initial relationship tables must retain their immutability triggers: {statement}"
         );
     }
 
@@ -170,7 +166,7 @@ async fn relationship_table_rename_preserves_existing_rows_and_foreign_keys() {
 }
 
 #[tokio::test]
-async fn applies_the_fresh_normalized_domain_schema() {
+async fn applies_the_initial_database_schema() {
     let (_directory, database) = support::temporary_database().await;
 
     let applied_migrations: Vec<(i64, String)> =
@@ -178,13 +174,7 @@ async fn applies_the_fresh_normalized_domain_schema() {
             .fetch_all(&database)
             .await
             .unwrap();
-    assert_eq!(
-        applied_migrations,
-        vec![
-            (1, "initial schema".to_owned()),
-            (2, "rename relationship tables".to_owned()),
-        ]
-    );
+    assert_eq!(applied_migrations, vec![(1, "initial schema".to_owned())]);
 
     let tables = names_of_database_objects(&database, "table").await;
     for obsolete_table in [
@@ -194,7 +184,7 @@ async fn applies_the_fresh_normalized_domain_schema() {
     ] {
         assert!(
             !tables.contains(obsolete_table),
-            "obsolete table {obsolete_table} must not remain in the current schema"
+            "obsolete table {obsolete_table} must not remain in the initial schema"
         );
     }
     for table in [
@@ -288,7 +278,7 @@ async fn applies_the_fresh_normalized_domain_schema() {
     ] {
         assert!(
             !triggers.contains(obsolete_trigger),
-            "obsolete trigger {obsolete_trigger} must not remain in the current schema"
+            "obsolete trigger {obsolete_trigger} must not remain in the initial schema"
         );
     }
 
@@ -317,20 +307,20 @@ async fn origin_definitions_are_sealed_and_variant_attributions_are_unique_and_c
     .unwrap();
     sqlx::query("INSERT INTO prototypes (id, id_of_project, name, key_of_name, notes, name_of_source_file, content) VALUES (?, ?, 'Prototype', 'prototype', '', 'game.lud', '(game \\\"test\\\")')")
         .bind(id_of_prototype.to_string()).bind(project_id).execute(&database).await.unwrap();
-    sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'defaultGame', 'Default Game', 0, 0)")
+    sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'defaultGame', 'Default game', 0, 0)")
         .bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
     let inspection = serde_json::json!({
         "metadataOfGame": {}, "defaultOptionsInEffect": [], "categoriesOfOptions": [],
         "originDefinitions": [{
             "id": id_of_origin_definition.to_string(), "idOfPrototype": id_of_prototype.to_string(),
-            "kind": "defaultGame", "displayName": "Default Game", "declarationOrder": 0,
+            "kind": "defaultGame", "displayName": "Default game", "declarationOrder": 0,
             "priority": 0, "categories": []
         }]
     });
     sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection, count_of_automatic_base_configurations, count_of_successful_automatic_base_configurations, count_of_failed_automatic_base_configurations) VALUES (?, '{}', ?, 0, 0, 0)")
         .bind(id_of_prototype.to_string()).bind(inspection.to_string()).execute(&database).await.unwrap();
 
-    let insertion_after_seal = sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'ruleset', 'Later Ruleset', 1, 0)")
+    let insertion_after_seal = sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'ruleset', 'Later ruleset', 1, 0)")
         .bind(id_of_another_origin.to_string()).bind(id_of_prototype.to_string()).execute(&database).await;
     assert!(insertion_after_seal.is_err());
 
@@ -367,6 +357,70 @@ async fn origin_definitions_are_sealed_and_variant_attributions_are_unique_and_c
 }
 
 #[tokio::test]
+async fn default_game_origin_display_name_uses_sentence_case_in_the_initial_schema() {
+    let (_directory, database) = support::temporary_database().await;
+    let id_of_prototype = IdOfPrototype::new_v4();
+    let id_of_origin_definition = IdOfOriginDefinition::new_v4();
+
+    sqlx::query(
+        "INSERT INTO projects (id, name, key_of_name, notes) VALUES ('project-1', 'Project', 'project', '')",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO prototypes (id, id_of_project, name, key_of_name, notes, name_of_source_file, content) VALUES (?, 'project-1', 'Prototype', 'prototype', '', 'game.lud', '(game \\\"test\\\")')")
+        .bind(id_of_prototype.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'defaultGame', 'Default game', 0, 0)")
+        .bind(id_of_origin_definition.to_string())
+        .bind(id_of_prototype.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    let inspection = serde_json::json!({
+        "metadataOfGame": {},
+        "defaultOptionsInEffect": [],
+        "categoriesOfOptions": [],
+        "originDefinitions": [{
+            "id": id_of_origin_definition.to_string(),
+            "idOfPrototype": id_of_prototype.to_string(),
+            "kind": "defaultGame",
+            "displayName": "Default game",
+            "declarationOrder": 0,
+            "priority": 0,
+            "categories": []
+        }]
+    });
+    sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection, count_of_automatic_base_configurations, count_of_successful_automatic_base_configurations, count_of_failed_automatic_base_configurations) VALUES (?, '{}', ?, 0, 0, 0)")
+        .bind(id_of_prototype.to_string())
+        .bind(inspection.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+
+    let display_name = sqlx::query_scalar::<_, String>(
+        "SELECT display_name FROM origin_definitions_of_prototype WHERE id = ?",
+    )
+    .bind(id_of_origin_definition.to_string())
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    let display_name_in_inspection = sqlx::query_scalar::<_, String>(
+        "SELECT json_extract(json_of_inspection, '$.originDefinitions[0].displayName') \
+         FROM inspection_of_prototype WHERE id_of_prototype = ?",
+    )
+    .bind(id_of_prototype.to_string())
+    .fetch_one(&database)
+    .await
+    .unwrap();
+
+    assert_eq!(display_name, "Default game");
+    assert_eq!(display_name_in_inspection, "Default game");
+}
+
+#[tokio::test]
 async fn database_trigger_messages_use_sentence_case_for_entity_names() {
     let (_directory, database) = support::temporary_database().await;
     let trigger_definitions =
@@ -380,7 +434,10 @@ async fn database_trigger_messages_use_sentence_case_for_entity_names() {
         "A trial can run only while its simulation is running",
         "A simulation cannot pause or finalize while a trial is running",
         "A simulation can complete only after every trial is resolved",
-        "Origin Definitions are immutable",
+        "Origin definitions are immutable",
+        "Origin definition categories are immutable after prototype inspection",
+        "Option categories are immutable after prototype inspection",
+        "Variant selections can only be deleted with their variant",
     ] {
         assert!(
             definitions.contains(message),

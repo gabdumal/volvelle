@@ -109,7 +109,7 @@ struct CandidateForBaseConfiguration {
 }
 
 /// Inspects the source and compiles only the default configuration and each
-/// named Origin Definition's base configuration. Variation products are never
+/// named origin definition's base configuration. Variation products are never
 /// expanded here; users can create additional complete selections explicitly.
 pub fn materialize_automatic_variants(
     ludii_service: &impl ServiceForLudiiGame,
@@ -523,7 +523,7 @@ mod tests {
             origin_definitions: vec![
                 origin(
                     KindOfOriginDefinitionInLudiiInspection::DefaultGame,
-                    "Default Game",
+                    "Default game",
                     0,
                     SelectionModeOfOriginDefinitionInLudiiInspection::Fixed,
                     "Board Size/7",

@@ -24,9 +24,9 @@ pub enum ErrorOfVariant {
     NameTooLong { maximum_graphemes: usize },
     #[error("Notes cannot exceed {maximum_graphemes} graphemes.")]
     NotesTooLong { maximum_graphemes: usize },
-    #[error("A Variant cannot select more than one item from the same option category.")]
+    #[error("A variant cannot select more than one item from the same option category.")]
     DuplicateOptionCategorySelection,
-    #[error("A Variant cannot have more than one association to the same Origin Definition.")]
+    #[error("A variant cannot have more than one association to the same origin definition.")]
     DuplicateOriginDefinitionAttribution,
     #[error("A variant cannot contain blank option selections.")]
     BlankOptionInEffect,
@@ -134,7 +134,7 @@ impl From<super::persistence::ErrorOfVariantPersistence> for CommandErrorOfVaria
         match error {
             ErrorOfVariantPersistence::InspectionOfPrototypeNotFound => Self::new(
                 ERROR_CODES_OF_VARIANT.inspection_of_prototype_not_found,
-                "The inspected Prototype requirements were not found.",
+                "The inspected prototype requirements were not found.",
                 None,
             ),
             ErrorOfVariantPersistence::VariantNotFound => Self::new(
@@ -207,7 +207,7 @@ mod tests {
     fn uses_sentence_case_for_entity_names_in_domain_errors() {
         assert_eq!(
             ErrorOfVariant::DuplicateOptionCategorySelection.to_string(),
-            "A Variant cannot select more than one item from the same option category."
+            "A variant cannot select more than one item from the same option category."
         );
     }
 }

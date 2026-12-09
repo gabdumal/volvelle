@@ -446,7 +446,7 @@ const SidebarRail = ({ className, ...props }: ComponentProps<"button">) => {
 
   return (
     <button
-      aria-label="Toggle Sidebar"
+      aria-label="Toggle sidebar"
       className={cn(
         "absolute inset-y-0 z-20 hidden w-4 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
@@ -460,7 +460,7 @@ const SidebarRail = ({ className, ...props }: ComponentProps<"button">) => {
       data-slot="sidebar-rail"
       onClick={toggleSidebar}
       tabIndex={-1}
-      title="Toggle Sidebar"
+      title="Toggle sidebar"
       type="button"
       {...props}
     />
@@ -493,7 +493,7 @@ const SidebarTrigger = ({ className, onClick, ...props }: ComponentProps<typeof 
       {...props}
     >
       <IconLayoutSidebar />
-      <span className="sr-only">Toggle Sidebar</span>
+      <span className="sr-only">Toggle sidebar</span>
     </Button>
   );
 };

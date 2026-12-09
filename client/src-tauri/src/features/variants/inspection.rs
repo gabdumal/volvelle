@@ -125,21 +125,21 @@ pub enum ErrorOfPrototypeInspection {
         "The Ludii inspection contains duplicate selection '{selection}' in category '{category}'."
     )]
     DuplicateOptionSelection { category: String, selection: String },
-    #[error("Origin Definition '{origin}' refers to unknown option category '{category}'.")]
+    #[error("Origin definition '{origin}' refers to unknown option category '{category}'.")]
     UnknownOptionCategory { origin: String, category: String },
-    #[error("Origin Definition '{origin}' refers to unknown option selection '{selection}'.")]
+    #[error("Origin definition '{origin}' refers to unknown option selection '{selection}'.")]
     UnknownOptionSelection { origin: String, selection: String },
     #[error("The Ludii inspection index exceeds the supported 32-bit range.")]
     IndexOutOfRange,
     #[error(
-        "Origin Definition '{origin}' must define exactly one base selection per option category."
+        "Origin definition '{origin}' must define exactly one base selection per option category."
     )]
     InvalidBaseSelection { origin: String },
     #[error(
-        "Origin Definition '{origin}' has an invalid fixed/variation selection set for '{category}'."
+        "Origin definition '{origin}' has an invalid fixed/variation selection set for '{category}'."
     )]
     InvalidSelectionSet { origin: String, category: String },
-    #[error("The Ludii inspection must contain exactly one Default Game Origin Definition.")]
+    #[error("The Ludii inspection must contain exactly one Default game origin definition.")]
     InvalidDefaultOriginCount,
 }
 
@@ -560,7 +560,7 @@ mod tests {
             origin_definitions: vec![
                 OriginDefinitionInLudiiInspection {
                     kind: KindOfOriginDefinitionInLudiiInspection::DefaultGame,
-                    display_name: "Default Game".to_owned(),
+                    display_name: "Default game".to_owned(),
                     index_of_declaration: 0,
                     priority: 0,
                     categories: vec![CategoryOfOriginDefinitionInLudiiInspection {
@@ -633,7 +633,7 @@ mod tests {
         let selection = inspected.base_configuration_of_origin(&inspected.origin_definitions[0]);
         let origins = inspected.all_matching_origins(&selection);
         assert_eq!(origins.len(), 2);
-        assert_eq!(origins[0].display_name, "Default Game");
+        assert_eq!(origins[0].display_name, "Default game");
         assert_eq!(origins[1].display_name, "Small");
     }
 }

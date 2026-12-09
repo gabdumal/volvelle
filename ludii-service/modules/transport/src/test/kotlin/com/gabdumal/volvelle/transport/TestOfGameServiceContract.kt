@@ -74,7 +74,7 @@ class TestOfGameServiceContract :
                             listOf(
                                 OriginDefinitionInLudiiInspection(
                                     kind = KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME,
-                                    displayName = "Default Game",
+                                    displayName = "Default game",
                                     indexOfDeclaration = 0,
                                     priority = 0,
                                     categories =

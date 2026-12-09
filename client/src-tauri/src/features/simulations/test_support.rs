@@ -8,7 +8,7 @@ use crate::{
     shared::domain::ids::{IdOfOriginDefinition, IdOfPrototype, IdOfVariant},
 };
 
-/// Creates the minimal project/prototype/default-Origin-Definition/Variant graph
+/// Creates the minimal project/prototype/default-origin-definition/variant graph
 /// required by simulation tests.
 pub(crate) async fn database_with_variant() -> (TempDir, SqlitePool, IdOfVariant) {
     let directory = tempdir().unwrap();
@@ -38,13 +38,13 @@ pub(crate) async fn database_with_variant() -> (TempDir, SqlitePool, IdOfVariant
             "id": id_of_origin_definition.to_string(),
             "idOfPrototype": id_of_prototype.to_string(),
             "kind": "defaultGame",
-            "displayName": "Default Game",
+            "displayName": "Default game",
             "declarationOrder": 0,
             "priority": 0,
             "categories": []
         }]
     });
-    sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'defaultGame', 'Default Game', 0, 0)")
+    sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'defaultGame', 'Default game', 0, 0)")
         .bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
     sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection, count_of_automatic_base_configurations, count_of_successful_automatic_base_configurations, count_of_failed_automatic_base_configurations) VALUES (?, ?, ?, 1, 1, 0)")
         .bind(id_of_prototype.to_string())

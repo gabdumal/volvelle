@@ -46,8 +46,8 @@ pub async fn get_automatic_variant_materialization_of_prototype(
     persistence::get_automatic_variant_materialization_of_prototype(database, id_of_prototype).await
 }
 
-/// Creates a Variant from a complete user-selected Option Item configuration.
-/// Existing configurations are reused without compilation, and their Origin
+/// Creates a variant from a complete user-selected option item configuration.
+/// Existing configurations are reused without compilation, and their origin
 /// attributions are reconciled from the immutable inspection definitions.
 pub async fn create_variant<S>(
     database: &SqlitePool,
@@ -69,7 +69,7 @@ where
         .map_err(|error| ErrorOfVariantPersistence::InvalidOptionSelection(error.to_string()))?;
     let matching_origins = inspection.all_matching_origins(&option_selections);
 
-    // Fast path: no JVM call for an equivalent stored Variant.
+    // Fast path: no JVM call for an equivalent stored variant.
     if let Some(existing_variant) = existing_variants.into_iter().find(|variant| {
         canonicalize_selections(variant.option_selections().to_vec())
             == canonicalize_selections(option_selections.clone())
@@ -156,7 +156,7 @@ where
         != canonicalize_selections(option_selections.clone())
     {
         return Err(ErrorOfVariantPersistence::CompilationFailure(
-            "Ludii compiled a configuration that does not match the selected Option Items."
+            "Ludii compiled a configuration that does not match the selected option items."
                 .to_owned(),
         ));
     }

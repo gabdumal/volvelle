@@ -100,7 +100,7 @@ const apiOfSimulation = {
     await executeSimulationCommand({
       command: async () => await commands.listSimulationsOfVariant(idOfVariant),
       commandIdentifier: "list_simulations_of_variant",
-      commandName: "load simulations for this Variant",
+      commandName: "load simulations for this variant",
       nameOfResource: "simulation list",
       schema: SCHEMA_OF_SIMULATION_IN_VARIANT_LIST.array(),
     }),
@@ -108,7 +108,7 @@ const apiOfSimulation = {
     await executeSimulationCommand({
       command: async () => await commands.listLudiiAgentsForVariant(idOfVariant),
       commandIdentifier: "list_ludii_agents_for_variant",
-      commandName: "load agents compatible with this Variant",
+      commandName: "load agents compatible with this variant",
       nameOfResource: "game-compatible Ludii agents",
       schema: SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
     }),

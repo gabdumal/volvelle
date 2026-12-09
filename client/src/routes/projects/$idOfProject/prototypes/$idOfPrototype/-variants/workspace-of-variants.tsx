@@ -41,7 +41,7 @@ const OPTIONS_OF_ORIGIN_FILTER: readonly OptionOfSelectWithLabel[] = [
   { label: "All origins", value: "all" },
   { label: "Default game", value: "default" },
   { label: "Rulesets", value: "ruleset" },
-  { label: "No matching Origin", value: "unmatched" },
+  { label: "No matching origin", value: "unmatched" },
 ];
 
 const OPTIONS_OF_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
@@ -91,7 +91,7 @@ const TableOfVariants = ({
 }: PropsOfTableOfVariants) => {
   const optionsOfOptionFilter = useMemo(
     () => [
-      { label: "All Option Items", value: "all" },
+      { label: "All option items", value: "all" },
       ...categoriesOfOptions.flatMap((category) =>
         category.items.map((item) => ({
           label: `${category.heading}: ${item.headingsOfMenu.join(" / ")}`,
@@ -148,7 +148,7 @@ const TableOfVariants = ({
                     table={table}
                   />
                   <SelectForDataTableFilter
-                    ariaLabel="Filter by selected Option Item"
+                    ariaLabel="Filter by selected option item"
                     idOfColumn="filterForOptionItemOfVariant"
                     options={optionsOfOptionFilter}
                     table={table}

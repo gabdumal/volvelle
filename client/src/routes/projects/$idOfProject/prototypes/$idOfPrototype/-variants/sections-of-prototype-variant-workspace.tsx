@@ -37,7 +37,7 @@ const labelOfCategoryItem = (
   const category = categories.find((candidate) => candidate.id === idOfCategory);
   const item = category?.items.find((candidate) => candidate.id === idOfItem);
   return typeof category === "undefined" || typeof item === "undefined"
-    ? "Unresolved Option Item"
+    ? "Unresolved option item"
     : labelOfOptionItem(item);
 };
 
@@ -53,7 +53,7 @@ const SectionOfPrototypeConfigurationReference = ({
     switch (state.kind) {
       case "loading":
         return (
-          <div aria-label="Loading Prototype configuration" className="flex flex-col gap-2">
+          <div aria-label="Loading prototype configuration" className="flex flex-col gap-2">
             <Skeleton className="h-6 w-40" />
             <Skeleton className="h-20 w-full" />
             <Skeleton className="h-20 w-full" />
@@ -63,10 +63,10 @@ const SectionOfPrototypeConfigurationReference = ({
       case "error":
         return (
           <StateOfDataLoadingError
-            description="Option Categories and Origin Definitions could not be loaded. Variant listing and creation remain available independently."
+            description="Option categories and origin definitions could not be loaded. Variant listing and creation remain available independently."
             error={state.error}
             onRetry={onRetry}
-            title="Could not load Prototype configuration"
+            title="Could not load prototype configuration"
           />
         );
 
@@ -78,9 +78,9 @@ const SectionOfPrototypeConfigurationReference = ({
           <>
             <div className="grid min-w-0 gap-5">
               <div className="grid min-w-0 gap-3">
-                <h3 className="text-sm font-semibold">Option Categories and Items</h3>
+                <h3 className="text-sm font-semibold">Option categories and items</h3>
                 {state.data.categoriesOfOptions.length === EMPTY ? (
-                  <p className="text-sm text-muted-foreground">No Option Categories are defined.</p>
+                  <p className="text-sm text-muted-foreground">No option categories are defined.</p>
                 ) : (
                   <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                     {state.data.categoriesOfOptions.map((category) => (
@@ -105,10 +105,10 @@ const SectionOfPrototypeConfigurationReference = ({
                 )}
               </div>
               <div className="grid min-w-0 gap-3">
-                <h3 className="text-sm font-semibold">Origin Definitions</h3>
+                <h3 className="text-sm font-semibold">Origin definitions</h3>
                 {state.data.originDefinitions.length === EMPTY ? (
                   <p className="text-sm text-muted-foreground">
-                    No Origin Definitions are declared.
+                    No origin definitions are declared.
                   </p>
                 ) : (
                   <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -130,7 +130,7 @@ const SectionOfPrototypeConfigurationReference = ({
                                 <span className="font-medium text-foreground">
                                   {state.data.categoriesOfOptions.find(
                                     (candidate) => candidate.id === category.idOfOptionCategory,
-                                  )?.heading ?? "Option Category"}
+                                  )?.heading ?? "Option category"}
                                   :
                                 </span>{" "}
                                 {category.selectionMode === "fixed" ? (
@@ -177,7 +177,7 @@ const SectionOfPrototypeConfigurationReference = ({
             </div>
             {typeof state.refreshError === "undefined" ? null : (
               <DataRefreshWarning
-                description="The last successfully loaded Prototype configuration remains visible."
+                description="The last successfully loaded prototype configuration remains visible."
                 error={state.refreshError}
                 headingLevel="h3"
                 onRetry={onRetry}
@@ -197,7 +197,7 @@ const SectionOfPrototypeConfigurationReference = ({
 
   return (
     <Section
-      subtitle="Read-only Option Category and Origin Definition reference. Origins describe attribution; they are not Variant presets."
+      subtitle="Read-only option category and origin definition reference. Origins describe attribution; they are not variant presets."
       title="Prototype configuration"
     >
       {content}
@@ -229,7 +229,7 @@ const SectionOfAutomaticMaterializationSummary = ({
       case "error":
         return (
           <StateOfDataLoadingError
-            description="Automatic materialization results could not be loaded. This does not prevent manual Variant creation."
+            description="Automatic materialization results could not be loaded. This does not prevent manual variant creation."
             error={state.error}
             onRetry={onRetry}
             title="Could not load automatic materialization results"
@@ -265,8 +265,8 @@ const SectionOfAutomaticMaterializationSummary = ({
               </dl>
               {state.data.countOfFailedAutomaticBaseConfigurations > EMPTY ? (
                 <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
-                  Automatic base Variant materialization failed for one or more configurations. You
-                  can still create Variants manually.
+                  Automatic base variant materialization failed for one or more configurations. You
+                  can still create variants manually.
                 </p>
               ) : null}
               {state.data.diagnostics.length > EMPTY ? (
@@ -336,7 +336,7 @@ const SectionOfAutomaticMaterializationSummary = ({
 
   return (
     <Section
-      subtitle="Automatic base Variant materialization is independent of the Variant list."
+      subtitle="Automatic base variant materialization is independent of the variant list."
       title="Automatic materialization"
     >
       {content}

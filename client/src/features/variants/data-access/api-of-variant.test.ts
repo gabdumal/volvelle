@@ -23,7 +23,7 @@ const ID_OF_OPTION_ITEM = "item-9x9";
 const REQUEST_TO_CREATE_VARIANT: RequestToCreateVariant_Deserialize = {
   idOfPrototype: ID_OF_PROTOTYPE,
   isActive: true,
-  name: "Configured Variant",
+  name: "Configured variant",
   notes: "Designer notes",
   optionSelections: [
     {
@@ -39,7 +39,7 @@ const VARIANT: VariantInPrototypeList_Serialize = {
   idOfPrototype: ID_OF_PROTOTYPE,
   isActive: true,
   metadataOfGame: { countOfBoardSites: null, countOfPlayers: 2, name: "Test game" },
-  name: "Configured Variant",
+  name: "Configured variant",
   notes: "Designer notes",
   optionSelections: REQUEST_TO_CREATE_VARIANT.optionSelections,
   optionsInEffect: ["Board Size/9x9"],
@@ -94,7 +94,7 @@ describe("Variant operation APIs", () => {
     },
   );
 
-  it("loads the Variant list without a composite inspection payload", async () => {
+  it("loads the variant list without a composite inspection payload", async () => {
     const listVariants = vi
       .spyOn(commands, "listVariantsInPrototype")
       .mockResolvedValue({ data: [VARIANT], status: "ok" });
@@ -114,7 +114,7 @@ describe("Variant operation APIs", () => {
     expect(getRequirements).toHaveBeenCalledWith(ID_OF_PROTOTYPE);
   });
 
-  it("loads the read-only Prototype configuration through its generated command", async () => {
+  it("loads the read-only prototype configuration through its generated command", async () => {
     const getConfiguration = vi
       .spyOn(commands, "getConfigurationOfPrototype")
       .mockResolvedValue({ data: PROTOTYPE_CONFIGURATION, status: "ok" });
@@ -125,7 +125,7 @@ describe("Variant operation APIs", () => {
     expect(getConfiguration).toHaveBeenCalledWith(ID_OF_PROTOTYPE);
   });
 
-  it("preserves structured Tauri errors from the Prototype configuration read", async () => {
+  it("preserves structured Tauri errors from the prototype configuration read", async () => {
     vi.spyOn(commands, "getConfigurationOfPrototype").mockResolvedValue({
       error: {
         code: ERROR_CODES_OF_VARIANT.inspectionOfPrototypeNotFound,
@@ -153,7 +153,7 @@ describe("Variant operation APIs", () => {
     expect(getMaterialization).toHaveBeenCalledWith(ID_OF_PROTOTYPE);
   });
 
-  it("treats the activation command result as null, not as a refreshed Variant list", async () => {
+  it("treats the activation command result as null, not as a refreshed variant list", async () => {
     const updateActivation = vi
       .spyOn(commands, "updateActivationOfVariants")
       .mockResolvedValue({ data: null, status: "ok" });
@@ -168,7 +168,7 @@ describe("Variant operation APIs", () => {
 });
 
 describe("Variant resource error classification", () => {
-  it("recognizes Prototype identifier, inspection, and Variant not-found errors", () => {
+  it("recognizes prototype identifier, inspection, and variant not-found errors", () => {
     expect(
       isNotFoundErrorOfVariant(
         createErrorFromVariantApi(ERROR_CODES_OF_VARIANT.invalidIdOfPrototype),

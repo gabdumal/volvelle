@@ -27,7 +27,7 @@ const SCHEMA_OF_FORM_OF_VARIANT_CREATION = z.object({
     .string()
     .refine(
       isActivationOfVariantCreation,
-      "Choose whether this Variant should be included or hidden.",
+      "Choose whether this variant should be included or hidden.",
     ),
   name: z
     .string()
@@ -118,7 +118,7 @@ const createSchemaOfFormOfVariantCreation = (
       context.addIssue({
         code: "custom",
         message:
-          "The selection contains an option category that is not available for this Prototype.",
+          "The selection contains an option category that is not available for this prototype.",
         path: ["optionSelections"],
       });
     }

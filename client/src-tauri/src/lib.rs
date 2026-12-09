@@ -71,11 +71,11 @@ mod binding_tests {
             .split("export type ProjectInListOfProjects = {")
             .nth(1)
             .and_then(|response| response.split("};").next())
-            .expect("missing Project-in-list response shape");
+            .expect("missing project-in-list response shape");
         for field in ["id: string", "name: string", "notes: string"] {
             assert!(
                 project_in_list.contains(field),
-                "missing Project-in-list field {field}"
+                "missing project-in-list field {field}"
             );
         }
         assert!(project_commands.contains("RequestToCreateProject"));
@@ -141,7 +141,7 @@ mod binding_tests {
             .split("export type ResponseOfPrototypeConfiguration_Serialize = {")
             .nth(1)
             .and_then(|response| response.split("};").next())
-            .expect("missing Prototype configuration response shape");
+            .expect("missing prototype configuration response shape");
         assert!(
             prototype_configuration.contains("originDefinitions: OriginDefinitionOfPrototype[]")
         );
@@ -150,7 +150,7 @@ mod binding_tests {
             .split("export type ResponseOfVariantCreationRequirements_Serialize = {")
             .nth(1)
             .and_then(|response| response.split("};").next())
-            .expect("missing Variant creation requirements response shape");
+            .expect("missing variant creation requirements response shape");
         assert!(!creation_requirements.contains("originDefinitions"));
 
         assert!(variant_commands.contains("ResponseOfPrototypeConfiguration"));

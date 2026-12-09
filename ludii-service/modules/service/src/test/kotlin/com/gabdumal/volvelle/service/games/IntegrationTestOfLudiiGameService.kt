@@ -17,7 +17,7 @@ class IntegrationTestOfLudiiGameService :
                 "Missing Tic-Tac-Toe integration fixture."
             }.bufferedReader().use { it.readText() }
 
-        test("inspection returns one default Origin Definition when no option categories or rulesets are declared") {
+        test("inspection returns one default origin definition when no option categories or rulesets are declared") {
             val handler = HandlerOfGameInspection(LoaderOfLudiiGame(), InspectorOfLudiiGame())
             val inspection = handler.inspect(RequestToInspectGame(source))
 
@@ -26,7 +26,7 @@ class IntegrationTestOfLudiiGameService :
             inspection.originDefinitions
                 .filter { it.kind == KindOfOriginDefinitionInLudiiInspection.RULESET }
                 .shouldBeEmpty()
-            inspection.originDefinitions.single().displayName shouldBe "Default Game"
+            inspection.originDefinitions.single().displayName shouldBe "Default game"
         }
 
         test("an empty option list compiles a game with no option categories") {

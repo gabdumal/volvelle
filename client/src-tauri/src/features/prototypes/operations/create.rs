@@ -12,10 +12,10 @@ use super::super::{
 };
 
 /// Creates a prototype, persists its immutable Ludii inspection, and attempts
-/// to compile only the default and named Origin Definition base configurations.
+/// to compile only the default and named origin definition base configurations.
 ///
 /// Inspection and compilation happen before opening the SQLite write transaction.
-/// The subsequent Prototype, inspection, Origin Definition, and successful base
+/// The subsequent prototype, inspection, origin definition, and successful base
 /// Variant inserts are atomic; failed base compilations are retained as diagnostics.
 pub async fn create_prototype_for_project<S>(
     database: &SqlitePool,
@@ -113,7 +113,7 @@ mod tests {
                 categories_of_options: Vec::new(),
                 origin_definitions: vec![OriginDefinitionInLudiiInspection {
                     kind: KindOfOriginDefinitionInLudiiInspection::DefaultGame,
-                    display_name: "Default Game".to_owned(),
+                    display_name: "Default game".to_owned(),
                     index_of_declaration: 0,
                     priority: 0,
                     categories: Vec::new(),

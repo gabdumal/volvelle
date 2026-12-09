@@ -35,7 +35,7 @@ const OPTION_SELECTION: OptionSelection = {
 };
 
 const ORIGIN = {
-  displayName: "Default Game",
+  displayName: "Default game",
   idOfOriginDefinition: ID_OF_DEFAULT_ORIGIN,
   kind: "defaultGame",
 } as const;
@@ -94,7 +94,7 @@ const PROTOTYPE_CONFIGURATION: ResponseOfPrototypeConfiguration_Serialize = {
         },
       ],
       declarationOrder: INDEX_OF_FIRST_DECLARATION,
-      displayName: "Default Game",
+      displayName: "Default game",
       id: ID_OF_DEFAULT_ORIGIN,
       idOfPrototype: ID_OF_PROTOTYPE,
       kind: "defaultGame",
@@ -114,7 +114,7 @@ const AUTOMATIC_MATERIALIZATION: ResponseOfAutomaticVariantMaterialization_Seria
 const CREATE_REQUEST: RequestToCreateVariant_Deserialize = {
   idOfPrototype: ID_OF_PROTOTYPE,
   isActive: true,
-  name: "Configured Variant",
+  name: "Configured variant",
   notes: "Designer notes",
   optionSelections: [OPTION_SELECTION],
 };
@@ -125,13 +125,13 @@ const CREATION: ResponseOfVariantCreation_Serialize = {
 };
 
 describe("Variant list and update schemas", () => {
-  it("accepts a serialized Variant with no Origin attribution", () => {
+  it("accepts a serialized variant with no origin attribution", () => {
     expect(SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.safeParse({ ...VARIANT, origins: [] }).success).toBe(
       true,
     );
   });
 
-  it("accepts multiple Origin attributions", () => {
+  it("accepts multiple origin attributions", () => {
     const variantWithMultipleOrigins = {
       ...VARIANT,
       origins: [
@@ -176,13 +176,13 @@ describe("Variant list and update schemas", () => {
     ).toBe(false);
   });
 
-  it("validates the independent Variant update response shape", () => {
+  it("validates the independent variant update response shape", () => {
     expect(SCHEMA_OF_VARIANT_UPDATE.safeParse(VARIANT).success).toBe(true);
   });
 });
 
 describe("Variant creation requirements schema", () => {
-  it("validates only game metadata, default options, and Option Categories/Items", () => {
+  it("validates only game metadata, default options, and option categories/items", () => {
     expect(SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS.safeParse(CREATION_REQUIREMENTS).success).toBe(
       true,
     );
@@ -201,11 +201,11 @@ describe("Variant creation requirements schema", () => {
 });
 
 describe("Prototype configuration reference schema", () => {
-  it("accepts Option Categories and read-only Origin Definition rules", () => {
+  it("accepts option categories and read-only origin definition rules", () => {
     expect(SCHEMA_OF_PROTOTYPE_CONFIGURATION.safeParse(PROTOTYPE_CONFIGURATION).success).toBe(true);
   });
 
-  it("validates fixed and variable Origin Category rules", () => {
+  it("validates fixed and variable origin category rules", () => {
     const variableOrigin = {
       ...PROTOTYPE_CONFIGURATION,
       originDefinitions: PROTOTYPE_CONFIGURATION.originDefinitions.map((origin) => ({
@@ -222,8 +222,8 @@ describe("Prototype configuration reference schema", () => {
   });
 });
 
-describe("Automatic Variant materialization schema", () => {
-  it("accepts counts and diagnostics independently of the Variant list", () => {
+describe("Automatic variant materialization schema", () => {
+  it("accepts counts and diagnostics independently of the variant list", () => {
     expect(
       SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION.safeParse(AUTOMATIC_MATERIALIZATION).success,
     ).toBe(true);
@@ -271,7 +271,7 @@ describe("Variant creation schemas", () => {
     ).toBe(false);
   });
 
-  it("validates the created/reused Variant response and its idempotency flag", () => {
+  it("validates the created/reused variant response and its idempotency flag", () => {
     expect(SCHEMA_OF_VARIANT_CREATION.safeParse(CREATION).success).toBe(true);
     expect(
       SCHEMA_OF_VARIANT_CREATION.safeParse({ ...CREATION, alreadyExisted: "yes" }).success,

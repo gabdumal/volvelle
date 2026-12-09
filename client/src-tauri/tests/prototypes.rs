@@ -30,7 +30,7 @@ impl ServiceForLudiiGame for NoOptionsLudiiService {
             categories_of_options: Vec::new(),
             origin_definitions: vec![OriginDefinitionInLudiiInspection {
                 kind: KindOfOriginDefinitionInLudiiInspection::DefaultGame,
-                display_name: "Default Game".to_owned(),
+                display_name: "Default game".to_owned(),
                 index_of_declaration: 0,
                 priority: 0,
                 categories: Vec::new(),

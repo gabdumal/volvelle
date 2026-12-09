@@ -1,5 +1,7 @@
--- Projects and their source prototypes.
--- Prototype source is immutable after import.
+-- Canonical baseline for the initial Volvelle SQLite data model.
+-- This migration creates the initial schema directly; it does not upgrade legacy databases.
+
+-- Tables.
 
 CREATE TABLE projects (
     id          TEXT NOT NULL PRIMARY KEY,
@@ -21,20 +23,6 @@ CREATE TABLE prototypes (
         ON DELETE CASCADE
 );
 
-CREATE UNIQUE INDEX ux_projects_key_of_name
-    ON projects (key_of_name);
-
-CREATE UNIQUE INDEX ux_prototypes_id_of_project_key_of_name
-    ON prototypes (id_of_project, key_of_name);
-
-CREATE TRIGGER prevent_update_of_content_of_prototype
-BEFORE UPDATE OF content ON prototypes
-WHEN NEW.content IS NOT OLD.content
-BEGIN
-    SELECT RAISE(ABORT, 'Prototype content is immutable');
-END;
-
--- Immutable Ludii inspection data. Origin definitions are independent of compiled variants.
 CREATE TABLE inspection_of_prototype (
     id_of_prototype                               TEXT NOT NULL PRIMARY KEY,
     json_of_metadata_of_game                      TEXT NOT NULL,
@@ -94,11 +82,7 @@ CREATE TABLE origin_definitions_of_prototype (
     FOREIGN KEY (id_of_prototype) REFERENCES prototypes(id) ON DELETE CASCADE
 );
 
-CREATE UNIQUE INDEX ux_single_default_game_origin_definition
-    ON origin_definitions_of_prototype (id_of_prototype)
-    WHERE kind = 'defaultGame';
-
-CREATE TABLE origin_definition_categories (
+CREATE TABLE categories_of_origin_definition (
     id_of_origin_definition TEXT NOT NULL,
     id_of_option_category   TEXT NOT NULL,
     id_of_prototype         TEXT NOT NULL,
@@ -117,7 +101,7 @@ CREATE TABLE origin_definition_categories (
         ON DELETE CASCADE
 );
 
-CREATE TABLE origin_definition_items (
+CREATE TABLE items_of_origin_definition (
     id_of_origin_definition TEXT NOT NULL,
     id_of_option_category   TEXT NOT NULL,
     id_of_option_item       TEXT NOT NULL,
@@ -125,44 +109,13 @@ CREATE TABLE origin_definition_items (
     is_base_selection       INTEGER NOT NULL CHECK (is_base_selection IN (0, 1)),
     PRIMARY KEY (id_of_origin_definition, id_of_option_category, id_of_option_item),
     FOREIGN KEY (id_of_origin_definition, id_of_option_category, id_of_prototype)
-        REFERENCES origin_definition_categories(
+        REFERENCES categories_of_origin_definition(
             id_of_origin_definition, id_of_option_category, id_of_prototype
         ) ON DELETE CASCADE,
     FOREIGN KEY (id_of_option_item, id_of_option_category, id_of_prototype)
         REFERENCES option_items_of_category(id, id_of_option_category, id_of_prototype)
         ON DELETE CASCADE
 );
-
-CREATE UNIQUE INDEX ux_one_base_item_per_origin_definition_category
-    ON origin_definition_items (id_of_origin_definition, id_of_option_category)
-    WHERE is_base_selection = 1;
-
--- The inspection row is inserted last and seals the option/origin definition set.
--- These records can never be extended after inspection has been committed.
-CREATE TRIGGER prevent_insert_of_option_category_after_inspection
-BEFORE INSERT ON option_categories_of_prototype
-WHEN EXISTS (SELECT 1 FROM inspection_of_prototype WHERE id_of_prototype = NEW.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Option categories are immutable after Prototype inspection'); END;
-
-CREATE TRIGGER prevent_insert_of_option_item_after_inspection
-BEFORE INSERT ON option_items_of_category
-WHEN EXISTS (SELECT 1 FROM inspection_of_prototype WHERE id_of_prototype = NEW.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Option items are immutable after Prototype inspection'); END;
-
-CREATE TRIGGER prevent_insert_of_origin_definition_after_inspection
-BEFORE INSERT ON origin_definitions_of_prototype
-WHEN EXISTS (SELECT 1 FROM inspection_of_prototype WHERE id_of_prototype = NEW.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Origin Definitions are immutable after Prototype inspection'); END;
-
-CREATE TRIGGER prevent_insert_of_origin_definition_category_after_inspection
-BEFORE INSERT ON origin_definition_categories
-WHEN EXISTS (SELECT 1 FROM inspection_of_prototype WHERE id_of_prototype = NEW.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Origin Definition categories are immutable after Prototype inspection'); END;
-
-CREATE TRIGGER prevent_insert_of_origin_definition_item_after_inspection
-BEFORE INSERT ON origin_definition_items
-WHEN EXISTS (SELECT 1 FROM inspection_of_prototype WHERE id_of_prototype = NEW.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Origin Definition selections are immutable after Prototype inspection'); END;
 
 CREATE TABLE variants_of_prototype (
     id                       TEXT NOT NULL PRIMARY KEY,
@@ -183,11 +136,7 @@ CREATE TABLE variants_of_prototype (
     FOREIGN KEY (id_of_prototype) REFERENCES prototypes(id) ON DELETE CASCADE
 );
 
-CREATE UNIQUE INDEX ux_variants_of_prototype_id_of_prototype_key_of_name
-    ON variants_of_prototype (id_of_prototype, key_of_name)
-    WHERE key_of_name IS NOT NULL;
-
-CREATE TABLE variant_option_selections (
+CREATE TABLE option_selections_of_variant (
     id_of_variant         TEXT NOT NULL,
     id_of_option_category TEXT NOT NULL,
     id_of_option_item     TEXT NOT NULL,
@@ -235,118 +184,6 @@ CREATE TABLE diagnostics_of_variant (
     FOREIGN KEY (id_of_prototype) REFERENCES prototypes(id) ON DELETE CASCADE
 );
 
-CREATE INDEX ix_diagnostics_of_variant_id_of_prototype
-    ON diagnostics_of_variant (id_of_prototype, id_of_diagnostic);
-CREATE INDEX ix_origin_definitions_of_prototype_declaration_order
-    ON origin_definitions_of_prototype (id_of_prototype, declaration_order, id);
-CREATE INDEX ix_variants_of_prototype_id_of_prototype_created
-    ON variants_of_prototype (id_of_prototype, id);
-CREATE INDEX ix_origins_of_variant_id_of_origin_definition
-    ON origins_of_variant (id_of_origin_definition, id_of_variant);
-
--- Prototype configuration definitions are immutable. They can be removed only by
--- deleting the owning prototype (the parent row is already gone during FK cascades).
-CREATE TRIGGER prevent_update_of_inspection_of_prototype
-BEFORE UPDATE ON inspection_of_prototype
-BEGIN SELECT RAISE(ABORT, 'Prototype inspection metadata is immutable'); END;
-
-CREATE TRIGGER prevent_direct_deletion_of_inspection_of_prototype
-BEFORE DELETE ON inspection_of_prototype
-WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Prototype inspection metadata can only be deleted with its prototype'); END;
-
-CREATE TRIGGER prevent_update_of_option_category
-BEFORE UPDATE ON option_categories_of_prototype
-BEGIN SELECT RAISE(ABORT, 'Option categories are immutable'); END;
-
-CREATE TRIGGER prevent_direct_deletion_of_option_category
-BEFORE DELETE ON option_categories_of_prototype
-WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Option categories can only be deleted with their prototype'); END;
-
-CREATE TRIGGER prevent_update_of_option_item
-BEFORE UPDATE ON option_items_of_category
-BEGIN SELECT RAISE(ABORT, 'Option items are immutable'); END;
-
-CREATE TRIGGER prevent_direct_deletion_of_option_item
-BEFORE DELETE ON option_items_of_category
-WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Option items can only be deleted with their prototype'); END;
-
-CREATE TRIGGER prevent_update_of_origin_definition
-BEFORE UPDATE ON origin_definitions_of_prototype
-BEGIN SELECT RAISE(ABORT, 'Origin Definitions are immutable'); END;
-
-CREATE TRIGGER prevent_direct_deletion_of_origin_definition
-BEFORE DELETE ON origin_definitions_of_prototype
-WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Origin Definitions can only be deleted with their prototype'); END;
-
-CREATE TRIGGER prevent_update_of_origin_definition_category
-BEFORE UPDATE ON origin_definition_categories
-BEGIN SELECT RAISE(ABORT, 'Origin Definition categories are immutable'); END;
-
-CREATE TRIGGER prevent_update_of_origin_definition_item
-BEFORE UPDATE ON origin_definition_items
-BEGIN SELECT RAISE(ABORT, 'Origin Definition selections are immutable'); END;
-
-CREATE TRIGGER prevent_direct_deletion_of_origin_definition_category
-BEFORE DELETE ON origin_definition_categories
-WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Origin Definition categories can only be deleted with their prototype'); END;
-
-CREATE TRIGGER prevent_direct_deletion_of_origin_definition_item
-BEFORE DELETE ON origin_definition_items
-WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Origin Definition selections can only be deleted with their prototype'); END;
-
-CREATE TRIGGER prevent_update_of_compiled_data_of_variant
-BEFORE UPDATE OF
-    id,
-    id_of_prototype,
-    fingerprint,
-    version_of_fingerprint,
-    json_of_options_in_effect,
-    json_of_metadata_of_game
-ON variants_of_prototype
-BEGIN SELECT RAISE(ABORT, 'Compiled variant data is immutable'); END;
-
-CREATE TRIGGER prevent_update_of_variant_option_selection
-BEFORE UPDATE ON variant_option_selections
-BEGIN SELECT RAISE(ABORT, 'Variant option selections are immutable'); END;
-
-CREATE TRIGGER prevent_update_of_origin_attribution
-BEFORE UPDATE ON origins_of_variant
-BEGIN SELECT RAISE(ABORT, 'Variant origin attributions are immutable'); END;
-
-CREATE TRIGGER prevent_direct_deletion_of_variant_option_selection
-BEFORE DELETE ON variant_option_selections
-WHEN EXISTS (SELECT 1 FROM variants_of_prototype WHERE id = OLD.id_of_variant)
-BEGIN SELECT RAISE(ABORT, 'Variant selections can only be deleted with their Variant'); END;
-
-CREATE TRIGGER prevent_direct_deletion_of_activation_of_variant
-BEFORE DELETE ON activation_of_variant
-WHEN EXISTS (SELECT 1 FROM variants_of_prototype WHERE id = OLD.id_of_variant)
-BEGIN SELECT RAISE(ABORT, 'Variant activation can only be deleted with its Variant'); END;
-
-CREATE TRIGGER prevent_update_of_identity_of_activation_of_variant
-BEFORE UPDATE OF id_of_variant ON activation_of_variant
-BEGIN SELECT RAISE(ABORT, 'Variant activation identity is immutable'); END;
-
-CREATE TRIGGER prevent_update_of_diagnostic_of_variant
-BEFORE UPDATE ON diagnostics_of_variant
-BEGIN SELECT RAISE(ABORT, 'Variant diagnostics are immutable'); END;
-
-CREATE TRIGGER prevent_direct_deletion_of_diagnostic_of_variant
-BEFORE DELETE ON diagnostics_of_variant
-WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Variant diagnostics can only be deleted with their prototype'); END;
-
-
--- Simulation configuration, persistent queue membership and trial execution records.
--- Configuration snapshots are immutable; lifecycle, queue membership, lease ownership
--- and trial execution fields evolve independently.
-
 CREATE TABLE simulations (
     id                               TEXT NOT NULL PRIMARY KEY,
     name                             TEXT NOT NULL CHECK (length(trim(name)) > 0),
@@ -371,17 +208,6 @@ CREATE TABLE simulations (
         ON DELETE RESTRICT
 );
 
--- New simulations must enter through the persistent queue. Activation is only
--- possible by transitioning the FIFO head to running.
-CREATE TRIGGER require_new_simulation_to_enter_as_queued
-BEFORE INSERT ON simulations
-WHEN NEW.status <> 'queued'
-BEGIN
-    SELECT RAISE(ABORT, 'A new simulation must enter through the FIFO queue');
-END;
-
--- Only queued simulations have a queue row. AUTOINCREMENT preserves monotonic FIFO
--- ordering after queue rows are removed; resuming inserts a fresh row at the tail.
 CREATE TABLE simulation_queue (
     queue_sequence  INTEGER PRIMARY KEY AUTOINCREMENT,
     id_of_simulation TEXT NOT NULL UNIQUE,
@@ -391,6 +217,162 @@ CREATE TABLE simulation_queue (
         ON DELETE RESTRICT
 );
 
+CREATE TABLE simulation_execution_lease (
+    singleton       INTEGER NOT NULL PRIMARY KEY CHECK (singleton = 1),
+    id_of_simulation TEXT NOT NULL UNIQUE,
+    acquired_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    FOREIGN KEY (id_of_simulation)
+        REFERENCES simulations(id)
+        ON DELETE RESTRICT
+);
+
+CREATE TABLE trials_of_simulation (
+    id                      TEXT NOT NULL PRIMARY KEY,
+    id_of_simulation        TEXT NOT NULL,
+    number_of_trial         INTEGER NOT NULL CHECK (number_of_trial > 0),
+    status                  TEXT NOT NULL CHECK (status IN (
+        'pending', 'running', 'completed', 'truncated', 'cancelled', 'failed', 'skipped'
+    )),
+    termination_reason      TEXT CHECK (termination_reason IN (
+        'gameEnded', 'maxTurnLimitReached', 'forceCancelled', 'executionFailure',
+        'simulationStopped', 'simulationCancelled', 'simulationFailed'
+    )),
+    json_of_result          TEXT,
+    message_of_failure      TEXT,
+    worker_id               TEXT CHECK (worker_id IS NULL OR length(trim(worker_id)) > 0),
+    created_at              TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    started_at              TEXT,
+    finished_at             TEXT,
+    CHECK (
+        (status IN ('pending', 'running') AND termination_reason IS NULL)
+        OR (status = 'completed' AND termination_reason = 'gameEnded' AND json_of_result IS NOT NULL)
+        OR (status = 'truncated' AND termination_reason = 'maxTurnLimitReached' AND json_of_result IS NOT NULL)
+        OR (status = 'cancelled' AND termination_reason = 'forceCancelled')
+        OR (status = 'failed' AND termination_reason = 'executionFailure' AND json_of_result IS NULL)
+        OR (status = 'skipped' AND termination_reason IN ('simulationStopped', 'simulationCancelled', 'simulationFailed') AND json_of_result IS NULL)
+    ),
+    FOREIGN KEY (id_of_simulation)
+        REFERENCES simulations(id)
+        ON DELETE CASCADE,
+    UNIQUE (id_of_simulation, number_of_trial)
+);
+
+-- Indexes.
+
+CREATE UNIQUE INDEX ux_projects_key_of_name
+    ON projects (key_of_name);
+
+CREATE UNIQUE INDEX ux_prototypes_id_of_project_key_of_name
+    ON prototypes (id_of_project, key_of_name);
+
+CREATE UNIQUE INDEX ux_single_default_game_origin_definition
+    ON origin_definitions_of_prototype (id_of_prototype)
+    WHERE kind = 'defaultGame';
+
+CREATE UNIQUE INDEX ux_variants_of_prototype_id_of_prototype_key_of_name
+    ON variants_of_prototype (id_of_prototype, key_of_name)
+    WHERE key_of_name IS NOT NULL;
+
+CREATE INDEX ix_diagnostics_of_variant_id_of_prototype
+    ON diagnostics_of_variant (id_of_prototype, id_of_diagnostic);
+
+CREATE INDEX ix_origin_definitions_of_prototype_declaration_order
+    ON origin_definitions_of_prototype (id_of_prototype, declaration_order, id);
+
+CREATE INDEX ix_variants_of_prototype_id_of_prototype_created
+    ON variants_of_prototype (id_of_prototype, id);
+
+CREATE INDEX ix_origins_of_variant_id_of_origin_definition
+    ON origins_of_variant (id_of_origin_definition, id_of_variant);
+
+CREATE UNIQUE INDEX ux_single_active_simulation
+    ON simulations ((1))
+    WHERE status IN ('running', 'pausing', 'stopping', 'cancelling');
+
+CREATE INDEX ix_simulations_id_of_variant_created_at
+    ON simulations (id_of_variant, created_at DESC, id);
+
+CREATE INDEX ix_simulations_status_created_at
+    ON simulations (status, created_at, id);
+
+CREATE INDEX ix_trials_of_simulation_id_of_simulation_status_number
+    ON trials_of_simulation (id_of_simulation, status, number_of_trial);
+
+CREATE UNIQUE INDEX ux_running_trial_per_worker
+    ON trials_of_simulation (worker_id)
+    WHERE status = 'running' AND worker_id IS NOT NULL;
+
+CREATE UNIQUE INDEX ux_one_base_item_per_category_of_origin_definition
+    ON items_of_origin_definition (id_of_origin_definition, id_of_option_category)
+    WHERE is_base_selection = 1;
+
+-- Triggers.
+
+CREATE TRIGGER prevent_update_of_content_of_prototype
+BEFORE UPDATE OF content ON prototypes
+WHEN NEW.content IS NOT OLD.content
+BEGIN
+    SELECT RAISE(ABORT, 'Prototype content is immutable');
+END;
+
+CREATE TRIGGER prevent_direct_deletion_of_inspection_of_prototype
+BEFORE DELETE ON inspection_of_prototype
+WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
+BEGIN SELECT RAISE(ABORT, 'Prototype inspection metadata can only be deleted with its prototype'); END;
+
+CREATE TRIGGER prevent_update_of_option_category
+BEFORE UPDATE ON option_categories_of_prototype
+BEGIN SELECT RAISE(ABORT, 'Option categories are immutable'); END;
+
+CREATE TRIGGER prevent_direct_deletion_of_option_category
+BEFORE DELETE ON option_categories_of_prototype
+WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
+BEGIN SELECT RAISE(ABORT, 'Option categories can only be deleted with their prototype'); END;
+
+CREATE TRIGGER prevent_update_of_option_item
+BEFORE UPDATE ON option_items_of_category
+BEGIN SELECT RAISE(ABORT, 'Option items are immutable'); END;
+
+CREATE TRIGGER prevent_direct_deletion_of_option_item
+BEFORE DELETE ON option_items_of_category
+WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
+BEGIN SELECT RAISE(ABORT, 'Option items can only be deleted with their prototype'); END;
+
+CREATE TRIGGER prevent_update_of_compiled_data_of_variant
+BEFORE UPDATE OF
+    id,
+    id_of_prototype,
+    fingerprint,
+    version_of_fingerprint,
+    json_of_options_in_effect,
+    json_of_metadata_of_game
+ON variants_of_prototype
+BEGIN SELECT RAISE(ABORT, 'Compiled variant data is immutable'); END;
+
+CREATE TRIGGER prevent_update_of_origin_attribution
+BEFORE UPDATE ON origins_of_variant
+BEGIN SELECT RAISE(ABORT, 'Variant origin attributions are immutable'); END;
+
+CREATE TRIGGER prevent_update_of_identity_of_activation_of_variant
+BEFORE UPDATE OF id_of_variant ON activation_of_variant
+BEGIN SELECT RAISE(ABORT, 'Variant activation identity is immutable'); END;
+
+CREATE TRIGGER prevent_update_of_diagnostic_of_variant
+BEFORE UPDATE ON diagnostics_of_variant
+BEGIN SELECT RAISE(ABORT, 'Variant diagnostics are immutable'); END;
+
+CREATE TRIGGER prevent_direct_deletion_of_diagnostic_of_variant
+BEFORE DELETE ON diagnostics_of_variant
+WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
+BEGIN SELECT RAISE(ABORT, 'Variant diagnostics can only be deleted with their prototype'); END;
+
+CREATE TRIGGER require_new_simulation_to_enter_as_queued
+BEFORE INSERT ON simulations
+WHEN NEW.status <> 'queued'
+BEGIN
+    SELECT RAISE(ABORT, 'A new simulation must enter through the FIFO queue');
+END;
+
 CREATE TRIGGER prevent_enqueue_of_non_queued_simulation
 BEFORE INSERT ON simulation_queue
 WHEN (SELECT status FROM simulations WHERE id = NEW.id_of_simulation) <> 'queued'
@@ -398,9 +380,6 @@ BEGIN
     SELECT RAISE(ABORT, 'Only queued simulations can enter the simulation queue');
 END;
 
--- Queue membership is controlled exclusively by simulation status transitions.
--- This keeps FIFO order authoritative and prevents a queued simulation from
--- disappearing or being moved ahead by direct row edits.
 CREATE TRIGGER prevent_direct_update_of_simulation_queue
 BEFORE UPDATE ON simulation_queue
 BEGIN
@@ -466,23 +445,6 @@ BEGIN
     SELECT RAISE(ABORT, 'An earlier simulation is ahead in the FIFO queue');
 END;
 
--- Exactly one simulation may own the global execution lease. Transitional active
--- states retain it; paused and terminal states release it.
--- The partial unique index is the final database-level guard, even if a lease
--- row is accidentally manipulated outside the normal lifecycle operations.
-CREATE UNIQUE INDEX ux_single_active_simulation
-    ON simulations ((1))
-    WHERE status IN ('running', 'pausing', 'stopping', 'cancelling');
-
-CREATE TABLE simulation_execution_lease (
-    singleton       INTEGER NOT NULL PRIMARY KEY CHECK (singleton = 1),
-    id_of_simulation TEXT NOT NULL UNIQUE,
-    acquired_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    FOREIGN KEY (id_of_simulation)
-        REFERENCES simulations(id)
-        ON DELETE RESTRICT
-);
-
 CREATE TRIGGER prevent_insert_of_execution_lease_for_inactive_simulation
 BEFORE INSERT ON simulation_execution_lease
 WHEN (SELECT status FROM simulations WHERE id = NEW.id_of_simulation)
@@ -533,50 +495,6 @@ BEGIN
     DELETE FROM simulation_execution_lease WHERE id_of_simulation = NEW.id;
 END;
 
-CREATE TABLE trials_of_simulation (
-    id                      TEXT NOT NULL PRIMARY KEY,
-    id_of_simulation        TEXT NOT NULL,
-    number_of_trial         INTEGER NOT NULL CHECK (number_of_trial > 0),
-    status                  TEXT NOT NULL CHECK (status IN (
-        'pending', 'running', 'completed', 'truncated', 'cancelled', 'failed', 'skipped'
-    )),
-    termination_reason      TEXT CHECK (termination_reason IN (
-        'gameEnded', 'maxTurnLimitReached', 'forceCancelled', 'executionFailure',
-        'simulationStopped', 'simulationCancelled', 'simulationFailed'
-    )),
-    json_of_result          TEXT,
-    message_of_failure      TEXT,
-    worker_id               TEXT CHECK (worker_id IS NULL OR length(trim(worker_id)) > 0),
-    created_at              TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    started_at              TEXT,
-    finished_at             TEXT,
-    CHECK (
-        (status IN ('pending', 'running') AND termination_reason IS NULL)
-        OR (status = 'completed' AND termination_reason = 'gameEnded' AND json_of_result IS NOT NULL)
-        OR (status = 'truncated' AND termination_reason = 'maxTurnLimitReached' AND json_of_result IS NOT NULL)
-        OR (status = 'cancelled' AND termination_reason = 'forceCancelled')
-        OR (status = 'failed' AND termination_reason = 'executionFailure' AND json_of_result IS NULL)
-        OR (status = 'skipped' AND termination_reason IN ('simulationStopped', 'simulationCancelled', 'simulationFailed') AND json_of_result IS NULL)
-    ),
-    FOREIGN KEY (id_of_simulation)
-        REFERENCES simulations(id)
-        ON DELETE CASCADE,
-    UNIQUE (id_of_simulation, number_of_trial)
-);
-
-CREATE INDEX ix_simulations_id_of_variant_created_at
-    ON simulations (id_of_variant, created_at DESC, id);
-
-CREATE INDEX ix_simulations_status_created_at
-    ON simulations (status, created_at, id);
-
-CREATE INDEX ix_trials_of_simulation_id_of_simulation_status_number
-    ON trials_of_simulation (id_of_simulation, status, number_of_trial);
-
-CREATE UNIQUE INDEX ux_running_trial_per_worker
-    ON trials_of_simulation (worker_id)
-    WHERE status = 'running' AND worker_id IS NOT NULL;
-
 CREATE TRIGGER require_new_trial_to_enter_as_pending
 BEFORE INSERT ON trials_of_simulation
 WHEN NEW.status <> 'pending' OR NEW.worker_id IS NOT NULL
@@ -598,8 +516,6 @@ BEGIN
     SELECT RAISE(ABORT, 'A trial worker assignment is immutable');
 END;
 
--- Configuration snapshots remain immutable. The master seed is part of the snapshot
--- and may be changed only by creating a new simulation.
 CREATE TRIGGER prevent_update_of_configuration_of_simulation
 BEFORE UPDATE OF
     id,
@@ -663,3 +579,73 @@ WHEN OLD.status NOT IN ('completed', 'stopped', 'cancelled', 'failed')
 BEGIN
     SELECT RAISE(ABORT, 'A simulation must be inactive and terminal before it can be deleted');
 END;
+
+CREATE TRIGGER prevent_update_of_option_selection_of_variant
+BEFORE UPDATE ON option_selections_of_variant
+BEGIN SELECT RAISE(ABORT, 'Variant option selections are immutable'); END;
+
+CREATE TRIGGER prevent_direct_deletion_of_activation_of_variant
+BEFORE DELETE ON activation_of_variant
+WHEN EXISTS (SELECT 1 FROM variants_of_prototype WHERE id = OLD.id_of_variant)
+BEGIN SELECT RAISE(ABORT, 'Variant activation can only be deleted with its variant'); END;
+
+CREATE TRIGGER prevent_direct_deletion_of_category_of_origin_definition
+BEFORE DELETE ON categories_of_origin_definition
+WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
+BEGIN SELECT RAISE(ABORT, 'Origin definition categories can only be deleted with their prototype'); END;
+
+CREATE TRIGGER prevent_direct_deletion_of_item_of_origin_definition
+BEFORE DELETE ON items_of_origin_definition
+WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
+BEGIN SELECT RAISE(ABORT, 'Origin definition selections can only be deleted with their prototype'); END;
+
+CREATE TRIGGER prevent_direct_deletion_of_option_selection_of_variant
+BEFORE DELETE ON option_selections_of_variant
+WHEN EXISTS (SELECT 1 FROM variants_of_prototype WHERE id = OLD.id_of_variant)
+BEGIN SELECT RAISE(ABORT, 'Variant selections can only be deleted with their variant'); END;
+
+CREATE TRIGGER prevent_direct_deletion_of_origin_definition
+BEFORE DELETE ON origin_definitions_of_prototype
+WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
+BEGIN SELECT RAISE(ABORT, 'Origin definitions can only be deleted with their prototype'); END;
+
+CREATE TRIGGER prevent_insert_of_category_of_origin_definition_after_inspection
+BEFORE INSERT ON categories_of_origin_definition
+WHEN EXISTS (SELECT 1 FROM inspection_of_prototype WHERE id_of_prototype = NEW.id_of_prototype)
+BEGIN SELECT RAISE(ABORT, 'Origin definition categories are immutable after prototype inspection'); END;
+
+CREATE TRIGGER prevent_insert_of_item_of_origin_definition_after_inspection
+BEFORE INSERT ON items_of_origin_definition
+WHEN EXISTS (SELECT 1 FROM inspection_of_prototype WHERE id_of_prototype = NEW.id_of_prototype)
+BEGIN SELECT RAISE(ABORT, 'Origin definition selections are immutable after prototype inspection'); END;
+
+CREATE TRIGGER prevent_insert_of_option_category_after_inspection
+BEFORE INSERT ON option_categories_of_prototype
+WHEN EXISTS (SELECT 1 FROM inspection_of_prototype WHERE id_of_prototype = NEW.id_of_prototype)
+BEGIN SELECT RAISE(ABORT, 'Option categories are immutable after prototype inspection'); END;
+
+CREATE TRIGGER prevent_insert_of_option_item_after_inspection
+BEFORE INSERT ON option_items_of_category
+WHEN EXISTS (SELECT 1 FROM inspection_of_prototype WHERE id_of_prototype = NEW.id_of_prototype)
+BEGIN SELECT RAISE(ABORT, 'Option items are immutable after prototype inspection'); END;
+
+CREATE TRIGGER prevent_insert_of_origin_definition_after_inspection
+BEFORE INSERT ON origin_definitions_of_prototype
+WHEN EXISTS (SELECT 1 FROM inspection_of_prototype WHERE id_of_prototype = NEW.id_of_prototype)
+BEGIN SELECT RAISE(ABORT, 'Origin definitions are immutable after prototype inspection'); END;
+
+CREATE TRIGGER prevent_update_of_category_of_origin_definition
+BEFORE UPDATE ON categories_of_origin_definition
+BEGIN SELECT RAISE(ABORT, 'Origin definition categories are immutable'); END;
+
+CREATE TRIGGER prevent_update_of_inspection_of_prototype
+BEFORE UPDATE ON inspection_of_prototype
+BEGIN SELECT RAISE(ABORT, 'Prototype inspection metadata is immutable'); END;
+
+CREATE TRIGGER prevent_update_of_item_of_origin_definition
+BEFORE UPDATE ON items_of_origin_definition
+BEGIN SELECT RAISE(ABORT, 'Origin definition selections are immutable'); END;
+
+CREATE TRIGGER prevent_update_of_origin_definition
+BEFORE UPDATE ON origin_definitions_of_prototype
+BEGIN SELECT RAISE(ABORT, 'Origin definitions are immutable'); END;

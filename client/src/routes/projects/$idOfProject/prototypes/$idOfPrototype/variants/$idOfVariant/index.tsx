@@ -96,17 +96,17 @@ const SectionOfVariantConfiguration = ({
           {variant.origins.length > EMPTY ? (
             <BadgesOfVariantOrigins origins={variant.origins} />
           ) : (
-            <span className="text-muted-foreground">No matching Origin</span>
+            <span className="text-muted-foreground">No matching origin</span>
           )}
         </EntryOfDescriptionList>
-        <EntryOfDescriptionList term="Selected Option Items">
+        <EntryOfDescriptionList term="Selected option items">
           {selectedOptionItems}
           {stateOfConfiguration.kind === "loading" ? (
-            <Skeleton aria-label="Loading Option Category labels" className="mt-2 h-6 w-40" />
+            <Skeleton aria-label="Loading option category labels" className="mt-2 h-6 w-40" />
           ) : null}
           {stateOfConfiguration.kind === "error" ? (
             <p className="mt-2 text-xs text-muted-foreground">
-              Option Category labels are unavailable; compiled option descriptions are shown
+              Option category labels are unavailable; compiled option descriptions are shown
               instead.
             </p>
           ) : null}
@@ -120,7 +120,7 @@ const SectionOfVariantConfiguration = ({
       </ListOfDescriptionEntries>
       {stateOfConfiguration.kind === "error" ? (
         <StateOfDataLoadingError
-          description="The read-only Option Category reference could not be loaded. Variant details and simulation navigation remain available."
+          description="The read-only option category reference could not be loaded. Variant details and simulation navigation remain available."
           error={stateOfConfiguration.error}
           onRetry={retryConfiguration}
           title="Prototype configuration unavailable"

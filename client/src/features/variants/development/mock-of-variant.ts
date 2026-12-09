@@ -128,7 +128,7 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
       },
     ],
     declarationOrder: INDEX_OF_FIRST_DECLARATION,
-    displayName: "Default Game",
+    displayName: "Default game",
     id: ID_OF_ORIGIN_DEFINITION_DEFAULT_GAME,
     idOfPrototype,
     kind: "defaultGame",
@@ -163,7 +163,7 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
       notes: "",
       optionSelections: selectionsOfDefaultVariant,
       optionsInEffect: ["End Rules: Capture all the dogs"],
-      // The stored base Variant can have a partial legacy attribution; reusing it reconciles all Origins.
+      // The stored base variant can have a partial legacy attribution; reusing it reconciles all origins.
       origins: [
         {
           displayName: defaultOrigin.displayName,
@@ -349,7 +349,7 @@ const validateCreationAnnotations = (
   } else if (typeof request.name === "string") {
     return commandErrorOfMock(
       ERROR_CODES_OF_VARIANT.nameIsRequired,
-      "A Variant name cannot be blank.",
+      "A variant name cannot be blank.",
       "name",
     );
   }
@@ -396,7 +396,7 @@ const createMockVariant = (
   if (normalizedSelections === null) {
     return errorOfMock(
       ERROR_CODES_OF_VARIANT.invalidOptionConfiguration,
-      "Select exactly one valid Option Item from every Option Category.",
+      "Select exactly one valid option item from every option category.",
     );
   }
 
@@ -405,7 +405,7 @@ const createMockVariant = (
     (variant) => keyOfSelections(variant.optionSelections) === keyOfRequestedSelections,
   );
   if (typeof existingVariant !== "undefined") {
-    // Reconcile Origins without changing the existing Variant's annotations or activation.
+    // Reconcile origins without changing the existing variant's annotations or activation.
     existingVariant.origins = matchingOriginsOfVariant(
       state.prototypeConfiguration.originDefinitions,
       normalizedSelections,

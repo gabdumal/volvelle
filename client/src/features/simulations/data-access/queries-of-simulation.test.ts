@@ -48,7 +48,7 @@ const STATUSES_THAT_DO_NOT_REQUIRE_POLLING = [
 ] as const;
 
 describe("Simulation query keys", () => {
-  it("scopes agent discovery and normalized inspection by Variant", () => {
+  it("scopes agent discovery and normalized inspection by variant", () => {
     expect(queriesOfSimulation.agents("variant-77").queryKey).toEqual([
       "simulations",
       "agents",
@@ -59,7 +59,7 @@ describe("Simulation query keys", () => {
     ).toEqual(["simulations", "agent-configurations", "variant-77", "Random", "UCT"]);
   });
 
-  it("uses operation identifiers and scopes lists by Variant", () => {
+  it("uses operation identifiers and scopes lists by variant", () => {
     expect(queriesOfSimulation.list("variant-77").queryKey).toEqual([
       "simulations",
       "list",
@@ -67,7 +67,7 @@ describe("Simulation query keys", () => {
     ]);
   });
 
-  it("scopes detail, summary, and trials by Simulation", () => {
+  it("scopes detail, summary, and trials by simulation", () => {
     expect(queriesOfSimulation.detail("simulation-12").queryKey).toEqual([
       "simulations",
       "detail",

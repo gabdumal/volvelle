@@ -116,7 +116,7 @@ const createColumnsOfVariant = ({
         <BadgesOfVariantOptionSelections categories={categoriesOfOptions} variant={row.original} />
       ),
       enableSorting: false,
-      header: "Selected Items by Category",
+      header: "Selected items by category",
       id: "options",
     },
   );

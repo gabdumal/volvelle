@@ -99,7 +99,7 @@ const FieldsForOptionCategories = withForm({
                     <Field>
                       {itemsOfCategory.length === EMPTY ? (
                         <FieldDescription>
-                          No selectable Items are available for this category.
+                          No selectable items are available for this category.
                         </FieldDescription>
                       ) : (
                         <SelectWithLabel
@@ -142,7 +142,7 @@ const FieldsForOptionCategories = withForm({
               })}
               {categories.length === EMPTY ? (
                 <p className="text-sm text-muted-foreground">
-                  This game has no selectable Option Categories. Its Default Game configuration can
+                  This game has no selectable option categories. Its Default game configuration can
                   be created directly.
                 </p>
               ) : null}
@@ -249,8 +249,8 @@ const FormOfVariantCreation = ({
           <ErrorAlert
             description={
               submissionError.kind === "creation"
-                ? "The Variant could not be created. Review the diagnostic details and try again. Your selections have been preserved."
-                : "The Variant is available, but its Details page could not be opened. Retry the action or use the breadcrumbs to return."
+                ? "The variant could not be created. Review the diagnostic details and try again. Your selections have been preserved."
+                : "The variant is available, but its details page could not be opened. Retry the action or use the breadcrumbs to return."
             }
             error={submissionError.error}
             headingLevel="h2"
@@ -260,7 +260,7 @@ const FormOfVariantCreation = ({
           />
         )}
         <FieldSetOfForm
-          description="The initial selections come from the Default Game configuration. Choose exactly one Item in each category."
+          description="The initial selections come from the Default game configuration. Choose exactly one item in each category."
           title="Option configuration"
         >
           <FieldsForOptionCategories
@@ -269,7 +269,7 @@ const FormOfVariantCreation = ({
           />
         </FieldSetOfForm>
         <FieldSetOfForm
-          description="A name is optional. Notes and inclusion status are only applied when a new Variant is created."
+          description="A name is optional. Notes and inclusion status are only applied when a new variant is created."
           title="Variant details"
         >
           <form.AppField name="name">
@@ -286,13 +286,13 @@ const FormOfVariantCreation = ({
               <field.FieldForTextarea
                 label="Notes"
                 maxGraphemes={RULES_OF_VARIANT.notes.maxGraphemes}
-                placeholder="Add context about this Variant…"
+                placeholder="Add context about this variant…"
               />
             )}
           </form.AppField>
         </FieldSetOfForm>
         <FieldSetOfForm
-          description="No inclusion default is selected. Choose explicitly how this Variant should appear in the workspace."
+          description="No inclusion default is selected. Choose explicitly how this variant should appear in the workspace."
           title="Workspace inclusion"
         >
           <form.AppField name="activation">
@@ -320,7 +320,7 @@ const FormOfVariantCreation = ({
                         <FieldContent>
                           <FieldTitle id={idOfIncludedLabel}>Included</FieldTitle>
                           <FieldDescription id={idOfIncludedDescription}>
-                            Make this Variant available in the Included workspace view.
+                            Make this variant available in the included workspace view.
                           </FieldDescription>
                         </FieldContent>
                         <RadioGroupItem
@@ -336,7 +336,7 @@ const FormOfVariantCreation = ({
                         <FieldContent>
                           <FieldTitle id={idOfHiddenLabel}>Hidden</FieldTitle>
                           <FieldDescription id={idOfHiddenDescription}>
-                            Keep this Variant out of the Included workspace view.
+                            Keep this variant out of the included workspace view.
                           </FieldDescription>
                         </FieldContent>
                         <RadioGroupItem
@@ -365,7 +365,7 @@ const FormOfVariantCreation = ({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>An equivalent Variant already exists</DialogTitle>
+            <DialogTitle>An equivalent variant already exists</DialogTitle>
             <DialogDescription>
               The selected configuration matches “
               {existingVariant === null ? "" : labelOfVariant(existingVariant)}”. The existing
@@ -385,7 +385,7 @@ const FormOfVariantCreation = ({
               }}
               type="button"
             >
-              View existing Variant
+              View existing variant
             </Button>
           </DialogFooter>
         </DialogContent>

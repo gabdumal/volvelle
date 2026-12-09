@@ -59,7 +59,7 @@ pub enum ErrorOfVariantPersistence {
     VariantNotFound,
     #[error("The selected option configuration is invalid: {0}")]
     InvalidOptionSelection(String),
-    #[error("Ludii could not compile this Variant configuration: {0}")]
+    #[error("Ludii could not compile this variant configuration: {0}")]
     CompilationFailure(String),
     #[error("The variant belongs to a different prototype.")]
     InvalidRelationshipOfPrototype,
@@ -114,8 +114,8 @@ struct RowOfVariantDiagnostic {
     json_of_origins: String,
 }
 
-/// Persists the immutable Ludii inspection, durable Origin Definitions, successful
-/// automatic base Variants, and compilation diagnostics in the Prototype transaction.
+/// Persists the immutable Ludii inspection, durable origin definitions, successful
+/// automatic base variants, and compilation diagnostics in the prototype transaction.
 pub async fn insert_automatic_materialization(
     connection: &mut SqliteConnection,
     materialization: &PartsOfAutomaticVariantMaterialization,
@@ -144,7 +144,7 @@ pub async fn insert_automatic_materialization(
         .await?;
     }
 
-    // Insert this row last. It seals the immutable Ludii vocabulary and Origin
+    // Insert this row last. It seals the immutable Ludii vocabulary and origin
     // Definitions; SQL triggers reject later additions to those tables.
     sqlx::query(
         "INSERT INTO inspection_of_prototype \
@@ -298,7 +298,7 @@ fn validate_generated_materialization(
             != materialization.inspection.categories_of_options.len()
         {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "an automatically generated Variant does not select every option category"
+                "an automatically generated variant does not select every option category"
                     .to_owned(),
             ));
         }
@@ -306,7 +306,7 @@ fn validate_generated_materialization(
             || !fingerprints.insert(variant.fingerprint().to_string())
         {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "automatically generated Variant identifiers and configurations must be unique"
+                "automatically generated variant identifiers and configurations must be unique"
                     .to_owned(),
             ));
         }
@@ -315,7 +315,7 @@ fn validate_generated_materialization(
             .all_matching_origins(variant.option_selections());
         if expected_origins != variant.origins() {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "a Variant does not contain the complete set of matching Origin Definitions"
+                "a variant does not contain the complete set of matching origin definitions"
                     .to_owned(),
             ));
         }
@@ -325,7 +325,7 @@ fn validate_generated_materialization(
         > materialization.count_of_successful_candidates
     {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "the number of unique Variants exceeds successful base-configuration compilations"
+            "the number of unique variants exceeds successful base-configuration compilations"
                 .to_owned(),
         ));
     }
@@ -407,7 +407,7 @@ async fn insert_origin_attributions(
 
 /// Reuses an existing exact selection when present, otherwise inserts the compiled
 /// Variant. In either case it reconciles attributions against every immutable
-/// Origin Definition that matches the complete selection.
+/// Origin definition that matches the complete selection.
 pub async fn insert_or_reuse_variant(
     database: &SqlitePool,
     variant: &Variant,
@@ -416,13 +416,13 @@ pub async fn insert_or_reuse_variant(
     let matching_origins = inspection.all_matching_origins(variant.option_selections());
     if matching_origins != variant.origins() {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "Variant creation must supply all matching Origin Definitions".to_owned(),
+            "Variant creation must supply all matching origin definitions".to_owned(),
         ));
     }
 
     // Acquire SQLite's write reservation before checking the fingerprint. Two
     // concurrent creates for the same configuration then serialize here: the
-    // second transaction sees and reuses the first committed Variant.
+    // second transaction sees and reuses the first committed variant.
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
     let existing = sqlx::query_as::<_, (String, String)>(
         "SELECT id, json_of_options_in_effect FROM variants_of_prototype \
@@ -627,7 +627,7 @@ pub async fn update_activation_of_variant(
     .await
 }
 
-/// Loads only the immutable inspection requirements used to construct a Variant form.
+/// Loads only the immutable inspection requirements used to construct a variant form.
 pub async fn get_inspection_of_prototype(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
@@ -644,7 +644,7 @@ pub async fn get_inspection_of_prototype(
     Ok(inspection)
 }
 
-/// Loads the Variant list. Inspection is used internally to validate persisted selections,
+/// Loads the variant list. Inspection is used internally to validate persisted selections,
 /// but it is not part of the returned operation result.
 pub async fn list_variants_of_prototype(
     database: &SqlitePool,
@@ -654,7 +654,7 @@ pub async fn list_variants_of_prototype(
     load_variants(database, id_of_prototype, &inspection).await
 }
 
-/// Loads automatic base-configuration counts and diagnostics without loading Variants
+/// Loads automatic base-configuration counts and diagnostics without loading variants
 /// or the form's inspection requirements.
 pub async fn get_automatic_variant_materialization_of_prototype(
     database: &SqlitePool,
@@ -769,7 +769,7 @@ async fn load_variants(
             .push(OriginOfVariant {
                 id_of_origin_definition: parse_id::<IdOfOriginDefinition>(
                     &row.id_of_origin_definition,
-                    "Origin Definition",
+                    "Origin definition",
                 )?,
                 kind: parse_origin_kind(&row.kind)?,
                 display_name: row.display_name,
@@ -836,7 +836,7 @@ fn variant_from_row(
         || variant.fingerprint().as_ref() != row.fingerprint
     {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored Variant annotations or fingerprint are inconsistent".to_owned(),
+            "stored variant annotations or fingerprint are inconsistent".to_owned(),
         ));
     }
     if canonicalize_selections(
@@ -852,7 +852,7 @@ fn variant_from_row(
     let expected_origins = inspection.all_matching_origins(variant.option_selections());
     if expected_origins != origins {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored Variant attribution is not the complete set of matching Origin Definitions"
+            "stored variant attribution is not the complete set of matching origin definitions"
                 .to_owned(),
         ));
     }
@@ -924,7 +924,7 @@ fn parse_origin_kind(value: &str) -> Result<KindOfOriginDefinition, ErrorOfVaria
         "defaultGame" => Ok(KindOfOriginDefinition::DefaultGame),
         "ruleset" => Ok(KindOfOriginDefinition::Ruleset),
         other => Err(ErrorOfVariantPersistence::InvalidStoredData(format!(
-            "unknown Origin Definition kind '{other}'"
+            "unknown origin definition kind '{other}'"
         ))),
     }
 }

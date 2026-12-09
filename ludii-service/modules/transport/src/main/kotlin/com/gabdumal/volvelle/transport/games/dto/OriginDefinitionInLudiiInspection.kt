@@ -3,9 +3,9 @@ package com.gabdumal.volvelle.transport.games.dto
 /** A named configuration source declared by the Ludii description. */
 data class OriginDefinitionInLudiiInspection(
     val kind: KindOfOriginDefinitionInLudiiInspection,
-    /** "Default Game" or the exact ruleset name, independent of its allowed variations. */
+    /** "Default game" or the exact ruleset name, independent of its allowed variations. */
     val displayName: String,
-    /** Zero is reserved for the Default Game definition. */
+    /** Zero is reserved for the Default game definition. */
     val indexOfDeclaration: Int,
     val priority: Int,
     val categories: List<CategoryOfOriginDefinitionInLudiiInspection>,

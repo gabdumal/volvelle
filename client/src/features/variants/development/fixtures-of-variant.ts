@@ -108,7 +108,7 @@ const PROTOTYPE_CONFIGURATION = {
         },
       ],
       declarationOrder: INDEX_OF_FIRST_DECLARATION,
-      displayName: "Default Game",
+      displayName: "Default game",
       id: ID_OF_DEFAULT_ORIGIN,
       idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
       kind: "defaultGame",
@@ -154,7 +154,7 @@ const VARIANT = {
   optionsInEffect: ["Board Size/7x7", "Players/2"],
   origins: [
     {
-      displayName: "Default Game",
+      displayName: "Default game",
       idOfOriginDefinition: ID_OF_DEFAULT_ORIGIN,
       kind: "defaultGame",
     },
@@ -195,7 +195,7 @@ const VARIANT_WITHOUT_ORIGIN = {
   isActive: false,
   metadataOfGame: { ...VARIANT.metadataOfGame, countOfPlayers: 4 },
   name: "Four-player configuration",
-  notes: "A valid configuration not described by any named Origin Definition.",
+  notes: "A valid configuration not described by any named origin definition.",
   optionSelections: [
     { idOfOptionCategory: ID_OF_BOARD_SIZE_CATEGORY, idOfOptionItem: ID_OF_BOARD_SIZE_7_BY_7 },
     { idOfOptionCategory: ID_OF_PLAYERS_CATEGORY, idOfOptionItem: ID_OF_PLAYERS_4 },
@@ -224,11 +224,11 @@ const FAILED_AUTOMATIC_VARIANT_MATERIALIZATION = {
     {
       code: "VARIANT_COMPILATION_FAILED",
       details: "The default configuration could not be compiled.",
-      message: "Ludii could not compile the Default Game configuration.",
+      message: "Ludii could not compile the Default game configuration.",
       optionsOfRequest: ["Board Size/7x7", "Players/2"],
       origins: [
         {
-          displayName: "Default Game",
+          displayName: "Default game",
           idOfOriginDefinition: ID_OF_DEFAULT_ORIGIN,
           kind: "defaultGame",
         },

@@ -25,7 +25,7 @@ const REGISTRY_OF_DEVELOPMENT_ROUTES = {
     "Edit simulation",
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create":
     "Create simulation",
-  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create": "Create Variant",
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create": "Create variant",
   "/projects/$idOfProject/prototypes/create": "Create prototype",
   "/projects/create": "Create project",
   "/settings": "Settings",

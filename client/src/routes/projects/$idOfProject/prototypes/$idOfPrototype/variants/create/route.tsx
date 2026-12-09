@@ -77,14 +77,14 @@ const PageToCreateVariant = ({
 
   return (
     <Page
-      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Create Variant" />}
+      breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Create variant" />}
       subtitle={detailsOfGame.length > EMPTY ? detailsOfGame : "Game metadata unavailable"}
-      title="Create Variant"
+      title="Create variant"
       width="limited"
     >
       {refreshErrorOfContext === null ? null : (
         <DataRefreshWarning
-          description="The latest project or Prototype information could not be loaded. Previously loaded information remains available and may be out of date."
+          description="The latest project or prototype information could not be loaded. Previously loaded information remains available and may be out of date."
           error={refreshErrorOfContext}
           headingLevel="h2"
           onRetry={onRetryContext}
@@ -160,7 +160,7 @@ const ErrorStateForRouteToCreateVariant = ({ error }: ErrorComponentProps) => {
   return (
     <Page contentLayout="centered">
       <StateOfDataLoadingError
-        description="The Option Categories and Items needed to create a Variant could not be loaded. Try again or return to the Prototype."
+        description="The option categories and items needed to create a variant could not be loaded. Try again or return to the prototype."
         error={error}
         onRetry={async () => {
           await router.invalidate();

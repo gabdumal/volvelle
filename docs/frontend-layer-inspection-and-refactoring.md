@@ -109,13 +109,13 @@ The following findings were recorded during the initial inspection and were deli
 - `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/index.tsx`
 - `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/create/-components/form-of-variant-creation.tsx`
 
-**Reason:** The Variant details page inspects configuration query state in several places to derive option labels, loading/error feedback, and refresh warnings. Consolidate related derived values without forcing the entire page into one oversized `switch`; preserve fallback descriptions while data is unavailable. The Variant creation form also checks `submissionError.kind` more than once to derive its title and description. Resolve both fields from one match.
+**Reason:** The variant details page inspects configuration query state in several places to derive option labels, loading/error feedback, and refresh warnings. Consolidate related derived values without forcing the entire page into one oversized `switch`; preserve fallback descriptions while data is unavailable. The variant creation form also checks `submissionError.kind` more than once to derive its title and description. Resolve both fields from one match.
 
 ### Priority 3 — Remove repeated route-state page definitions and normalize small finite choices
 
 **Target files and findings:**
 
-- `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit/route.tsx`: reuse the existing `StateOfMissingVariantRoute` in the other missing-Variant branch instead of repeating its centered page.
+- `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit/route.tsx`: reuse the existing `StateOfMissingVariantRoute` in the other missing-variant branch instead of repeating its centered page.
 - `client/src/shared/components/feedback/states/state-of-pending-content.tsx`: review the `empty` versus `centered` presentation choice for a consistent finite-variant convention.
 - `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/sections-of-prototype-variant-workspace.tsx`: review the finite choices based on `origin.kind` and `category.selectionMode`.
 

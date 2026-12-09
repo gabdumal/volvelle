@@ -92,9 +92,9 @@ const apiOfVariant = {
       return validateApiResponse({
         context: {
           feature: "variants",
-          operation: "load automatic Variant materialization results",
+          operation: "load automatic variant materialization results",
         },
-        nameOfResource: "automatic Variant materialization",
+        nameOfResource: "automatic variant materialization",
         response: getMockAutomaticVariantMaterializationOfPrototype(idOfPrototype),
         schema: SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
       });
@@ -103,8 +103,8 @@ const apiOfVariant = {
       command: async () =>
         await commands.getAutomaticVariantMaterializationOfPrototype(idOfPrototype),
       commandIdentifier: "get_automatic_variant_materialization_of_prototype",
-      commandName: "load automatic Variant materialization results",
-      nameOfResource: "automatic Variant materialization",
+      commandName: "load automatic variant materialization results",
+      nameOfResource: "automatic variant materialization",
       schema: SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
     });
   },
@@ -113,7 +113,7 @@ const apiOfVariant = {
   ): Promise<ResponseOfVariantCreationRequirements_Serialize> => {
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse({
-        context: { feature: "variants", operation: "load Variant creation requirements" },
+        context: { feature: "variants", operation: "load variant creation requirements" },
         nameOfResource: "Variant creation requirements",
         response: getMockRequirementsForVariantCreation(idOfPrototype),
         schema: SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
@@ -122,7 +122,7 @@ const apiOfVariant = {
     return await executeVariantCommand({
       command: async () => await commands.getRequirementsForVariantCreation(idOfPrototype),
       commandIdentifier: "get_requirements_for_variant_creation",
-      commandName: "load Variant creation requirements",
+      commandName: "load variant creation requirements",
       nameOfResource: "Variant creation requirements",
       schema: SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
     });
@@ -132,7 +132,7 @@ const apiOfVariant = {
   ): Promise<ResponseOfPrototypeConfiguration_Serialize> => {
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse({
-        context: { feature: "variants", operation: "load Prototype configuration" },
+        context: { feature: "variants", operation: "load prototype configuration" },
         nameOfResource: "Prototype configuration",
         response: getMockPrototypeConfiguration(idOfPrototype),
         schema: SCHEMA_OF_PROTOTYPE_CONFIGURATION,
@@ -141,7 +141,7 @@ const apiOfVariant = {
     return await executeVariantCommand({
       command: async () => await commands.getConfigurationOfPrototype(idOfPrototype),
       commandIdentifier: "get_configuration_of_prototype",
-      commandName: "load Prototype configuration",
+      commandName: "load prototype configuration",
       nameOfResource: "Prototype configuration",
       schema: SCHEMA_OF_PROTOTYPE_CONFIGURATION,
     });
@@ -149,7 +149,7 @@ const apiOfVariant = {
   list: async (idOfPrototype: string): Promise<VariantInPrototypeList_Serialize[]> => {
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse({
-        context: { feature: "variants", operation: "load Variants for this Prototype" },
+        context: { feature: "variants", operation: "load variants for this prototype" },
         nameOfResource: "Variant list",
         response: unwrapMockResult(getMockVariantsOfPrototype(idOfPrototype)),
         schema: SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.array(),
@@ -158,7 +158,7 @@ const apiOfVariant = {
     return await executeVariantCommand({
       command: async () => await commands.listVariantsInPrototype(idOfPrototype),
       commandIdentifier: "list_variants_in_prototype",
-      commandName: "load Variants for this Prototype",
+      commandName: "load variants for this prototype",
       nameOfResource: "Variant list",
       schema: SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.array(),
     });
@@ -166,7 +166,7 @@ const apiOfVariant = {
   updateActivation: async (request: RequestToUpdateVariantActivations): Promise<null> => {
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse({
-        context: { feature: "variants", operation: "update Variant inclusion" },
+        context: { feature: "variants", operation: "update variant inclusion" },
         nameOfResource: "Variant activation update",
         response: unwrapMockResult(updateMockActivationOfVariant(request)),
         schema: z.null(),
@@ -175,7 +175,7 @@ const apiOfVariant = {
     return await executeVariantCommand({
       command: async () => await commands.updateActivationOfVariants(request),
       commandIdentifier: "update_activation_of_variants",
-      commandName: "update Variant inclusion",
+      commandName: "update variant inclusion",
       nameOfResource: "Variant activation update",
       schema: z.null(),
     });
@@ -185,7 +185,7 @@ const apiOfVariant = {
   ): Promise<ResponseOfVariantUpdate_Serialize> => {
     if (USE_MOCK_VARIANT_DATA) {
       return validateApiResponse({
-        context: { feature: "variants", operation: "update Variant details" },
+        context: { feature: "variants", operation: "update variant details" },
         nameOfResource: "Variant update",
         response: unwrapMockResult(updateMockAnnotationsOfVariant(request)),
         schema: SCHEMA_OF_VARIANT_UPDATE,
@@ -194,7 +194,7 @@ const apiOfVariant = {
     return await executeVariantCommand({
       command: async () => await commands.updateAnnotationsOfVariant(request),
       commandIdentifier: "update_annotations_of_variant",
-      commandName: "update Variant details",
+      commandName: "update variant details",
       nameOfResource: "Variant update",
       schema: SCHEMA_OF_VARIANT_UPDATE,
     });

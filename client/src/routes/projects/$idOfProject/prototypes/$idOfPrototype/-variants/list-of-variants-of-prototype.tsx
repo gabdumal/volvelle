@@ -29,7 +29,7 @@ const hasVariantsForWorkspace = (
 
 const EmptyStateOfVariantList = () => (
   <EmptyState
-    description="Create a Variant manually or add one after reviewing the Prototype configuration."
+    description="Create a variant manually or add one after reviewing the prototype configuration."
     icon={<IconAlertCircle />}
     title="No variants yet"
     tone="neutral"
@@ -92,10 +92,10 @@ const ListOfVariantsOfPrototype = ({
             }
           >
             <IconPlus aria-hidden="true" />
-            Create Variant
+            Create variant
           </Button>
         }
-        subtitle="Browse generated Variants, choose which are included, or create a configuration manually."
+        subtitle="Browse generated variants, choose which are included, or create a configuration manually."
         title="Variants"
       >
         {(() => {
@@ -119,10 +119,10 @@ const ListOfVariantsOfPrototype = ({
             case "error":
               return (
                 <StateOfDataLoadingError
-                  description="The Variant list could not be loaded. The Prototype configuration and materialization diagnostics are displayed independently below."
+                  description="The variant list could not be loaded. The prototype configuration and materialization diagnostics are displayed independently below."
                   error={stateOfVariants.error}
                   onRetry={retryVariants}
-                  title="Could not load Variants"
+                  title="Could not load variants"
                 />
               );
 

@@ -20,8 +20,8 @@ class TestOfLudiiRulesetMapper :
 
         test("ruleset variations are captured as allowed choices without expanding a product") {
             val inspection = inspectFixture("Gavalata.lud")
-            inspection.originDefinitions.map { it.displayName }.first() shouldBe "Default Game"
-            val origin = inspection.originDefinitions.first { it.displayName != "Default Game" }
+            inspection.originDefinitions.map { it.displayName }.first() shouldBe "Default game"
+            val origin = inspection.originDefinitions.first { it.displayName != "Default game" }
             origin.categories.map { it.headingOfOptionCategory } shouldContainExactly
                 listOf("Players", "Start Rules", "Dice")
             val startRules = inspection.categoriesOfOptions.first { it.heading == "Start Rules" }
@@ -42,7 +42,7 @@ class TestOfLudiiRulesetMapper :
             val inspection = inspectFixture("Chisolo.lud")
             inspection.originDefinitions.map { it.displayName }.shouldContainExactly(
                 listOf(
-                    "Default Game",
+                    "Default game",
                     "Natatu (Observed)",
                     "Nambidi (Observed)",
                     "Namudilakunze (Observed)",
@@ -53,7 +53,7 @@ class TestOfLudiiRulesetMapper :
 
         test("ruleset definitions retain fixed categories and declare only changed variation categories") {
             val inspection = inspectFixture("Bajr.lud")
-            val ruleset = inspection.originDefinitions.first { it.displayName != "Default Game" }
+            val ruleset = inspection.originDefinitions.first { it.displayName != "Default game" }
             ruleset.categories.map { it.headingOfOptionCategory } shouldContainExactly listOf("Board", "Players")
             ruleset.categories.first().selectionMode shouldBe
                 SelectionModeOfOriginDefinitionInLudiiInspection.FIXED

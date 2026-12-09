@@ -28,7 +28,7 @@ const getValuesWithoutDefaultForPlayers = () => ({
 });
 
 describe("Variant creation form schema", () => {
-  it("initializes one selection per category from the Default Game configuration", () => {
+  it("initializes one selection per category from the Default game configuration", () => {
     expect(DEFAULT_VALUES.optionSelections).toEqual([
       {
         idOfOptionCategory: VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[EMPTY].id,
@@ -43,7 +43,7 @@ describe("Variant creation form schema", () => {
     expect(DEFAULT_VALUES.activation).toBe("");
   });
 
-  it("requires an explicit activation choice and exactly one available Item per category", () => {
+  it("requires an explicit activation choice and exactly one available item per category", () => {
     const schema = createSchemaOfFormOfVariantCreation(VARIANT_CREATION_REQUIREMENTS);
 
     expect(schema.safeParse(VALID_VALUES).success).toBe(true);
@@ -79,7 +79,7 @@ describe("Variant creation form schema", () => {
     ).toEqual([playerCategory]);
   });
 
-  it("rejects an Item that does not belong to its selected category", () => {
+  it("rejects an item that does not belong to its selected category", () => {
     const schema = createSchemaOfFormOfVariantCreation(VARIANT_CREATION_REQUIREMENTS);
     const invalidValues = {
       ...VALID_VALUES,
@@ -124,7 +124,7 @@ describe("Variant creation form schema", () => {
     expect(request.name).toBeNull();
   });
 
-  it("allows a requirements response with no Option Categories", () => {
+  it("allows a requirements response with no option categories", () => {
     const requirementsWithoutCategories = {
       ...VARIANT_CREATION_REQUIREMENTS,
       categoriesOfOptions: [],

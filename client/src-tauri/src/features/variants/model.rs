@@ -216,7 +216,7 @@ mod tests {
             origins: vec![OriginOfVariant {
                 id_of_origin_definition: IdOfOriginDefinition::new_v4(),
                 kind: KindOfOriginDefinition::DefaultGame,
-                display_name: "Default Game".to_owned(),
+                display_name: "Default game".to_owned(),
             }],
             metadata_of_game: MetadataOfGame::default(),
             is_active: true,

@@ -141,7 +141,7 @@ mod tests {
                 "choices":[{"headingsOfMenu":["13 Geese"],"selection":"Start Rules/13 Geese","description":null,"priority":0,"arguments":[]}]
             }],
             "originDefinitions": [{
-                "kind":"defaultGame","displayName":"Default Game","indexOfDeclaration":0,"priority":0,
+                "kind":"defaultGame","displayName":"Default game","indexOfDeclaration":0,"priority":0,
                 "categories":[{"headingOfOptionCategory":"Start Rules","selectionMode":"fixed","selectionOfBase":"Start Rules/13 Geese","selections":["Start Rules/13 Geese"]}]
             }, {
                 "kind":"ruleset","displayName":"Thirteen Geese","indexOfDeclaration":1,"priority":0,

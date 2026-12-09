@@ -7,7 +7,7 @@ import com.gabdumal.volvelle.transport.games.dto.SelectionModeOfOriginDefinition
 import game.Game
 import main.options.OptionCategory
 
-/** Maps Ludii's named rulesets to persistent Origin Definition descriptions. */
+/** Maps Ludii's named rulesets to persistent origin definition descriptions. */
 class MapperOfLudiiRulesets {
     fun map(game: Game): List<OriginDefinitionInLudiiInspection> {
         val optionCategories = game.description().gameOptions().categories()
@@ -17,7 +17,7 @@ class MapperOfLudiiRulesets {
         val defaultOrigin =
             OriginDefinitionInLudiiInspection(
                 kind = KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME,
-                displayName = "Default Game",
+                displayName = "Default game",
                 indexOfDeclaration = 0,
                 priority = 0,
                 categories =
