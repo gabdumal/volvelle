@@ -29,7 +29,7 @@ import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
-import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,
@@ -129,11 +129,11 @@ const PageToCreateSimulation = ({
               title="Navigation failed"
             />
           )}
-          <ContainerOfButtons className="justify-end">
+          <ContainerOfPills className="justify-end">
             <Button onClick={handleBackToVariant} type="button" variant="outline">
               Cancel
             </Button>
-          </ContainerOfButtons>
+          </ContainerOfPills>
         </div>
       ) : (
         <FormOfSimulation

@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
 
 import { capabilitiesOfSimulationStatus } from "@/features/simulations/model/status-of-simulation";
-import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -54,7 +54,7 @@ const ActionsOfSimulationLifecycle = ({
   };
 
   return (
-    <ContainerOfButtons>
+    <ContainerOfPills>
       {canPause ? (
         <Button disabled={isPending} onClick={onPause} size="sm" variant="outline">
           Pause
@@ -131,7 +131,7 @@ const ActionsOfSimulationLifecycle = ({
           </AlertDialogContent>
         </AlertDialog>
       ) : null}
-    </ContainerOfButtons>
+    </ContainerOfPills>
   );
 };
 

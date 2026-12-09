@@ -104,6 +104,7 @@ const ViewOfDataTable = <TData extends RowData>({
           </ShadcnTable>
         </FrameOfDataTable>
       </div>
+
       {MobileRow && responsiveMode === "mobile-cards" ? (
         <div className="grid min-w-0 gap-2 @2xl/page:hidden" role="list">
           {visibleRows.map((row) => (

@@ -305,7 +305,7 @@ const OverviewOfSimulationQueue = () => {
       ) : null}
 
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">Waiting queue</h2>
+        <h2 className="heading-2">Waiting queue</h2>
         <span className="text-xs text-muted-foreground tabular-nums">
           {countOfQueuedSimulations} queued
         </span>

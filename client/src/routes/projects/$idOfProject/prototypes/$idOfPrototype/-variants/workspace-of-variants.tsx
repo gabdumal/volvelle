@@ -1,235 +1,38 @@
 import { IconEyeOff } from "@tabler/icons-react";
-import { type ReactElement, type ReactNode, useMemo } from "react";
 
 import type {
   OptionCategoryOfPrototype_Serialize,
   VariantInPrototypeList,
 } from "@/shared/api/generated/variants/commands";
-import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
 
 import { useUpdateActivationMutationOfVariant } from "@/features/variants/data-access/mutations-of-variant";
-import {
-  type IncludeColumnOfVariant,
-  createColumnsOfVariant,
-} from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/columns-of-variant";
 import { useStateOfVariantWorkspace } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/state-of-variant-workspace";
 import { useVariantActivationDraft } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/use-variant-activation-draft";
-import { ActionsOfDataTable } from "@/shared/components/collections/data-table/controls/actions-of-data-table";
-import { ButtonToClearFiltersOfDataTable } from "@/shared/components/collections/data-table/controls/button-to-clear-filters-of-data-table";
-import { FiltersOfDataTable } from "@/shared/components/collections/data-table/controls/filters-of-data-table";
-import { PaginationOfDataTable } from "@/shared/components/collections/data-table/controls/pagination-of-data-table";
 import { ResultsOfDataTable } from "@/shared/components/collections/data-table/controls/results-of-data-table";
-import { SelectForDataTableFilter } from "@/shared/components/collections/data-table/controls/select-for-data-table-filter";
-import { ToolbarOfDataTable } from "@/shared/components/collections/data-table/controls/toolbar-of-data-table";
-import { DataTable } from "@/shared/components/collections/data-table/core/data-table";
 import { StickyFooterOfDataTable } from "@/shared/components/collections/data-table/layout/sticky-footer-of-data-table";
-import { ViewOfDataTable } from "@/shared/components/collections/data-table/views/view-of-data-table";
-import { EmptyStateForFilters } from "@/shared/components/collections/empty-state-for-filters";
 import { EmptyState } from "@/shared/components/feedback/empty-state";
 import { ErrorAlert } from "@/shared/components/feedback/error-alert";
-import { Section } from "@/shared/components/layout/section";
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 
+import {
+  LENGTH_OF_EMPTY_COLLECTION,
+  SectionOfTableOfVariants,
+} from "./section-of-table-of-variants";
+
 type VariantsForWorkspace = readonly [VariantInPrototypeList, ...VariantInPrototypeList[]];
 
-const LENGTH_OF_EMPTY_COLLECTION = 0;
 const COUNT_FOR_SINGULAR_CHANGE_LABEL = 1;
 
-const OPTIONS_OF_ORIGIN_FILTER: readonly OptionOfSelectWithLabel[] = [
-  { label: "All origins", value: "all" },
-  { label: "Default game", value: "default" },
-  { label: "Rulesets", value: "ruleset" },
-  { label: "No matching origin", value: "unmatched" },
-];
-
-const OPTIONS_OF_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
-  { label: "All variants", value: "all" },
-  { label: "Included", value: "included" },
-  { label: "Hidden", value: "hidden" },
-];
-
-interface PropsOfTableOfVariants {
-  actionsOfSection?: ReactNode;
-  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
-  description: string;
-  emptyStateWhenNoData?: ReactElement;
-  footer?: ReactNode;
-  idOfProject: string;
-  idOfPrototype: string;
-  include?: IncludeColumnOfVariant;
-  onBulkActivationChange?: (
-    variantsAfterFiltering: readonly VariantInPrototypeList[],
-    isActive: boolean,
-  ) => void;
-  renderResults?: (countOfFilteredVariants: number) => ReactNode;
-  title: string;
-  variants: readonly VariantInPrototypeList[];
-}
-
-const CLASS_OF_TABLE_COLUMN: Readonly<Record<string, string>> = {
-  include: "w-28 text-right",
-  name: "min-w-52 whitespace-normal",
-  options: "min-w-72 whitespace-normal",
-  origins: "min-w-52 whitespace-normal",
-};
-
-const TableOfVariants = ({
-  actionsOfSection,
-  categoriesOfOptions,
-  description,
-  emptyStateWhenNoData,
-  footer,
-  idOfProject,
-  idOfPrototype,
-  include,
-  onBulkActivationChange,
-  renderResults,
-  title,
-  variants,
-}: PropsOfTableOfVariants) => {
-  const optionsOfOptionFilter = useMemo(
-    () => [
-      { label: "All option items", value: "all" },
-      ...categoriesOfOptions.flatMap((category) =>
-        category.items.map((item) => ({
-          label: `${category.heading}: ${item.headingsOfMenu.join(" / ")}`,
-          value: item.id,
-        })),
-      ),
-    ],
-    [categoriesOfOptions],
-  );
-  const dataOfTable = useMemo(() => [...variants], [variants]);
-  const columns = useMemo(
-    () => createColumnsOfVariant({ categoriesOfOptions, idOfProject, idOfPrototype, include }),
-    [categoriesOfOptions, idOfProject, idOfPrototype, include],
-  );
-
-  return (
-    <Section actions={actionsOfSection} subtitle={description} title={title} variant="data-table">
-      <DataTable
-        columns={columns}
-        data={dataOfTable}
-        getRowId={(variant) => variant.id}
-        idsOfHiddenColumns={[
-          "search",
-          "filterForOriginOfVariant",
-          "filterForOptionItemOfVariant",
-          "filterForStatusOfVariant",
-        ]}
-        sizeOfPage={20}
-      >
-        {(table) => {
-          const variantsAfterFiltering = table
-            .getFilteredRowModel()
-            .rows.map((row) => row.original);
-          const countOfFilteredVariants = variantsAfterFiltering.length;
-          const areBulkActionsDisabled =
-            countOfFilteredVariants === LENGTH_OF_EMPTY_COLLECTION || include?.disabled === true;
-
-          return (
-            <>
-              <ToolbarOfDataTable labelForSearch="Search variants" table={table}>
-                <FiltersOfDataTable>
-                  {include ? (
-                    <SelectForDataTableFilter
-                      ariaLabel="Filter by inclusion status"
-                      idOfColumn="filterForStatusOfVariant"
-                      options={OPTIONS_OF_STATUS_FILTER}
-                      table={table}
-                    />
-                  ) : null}
-                  <SelectForDataTableFilter
-                    ariaLabel="Filter by origin"
-                    idOfColumn="filterForOriginOfVariant"
-                    options={OPTIONS_OF_ORIGIN_FILTER}
-                    table={table}
-                  />
-                  <SelectForDataTableFilter
-                    ariaLabel="Filter by selected option item"
-                    idOfColumn="filterForOptionItemOfVariant"
-                    options={optionsOfOptionFilter}
-                    table={table}
-                  />
-                  <ButtonToClearFiltersOfDataTable table={table} />
-                </FiltersOfDataTable>
-              </ToolbarOfDataTable>
-
-              {include && onBulkActivationChange ? (
-                <ActionsOfDataTable>
-                  <Button
-                    disabled={areBulkActionsDisabled}
-                    onClick={() => {
-                      onBulkActivationChange(variantsAfterFiltering, true);
-                    }}
-                    size="sm"
-                    variant="outline"
-                  >
-                    Include filtered
-                  </Button>
-                  <Button
-                    disabled={areBulkActionsDisabled}
-                    onClick={() => {
-                      onBulkActivationChange(variantsAfterFiltering, false);
-                    }}
-                    size="sm"
-                    variant="outline"
-                  >
-                    Hide filtered
-                  </Button>
-                </ActionsOfDataTable>
-              ) : null}
-              {renderResults ? (
-                renderResults(countOfFilteredVariants)
-              ) : (
-                <ResultsOfDataTable
-                  countOfItems={countOfFilteredVariants}
-                  countOfTotalItems={variants.length}
-                  label="variants shown"
-                />
-              )}
-              <ViewOfDataTable
-                ariaLabelOfTable={`${title} variants`}
-                classNameOfColumn={(idOfColumn) => CLASS_OF_TABLE_COLUMN[idOfColumn] ?? ""}
-                emptyState={
-                  variants.length === LENGTH_OF_EMPTY_COLLECTION &&
-                  typeof emptyStateWhenNoData !== "undefined" ? (
-                    emptyStateWhenNoData
-                  ) : (
-                    <EmptyStateForFilters headingLevel="h3" nameOfEntity="variants" />
-                  )
-                }
-                minimumWidthOfTable="min-w-96"
-                responsiveMode="horizontal-scroll"
-                table={table}
-              />
-              <PaginationOfDataTable table={table} />
-              {footer}
-            </>
-          );
-        }}
-      </DataTable>
-    </Section>
-  );
-};
-
-interface PropsOfTableOfActiveVariants {
-  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
-  countOfTotalVariants: number;
-  idOfProject: string;
-  idOfPrototype: string;
-  variants: readonly VariantInPrototypeList[];
-}
-
-const EmptyStateOfIncludedVariants = () => {
+const EmptyStateForIncludedVariants = () => {
   const { setViewOfVariantWorkspace } = useStateOfVariantWorkspace();
 
   return (
     <EmptyState
       appearance="dashed"
-      description="All generated variants are hidden. Include some on the “Manage” tab."
+      description="All generated variants are hidden."
       headingLevel="h3"
       icon={<IconEyeOff />}
       title="No variants included"
@@ -248,20 +51,28 @@ const EmptyStateOfIncludedVariants = () => {
   );
 };
 
-const TableOfActiveVariants = ({
+interface PropsOfSectionOfIncludedVariants {
+  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
+  countOfTotalVariants: number;
+  idOfProject: string;
+  idOfPrototype: string;
+  variants: readonly VariantInPrototypeList[];
+}
+
+const SectionOfIncludedVariants = ({
   categoriesOfOptions,
   countOfTotalVariants,
   idOfProject,
   idOfPrototype,
   variants,
-}: PropsOfTableOfActiveVariants) => {
+}: PropsOfSectionOfIncludedVariants) => {
   const countOfHiddenVariants = countOfTotalVariants - variants.length;
 
   return (
-    <TableOfVariants
+    <SectionOfTableOfVariants
       categoriesOfOptions={categoriesOfOptions}
       description="Recommended variants."
-      emptyStateWhenNoData={<EmptyStateOfIncludedVariants />}
+      emptyStateWhenNoData={<EmptyStateForIncludedVariants />}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
       renderResults={(countOfFilteredVariants) => (
@@ -281,19 +92,19 @@ const TableOfActiveVariants = ({
   );
 };
 
-interface PropsOfPanelForVariantManagement {
+interface PropsOfSectionOfVariantManagement {
   categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
   draft: ReturnType<typeof useVariantActivationDraft>;
   idOfProject: string;
   idOfPrototype: string;
 }
 
-const PanelForVariantManagement = ({
+const SectionOfVariantManagement = ({
   categoriesOfOptions,
   draft,
   idOfProject,
   idOfPrototype,
-}: PropsOfPanelForVariantManagement) => {
+}: PropsOfSectionOfVariantManagement) => {
   const mutation = useUpdateActivationMutationOfVariant();
 
   const handleDiscard = (): void => {
@@ -324,8 +135,8 @@ const PanelForVariantManagement = ({
   };
 
   return (
-    <TableOfVariants
-      actionsOfSection={
+    <SectionOfTableOfVariants
+      actions={
         <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
           <Badge variant="secondary">
             {draft.countsOfActivation.countOfIncludedVariants} included
@@ -344,6 +155,7 @@ const PanelForVariantManagement = ({
               title="Could not apply changes"
             />
           )}
+
           <StickyFooterOfDataTable>
             <p
               aria-atomic="true"
@@ -356,20 +168,28 @@ const PanelForVariantManagement = ({
                 ? "change"
                 : "changes"}
             </p>
-            <div className="flex items-center gap-2">
-              <Button disabled={mutation.isPending} onClick={handleDiscard} variant="outline">
+
+            <ContainerOfPills display="grid">
+              <Button
+                disabled={mutation.isPending}
+                onClick={handleDiscard}
+                size="sm"
+                variant="outline"
+              >
                 Discard changes
               </Button>
+
               <Button
                 disabled={
                   draft.updatesOfActivation.length === LENGTH_OF_EMPTY_COLLECTION ||
                   mutation.isPending
                 }
                 onClick={handleApply}
+                size="sm"
               >
                 {mutation.isPending ? "Applying…" : "Apply changes"}
               </Button>
-            </div>
+            </ContainerOfPills>
           </StickyFooterOfDataTable>
         </>
       }
@@ -406,37 +226,33 @@ const WorkspaceOfVariants = ({
   };
 
   return (
-    <div className="grid min-w-0 gap-4">
-      <Tabs
-        className="w-full min-w-0"
-        onValueChange={handleViewChange}
-        value={viewOfVariantWorkspace}
-      >
-        <TabsList className="max-w-full overflow-x-auto">
-          <TabsTrigger value="included">Included</TabsTrigger>
-          <TabsTrigger value="manage">Manage</TabsTrigger>
-        </TabsList>
-        <div className="pt-1">
-          <TabsContent className="w-full min-w-0" value="included">
-            <TableOfActiveVariants
-              categoriesOfOptions={categoriesOfOptions}
-              countOfTotalVariants={variants.length}
-              idOfProject={idOfProject}
-              idOfPrototype={idOfPrototype}
-              variants={variants.filter((variant) => variant.isActive)}
-            />
-          </TabsContent>
-          <TabsContent className="w-full min-w-0" value="manage">
-            <PanelForVariantManagement
-              categoriesOfOptions={categoriesOfOptions}
-              draft={draft}
-              idOfProject={idOfProject}
-              idOfPrototype={idOfPrototype}
-            />
-          </TabsContent>
-        </div>
-      </Tabs>
-    </div>
+    <Tabs className="gap-3" onValueChange={handleViewChange} value={viewOfVariantWorkspace}>
+      <TabsList className="max-w-full overflow-x-auto">
+        <TabsTrigger value="included">Included</TabsTrigger>
+        <TabsTrigger value="manage">Manage</TabsTrigger>
+      </TabsList>
+
+      <>
+        <TabsContent value="included">
+          <SectionOfIncludedVariants
+            categoriesOfOptions={categoriesOfOptions}
+            countOfTotalVariants={variants.length}
+            idOfProject={idOfProject}
+            idOfPrototype={idOfPrototype}
+            variants={variants.filter((variant) => variant.isActive)}
+          />
+        </TabsContent>
+
+        <TabsContent value="manage">
+          <SectionOfVariantManagement
+            categoriesOfOptions={categoriesOfOptions}
+            draft={draft}
+            idOfProject={idOfProject}
+            idOfPrototype={idOfPrototype}
+          />
+        </TabsContent>
+      </>
+    </Tabs>
   );
 };
 

@@ -33,6 +33,7 @@ const PaginationOfDataTable = <TData extends RowData>({
       >
         Page {pagination.pageIndex + AT_LEAST_ONE} of {countOfPages}
       </p>
+
       <div className="flex items-center gap-1">
         <Button
           aria-label="Previous page"

@@ -62,6 +62,7 @@ const PageToCreatePrototype = ({
           onRetry={onRetryProject}
         />
       )}
+
       <FormOfPrototype
         defaultValues={DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE}
         mode="create"

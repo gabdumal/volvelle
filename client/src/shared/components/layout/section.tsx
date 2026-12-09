@@ -4,73 +4,55 @@ import { type PropsWithChildren, type ReactNode, useId } from "react";
 
 import { HeadingBlock, type HeadingLevel } from "@/shared/components/layout/heading-block";
 
-const variantsOfSection = cva("flex min-w-0 flex-col", {
-  defaultVariants: {
-    variant: "default",
-  },
-  variants: {
-    variant: {
-      "data-table": "gap-4",
-      default: "gap-2",
-    },
-  },
-});
+import { ContainerOfPills, type PropsOfContainerOfPills } from "./container-of-pills";
 
-const variantsOfSectionHeader = cva("flex min-w-0", {
+const variantsOfSectionHeader = cva("min-w-0 gap-2", {
   defaultVariants: {
-    variant: "default",
+    display: "default",
   },
   variants: {
-    variant: {
-      "data-table": "flex-wrap items-start justify-between gap-3",
-      default: "flex-col gap-2",
-    },
-  },
-});
-
-const variantsOfSectionContent = cva("flex min-w-0 flex-col", {
-  defaultVariants: {
-    variant: "default",
-  },
-  variants: {
-    variant: {
-      "data-table": "gap-3",
-      default: "",
+    display: {
+      default: "flex flex-col",
+      grid: "grid grid-flow-col grid-cols-[1fr_auto]",
+      inline: "flex flex-wrap items-start justify-between",
     },
   },
 });
 
 type HeadingLevelOfSection = Exclude<HeadingLevel, "h1">;
 
-interface PropsOfSection extends PropsWithChildren, VariantProps<typeof variantsOfSection> {
-  actions?: ReactNode;
+interface PropsOfSection extends PropsWithChildren, VariantProps<typeof variantsOfSectionHeader> {
   className?: string;
+  displayOfPills?: PropsOfContainerOfPills["display"];
   headingLevel?: HeadingLevelOfSection;
+  pills?: ReactNode;
   subtitle?: string;
   title: string;
 }
 
 const Section = ({
-  actions,
   children,
   className,
+  display,
+  displayOfPills,
   headingLevel = "h2",
+  pills,
   subtitle,
   title,
-  variant,
 }: PropsOfSection) => {
   const idOfHeading = useId();
 
   return (
-    <section
-      aria-labelledby={idOfHeading}
-      className={cn(variantsOfSection({ variant }), className)}
-    >
-      <header className={variantsOfSectionHeader({ variant })}>
+    <section aria-labelledby={idOfHeading} className={cn("flex min-w-0 flex-col gap-3", className)}>
+      <header className={variantsOfSectionHeader({ display })}>
         <HeadingBlock id={idOfHeading} level={headingLevel} subtitle={subtitle} title={title} />
-        {actions}
+
+        {typeof pills === "undefined" ? null : (
+          <ContainerOfPills display={displayOfPills}>{pills}</ContainerOfPills>
+        )}
       </header>
-      <div className={variantsOfSectionContent({ variant })}>{children}</div>
+
+      <div className="flex min-w-0 flex-col gap-6">{children}</div>
     </section>
   );
 };

@@ -1,3 +1,5 @@
+import { cn } from "cn";
+
 const HEADING_CLASSES = {
   h1: "heading-1",
   h2: "heading-2",
@@ -20,13 +22,13 @@ const HeadingBlock = ({ id, level = "h1", subtitle, title }: PropsOfHeadingBlock
   const Heading = level;
   const subHeading =
     typeof subtitle === "undefined" ? null : (
-      <p className="text-sm text-muted-foreground">{subtitle}</p>
+      <p className="text-sm wrap-break-word text-muted-foreground">{subtitle}</p>
     );
 
   return (
     <div className="flex min-w-0 flex-col">
       <Heading
-        className={HEADING_CLASSES[level]}
+        className={cn("wrap-break-word", HEADING_CLASSES[level])}
         {...(level === "h1" ? { "data-page-title": "true" } : {})}
         id={id}
       >

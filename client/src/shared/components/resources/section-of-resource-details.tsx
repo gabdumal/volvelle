@@ -20,7 +20,7 @@ const SectionOfResourceDetails = ({
   const hasNotes = notes.trim().length > EMPTY;
 
   return (
-    <Section actions={actions} title="Details">
+    <Section pills={actions} title="Details">
       <ListOfDescriptionEntries>
         <EntryOfDescriptionList term="Notes">
           {hasNotes ? (

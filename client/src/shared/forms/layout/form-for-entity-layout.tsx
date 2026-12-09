@@ -76,6 +76,7 @@ const FormForEntityLayout = ({
           title={errorOfForm.title}
         />
       )}
+
       <form aria-busy={isBusy || isSubmitting} className="w-full" onSubmit={handleSubmit}>
         <FieldGroup>
           {children}
@@ -90,6 +91,7 @@ const FormForEntityLayout = ({
           </Field>
         </FieldGroup>
       </form>
+
       <StatusOfFormSubmission isSubmitting={isSubmitting} message={messageOfSubmission} />
     </>
   );

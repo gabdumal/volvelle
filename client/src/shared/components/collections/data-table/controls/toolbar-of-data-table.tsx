@@ -55,7 +55,7 @@ const ToolbarOfDataTable = <TData extends RowData>({
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-2 @md/page:flex-row @md/page:items-center">
+    <div className="flex min-w-0 flex-col gap-2">
       <div className="min-w-0 flex-1">
         <InputForSearch
           amountOfResults={countOfResults}
@@ -69,23 +69,27 @@ const ToolbarOfDataTable = <TData extends RowData>({
           value={valueOfSearch}
         />
       </div>
-      {children}
-      {mobileSort ? (
-        <div className="w-full @md/page:w-36 @2xl/page:hidden">
-          <SelectWithLabel
-            ariaLabel={`Sort by ${mobileSort.label}`}
-            className="w-full"
-            onValueChange={handleMobileSortChange}
-            options={[
-              { label: "Default order", value: "none" },
-              { label: `${mobileSort.label} (A–Z)`, value: "asc" },
-              { label: `${mobileSort.label} (Z–A)`, value: "desc" },
-            ]}
-            size="sm"
-            value={mobileSortValue}
-          />
-        </div>
-      ) : null}
+
+      <div>
+        {children}
+
+        {mobileSort ? (
+          <div className="w-full @2xl/page:hidden @2xl/page:w-36">
+            <SelectWithLabel
+              ariaLabel={`Sort by ${mobileSort.label}`}
+              className="w-full"
+              onValueChange={handleMobileSortChange}
+              options={[
+                { label: "Default order", value: "none" },
+                { label: `${mobileSort.label} (A–Z)`, value: "asc" },
+                { label: `${mobileSort.label} (Z–A)`, value: "desc" },
+              ]}
+              size="sm"
+              value={mobileSortValue}
+            />
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 };

@@ -7,7 +7,7 @@ import {
   type PropsOfReturnToParentAction,
   ReturnToParentAction,
 } from "@/shared/components/feedback/states/return-to-parent-action";
-import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
 interface PropsOfStateOfMissingEntity {
@@ -24,10 +24,11 @@ const StateOfMissingEntity = ({ namesOfEntity, returnToParent }: PropsOfStateOfM
       <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
         {title}. {description}
       </span>
+
       <EmptyState description={description} icon={<IconZoomCancel />} title={title}>
-        <ContainerOfButtons>
+        <ContainerOfPills>
           <ReturnToParentAction {...returnToParent} />
-        </ContainerOfButtons>
+        </ContainerOfPills>
       </EmptyState>
     </div>
   );

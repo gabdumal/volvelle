@@ -222,8 +222,6 @@ const parseResultOfTrial = (resultJson: string | null) => {
   return result.success ? result.data : null;
 };
 
-export type { ConfigurationOfSimulationForDisplay };
-
 export {
   SCHEMA_OF_DELETE_SIMULATION_RESPONSE,
   SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
@@ -242,3 +240,4 @@ export {
   parseConfigurationOfSimulation,
   parseResultOfTrial,
 };
+export type { ConfigurationOfSimulationForDisplay };

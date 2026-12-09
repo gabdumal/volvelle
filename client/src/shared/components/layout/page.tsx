@@ -2,7 +2,7 @@ import type { PropsWithChildren, ReactNode } from "react";
 
 import { type VariantProps, cva } from "class-variance-authority";
 
-import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { HeadingBlock } from "@/shared/components/layout/heading-block";
 
 const variantsOfPage = cva("@container/page flex w-full grow flex-col gap-3", {
@@ -17,7 +17,7 @@ const variantsOfPage = cva("@container/page flex w-full grow flex-col gap-3", {
   },
 });
 
-const variantsOfPageContent = cva("flex w-full min-w-0 grow flex-col gap-3", {
+const variantsOfPageContent = cva("flex w-full min-w-0 grow flex-col gap-6", {
   defaultVariants: {
     contentLayout: "standard",
   },
@@ -62,14 +62,15 @@ const Page = ({
         {hasHeader ? (
           <header className="flex min-w-0 flex-col gap-2">
             {breadcrumbs}
+
             {typeof title === "undefined" ? null : (
               <HeadingBlock subtitle={subtitle} title={title} />
             )}
-            {typeof actions === "undefined" ? null : (
-              <ContainerOfButtons>{actions}</ContainerOfButtons>
-            )}
+
+            {typeof actions === "undefined" ? null : <ContainerOfPills>{actions}</ContainerOfPills>}
           </header>
         ) : null}
+
         <div className={variantsOfPageContent({ contentLayout })}>{children}</div>
       </div>
     </div>

@@ -36,9 +36,13 @@ const ErrorAlert = ({
           {title}. {description}
         </span>
       ) : null}
+
       <AlertTitle level={headingLevel}>{title}</AlertTitle>
+
       <AlertDescription>{description}</AlertDescription>
+
       <ErrorDetails error={error} />
+
       {typeof actions === "undefined" ? null : (
         <AlertAction className="static shrink-0">{actions}</AlertAction>
       )}

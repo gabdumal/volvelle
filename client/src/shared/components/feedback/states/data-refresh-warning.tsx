@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 
 import { ErrorDetails } from "@/shared/components/feedback/error-details";
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
 import { Button } from "@/shared/components/ui/button";
 import { useReportError } from "@/shared/diagnostics/use-report-error";
@@ -59,6 +60,7 @@ const DataRefreshWarning = ({
   return (
     <Alert className="items-center" variant="warning">
       <IconAlertTriangle aria-hidden="true" />
+
       <div className="min-w-0">
         <AlertTitle level={headingLevel}>Showing previously loaded information</AlertTitle>
         <AlertDescription className="flex flex-col gap-2">
@@ -68,11 +70,14 @@ const DataRefreshWarning = ({
           {typeof errorToDisplay === "undefined" ? null : <ErrorDetails error={errorToDisplay} />}
         </AlertDescription>
       </div>
+
       <AlertAction className="static shrink-0">
-        <Button disabled={isPending} onClick={handleRetry} size="sm" variant="outline">
-          <IconRefresh aria-hidden="true" className={isPending ? "animate-spin" : ""} />
-          {isPending ? "Retrying…" : "Retry refresh"}
-        </Button>
+        <ContainerOfPills>
+          <Button disabled={isPending} onClick={handleRetry} size="sm" variant="outline">
+            <IconRefresh aria-hidden="true" className={isPending ? "animate-spin" : ""} />
+            {isPending ? "Retrying…" : "Retry refresh"}
+          </Button>
+        </ContainerOfPills>
       </AlertAction>
     </Alert>
   );

@@ -9,7 +9,7 @@ import {
   type PropsOfReturnToParentAction,
   ReturnToParentAction,
 } from "@/shared/components/feedback/states/return-to-parent-action";
-import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Button } from "@/shared/components/ui/button";
 import { useReportError } from "@/shared/diagnostics/use-report-error";
 
@@ -68,6 +68,7 @@ const StateOfDataLoadingError = ({
       <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
         {announcementOfError}
       </span>
+
       <EmptyState
         appearance="plain"
         description={descriptionOfError}
@@ -77,13 +78,14 @@ const StateOfDataLoadingError = ({
         tone="danger"
       >
         <ErrorDetails error={errorToDisplay} />
-        <ContainerOfButtons>
+
+        <ContainerOfPills>
           {returnToParent ? <ReturnToParentAction {...returnToParent} /> : null}
           <Button disabled={isPending} onClick={handleRetry} size="sm" variant="outline">
             <IconRefresh aria-hidden="true" className={isPending ? "animate-spin" : ""} />
             {isPending ? "Retrying…" : "Try again"}
           </Button>
-        </ContainerOfButtons>
+        </ContainerOfPills>
       </EmptyState>
     </div>
   );

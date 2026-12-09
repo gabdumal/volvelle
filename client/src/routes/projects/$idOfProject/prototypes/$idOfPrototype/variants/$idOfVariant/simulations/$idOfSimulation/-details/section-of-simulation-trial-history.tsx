@@ -328,7 +328,7 @@ const SectionOfSimulationTrialHistory = ({
   })();
 
   return (
-    <Section headingLevel="h2" title="Trial history" variant="data-table">
+    <Section display="inline" headingLevel="h2" title="Trial history">
       {contentOfTrials}
     </Section>
   );

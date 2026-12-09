@@ -24,7 +24,6 @@ import {
 import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
 import { Checkbox } from "@/shared/components/ui/checkbox";
-import { Field, FieldLabel } from "@/shared/components/ui/field";
 
 interface IncludeColumnOfVariant {
   disabled: boolean;
@@ -158,24 +157,16 @@ const createColumnsOfVariant = ({
   });
   const columnForInclusion = include
     ? helperOfColumns.accessor((variant) => variant.isActive, {
-        cell: ({ row }) => {
-          const id = `include-${row.original.id}`;
-          return (
-            <Field className="w-full justify-end pr-3" orientation="horizontal">
-              <FieldLabel className="sr-only" htmlFor={id}>
-                Include {labelOfVariant(row.original)}
-              </FieldLabel>
-              <Checkbox
-                checked={row.original.isActive}
-                disabled={include.disabled}
-                id={id}
-                onCheckedChange={(checked) => {
-                  include.onChange(row.original.id, checked);
-                }}
-              />
-            </Field>
-          );
-        },
+        cell: ({ row }) => (
+          <Checkbox
+            aria-label={`Include ${labelOfVariant(row.original)}`}
+            checked={row.original.isActive}
+            disabled={include.disabled}
+            onCheckedChange={(checked) => {
+              include.onChange(row.original.id, checked);
+            }}
+          />
+        ),
         enableSorting: false,
         header: "Include",
         id: "include",

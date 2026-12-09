@@ -11,7 +11,7 @@ import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/defin
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { usePrototypeTabPreference } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/-use-prototype-tab-preference";
-import { ListOfVariantsOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/list-of-variants-of-prototype";
+import { SectionsOfVariants } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/sections-of-variants";
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
@@ -92,13 +92,14 @@ const SectionOfLudiiDescription = ({
 };
 
 const OverviewOfPrototype = ({ prototype }: { prototype: ResponseOfPrototypeDetails }) => (
-  <div className="flex min-w-0 flex-col gap-4">
+  <>
     <SectionOfResourceDetails notes={prototype.notes} />
+
     <SectionOfLudiiDescription
       content={prototype.content}
       nameOfSourceFile={prototype.nameOfSourceFile}
     />
-  </div>
+  </>
 );
 
 const PageToViewPrototypeDetails = ({
@@ -151,23 +152,30 @@ const PageToViewPrototypeDetails = ({
           onRetry={onRetryResources}
         />
       )}
-      <Tabs className="w-full min-w-0" onValueChange={handleTabChange} value={selectedTab}>
+
+      <Tabs className="gap-3" onValueChange={handleTabChange} value={selectedTab}>
         <TabsList className="max-w-full overflow-x-auto">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="variants">Variants</TabsTrigger>
         </TabsList>
-        <div className="pt-3">
-          <TabsContent className="w-full min-w-0" value="overview">
-            <OverviewOfPrototype prototype={prototype} />
+
+        <>
+          <TabsContent value="overview">
+            <div className="flex min-w-0 flex-col gap-6">
+              <OverviewOfPrototype prototype={prototype} />
+            </div>
           </TabsContent>
-          <TabsContent className="w-full min-w-0" value="variants">
-            <ListOfVariantsOfPrototype
-              idOfProject={idOfProject}
-              idOfPrototype={idOfPrototype}
-              isActive={selectedTab === "variants"}
-            />
+
+          <TabsContent value="variants">
+            <div className="flex min-w-0 flex-col gap-6">
+              <SectionsOfVariants
+                idOfProject={idOfProject}
+                idOfPrototype={idOfPrototype}
+                isActive={selectedTab === "variants"}
+              />
+            </div>
           </TabsContent>
-        </div>
+        </>
       </Tabs>
     </Page>
   );

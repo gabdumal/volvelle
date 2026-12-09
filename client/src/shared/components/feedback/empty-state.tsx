@@ -65,13 +65,16 @@ const EmptyState = ({
         <EmptyMedia className={styles.media} variant="icon">
           {icon}
         </EmptyMedia>
+
         <EmptyTitle className={styles.title} level={headingLevel}>
           {title}
         </EmptyTitle>
+
         {typeof description === "undefined" ? null : (
           <EmptyDescription>{description}</EmptyDescription>
         )}
       </EmptyHeader>
+
       {typeof children === "undefined" ? null : <EmptyContent>{children}</EmptyContent>}
     </Empty>
   );

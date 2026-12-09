@@ -62,6 +62,7 @@ const PageToEditProject = ({
           onRetry={onRetryProject}
         />
       )}
+
       <FormOfProject
         defaultValues={getValuesOfFormOfProject(project)}
         key={project.id}

@@ -88,7 +88,7 @@ The following findings were recorded during the initial inspection and were deli
 
 **Implementation:**
 
-- `SectionOfPrototypeConfigurationReference` and `SectionOfAutomaticMaterializationSummary` now select their content through exhaustive IIFE `switch` expressions. Each keeps one shared `Section` wrapper outside the state match.
+- `SectionOfPrototypeConfigurationReference` now select their content through exhaustive IIFE `switch` expressions. Each keeps one shared `Section` wrapper outside the state match.
 - Both workspace components keep refresh warnings inside the `data` case, alongside the retained successfully loaded data. Their `idle` cases explicitly render no content, preserving the previous behavior.
 - `SectionOfSimulationSummary` now derives the summary-section content and the optional results section from one exhaustive IIFE `switch`. Its `Section` wrapper is rendered once, while `SectionOfSimulationResults` remains a sibling section and is only present for the `data` state.
 - `SectionOfSimulationTrialHistory` was inspected as a nearby reference and left unchanged because it already uses the intended common-wrapper and exhaustive-switch structure.
@@ -97,7 +97,6 @@ The following findings were recorded during the initial inspection and were deli
 
 - `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/sections-of-prototype-variant-workspace.tsx`
   - `SectionOfPrototypeConfigurationReference`
-  - `SectionOfAutomaticMaterializationSummary`
 - `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-summary.tsx`
 
 **Reason:** These components render multiple mutually exclusive states (`loading`, `error`, `data`, and where applicable `idle`) while repeating the same outer section or dispersing state checks across the component. Keep the common wrapper at the top level and derive the state-specific content with an exhaustive IIFE `switch`. Keep refresh warnings attached to the successful-data case because stale data remains renderable alongside a refresh error.

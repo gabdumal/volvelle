@@ -120,6 +120,7 @@ const PageToViewSimulationDetails = ({
           onRetry={onRetryPageData}
         />
       )}
+
       <SectionOfSimulationStatus
         errorOfLifecycleAction={errorOfLifecycleAction}
         isPending={isPendingMutation}
@@ -161,6 +162,7 @@ const PageToViewSimulationDetails = ({
       />
 
       <SectionOfSimulationPlayerAssignments configuration={configuration} />
+
       <SectionOfSimulationTrialHistory onRetry={retryTrials} stateOfTrials={stateOfTrials} />
     </Page>
   );

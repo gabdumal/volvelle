@@ -6,7 +6,7 @@ import {
   type PropsOfReturnToParentAction,
   ReturnToParentAction,
 } from "@/shared/components/feedback/states/return-to-parent-action";
-import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { useReportError } from "@/shared/diagnostics/use-report-error";
 
 const ERROR_REPORT_CONTEXT = {
@@ -27,6 +27,7 @@ const StateOfUnexpectedError = ({ error, returnToParent }: PropsOfStateOfUnexpec
       <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
         Something went wrong. An unexpected error prevented this content from being displayed.
       </span>
+
       <EmptyState
         appearance="plain"
         description="An unexpected error prevented this content from being displayed."
@@ -35,9 +36,10 @@ const StateOfUnexpectedError = ({ error, returnToParent }: PropsOfStateOfUnexpec
         tone="danger"
       >
         <ErrorDetails error={error} />
-        <ContainerOfButtons>
+
+        <ContainerOfPills>
           <ReturnToParentAction {...returnToParent} />
-        </ContainerOfButtons>
+        </ContainerOfPills>
       </EmptyState>
     </div>
   );

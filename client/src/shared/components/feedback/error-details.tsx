@@ -33,6 +33,7 @@ const ErrorDetails = ({ error }: PropsOfErrorDetails) => {
           </Button>
         }
       />
+
       <CollapsibleContent className="pt-2">
         <CodeBlock size="sm">
           <CodeBlockHeader>
@@ -41,7 +42,7 @@ const ErrorDetails = ({ error }: PropsOfErrorDetails) => {
               <CodeBlockCopyButton value={details} />
             </CodeBlockActions>
           </CodeBlockHeader>
-          <CodeBlockContent className="max-h-48 w-full scroll-fade-y" lineNumbers wrap>
+          <CodeBlockContent className="max-h-48 w-full scroll-fade-y" wrap>
             {details}
           </CodeBlockContent>
         </CodeBlock>

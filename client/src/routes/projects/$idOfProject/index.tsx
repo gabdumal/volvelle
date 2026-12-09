@@ -23,7 +23,6 @@ import { createColumnsOfEntity } from "@/shared/components/collections/data-tabl
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
-import { ContainerOfButtons } from "@/shared/components/layout/container-of-buttons";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
 import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
@@ -139,7 +138,7 @@ const CollectionOfPrototypesOfProject = ({
 
       case "data":
         return (
-          <div className="flex min-w-0 flex-col gap-3">
+          <>
             {typeof stateOfPrototypes.refreshError === "undefined" ? null : (
               <DataRefreshWarning
                 error={stateOfPrototypes.refreshError}
@@ -153,7 +152,7 @@ const CollectionOfPrototypesOfProject = ({
               onSearchChange={onSearchChange}
               valueOfSearch={queryOfSearch}
             />
-          </div>
+          </>
         );
 
       case "idle":
@@ -213,19 +212,15 @@ const PageToViewProjectDetails = ({
       <SectionOfResourceDetails notes={project.notes} />
 
       <Section
-        actions={
-          <ContainerOfButtons>
-            <Button
-              nativeButton={false}
-              render={
-                <Link params={{ idOfProject }} to="/projects/$idOfProject/prototypes/create" />
-              }
-              size="sm"
-            >
-              <IconPlus aria-hidden="true" />
-              Create prototype
-            </Button>
-          </ContainerOfButtons>
+        pills={
+          <Button
+            nativeButton={false}
+            render={<Link params={{ idOfProject }} to="/projects/$idOfProject/prototypes/create" />}
+            size="sm"
+          >
+            <IconPlus aria-hidden="true" />
+            Create prototype
+          </Button>
         }
         title="Prototypes"
       >

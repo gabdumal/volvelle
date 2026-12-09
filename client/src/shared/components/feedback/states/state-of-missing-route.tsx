@@ -1,6 +1,7 @@
 import { IconCompass, IconHome } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 
@@ -36,10 +37,13 @@ const StateOfMissingRoute = () => (
     </span>
     <Illustration />
     <Message />
-    <Button nativeButton={false} render={<Link to="/" />}>
-      <IconHome aria-hidden="true" className="size-4" />
-      Return to overview
-    </Button>
+
+    <ContainerOfPills>
+      <Button nativeButton={false} render={<Link to="/" />}>
+        <IconHome aria-hidden="true" className="size-4" />
+        Return to overview
+      </Button>
+    </ContainerOfPills>
   </>
 );
 
