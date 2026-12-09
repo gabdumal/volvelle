@@ -35,7 +35,7 @@ const FormForEntityLayout = ({
 }: PropsOfFormForEntityLayout) => {
   const label = labelOfSubmit ?? (mode === "create" ? "Create" : "Save");
   const labelWhileSubmittingResolved =
-    labelWhileSubmitting ?? (mode === "create" ? "Creating..." : "Saving...");
+    labelWhileSubmitting ?? (mode === "create" ? "Creating…" : "Saving…");
   const actionOfSubmission = mode === "create" ? "Creating" : "Saving";
   const messageOfSubmission = `${actionOfSubmission} ${namesOfEntity.singular}…`;
   const [errorOfForm, setErrorOfForm] = useState<{
@@ -70,7 +70,6 @@ const FormForEntityLayout = ({
     <>
       {errorOfForm === null ? null : (
         <ErrorAlert
-          className="mb-4"
           description={errorOfForm.description}
           error={errorOfForm.error}
           headingLevel="h2"

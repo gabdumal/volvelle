@@ -6,6 +6,7 @@ import type {
   SchemasOfDevelopmentQueries,
 } from "@/shared/development/types-of-development-scenarios";
 
+import { isIdOfDevelopmentMutation } from "@/shared/development/registry-of-development-mutations";
 import {
   type IdOfDevelopmentQuery,
   isIdOfDevelopmentQuery,
@@ -25,7 +26,7 @@ const SCHEMA_OF_DEVELOPMENT_ROUTE_OVERRIDE = z
   .object({ state: z.enum(STATES_OF_DEVELOPMENT_ROUTE) })
   .strict();
 
-const SCHEMA_OF_DEVELOPMENT_QUERY_ERROR = z
+const SCHEMA_OF_DEVELOPMENT_ERROR = z
   .object({
     message: z
       .string()
@@ -34,12 +35,20 @@ const SCHEMA_OF_DEVELOPMENT_QUERY_ERROR = z
   })
   .strict();
 
+const SCHEMA_OF_DEVELOPMENT_MUTATION_OVERRIDE = z
+  .object({
+    delayMs: SCHEMA_OF_DELAY_IN_MILLISECONDS.optional(),
+    error: SCHEMA_OF_DEVELOPMENT_ERROR,
+    state: z.literal("error"),
+  })
+  .strict();
+
 const SCHEMA_OF_DEVELOPMENT_QUERY_OVERRIDE = z.discriminatedUnion("state", [
   z.object({ state: z.literal("pending") }).strict(),
   z
     .object({
       delayMs: SCHEMA_OF_DELAY_IN_MILLISECONDS.optional(),
-      error: SCHEMA_OF_DEVELOPMENT_QUERY_ERROR,
+      error: SCHEMA_OF_DEVELOPMENT_ERROR,
       state: z.literal("error"),
     })
     .strict(),
@@ -59,6 +68,7 @@ const SCHEMA_OF_NON_EMPTY_NAME = z
 
 const SCHEMA_OF_DEVELOPMENT_SCENARIO = z
   .object({
+    mutations: z.record(z.string(), z.unknown()).optional(),
     queries: z.record(z.string(), z.unknown()).optional(),
     routes: z.record(z.string(), z.unknown()).optional(),
   })
@@ -166,11 +176,35 @@ const validateQueryOverride = ({
   }
 };
 
+const validateMutationOverride = (
+  pathOfOverride: string,
+  idOfMutation: string,
+  override: unknown,
+): void => {
+  if (!isIdOfDevelopmentMutation(idOfMutation)) {
+    return throwInvalidConfiguration(`${pathOfOverride}: unknown mutation identifier.`);
+  }
+
+  if (override === null) {
+    return;
+  }
+
+  parseWithDevelopmentError(SCHEMA_OF_DEVELOPMENT_MUTATION_OVERRIDE, override, pathOfOverride);
+};
+
 const validateScenario = (
   idOfScenario: string,
   scenario: z.output<typeof SCHEMA_OF_DEVELOPMENT_SCENARIO>,
   schemasOfQueries: SchemasOfDevelopmentQueries,
 ): void => {
+  for (const [idOfMutation, override] of Object.entries(scenario.mutations ?? {})) {
+    validateMutationOverride(
+      `scenarios.${idOfScenario}.mutations.${idOfMutation}`,
+      idOfMutation,
+      override,
+    );
+  }
+
   for (const [idOfRoute, override] of Object.entries(scenario.routes ?? {})) {
     const pathOfOverride = `scenarios.${idOfScenario}.routes.${idOfRoute}`;
 

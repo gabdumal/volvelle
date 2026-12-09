@@ -17,15 +17,15 @@ const variantsOfPage = cva("@container/page flex w-full grow flex-col gap-3", {
   },
 });
 
-const variantsOfPageContent = cva("flex w-full min-w-0 grow flex-col", {
+const variantsOfPageContent = cva("flex w-full min-w-0 grow flex-col gap-3", {
   defaultVariants: {
     contentLayout: "standard",
   },
   variants: {
     contentLayout: {
       // Balances the app header and page-shell top spacing against the page bottom padding.
-      centered: "items-center justify-center gap-3 pt-3 text-center @2xl/page:pb-13",
-      standard: "gap-6 pt-3",
+      centered: "items-center justify-center text-center @2xl/page:pb-10",
+      standard: "",
     },
   },
 });

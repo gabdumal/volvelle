@@ -8,6 +8,7 @@ import type {
 
 import { apiOfVariant } from "@/features/variants/data-access/api-of-variant";
 import { keysOfVariant } from "@/features/variants/data-access/queries-of-variant";
+import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 import { invalidateQueriesInQueryCache } from "@/shared/query/operations-of-query-cache";
 
 type RequestToUpdateVariantAnnotationsDeserialize = RequestToUpdateVariantAnnotations_Deserialize;
@@ -15,8 +16,10 @@ type RequestToUpdateVariantAnnotationsDeserialize = RequestToUpdateVariantAnnota
 const mutationsOfVariant = {
   create: () =>
     mutationOptions({
-      mutationFn: async (request: RequestToCreateVariantDeserialize) =>
-        await apiOfVariant.create(request),
+      mutationFn: mutationFunctionWithDevelopmentState(
+        "variants:create",
+        async (request: RequestToCreateVariantDeserialize) => await apiOfVariant.create(request),
+      ),
       mutationKey: ["variants", "create"],
     }),
   updateActivation: () =>
@@ -27,8 +30,11 @@ const mutationsOfVariant = {
     }),
   updateAnnotations: () =>
     mutationOptions({
-      mutationFn: async (request: RequestToUpdateVariantAnnotationsDeserialize) =>
-        await apiOfVariant.updateAnnotations(request),
+      mutationFn: mutationFunctionWithDevelopmentState(
+        "variants:update-annotations",
+        async (request: RequestToUpdateVariantAnnotationsDeserialize) =>
+          await apiOfVariant.updateAnnotations(request),
+      ),
       mutationKey: ["variants", "update-annotations"],
     }),
 };

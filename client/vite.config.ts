@@ -14,6 +14,7 @@ const FRAGMENTS_OF_MODULES_EXCLUDED_FROM_PRODUCTION = [
   "/src/app/composition/",
   "/src/shared/development/",
   "/src/shared/query/development/",
+  "/src/shared/mutation/development/",
   "/src/shared/router/loading-of-entity-with-development-state.dev.",
   "/src/shared/router/state-of-development-route.dev.",
   "/@tanstack/devtools/",

@@ -10,6 +10,7 @@ import {
   keysOfPrototype,
   queriesOfPrototype,
 } from "@/features/prototypes/data-access/queries-of-prototype";
+import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 import {
   invalidateEntityInQueryCache,
   removeEntityFromQueryCache,
@@ -23,7 +24,7 @@ interface RequestOfDeletePrototype {
 const mutationsOfPrototype = {
   create: () =>
     mutationOptions({
-      mutationFn: apiOfPrototype.create,
+      mutationFn: mutationFunctionWithDevelopmentState("prototypes:create", apiOfPrototype.create),
       mutationKey: ["prototypes", "create"],
     }),
   delete: () =>
@@ -34,7 +35,10 @@ const mutationsOfPrototype = {
     }),
   update: () =>
     mutationOptions({
-      mutationFn: async (request: RequestToUpdatePrototype) => await apiOfPrototype.update(request),
+      mutationFn: mutationFunctionWithDevelopmentState(
+        "prototypes:update",
+        async (request: RequestToUpdatePrototype) => await apiOfPrototype.update(request),
+      ),
       mutationKey: ["prototypes", "update"],
     }),
 };

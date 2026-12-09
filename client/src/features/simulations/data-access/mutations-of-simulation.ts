@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { mutationOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type {
   RequestToCreateSimulation_Deserialize as RequestToCreateSimulationDeserialize,
@@ -7,6 +7,7 @@ import type {
 
 import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { keysOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
+import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 import {
   invalidateQueriesInQueryCache,
   removeQueriesFromQueryCache,
@@ -24,12 +25,32 @@ const removeSimulationQueriesFromCache = (
   ]);
 };
 
+const mutationsOfSimulation = {
+  create: () =>
+    mutationOptions({
+      mutationFn: mutationFunctionWithDevelopmentState(
+        "simulations:create",
+        async (request: RequestToCreateSimulationDeserialize) =>
+          await apiOfSimulation.create(request),
+      ),
+      mutationKey: ["simulations", "create"],
+    }),
+  updateAnnotations: () =>
+    mutationOptions({
+      mutationFn: mutationFunctionWithDevelopmentState(
+        "simulations:update-annotations",
+        async (request: RequestToUpdateSimulationAnnotations) =>
+          await apiOfSimulation.updateAnnotations(request),
+      ),
+      mutationKey: ["simulations", "update-annotations"],
+    }),
+};
+
 const useCreateMutationOfSimulation = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (request: RequestToCreateSimulationDeserialize) =>
-      await apiOfSimulation.create(request),
+    ...mutationsOfSimulation.create(),
     onSuccess: async (simulation) => {
       synchronizeQueryInQueryCache({
         data: simulation,
@@ -49,8 +70,7 @@ const useUpdateAnnotationsMutationOfSimulation = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (request: RequestToUpdateSimulationAnnotations) =>
-      await apiOfSimulation.updateAnnotations(request),
+    ...mutationsOfSimulation.updateAnnotations(),
     onSuccess: async (simulation) => {
       synchronizeQueryInQueryCache({
         data: simulation,

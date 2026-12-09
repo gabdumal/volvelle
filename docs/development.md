@@ -195,19 +195,19 @@ The frontend checks do not include a custom dependency-graph/architecture checke
 
 ### Frontend development override scenarios
 
-The frontend has one named-scenario configuration for both TanStack Router and TanStack Query. It is initialized before React mounts, and the default `normal` scenario leaves all route and query behavior connected to the real application/backend.
+The frontend has one named-scenario configuration for TanStack Router, TanStack Query, and selected TanStack Query mutations. It is initialized before React mounts, and the default `normal` scenario leaves all route, query, and mutation behavior connected to the real application/backend.
 
-The tracked reference scenario catalogue is `client/src/app/composition/scenarios.example.ts`. This is development tooling for route/query overrides, not a variant API or domain collection. To create a private local selection, copy it from the repository root:
+The tracked reference scenario catalogue is `client/src/app/composition/scenarios.example.ts`. This is development tooling for route, query, and form-mutation overrides, not a variant API or domain collection. To create a private local selection, copy it from the repository root:
 
 ```sh
 cp client/src/app/composition/scenarios.example.ts client/src/app/composition/scenarios.local.ts
 ```
 
-Edit `activeScenario` in the local copy. `client/.gitignore` excludes this file. The local file is a complete replacement for the reference configuration, not an overlay: retain the fixture imports and scenario entries you want to use. When the local file is absent, the application uses the tracked reference catalogue.
+Edit `activeScenario` in the local copy. For example, set it to `"forms:submission-errors"` to preview form submission alerts. Open `/projects/create` (or another create/edit form), enter valid values, and submit it; the mutation is rejected locally and the alert appears without sending a request to the backend. Restart the development app after changing the active scenario because the configuration is initialized before React mounts. `client/.gitignore` excludes this file. The local file is a complete replacement for the reference configuration, not an overlay: retain the fixture imports and scenario entries you want to use. When the local file is absent, the application uses the tracked reference catalogue.
 
-Scenario initialization, local configuration loading, and devtools are dynamically imported only when `import.meta.env.DEV` is true. The route and query adapters also put their scenario implementation behind that compile-time flag: production route loaders call the normal resource loaders, and production query functions execute their real query functions directly. Scenario registry/runtime modules and feature fixtures are therefore not reachable from the production application entry point. Production does not register extra testing URLs; the route scenario registry only names ordinary application route IDs.
+Scenario initialization, local configuration loading, and devtools are dynamically imported only when `import.meta.env.DEV` is true. The route, query, and mutation adapters also put their scenario implementation behind that compile-time flag: production route loaders call the normal resource loaders, and production query/mutation functions execute their real functions directly. Scenario registry/runtime modules and feature fixtures are therefore not reachable from the production application entry point. Production does not register extra testing URLs; the route scenario registry only names ordinary application route IDs.
 
-The Vite production build includes an assertion plugin that inspects emitted chunk modules and fails the build if scenario composition/runtime modules, feature development fixtures, development route/query adapters, the dev-invoke API, or TanStack devtools appear in the bundle. The Rust Tauri setup likewise registers the dev-invoke plugin only with `cfg(debug_assertions)`. This is the regression guard for the production isolation requirement; do not remove it when refactoring the development scenario system.
+The Vite production build includes an assertion plugin that inspects emitted chunk modules and fails the build if scenario composition/runtime modules, feature development fixtures, development route/query/mutation adapters, the dev-invoke API, or TanStack devtools appear in the bundle. The Rust Tauri setup likewise registers the dev-invoke plugin only with `cfg(debug_assertions)`. This is the regression guard for the production isolation requirement; do not remove it when refactoring the development scenario system.
 
 #### Route scenarios
 
@@ -242,21 +242,27 @@ Queue presets are grouped by behavior:
 - Primary queue queries: `queue:initial-loading`, `queue:status-error`, `queue:waiting-error`, and `queue:both-errors`.
 - Active simulation sections: `queue:active-detail-pending`, `queue:active-detail-error`, `queue:active-summary-pending`, and `queue:active-summary-error`.
 
-Cached-data error precedence is handled by the query-state model: stale successful data remains visible after a failed refresh, with a separate refresh warning and retry action. Scenario IDs describe route/query loading states, not every frontend-only interaction.
+Cached-data error precedence is handled by the query-state model: stale successful data remains visible after a failed refresh, with a separate refresh warning and retry action. Scenario IDs describe route/query loading states and the registered form-mutation failures, not every frontend-only interaction.
 
-A scenario may override only the route and query families relevant to that page; unspecified entries use the real implementation. Query overrides are selected by logical query family, not by entity ID. Consequently, each detail query family has one canonical fixture, and the primary fixture IDs should be used for direct detail-route testing. Additional rows in populated collection fixtures are summary-only presentation data.
+#### Form submission scenarios
+
+Form submission errors can be triggered without changing a route or deliberately breaking the backend. The `forms:submission-errors` scenario rejects every mutation used by an entity form, so submitting any supported create/edit form displays the real `ErrorAlert` inside `FormForEntityLayout`. Route and query behavior remains normal unless the same scenario also defines corresponding overrides. The default message is `This form submission failed in the active development scenario.`
+
+The mutation IDs supported by scenarios are `projects:create`, `projects:update`, `prototypes:create`, `prototypes:update`, `simulations:create`, `simulations:update-annotations`, `variants:create`, and `variants:update-annotations`. To fail only one form, copy `forms:submission-errors` into another scenario and retain only the desired mutation entry. Each mutation override has `state: "error"` and a non-empty `error.message`; optional `delayMs` can keep the form in its submitting state briefly before the error appears. These overrides reject the actual mutation function before it calls the backend or runs success-side cache updates.
+
+A scenario may override only the route, query, and mutation families relevant to that page; unspecified entries use the real implementation. Query overrides are selected by logical query family, not by entity ID. Consequently, each detail query family has one canonical fixture, and the primary fixture IDs should be used for direct detail-route testing. Additional rows in populated collection fixtures are summary-only presentation data.
 
 Query states are `pending`, `error`, and `success`. Pending overrides wait until TanStack Query cancels the request. Error overrides throw the configured message. Success overrides return typed fixture data. Optional response delays apply to error/success states and are abort-aware.
 
 The frontend test suite is intentionally selective. It focuses on schema validation, API command/response boundaries, query/cache behavior, simulation status rules, resource loading, and critical form submission/deletion behavior. It does not maintain a rendered-component test for every table, feedback state, or queue presentation, and the reference scenario catalogue is not backed by a dedicated scenario-catalogue test file. Keep new tests only when they protect a meaningful domain rule, contract, state transition, or critical user workflow; avoid tests of routine presentation and implementation details.
 
-During development startup, all scenarios in the selected configuration are validated before the application mounts. Validation checks the active scenario, registered route/query identifiers, allowed states, non-negative integer response delays, non-empty error messages, and successful query fixtures against the Zod schema for their query family. Invalid configurations fail fast with path-specific errors; they do not silently fall back to normal behavior.
+During development startup, all scenarios in the selected configuration are validated before the application mounts. Validation checks the active scenario, registered route/query/mutation identifiers, allowed states, non-negative integer response delays, non-empty error messages, and successful query fixtures against the Zod schema for their query family. Invalid configurations fail fast with path-specific errors; they do not silently fall back to normal behavior.
 
 Feature-owned fixtures live under each feature's `development/` directory. Their cross-feature composition belongs in `client/src/app/composition/scenarios.example.ts`; shared runtime code must not import feature modules. The common reference fixture IDs are `development-project`, `development-prototype`, `development-variant`, and `development-simulation`. Use these IDs in URLs when testing detail routes against the reference fixtures.
 
 The variants feature also has a separate `VITE_VARIANTS_DATA_SOURCE=mock` development data source. It is not part of the route/query scenario runtime and remains responsible for the variant mock workflow; do not use it as a second mechanism for query loading/error states.
 
-In development, the shared route and query execution adapters read the same initialized scenario runtime. Pending route and query operations respect their respective cancellation signals. In production, compile-time guards select the ordinary route/query execution paths and exclude the scenario implementation from the bundle. There are no separate route/query local override configurations.
+In development, the shared route, query, and mutation execution adapters read the same initialized scenario runtime. Pending route and query operations respect their respective cancellation signals. In production, compile-time guards select the ordinary route/query/mutation execution paths and exclude the scenario implementation from the bundle. There are no separate route, query, or mutation local override configurations.
 
 ### Rust and Tauri
 

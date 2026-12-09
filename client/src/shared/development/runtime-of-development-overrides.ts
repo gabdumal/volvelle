@@ -1,9 +1,11 @@
+import type { IdOfDevelopmentMutation } from "@/shared/development/registry-of-development-mutations";
 import type {
   DataOfDevelopmentQuery,
   IdOfDevelopmentQuery,
 } from "@/shared/development/registry-of-development-queries";
 import type { IdOfDevelopmentRoute } from "@/shared/development/registry-of-development-routes";
 import type {
+  OverrideOfDevelopmentMutation,
   OverrideOfDevelopmentQuery,
   OverrideOfDevelopmentRoute,
   SchemasOfDevelopmentQueries,
@@ -13,6 +15,9 @@ import { resolveDevelopmentScenario } from "@/shared/development/resolve-develop
 import { validateDevelopmentScenarios } from "@/shared/development/validate-development-scenarios";
 
 interface RuntimeOfDevelopmentOverrides {
+  getOverrideOfMutation: (
+    idOfMutation: IdOfDevelopmentMutation,
+  ) => OverrideOfDevelopmentMutation | null;
   getOverrideOfQuery: <TIdOfQuery extends IdOfDevelopmentQuery>(
     idOfQuery: TIdOfQuery,
   ) => OverrideOfDevelopmentQuery<DataOfDevelopmentQuery<TIdOfQuery>> | null;
@@ -28,6 +33,7 @@ interface ParametersOfCreatingRuntimeOfDevelopmentOverrides {
 }
 
 const RUNTIME_WITHOUT_OVERRIDES: RuntimeOfDevelopmentOverrides = {
+  getOverrideOfMutation: () => null,
   getOverrideOfQuery: () => null,
   getOverrideOfRoute: () => null,
   idOfActiveScenario: null,
@@ -47,6 +53,8 @@ const createRuntimeOfDevelopmentOverrides = ({
   const { idOfScenario, scenario } = resolveDevelopmentScenario(validatedConfiguration);
 
   return {
+    getOverrideOfMutation: (idOfMutation: IdOfDevelopmentMutation) =>
+      scenario.mutations?.[idOfMutation] ?? null,
     getOverrideOfQuery: <TIdOfQuery extends IdOfDevelopmentQuery>(idOfQuery: TIdOfQuery) =>
       scenario.queries?.[idOfQuery] ?? null,
     getOverrideOfRoute: (idOfRoute: IdOfDevelopmentRoute) => scenario.routes?.[idOfRoute] ?? null,

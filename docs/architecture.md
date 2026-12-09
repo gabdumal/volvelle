@@ -169,7 +169,7 @@ The route tree is also the primary UI ownership tree:
 
 Create a folder only when it has real contents. Do not recreate `pages/`, `tables/`, or `views/` under features as generic UI buckets. A component should not be moved to `shared/` merely because it is technically reusable; it must have multiple real consumers or be a stable cross-feature primitive.
 
-Shared UI follows the same responsibility-first rule. `shared/components/` groups reusable visual composition by domain (`collections/`, `feedback/`, `layout/`, `navigation/`, and `resources/`); `shared/providers/` owns application context providers; `shared/forms/` separates generic `fields/`, `controls/`, and `layout/`; and `shared/api/`, `shared/development/`, `shared/query/`, `shared/router/`, `shared/hooks/`, and `shared/lib/` retain their infrastructure boundaries. One scenario runtime in `shared/development/` serves both route and query adapters in development. The adapters load their scenario implementations only behind Vite's compile-time development flag; the production build asserts that scenario/runtime/fixture modules are absent. The tracked development scenario catalogue and feature-owned fixture composition stay in `app/composition/`, so lower-level shared modules never depend upward on `app/` or on feature modules. This tooling catalogue is distinct from application API/domain contracts. See the [Development guide](development.md#frontend-development-override-scenarios) for scenario selection, supported states, and fixture workflows. Prefer importing directly from the defining module rather than introducing barrel `index.ts` files for convenience.
+Shared UI follows the same responsibility-first rule. `shared/components/` groups reusable visual composition by domain (`collections/`, `feedback/`, `layout/`, `navigation/`, and `resources/`); `shared/providers/` owns application context providers; `shared/forms/` separates generic `fields/`, `controls/`, and `layout/`; and `shared/api/`, `shared/development/`, `shared/mutation/`, `shared/query/`, `shared/router/`, `shared/hooks/`, and `shared/lib/` retain their infrastructure boundaries. One scenario runtime in `shared/development/` serves route, query, and selected form-mutation adapters in development. The adapters load their scenario implementations only behind Vite's compile-time development flag; the production build asserts that scenario/runtime/fixture modules are absent. The tracked development scenario catalogue and feature-owned fixture composition stay in `app/composition/`, so lower-level shared modules never depend upward on `app/` or on feature modules. This tooling catalogue is distinct from application API/domain contracts. See the [Development guide](development.md#frontend-development-override-scenarios) for scenario selection, supported states, and fixture workflows. Prefer importing directly from the defining module rather than introducing barrel `index.ts` files for convenience.
 
 #### Import boundaries
 
@@ -530,13 +530,14 @@ client/src/shared/components/feedback/        Empty/error/loading states, alerts
 client/src/shared/components/layout/          Page, section, heading and layout primitives
 client/src/shared/components/resources/       Resource breadcrumbs, details, descriptions and deletion
 client/src/shared/components/ui/              Upstream-oriented shadcn primitives; compose, do not customize
-client/src/shared/development/                 Single scenario runtime, exhaustive route/query registries, fixture IDs, and scenario types/validation
+client/src/shared/development/                 Single scenario runtime, exhaustive route/query registries, supported form-mutation identifiers, fixture IDs, and scenario types/validation
 client/src/app/composition/initialize-development-overrides.ts Development-only scenario configuration loading and runtime initialization
 client/src/app/composition/scenarios.example.ts Tracked reference scenario catalogue composed from feature-owned fixtures
 client/src/shared/forms/                      Shared form hooks, fields, controls, layout and validation
 client/src/shared/hooks/                      Generic application hooks
 client/src/shared/lib/                        Domain-independent utilities and helpers
 client/src/shared/providers/                  Application-level context providers
+client/src/shared/mutation/                   Production-safe mutation adapter and development-only scenario mutation overrides
 client/src/shared/query/                      Query keys/operations and production-safe, development-only scenario query adapter
 client/src/shared/diagnostics/                Structured, deduplicated frontend error reporting and safe diagnostic formatting
 client/src/shared/router/                     Shared route loading and development-only scenario adapter, error classification and collection search

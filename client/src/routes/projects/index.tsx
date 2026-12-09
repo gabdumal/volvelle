@@ -109,7 +109,7 @@ const PageToListProjects = ({ onSearchChange, queryOfSearch }: PropsOfPageToList
 
       case "data":
         return (
-          <div className="flex min-w-0 flex-col gap-3">
+          <>
             {typeof stateOfProjects.refreshError === "undefined" ? null : (
               <DataRefreshWarning
                 error={stateOfProjects.refreshError}
@@ -123,7 +123,7 @@ const PageToListProjects = ({ onSearchChange, queryOfSearch }: PropsOfPageToList
               onSearchChange={onSearchChange}
               valueOfSearch={queryOfSearch}
             />
-          </div>
+          </>
         );
 
       case "idle":

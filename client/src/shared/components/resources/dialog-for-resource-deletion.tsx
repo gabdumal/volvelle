@@ -42,7 +42,7 @@ const DialogForResourceDeletion = ({
 }: PropsOfDialogForResourceDeletion) => {
   const [isOpen, setIsOpen] = useState(false);
   const [errorOfDeletion, setErrorOfDeletion] = useState<unknown>(null);
-  const deleteLabel = isDeleting ? "Deleting..." : "Delete";
+  const deleteLabel = isDeleting ? "Deleting…" : "Delete";
 
   const handleOpenChange = (open: boolean): void => {
     setIsOpen(open);

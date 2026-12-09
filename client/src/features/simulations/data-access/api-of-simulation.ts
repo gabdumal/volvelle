@@ -23,6 +23,8 @@ import {
   type CommandErrorOfSimulation,
   type RequestToCreateSimulation_Deserialize as RequestToCreateSimulationDeserialize,
   type RequestToUpdateSimulationAnnotations,
+  type ResponseOfSimulationCreation_Serialize,
+  type ResponseOfSimulationUpdate_Serialize,
   commands,
 } from "@/shared/api/generated/simulations/commands";
 import { ERROR_CODES_OF_SIMULATION } from "@/shared/api/generated/simulations/errors";
@@ -47,7 +49,9 @@ const apiOfSimulation = {
       nameOfResource: "simulation lifecycle",
       schema: SCHEMA_OF_SIMULATION_LIFECYCLE,
     }),
-  create: async (request: RequestToCreateSimulationDeserialize) =>
+  create: async (
+    request: RequestToCreateSimulationDeserialize,
+  ): Promise<ResponseOfSimulationCreation_Serialize> =>
     await executeSimulationCommand({
       command: async () => await commands.createSimulation(request),
       commandIdentifier: "create_simulation",
@@ -152,7 +156,9 @@ const apiOfSimulation = {
       nameOfResource: "simulation lifecycle",
       schema: SCHEMA_OF_SIMULATION_LIFECYCLE,
     }),
-  updateAnnotations: async (request: RequestToUpdateSimulationAnnotations) =>
+  updateAnnotations: async (
+    request: RequestToUpdateSimulationAnnotations,
+  ): Promise<ResponseOfSimulationUpdate_Serialize> =>
     await executeSimulationCommand({
       command: async () => await commands.updateAnnotationsOfSimulation(request),
       commandIdentifier: "update_annotations_of_simulation",

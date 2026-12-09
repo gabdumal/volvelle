@@ -6,6 +6,7 @@ import type {
   ConfigurationOfDevelopmentScenarios,
   OverrideOfDevelopmentRoute,
   OverridesOfDevelopmentQueries,
+  OverridesOfEveryDevelopmentMutation,
   OverridesOfEveryDevelopmentQuery,
   ScenarioOfDevelopment,
 } from "@/shared/development/types-of-development-scenarios";
@@ -53,6 +54,22 @@ import {
   VARIANTS_OF_PROTOTYPE,
   VARIANT_CREATION_REQUIREMENTS,
 } from "@/features/variants/development/fixtures-of-variant";
+
+const OVERRIDE_OF_ERROR_MUTATION = {
+  error: { message: "This form submission failed in the active development scenario." },
+  state: "error",
+} as const;
+
+const OVERRIDES_OF_ALL_FORM_SUBMISSIONS_ERROR = {
+  "projects:create": OVERRIDE_OF_ERROR_MUTATION,
+  "projects:update": OVERRIDE_OF_ERROR_MUTATION,
+  "prototypes:create": OVERRIDE_OF_ERROR_MUTATION,
+  "prototypes:update": OVERRIDE_OF_ERROR_MUTATION,
+  "simulations:create": OVERRIDE_OF_ERROR_MUTATION,
+  "simulations:update-annotations": OVERRIDE_OF_ERROR_MUTATION,
+  "variants:create": OVERRIDE_OF_ERROR_MUTATION,
+  "variants:update-annotations": OVERRIDE_OF_ERROR_MUTATION,
+} satisfies OverridesOfEveryDevelopmentMutation;
 
 const OVERRIDE_OF_PENDING_QUERY = { state: "pending" } as const;
 const OVERRIDE_OF_ERROR_QUERY = {
@@ -291,6 +308,9 @@ const SCENARIOS_OF_QUERY_STATES = {
 const SCENARIOS = {
   normal: {},
   ...SCENARIOS_OF_QUERY_STATES,
+  "forms:submission-errors": {
+    mutations: OVERRIDES_OF_ALL_FORM_SUBMISSIONS_ERROR,
+  },
   "projects:empty": {
     queries: { "projects:list": { data: EMPTY_PROJECTS, state: "success" } },
   },

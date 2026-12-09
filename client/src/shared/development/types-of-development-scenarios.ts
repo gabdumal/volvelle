@@ -1,5 +1,6 @@
 import type { ZodType } from "zod";
 
+import type { IdOfDevelopmentMutation } from "@/shared/development/registry-of-development-mutations";
 import type {
   DataOfDevelopmentQuery,
   IdOfDevelopmentQuery,
@@ -48,7 +49,27 @@ type OverridesOfEveryDevelopmentQuery = {
   >;
 };
 
+interface OverrideOfDevelopmentMutationError {
+  message: string;
+}
+
+interface OverrideOfDevelopmentMutation {
+  delayMs?: number;
+  error: OverrideOfDevelopmentMutationError;
+  state: "error";
+}
+
+type OverridesOfDevelopmentMutations = Partial<
+  Record<IdOfDevelopmentMutation, OverrideOfDevelopmentMutation | null>
+>;
+
+type OverridesOfEveryDevelopmentMutation = Record<
+  IdOfDevelopmentMutation,
+  OverrideOfDevelopmentMutation
+>;
+
 interface ScenarioOfDevelopment {
+  mutations?: OverridesOfDevelopmentMutations;
   queries?: OverridesOfDevelopmentQueries;
   routes?: OverridesOfDevelopmentRoutes;
 }
@@ -69,8 +90,11 @@ export type {
   ConfigurationOfDevelopmentScenarios,
   IdOfDevelopmentQuery,
   IdOfDevelopmentRoute,
+  OverrideOfDevelopmentMutation,
   OverrideOfDevelopmentQuery,
   OverrideOfDevelopmentRoute,
+  OverridesOfDevelopmentMutations,
+  OverridesOfEveryDevelopmentMutation,
   OverridesOfDevelopmentQueries,
   OverridesOfEveryDevelopmentQuery,
   OverridesOfDevelopmentRoutes,
