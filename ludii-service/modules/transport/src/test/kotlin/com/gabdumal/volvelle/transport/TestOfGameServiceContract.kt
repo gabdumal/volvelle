@@ -13,7 +13,7 @@ import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameInspection
 import com.gabdumal.volvelle.transport.games.dto.SelectionModeOfOriginDefinitionInLudiiInspection
-import com.google.gson.Gson
+import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainAll
 import org.eclipse.lsp4j.jsonrpc.services.ServiceEndpoints
@@ -26,7 +26,7 @@ class TestOfGameServiceContract :
         }
 
         test("sidecar DTOs serialize noun-first camelCase field names") {
-            val gson = Gson()
+            val gson = gsonConfiguredForJsonRpc()
             val inspectRequest = gson.toJson(RequestToInspectGame(contentOfSource = "(game \"Chess\")"))
             check(inspectRequest.contains("\"contentOfSource\""))
 
@@ -105,6 +105,13 @@ class TestOfGameServiceContract :
                             ),
                     ),
                 )
+            val decodedInspection = gson.fromJson(inspection, ResponseOfLudiiGameInspection::class.java)
+            check(decodedInspection.originDefinitions[0].kind == KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME)
+            check(
+                decodedInspection.originDefinitions[0].categories[0].selectionMode ==
+                    SelectionModeOfOriginDefinitionInLudiiInspection.FIXED,
+            )
+
             check(inspection.contains("\"kind\":\"defaultGame\""))
             check(inspection.contains("\"selectionMode\":\"fixed\""))
             check(inspection.contains("\"kind\":\"ruleset\""))
@@ -146,5 +153,29 @@ class TestOfGameServiceContract :
             listOf("successOfCompilation", "optionsOfRequest", "optionsInEffect", "diagnostics").forEach { field ->
                 check(compilation.contains("\"$field\""))
             }
+        }
+
+        test("LSP4J protocol enums use explicit string values instead of ordinal values") {
+            val gson = gsonConfiguredForJsonRpc()
+
+            check(gson.toJson(KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME) == "\"defaultGame\"")
+            check(gson.toJson(KindOfOriginDefinitionInLudiiInspection.RULESET) == "\"ruleset\"")
+            check(gson.toJson(SelectionModeOfOriginDefinitionInLudiiInspection.FIXED) == "\"fixed\"")
+            check(gson.toJson(SelectionModeOfOriginDefinitionInLudiiInspection.VARIATION) == "\"variation\"")
+            check(gson.toJson(TerminationReasonOfTrial.GAME_ENDED) == "\"gameEnded\"")
+
+            check(
+                gson.fromJson("\"defaultGame\"", KindOfOriginDefinitionInLudiiInspection::class.java) ==
+                    KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME,
+            )
+            check(
+                gson.fromJson("\"variation\"", SelectionModeOfOriginDefinitionInLudiiInspection::class.java) ==
+                    SelectionModeOfOriginDefinitionInLudiiInspection.VARIATION,
+            )
+            check(
+                runCatching {
+                    gson.fromJson("0", KindOfOriginDefinitionInLudiiInspection::class.java)
+                }.isFailure,
+            )
         }
     })

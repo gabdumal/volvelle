@@ -440,6 +440,10 @@ The worker enforces the requested maximum-turns-per-player limit in its executio
 
 Both Kotlin applications use LSP4J JSON-RPC with Content-Length framing. Each worker has an independent process and peer. The worker is single-request-at-a-time; application-level parallelism comes from multiple isolated JVM processes.
 
+LSP4J's default Gson configuration serializes Kotlin enums as integer ordinals. The shared launcher must override that adapter for protocol enums and emit the explicit string values expected by Rust Serde (for example, `defaultGame`, `ruleset`, `fixed`, and `variation`). Test this through LSP4J's `MessageJsonHandler` Gson builder, not a standalone `Gson`, because standalone Gson does not reproduce LSP4J's enum adapter.
+
+Each JVM entry point captures stdout for JSON-RPC and redirects `System.out` to stderr before constructing any Ludii-backed services. Preserve this ordering: a library initialized before redirection could retain the original stdout stream and corrupt Content-Length response frames with diagnostic output.
+
 The launcher requires Java 25 or newer and packages the Ludii 1.3.14 JAR with each independent runtime distribution. The JAR itself is an external local dependency and must not be edited.
 
 ### 8.3 Ludii behavior verified against 1.3.14

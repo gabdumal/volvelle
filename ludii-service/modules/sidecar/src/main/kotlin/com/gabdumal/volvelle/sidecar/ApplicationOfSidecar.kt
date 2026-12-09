@@ -11,12 +11,13 @@ import com.gabdumal.volvelle.service.ludii.compilation.CompilerOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.inspection.InspectorOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.transport.ServerOfRpc
+import java.io.PrintStream
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
 
 /** Composition root for the long-lived production Ludii sidecar process. */
 class ApplicationOfSidecar {
-    fun run() {
+    fun run(protocolOutput: PrintStream) {
         System.err.println("Starting Volvelle Ludii service")
 
         val executorForRequests =
@@ -50,7 +51,7 @@ class ApplicationOfSidecar {
                     serviceOfGame,
                     serviceOfAgents,
                 )
-            ServerOfRpc.start(serviceOfVolvelle)
+            ServerOfRpc.start(serviceOfVolvelle, protocolOutput)
         } finally {
             executorForRequests.shutdownNow()
         }

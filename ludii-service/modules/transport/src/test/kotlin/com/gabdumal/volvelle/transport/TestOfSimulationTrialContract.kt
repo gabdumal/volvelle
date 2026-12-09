@@ -11,7 +11,6 @@ import com.gabdumal.volvelle.transport.simulations.dto.ResultOfLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TimingOfAgent
 import com.gabdumal.volvelle.transport.simulations.dto.TurnsOfPlayer
-import com.google.gson.Gson
 import com.google.gson.JsonObject
 import io.kotest.core.spec.style.FunSpec
 
@@ -49,7 +48,7 @@ class TestOfSimulationTrialContract :
                             ),
                         ),
                 )
-            val json = Gson().toJson(request)
+            val json = gsonConfiguredForJsonRpc().toJson(request)
 
             check(json.contains("\"numberOfPlayer\""))
             check(json.contains("\"slotOfAgent\""))
@@ -79,7 +78,8 @@ class TestOfSimulationTrialContract :
                 ResponseOfLudiiTrialExecution(
                     outcome = OutcomeOfLudiiTrialExecution.Completed(result),
                 )
-            val json = Gson().toJson(response)
+            val gson = gsonConfiguredForJsonRpc()
+            val json = gson.toJson(response)
 
             listOf(
                 "numberOfWinningPlayer",
@@ -93,22 +93,22 @@ class TestOfSimulationTrialContract :
             check(json.contains("\"status\":\"completed\""))
             check(!json.contains("messageOfFailure"))
 
-            val decoded = Gson().fromJson(json, ResponseOfLudiiTrialExecution::class.java)
+            val decoded = gson.fromJson(json, ResponseOfLudiiTrialExecution::class.java)
             check(decoded.outcome is OutcomeOfLudiiTrialExecution.Completed)
 
             val truncatedJson =
-                Gson().toJson(
+                gson.toJson(
                     ResponseOfLudiiTrialExecution(
                         outcome = OutcomeOfLudiiTrialExecution.Truncated(result),
                     ),
                 )
             check(truncatedJson.contains("\"status\":\"truncated\""))
-            val decodedTruncated = Gson().fromJson(truncatedJson, ResponseOfLudiiTrialExecution::class.java)
+            val decodedTruncated = gson.fromJson(truncatedJson, ResponseOfLudiiTrialExecution::class.java)
             check(decodedTruncated.outcome is OutcomeOfLudiiTrialExecution.Truncated)
         }
 
         test("failed trial outcomes serialize without a result and reject invalid shapes") {
-            val gson = Gson()
+            val gson = gsonConfiguredForJsonRpc()
             val response =
                 ResponseOfLudiiTrialExecution(
                     OutcomeOfLudiiTrialExecution.Failed("agent failed"),

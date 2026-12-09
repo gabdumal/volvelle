@@ -103,7 +103,7 @@ SQLx currently uses runtime query APIs in persistence modules. The repository ha
 
 ## Cross-language boundary contracts
 
-Treat the Kotlin JSON-RPC DTOs, Rust RPC transport types, Rust application/domain types, and Specta-generated TypeScript contracts as distinct layers. Convert transport values into application-owned types at the Rust boundary; do not persist or expose Kotlin transport DTOs as domain models. For finite protocol values such as origin definition kind, selection mode, and trial termination reason, use typed enums on both sides with explicit serialized spellings. Required JSON fields should be required in both Kotlin and Rust; nullable fields should represent a real domain option rather than tolerate missing required data.
+Treat the Kotlin JSON-RPC DTOs, Rust RPC transport types, Rust application/domain types, and Specta-generated TypeScript contracts as distinct layers. Convert transport values into application-owned types at the Rust boundary; do not persist or expose Kotlin transport DTOs as domain models. For finite protocol values such as origin definition kind, selection mode, and trial termination reason, use typed enums on both sides with explicit serialized spellings. LSP4J's default Gson adapter serializes enums as integer ordinals, so register explicit string adapters in the shared `ServerOfRpc` launcher for every enum crossing the JSON-RPC boundary. Contract tests must use `MessageJsonHandler.defaultGsonBuilder()` plus the production adapter configuration; testing with standalone `Gson()` does not exercise LSP4J's production enum behavior. Required JSON fields should be required in both Kotlin and Rust; nullable fields should represent a real domain option rather than tolerate missing required data.
 
 For numeric fields, document the shared range explicitly. Kotlin `Long` is used where it must represent the full range of Rust `u32` values; newly created simulations must enforce narrower Ludii `Int` API limits in Rust, and Kotlin must validate those limits before conversion. Reconstitution must keep older immutable simulation records readable even if they contain a previously accepted out-of-range value; the Kotlin executor rejects such a value explicitly rather than narrowing it. Preserve JSON field spellings when renaming source-language types, unless a separate wire-contract change is explicitly intended.
 
@@ -302,6 +302,8 @@ Build the two production distributions with:
 ```
 
 The sidecar and simulation worker are separate distributions and entry points. Do not combine them into one assumed application JAR. The worker pool starts multiple instances of the simulation-worker distribution; every process has its own JSON-RPC peer and executes at most one trial at a time.
+
+Both JVM entry points must capture stdout for the JSON-RPC protocol and redirect `System.out` to stderr before constructing any Ludii-backed service. Keep diagnostics off stdout so they cannot corrupt Content-Length framed responses.
 
 ## Simulation execution configuration
 

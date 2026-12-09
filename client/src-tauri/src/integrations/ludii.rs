@@ -160,8 +160,9 @@ impl RuntimeOfLudii {
             .map_err(|error| format!("Could not send LudiiService request '{method}': {error}"))?;
 
         let started_at = Instant::now();
-        match call.wait_typed() {
-            Ok(response) => {
+        match call.wait() {
+            Ok(raw_response) => {
+                let response = decode_ludii_response(method, raw_response.as_str())?;
                 if matches!(method, "ludii.listAgentsForGame" | "ludii.inspectAgents") {
                     tracing::info!(
                         rpc_method = method,
@@ -226,6 +227,40 @@ impl RuntimeOfLudii {
             }
         }
     }
+}
+
+fn decode_ludii_response<TResponse: DeserializeOwned>(
+    method: &str,
+    raw_response: &str,
+) -> Result<TResponse, String> {
+    serde_json::from_str(raw_response).map_err(|error| {
+        let bytes_around_error = hex_bytes_around_json_error(raw_response, &error);
+        format!(
+            "LudiiService response for '{method}' could not be decoded: {error}; \
+             response_bytes={}; bytes_around_error_hex=[{bytes_around_error}]",
+            raw_response.len(),
+        )
+    })
+}
+
+fn hex_bytes_around_json_error(raw_response: &str, error: &serde_json::Error) -> String {
+    let bytes = raw_response.as_bytes();
+    let start_of_line = raw_response
+        .split_inclusive('\n')
+        .take(error.line().saturating_sub(1))
+        .map(str::len)
+        .sum::<usize>();
+    let offset = start_of_line
+        .saturating_add(error.column().saturating_sub(1))
+        .min(bytes.len());
+    let start = offset.saturating_sub(12);
+    let end = offset.saturating_add(12).min(bytes.len());
+
+    bytes[start..end]
+        .iter()
+        .map(|byte| format!("{byte:02X}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 impl ServiceForLudiiGame for RuntimeOfLudii {
@@ -672,7 +707,19 @@ fn stop_ludii_service_process(shared_process_of_ludii_service: &SharedProcessOfL
 
 #[cfg(test)]
 mod tests {
-    use super::{LudiiAgentsForGame, parse_java_major_version};
+    use super::{LudiiAgentsForGame, hex_bytes_around_json_error, parse_java_major_version};
+
+    #[test]
+    fn reports_only_hex_bytes_around_an_invalid_response_position() {
+        let raw_response = r#"{"privateLabel":"do not include","value": }"#;
+        let error = serde_json::from_str::<serde_json::Value>(raw_response).unwrap_err();
+
+        let context = hex_bytes_around_json_error(raw_response, &error);
+
+        assert!(context.contains("7D"));
+        assert!(!context.contains("privateLabel"));
+        assert!(!context.contains("do not include"));
+    }
 
     #[test]
     fn deserializes_noun_first_ludii_agent_metadata_fields() {

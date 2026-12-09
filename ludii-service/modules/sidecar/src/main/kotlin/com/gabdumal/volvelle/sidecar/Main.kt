@@ -1,5 +1,8 @@
 package com.gabdumal.volvelle.sidecar
 
+import com.gabdumal.volvelle.transport.ServerOfRpc
+
 fun main() {
-    ApplicationOfSidecar().run()
+    val protocolOutput = ServerOfRpc.redirectStandardOutputToStandardError()
+    ApplicationOfSidecar().run(protocolOutput)
 }
