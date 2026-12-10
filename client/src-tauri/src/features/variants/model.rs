@@ -1,6 +1,5 @@
 use std::collections::HashSet;
 
-
 use crate::shared::domain::ids::{IdOfPrototype, IdOfVariant};
 
 use super::{
