@@ -3,8 +3,13 @@ import type { ReactNode } from "react";
 
 import type { InstanceOfDataTable } from "@/shared/components/collections/data-table/core/types-of-data-table";
 
-import { InputForSearch } from "@/shared/components/collections/input-for-search";
+import { FiltersOfDataTable } from "@/shared/components/collections/data-table/controls/filters-of-data-table";
+import {
+  InputForSearch,
+  SkeletonOfInputForSearch,
+} from "@/shared/components/collections/input-for-search";
 import { SelectWithLabel } from "@/shared/components/collections/select-with-label";
+import { Skeleton } from "@/shared/components/ui/skeleton";
 import { INDEX_OF_FIRST } from "@/shared/lib/utils";
 
 interface OptionForMobileSort {
@@ -30,6 +35,51 @@ const getMobileSortValue = (
 
   return firstSort.desc ? "desc" : "asc";
 };
+
+const COUNT_OF_EMPTY_FILTERS = 0;
+const KEYS_OF_FILTER_SKELETON = [
+  "filter-one",
+  "filter-two",
+  "filter-three",
+  "filter-four",
+] as const;
+
+const CLASS_OF_FILTER_SKELETON: Record<"default" | "sm", string> = {
+  default: "h-9 w-full rounded-3xl @2xl/page:w-auto",
+  sm: "h-8 w-full rounded-3xl @2xl/page:w-auto",
+};
+
+interface PropsOfSkeletonOfToolbarOfDataTable {
+  countOfFilters: number;
+  isMobileSortVisible: boolean;
+  sizeOfFilters: "default" | "sm";
+}
+
+const SkeletonOfToolbarOfDataTable = ({
+  countOfFilters,
+  isMobileSortVisible,
+  sizeOfFilters,
+}: PropsOfSkeletonOfToolbarOfDataTable) => (
+  <div className="flex min-w-0 flex-col gap-2">
+    <div className="min-w-0">
+      <SkeletonOfInputForSearch />
+    </div>
+
+    {countOfFilters > COUNT_OF_EMPTY_FILTERS ? (
+      <FiltersOfDataTable>
+        {KEYS_OF_FILTER_SKELETON.slice(INDEX_OF_FIRST, countOfFilters).map((key) => (
+          <Skeleton className={CLASS_OF_FILTER_SKELETON[sizeOfFilters]} key={key} />
+        ))}
+      </FiltersOfDataTable>
+    ) : null}
+
+    {isMobileSortVisible ? (
+      <div className="@2xl/page:w-36z w-full @2xl/page:hidden">
+        <Skeleton className="h-8 w-full rounded-3xl" />
+      </div>
+    ) : null}
+  </div>
+);
 
 const ToolbarOfDataTable = <TData extends RowData>({
   children,
@@ -94,5 +144,5 @@ const ToolbarOfDataTable = <TData extends RowData>({
   );
 };
 
-export { ToolbarOfDataTable };
+export { SkeletonOfToolbarOfDataTable, ToolbarOfDataTable };
 export type { OptionForMobileSort, PropsOfToolbarOfDataTable };

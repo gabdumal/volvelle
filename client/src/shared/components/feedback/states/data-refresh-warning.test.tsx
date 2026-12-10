@@ -12,8 +12,8 @@ describe("DataRefreshWarning", () => {
 
     const feedback = container.querySelector('[data-slot="empty"]');
 
-    expect(feedback).toHaveClass("border-amber-500/30", "bg-amber-500/5");
-    expect(feedback).not.toHaveClass("bg-destructive/5");
+    expect(feedback).toHaveClass("border", "border-amber-500/30");
+    expect(feedback).not.toHaveClass("border-destructive/30");
     expect(
       screen.getByRole("heading", { name: "Showing previously loaded information" }),
     ).toBeInTheDocument();

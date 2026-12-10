@@ -29,7 +29,7 @@ describe("StateOfDataLoadingError", () => {
 
     const feedback = container.querySelector('[data-slot="empty"]');
 
-    expect(feedback).toHaveClass("border-destructive/30", "bg-destructive/5");
+    expect(feedback).toHaveClass("border", "border-destructive/30");
     expect(screen.getByRole("heading", { name: "Information unavailable" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(loggedCalls).toHaveLength(COUNT_OF_EXPECTED_ERROR_LOGS);

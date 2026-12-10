@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { Feedback } from "@/shared/components/feedback/feedback";
 
 describe("Feedback", () => {
-  it("defaults to muted tone, no border, no assertive announcement, and an h2 heading", () => {
+  it("defaults to muted tone, a simple border, no assertive announcement, and an h2 heading", () => {
     const { container } = render(
       <Feedback description="Create a record to get started." icon={<span />} title="No records" />,
     );
@@ -12,7 +12,7 @@ describe("Feedback", () => {
     const feedback = container.querySelector('[data-slot="empty"]');
     const feedbackIcon = container.querySelector('[data-slot="empty-icon"]');
 
-    expect(feedback).toHaveClass("border-0", "bg-muted/30");
+    expect(feedback).toHaveClass("border", "border-border");
     expect(feedbackIcon).toHaveClass("bg-muted", "text-muted-foreground");
     expect(screen.getByRole("heading", { name: "No records" }).tagName).toBe("H2");
     expect(screen.getByText("Create a record to get started.")).toBeInTheDocument();
@@ -58,10 +58,7 @@ describe("Feedback", () => {
       />,
     );
 
-    expect(container.querySelector('[data-slot="empty"]')).toHaveClass(
-      "border-primary/30",
-      "bg-primary/5",
-    );
+    expect(container.querySelector('[data-slot="empty"]')).toHaveClass("border-primary/30");
     expect(container.querySelector('[data-slot="empty-icon"]')).toHaveClass(
       "bg-primary/10",
       "text-primary",
@@ -86,7 +83,7 @@ describe("Feedback", () => {
     const feedback = container.querySelector('[data-slot="empty"]');
     const content = container.querySelector('[data-slot="empty-content"]');
 
-    expect(feedback).toHaveClass("border-amber-500/30", "bg-amber-500/5");
+    expect(feedback).toHaveClass("border-amber-500/30");
     expect(container.querySelector('[data-slot="empty-icon"]')).toHaveClass("text-amber-600");
     expect(content?.lastElementChild).toHaveTextContent("Retry refresh");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -103,10 +100,7 @@ describe("Feedback", () => {
       />,
     );
 
-    expect(container.querySelector('[data-slot="empty"]')).toHaveClass(
-      "border-destructive/30",
-      "bg-destructive/5",
-    );
+    expect(container.querySelector('[data-slot="empty"]')).toHaveClass("border-destructive/30");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Diagnostic details" })).not.toBeInTheDocument();
   });

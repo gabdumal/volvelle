@@ -10,12 +10,12 @@ import type { FeaturesOfDataTable } from "@/shared/components/collections/data-t
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for-simulation-status";
 import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
+import { SkeletonOfDataTable } from "@/shared/components/collections/data-table-of-records";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
 import { PaginationOfDataTable } from "@/shared/components/collections/data-table/controls/pagination-of-data-table";
 import { ResultsOfDataTable } from "@/shared/components/collections/data-table/controls/results-of-data-table";
 import { ToolbarOfDataTable } from "@/shared/components/collections/data-table/controls/toolbar-of-data-table";
 import { DataTable } from "@/shared/components/collections/data-table/core/data-table";
-import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
 import { ViewOfDataTable } from "@/shared/components/collections/data-table/views/view-of-data-table";
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { EmptyStateForSearchResults } from "@/shared/components/collections/empty-state-for-search-results";

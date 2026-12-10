@@ -226,6 +226,7 @@ const SectionOfSimulationTrialHistory = ({
             labelForSearch="Search trial history"
             minimumWidthOfTable="min-w-96"
             responsiveMode="horizontal-scroll"
+            sizeOfFiltersForSkeleton="sm"
           />
         );
 

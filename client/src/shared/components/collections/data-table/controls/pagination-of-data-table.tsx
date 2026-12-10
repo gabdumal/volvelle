@@ -5,12 +5,23 @@ import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import type { InstanceOfDataTable } from "@/shared/components/collections/data-table/core/types-of-data-table";
 
 import { Button } from "@/shared/components/ui/button";
+import { Skeleton } from "@/shared/components/ui/skeleton";
 import { AT_LEAST_ONE, INDEX_OF_FIRST } from "@/shared/lib/utils";
 
 interface PropsOfPaginationOfDataTable<TData extends RowData> {
   alwaysVisible?: boolean;
   table: InstanceOfDataTable<TData>;
 }
+
+const SkeletonOfPaginationOfDataTable = () => (
+  <div className="flex items-center justify-between gap-3">
+    <Skeleton className="h-4 w-24" />
+    <div className="flex items-center gap-1">
+      <Skeleton className="size-8 rounded-4xl border border-border" />
+      <Skeleton className="size-8 rounded-4xl border border-border" />
+    </div>
+  </div>
+);
 
 const PaginationOfDataTable = <TData extends RowData>({
   alwaysVisible = false,
@@ -62,5 +73,5 @@ const PaginationOfDataTable = <TData extends RowData>({
   );
 };
 
-export { PaginationOfDataTable };
+export { PaginationOfDataTable, SkeletonOfPaginationOfDataTable };
 export type { PropsOfPaginationOfDataTable };

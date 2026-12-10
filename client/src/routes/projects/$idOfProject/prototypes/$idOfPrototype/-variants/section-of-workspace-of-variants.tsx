@@ -13,7 +13,7 @@ import {
   type VariantsForWorkspace,
   WorkspaceOfVariants,
 } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/workspace-of-variants";
-import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
+import { SkeletonOfDataTable } from "@/shared/components/collections/data-table-of-records";
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
