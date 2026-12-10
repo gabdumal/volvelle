@@ -232,6 +232,7 @@ const SectionOfSimulationTrialHistory = ({
       case "idle":
         return (
           <Feedback
+            assertive={false}
             border="dashed"
             description="Trial records will appear here as the simulation progresses."
             headingLevel="h3"
@@ -253,6 +254,7 @@ const SectionOfSimulationTrialHistory = ({
             )}
             {stateOfTrials.data.length === EMPTY ? (
               <Feedback
+                assertive={false}
                 border="dashed"
                 description="Trial records will appear here as the simulation progresses."
                 headingLevel="h3"
@@ -278,6 +280,7 @@ const SectionOfSimulationTrialHistory = ({
 
                   return hasActiveFilter ? (
                     <Feedback
+                      assertive={false}
                       border="dashed"
                       description="Try changing the search terms or status filter."
                       headingLevel="h3"
@@ -287,6 +290,7 @@ const SectionOfSimulationTrialHistory = ({
                     />
                   ) : (
                     <Feedback
+                      assertive={false}
                       border="dashed"
                       description="Trial records will appear here as the simulation progresses."
                       headingLevel="h3"

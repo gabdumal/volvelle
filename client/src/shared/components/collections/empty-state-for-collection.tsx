@@ -16,6 +16,8 @@ const EmptyStateForCollection = ({
   nameOfEntity,
 }: PropsOfEmptyStateForCollection) => (
   <Feedback
+    assertive={false}
+    border="simple"
     description={description}
     headingLevel={headingLevel ?? "h2"}
     icon={<IconFolderPlus />}

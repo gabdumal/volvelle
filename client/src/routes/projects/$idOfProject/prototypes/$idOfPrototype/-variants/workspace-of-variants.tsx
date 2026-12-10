@@ -30,6 +30,7 @@ const EmptyStateForIncludedVariants = () => {
 
   return (
     <Feedback
+      assertive={false}
       border="dashed"
       description="All generated variants are hidden."
       headingLevel="h3"
@@ -147,7 +148,8 @@ const SectionOfVariantManagement = ({
         <>
           {mutation.error === null ? null : (
             <Feedback
-              announcement="assertive"
+              assertive
+              border="simple"
               description="The variant activation changes could not be saved."
               error={mutation.error}
               headingLevel="h3"

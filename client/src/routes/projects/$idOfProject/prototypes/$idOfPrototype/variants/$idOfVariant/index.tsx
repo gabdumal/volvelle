@@ -102,7 +102,7 @@ const SectionOfVariantConfiguration = ({
         </EntryOfDescriptionList>
 
         <EntryOfDescriptionList term="Fingerprint">
-          <code className="block max-w-full overflow-x-auto text-xs whitespace-nowrap text-muted-foreground">
+          <code className="block h-max max-w-full overflow-x-auto text-xs whitespace-nowrap text-muted-foreground">
             {variant.fingerprint}
           </code>
         </EntryOfDescriptionList>

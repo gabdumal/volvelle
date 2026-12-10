@@ -70,7 +70,8 @@ const DataRefreshWarning = ({
       </span>
 
       <Feedback
-        announcement="none"
+        assertive={false}
+        border="simple"
         contextOfErrorReport={ERROR_REPORT_CONTEXT}
         description={descriptionOfStatus}
         error={errorToDisplay}

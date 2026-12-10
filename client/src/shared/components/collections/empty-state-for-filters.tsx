@@ -11,6 +11,7 @@ interface PropsOfEmptyStateForFilters {
 
 const EmptyStateForFilters = ({ headingLevel, nameOfEntity }: PropsOfEmptyStateForFilters) => (
   <Feedback
+    assertive={false}
     border="dashed"
     description="Try adjusting or clearing the search and filters."
     headingLevel={headingLevel ?? "h2"}

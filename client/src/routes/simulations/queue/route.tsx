@@ -296,6 +296,7 @@ const OverviewOfSimulationQueue = () => {
 
       {hasQueueStatusData && idOfActiveSimulation === null ? (
         <Feedback
+          assertive={false}
           border="dashed"
           description="The execution slot is available. A queued simulation will start when one is waiting."
           headingLevel="h2"
@@ -355,6 +356,8 @@ const OverviewOfSimulationQueue = () => {
 
       {hasQueuedSimulationsData && !hasQueuedSimulations ? (
         <Feedback
+          assertive={false}
+          border="simple"
           description="New simulations are automatically added here and start when the execution slot becomes available."
           headingLevel="h3"
           icon={<IconActivity />}

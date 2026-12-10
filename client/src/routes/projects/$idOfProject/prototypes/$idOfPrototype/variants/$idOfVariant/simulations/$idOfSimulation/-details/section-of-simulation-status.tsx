@@ -52,6 +52,7 @@ const SectionOfSimulationStatus = ({
   <Section title="Status">
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
       <StatusOfSimulation simulation={simulation} />
+
       <ActionsOfSimulationLifecycle
         isPending={isPending}
         onForceStop={onForceStop}
@@ -61,9 +62,11 @@ const SectionOfSimulationStatus = ({
         simulation={simulation}
       />
     </div>
+
     {errorOfLifecycleAction === null ? null : (
       <Feedback
-        announcement="assertive"
+        assertive
+        border="simple"
         description="The operation could not be completed. Check the current simulation status before trying again."
         error={errorOfLifecycleAction.error}
         headingLevel="h3"

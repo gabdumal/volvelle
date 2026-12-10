@@ -5,7 +5,7 @@ const SkeletonOfMobileRowOfResource = () => (
   <Item size="sm" variant="outline">
     <ItemContent>
       <ItemTitle className="w-full">
-        <Skeleton className="h-[24px] w-1/2" />
+        <Skeleton className="h-6 w-1/2" />
       </ItemTitle>
     </ItemContent>
     <ItemActions>

@@ -30,7 +30,8 @@ const StateOfMissingEntity = ({
       </span>
 
       <Feedback
-        announcement="none"
+        assertive={false}
+        border="simple"
         description={description}
         headingLevel={headingLevel}
         icon={<IconZoomCancel aria-hidden="true" />}

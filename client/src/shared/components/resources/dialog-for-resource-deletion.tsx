@@ -101,7 +101,8 @@ const DialogForResourceDeletion = ({
         </AlertDialogHeader>
         {errorOfDeletion === null ? null : (
           <Feedback
-            announcement="assertive"
+            assertive
+            border="simple"
             description={`The ${namesOfEntity.singular} could not be deleted. The dialog remains open so you can review the error and retry.`}
             error={errorOfDeletion}
             headingLevel="h3"

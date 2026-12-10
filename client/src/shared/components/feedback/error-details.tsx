@@ -1,5 +1,6 @@
 import { IconChevronDown } from "@tabler/icons-react";
 
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Button } from "@/shared/components/ui/button";
 import {
   CodeBlock,
@@ -25,14 +26,16 @@ const ErrorDetails = ({ error }: PropsOfErrorDetails) => {
 
   return (
     <Collapsible className="w-full">
-      <CollapsibleTrigger
-        render={
-          <Button className="w-full" size="sm" variant="ghost">
-            Diagnostic details
-            <IconChevronDown aria-hidden="true" />
-          </Button>
-        }
-      />
+      <ContainerOfPills>
+        <CollapsibleTrigger
+          render={
+            <Button size="sm" variant="ghost">
+              Diagnostic details
+              <IconChevronDown aria-hidden="true" />
+            </Button>
+          }
+        />
+      </ContainerOfPills>
 
       <CollapsibleContent className="pt-1">
         <CodeBlock size="sm">

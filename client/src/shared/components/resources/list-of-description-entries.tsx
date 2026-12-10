@@ -34,7 +34,7 @@ const EntryOfDescriptionList = ({
     )}
   >
     <dt className="font-medium">{term}</dt>
-    <dd className={cn("min-w-0 text-sm", valueClassName)}>{children}</dd>
+    <dd className={cn("flex min-w-0 flex-col justify-end text-sm", valueClassName)}>{children}</dd>
   </div>
 );
 

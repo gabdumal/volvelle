@@ -45,10 +45,21 @@ const SectionOfPrototypeConfiguration = ({
     switch (state.kind) {
       case "loading":
         return (
-          <div aria-label="Loading prototype configuration" className="flex flex-col gap-3">
-            <Skeleton className="h-[22.5px] w-[205.97px]" />
-            <Skeleton className="h-30 w-full" />
-            <Skeleton className="h-30 w-full" />
+          <div aria-label="Loading prototype configuration" className="flex flex-col gap-6">
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-6.75 w-[152.11px]" />
+              <div className="grid gap-3 @2xl/page:grid-cols-2">
+                <Skeleton className="h-30 w-full" />
+                <Skeleton className="h-30 w-full" />
+              </div>
+            </div>
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-6.75 w-[208.72px]" />
+              <div className="grid gap-3 @2xl/page:grid-cols-2">
+                <Skeleton className="h-30 w-full" />
+                <Skeleton className="h-30 w-full" />
+              </div>
+            </div>
           </div>
         );
 

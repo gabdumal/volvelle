@@ -24,7 +24,8 @@ const StateOfUnexpectedError = ({ error, returnToParent }: PropsOfStateOfUnexpec
     </span>
 
     <Feedback
-      announcement="none"
+      assertive={false}
+      border="simple"
       contextOfErrorReport={ERROR_REPORT_CONTEXT}
       description="An unexpected error prevented this content from being displayed."
       error={error}

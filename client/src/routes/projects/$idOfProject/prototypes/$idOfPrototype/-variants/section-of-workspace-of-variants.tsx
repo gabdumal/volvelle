@@ -1,4 +1,4 @@
-import { IconBoxMultiple, IconPlus } from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -7,13 +7,14 @@ import type {
   VariantInPrototypeList,
 } from "@/shared/api/generated/variants/commands";
 
+import { DEFINITION_OF_VARIANT } from "@/features/variants/data-access/definition-of-variant";
 import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
 import {
   type VariantsForWorkspace,
   WorkspaceOfVariants,
 } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/workspace-of-variants";
 import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
-import { Feedback } from "@/shared/components/feedback/feedback";
+import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
@@ -41,12 +42,10 @@ const SkeletonOfWorkspaceOfVariants = () => (
 );
 
 const EmptyStateForWorkspaceOfVariants = () => (
-  <Feedback
-    description="Create a variant or add one after reviewing the prototype configuration."
+  <EmptyStateForCollection
+    description="Variants describe a configuration of options on a prototype."
     headingLevel="h3"
-    icon={<IconBoxMultiple />}
-    title="No variants yet"
-    tone="muted"
+    nameOfEntity={DEFINITION_OF_VARIANT.names.singular}
   />
 );
 

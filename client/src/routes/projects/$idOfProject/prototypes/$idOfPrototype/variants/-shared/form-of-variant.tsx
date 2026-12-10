@@ -416,7 +416,8 @@ const FormOfVariant = (props: PropsOfFormOfVariant) => {
       >
         {errorOfOpeningExistingVariant === null ? null : (
           <Feedback
-            announcement="assertive"
+            assertive
+            border="simple"
             description="The variant is available, but its details page could not be opened. Retry the action or use the breadcrumbs to return."
             error={errorOfOpeningExistingVariant}
             headingLevel="h2"

@@ -90,6 +90,7 @@ const ViewOfDataTable = <TData extends RowData>({
                 </TableRow>
               ))}
             </TableHeader>
+
             <TableBody>
               {visibleRows.map((row) => (
                 <TableRow key={row.id}>

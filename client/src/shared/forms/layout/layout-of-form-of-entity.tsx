@@ -70,7 +70,8 @@ const LayoutOfFormOfEntity = ({
     <>
       {errorOfForm === null ? null : (
         <Feedback
-          announcement="assertive"
+          assertive
+          border="simple"
           description={errorOfForm.description}
           error={errorOfForm.error}
           headingLevel="h2"

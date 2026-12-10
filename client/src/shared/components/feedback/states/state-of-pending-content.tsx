@@ -1,27 +1,21 @@
 import { Spinner } from "@/shared/components/ui/spinner";
 
 interface PropsOfStateOfPendingContent {
-  label?: string;
+  label?: string | null;
 }
 
-const StateOfPendingContent = ({ label = "Loading…" }: PropsOfStateOfPendingContent) => {
-  const statusAnnouncement = (
+const StateOfPendingContent = ({ label = null }: PropsOfStateOfPendingContent) => (
+  <div>
     <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
-      {label}
+      {label === null ? "Loading…" : label}
     </span>
-  );
 
-  return (
-    <>
-      {statusAnnouncement}
-
-      <div aria-busy="true" className="flex items-center justify-center gap-3">
-        <Spinner aria-hidden="true" className="size-8" />
-        <span aria-hidden="true">{label}</span>
-      </div>
-    </>
-  );
-};
+    <div aria-busy="true" className="flex items-center justify-center gap-3">
+      <Spinner aria-hidden="true" className="size-8" />
+      {label === null ? null : <span aria-hidden="true">{label}</span>}
+    </div>
+  </div>
+);
 
 export { StateOfPendingContent };
 export type { PropsOfStateOfPendingContent };

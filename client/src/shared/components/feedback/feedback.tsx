@@ -21,7 +21,7 @@ const DEFAULT_CONTEXT_OF_ERROR_REPORT = { boundary: "feedback", component: "Feed
 
 const variantsOfFeedback = cva("", {
   defaultVariants: {
-    border: "none",
+    border: "simple",
     tone: "muted",
   },
   variants: {
@@ -31,10 +31,10 @@ const variantsOfFeedback = cva("", {
       simple: "border",
     },
     tone: {
-      destructive: "border-destructive/30 bg-destructive/5",
-      muted: "border-border bg-muted/30",
-      primary: "border-primary/30 bg-primary/5",
-      warning: "border-amber-500/30 bg-amber-500/5",
+      destructive: "border-destructive/30",
+      muted: "border-border",
+      primary: "border-primary/30",
+      warning: "border-amber-500/30",
     },
   },
 });
@@ -82,7 +82,7 @@ const variantsOfFeedbackDescription = cva("", {
 });
 
 interface PropsOfFeedback extends PropsWithChildren, VariantProps<typeof variantsOfFeedback> {
-  announcement?: "assertive" | "none";
+  assertive?: boolean;
   className?: string;
   contextOfErrorReport?: ContextOfErrorReport;
   description?: ReactNode;
@@ -93,7 +93,7 @@ interface PropsOfFeedback extends PropsWithChildren, VariantProps<typeof variant
 }
 
 const Feedback = ({
-  announcement,
+  assertive = false,
   border,
   children,
   className,
@@ -107,13 +107,12 @@ const Feedback = ({
 }: PropsOfFeedback) => {
   useReportError(error, contextOfErrorReport);
 
-  const shouldAnnounceAssertively = announcement ?? tone === "destructive";
   const hasError = typeof error !== "undefined" && error !== null;
   const hasContent = hasError || (typeof children !== "undefined" && children !== null);
 
   return (
     <Empty className={cn(variantsOfFeedback({ border, tone }), className)}>
-      {shouldAnnounceAssertively ? (
+      {assertive ? (
         <span aria-atomic="true" className="sr-only" role="alert">
           {title}. {description}
         </span>

@@ -40,7 +40,8 @@ import { loadQueryWithDevelopmentState } from "@/shared/router/loading-of-entity
 
 const StateOfUnavailableAgents = () => (
   <Feedback
-    border="none"
+    assertive={false}
+    border="simple"
     description="Ludii did not report any compatible agents for this game."
     headingLevel="h2"
     icon={<IconUsers />}
@@ -125,7 +126,8 @@ const PageToCreateSimulation = ({
 
           {errorOfNavigation === null ? null : (
             <Feedback
-              announcement="assertive"
+              assertive
+              border="simple"
               description="The variant page could not be opened. Retry the navigation or use the breadcrumb to return to the variant."
               error={errorOfNavigation}
               headingLevel="h2"

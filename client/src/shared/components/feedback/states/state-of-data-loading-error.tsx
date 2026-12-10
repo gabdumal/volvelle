@@ -59,16 +59,6 @@ const StateOfDataLoadingError = ({
     });
   };
 
-  const actions = (
-    <ContainerOfPills>
-      {returnToParent ? <ReturnToParentAction {...returnToParent} /> : null}
-      <Button disabled={isPending} onClick={handleRetry} size="sm" variant="outline">
-        <IconRefresh aria-hidden="true" className={isPending ? "animate-spin" : ""} />
-        {isPending ? "Retrying…" : "Try again"}
-      </Button>
-    </ContainerOfPills>
-  );
-
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
@@ -76,7 +66,8 @@ const StateOfDataLoadingError = ({
       </span>
 
       <Feedback
-        announcement="none"
+        assertive={false}
+        border="simple"
         contextOfErrorReport={ERROR_REPORT_CONTEXT}
         description={descriptionOfError}
         error={errorToDisplay}
@@ -85,7 +76,13 @@ const StateOfDataLoadingError = ({
         title={title}
         tone="destructive"
       >
-        {actions}
+        <ContainerOfPills>
+          {returnToParent ? <ReturnToParentAction {...returnToParent} /> : null}
+          <Button disabled={isPending} onClick={handleRetry} size="sm" variant="outline">
+            <IconRefresh aria-hidden="true" className={isPending ? "animate-spin" : ""} />
+            {isPending ? "Retrying…" : "Try again"}
+          </Button>
+        </ContainerOfPills>
       </Feedback>
     </div>
   );

@@ -134,7 +134,8 @@ const PageToViewSimulationDetails = ({
       {typeof simulation.messageOfFailure === "string" &&
       simulation.messageOfFailure.length > EMPTY ? (
         <Feedback
-          announcement="none"
+          assertive
+          border="simple"
           description="The simulation terminated with an error."
           error={simulation.messageOfFailure}
           headingLevel="h2"

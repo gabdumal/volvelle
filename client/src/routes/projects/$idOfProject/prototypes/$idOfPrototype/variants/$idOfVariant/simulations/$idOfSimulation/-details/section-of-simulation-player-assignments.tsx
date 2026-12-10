@@ -24,7 +24,8 @@ const PlayerAssignmentsOfSimulation = ({
   if (configuration === null) {
     return (
       <Feedback
-        announcement="assertive"
+        assertive={false}
+        border="simple"
         description="The saved player-to-agent assignments could not be read."
         headingLevel="h3"
         icon={<IconUsers aria-hidden="true" />}
@@ -37,6 +38,8 @@ const PlayerAssignmentsOfSimulation = ({
   if (configuration.assignments.length === EMPTY) {
     return (
       <Feedback
+        assertive={false}
+        border="simple"
         description="No player-to-agent assignments were saved for this simulation."
         headingLevel="h3"
         icon={<IconUsers />}

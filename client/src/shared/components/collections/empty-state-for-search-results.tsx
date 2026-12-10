@@ -16,6 +16,7 @@ const EmptyStateForSearchResults = ({
   queryOfSearch,
 }: PropsOfEmptyStateForSearchResults) => (
   <Feedback
+    assertive={false}
     border="dashed"
     description={`No ${nameOfEntity} match “${queryOfSearch}”. Try a different search.`}
     headingLevel={headingLevel ?? "h2"}
