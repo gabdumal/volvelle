@@ -22,13 +22,13 @@ import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of
 import { ErrorAlert } from "@/shared/components/feedback/error-alert";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
-import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
+import { ActionsOfDetailsOfResource } from "@/shared/components/resources/actions-of-details-of-resource";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { EntryOfDescriptionList } from "@/shared/components/resources/list-of-description-entries";
-import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
+import { SectionOfDetailsOfResource } from "@/shared/components/resources/section-of-details-of-resource";
 import { EMPTY } from "@/shared/lib/utils";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
@@ -88,7 +88,7 @@ const PageToViewSimulationDetails = ({
   return (
     <Page
       actions={
-        <ActionsForResourceDetail
+        <ActionsOfDetailsOfResource
           deleteRecord={deleteRecord}
           descriptionOfDeletion={DESCRIPTION_OF_SIMULATION_DELETION}
           editLink={
@@ -142,13 +142,13 @@ const PageToViewSimulationDetails = ({
         />
       ) : null}
 
-      <SectionOfResourceDetails notes={simulation.notes}>
+      <SectionOfDetailsOfResource notes={simulation.notes}>
         <EntryOfDescriptionList term="Created">
           <time dateTime={simulation.createdAt}>
             {new Date(simulation.createdAt).toLocaleString()}
           </time>
         </EntryOfDescriptionList>
-      </SectionOfResourceDetails>
+      </SectionOfDetailsOfResource>
 
       <SectionOfSimulationSummary
         countOfTrialsRequested={simulation.countOfTrialsRequested}

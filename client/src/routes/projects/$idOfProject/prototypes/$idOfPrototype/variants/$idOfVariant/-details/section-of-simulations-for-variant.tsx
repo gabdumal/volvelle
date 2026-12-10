@@ -307,6 +307,7 @@ const SectionOfSimulationsForVariant = ({
 
   return (
     <Section
+      display="inline"
       pills={
         <Button
           nativeButton={false}
@@ -322,7 +323,6 @@ const SectionOfSimulationsForVariant = ({
           Create simulation
         </Button>
       }
-      display="inline"
       title="Simulations"
     >
       {contentOfSimulations}

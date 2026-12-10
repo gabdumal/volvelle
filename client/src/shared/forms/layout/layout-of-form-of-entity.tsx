@@ -1,6 +1,6 @@
 import { type PropsWithChildren, type SubmitEvent, useState } from "react";
 
-import type { ModeOfFormForEntity } from "@/shared/forms/notifications-of-form-for-entity";
+import type { ModeOfFormOfEntity } from "@/shared/forms/notifications-of-form-of-entity";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import { ErrorAlert } from "@/shared/components/feedback/error-alert";
@@ -9,19 +9,19 @@ import { ActionsOfForm } from "@/shared/forms/controls/actions-of-form";
 import { StatusOfFormSubmission } from "@/shared/forms/controls/status-of-form-submission";
 import { handleSubmitOfForm } from "@/shared/forms/handle-submit-of-form";
 
-interface PropsOfFormForEntityLayout extends PropsWithChildren {
+interface PropsOfLayoutOfFormOfEntity extends PropsWithChildren {
   isBusy?: boolean;
   isSubmitDisabled?: boolean;
   isSubmitting: boolean;
   labelOfSubmit?: string;
   labelWhileSubmitting?: string;
-  mode: ModeOfFormForEntity;
+  mode: ModeOfFormOfEntity;
   namesOfEntity: NamesOfEntity;
   onCancel: () => Promise<unknown>;
   onSubmit: () => Promise<unknown>;
 }
 
-const FormForEntityLayout = ({
+const LayoutOfFormOfEntity = ({
   children,
   isBusy = false,
   isSubmitDisabled = false,
@@ -32,7 +32,7 @@ const FormForEntityLayout = ({
   namesOfEntity,
   onCancel,
   onSubmit,
-}: PropsOfFormForEntityLayout) => {
+}: PropsOfLayoutOfFormOfEntity) => {
   const label = labelOfSubmit ?? (mode === "create" ? "Create" : "Save");
   const labelWhileSubmittingResolved =
     labelWhileSubmitting ?? (mode === "create" ? "Creating…" : "Saving…");
@@ -97,5 +97,5 @@ const FormForEntityLayout = ({
   );
 };
 
-export { FormForEntityLayout };
-export type { PropsOfFormForEntityLayout };
+export { LayoutOfFormOfEntity };
+export type { PropsOfLayoutOfFormOfEntity };

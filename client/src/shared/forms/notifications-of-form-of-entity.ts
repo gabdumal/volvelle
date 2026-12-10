@@ -6,25 +6,25 @@ import {
 } from "@/shared/components/feedback/notifications/add-notification";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
-type ModeOfFormForEntity = "create" | "edit";
+type ModeOfFormOfEntity = "create" | "edit";
 
-interface PropsOfSuccessNotificationOfFormForEntity {
-  mode: ModeOfFormForEntity;
+interface PropsOfSuccessNotificationOfFormOfEntity {
+  mode: ModeOfFormOfEntity;
   nameOfRecord: string;
   namesOfEntity: NamesOfEntity;
 }
 
-const PAST_ACTIONS_OF_FORM_FOR_ENTITY = {
+const PAST_ACTIONS_OF_FORM_OF_ENTITY = {
   create: "created",
   edit: "updated",
 } as const;
 
-const addSuccessNotificationOfFormForEntity = ({
+const addSuccessNotificationOfFormOfEntity = ({
   mode,
   nameOfRecord,
   namesOfEntity,
-}: PropsOfSuccessNotificationOfFormForEntity): void => {
-  const action = PAST_ACTIONS_OF_FORM_FOR_ENTITY[mode];
+}: PropsOfSuccessNotificationOfFormOfEntity): void => {
+  const action = PAST_ACTIONS_OF_FORM_OF_ENTITY[mode];
 
   addSuccessNotification({
     description: `“${nameOfRecord}” has been ${action} successfully.`,
@@ -32,12 +32,12 @@ const addSuccessNotificationOfFormForEntity = ({
   });
 };
 
-const addNavigationErrorNotificationOfFormForEntity = ({
+const addNavigationErrorNotificationOfFormOfEntity = ({
   mode,
   nameOfRecord,
   namesOfEntity,
-}: PropsOfSuccessNotificationOfFormForEntity): void => {
-  const action = PAST_ACTIONS_OF_FORM_FOR_ENTITY[mode];
+}: PropsOfSuccessNotificationOfFormOfEntity): void => {
+  const action = PAST_ACTIONS_OF_FORM_OF_ENTITY[mode];
 
   addWarningNotification({
     description: `“${nameOfRecord}” has been ${action} successfully, but we couldn't open its page. You can open it later from the ${namesOfEntity.plural} list.`,
@@ -45,5 +45,5 @@ const addNavigationErrorNotificationOfFormForEntity = ({
   });
 };
 
-export { addNavigationErrorNotificationOfFormForEntity, addSuccessNotificationOfFormForEntity };
-export type { ModeOfFormForEntity };
+export { addNavigationErrorNotificationOfFormOfEntity, addSuccessNotificationOfFormOfEntity };
+export type { ModeOfFormOfEntity };

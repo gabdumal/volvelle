@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { toast } from "@/shared/components/ui/toast";
-import { createOnSubmitOfFormForEntity } from "@/shared/forms/create-on-submit-of-form-for-entity";
+import { createOnSubmitOfFormOfEntity } from "@/shared/forms/create-on-submit-of-form-of-entity";
 
 const NAMES_OF_VARIANT = {
   indefiniteArticle: "a",
@@ -29,12 +29,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("createOnSubmitOfFormForEntity", () => {
+describe("createOnSubmitOfFormOfEntity", () => {
   it("uses the supplied record label when the entity has no required name", async () => {
     const toastAdd = vi.spyOn(toast, "add");
     const onSuccess = vi.fn(async () => await Promise.resolve("success"));
     const submit = async () => await Promise.resolve(VARIANT_WITHOUT_NAME);
-    const handleSubmit = createOnSubmitOfFormForEntity<
+    const handleSubmit = createOnSubmitOfFormOfEntity<
       typeof VALUE_OF_FORM,
       typeof VARIANT_WITHOUT_NAME,
       (typeof FIELDS_OF_FORM)[number]
@@ -59,7 +59,7 @@ describe("createOnSubmitOfFormForEntity", () => {
   it("uses the supplied record label when success navigation fails", async () => {
     const toastAdd = vi.spyOn(toast, "add");
     const submit = async () => await Promise.resolve(VARIANT_WITHOUT_NAME);
-    const handleSubmit = createOnSubmitOfFormForEntity<
+    const handleSubmit = createOnSubmitOfFormOfEntity<
       typeof VALUE_OF_FORM,
       typeof VARIANT_WITHOUT_NAME,
       (typeof FIELDS_OF_FORM)[number]
@@ -86,7 +86,7 @@ describe("createOnSubmitOfFormForEntity", () => {
     const error = new Error("The name is already in use");
     const submit = async () => await Promise.reject(error);
     const setFieldError = vi.fn<(field: "name", message: string) => void>();
-    const handleSubmit = createOnSubmitOfFormForEntity<
+    const handleSubmit = createOnSubmitOfFormOfEntity<
       typeof VALUE_OF_FORM,
       typeof VARIANT_WITHOUT_NAME,
       (typeof FIELDS_OF_FORM)[number]
@@ -111,7 +111,7 @@ describe("createOnSubmitOfFormForEntity", () => {
     const toastAdd = vi.spyOn(toast, "add");
     const error = new Error("The update failed");
     const submit = async () => await Promise.reject(error);
-    const handleSubmit = createOnSubmitOfFormForEntity<
+    const handleSubmit = createOnSubmitOfFormOfEntity<
       typeof VALUE_OF_FORM,
       typeof VARIANT_WITHOUT_NAME,
       (typeof FIELDS_OF_FORM)[number]

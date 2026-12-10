@@ -107,7 +107,7 @@ const SectionOfWorkspaceOfVariants = ({
           case "error":
             return (
               <StateOfDataLoadingError
-                description="The variant list could not be loaded. The prototype configuration and materialization diagnostics are displayed independently below."
+                description="The list of variants could not be loaded."
                 error={stateOfVariants.error}
                 onRetry={retryVariants}
                 title="Could not load variants"

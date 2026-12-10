@@ -7,16 +7,16 @@ import {
 } from "@/shared/components/resources/list-of-description-entries";
 import { EMPTY } from "@/shared/lib/utils";
 
-interface PropsOfSectionOfResourceDetails extends PropsWithChildren {
+interface PropsOfSectionOfDetailsOfResource extends PropsWithChildren {
   actions?: ReactNode;
   notes: string;
 }
 
-const SectionOfResourceDetails = ({
+const SectionOfDetailsOfResource = ({
   actions,
   children,
   notes,
-}: PropsOfSectionOfResourceDetails) => {
+}: PropsOfSectionOfDetailsOfResource) => {
   const hasNotes = notes.trim().length > EMPTY;
 
   return (
@@ -35,5 +35,5 @@ const SectionOfResourceDetails = ({
   );
 };
 
-export { SectionOfResourceDetails };
-export type { PropsOfSectionOfResourceDetails };
+export { SectionOfDetailsOfResource };
+export type { PropsOfSectionOfDetailsOfResource };

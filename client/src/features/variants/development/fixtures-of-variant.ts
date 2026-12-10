@@ -1,5 +1,4 @@
 import type {
-  ResponseOfAutomaticVariantMaterialization_Serialize,
   ResponseOfPrototypeConfiguration_Serialize,
   ResponseOfVariantCreationRequirements_Serialize,
   VariantInPrototypeList_Serialize,
@@ -207,57 +206,9 @@ const VARIANT_WITHOUT_ORIGIN = {
 const VARIANTS_OF_PROTOTYPE = [VARIANT, ALTERNATIVE_VARIANT, VARIANT_WITHOUT_ORIGIN];
 const EMPTY_VARIANTS_OF_PROTOTYPE: VariantInPrototypeList_Serialize[] = [];
 
-const AUTOMATIC_VARIANT_MATERIALIZATION = {
-  countOfAutomaticBaseConfigurations: 2,
-  countOfFailedAutomaticBaseConfigurations: 0,
-  countOfSuccessfulAutomaticBaseConfigurations: 2,
-  diagnostics: [],
-  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
-} satisfies ResponseOfAutomaticVariantMaterialization_Serialize;
-
-// Inspection remains successful even when every automatic base configuration fails compilation.
-const FAILED_AUTOMATIC_VARIANT_MATERIALIZATION = {
-  countOfAutomaticBaseConfigurations: 2,
-  countOfFailedAutomaticBaseConfigurations: 2,
-  countOfSuccessfulAutomaticBaseConfigurations: 0,
-  diagnostics: [
-    {
-      code: "VARIANT_COMPILATION_FAILED",
-      details: "The default configuration could not be compiled.",
-      message: "Ludii could not compile the Default game configuration.",
-      optionsOfRequest: ["Board Size/7x7", "Players/2"],
-      origins: [
-        {
-          displayName: "Default game",
-          idOfOriginDefinition: ID_OF_DEFAULT_ORIGIN,
-          kind: "defaultGame",
-        },
-      ],
-      severity: "error",
-    },
-    {
-      code: "VARIANT_COMPILATION_FAILED",
-      details: "The ruleset base configuration could not be compiled.",
-      message: "Ludii could not compile the Board Options base configuration.",
-      optionsOfRequest: ["Board Size/9x9", "Players/2"],
-      origins: [
-        {
-          displayName: "Board Options",
-          idOfOriginDefinition: ID_OF_BOARD_OPTIONS_ORIGIN,
-          kind: "ruleset",
-        },
-      ],
-      severity: "error",
-    },
-  ],
-  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
-} satisfies ResponseOfAutomaticVariantMaterialization_Serialize;
-
 export {
   ALTERNATIVE_VARIANT,
-  AUTOMATIC_VARIANT_MATERIALIZATION,
   EMPTY_VARIANTS_OF_PROTOTYPE,
-  FAILED_AUTOMATIC_VARIANT_MATERIALIZATION,
   VARIANT,
   PROTOTYPE_CONFIGURATION,
   VARIANT_CREATION_REQUIREMENTS,

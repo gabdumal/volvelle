@@ -43,7 +43,7 @@ import { Separator } from "@/shared/components/ui/separator";
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { withForm } from "@/shared/forms/hooks-of-app-form";
 import { getMessagesOfFieldErrors } from "@/shared/forms/messages-of-field-errors";
-import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
+import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
 import { EMPTY } from "@/shared/lib/utils";
 
 const handleAgentSelectedByDefault: (
@@ -533,7 +533,7 @@ const FormOfSimulation = ({
     registeredNamesOfAgentsBeingInspected,
     retryAgentConfigurations,
   } = useAgentConfigurationsForAssignments(idOfVariant);
-  const form = useFormForEntity<
+  const form = useFormOfEntity<
     ValuesOfFormOfSimulation,
     ResponseOfSimulationCreation,
     FieldOfFormOfSimulation
@@ -550,7 +550,7 @@ const FormOfSimulation = ({
 
   return (
     <form.AppForm>
-      <form.FormForEntity
+      <form.FormOfEntity
         mode="create"
         namesOfEntity={DEFINITION_OF_SIMULATION.names}
         onCancel={onCancel}
@@ -580,7 +580,7 @@ const FormOfSimulation = ({
           registeredNamesOfAgentsBeingInspected={registeredNamesOfAgentsBeingInspected}
         />
         <InformationAboutSimulationQueue />
-      </form.FormForEntity>
+      </form.FormOfEntity>
     </form.AppForm>
   );
 };

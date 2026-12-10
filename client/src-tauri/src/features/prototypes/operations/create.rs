@@ -16,7 +16,7 @@ use super::super::{
 ///
 /// Inspection and compilation happen before opening the SQLite write transaction.
 /// The subsequent prototype, inspection, origin definition, and successful base
-/// Variant inserts are atomic; failed base compilations are retained as diagnostics.
+/// Variant inserts are atomic; failed base compilations are recorded in structured logs.
 pub async fn create_prototype_for_project<S>(
     database: &SqlitePool,
     ludii_service: S,
@@ -58,12 +58,10 @@ where
         ErrorOfPrototype::GenerationFailureOfAutomaticVariantMaterialization(error.to_string())
     })?;
 
-    let materialization = generated_materialization.into_parts();
-
     persistence::insert_prototype_with_automatic_materialization(
         database,
         &prototype,
-        &materialization,
+        &generated_materialization,
     )
     .await?;
 
@@ -250,7 +248,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn prototype_variant_reads_are_independent_and_scoped_to_the_requested_prototype() {
+    async fn prototype_inspection_and_variant_list_reads_are_scoped_to_the_requested_prototype() {
         let (_directory, database, id_of_project) = database_with_project().await;
         let successful_prototype = create_prototype_for_project(
             &database,
@@ -306,29 +304,6 @@ mod tests {
             successful_variants[0].id_of_prototype(),
             successful_prototype.id()
         );
-
-        let successful_materialization =
-            operations_of_variant::get_automatic_variant_materialization_of_prototype(
-                &database,
-                *successful_prototype.id(),
-            )
-            .await
-            .unwrap();
-        let failed_materialization =
-            operations_of_variant::get_automatic_variant_materialization_of_prototype(
-                &database,
-                *failed_prototype.id(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(successful_materialization.count_of_candidates, 1);
-        assert_eq!(successful_materialization.count_of_successful_candidates, 1);
-        assert_eq!(successful_materialization.count_of_failed_candidates, 0);
-        assert!(successful_materialization.diagnostics.is_empty());
-        assert_eq!(failed_materialization.count_of_candidates, 1);
-        assert_eq!(failed_materialization.count_of_successful_candidates, 0);
-        assert_eq!(failed_materialization.count_of_failed_candidates, 1);
-        assert_eq!(failed_materialization.diagnostics.len(), 1);
 
         let missing_prototype = IdOfPrototype::new_v4();
         assert!(matches!(

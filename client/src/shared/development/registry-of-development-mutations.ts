@@ -1,6 +1,6 @@
 /**
  * Mutations submitted by entity forms that can surface submission errors in
- * FormForEntityLayout. Keep the IDs aligned with the corresponding mutation keys.
+ * LayoutOfFormOfEntity. Keep the IDs aligned with the corresponding mutation keys.
  */
 const REGISTRY_OF_DEVELOPMENT_MUTATIONS = {
   "projects:create": "Create project",

@@ -39,8 +39,6 @@ pub enum ErrorOfPrototype {
     InvalidStoredData(String),
     #[error("Ludii variant materialization generation failed: {0}")]
     GenerationFailureOfAutomaticVariantMaterialization(String),
-    #[error("Ludii did not successfully compile any variant configuration: {0}")]
-    NoVariantsCompiled(String),
     #[error("Variant materialization persistence failed: {0}")]
     PersistenceFailureOfAutomaticVariantMaterialization(String),
     #[error("Prototype storage operation failed: {0}")]
@@ -84,7 +82,6 @@ pub struct ErrorCodesOfPrototype {
     pub required_name_of_source_file: &'static str,
     pub name_of_source_file_too_long: &'static str,
     pub generation_failure_of_automatic_variant_materialization: &'static str,
-    pub no_variants_compiled: &'static str,
     pub storage_error: &'static str,
 }
 
@@ -101,7 +98,6 @@ pub const ERROR_CODES_OF_PROTOTYPE: ErrorCodesOfPrototype = ErrorCodesOfPrototyp
     required_name_of_source_file: "REQUIRED_NAME_OF_SOURCE_FILE",
     name_of_source_file_too_long: "NAME_OF_SOURCE_FILE_TOO_LONG",
     generation_failure_of_automatic_variant_materialization: "GENERATION_FAILURE_OF_AUTOMATIC_VARIANT_MATERIALIZATION",
-    no_variants_compiled: "NO_VARIANTS_COMPILED",
     storage_error: "STORAGE_ERROR",
 };
 
@@ -187,15 +183,6 @@ impl From<ErrorOfPrototype> for CommandErrorOfPrototype {
                     None,
                 )
             }
-            ErrorOfPrototype::NoVariantsCompiled(reason) => {
-                tracing::error!(reason = %reason, "No Ludii variant configuration compiled");
-                (
-                    ERROR_CODES_OF_PROTOTYPE.no_variants_compiled,
-                    "Ludii could not compile any valid variant configurations for this prototype."
-                        .to_owned(),
-                    None,
-                )
-            }
             ErrorOfPrototype::PersistenceFailureOfAutomaticVariantMaterialization(reason) => {
                 tracing::error!(reason = %reason, "Variant materialization persistence failed");
                 (
@@ -251,7 +238,6 @@ mod tests {
             error_codes["generationFailureOfAutomaticVariantMaterialization"],
             "GENERATION_FAILURE_OF_AUTOMATIC_VARIANT_MATERIALIZATION"
         );
-        assert_eq!(error_codes["noVariantsCompiled"], "NO_VARIANTS_COMPILED");
         assert_eq!(error_codes["storageError"], "STORAGE_ERROR");
     }
 }

@@ -9,7 +9,6 @@ export const commands = {
 	getConfigurationOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<ResponseOfPrototypeConfiguration_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_configuration_of_prototype", { idOfPrototype }, options)),
 	listVariantsInPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<VariantInPrototypeList_Serialize[], CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("list_variants_in_prototype", { idOfPrototype }, options)),
 	getRequirementsForVariantCreation: (idOfPrototype: string, options?: InvokeOptions) => typedError<ResponseOfVariantCreationRequirements_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_requirements_for_variant_creation", { idOfPrototype }, options)),
-	getAutomaticVariantMaterializationOfPrototype: (idOfPrototype: string, options?: InvokeOptions) => typedError<ResponseOfAutomaticVariantMaterialization_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("get_automatic_variant_materialization_of_prototype", { idOfPrototype }, options)),
 	updateActivationOfVariants: (request: RequestToUpdateVariantActivations, options?: InvokeOptions) => typedError<null, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_activation_of_variants", { request }, options)),
 	updateAnnotationsOfVariant: (request: RequestToUpdateVariantAnnotations_Deserialize, options?: InvokeOptions) => typedError<ResponseOfVariantUpdate_Serialize, CommandErrorOfVariant_Serialize>(__TAURI_INVOKE("update_annotations_of_variant", { request }, options)),
 };
@@ -39,26 +38,6 @@ export type CommandErrorOfVariant_Serialize = {
 	code: string,
 	message: string,
 	field: FieldOfVariant | null,
-};
-
-export type DiagnosticOfAutomaticVariantMaterialization = DiagnosticOfAutomaticVariantMaterialization_Serialize | DiagnosticOfAutomaticVariantMaterialization_Deserialize;
-
-export type DiagnosticOfAutomaticVariantMaterialization_Deserialize = {
-	severity: SeverityOfAutomaticVariantMaterializationDiagnostic,
-	code: string,
-	message: string,
-	details?: string | null,
-	optionsOfRequest: string[],
-	origins: OriginOfVariant[],
-};
-
-export type DiagnosticOfAutomaticVariantMaterialization_Serialize = {
-	severity: SeverityOfAutomaticVariantMaterializationDiagnostic,
-	code: string,
-	message: string,
-	details: string | null,
-	optionsOfRequest: string[],
-	origins: OriginOfVariant[],
 };
 
 export type FieldOfVariant = "name" | "notes";
@@ -186,24 +165,6 @@ export type RequestToUpdateVariantAnnotations_Serialize = {
 	notes: string,
 };
 
-export type ResponseOfAutomaticVariantMaterialization = ResponseOfAutomaticVariantMaterialization_Serialize | ResponseOfAutomaticVariantMaterialization_Deserialize;
-
-export type ResponseOfAutomaticVariantMaterialization_Deserialize = {
-	idOfPrototype: string,
-	diagnostics: DiagnosticOfAutomaticVariantMaterialization_Deserialize[],
-	countOfAutomaticBaseConfigurations: number,
-	countOfSuccessfulAutomaticBaseConfigurations: number,
-	countOfFailedAutomaticBaseConfigurations: number,
-};
-
-export type ResponseOfAutomaticVariantMaterialization_Serialize = {
-	idOfPrototype: string,
-	diagnostics: DiagnosticOfAutomaticVariantMaterialization_Serialize[],
-	countOfAutomaticBaseConfigurations: number,
-	countOfSuccessfulAutomaticBaseConfigurations: number,
-	countOfFailedAutomaticBaseConfigurations: number,
-};
-
 export type ResponseOfPrototypeConfiguration = ResponseOfPrototypeConfiguration_Serialize | ResponseOfPrototypeConfiguration_Deserialize;
 
 export type ResponseOfPrototypeConfiguration_Deserialize = {
@@ -275,8 +236,6 @@ export type ResponseOfVariantUpdate_Serialize = {
 };
 
 export type SelectionModeOfOriginDefinition = "fixed" | "variation";
-
-export type SeverityOfAutomaticVariantMaterializationDiagnostic = "warning" | "error";
 
 export type VariantActivationUpdate = {
 	idOfVariant: string,

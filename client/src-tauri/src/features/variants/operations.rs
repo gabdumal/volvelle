@@ -6,10 +6,7 @@ use super::{
     inspection::{InspectionOfPrototype, OptionSelection},
     materialization::ServiceForLudiiGame,
     model::{AnnotationsOfVariant, AttributesOfVariant, MetadataOfGame, Variant},
-    persistence::{
-        self, ChangeOfVariantActivation, ErrorOfVariantPersistence,
-        SummaryOfAutomaticVariantMaterializationFromDatabase,
-    },
+    persistence::{self, ChangeOfVariantActivation, ErrorOfVariantPersistence},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,13 +34,6 @@ pub async fn list_variants_of_prototype(
     id_of_prototype: IdOfPrototype,
 ) -> Result<Vec<Variant>, ErrorOfVariantPersistence> {
     persistence::list_variants_of_prototype(database, id_of_prototype).await
-}
-
-pub async fn get_automatic_variant_materialization_of_prototype(
-    database: &SqlitePool,
-    id_of_prototype: IdOfPrototype,
-) -> Result<SummaryOfAutomaticVariantMaterializationFromDatabase, ErrorOfVariantPersistence> {
-    persistence::get_automatic_variant_materialization_of_prototype(database, id_of_prototype).await
 }
 
 /// Creates a variant from a complete user-selected option item configuration.

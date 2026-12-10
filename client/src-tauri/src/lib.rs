@@ -122,7 +122,6 @@ mod binding_tests {
             "getConfigurationOfPrototype",
             "listVariantsInPrototype",
             "getRequirementsForVariantCreation",
-            "getAutomaticVariantMaterializationOfPrototype",
             "updateActivationOfVariants",
             "updateAnnotationsOfVariant",
         ] {
@@ -155,7 +154,6 @@ mod binding_tests {
 
         assert!(variant_commands.contains("ResponseOfPrototypeConfiguration"));
         assert!(variant_commands.contains("ResponseOfVariantCreationRequirements"));
-        assert!(variant_commands.contains("ResponseOfAutomaticVariantMaterialization"));
         assert!(variant_commands.contains("ResponseOfVariantCreation"));
         assert!(variant_commands.contains("RequestToCreateVariant"));
         assert!(variant_commands.contains("RequestToUpdateVariantAnnotations"));
@@ -163,7 +161,6 @@ mod binding_tests {
         assert!(variant_commands.contains("VariantActivationUpdate"));
         assert!(variant_commands.contains("VariantInPrototypeList"));
         assert!(variant_commands.contains("ResponseOfVariantUpdate"));
-        assert!(variant_commands.contains("DiagnosticOfAutomaticVariantMaterialization"));
         assert!(variant_commands.contains("OptionSelection"));
         assert!(variant_commands.contains("ArgumentOfOptionItem"));
         assert!(
@@ -174,10 +171,6 @@ mod binding_tests {
         assert!(variant_commands.contains("defaultOptionsInEffect"));
         assert!(variant_commands.contains("optionsInEffect"));
         assert!(variant_commands.contains("optionSelections"));
-        assert!(variant_commands.contains("optionsOfRequest: string[]"));
-        assert!(variant_commands.contains("countOfAutomaticBaseConfigurations: number"));
-        assert!(variant_commands.contains("countOfSuccessfulAutomaticBaseConfigurations: number"));
-        assert!(variant_commands.contains("countOfFailedAutomaticBaseConfigurations: number"));
         assert!(variant_commands.contains("idOfOriginDefinition: string"));
         assert!(variant_commands.contains("displayName: string"));
         assert!(variant_commands.contains("declarationOrder: number"));
@@ -279,7 +272,6 @@ mod binding_tests {
         assert!(prototype_errors.contains("requiredNameOfSourceFile"));
         assert!(prototype_errors.contains("nameOfSourceFileTooLong"));
         assert!(prototype_errors.contains("generationFailureOfAutomaticVariantMaterialization"));
-        assert!(prototype_errors.contains("noVariantsCompiled"));
 
         let all_generated_types = walkdir_contents(directory.path());
         assert!(all_generated_types.contains("ProjectInListOfProjects"));

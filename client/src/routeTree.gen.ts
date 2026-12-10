@@ -18,15 +18,18 @@ import { Route as ProjectsCreateRouteRouteImport } from "./routes/projects/creat
 import { Route as SimulationsQueueRouteRouteImport } from "./routes/simulations/queue/route";
 import { Route as ProjectsIdOfProjectIndexRouteImport } from "./routes/projects/$idOfProject/index";
 import { Route as ProjectsIdOfProjectEditRouteRouteImport } from "./routes/projects/$idOfProject/edit/route";
+import { Route as ProjectsIdOfProjectPrototypesIndexRouteImport } from "./routes/projects/$idOfProject/prototypes/index";
 import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { Route as ProjectsIdOfProjectPrototypesCreateRouteRouteImport } from "./routes/projects/$idOfProject/prototypes/create/route";
 import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/index";
 import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeEditRouteRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/edit/route";
+import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIndexRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/index";
 import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantRouteRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsCreateRouteRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/create/route";
 import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantIndexRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/index";
 import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantEditRouteRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit/route";
 import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRouteRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/route";
+import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIndexRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/index";
 import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationRouteRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsCreateRouteRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create/route";
 import { Route as ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationIndexRouteImport } from "./routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/index";
@@ -80,6 +83,12 @@ const ProjectsIdOfProjectEditRouteRoute =
     path: "/edit",
     getParentRoute: () => ProjectsIdOfProjectRouteRoute,
   } as any);
+const ProjectsIdOfProjectPrototypesIndexRoute =
+  ProjectsIdOfProjectPrototypesIndexRouteImport.update({
+    id: "/prototypes/",
+    path: "/prototypes/",
+    getParentRoute: () => ProjectsIdOfProjectRouteRoute,
+  } as any);
 const ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute =
   ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteImport.update({
     id: "/prototypes/$idOfPrototype",
@@ -102,6 +111,12 @@ const ProjectsIdOfProjectPrototypesIdOfPrototypeEditRouteRoute =
   ProjectsIdOfProjectPrototypesIdOfPrototypeEditRouteRouteImport.update({
     id: "/edit",
     path: "/edit",
+    getParentRoute: () => ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute,
+  } as any);
+const ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIndexRoute =
+  ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIndexRouteImport.update({
+    id: "/variants/",
+    path: "/variants/",
     getParentRoute: () => ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute,
   } as any);
 const ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantRouteRoute =
@@ -147,6 +162,15 @@ const ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRo
       path: "/simulations",
       getParentRoute: () =>
         ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantRouteRoute,
+    } as any,
+  );
+const ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIndexRoute =
+  ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIndexRouteImport.update(
+    {
+      id: "/",
+      path: "/",
+      getParentRoute: () =>
+        ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRouteRoute,
     } as any,
   );
 const ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationRouteRoute =
@@ -198,15 +222,18 @@ export interface FileRoutesByFullPath {
   "/projects/$idOfProject/": typeof ProjectsIdOfProjectIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren;
   "/projects/$idOfProject/prototypes/create": typeof ProjectsIdOfProjectPrototypesCreateRouteRoute;
+  "/projects/$idOfProject/prototypes/": typeof ProjectsIdOfProjectPrototypesIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/edit": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeEditRouteRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantRouteRouteWithChildren;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsCreateRouteRoute;
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantEditRouteRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRouteRouteWithChildren;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationRouteRouteWithChildren;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsCreateRouteRoute;
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationEditRouteRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationIndexRoute;
 }
@@ -219,13 +246,15 @@ export interface FileRoutesByTo {
   "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRouteRoute;
   "/projects/$idOfProject": typeof ProjectsIdOfProjectIndexRoute;
   "/projects/$idOfProject/prototypes/create": typeof ProjectsIdOfProjectPrototypesCreateRouteRoute;
+  "/projects/$idOfProject/prototypes": typeof ProjectsIdOfProjectPrototypesIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/edit": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeEditRouteRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsCreateRouteRoute;
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantEditRouteRoute;
-  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRouteRouteWithChildren;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsCreateRouteRoute;
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationEditRouteRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationIndexRoute;
 }
@@ -242,15 +271,18 @@ export interface FileRoutesById {
   "/projects/$idOfProject/": typeof ProjectsIdOfProjectIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren;
   "/projects/$idOfProject/prototypes/create": typeof ProjectsIdOfProjectPrototypesCreateRouteRoute;
+  "/projects/$idOfProject/prototypes/": typeof ProjectsIdOfProjectPrototypesIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/edit": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeEditRouteRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantRouteRouteWithChildren;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsCreateRouteRoute;
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantEditRouteRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRouteRouteWithChildren;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationRouteRouteWithChildren;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsCreateRouteRoute;
+  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationEditRouteRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationIndexRoute;
 }
@@ -268,15 +300,18 @@ export interface FileRouteTypes {
     | "/projects/$idOfProject/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype"
     | "/projects/$idOfProject/prototypes/create"
+    | "/projects/$idOfProject/prototypes/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/edit"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create"
+    | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create"
+    | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/";
   fileRoutesByTo: FileRoutesByTo;
@@ -289,13 +324,15 @@ export interface FileRouteTypes {
     | "/projects/$idOfProject/edit"
     | "/projects/$idOfProject"
     | "/projects/$idOfProject/prototypes/create"
+    | "/projects/$idOfProject/prototypes"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/edit"
     | "/projects/$idOfProject/prototypes/$idOfPrototype"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create"
+    | "/projects/$idOfProject/prototypes/$idOfPrototype/variants"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit"
-    | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create"
+    | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation";
   id:
@@ -311,15 +348,18 @@ export interface FileRouteTypes {
     | "/projects/$idOfProject/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype"
     | "/projects/$idOfProject/prototypes/create"
+    | "/projects/$idOfProject/prototypes/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/edit"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create"
+    | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create"
+    | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit"
     | "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/";
   fileRoutesById: FileRoutesById;
@@ -396,6 +436,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ProjectsIdOfProjectEditRouteRouteImport;
       parentRoute: typeof ProjectsIdOfProjectRouteRoute;
     };
+    "/projects/$idOfProject/prototypes/": {
+      id: "/projects/$idOfProject/prototypes/";
+      path: "/prototypes";
+      fullPath: "/projects/$idOfProject/prototypes/";
+      preLoaderRoute: typeof ProjectsIdOfProjectPrototypesIndexRouteImport;
+      parentRoute: typeof ProjectsIdOfProjectRouteRoute;
+    };
     "/projects/$idOfProject/prototypes/$idOfPrototype": {
       id: "/projects/$idOfProject/prototypes/$idOfPrototype";
       path: "/prototypes/$idOfPrototype";
@@ -422,6 +469,13 @@ declare module "@tanstack/react-router" {
       path: "/edit";
       fullPath: "/projects/$idOfProject/prototypes/$idOfPrototype/edit";
       preLoaderRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeEditRouteRouteImport;
+      parentRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute;
+    };
+    "/projects/$idOfProject/prototypes/$idOfPrototype/variants/": {
+      id: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/";
+      path: "/variants";
+      fullPath: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/";
+      preLoaderRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIndexRouteImport;
       parentRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute;
     };
     "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant": {
@@ -458,6 +512,13 @@ declare module "@tanstack/react-router" {
       fullPath: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations";
       preLoaderRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRouteRouteImport;
       parentRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantRouteRoute;
+    };
+    "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/": {
+      id: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/";
+      path: "/";
+      fullPath: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/";
+      preLoaderRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIndexRouteImport;
+      parentRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRouteRoute;
     };
     "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation": {
       id: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation";
@@ -511,6 +572,7 @@ const ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsId
 interface ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRouteRouteChildren {
   ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationRouteRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationRouteRouteWithChildren;
   ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsCreateRouteRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsCreateRouteRoute;
+  ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIndexRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIndexRoute;
 }
 
 const ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRouteRouteChildren: ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRouteRouteChildren =
@@ -519,6 +581,8 @@ const ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRo
       ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIdOfSimulationRouteRouteWithChildren,
     ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsCreateRouteRoute:
       ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsCreateRouteRoute,
+    ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIndexRoute:
+      ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsIndexRoute,
   };
 
 const ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantSimulationsRouteRouteWithChildren =
@@ -552,6 +616,7 @@ interface ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteChildren {
   ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeIndexRoute;
   ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantRouteRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantRouteRouteWithChildren;
   ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsCreateRouteRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsCreateRouteRoute;
+  ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIndexRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIndexRoute;
 }
 
 const ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteChildren: ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteChildren =
@@ -564,6 +629,8 @@ const ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteChildren: ProjectsIdOf
       ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIdOfVariantRouteRouteWithChildren,
     ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsCreateRouteRoute:
       ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsCreateRouteRoute,
+    ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIndexRoute:
+      ProjectsIdOfProjectPrototypesIdOfPrototypeVariantsIndexRoute,
   };
 
 const ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren =
@@ -576,6 +643,7 @@ interface ProjectsIdOfProjectRouteRouteChildren {
   ProjectsIdOfProjectIndexRoute: typeof ProjectsIdOfProjectIndexRoute;
   ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRoute: typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren;
   ProjectsIdOfProjectPrototypesCreateRouteRoute: typeof ProjectsIdOfProjectPrototypesCreateRouteRoute;
+  ProjectsIdOfProjectPrototypesIndexRoute: typeof ProjectsIdOfProjectPrototypesIndexRoute;
 }
 
 const ProjectsIdOfProjectRouteRouteChildren: ProjectsIdOfProjectRouteRouteChildren =
@@ -586,6 +654,8 @@ const ProjectsIdOfProjectRouteRouteChildren: ProjectsIdOfProjectRouteRouteChildr
       ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren,
     ProjectsIdOfProjectPrototypesCreateRouteRoute:
       ProjectsIdOfProjectPrototypesCreateRouteRoute,
+    ProjectsIdOfProjectPrototypesIndexRoute:
+      ProjectsIdOfProjectPrototypesIndexRoute,
   };
 
 const ProjectsIdOfProjectRouteRouteWithChildren =

@@ -34,7 +34,7 @@ import {
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
-import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
+import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
 import { EMPTY } from "@/shared/lib/utils";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
@@ -52,7 +52,7 @@ const FormOfVariantAnnotations = ({
   onSuccess,
   submit,
 }: PropsOfFormOfVariantAnnotations) => {
-  const form = useFormForEntity<
+  const form = useFormOfEntity<
     ValuesOfFormOfVariantAnnotations,
     ResponseOfVariantUpdate,
     FieldOfFormOfVariantAnnotations
@@ -73,7 +73,7 @@ const FormOfVariantAnnotations = ({
 
   return (
     <form.AppForm>
-      <form.FormForEntity
+      <form.FormOfEntity
         mode="edit"
         namesOfEntity={DEFINITION_OF_VARIANT.names}
         onCancel={onCancel}
@@ -98,7 +98,7 @@ const FormOfVariantAnnotations = ({
             )}
           </form.AppField>
         </FieldSetOfForm>
-      </form.FormForEntity>
+      </form.FormOfEntity>
     </form.AppForm>
   );
 };

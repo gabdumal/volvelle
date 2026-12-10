@@ -27,14 +27,6 @@ CREATE TABLE inspection_of_prototype (
     id_of_prototype                               TEXT NOT NULL PRIMARY KEY,
     json_of_metadata_of_game                      TEXT NOT NULL,
     json_of_inspection                             TEXT NOT NULL,
-    count_of_automatic_base_configurations        INTEGER NOT NULL DEFAULT 0 CHECK (count_of_automatic_base_configurations >= 0),
-    count_of_successful_automatic_base_configurations INTEGER NOT NULL DEFAULT 0 CHECK (count_of_successful_automatic_base_configurations >= 0),
-    count_of_failed_automatic_base_configurations INTEGER NOT NULL DEFAULT 0 CHECK (count_of_failed_automatic_base_configurations >= 0),
-    CHECK (
-        count_of_successful_automatic_base_configurations
-        + count_of_failed_automatic_base_configurations
-        = count_of_automatic_base_configurations
-    ),
     FOREIGN KEY (id_of_prototype) REFERENCES prototypes(id) ON DELETE CASCADE
 );
 
@@ -172,18 +164,6 @@ CREATE TABLE activation_of_variant (
     FOREIGN KEY (id_of_variant) REFERENCES variants_of_prototype(id) ON DELETE CASCADE
 );
 
-CREATE TABLE diagnostics_of_variant (
-    id_of_diagnostic           INTEGER PRIMARY KEY AUTOINCREMENT,
-    id_of_prototype            TEXT NOT NULL,
-    severity                   TEXT NOT NULL CHECK (severity IN ('warning', 'error')),
-    code                       TEXT NOT NULL,
-    message                    TEXT NOT NULL,
-    details                    TEXT,
-    json_of_options_of_request TEXT NOT NULL,
-    json_of_origins             TEXT NOT NULL,
-    FOREIGN KEY (id_of_prototype) REFERENCES prototypes(id) ON DELETE CASCADE
-);
-
 CREATE TABLE simulations (
     id                               TEXT NOT NULL PRIMARY KEY,
     name                             TEXT NOT NULL CHECK (length(trim(name)) > 0),
@@ -273,9 +253,6 @@ CREATE UNIQUE INDEX ux_variants_of_prototype_id_of_prototype_key_of_name
     ON variants_of_prototype (id_of_prototype, key_of_name)
     WHERE key_of_name IS NOT NULL;
 
-CREATE INDEX ix_diagnostics_of_variant_id_of_prototype
-    ON diagnostics_of_variant (id_of_prototype, id_of_diagnostic);
-
 CREATE INDEX ix_origin_definitions_of_prototype_declaration_order
     ON origin_definitions_of_prototype (id_of_prototype, declaration_order, id);
 
@@ -356,15 +333,6 @@ BEGIN SELECT RAISE(ABORT, 'Variant origin attributions are immutable'); END;
 CREATE TRIGGER prevent_update_of_identity_of_activation_of_variant
 BEFORE UPDATE OF id_of_variant ON activation_of_variant
 BEGIN SELECT RAISE(ABORT, 'Variant activation identity is immutable'); END;
-
-CREATE TRIGGER prevent_update_of_diagnostic_of_variant
-BEFORE UPDATE ON diagnostics_of_variant
-BEGIN SELECT RAISE(ABORT, 'Variant diagnostics are immutable'); END;
-
-CREATE TRIGGER prevent_direct_deletion_of_diagnostic_of_variant
-BEFORE DELETE ON diagnostics_of_variant
-WHEN EXISTS (SELECT 1 FROM prototypes WHERE id = OLD.id_of_prototype)
-BEGIN SELECT RAISE(ABORT, 'Variant diagnostics can only be deleted with their prototype'); END;
 
 CREATE TRIGGER require_new_simulation_to_enter_as_queued
 BEFORE INSERT ON simulations

@@ -43,7 +43,6 @@ fn builder_with_variant_commands() -> BuilderOfSpecta {
         variants::commands::get_configuration_of_prototype,
         variants::commands::list_variants_in_prototype,
         variants::commands::get_requirements_for_variant_creation,
-        variants::commands::get_automatic_variant_materialization_of_prototype,
         variants::commands::update_activation_of_variants,
         variants::commands::update_annotations_of_variant,
     ])
@@ -89,7 +88,6 @@ fn commands_builder() -> BuilderOfSpecta {
             variants::commands::get_configuration_of_prototype,
             variants::commands::list_variants_in_prototype,
             variants::commands::get_requirements_for_variant_creation,
-            variants::commands::get_automatic_variant_materialization_of_prototype,
             variants::commands::update_activation_of_variants,
             variants::commands::update_annotations_of_variant,
             simulations::commands::list_ludii_agents_for_variant,
@@ -344,7 +342,6 @@ mod tests {
             "getConfigurationOfPrototype:",
             "listVariantsInPrototype:",
             "getRequirementsForVariantCreation:",
-            "getAutomaticVariantMaterializationOfPrototype:",
             "updateActivationOfVariants:",
             "updateAnnotationsOfVariant:",
             "listLudiiAgentsForVariant:",

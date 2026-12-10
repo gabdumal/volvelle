@@ -1,12 +1,12 @@
 import { useContextOfForm } from "@/shared/forms/context-of-form";
 import {
-  FormForEntityLayout,
-  type PropsOfFormForEntityLayout,
-} from "@/shared/forms/layout/form-for-entity-layout";
+  LayoutOfFormOfEntity,
+  type PropsOfLayoutOfFormOfEntity,
+} from "@/shared/forms/layout/layout-of-form-of-entity";
 
-type PropsOfFormForEntity = Omit<PropsOfFormForEntityLayout, "isSubmitting" | "onSubmit">;
+type PropsOfFormOfEntity = Omit<PropsOfLayoutOfFormOfEntity, "isSubmitting" | "onSubmit">;
 
-const FormForEntity = (props: PropsOfFormForEntity) => {
+const FormOfEntity = (props: PropsOfFormOfEntity) => {
   const form = useContextOfForm();
 
   return (
@@ -14,7 +14,7 @@ const FormForEntity = (props: PropsOfFormForEntity) => {
       selector={(state) => ({ isDirty: state.isDirty, isSubmitting: state.isSubmitting })}
     >
       {(state) => (
-        <FormForEntityLayout
+        <LayoutOfFormOfEntity
           {...props}
           isSubmitDisabled={
             props.isSubmitDisabled === true || (props.mode === "edit" && !state.isDirty)
@@ -25,11 +25,11 @@ const FormForEntity = (props: PropsOfFormForEntity) => {
           }}
         >
           {props.children}
-        </FormForEntityLayout>
+        </LayoutOfFormOfEntity>
       )}
     </form.Subscribe>
   );
 };
 
-export { FormForEntity };
-export type { PropsOfFormForEntity };
+export { FormOfEntity };
+export type { PropsOfFormOfEntity };

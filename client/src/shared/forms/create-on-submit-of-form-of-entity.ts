@@ -8,12 +8,12 @@ import {
   applyErrorFromServerField,
 } from "@/shared/forms/errors-from-server-fields";
 import {
-  type ModeOfFormForEntity,
-  addNavigationErrorNotificationOfFormForEntity,
-  addSuccessNotificationOfFormForEntity,
-} from "@/shared/forms/notifications-of-form-for-entity";
+  type ModeOfFormOfEntity,
+  addNavigationErrorNotificationOfFormOfEntity,
+  addSuccessNotificationOfFormOfEntity,
+} from "@/shared/forms/notifications-of-form-of-entity";
 
-interface PropsOfCreateOnSubmitOfFormForEntity<
+interface PropsOfCreateOnSubmitOfFormOfEntity<
   TValues,
   TEntity,
   TField extends DeepKeys<TValues> & string,
@@ -21,13 +21,13 @@ interface PropsOfCreateOnSubmitOfFormForEntity<
   allowedFields: readonly TField[];
   getNameOfRecord: (entity: TEntity) => string;
   getServerFieldError?: (error: unknown) => null | ErrorFromServerFieldOfFormOfEntity;
-  mode: ModeOfFormForEntity;
+  mode: ModeOfFormOfEntity;
   namesOfEntity: NamesOfEntity;
   onSuccess: (entity: TEntity) => Promise<unknown>;
   submit: (value: TValues) => Promise<TEntity>;
 }
 
-interface ArgsOfSubmitOfFormForEntity<TValues, TField extends string> {
+interface ArgsOfSubmitOfFormOfEntity<TValues, TField extends string> {
   setFieldError: (field: TField, message: string) => void;
   value: TValues;
 }
@@ -37,13 +37,13 @@ type ResultOfEntitySubmission<TEntity> =
   | { status: "field-error" }
   | { error: unknown; status: "failure" };
 
-const submitEntityOfFormForEntity = async <
+const submitEntityOfFormOfEntity = async <
   TValues,
   TEntity,
   TField extends DeepKeys<TValues> & string,
 >(
-  props: PropsOfCreateOnSubmitOfFormForEntity<TValues, TEntity, TField>,
-  { setFieldError, value }: ArgsOfSubmitOfFormForEntity<TValues, TField>,
+  props: PropsOfCreateOnSubmitOfFormOfEntity<TValues, TEntity, TField>,
+  { setFieldError, value }: ArgsOfSubmitOfFormOfEntity<TValues, TField>,
 ): Promise<ResultOfEntitySubmission<TEntity>> => {
   try {
     const entity = await props.submit(value);
@@ -69,12 +69,12 @@ const submitEntityOfFormForEntity = async <
   }
 };
 
-const createOnSubmitOfFormForEntity =
+const createOnSubmitOfFormOfEntity =
   <TValues, TEntity, TField extends DeepKeys<TValues> & string>(
-    props: PropsOfCreateOnSubmitOfFormForEntity<TValues, TEntity, TField>,
+    props: PropsOfCreateOnSubmitOfFormOfEntity<TValues, TEntity, TField>,
   ) =>
-  async ({ setFieldError, value }: ArgsOfSubmitOfFormForEntity<TValues, TField>): Promise<void> => {
-    const submission = await submitEntityOfFormForEntity(props, { setFieldError, value });
+  async ({ setFieldError, value }: ArgsOfSubmitOfFormOfEntity<TValues, TField>): Promise<void> => {
+    const submission = await submitEntityOfFormOfEntity(props, { setFieldError, value });
 
     if (submission.status === "field-error") {
       return;
@@ -92,11 +92,11 @@ const createOnSubmitOfFormForEntity =
     } catch (navigationError: unknown) {
       reportError(navigationError, {
         boundary: "feedback",
-        component: "createOnSubmitOfFormForEntity",
+        component: "createOnSubmitOfFormOfEntity",
         operation: `navigate after ${props.mode} succeeded`,
         resource: props.namesOfEntity.singular,
       });
-      addNavigationErrorNotificationOfFormForEntity({
+      addNavigationErrorNotificationOfFormOfEntity({
         mode: props.mode,
         nameOfRecord,
         namesOfEntity: props.namesOfEntity,
@@ -104,11 +104,11 @@ const createOnSubmitOfFormForEntity =
       return;
     }
 
-    addSuccessNotificationOfFormForEntity({
+    addSuccessNotificationOfFormOfEntity({
       mode: props.mode,
       nameOfRecord,
       namesOfEntity: props.namesOfEntity,
     });
   };
 
-export { createOnSubmitOfFormForEntity };
+export { createOnSubmitOfFormOfEntity };

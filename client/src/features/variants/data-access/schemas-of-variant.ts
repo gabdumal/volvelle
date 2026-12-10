@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import type {
   CategoryOfOriginDefinition,
-  DiagnosticOfAutomaticVariantMaterialization_Serialize,
   MetadataOfGame_Serialize,
   OptionCategoryOfPrototype_Serialize,
   OptionItemOfCategory_Serialize,
@@ -10,7 +9,6 @@ import type {
   OriginDefinitionOfPrototype,
   OriginOfVariant,
   RequestToCreateVariant_Deserialize,
-  ResponseOfAutomaticVariantMaterialization_Serialize,
   ResponseOfPrototypeConfiguration_Serialize,
   ResponseOfVariantCreationRequirements_Serialize,
   ResponseOfVariantCreation_Serialize,
@@ -121,29 +119,12 @@ const SCHEMA_OF_VARIANT_UPDATE = z.object({
   origins: z.array(SCHEMA_OF_ORIGIN_OF_VARIANT),
 }) satisfies z.ZodType<ResponseOfVariantUpdate_Serialize>;
 
-const SCHEMA_OF_DIAGNOSTIC_OF_AUTOMATIC_VARIANT_MATERIALIZATION = z.object({
-  code: z.string(),
-  details: z.string().nullable(),
-  message: z.string(),
-  optionsOfRequest: z.array(z.string()),
-  origins: z.array(SCHEMA_OF_ORIGIN_OF_VARIANT),
-  severity: z.enum(["warning", "error"]),
-}) satisfies z.ZodType<DiagnosticOfAutomaticVariantMaterialization_Serialize>;
-
 const SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS = z.object({
   categoriesOfOptions: z.array(SCHEMA_OF_OPTION_CATEGORY_OF_PROTOTYPE),
   defaultOptionsInEffect: z.array(z.string()),
   idOfPrototype: SCHEMA_OF_ENTITY_ID,
   metadataOfGame: SCHEMA_OF_METADATA_OF_GAME,
 }) satisfies z.ZodType<ResponseOfVariantCreationRequirements_Serialize>;
-
-const SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION = z.object({
-  countOfAutomaticBaseConfigurations: z.number().int().nonnegative(),
-  countOfFailedAutomaticBaseConfigurations: z.number().int().nonnegative(),
-  countOfSuccessfulAutomaticBaseConfigurations: z.number().int().nonnegative(),
-  diagnostics: z.array(SCHEMA_OF_DIAGNOSTIC_OF_AUTOMATIC_VARIANT_MATERIALIZATION),
-  idOfPrototype: SCHEMA_OF_ENTITY_ID,
-}) satisfies z.ZodType<ResponseOfAutomaticVariantMaterialization_Serialize>;
 
 const SCHEMA_OF_REQUEST_TO_CREATE_VARIANT = z
   .object({
@@ -161,7 +142,6 @@ const SCHEMA_OF_VARIANT_CREATION = z.object({
 }) satisfies z.ZodType<ResponseOfVariantCreation_Serialize>;
 
 export {
-  SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
   SCHEMA_OF_CATEGORY_OF_ORIGIN_DEFINITION,
   SCHEMA_OF_ORIGIN_DEFINITION_OF_PROTOTYPE,
   SCHEMA_OF_ORIGIN_OF_VARIANT,

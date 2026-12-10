@@ -9,11 +9,7 @@ pub use dto::{
     ResponseOfLudiiGameCompilation, ResponseOfLudiiGameInspection,
     SelectionModeOfOriginDefinitionInLudiiInspection,
 };
-pub use errors::{
-    DiagnosticOfAutomaticVariantMaterialization, ErrorOfAutomaticVariantMaterialization,
-    SeverityOfAutomaticVariantMaterializationDiagnostic,
-};
+pub use errors::ErrorOfAutomaticVariantMaterialization;
 pub use generator::{
-    PartsOfAutomaticVariantMaterialization, ResultOfAutomaticVariantMaterialization,
-    ServiceForLudiiGame, materialize_automatic_variants,
+    PartsOfAutomaticVariantMaterialization, ServiceForLudiiGame, materialize_automatic_variants,
 };

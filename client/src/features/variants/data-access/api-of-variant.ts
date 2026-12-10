@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import {
-  SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
   SCHEMA_OF_PROTOTYPE_CONFIGURATION,
   SCHEMA_OF_REQUEST_TO_CREATE_VARIANT,
   SCHEMA_OF_VARIANT_CREATION,
@@ -11,7 +10,6 @@ import {
 } from "@/features/variants/data-access/schemas-of-variant";
 import {
   createMockVariant,
-  getMockAutomaticVariantMaterializationOfPrototype,
   getMockPrototypeConfiguration,
   getMockRequirementsForVariantCreation,
   getMockVariantsOfPrototype,
@@ -28,7 +26,6 @@ import {
   type RequestToCreateVariant_Deserialize as RequestToCreateVariantDeserialize,
   type RequestToUpdateVariantActivations,
   type RequestToUpdateVariantAnnotations_Deserialize,
-  type ResponseOfAutomaticVariantMaterialization_Serialize,
   type ResponseOfPrototypeConfiguration_Serialize,
   type ResponseOfVariantCreationRequirements_Serialize,
   type ResponseOfVariantCreation_Serialize,
@@ -83,29 +80,6 @@ const apiOfVariant = {
       commandName: "create variant",
       nameOfResource: "variant creation",
       schema: SCHEMA_OF_VARIANT_CREATION,
-    });
-  },
-  getAutomaticMaterialization: async (
-    idOfPrototype: string,
-  ): Promise<ResponseOfAutomaticVariantMaterialization_Serialize> => {
-    if (USE_MOCK_VARIANT_DATA) {
-      return validateApiResponse({
-        context: {
-          feature: "variants",
-          operation: "load automatic variant materialization results",
-        },
-        nameOfResource: "automatic variant materialization",
-        response: getMockAutomaticVariantMaterializationOfPrototype(idOfPrototype),
-        schema: SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
-      });
-    }
-    return await executeVariantCommand({
-      command: async () =>
-        await commands.getAutomaticVariantMaterializationOfPrototype(idOfPrototype),
-      commandIdentifier: "get_automatic_variant_materialization_of_prototype",
-      commandName: "load automatic variant materialization results",
-      nameOfResource: "automatic variant materialization",
-      schema: SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
     });
   },
   getCreationRequirements: async (

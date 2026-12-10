@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import type {
   OptionSelection,
   RequestToCreateVariant_Deserialize,
-  ResponseOfAutomaticVariantMaterialization_Serialize,
   ResponseOfPrototypeConfiguration_Serialize,
   ResponseOfVariantCreationRequirements_Serialize,
   ResponseOfVariantCreation_Serialize,
@@ -11,7 +10,6 @@ import type {
 } from "@/shared/api/generated/variants/commands";
 
 import {
-  SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION,
   SCHEMA_OF_PROTOTYPE_CONFIGURATION,
   SCHEMA_OF_REQUEST_TO_CREATE_VARIANT,
   SCHEMA_OF_VARIANT_CREATION,
@@ -101,14 +99,6 @@ const PROTOTYPE_CONFIGURATION: ResponseOfPrototypeConfiguration_Serialize = {
       priority: PRIORITY_OF_DEFAULT_OPTION,
     },
   ],
-};
-
-const AUTOMATIC_MATERIALIZATION: ResponseOfAutomaticVariantMaterialization_Serialize = {
-  countOfAutomaticBaseConfigurations: 1,
-  countOfFailedAutomaticBaseConfigurations: 0,
-  countOfSuccessfulAutomaticBaseConfigurations: 1,
-  diagnostics: [],
-  idOfPrototype: ID_OF_PROTOTYPE,
 };
 
 const CREATE_REQUEST: RequestToCreateVariant_Deserialize = {
@@ -219,36 +209,6 @@ describe("Prototype configuration reference schema", () => {
     };
 
     expect(SCHEMA_OF_PROTOTYPE_CONFIGURATION.safeParse(variableOrigin).success).toBe(true);
-  });
-});
-
-describe("Automatic variant materialization schema", () => {
-  it("accepts counts and diagnostics independently of the variant list", () => {
-    expect(
-      SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION.safeParse(AUTOMATIC_MATERIALIZATION).success,
-    ).toBe(true);
-  });
-
-  it("preserves failed configuration diagnostics when no variants were materialized", () => {
-    const failedMaterialization = {
-      ...AUTOMATIC_MATERIALIZATION,
-      countOfFailedAutomaticBaseConfigurations: 1,
-      countOfSuccessfulAutomaticBaseConfigurations: 0,
-      diagnostics: [
-        {
-          code: "VARIANT_COMPILATION_FAILED",
-          details: "The option combination could not be compiled.",
-          message: "Ludii could not compile the requested configuration.",
-          optionsOfRequest: ["Board Size/9x9"],
-          origins: [ORIGIN],
-          severity: "error" as const,
-        },
-      ],
-    };
-
-    expect(
-      SCHEMA_OF_AUTOMATIC_VARIANT_MATERIALIZATION.safeParse(failedMaterialization).success,
-    ).toBe(true);
   });
 });
 

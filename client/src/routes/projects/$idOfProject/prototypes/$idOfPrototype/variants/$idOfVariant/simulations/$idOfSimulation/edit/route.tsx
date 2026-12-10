@@ -34,7 +34,7 @@ import {
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
-import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
+import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
@@ -52,7 +52,7 @@ const FormOfSimulationAnnotations = ({
   onSuccess,
   submit,
 }: PropsOfFormOfSimulationAnnotations) => {
-  const form = useFormForEntity<
+  const form = useFormOfEntity<
     ValuesOfFormOfSimulationAnnotations,
     ResponseOfSimulationUpdate,
     FieldOfFormOfSimulationAnnotations
@@ -69,7 +69,7 @@ const FormOfSimulationAnnotations = ({
 
   return (
     <form.AppForm>
-      <form.FormForEntity
+      <form.FormOfEntity
         mode="edit"
         namesOfEntity={DEFINITION_OF_SIMULATION.names}
         onCancel={onCancel}
@@ -94,7 +94,7 @@ const FormOfSimulationAnnotations = ({
             )}
           </form.AppField>
         </FieldSetOfForm>
-      </form.FormForEntity>
+      </form.FormOfEntity>
     </form.AppForm>
   );
 };

@@ -46,7 +46,7 @@ pub(crate) async fn database_with_variant() -> (TempDir, SqlitePool, IdOfVariant
     });
     sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'defaultGame', 'Default game', 0, 0)")
         .bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
-    sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection, count_of_automatic_base_configurations, count_of_successful_automatic_base_configurations, count_of_failed_automatic_base_configurations) VALUES (?, ?, ?, 1, 1, 0)")
+    sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection) VALUES (?, ?, ?)")
         .bind(id_of_prototype.to_string())
         .bind(serde_json::json!({"name":"Tic-Tac-Toe","countOfPlayers":2,"countOfBoardSites":9}).to_string())
         .bind(inspection.to_string())

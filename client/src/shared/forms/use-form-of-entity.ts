@@ -1,13 +1,13 @@
 import type { DeepKeys, StandardSchemaV1 } from "@tanstack/react-form";
 
 import type { ErrorFromServerFieldOfFormOfEntity } from "@/shared/forms/errors-from-server-fields";
-import type { ModeOfFormForEntity } from "@/shared/forms/notifications-of-form-for-entity";
+import type { ModeOfFormOfEntity } from "@/shared/forms/notifications-of-form-of-entity";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
-import { createOnSubmitOfFormForEntity } from "@/shared/forms/create-on-submit-of-form-for-entity";
+import { createOnSubmitOfFormOfEntity } from "@/shared/forms/create-on-submit-of-form-of-entity";
 import { useAppForm } from "@/shared/forms/hooks-of-app-form";
 
-interface PropsOfUseFormForEntity<
+interface PropsOfUseFormOfEntity<
   TValues extends object,
   TEntity,
   TField extends DeepKeys<TValues> & string,
@@ -16,14 +16,14 @@ interface PropsOfUseFormForEntity<
   defaultValues: TValues;
   getNameOfRecord: (entity: TEntity) => string;
   getServerFieldError?: (error: unknown) => null | ErrorFromServerFieldOfFormOfEntity;
-  mode: ModeOfFormForEntity;
+  mode: ModeOfFormOfEntity;
   namesOfEntity: NamesOfEntity;
   onSuccess: (entity: TEntity) => Promise<unknown>;
   submit: (value: TValues) => Promise<TEntity>;
   validator: StandardSchemaV1<TValues, unknown>;
 }
 
-const useFormForEntity = <
+const useFormOfEntity = <
   TValues extends object,
   TEntity,
   TField extends DeepKeys<TValues> & string,
@@ -37,8 +37,8 @@ const useFormForEntity = <
   onSuccess,
   submit,
   validator,
-}: PropsOfUseFormForEntity<TValues, TEntity, TField>) => {
-  const handleSubmit = createOnSubmitOfFormForEntity<TValues, TEntity, TField>({
+}: PropsOfUseFormOfEntity<TValues, TEntity, TField>) => {
+  const handleSubmit = createOnSubmitOfFormOfEntity<TValues, TEntity, TField>({
     allowedFields,
     getNameOfRecord,
     getServerFieldError,
@@ -66,5 +66,5 @@ const useFormForEntity = <
   return form;
 };
 
-export { useFormForEntity };
-export type { PropsOfUseFormForEntity };
+export { useFormOfEntity };
+export type { PropsOfUseFormOfEntity };

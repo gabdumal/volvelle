@@ -9,9 +9,9 @@ use crate::{
 use super::{
     dto::{
         RequestToCreateVariant, RequestToUpdateVariantActivations,
-        RequestToUpdateVariantAnnotations, ResponseOfAutomaticVariantMaterialization,
-        ResponseOfPrototypeConfiguration, ResponseOfVariantCreation,
-        ResponseOfVariantCreationRequirements, ResponseOfVariantUpdate, VariantInPrototypeList,
+        RequestToUpdateVariantAnnotations, ResponseOfPrototypeConfiguration,
+        ResponseOfVariantCreation, ResponseOfVariantCreationRequirements, ResponseOfVariantUpdate,
+        VariantInPrototypeList,
     },
     errors::CommandErrorOfVariant,
     model::AnnotationsOfVariant,
@@ -83,24 +83,6 @@ pub async fn get_requirements_for_variant_creation(
         .await
         .map(|inspection| {
             ResponseOfVariantCreationRequirements::new(id_of_prototype.to_string(), inspection)
-        })
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn get_automatic_variant_materialization_of_prototype(
-    state: State<'_, StateOfApp>,
-    id_of_prototype: String,
-) -> Result<ResponseOfAutomaticVariantMaterialization, CommandErrorOfVariant> {
-    let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
-    operations::get_automatic_variant_materialization_of_prototype(&state.database, id_of_prototype)
-        .await
-        .map(|materialization| {
-            ResponseOfAutomaticVariantMaterialization::from_storage(
-                id_of_prototype.to_string(),
-                materialization,
-            )
         })
         .map_err(Into::into)
 }

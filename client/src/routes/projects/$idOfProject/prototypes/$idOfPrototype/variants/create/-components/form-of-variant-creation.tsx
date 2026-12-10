@@ -244,7 +244,7 @@ const FormOfVariantCreation = ({
 
   return (
     <form.AppForm>
-      <form.FormForEntity mode="create" namesOfEntity={NAMES_OF_VARIANT} onCancel={onCancel}>
+      <form.FormOfEntity mode="create" namesOfEntity={NAMES_OF_VARIANT} onCancel={onCancel}>
         {submissionError === null ? null : (
           <ErrorAlert
             description={
@@ -354,7 +354,7 @@ const FormOfVariantCreation = ({
             }}
           </form.AppField>
         </FieldSetOfForm>
-      </form.FormForEntity>
+      </form.FormOfEntity>
       <Dialog
         onOpenChange={(isOpen) => {
           if (!isOpen) {

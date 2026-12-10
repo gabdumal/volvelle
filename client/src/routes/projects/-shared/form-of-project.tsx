@@ -10,7 +10,7 @@ import {
 import { RULES_OF_PROJECT } from "@/shared/api/generated/projects/rules";
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { withForm } from "@/shared/forms/hooks-of-app-form";
-import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
+import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
 
 const FIELDS_OF_FORM_OF_PROJECT = ["name", "notes"] as const;
 type FieldOfFormOfProject = (typeof FIELDS_OF_FORM_OF_PROJECT)[number];
@@ -59,7 +59,7 @@ const FormOfProject = ({
   onSuccess,
   submit,
 }: PropsOfFormOfProject) => {
-  const form = useFormForEntity<
+  const form = useFormOfEntity<
     ValuesOfFormOfProject,
     ResponseOfProjectDetails,
     FieldOfFormOfProject
@@ -80,13 +80,13 @@ const FormOfProject = ({
 
   return (
     <form.AppForm>
-      <form.FormForEntity
+      <form.FormOfEntity
         mode={mode}
         namesOfEntity={DEFINITION_OF_PROJECT.names}
         onCancel={onCancel}
       >
         <FieldsOfFormOfProject form={form} />
-      </form.FormForEntity>
+      </form.FormOfEntity>
     </form.AppForm>
   );
 };

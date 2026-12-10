@@ -17,12 +17,12 @@ import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
-import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
+import { ActionsOfDetailsOfResource } from "@/shared/components/resources/actions-of-details-of-resource";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
-import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
+import { SectionOfDetailsOfResource } from "@/shared/components/resources/section-of-details-of-resource";
 import { Button } from "@/shared/components/ui/button";
 import {
   CodeBlock,
@@ -93,7 +93,7 @@ const SectionOfLudiiDescription = ({
 
 const OverviewOfPrototype = ({ prototype }: { prototype: ResponseOfPrototypeDetails }) => (
   <>
-    <SectionOfResourceDetails notes={prototype.notes} />
+    <SectionOfDetailsOfResource notes={prototype.notes} />
 
     <SectionOfLudiiDescription
       content={prototype.content}
@@ -125,7 +125,7 @@ const PageToViewPrototypeDetails = ({
   return (
     <Page
       actions={
-        <ActionsForResourceDetail
+        <ActionsOfDetailsOfResource
           deleteRecord={deleteRecord}
           editLink={
             <Link

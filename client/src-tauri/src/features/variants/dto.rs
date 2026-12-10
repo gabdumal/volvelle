@@ -6,7 +6,6 @@ use super::{
         InspectionOfPrototype, OptionCategoryOfPrototype, OptionSelection,
         OriginDefinitionOfPrototype, OriginOfVariant,
     },
-    materialization::DiagnosticOfAutomaticVariantMaterialization,
     model::{MetadataOfGame, Variant},
 };
 
@@ -142,16 +141,6 @@ impl ResponseOfVariantCreationRequirements {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct ResponseOfAutomaticVariantMaterialization {
-    pub id_of_prototype: String,
-    pub diagnostics: Vec<DiagnosticOfAutomaticVariantMaterialization>,
-    pub count_of_automatic_base_configurations: u32,
-    pub count_of_successful_automatic_base_configurations: u32,
-    pub count_of_failed_automatic_base_configurations: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
 pub struct ResponseOfPrototypeConfiguration {
     pub id_of_prototype: String,
     pub categories_of_options: Vec<OptionCategoryOfPrototype>,
@@ -168,28 +157,10 @@ impl ResponseOfPrototypeConfiguration {
     }
 }
 
-impl ResponseOfAutomaticVariantMaterialization {
-    pub fn from_storage(
-        id_of_prototype: String,
-        materialization: super::persistence::SummaryOfAutomaticVariantMaterializationFromDatabase,
-    ) -> Self {
-        Self {
-            id_of_prototype,
-            diagnostics: materialization.diagnostics,
-            count_of_automatic_base_configurations: materialization.count_of_candidates,
-            count_of_successful_automatic_base_configurations: materialization
-                .count_of_successful_candidates,
-            count_of_failed_automatic_base_configurations: materialization
-                .count_of_failed_candidates,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
-        ResponseOfAutomaticVariantMaterialization, ResponseOfVariantCreationRequirements,
-        ResponseOfVariantUpdate, VariantInPrototypeList,
+        ResponseOfVariantCreationRequirements, ResponseOfVariantUpdate, VariantInPrototypeList,
     };
     use crate::{
         features::variants::{
@@ -244,29 +215,6 @@ mod tests {
         assert!(value.get("defaultOptionsInEffect").is_some());
         assert!(value.get("categoriesOfOptions").is_some());
         assert!(value.get("originDefinitions").is_none());
-        assert!(value.get("variants").is_none());
-        assert!(value.get("diagnostics").is_none());
-        assert!(value.get("countOfAutomaticBaseConfigurations").is_none());
-    }
-
-    #[test]
-    fn automatic_materialization_response_contains_only_counts_and_diagnostics() {
-        let response = ResponseOfAutomaticVariantMaterialization::from_storage(
-            crate::shared::domain::ids::IdOfPrototype::new_v4().to_string(),
-            super::super::persistence::SummaryOfAutomaticVariantMaterializationFromDatabase {
-                count_of_candidates: 3,
-                count_of_successful_candidates: 2,
-                count_of_failed_candidates: 1,
-                diagnostics: vec![],
-            },
-        );
-
-        let value = serde_json::to_value(response).unwrap();
-        assert_eq!(value["countOfAutomaticBaseConfigurations"], 3);
-        assert_eq!(value["countOfSuccessfulAutomaticBaseConfigurations"], 2);
-        assert_eq!(value["countOfFailedAutomaticBaseConfigurations"], 1);
-        assert!(value["diagnostics"].as_array().unwrap().is_empty());
-        assert!(value.get("inspection").is_none());
         assert!(value.get("variants").is_none());
     }
 }

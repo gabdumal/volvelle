@@ -7,7 +7,6 @@ import {
 } from "@/features/variants/data-access/api-of-variant";
 import {
   type RequestToCreateVariant_Deserialize,
-  type ResponseOfAutomaticVariantMaterialization_Serialize,
   type ResponseOfPrototypeConfiguration_Serialize,
   type ResponseOfVariantCreationRequirements_Serialize,
   type ResponseOfVariantCreation_Serialize,
@@ -57,14 +56,6 @@ const PROTOTYPE_CONFIGURATION: ResponseOfPrototypeConfiguration_Serialize = {
   categoriesOfOptions: [],
   idOfPrototype: ID_OF_PROTOTYPE,
   originDefinitions: [],
-};
-
-const AUTOMATIC_MATERIALIZATION: ResponseOfAutomaticVariantMaterialization_Serialize = {
-  countOfAutomaticBaseConfigurations: 0,
-  countOfFailedAutomaticBaseConfigurations: 0,
-  countOfSuccessfulAutomaticBaseConfigurations: 0,
-  diagnostics: [],
-  idOfPrototype: ID_OF_PROTOTYPE,
 };
 
 const createResult = (alreadyExisted: boolean): ResponseOfVariantCreation_Serialize => ({
@@ -140,17 +131,6 @@ describe("Variant operation APIs", () => {
       field: null,
       message: "Prototype inspection was not found.",
     });
-  });
-
-  it("loads automatic materialization counts and diagnostics separately", async () => {
-    const getMaterialization = vi
-      .spyOn(commands, "getAutomaticVariantMaterializationOfPrototype")
-      .mockResolvedValue({ data: AUTOMATIC_MATERIALIZATION, status: "ok" });
-
-    await expect(apiOfVariant.getAutomaticMaterialization(ID_OF_PROTOTYPE)).resolves.toEqual(
-      AUTOMATIC_MATERIALIZATION,
-    );
-    expect(getMaterialization).toHaveBeenCalledWith(ID_OF_PROTOTYPE);
   });
 
   it("treats the activation command result as null, not as a refreshed variant list", async () => {

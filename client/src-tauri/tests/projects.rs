@@ -129,7 +129,7 @@ async fn deletes_nested_terminal_simulations_and_their_trial_history_atomically(
         .bind(id_of_origin_definition.to_string())
         .bind(id_of_prototype.to_string())
         .execute(&database).await.unwrap();
-    sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection, count_of_automatic_base_configurations, count_of_successful_automatic_base_configurations, count_of_failed_automatic_base_configurations) VALUES (?, '{\"name\":\"Test game\",\"countOfPlayers\":2}', ?, 1, 1, 0)")
+    sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection) VALUES (?, '{\"name\":\"Test game\",\"countOfPlayers\":2}', ?)")
         .bind(id_of_prototype.to_string())
         .bind(inspection.to_string())
         .execute(&database).await.unwrap();

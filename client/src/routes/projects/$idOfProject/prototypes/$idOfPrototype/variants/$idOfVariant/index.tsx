@@ -29,7 +29,7 @@ import {
   EntryOfDescriptionList,
   ListOfDescriptionEntries,
 } from "@/shared/components/resources/list-of-description-entries";
-import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
+import { SectionOfDetailsOfResource } from "@/shared/components/resources/section-of-details-of-resource";
 import { Button } from "@/shared/components/ui/button";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
@@ -183,7 +183,7 @@ const PageToViewVariantDetails = ({
           onRetry={onRetryContext}
         />
       )}
-      <SectionOfResourceDetails notes={variant.notes} />
+      <SectionOfDetailsOfResource notes={variant.notes} />
       <SectionOfVariantConfiguration idOfPrototype={idOfPrototype} variant={variant} />
       <SectionOfSimulationsForVariant
         idOfProject={idOfProject}

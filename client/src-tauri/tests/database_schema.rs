@@ -200,7 +200,6 @@ async fn applies_the_initial_database_schema() {
         "option_selections_of_variant",
         "origins_of_variant",
         "activation_of_variant",
-        "diagnostics_of_variant",
         "simulations",
         "simulation_queue",
         "simulation_execution_lease",
@@ -236,12 +235,7 @@ async fn applies_the_initial_database_schema() {
     assert!(!columns_of_variant.contains("json_of_primary_origin"));
 
     let columns_of_inspection = names_of_table_columns(&database, "inspection_of_prototype").await;
-    for column in [
-        "json_of_inspection",
-        "count_of_automatic_base_configurations",
-        "count_of_successful_automatic_base_configurations",
-        "count_of_failed_automatic_base_configurations",
-    ] {
+    for column in ["json_of_metadata_of_game", "json_of_inspection"] {
         assert!(
             columns_of_inspection.contains(column),
             "missing column {column}"
@@ -317,7 +311,7 @@ async fn origin_definitions_are_sealed_and_variant_attributions_are_unique_and_c
             "priority": 0, "categories": []
         }]
     });
-    sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection, count_of_automatic_base_configurations, count_of_successful_automatic_base_configurations, count_of_failed_automatic_base_configurations) VALUES (?, '{}', ?, 0, 0, 0)")
+    sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection) VALUES (?, '{}', ?)")
         .bind(id_of_prototype.to_string()).bind(inspection.to_string()).execute(&database).await.unwrap();
 
     let insertion_after_seal = sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'ruleset', 'Later ruleset', 1, 0)")
@@ -393,7 +387,7 @@ async fn default_game_origin_display_name_uses_sentence_case_in_the_initial_sche
             "categories": []
         }]
     });
-    sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection, count_of_automatic_base_configurations, count_of_successful_automatic_base_configurations, count_of_failed_automatic_base_configurations) VALUES (?, '{}', ?, 0, 0, 0)")
+    sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection) VALUES (?, '{}', ?)")
         .bind(id_of_prototype.to_string())
         .bind(inspection.to_string())
         .execute(&database)

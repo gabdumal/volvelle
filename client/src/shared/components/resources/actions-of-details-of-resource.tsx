@@ -8,14 +8,14 @@ import {
 } from "@/shared/components/resources/dialog-for-resource-deletion";
 import { Button } from "@/shared/components/ui/button";
 
-interface PropsOfActionsForResourceDetail extends PropsOfDialogForResourceDeletion {
+interface PropsOfActionsOfDetailsOfResource extends PropsOfDialogForResourceDeletion {
   editLink: ReactElement;
 }
 
-const ActionsForResourceDetail = ({
+const ActionsOfDetailsOfResource = ({
   editLink,
   ...deleteProps
-}: PropsOfActionsForResourceDetail) => (
+}: PropsOfActionsOfDetailsOfResource) => (
   <>
     <Button nativeButton={false} render={editLink} size="sm" variant="outline">
       <IconPencil aria-hidden="true" />
@@ -25,5 +25,5 @@ const ActionsForResourceDetail = ({
   </>
 );
 
-export { ActionsForResourceDetail };
-export type { PropsOfActionsForResourceDetail };
+export { ActionsOfDetailsOfResource };
+export type { PropsOfActionsOfDetailsOfResource };

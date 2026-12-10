@@ -25,12 +25,12 @@ import { DataRefreshWarning } from "@/shared/components/feedback/states/data-ref
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
-import { ActionsForResourceDetail } from "@/shared/components/resources/actions-for-resource-detail";
+import { ActionsOfDetailsOfResource } from "@/shared/components/resources/actions-of-details-of-resource";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
-import { SectionOfResourceDetails } from "@/shared/components/resources/section-of-resource-details";
+import { SectionOfDetailsOfResource } from "@/shared/components/resources/section-of-details-of-resource";
 import { Button } from "@/shared/components/ui/button";
 import { stateOfQuery } from "@/shared/query/state-of-query";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
@@ -187,7 +187,7 @@ const PageToViewProjectDetails = ({
   return (
     <Page
       actions={
-        <ActionsForResourceDetail
+        <ActionsOfDetailsOfResource
           deleteRecord={deleteRecord}
           editLink={<Link params={{ idOfProject: project.id }} to="/projects/$idOfProject/edit" />}
           isDeleting={deleteMutation.isPending}
@@ -209,7 +209,7 @@ const PageToViewProjectDetails = ({
         />
       )}
 
-      <SectionOfResourceDetails notes={project.notes} />
+      <SectionOfDetailsOfResource notes={project.notes} />
 
       <Section
         pills={

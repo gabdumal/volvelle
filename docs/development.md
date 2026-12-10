@@ -59,7 +59,7 @@ The Tauri `beforeBuildCommand` stages the Kotlin distributions, regenerates API 
 
 ## Tauri API contracts and generated bindings
 
-Treat Tauri request/response types as operation contracts, not copies of domain entities. Prefer `RequestTo<Action><Subject>` for requests, `ResponseOf<Subject><Purpose>` for operation responses, and contextual nouns such as `PrototypeInProjectList` for distinct list projections. Do not introduce entity-mirror DTOs or collection wrappers. Reuse a contract only when operations have the same meaning and wire shape. Keep prototype details, variant listing, variant creation requirements, read-only prototype configuration, and automatic materialization as independent reads. Rust command declarations are authoritative; Specta generates TypeScript transport bindings.
+Treat Tauri request/response types as operation contracts, not copies of domain entities. Prefer `RequestTo<Action><Subject>` for requests, `ResponseOf<Subject><Purpose>` for operation responses, and contextual nouns such as `PrototypeInProjectList` for distinct list projections. Do not introduce entity-mirror DTOs or collection wrappers. Reuse a contract only when operations have the same meaning and wire shape. Keep prototype details, variant listing, variant creation requirements, and read-only prototype configuration as independent reads. Automatic base-variant generation is part of prototype creation, not a separate query or workspace summary. Rust command declarations are authoritative; Specta generates TypeScript transport bindings.
 
 The Tauri Specta exporter is authoritative for generated TypeScript bindings. Change Rust command/DTO source first, then run the exporter from `client/`:
 
@@ -211,7 +211,7 @@ The Vite production build includes an assertion plugin that inspects emitted chu
 
 #### Route scenarios
 
-The route registry is derived from TanStack Router's generated route tree and is exhaustive at compile time for routes with development-aware loaders. The static `/` Overview route is intentionally excluded so it remains a stable recovery destination. The manual variant creation route is covered by the same full-route presets; its requirements query retains independent loading and error scenarios. The reference scenario catalogue includes full-route presets, so the selected state applies to whichever registered route is navigated to:
+The route registry is derived from TanStack Router's generated route tree and is exhaustive at compile time for routes with development-aware loaders. The static `/` Overview route is intentionally excluded so it remains a stable recovery destination. The redirect-only `/projects/$idOfProject/prototypes` and `/projects/$idOfProject/prototypes/$idOfPrototype/variants` index routes are also excluded because their `beforeLoad` callbacks redirect to their owning detail pages before a route-specific loader can apply a route-state override. The `/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations` parent route remains registered: its index child redirects to variant details, but the parent owns the development-aware loader used by nested simulation creation and detail routes. The manual variant creation route is covered by the same full-route presets; its requirements query retains independent loading and error scenarios. The reference scenario catalogue includes full-route presets, so the selected state applies to whichever registered route is navigated to:
 
 - `routes:all-pending` keeps foreground navigation pending until Router aborts it.
 - `routes:all-errors` throws an unexpected route error.
@@ -223,7 +223,7 @@ Route overrides are applied only during foreground navigation. Speculative Route
 
 #### Query scenarios
 
-The query registry contains 16 logical query families. Every registered family has an operation response type, a Zod response schema, and an entry in the global pending, error, and success presets:
+The query registry contains 15 logical query families. Every registered family has an operation response type, a Zod response schema, and an entry in the global pending, error, and success presets:
 
 - `queries:all-pending`
 - `queries:all-errors`
@@ -231,9 +231,9 @@ The query registry contains 16 logical query families. Every registered family h
 
 Feature and page presets include:
 
-- Collections: `projects:populated`, `projects:empty`, `projects:error`, `projects:loading`, `prototypes:populated`, `prototypes:empty`, `prototypes:error`, `prototypes:loading`, `variants:populated`, `variants:empty`, `variants:empty-after-failed-automatic-materialization`, `variants:error`, and `variants:loading`.
+- Collections: `projects:populated`, `projects:empty`, `projects:error`, `projects:loading`, `prototypes:populated`, `prototypes:empty`, `prototypes:error`, `prototypes:loading`, `variants:populated`, `variants:empty`, `variants:error`, and `variants:loading`.
 - Simulation setup and detail: `simulations:agent-discovery`, `simulations:agent-discovery-empty`, `simulations:completed-detail`, `simulations:queued-before-dispatch`, `simulations:variant-history`, and `simulations:variant-history-empty`.
-- Independently loaded variant reads: `variants:creation-requirements-loading` / `variants:creation-requirements-error`, `variants:automatic-materialization-loading` / `variants:automatic-materialization-error`, and `variants:prototype-configuration-loading` / `variants:prototype-configuration-error`, in addition to the variant-list `variants:loading` and `variants:error` states.
+- Independently loaded variant reads: `variants:creation-requirements-loading` / `variants:creation-requirements-error`, `variants:prototype-configuration-loading` / `variants:prototype-configuration-error`, in addition to the variant-list `variants:loading` and `variants:error` states.
 - Independently loaded simulation sections: `simulations:summary-error`, `simulations:summary-loading`, `simulations:trials-error`, `simulations:trials-loading`, `simulations:variant-history-error`, and `simulations:variant-history-loading`.
 
 Queue presets are grouped by behavior:
@@ -246,7 +246,7 @@ Cached-data error precedence is handled by the query-state model: stale successf
 
 #### Form submission scenarios
 
-Form submission errors can be triggered without changing a route or deliberately breaking the backend. The `forms:submission-errors` scenario rejects every mutation used by an entity form, so submitting any supported create/edit form displays the real `ErrorAlert` inside `FormForEntityLayout`. Route and query behavior remains normal unless the same scenario also defines corresponding overrides. The default message is `This form submission failed in the active development scenario.`
+Form submission errors can be triggered without changing a route or deliberately breaking the backend. The `forms:submission-errors` scenario rejects every mutation used by an entity form, so submitting any supported create/edit form displays the real `ErrorAlert` inside `LayoutOfFormOfEntity`. Route and query behavior remains normal unless the same scenario also defines corresponding overrides. The default message is `This form submission failed in the active development scenario.`
 
 The mutation IDs supported by scenarios are `projects:create`, `projects:update`, `prototypes:create`, `prototypes:update`, `simulations:create`, `simulations:update-annotations`, `variants:create`, and `variants:update-annotations`. To fail only one form, copy `forms:submission-errors` into another scenario and retain only the desired mutation entry. Each mutation override has `state: "error"` and a non-empty `error.message`; optional `delayMs` can keep the form in its submitting state briefly before the error appears. These overrides reject the actual mutation function before it calls the backend or runs success-side cache updates.
 
@@ -345,7 +345,7 @@ These are build resources, not source-of-truth files. Do not commit generated ru
 
 ## Local SQLite data and migrations
 
-The application database is `volvelle.sqlite3` in Tauri's platform-specific application-data directory. SQLx applies the migrations under `client/src-tauri/migrations/` at startup. The migration directory contains one clean baseline, `001_initial_schema.sql`, which directly creates the current expected model: projects and prototypes, immutable Ludii inspection metadata, option categories and items, origin definitions and their category/item relationships, compiled variants and option selections, variant–origin attributions, activation and diagnostic records, simulations, FIFO queue ordering, the execution lease, trials, and the associated indexes, foreign keys, checks, and lifecycle triggers. The relationship tables use their current names (`categories_of_origin_definition`, `items_of_origin_definition`, and `option_selections_of_variant`), and the default origin display name is `Default game`.
+The application database is `volvelle.sqlite3` in Tauri's platform-specific application-data directory. SQLx applies the migrations under `client/src-tauri/migrations/` at startup. The migration directory contains one clean baseline, `001_initial_schema.sql`, which directly creates the current expected model: projects and prototypes, immutable Ludii inspection metadata, option categories and items, origin definitions and their category/item relationships, compiled variants and option selections, variant–origin attributions, activation records, simulations, FIFO queue ordering, the execution lease, trials, and the associated indexes, foreign keys, checks, and lifecycle triggers. The relationship tables use their current names (`categories_of_origin_definition`, `items_of_origin_definition`, and `option_selections_of_variant`), and the default origin display name is `Default game`.
 
 This baseline replaces the previous migration history rather than upgrading it. **Before launching this version against an existing local database, close Volvelle and delete the `volvelle.sqlite3` file in the Tauri application-data directory, along with `volvelle.sqlite3-wal` and `volvelle.sqlite3-shm` sidecar files if present.** This reset permanently discards local projects, prototypes, variants, simulations, and trial history. Do not ask SQLx to apply the new baseline over a database carrying an older schema or migration checksums.
 

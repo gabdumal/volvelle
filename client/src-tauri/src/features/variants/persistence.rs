@@ -10,10 +10,7 @@ use crate::{
         inspection::{
             InspectionOfPrototype, KindOfOriginDefinition, OptionSelection, OriginOfVariant,
         },
-        materialization::{
-            DiagnosticOfAutomaticVariantMaterialization, PartsOfAutomaticVariantMaterialization,
-            SeverityOfAutomaticVariantMaterializationDiagnostic,
-        },
+        materialization::PartsOfAutomaticVariantMaterialization,
         model::{AnnotationsOfVariant, AttributesOfVariant, MetadataOfGame, Variant},
     },
     shared::domain::{
@@ -28,21 +25,6 @@ use crate::{
 pub struct ChangeOfVariantActivation {
     pub id_of_variant: IdOfVariant,
     pub is_active: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SummaryOfAutomaticVariantMaterializationFromDatabase {
-    pub count_of_candidates: u32,
-    pub count_of_successful_candidates: u32,
-    pub count_of_failed_candidates: u32,
-    pub diagnostics: Vec<DiagnosticOfAutomaticVariantMaterialization>,
-}
-
-#[derive(Debug, FromRow)]
-struct RowOfAutomaticVariantMaterialization {
-    count_of_automatic_base_configurations: i64,
-    count_of_successful_automatic_base_configurations: i64,
-    count_of_failed_automatic_base_configurations: i64,
 }
 
 #[derive(Debug, Error)]
@@ -104,18 +86,8 @@ struct RowOfOriginOfVariant {
     display_name: String,
 }
 
-#[derive(Debug, FromRow)]
-struct RowOfVariantDiagnostic {
-    severity: String,
-    code: String,
-    message: String,
-    details: Option<String>,
-    json_of_options_of_request: String,
-    json_of_origins: String,
-}
-
-/// Persists the immutable Ludii inspection, durable origin definitions, successful
-/// automatic base variants, and compilation diagnostics in the prototype transaction.
+/// Persists the immutable Ludii inspection, durable origin definitions, and successfully
+/// compiled automatic base variants in the prototype transaction.
 pub async fn insert_automatic_materialization(
     connection: &mut SqliteConnection,
     materialization: &PartsOfAutomaticVariantMaterialization,
@@ -127,37 +99,17 @@ pub async fn insert_automatic_materialization(
         insert_variant(connection, variant).await?;
     }
 
-    for diagnostic in &materialization.diagnostics {
-        sqlx::query(
-            "INSERT INTO diagnostics_of_variant \
-             (id_of_prototype, severity, code, message, details, json_of_options_of_request, json_of_origins) \
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(materialization.id_of_prototype.to_string())
-        .bind(severity_for_database(diagnostic.severity))
-        .bind(&diagnostic.code)
-        .bind(&diagnostic.message)
-        .bind(diagnostic.details.as_deref())
-        .bind(serde_json::to_string(&diagnostic.options_of_request)?)
-        .bind(serde_json::to_string(&diagnostic.origins)?)
-        .execute(&mut *connection)
-        .await?;
-    }
-
     // Insert this row last. It seals the immutable Ludii vocabulary and origin
-    // Definitions; SQL triggers reject later additions to those tables.
+    // definitions; SQL triggers reject later additions to those tables.
     sqlx::query(
         "INSERT INTO inspection_of_prototype \
-         (id_of_prototype, json_of_metadata_of_game, json_of_inspection, \
-          count_of_automatic_base_configurations, count_of_successful_automatic_base_configurations, \
-          count_of_failed_automatic_base_configurations) VALUES (?, ?, ?, ?, ?, ?)",
+         (id_of_prototype, json_of_metadata_of_game, json_of_inspection) VALUES (?, ?, ?)",
     )
     .bind(materialization.id_of_prototype.to_string())
-    .bind(serde_json::to_string(&materialization.inspection.metadata_of_game)?)
+    .bind(serde_json::to_string(
+        &materialization.inspection.metadata_of_game,
+    )?)
     .bind(serde_json::to_string(&materialization.inspection)?)
-    .bind(i64::from(materialization.count_of_candidates))
-    .bind(i64::from(materialization.count_of_successful_candidates))
-    .bind(i64::from(materialization.count_of_failed_candidates))
     .execute(&mut *connection)
     .await?;
 
@@ -279,18 +231,6 @@ fn validate_generated_materialization(
         return Err(ErrorOfVariantPersistence::InvalidRelationshipOfPrototype);
     }
 
-    let expected_candidate_count = materialization
-        .count_of_successful_candidates
-        .checked_add(materialization.count_of_failed_candidates)
-        .ok_or_else(|| {
-            ErrorOfVariantPersistence::InvalidStoredData("candidate counters overflowed".to_owned())
-        })?;
-    if expected_candidate_count != materialization.count_of_candidates {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "automatic base-configuration counters are inconsistent".to_owned(),
-        ));
-    }
-
     let mut identifiers = HashSet::new();
     let mut fingerprints = HashSet::new();
     for variant in &materialization.variants {
@@ -319,15 +259,6 @@ fn validate_generated_materialization(
                     .to_owned(),
             ));
         }
-    }
-
-    if u32::try_from(materialization.variants.len()).unwrap_or(u32::MAX)
-        > materialization.count_of_successful_candidates
-    {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "the number of unique variants exceeds successful base-configuration compilations"
-                .to_owned(),
-        ));
     }
 
     Ok(())
@@ -654,52 +585,6 @@ pub async fn list_variants_of_prototype(
     load_variants(database, id_of_prototype, &inspection).await
 }
 
-/// Loads automatic base-configuration counts and diagnostics without loading variants
-/// or the form's inspection requirements.
-pub async fn get_automatic_variant_materialization_of_prototype(
-    database: &SqlitePool,
-    id_of_prototype: IdOfPrototype,
-) -> Result<SummaryOfAutomaticVariantMaterializationFromDatabase, ErrorOfVariantPersistence> {
-    let row = sqlx::query_as::<_, RowOfAutomaticVariantMaterialization>(
-        "SELECT count_of_automatic_base_configurations, \
-         count_of_successful_automatic_base_configurations, \
-         count_of_failed_automatic_base_configurations \
-         FROM inspection_of_prototype WHERE id_of_prototype = ?",
-    )
-    .bind(id_of_prototype.to_string())
-    .fetch_optional(database)
-    .await?
-    .ok_or(ErrorOfVariantPersistence::InspectionOfPrototypeNotFound)?;
-
-    let count_of_candidates = parse_count(
-        row.count_of_automatic_base_configurations,
-        "automatic base configurations",
-    )?;
-    let count_of_successful_candidates = parse_count(
-        row.count_of_successful_automatic_base_configurations,
-        "successful automatic base configurations",
-    )?;
-    let count_of_failed_candidates = parse_count(
-        row.count_of_failed_automatic_base_configurations,
-        "failed automatic base configurations",
-    )?;
-    if count_of_successful_candidates.checked_add(count_of_failed_candidates)
-        != Some(count_of_candidates)
-    {
-        return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored automatic base-configuration counters are inconsistent".to_owned(),
-        ));
-    }
-
-    let diagnostics = load_diagnostics(database, id_of_prototype).await?;
-    Ok(SummaryOfAutomaticVariantMaterializationFromDatabase {
-        count_of_candidates,
-        count_of_successful_candidates,
-        count_of_failed_candidates,
-        diagnostics,
-    })
-}
-
 pub async fn get_prototype_source(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
@@ -859,41 +744,6 @@ fn variant_from_row(
     Ok(variant)
 }
 
-async fn load_diagnostics(
-    database: &SqlitePool,
-    id_of_prototype: IdOfPrototype,
-) -> Result<Vec<DiagnosticOfAutomaticVariantMaterialization>, ErrorOfVariantPersistence> {
-    let rows = sqlx::query_as::<_, RowOfVariantDiagnostic>(
-        "SELECT severity, code, message, details, json_of_options_of_request, json_of_origins \
-         FROM diagnostics_of_variant WHERE id_of_prototype = ? ORDER BY id_of_diagnostic",
-    )
-    .bind(id_of_prototype.to_string())
-    .fetch_all(database)
-    .await?;
-
-    rows.into_iter()
-        .map(|row| {
-            let severity = match row.severity.as_str() {
-                "warning" => SeverityOfAutomaticVariantMaterializationDiagnostic::Warning,
-                "error" => SeverityOfAutomaticVariantMaterializationDiagnostic::Error,
-                other => {
-                    return Err(ErrorOfVariantPersistence::InvalidStoredData(format!(
-                        "unknown diagnostic severity '{other}'"
-                    )));
-                }
-            };
-            Ok(DiagnosticOfAutomaticVariantMaterialization {
-                severity,
-                code: row.code,
-                message: row.message,
-                details: row.details,
-                options_of_request: serde_json::from_str(&row.json_of_options_of_request)?,
-                origins: serde_json::from_str(&row.json_of_origins)?,
-            })
-        })
-        .collect()
-}
-
 fn validate_inspection_relationships(
     id_of_prototype: IdOfPrototype,
     inspection: &InspectionOfPrototype,
@@ -938,23 +788,6 @@ fn selection_mode_for_database(
             "variation"
         }
     }
-}
-
-fn severity_for_database(
-    severity: SeverityOfAutomaticVariantMaterializationDiagnostic,
-) -> &'static str {
-    match severity {
-        SeverityOfAutomaticVariantMaterializationDiagnostic::Warning => "warning",
-        SeverityOfAutomaticVariantMaterializationDiagnostic::Error => "error",
-    }
-}
-
-fn parse_count(value: i64, field: &str) -> Result<u32, ErrorOfVariantPersistence> {
-    u32::try_from(value).map_err(|_| {
-        ErrorOfVariantPersistence::InvalidStoredData(format!(
-            "stored {field} counter is negative or out of range"
-        ))
-    })
 }
 
 fn parse_id<T>(value: &str, field: &str) -> Result<T, ErrorOfVariantPersistence>

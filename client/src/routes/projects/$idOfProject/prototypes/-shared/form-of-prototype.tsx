@@ -15,7 +15,7 @@ import { RULES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/rules";
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { withForm } from "@/shared/forms/hooks-of-app-form";
 import { getMessagesOfFieldErrors } from "@/shared/forms/messages-of-field-errors";
-import { useFormForEntity } from "@/shared/forms/use-form-for-entity";
+import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
 
 const FIELDS_OF_FORM_OF_PROTOTYPE = ["name", "notes", "nameOfSourceFile", "content"] as const;
 const FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT = ["name", "notes", "nameOfSourceFile"] as const;
@@ -105,7 +105,7 @@ const FormOfPrototype = <TResponse extends ResponseOfPrototypeForm>({
   onSuccess,
   submit,
 }: PropsOfFormOfPrototype<TResponse>) => {
-  const form = useFormForEntity<ValuesOfFormOfPrototype, TResponse, FieldOfFormOfPrototype>({
+  const form = useFormOfEntity<ValuesOfFormOfPrototype, TResponse, FieldOfFormOfPrototype>({
     allowedFields:
       mode === "create" ? FIELDS_OF_FORM_OF_PROTOTYPE : FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT,
     defaultValues,
@@ -123,13 +123,13 @@ const FormOfPrototype = <TResponse extends ResponseOfPrototypeForm>({
 
   return (
     <form.AppForm>
-      <form.FormForEntity
+      <form.FormOfEntity
         mode={mode}
         namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
         onCancel={onCancel}
       >
         <FieldsOfFormOfPrototype form={form} mode={mode} />
-      </form.FormForEntity>
+      </form.FormOfEntity>
     </form.AppForm>
   );
 };

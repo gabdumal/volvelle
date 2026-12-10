@@ -1,13 +1,11 @@
 import type {
   CommandErrorOfVariant,
-  DiagnosticOfAutomaticVariantMaterialization_Serialize,
   OptionCategoryOfPrototype_Serialize,
   OptionSelection,
   OriginDefinitionOfPrototype,
   RequestToCreateVariant_Deserialize as RequestToCreateVariantDeserialize,
   RequestToUpdateVariantActivations,
   RequestToUpdateVariantAnnotations_Deserialize,
-  ResponseOfAutomaticVariantMaterialization_Serialize,
   ResponseOfPrototypeConfiguration_Serialize,
   ResponseOfVariantCreationRequirements_Serialize,
   ResponseOfVariantCreation_Serialize,
@@ -26,7 +24,6 @@ type ResultOfMock<TData> =
   | { error: CommandErrorOfVariant; status: "error" };
 
 interface StateOfMockPrototype {
-  automaticMaterialization: ResponseOfAutomaticVariantMaterialization_Serialize;
   creationRequirements: ResponseOfVariantCreationRequirements_Serialize;
   prototypeConfiguration: ResponseOfPrototypeConfiguration_Serialize;
   variants: VariantInPrototypeList_Serialize[];
@@ -45,7 +42,6 @@ const INDEX_OF_SECOND_DECLARATION = 1;
 const PRIORITY_OF_DEFAULT_OPTION = 10;
 const INITIAL_MOCK_VARIANT_SEQUENCE = 1;
 const INCREMENT_OF_VARIANT_SEQUENCE = 1;
-const COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS = 1;
 
 let nextMockVariantId = INITIAL_MOCK_VARIANT_SEQUENCE;
 
@@ -181,13 +177,6 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
   };
 
   return {
-    automaticMaterialization: {
-      countOfAutomaticBaseConfigurations: COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS,
-      countOfFailedAutomaticBaseConfigurations: LENGTH_OF_EMPTY_COLLECTION,
-      countOfSuccessfulAutomaticBaseConfigurations: COUNT_OF_AUTOMATIC_BASE_CONFIGURATIONS,
-      diagnostics: [],
-      idOfPrototype,
-    },
     creationRequirements,
     prototypeConfiguration,
     variants,
@@ -238,19 +227,6 @@ const clonePrototypeConfiguration = (
       idsOfAllowedOptionItems: [...category.idsOfAllowedOptionItems],
     })),
   })),
-});
-
-const cloneAutomaticMaterialization = (
-  materialization: ResponseOfAutomaticVariantMaterialization_Serialize,
-): ResponseOfAutomaticVariantMaterialization_Serialize => ({
-  ...materialization,
-  diagnostics: materialization.diagnostics.map(
-    (diagnostic): DiagnosticOfAutomaticVariantMaterialization_Serialize => ({
-      ...diagnostic,
-      optionsOfRequest: [...diagnostic.optionsOfRequest],
-      origins: diagnostic.origins.map((origin) => ({ ...origin })),
-    }),
-  ),
 });
 
 const STATES_OF_MOCK_PROTOTYPES = new Map<string, StateOfMockPrototype>();
@@ -379,11 +355,6 @@ const getMockRequirementsForVariantCreation = (
   idOfPrototype: string,
 ): ResponseOfVariantCreationRequirements_Serialize =>
   cloneCreationRequirements(stateOfMockPrototype(idOfPrototype).creationRequirements);
-
-const getMockAutomaticVariantMaterializationOfPrototype = (
-  idOfPrototype: string,
-): ResponseOfAutomaticVariantMaterialization_Serialize =>
-  cloneAutomaticMaterialization(stateOfMockPrototype(idOfPrototype).automaticMaterialization);
 
 const createMockVariant = (
   request: RequestToCreateVariantDeserialize,
@@ -542,7 +513,6 @@ const resetMockVariants = (): void => {
 
 export {
   createMockVariant,
-  getMockAutomaticVariantMaterializationOfPrototype,
   getMockPrototypeConfiguration,
   getMockRequirementsForVariantCreation,
   getMockVariantsOfPrototype,
