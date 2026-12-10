@@ -486,7 +486,7 @@ const SCENARIOS = {
 } satisfies Record<string, ScenarioOfDevelopment>;
 
 const CONFIGURATION_OF_DEVELOPMENT_SCENARIOS = {
-  activeScenario: "variants:loading",
+  activeScenario: "variants:populated",
   scenarios: SCENARIOS,
 } satisfies ConfigurationOfDevelopmentScenarios<typeof SCENARIOS>;
 

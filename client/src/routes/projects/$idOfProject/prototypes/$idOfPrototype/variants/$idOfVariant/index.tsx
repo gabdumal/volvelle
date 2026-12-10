@@ -9,7 +9,6 @@ import { queriesOfVariant } from "@/features/variants/data-access/queries-of-var
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import {
   BadgesOfVariantOptionSelections,
-  BadgesOfVariantOptions,
   BadgesOfVariantOrigins,
 } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/badges-of-variant";
 import { SectionOfSimulationsForVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-details/section-of-simulations-for-variant";
@@ -60,22 +59,8 @@ const SectionOfVariantConfiguration = ({
   const retryConfiguration = async (): Promise<void> => {
     await queryOfConfiguration.refetch({ throwOnError: true });
   };
-  const selectedOptionItems = (() => {
-    if (stateOfConfiguration.kind === "data") {
-      return (
-        <BadgesOfVariantOptionSelections
-          categories={stateOfConfiguration.data.categoriesOfOptions}
-          variant={variant}
-        />
-      );
-    }
 
-    if (variant.optionsInEffect.length > EMPTY) {
-      return <BadgesOfVariantOptions options={variant.optionsInEffect} />;
-    }
-
-    return <span className="text-muted-foreground">Default options</span>;
-  })();
+  const categoriesOfOptions = queryOfConfiguration.data?.categoriesOfOptions ?? [];
 
   return (
     <Section title="Configuration">
@@ -88,11 +73,13 @@ const SectionOfVariantConfiguration = ({
           )}
         </EntryOfDescriptionList>
 
-        <EntryOfDescriptionList term="Selected option items">
-          {selectedOptionItems}
+        <EntryOfDescriptionList term="Options">
+          <BadgesOfVariantOptionSelections categories={categoriesOfOptions} variant={variant} />
+
           {stateOfConfiguration.kind === "loading" ? (
             <Skeleton aria-label="Loading option category labels" className="mt-2 h-6 w-40" />
           ) : null}
+
           {stateOfConfiguration.kind === "error" ? (
             <p className="mt-2 text-xs text-muted-foreground">
               Option category labels are unavailable; compiled option descriptions are shown

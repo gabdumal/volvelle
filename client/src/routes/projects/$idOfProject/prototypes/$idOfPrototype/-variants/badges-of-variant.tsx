@@ -84,4 +84,4 @@ const BadgesOfVariantOptionSelections = ({
   return <span className="text-xs text-muted-foreground">Default options</span>;
 };
 
-export { BadgesOfVariantOptionSelections, BadgesOfVariantOptions, BadgesOfVariantOrigins };
+export { BadgesOfVariantOptionSelections, BadgesOfVariantOrigins };
