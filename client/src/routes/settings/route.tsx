@@ -6,7 +6,6 @@ import {
   Field,
   FieldContent,
   FieldDescription,
-  FieldGroup,
   FieldLabel,
   FieldLegend,
   FieldSet,
@@ -47,34 +46,32 @@ const SectionForAppearance = () => {
 
   return (
     <Section title="Appearance">
-      <FieldGroup>
-        <FieldSet>
-          <FieldLegend>Theme</FieldLegend>
-          <FieldDescription>Customize how Volvelle looks on your device.</FieldDescription>
-          <RadioGroup
-            aria-label="Theme"
-            className="grid grid-cols-1 @md/page:grid-cols-2 @2xl/page:grid-cols-3"
-            onValueChange={handleThemeChange}
-            value={theme}
-          >
-            <OptionForTheme
-              descriptionOfOption="Always use the light appearance."
-              nameOfOption="Light"
-              valueOfOption="light"
-            />
-            <OptionForTheme
-              descriptionOfOption="Always use the dark appearance."
-              nameOfOption="Dark"
-              valueOfOption="dark"
-            />
-            <OptionForTheme
-              descriptionOfOption="Follow your operating system preference."
-              nameOfOption="System"
-              valueOfOption="system"
-            />
-          </RadioGroup>
-        </FieldSet>
-      </FieldGroup>
+      <FieldSet>
+        <FieldLegend>Theme</FieldLegend>
+        <FieldDescription>Customize how Volvelle looks on your device.</FieldDescription>
+        <RadioGroup
+          aria-label="Theme"
+          className="grid grid-cols-1 @md/page:grid-cols-2 @2xl/page:grid-cols-3"
+          onValueChange={handleThemeChange}
+          value={theme}
+        >
+          <OptionForTheme
+            descriptionOfOption="Always use the light appearance."
+            nameOfOption="Light"
+            valueOfOption="light"
+          />
+          <OptionForTheme
+            descriptionOfOption="Always use the dark appearance."
+            nameOfOption="Dark"
+            valueOfOption="dark"
+          />
+          <OptionForTheme
+            descriptionOfOption="Follow your operating system preference."
+            nameOfOption="System"
+            valueOfOption="system"
+          />
+        </RadioGroup>
+      </FieldSet>
     </Section>
   );
 };

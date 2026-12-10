@@ -90,6 +90,7 @@ const FieldForString = ({
           <FieldDescription id={idOfDescription}>{description}</FieldDescription>
         ) : null}
       </FieldContent>
+
       {control === "textarea" ? (
         <Textarea
           {...commonProps}
@@ -109,6 +110,7 @@ const FieldForString = ({
           type={control === "number" ? "number" : "text"}
         />
       )}
+
       <div>
         {countOfGraphemes === null || typeof maxGraphemes !== "number" ? null : (
           <FieldDescription className={isOverLimit ? "text-destructive" : ""} id={idOfCounter}>

@@ -10,6 +10,7 @@ import type {
 
 import { ErrorFromVariantApi } from "@/features/variants/data-access/api-of-variant";
 import {
+  DEFAULT_ACTIVATION_OF_VARIANT_CREATION,
   type ValuesOfFormOfVariantCreation,
   categoriesInDeclarationOrder,
   createRequestOfVariant,
@@ -37,6 +38,7 @@ import {
   FieldContent,
   FieldDescription,
   FieldError,
+  FieldGroup,
   FieldLabel,
   FieldTitle,
 } from "@/shared/components/ui/field";
@@ -55,7 +57,7 @@ const DEFAULT_PROPS_OF_FIELDS_FOR_OPTION_CATEGORIES: PropsOfFieldsForOptionCateg
 };
 const ID_OF_FIELD_ERROR_FOR_OPTION_SELECTIONS = "variant-option-selections-error";
 const DEFAULT_VALUES_FOR_OPTION_CATEGORY_FIELDS: ValuesOfFormOfVariantCreation = {
-  activation: "",
+  activation: DEFAULT_ACTIVATION_OF_VARIANT_CREATION,
   name: "",
   notes: "",
   optionSelections: [],
@@ -67,93 +69,110 @@ const FieldsForOptionCategories = withForm({
   render: function render({ categoriesOfOptions, form }) {
     const categories = categoriesInDeclarationOrder(categoriesOfOptions);
 
+    if (categories.length === EMPTY) {
+      return null;
+    }
+
     return (
-      <form.AppField name="optionSelections">
-        {(field) => {
-          const messages = getMessagesOfFieldErrors(field.state.meta.errors);
+      <FieldSetOfForm title="Options">
+        <FieldGroup>
+          <form.AppField name="optionSelections">
+            {(field) => {
+              const messages = getMessagesOfFieldErrors(field.state.meta.errors);
 
-          return (
-            <div className="flex flex-col gap-4">
-              {categories.map((category) => {
-                const selectionsOfCategory = field.state.value.filter(
-                  (selection) => selection.idOfOptionCategory === category.id,
-                );
-                const selectedItemId = selectionsOfCategory[INDEX_OF_FIRST]?.idOfOptionItem;
-                const selectedItem = category.items.find((item) => item.id === selectedItemId);
-                const hasErrorForCategory =
-                  messages.length > EMPTY &&
-                  (selectionsOfCategory.length !== AT_LEAST_ONE ||
-                    typeof selectedItem === "undefined");
-                const itemsOfCategory = itemsInDeclarationOrder(category.items);
+              return (
+                <FieldGroup>
+                  {categories.map((category) => {
+                    const selectionsOfCategory = field.state.value.filter(
+                      (selection) => selection.idOfOptionCategory === category.id,
+                    );
+                    const selectedItemId = selectionsOfCategory[INDEX_OF_FIRST]?.idOfOptionItem;
+                    const selectedItem = category.items.find((item) => item.id === selectedItemId);
+                    const hasErrorForCategory =
+                      messages.length > EMPTY &&
+                      (selectionsOfCategory.length !== AT_LEAST_ONE ||
+                        typeof selectedItem === "undefined");
+                    const itemsOfCategory = itemsInDeclarationOrder(category.items);
 
-                return (
-                  <FieldSetOfForm
-                    description={
-                      category.tagsOfArguments.length === EMPTY
-                        ? ""
-                        : `Arguments: ${category.tagsOfArguments.join(", ")}`
-                    }
-                    key={category.id}
-                    title={category.heading}
-                  >
-                    <Field>
-                      {itemsOfCategory.length === EMPTY ? (
+                    const description = (() => {
+                      if (itemsOfCategory.length === EMPTY) {
+                        return (
+                          <FieldDescription>
+                            No selectable items are available for this category.
+                          </FieldDescription>
+                        );
+                      }
+                      if (category.tagsOfArguments.length === EMPTY) {
+                        return null;
+                      }
+                      return (
                         <FieldDescription>
-                          No selectable items are available for this category.
+                          Arguments: {category.tagsOfArguments.join(", ")}.
                         </FieldDescription>
-                      ) : (
-                        <SelectWithLabel
-                          {...(hasErrorForCategory
-                            ? { "aria-describedby": ID_OF_FIELD_ERROR_FOR_OPTION_SELECTIONS }
-                            : {})}
-                          aria-invalid={hasErrorForCategory}
-                          ariaLabel={category.heading}
-                          className="w-full"
-                          id={`option-category-${category.id}`}
-                          onBlur={field.handleBlur}
-                          onValueChange={(idOfOptionItem) => {
-                            field.handleChange(
-                              replaceSelectionOfOptionCategory(
-                                field.state.value,
-                                category.id,
-                                idOfOptionItem,
-                              ),
-                            );
-                          }}
-                          options={itemsOfCategory.map((item) => ({
-                            label:
-                              item.headingsOfMenu.length === EMPTY
-                                ? item.selection
-                                : item.headingsOfMenu.join(" / "),
-                            value: item.id,
-                          }))}
-                          placeholder="Choose an option"
-                          value={selectedItemId}
-                        />
-                      )}
-                      {typeof selectedItem !== "undefined" &&
-                      selectedItem.description !== null &&
-                      selectedItem.description.length > EMPTY ? (
-                        <FieldDescription>{selectedItem.description}</FieldDescription>
-                      ) : null}
-                    </Field>
-                  </FieldSetOfForm>
-                );
-              })}
-              {categories.length === EMPTY ? (
-                <p className="text-sm text-muted-foreground">
-                  This game has no selectable option categories. Its Default game configuration can
-                  be created directly.
-                </p>
-              ) : null}
-              <FieldError
-                errors={messages.map((message) => ({ message }))}
-                id={ID_OF_FIELD_ERROR_FOR_OPTION_SELECTIONS}
-              />
-            </div>
-          );
-        }}
-      </form.AppField>
+                      );
+                    })();
+
+                    return (
+                      <Field key={category.id}>
+                        <FieldContent>
+                          <FieldLabel>{category.heading}</FieldLabel>
+                          {description}
+                        </FieldContent>
+
+                        {itemsOfCategory.length === EMPTY ? null : (
+                          <SelectWithLabel
+                            {...(hasErrorForCategory
+                              ? { "aria-describedby": ID_OF_FIELD_ERROR_FOR_OPTION_SELECTIONS }
+                              : {})}
+                            aria-invalid={hasErrorForCategory}
+                            ariaLabel={category.heading}
+                            className="w-full"
+                            id={`option-category-${category.id}`}
+                            onBlur={field.handleBlur}
+                            onValueChange={(idOfOptionItem) => {
+                              field.handleChange(
+                                replaceSelectionOfOptionCategory(
+                                  field.state.value,
+                                  category.id,
+                                  idOfOptionItem,
+                                ),
+                              );
+                            }}
+                            options={itemsOfCategory.map((item) => ({
+                              label:
+                                item.headingsOfMenu.length === EMPTY
+                                  ? item.selection
+                                  : item.headingsOfMenu.join(" / "),
+                              value: item.id,
+                            }))}
+                            placeholder="Choose an option"
+                            value={selectedItemId}
+                          />
+                        )}
+
+                        <div>
+                          {typeof selectedItem !== "undefined" &&
+                          selectedItem.description !== null &&
+                          selectedItem.description.length > EMPTY ? (
+                            <FieldDescription>{selectedItem.description}</FieldDescription>
+                          ) : null}
+                        </div>
+                      </Field>
+                    );
+                  })}
+
+                  <div>
+                    <FieldError
+                      errors={messages.map((message) => ({ message }))}
+                      id={ID_OF_FIELD_ERROR_FOR_OPTION_SELECTIONS}
+                    />
+                  </div>
+                </FieldGroup>
+              );
+            }}
+          </form.AppField>
+        </FieldGroup>
+      </FieldSetOfForm>
     );
   },
 });
@@ -190,13 +209,14 @@ const FormOfVariantCreation = ({
   const [existingVariant, setExistingVariant] = useState<VariantInPrototypeList_Serialize | null>(
     null,
   );
+  const schema = createSchemaOfFormOfVariantCreation(requirements);
   const form = useAppForm({
     defaultValues,
     onSubmit: async ({ formApi, value }) => {
       setSubmissionError(null);
 
       try {
-        const validatedValues = createSchemaOfFormOfVariantCreation(requirements).parse(value);
+        const validatedValues = schema.parse(value);
         const result = await submit(createRequestOfVariant(requirements, validatedValues));
 
         if (result.alreadyExisted) {
@@ -226,7 +246,7 @@ const FormOfVariantCreation = ({
         setSubmissionError({ error: errorFromApi, kind: "creation" });
       }
     },
-    validators: { onSubmit: createSchemaOfFormOfVariantCreation(requirements) },
+    validators: { onSubmit: schema },
   });
 
   const handleOpenExistingVariant = async (): Promise<void> => {
@@ -259,102 +279,101 @@ const FormOfVariantCreation = ({
             }
           />
         )}
-        <FieldSetOfForm
-          description="The initial selections come from the Default game configuration. Choose exactly one item in each category."
-          title="Option configuration"
-        >
-          <FieldsForOptionCategories
-            categoriesOfOptions={requirements.categoriesOfOptions}
-            form={form}
-          />
-        </FieldSetOfForm>
-        <FieldSetOfForm
-          description="A name is optional. Notes and inclusion status are only applied when a new variant is created."
-          title="Variant details"
-        >
-          <form.AppField name="name">
-            {(field) => (
-              <field.FieldForText
-                label="Name (optional)"
-                maxGraphemes={RULES_OF_VARIANT.name.maxGraphemes}
-                placeholder="Add a name"
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="notes">
-            {(field) => (
-              <field.FieldForTextarea
-                label="Notes"
-                maxGraphemes={RULES_OF_VARIANT.notes.maxGraphemes}
-                placeholder="Add context about this variant…"
-              />
-            )}
-          </form.AppField>
-        </FieldSetOfForm>
-        <FieldSetOfForm
-          description="No inclusion default is selected. Choose explicitly how this variant should appear in the workspace."
-          title="Workspace inclusion"
-        >
-          <form.AppField name="activation">
-            {(field) => {
-              const messages = getMessagesOfFieldErrors(field.state.meta.errors);
-              const hasErrors = messages.length > EMPTY;
 
-              return (
-                <Field data-invalid={hasErrors}>
-                  <RadioGroup
-                    aria-label="Workspace inclusion"
-                    aria-required
-                    onValueChange={(value) => {
-                      if (isActivationOfVariantCreation(value)) {
-                        field.handleChange(value);
-                      }
-                    }}
-                    value={field.state.value}
-                  >
-                    <FieldLabel
-                      className="w-full rounded-xl border p-3"
-                      htmlFor={idOfIncludedOption}
+        <FieldSetOfForm title="Details">
+          <FieldGroup>
+            <form.AppField name="name">
+              {(field) => (
+                <field.FieldForText
+                  label="Name"
+                  maxGraphemes={RULES_OF_VARIANT.name.maxGraphemes}
+                  placeholder="Add a name"
+                />
+              )}
+            </form.AppField>
+
+            <form.AppField name="notes">
+              {(field) => (
+                <field.FieldForTextarea
+                  label="Notes"
+                  maxGraphemes={RULES_OF_VARIANT.notes.maxGraphemes}
+                  placeholder="Add context about this variant…"
+                />
+              )}
+            </form.AppField>
+
+            <form.AppField name="activation">
+              {(field) => {
+                const messages = getMessagesOfFieldErrors(field.state.meta.errors);
+                const hasErrors = messages.length > EMPTY;
+
+                return (
+                  <Field data-invalid={hasErrors}>
+                    <FieldContent>
+                      <FieldLabel>Workspace inclusion</FieldLabel>
+                    </FieldContent>
+
+                    <RadioGroup
+                      aria-label="Workspace inclusion"
+                      aria-required
+                      className="grid grid-cols-1 @2xl/page:grid-cols-2"
+                      onValueChange={(value) => {
+                        if (isActivationOfVariantCreation(value)) {
+                          field.handleChange(value);
+                        }
+                      }}
+                      value={field.state.value}
                     >
-                      <Field orientation="horizontal">
-                        <FieldContent>
-                          <FieldTitle id={idOfIncludedLabel}>Included</FieldTitle>
-                          <FieldDescription id={idOfIncludedDescription}>
-                            Make this variant available in the included workspace view.
-                          </FieldDescription>
-                        </FieldContent>
-                        <RadioGroupItem
-                          aria-describedby={idOfIncludedDescription}
-                          aria-labelledby={idOfIncludedLabel}
-                          id={idOfIncludedOption}
-                          value="included"
-                        />
-                      </Field>
-                    </FieldLabel>
-                    <FieldLabel className="w-full rounded-xl border p-3" htmlFor={idOfHiddenOption}>
-                      <Field orientation="horizontal">
-                        <FieldContent>
-                          <FieldTitle id={idOfHiddenLabel}>Hidden</FieldTitle>
-                          <FieldDescription id={idOfHiddenDescription}>
-                            Keep this variant out of the included workspace view.
-                          </FieldDescription>
-                        </FieldContent>
-                        <RadioGroupItem
-                          aria-describedby={idOfHiddenDescription}
-                          aria-labelledby={idOfHiddenLabel}
-                          id={idOfHiddenOption}
-                          value="hidden"
-                        />
-                      </Field>
-                    </FieldLabel>
-                  </RadioGroup>
-                  <FieldError errors={messages.map((message) => ({ message }))} />
-                </Field>
-              );
-            }}
-          </form.AppField>
+                      <FieldLabel htmlFor={idOfIncludedOption}>
+                        <Field orientation="horizontal">
+                          <FieldContent>
+                            <FieldTitle id={idOfIncludedLabel}>Included</FieldTitle>
+                            <FieldDescription id={idOfIncludedDescription}>
+                              Make this variant available in the included workspace view.
+                            </FieldDescription>
+                          </FieldContent>
+                          <RadioGroupItem
+                            aria-describedby={idOfIncludedDescription}
+                            aria-labelledby={idOfIncludedLabel}
+                            id={idOfIncludedOption}
+                            value="included"
+                          />
+                        </Field>
+                      </FieldLabel>
+                      <FieldLabel htmlFor={idOfHiddenOption}>
+                        <Field orientation="horizontal">
+                          <FieldContent>
+                            <FieldTitle id={idOfHiddenLabel}>Hidden</FieldTitle>
+                            <FieldDescription id={idOfHiddenDescription}>
+                              Keep this variant out of the included workspace view.
+                            </FieldDescription>
+                          </FieldContent>
+                          <RadioGroupItem
+                            aria-describedby={idOfHiddenDescription}
+                            aria-labelledby={idOfHiddenLabel}
+                            id={idOfHiddenOption}
+                            value="hidden"
+                          />
+                        </Field>
+                      </FieldLabel>
+                    </RadioGroup>
+
+                    <div>
+                      <FieldError errors={messages.map((message) => ({ message }))} />
+                    </div>
+                  </Field>
+                );
+              }}
+            </form.AppField>
+          </FieldGroup>
         </FieldSetOfForm>
+
+        <FieldsForOptionCategories
+          categoriesOfOptions={requirements.categoriesOfOptions}
+          form={form}
+        />
       </form.FormOfEntity>
+
       <Dialog
         onOpenChange={(isOpen) => {
           if (!isOpen) {
@@ -368,11 +387,10 @@ const FormOfVariantCreation = ({
             <DialogTitle>An equivalent variant already exists</DialogTitle>
             <DialogDescription>
               The selected configuration matches “
-              {existingVariant === null ? "" : labelOfVariant(existingVariant)}”. The existing
-              Variant keeps its current name, notes, and inclusion status. Your form entries have
-              not changed it.
+              {existingVariant === null ? "" : labelOfVariant(existingVariant)}”.
             </DialogDescription>
           </DialogHeader>
+
           <DialogFooter>
             <Button onClick={handleReturnToForm} type="button" variant="outline">
               Return to form

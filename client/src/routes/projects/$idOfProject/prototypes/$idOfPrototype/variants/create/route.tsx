@@ -77,6 +77,7 @@ const PageToCreateVariant = ({
           onRetry={onRetryContext}
         />
       )}
+
       <FormOfVariantCreation
         defaultValues={createDefaultValuesOfFormOfVariantCreation(requirements)}
         onCancel={async () => {

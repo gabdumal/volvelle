@@ -17,18 +17,18 @@ const SCHEMA_OF_OPTION_SELECTION_FOR_FORM = z.object({
   idOfOptionItem: z.string(),
 }) satisfies z.ZodType<OptionSelection>;
 
-type ActivationOfVariantCreation = "hidden" | "included";
+const VALUES_OF_ACTIVATION_OF_VARIANT_CREATION = ["included", "hidden"] as const;
+type ActivationOfVariantCreation = (typeof VALUES_OF_ACTIVATION_OF_VARIANT_CREATION)[number];
+
+const DEFAULT_ACTIVATION_OF_VARIANT_CREATION: ActivationOfVariantCreation = "included";
 
 const isActivationOfVariantCreation = (value: unknown): value is ActivationOfVariantCreation =>
-  value === "included" || value === "hidden";
+  VALUES_OF_ACTIVATION_OF_VARIANT_CREATION.some((activation) => activation === value);
 
 const SCHEMA_OF_FORM_OF_VARIANT_CREATION = z.object({
-  activation: z
-    .string()
-    .refine(
-      isActivationOfVariantCreation,
-      "Choose whether this variant should be included or hidden.",
-    ),
+  activation: z.enum(VALUES_OF_ACTIVATION_OF_VARIANT_CREATION, {
+    error: "Choose whether this variant should be included or hidden.",
+  }),
   name: z
     .string()
     .refine(
@@ -55,7 +55,7 @@ const itemsInDeclarationOrder = (
 const createDefaultValuesOfFormOfVariantCreation = (
   requirements: ResponseOfVariantCreationRequirements_Serialize,
 ): ValuesOfFormOfVariantCreation => ({
-  activation: "",
+  activation: DEFAULT_ACTIVATION_OF_VARIANT_CREATION,
   name: "",
   notes: "",
   optionSelections: categoriesInDeclarationOrder(requirements.categoriesOfOptions).flatMap(
@@ -165,6 +165,7 @@ const createRequestOfVariant = (
 };
 
 export {
+  DEFAULT_ACTIVATION_OF_VARIANT_CREATION,
   createDefaultValuesOfFormOfVariantCreation,
   createRequestOfVariant,
   replaceSelectionOfOptionCategory,

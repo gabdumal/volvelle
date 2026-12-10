@@ -103,9 +103,18 @@ const createColumnsOfVariant = ({
     (variant) => variant.origins.map((origin) => labelOfOriginOfVariant(origin)).join(" "),
     {
       cell: ({ row }) => <BadgesOfVariantOrigins origins={row.original.origins} />,
-      enableSorting: false,
-      header: "Origins",
+      header: ({ column }) => (
+        <HeaderForSortableColumn
+          ariaLabel="Sort variants by origins"
+          direction={column.getIsSorted()}
+          label="Origins"
+          onToggle={() => {
+            column.toggleSorting(column.getIsSorted() === "asc");
+          }}
+        />
+      ),
       id: "origins",
+      sortFn: "text",
     },
   );
   const columnForOptions = helperOfColumns.accessor(

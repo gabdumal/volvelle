@@ -13,7 +13,6 @@ import { AT_LEAST_ONE, EMPTY } from "@/shared/lib/utils";
 const DEFAULT_VALUES = createDefaultValuesOfFormOfVariantCreation(VARIANT_CREATION_REQUIREMENTS);
 const VALID_VALUES: ValidatedValuesOfFormOfVariantCreation = {
   ...DEFAULT_VALUES,
-  activation: "included",
   name: "  Large board  ",
   notes: "Designer notes",
 };
@@ -40,14 +39,22 @@ describe("Variant creation form schema", () => {
           VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[AT_LEAST_ONE].items[EMPTY].id,
       },
     ]);
-    expect(DEFAULT_VALUES.activation).toBe("");
+    expect(DEFAULT_VALUES.activation).toBe("included");
   });
 
-  it("requires an explicit activation choice and exactly one available item per category", () => {
+  it("defaults to included, accepts hidden, and rejects unknown activation values", () => {
     const schema = createSchemaOfFormOfVariantCreation(VARIANT_CREATION_REQUIREMENTS);
 
     expect(schema.safeParse(VALID_VALUES).success).toBe(true);
-    expect(schema.safeParse({ ...VALID_VALUES, activation: "" }).success).toBe(false);
+    expect(schema.safeParse({ ...VALID_VALUES, activation: "hidden" }).success).toBe(true);
+    expect(schema.safeParse({ ...VALID_VALUES, activation: "other" }).success).toBe(false);
+    expect(createRequestOfVariant(VARIANT_CREATION_REQUIREMENTS, VALID_VALUES).isActive).toBe(true);
+  });
+
+  it("requires exactly one available item per option category", () => {
+    const schema = createSchemaOfFormOfVariantCreation(VARIANT_CREATION_REQUIREMENTS);
+
+    expect(schema.safeParse(VALID_VALUES).success).toBe(true);
     expect(schema.safeParse({ ...VALID_VALUES, optionSelections: [] }).success).toBe(false);
     expect(schema.safeParse(getValuesWithoutDefaultForPlayers()).success).toBe(false);
   });
@@ -133,12 +140,10 @@ describe("Variant creation form schema", () => {
     const schema = createSchemaOfFormOfVariantCreation(requirementsWithoutCategories);
 
     expect(defaultValues.optionSelections).toEqual([]);
-    expect(schema.safeParse({ ...defaultValues, activation: "included" }).success).toBe(true);
-    expect(
-      createRequestOfVariant(requirementsWithoutCategories, {
-        ...defaultValues,
-        activation: "included",
-      }).optionSelections,
-    ).toEqual([]);
+    expect(schema.safeParse(defaultValues).success).toBe(true);
+    expect(createRequestOfVariant(requirementsWithoutCategories, defaultValues)).toMatchObject({
+      isActive: true,
+      optionSelections: [],
+    });
   });
 });
