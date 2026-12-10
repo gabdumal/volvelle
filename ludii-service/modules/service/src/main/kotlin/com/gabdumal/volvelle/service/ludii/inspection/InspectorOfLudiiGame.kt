@@ -6,11 +6,11 @@ import game.Game
 /** Coordinates the Ludii inspection mappers for a default-loaded game. */
 class InspectorOfLudiiGame(
     private val mapperOfOptions: MapperOfLudiiOptions = MapperOfLudiiOptions(),
-    private val mapperOfRulesets: MapperOfLudiiRulesets = MapperOfLudiiRulesets(),
+    private val mapperOfOrigins: MapperOfLudiiOrigins = MapperOfLudiiOrigins(mapperOfOptions),
 ) {
     fun inspect(game: Game): ResponseOfLudiiGameInspection =
         ResponseOfLudiiGameInspection(
-            categoriesOfOptions = mapperOfOptions.map(game),
-            originDefinitions = mapperOfRulesets.map(game),
+            options = mapperOfOptions.map(game),
+            originDefinitions = mapperOfOrigins.map(game),
         )
 }

@@ -1,0 +1,42 @@
+package com.gabdumal.volvelle.service.ludii.inspection
+
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
+import game.Game
+
+/** Resolves Volvelle Option–Item names to Ludii's native setting syntax at the integration boundary. */
+class MapperOfLudiiOptionSelections(
+    private val mapperOfOptions: MapperOfLudiiOptions = MapperOfLudiiOptions(),
+) {
+    fun map(
+        game: Game,
+        selections: List<SelectionOfOption>,
+    ): List<String> {
+        require(selections.all { it.nameOfOption.isNotBlank() && it.nameOfItem.isNotBlank() }) {
+            "Every Option selection must include a non-blank Option name and Item name."
+        }
+        require(selections.map(SelectionOfOption::nameOfOption).distinct().size == selections.size) {
+            "A configuration must select at most one Item for each Option."
+        }
+
+        val options = mapperOfOptions.mapDefinitions(game)
+        val selectionsByOptionName = selections.associateBy(SelectionOfOption::nameOfOption)
+        val namesOfOptions = options.map(DefinitionOfLudiiOption::name).toSet()
+        val namesOfSelectedOptions = selectionsByOptionName.keys
+        val unknownOptions = namesOfSelectedOptions - namesOfOptions
+        val missingOptions = namesOfOptions - namesOfSelectedOptions
+
+        require(unknownOptions.isEmpty()) {
+            "The configuration selects unknown Options: ${unknownOptions.sorted().joinToString()}."
+        }
+        require(missingOptions.isEmpty()) {
+            "The configuration does not select an Item for every Option: ${missingOptions.sorted().joinToString()}."
+        }
+
+        return options.map { option ->
+            val selection = requireNotNull(selectionsByOptionName[option.name])
+            requireNotNull(option.items.singleOrNull { item -> item.name == selection.nameOfItem }) {
+                "Item '${selection.nameOfItem}' does not belong to Option '${option.name}'."
+            }.selectionInLudii
+        }
+    }
+}

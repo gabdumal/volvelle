@@ -1,18 +1,20 @@
 package com.gabdumal.volvelle.transport
 
-import com.gabdumal.volvelle.transport.games.dto.CategoryOfOriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.GameDiagnostic
+import com.gabdumal.volvelle.transport.games.dto.ItemOfLudiiOption
 import com.gabdumal.volvelle.transport.games.dto.KindOfOriginDefinitionInLudiiInspection
-import com.gabdumal.volvelle.transport.games.dto.OptionArgument
-import com.gabdumal.volvelle.transport.games.dto.OptionCategory
-import com.gabdumal.volvelle.transport.games.dto.OptionChoice
+import com.gabdumal.volvelle.transport.games.dto.OptionDefinitionOfOriginInLudiiInspection
+import com.gabdumal.volvelle.transport.games.dto.OptionOfLudiiGameInspection
 import com.gabdumal.volvelle.transport.games.dto.OriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameInspection
 import com.gabdumal.volvelle.transport.games.dto.SelectionModeOfOriginDefinitionInLudiiInspection
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
+import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
 import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
+import com.google.gson.JsonParser
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainAll
 import org.eclipse.lsp4j.jsonrpc.services.ServiceEndpoints
@@ -24,7 +26,7 @@ class TestOfGameServiceContract :
                 listOf("game.inspect", "game.compile")
         }
 
-        test("sidecar DTOs serialize noun-first camelCase field names") {
+        test("sidecar DTOs expose structured Option–Item selections and Origin definitions") {
             val gson = gsonConfiguredForJsonRpc()
             val inspectRequest = gson.toJson(RequestToInspectGame(contentOfSource = "(game \"Chess\")"))
             check(inspectRequest.contains("\"contentOfSource\""))
@@ -33,36 +35,47 @@ class TestOfGameServiceContract :
                 gson.toJson(
                     RequestToCompileGame(
                         contentOfSource = "(game \"Chess\")",
-                        settingsOfOptions = emptyList(),
+                        selections = listOf(SelectionOfOption("Board Size", "5x5")),
                     ),
                 )
-            check(compileRequest.contains("\"contentOfSource\""))
-            check(compileRequest.contains("\"settingsOfOptions\""))
+            check(compileRequest.contains("\"selections\""))
+            check(compileRequest.contains("\"nameOfOption\":\"Board Size\""))
+            check(compileRequest.contains("\"nameOfItem\":\"5x5\""))
+            val compileRequestObject = JsonParser.parseString(compileRequest).asJsonObject
+            check(compileRequestObject.keySet() == setOf("contentOfSource", "selections"))
+            check(
+                compileRequestObject
+                    .getAsJsonArray("selections")
+                    .single()
+                    .asJsonObject
+                    .keySet() ==
+                    setOf("nameOfOption", "nameOfItem"),
+            )
+
+            val agentDiscoveryRequest =
+                gson.toJson(
+                    RequestToInspectLudiiAgents(
+                        contentOfSource = "(game \"Chess\")",
+                        selections = listOf(SelectionOfOption("Board Size", "5x5")),
+                    ),
+                )
+            check(agentDiscoveryRequest.contains("\"selections\""))
+            check(agentDiscoveryRequest.contains("\"nameOfOption\":\"Board Size\""))
+            check(agentDiscoveryRequest.contains("\"nameOfItem\":\"5x5\""))
 
             val inspection =
                 gson.toJson(
                     ResponseOfLudiiGameInspection(
-                        categoriesOfOptions =
+                        options =
                             listOf(
-                                OptionCategory(
+                                OptionOfLudiiGameInspection(
                                     indexOfDeclaration = 0,
-                                    heading = "Start Rules",
-                                    tag = "Start Rules",
-                                    tagsOfArguments = listOf("count"),
-                                    choices =
+                                    name = "Board Size",
+                                    items =
                                         listOf(
-                                            OptionChoice(
-                                                headingsOfMenu = listOf("Start Rules", "13 Geese"),
-                                                selection = "Start Rules/13 Geese",
-                                                description = null,
-                                                priority = 0,
-                                                arguments =
-                                                    listOf(
-                                                        OptionArgument(
-                                                            name = "count",
-                                                            expression = "13",
-                                                        ),
-                                                    ),
+                                            ItemOfLudiiOption(
+                                                name = "5x5",
+                                                description = "The game is played on a 5x5 board.",
                                             ),
                                         ),
                                 ),
@@ -73,29 +86,28 @@ class TestOfGameServiceContract :
                                     kind = KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME,
                                     displayName = "Default game",
                                     indexOfDeclaration = 0,
-                                    priority = 0,
-                                    categories =
+                                    options =
                                         listOf(
-                                            CategoryOfOriginDefinitionInLudiiInspection(
-                                                headingOfOptionCategory = "Start Rules",
+                                            OptionDefinitionOfOriginInLudiiInspection(
+                                                nameOfOption = "Board Size",
                                                 selectionMode = SelectionModeOfOriginDefinitionInLudiiInspection.FIXED,
-                                                selectionOfBase = "Start Rules/13 Geese",
-                                                selections = listOf("Start Rules/13 Geese"),
+                                                nameOfBaseItem = "5x5",
+                                                namesOfAllowedItems = listOf("5x5"),
                                             ),
                                         ),
                                 ),
                                 OriginDefinitionInLudiiInspection(
                                     kind = KindOfOriginDefinitionInLudiiInspection.RULESET,
-                                    displayName = "Thirteen Geese",
+                                    displayName = "Tournament",
                                     indexOfDeclaration = 1,
-                                    priority = 0,
-                                    categories =
+                                    options =
                                         listOf(
-                                            CategoryOfOriginDefinitionInLudiiInspection(
-                                                headingOfOptionCategory = "Start Rules",
-                                                selectionMode = SelectionModeOfOriginDefinitionInLudiiInspection.FIXED,
-                                                selectionOfBase = "Start Rules/13 Geese",
-                                                selections = listOf("Start Rules/13 Geese"),
+                                            OptionDefinitionOfOriginInLudiiInspection(
+                                                nameOfOption = "Board Size",
+                                                selectionMode =
+                                                    SelectionModeOfOriginDefinitionInLudiiInspection.VARIATION,
+                                                nameOfBaseItem = "5x5",
+                                                namesOfAllowedItems = listOf("5x5", "7x7"),
                                             ),
                                         ),
                                 ),
@@ -103,35 +115,53 @@ class TestOfGameServiceContract :
                     ),
                 )
             val decodedInspection = gson.fromJson(inspection, ResponseOfLudiiGameInspection::class.java)
+            check(
+                decodedInspection.options
+                    .single()
+                    .items
+                    .single()
+                    .name == "5x5",
+            )
             check(decodedInspection.originDefinitions[0].kind == KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME)
             check(
-                decodedInspection.originDefinitions[0].categories[0].selectionMode ==
-                    SelectionModeOfOriginDefinitionInLudiiInspection.FIXED,
+                decodedInspection.originDefinitions[1].options[0].selectionMode ==
+                    SelectionModeOfOriginDefinitionInLudiiInspection.VARIATION,
             )
 
             check(inspection.contains("\"kind\":\"defaultGame\""))
             check(inspection.contains("\"selectionMode\":\"fixed\""))
             check(inspection.contains("\"kind\":\"ruleset\""))
+            check(inspection.contains("\"namesOfAllowedItems\":[\"5x5\",\"7x7\"]"))
+            val inspectionObject = JsonParser.parseString(inspection).asJsonObject
+            check(inspectionObject.keySet() == setOf("options", "originDefinitions"))
+            val optionObject = inspectionObject.getAsJsonArray("options").single().asJsonObject
+            check(optionObject.keySet() == setOf("indexOfDeclaration", "name", "items"))
+            val itemObject = optionObject.getAsJsonArray("items").single().asJsonObject
+            check(itemObject.keySet() == setOf("name", "description"))
+            val originObject = inspectionObject.getAsJsonArray("originDefinitions").first().asJsonObject
+            check(originObject.keySet() == setOf("kind", "displayName", "indexOfDeclaration", "options"))
+            val definitionObject = originObject.getAsJsonArray("options").single().asJsonObject
+            check(
+                definitionObject.keySet() ==
+                    setOf("nameOfOption", "selectionMode", "nameOfBaseItem", "namesOfAllowedItems"),
+            )
 
             listOf(
-                "categoriesOfOptions",
-                "indexOfDeclaration",
-                "tagsOfArguments",
-                "headingsOfMenu",
-                "arguments",
+                "options",
+                "items",
+                "name",
+                "description",
                 "originDefinitions",
                 "displayName",
                 "selectionMode",
-                "selectionOfBase",
-                "selections",
+                "nameOfOption",
+                "nameOfBaseItem",
+                "namesOfAllowedItems",
             ).forEach { field -> check(inspection.contains("\"$field\"")) }
-
             val compilation =
                 gson.toJson(
                     ResponseOfLudiiGameCompilation(
-                        successOfCompilation = true,
-                        optionsOfRequest = emptyList(),
-                        optionsInEffect = emptyList(),
+                        successOfCompilation = false,
                         diagnostics =
                             listOf(
                                 GameDiagnostic(
@@ -142,9 +172,11 @@ class TestOfGameServiceContract :
                             ),
                     ),
                 )
-            listOf("successOfCompilation", "optionsOfRequest", "optionsInEffect", "diagnostics").forEach { field ->
+            listOf("successOfCompilation", "diagnostics").forEach { field ->
                 check(compilation.contains("\"$field\""))
             }
+            val compilationObject = JsonParser.parseString(compilation).asJsonObject
+            check(compilationObject.keySet() == setOf("successOfCompilation", "diagnostics"))
         }
 
         test("LSP4J protocol enums use explicit string values instead of ordinal values") {

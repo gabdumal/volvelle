@@ -1,6 +1,9 @@
 package com.gabdumal.volvelle.service.simulations
 
+import com.gabdumal.volvelle.service.ludii.inspection.InspectorOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
+import com.gabdumal.volvelle.transport.games.dto.KindOfOriginDefinitionInLudiiInspection
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ConfigurationOfAgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
@@ -61,6 +64,13 @@ class IntegrationTestOfLudiiTrialExecutor :
         ) = loader.withMaterializedSource(loadSource(nameOfFixture)) { file ->
             val game = loader.loadDefault(file)
             val countOfPlayers = game.players().count()
+            val selections =
+                InspectorOfLudiiGame()
+                    .inspect(game)
+                    .originDefinitions
+                    .single { it.kind == KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME }
+                    .options
+                    .map { option -> SelectionOfOption(option.nameOfOption, option.nameOfBaseItem) }
             val agentName =
                 AIRegistry.generateValidAgentNames(game).firstOrNull { it == "Random" }
                     ?: error("The Random agent is unavailable for $nameOfFixture.")
@@ -76,7 +86,7 @@ class IntegrationTestOfLudiiTrialExecutor :
                     expectedLudiiVersion = main.Constants.LUDEME_VERSION,
                     expectedJavaVersion = System.getProperty("java.version"),
                     contentOfSource = loadSource(nameOfFixture),
-                    settingsOfOptions = emptyList(),
+                    selections = selections,
                     seedOfGame = 1234L,
                     seedOfPlayout = 5678L,
                     maxTurnsPerPlayer = maxTurnsPerPlayer,
@@ -241,7 +251,7 @@ class IntegrationTestOfLudiiTrialExecutor :
                         expectedLudiiVersion = "0.0.0",
                         expectedJavaVersion = System.getProperty("java.version"),
                         contentOfSource = loadSource("Tic-Tac-Toe.lud"),
-                        settingsOfOptions = emptyList(),
+                        selections = emptyList(),
                         seedOfGame = 1234L,
                         seedOfPlayout = 5678L,
                         maxTurnsPerPlayer = null,

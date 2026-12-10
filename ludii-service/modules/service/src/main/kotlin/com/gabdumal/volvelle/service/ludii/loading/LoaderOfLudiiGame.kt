@@ -1,5 +1,7 @@
 package com.gabdumal.volvelle.service.ludii.loading
 
+import com.gabdumal.volvelle.service.ludii.inspection.MapperOfLudiiOptionSelections
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import other.GameLoader
 import java.io.File
 import java.io.IOException
@@ -12,7 +14,9 @@ import java.nio.file.Path
  * The only gateway to Ludii's file-based GameLoader API.
  * Source content is written verbatim to an isolated temporary .lud file per request.
  */
-class LoaderOfLudiiGame {
+class LoaderOfLudiiGame(
+    private val mapperOfOptionSelections: MapperOfLudiiOptionSelections = MapperOfLudiiOptionSelections(),
+) {
     fun <T> withMaterializedSource(
         contentOfSource: String,
         operation: (File) -> T,
@@ -35,9 +39,16 @@ class LoaderOfLudiiGame {
 
     fun loadConfigured(
         file: File,
-        settingsOfOptions: List<String>,
-    ) = requireNotNull(GameLoader.loadGameFromFile(file, settingsOfOptions)) {
-        "Ludii returned no game when compiling the requested option settings."
+        selections: List<SelectionOfOption>,
+    ): game.Game {
+        val defaultGame = loadDefault(file)
+        val nativeSettings = mapperOfOptionSelections.map(defaultGame, selections)
+        if (nativeSettings.isEmpty()) {
+            return defaultGame
+        }
+        return requireNotNull(GameLoader.loadGameFromFile(file, nativeSettings)) {
+            "Ludii returned no game when compiling the requested Option–Item selections."
+        }
     }
 
     private fun requireNonBlankSource(contentOfSource: String) {

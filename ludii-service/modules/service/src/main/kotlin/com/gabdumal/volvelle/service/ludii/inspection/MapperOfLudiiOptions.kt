@@ -1,51 +1,70 @@
 package com.gabdumal.volvelle.service.ludii.inspection
 
-import com.gabdumal.volvelle.transport.games.dto.OptionArgument
-import com.gabdumal.volvelle.transport.games.dto.OptionCategory
-import com.gabdumal.volvelle.transport.games.dto.OptionChoice
+import com.gabdumal.volvelle.transport.games.dto.ItemOfLudiiOption
+import com.gabdumal.volvelle.transport.games.dto.OptionOfLudiiGameInspection
 import game.Game
 
-/** Maps Ludii's declared option categories and their choices without hard-coded category names. */
+/** Adapts Ludii's option declaration API to Volvelle's Option and Item vocabulary. */
 class MapperOfLudiiOptions {
-    fun map(game: Game): List<OptionCategory> {
-        val categories = game.description().gameOptions().categories()
-
-        return categories.mapIndexed { indexOfDeclaration, category ->
-            val headingOfCategory = category.heading()
-
-            OptionCategory(
+    fun map(game: Game): List<OptionOfLudiiGameInspection> =
+        mapDefinitions(game).mapIndexed { indexOfDeclaration, option ->
+            OptionOfLudiiGameInspection(
                 indexOfDeclaration = indexOfDeclaration,
-                heading = headingOfCategory,
-                tag = category.tag(),
-                tagsOfArguments = category.argTags().toList(),
-                choices =
-                    category.options().map { option ->
-                        val headingsOfMenu = option.menuHeadings().toList()
-                        // Ludii may include the category heading in headingsOfMenu already.
-                        // Prefix it only when it is not already the first path segment.
-                        val headingsOfSelection =
-                            if (headingsOfMenu.firstOrNull() == headingOfCategory) {
-                                headingsOfMenu
-                            } else {
-                                listOf(headingOfCategory) + headingsOfMenu
-                            }
-                        val selection = headingsOfSelection.joinToString("/")
-
-                        OptionChoice(
-                            headingsOfMenu = headingsOfMenu,
-                            selection = selection,
-                            description = option.description()?.takeIf(String::isNotBlank),
-                            priority = option.priority(),
-                            arguments =
-                                option.arguments().map { argument ->
-                                    OptionArgument(
-                                        name = argument.name(),
-                                        expression = argument.expression(),
-                                    )
-                                },
-                        )
-                    },
+                name = option.name,
+                items = option.items.map { item -> ItemOfLudiiOption(item.name, item.description) },
             )
         }
+
+    internal fun mapDefinitions(game: Game): List<DefinitionOfLudiiOption> {
+        val optionDeclarations = game.description().gameOptions().categories()
+
+        val options =
+            optionDeclarations.map { optionDeclaration ->
+                val nameOfOption = optionDeclaration.heading()
+                require(nameOfOption.isNotBlank()) { "Ludii declared an Option without a name." }
+                val items =
+                    optionDeclaration.options().map { ludiiOption ->
+                        val headingsOfMenu = ludiiOption.menuHeadings().toList()
+                        val nameOfItem =
+                            headingsOfMenu.lastOrNull()?.takeIf(String::isNotBlank)
+                                ?: error("Ludii Option '$nameOfOption' contains an Item without a name.")
+                        val headingsOfSelection =
+                            if (headingsOfMenu.firstOrNull() == nameOfOption) {
+                                headingsOfMenu
+                            } else {
+                                listOf(nameOfOption) + headingsOfMenu
+                            }
+
+                        DefinitionOfLudiiItem(
+                            name = nameOfItem,
+                            description = ludiiOption.description()?.takeIf(String::isNotBlank),
+                            selectionInLudii = headingsOfSelection.joinToString("/"),
+                        )
+                    }
+
+                require(items.isNotEmpty()) { "Ludii Option '$nameOfOption' does not declare any Items." }
+                require(items.map(DefinitionOfLudiiItem::name).distinct().size == items.size) {
+                    "Ludii Option '$nameOfOption' contains duplicate Item names, which cannot be represented " +
+                        "unambiguously."
+                }
+
+                DefinitionOfLudiiOption(name = nameOfOption, items = items)
+            }
+
+        require(options.map(DefinitionOfLudiiOption::name).distinct().size == options.size) {
+            "Ludii declared duplicate Option names, which cannot be represented unambiguously."
+        }
+        return options
     }
 }
+
+internal data class DefinitionOfLudiiOption(
+    val name: String,
+    val items: List<DefinitionOfLudiiItem>,
+)
+
+internal data class DefinitionOfLudiiItem(
+    val name: String,
+    val description: String?,
+    val selectionInLudii: String,
+)

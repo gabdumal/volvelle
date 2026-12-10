@@ -1,8 +1,10 @@
 package com.gabdumal.volvelle.transport.ludii.dto
 
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
+
 data class RequestToInspectLudiiAgents(
     val contentOfSource: String,
-    val settingsOfOptions: List<String>,
+    val selections: List<SelectionOfOption>,
 )
 
 data class LudiiRegisteredAgent(

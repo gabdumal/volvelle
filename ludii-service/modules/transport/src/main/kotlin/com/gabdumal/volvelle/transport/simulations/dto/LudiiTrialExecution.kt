@@ -1,5 +1,6 @@
 package com.gabdumal.volvelle.transport.simulations.dto
 
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import com.google.gson.Gson
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -40,7 +41,7 @@ data class RequestToExecuteLudiiTrial(
     val expectedLudiiVersion: String,
     val expectedJavaVersion: String,
     val contentOfSource: String,
-    val settingsOfOptions: List<String>,
+    val selections: List<SelectionOfOption>,
     val seedOfGame: Long,
     val seedOfPlayout: Long,
     val maxTurnsPerPlayer: Long?,

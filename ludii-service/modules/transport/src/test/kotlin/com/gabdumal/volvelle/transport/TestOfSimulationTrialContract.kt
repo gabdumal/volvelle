@@ -1,5 +1,6 @@
 package com.gabdumal.volvelle.transport
 
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ConfigurationOfAgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
@@ -12,6 +13,7 @@ import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TimingOfAgent
 import com.gabdumal.volvelle.transport.simulations.dto.TurnsOfPlayer
 import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import io.kotest.core.spec.style.FunSpec
 
 class TestOfSimulationTrialContract :
@@ -25,7 +27,7 @@ class TestOfSimulationTrialContract :
                     expectedLudiiVersion = "1.3.14",
                     expectedJavaVersion = "25",
                     contentOfSource = "(game \"Chess\")",
-                    settingsOfOptions = emptyList(),
+                    selections = listOf(SelectionOfOption("Board Size", "5x5")),
                     seedOfGame = Long.MIN_VALUE,
                     seedOfPlayout = Long.MAX_VALUE,
                     maxTurnsPerPlayer = null,
@@ -55,6 +57,24 @@ class TestOfSimulationTrialContract :
             check(json.contains("\"numberOfTrial\":4294967295"))
             check(json.contains("\"seedOfGame\":-9223372036854775808"))
             check(json.contains("\"seedOfPlayout\":9223372036854775807"))
+            check(json.contains("\"selections\":[{\"nameOfOption\":\"Board Size\",\"nameOfItem\":\"5x5\"}]"))
+            val requestObject = JsonParser.parseString(json).asJsonObject
+            check(
+                requestObject.keySet() - setOf("maxTurnsPerPlayer") ==
+                    setOf(
+                        "idOfSimulation",
+                        "idOfTrial",
+                        "numberOfTrial",
+                        "expectedLudiiVersion",
+                        "expectedJavaVersion",
+                        "contentOfSource",
+                        "selections",
+                        "seedOfGame",
+                        "seedOfPlayout",
+                        "mappingsOfPlayersToAgentsAtInitialization",
+                        "assignments",
+                    ),
+            )
         }
 
         test("trial result serializes the Rust noun-first field names") {

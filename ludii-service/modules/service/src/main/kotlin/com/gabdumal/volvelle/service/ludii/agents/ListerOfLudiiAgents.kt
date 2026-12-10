@@ -5,6 +5,7 @@ import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfSourceMaterializat
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.executeLudiiOperation
 import com.gabdumal.volvelle.service.validation.requireContentOfSource
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import com.gabdumal.volvelle.transport.ludii.dto.LudiiAgentsForGame
 import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
 import utils.AIRegistry
@@ -21,7 +22,7 @@ class ListerOfLudiiAgents(
 
     fun list(request: RequestToInspectLudiiAgents): LudiiAgentsForGame {
         val source = requireContentOfSource(request.contentOfSource)
-        val fingerprint = fingerprintOf(source, request.settingsOfOptions)
+        val fingerprint = fingerprintOf(source, request.selections)
         discoveriesByFingerprint[fingerprint]?.let { cached ->
             logDiscoveryCacheHit(cached.nameOfGame)
             return cached
@@ -47,11 +48,7 @@ class ListerOfLudiiAgents(
                     val game =
                         measureDuration({ duration -> gameLoadingInMilliseconds = duration }) {
                             executeLudiiOperation("load the game for agent discovery") {
-                                if (request.settingsOfOptions.isEmpty()) {
-                                    loader.loadDefault(file)
-                                } else {
-                                    loader.loadConfigured(file, request.settingsOfOptions)
-                                }
+                                loader.loadConfigured(file, request.selections)
                             }
                         }
                     discoveredGameName = game.name()
@@ -126,7 +123,7 @@ class ListerOfLudiiAgents(
 
     private fun fingerprintOf(
         source: String,
-        settingsOfOptions: List<String>,
+        selections: List<SelectionOfOption>,
     ): String {
         val digest = MessageDigest.getInstance("SHA-256")
 
@@ -136,7 +133,12 @@ class ListerOfLudiiAgents(
             digest.update(bytes)
         }
         updateWithLengthPrefixed(source)
-        settingsOfOptions.forEach(::updateWithLengthPrefixed)
+        selections
+            .sortedWith(compareBy(SelectionOfOption::nameOfOption, SelectionOfOption::nameOfItem))
+            .forEach { selection ->
+                updateWithLengthPrefixed(selection.nameOfOption)
+                updateWithLengthPrefixed(selection.nameOfItem)
+            }
         return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
     }
 

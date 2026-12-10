@@ -7,6 +7,5 @@ data class OriginDefinitionInLudiiInspection(
     val displayName: String,
     /** Zero is reserved for the Default game definition. */
     val indexOfDeclaration: Int,
-    val priority: Int,
-    val categories: List<CategoryOfOriginDefinitionInLudiiInspection>,
+    val options: List<OptionDefinitionOfOriginInLudiiInspection>,
 )

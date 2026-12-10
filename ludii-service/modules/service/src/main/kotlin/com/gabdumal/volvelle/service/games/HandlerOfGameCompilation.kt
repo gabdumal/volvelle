@@ -10,6 +10,7 @@ import com.gabdumal.volvelle.service.validation.requireContentOfSource
 import com.gabdumal.volvelle.transport.games.dto.GameDiagnostic
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import java.io.File
 
 /** A bad candidate is returned as a normal compilation result; it never kills the sidecar. */
@@ -22,14 +23,14 @@ class HandlerOfGameCompilation(
 
     private fun validateRequest(request: RequestToCompileGame): RequestOfValidatedCompilation {
         val contentOfSource = requireContentOfSource(request.contentOfSource)
-        val optionsOfRequest = request.settingsOfOptions
+        val selections = request.selections
         val validationErrors =
             buildList {
-                if (optionsOfRequest.any(String::isBlank)) {
-                    add("settingsOfOptions must not contain blank selections.")
+                if (selections.any { it.nameOfOption.isBlank() || it.nameOfItem.isBlank() }) {
+                    add("selections must not contain blank Option or Item names.")
                 }
-                if (optionsOfRequest.size != optionsOfRequest.distinct().size) {
-                    add("settingsOfOptions must not contain duplicate selections.")
+                if (selections.map(SelectionOfOption::nameOfOption).distinct().size != selections.size) {
+                    add("selections must contain at most one Item for each Option.")
                 }
             }
 
@@ -37,82 +38,72 @@ class HandlerOfGameCompilation(
             throw invalidRequest(validationErrors.joinToString(" "))
         }
 
-        return RequestOfValidatedCompilation(contentOfSource, optionsOfRequest)
+        return RequestOfValidatedCompilation(contentOfSource, selections)
     }
 
     private fun compileValidated(request: RequestOfValidatedCompilation): ResponseOfLudiiGameCompilation =
         try {
             loader.withMaterializedSource(request.contentOfSource) { fileOfSource ->
-                compileCandidate(fileOfSource, request.settingsOfOptions)
+                compileCandidate(fileOfSource, request.selections)
             }
         } catch (exception: ExceptionOfSourceMaterialization) {
-            failureOfSourceMaterialization(request.settingsOfOptions, exception)
+            failureOfSourceMaterialization(exception)
         }
 
     private fun compileCandidate(
         fileOfSource: File,
-        optionsOfRequest: List<String>,
+        selections: List<SelectionOfOption>,
     ): ResponseOfLudiiGameCompilation =
         try {
             val compiled =
                 executeLudiiOperation("compile the requested configuration") {
-                    compiler.compile(fileOfSource, optionsOfRequest)
+                    compiler.compile(fileOfSource, selections)
                 }
             ResponseOfLudiiGameCompilation(
                 successOfCompilation = compiled.diagnostics.isEmpty(),
-                optionsOfRequest = optionsOfRequest,
-                optionsInEffect = compiled.optionsInEffect,
                 diagnostics = compiled.diagnostics,
             )
         } catch (exception: ExceptionOfLudiiOperation) {
-            logCompilationFailure(optionsOfRequest, exception)
-            failureOfCompilation(optionsOfRequest, exception)
+            logCompilationFailure(selections, exception)
+            failureOfCompilation(exception)
         }
 
-    private fun failureOfCompilation(
-        optionsOfRequest: List<String>,
-        exception: ExceptionOfLudiiOperation,
-    ) = ResponseOfLudiiGameCompilation(
-        successOfCompilation = false,
-        optionsOfRequest = optionsOfRequest,
-        optionsInEffect = emptyList(),
-        diagnostics =
-            listOf(
-                GameDiagnostic(
-                    code = "GAME_COMPILATION_FAILED",
-                    message =
-                        exception.message
-                            ?: "Ludii could not compile the requested configuration.",
-                    details =
-                        listOfNotNull(exception.javaClass.name, exception.message)
-                            .joinToString(": "),
+    private fun failureOfCompilation(exception: ExceptionOfLudiiOperation) =
+        ResponseOfLudiiGameCompilation(
+            successOfCompilation = false,
+            diagnostics =
+                listOf(
+                    GameDiagnostic(
+                        code = "GAME_COMPILATION_FAILED",
+                        message =
+                            exception.message
+                                ?: "Ludii could not compile the requested configuration.",
+                        details =
+                            listOfNotNull(exception.javaClass.name, exception.message)
+                                .joinToString(": "),
+                    ),
                 ),
-            ),
-    )
+        )
 
-    private fun failureOfSourceMaterialization(
-        optionsOfRequest: List<String>,
-        exception: ExceptionOfSourceMaterialization,
-    ) = ResponseOfLudiiGameCompilation(
-        successOfCompilation = false,
-        optionsOfRequest = optionsOfRequest,
-        optionsInEffect = emptyList(),
-        diagnostics =
-            listOf(
-                GameDiagnostic(
-                    code = "SOURCE_MATERIALIZATION_FAILED",
-                    message = "The .lud source could not be prepared for compilation.",
-                    details = exception.cause?.javaClass?.name,
+    private fun failureOfSourceMaterialization(exception: ExceptionOfSourceMaterialization) =
+        ResponseOfLudiiGameCompilation(
+            successOfCompilation = false,
+            diagnostics =
+                listOf(
+                    GameDiagnostic(
+                        code = "SOURCE_MATERIALIZATION_FAILED",
+                        message = "The .lud source could not be prepared for compilation.",
+                        details = exception.cause?.javaClass?.name,
+                    ),
                 ),
-            ),
-    )
+        )
 
     private fun logCompilationFailure(
-        settingsOfOptions: List<String>,
+        selections: List<SelectionOfOption>,
         exception: ExceptionOfLudiiOperation,
     ) {
         System.err.println(
-            "Ludii candidate compilation failed for ${settingsOfOptions.joinToString(prefix = "[", postfix = "]")}: " +
+            "Ludii candidate compilation failed for ${selections.joinToString()}: " +
                 (exception.message ?: exception.javaClass.name),
         )
         exception.printStackTrace(System.err)
@@ -120,6 +111,6 @@ class HandlerOfGameCompilation(
 
     private data class RequestOfValidatedCompilation(
         val contentOfSource: String,
-        val settingsOfOptions: List<String>,
+        val selections: List<SelectionOfOption>,
     )
 }

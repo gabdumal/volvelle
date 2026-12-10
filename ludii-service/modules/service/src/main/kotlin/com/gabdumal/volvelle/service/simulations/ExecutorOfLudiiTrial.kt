@@ -72,11 +72,7 @@ class ExecutorOfLudiiTrial(
     private fun loadGame(
         request: RequestToExecuteLudiiTrial,
         file: java.io.File,
-    ) = if (request.settingsOfOptions.isEmpty()) {
-        loader.loadDefault(file)
-    } else {
-        loader.loadConfigured(file, request.settingsOfOptions)
-    }
+    ) = loader.loadConfigured(file, request.selections)
 
     private fun initializeTrial(
         request: RequestToExecuteLudiiTrial,

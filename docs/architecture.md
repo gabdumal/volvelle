@@ -2,6 +2,8 @@
 
 This document describes the architecture implemented by the current repository snapshot, the invariants the implementation must preserve, and the areas that remain intentionally out of scope. All paths are relative to the repository root.
 
+The approved breaking domain redesign is being implemented in four sequential phases: Kotlin, SQL, Tauri, then Vite. At the end of Phase 1, Kotlin's inspection and JSON-RPC contracts use the new Option–Item vocabulary, while the Rust/SQLite and frontend sections below still describe the pre-redesign consumers. The new Kotlin distribution must not be paired with those old consumers; Phase 3 completes the Rust/Tauri contract migration.
+
 The central execution invariant is **one active simulation at a time, with multiple trials of that simulation dispatched concurrently to a reusable JVM worker pool**. Simulations are serialized by a persistent FIFO queue; trials belonging to the active simulation can overlap across independent worker processes.
 
 ## 1. Application architecture and ownership
@@ -53,7 +55,7 @@ Rust validates names and notes by extended grapheme clusters. Project, prototype
 
 ### Prototype inspection, origin definitions, and variants
 
-Kotlin inspection reads Ludii's declared option categories/items and named rulesets, including each origin's base selection and allowed items. Inspection does not compile games or expand variation products. Rust persists this vocabulary and the origin definitions as normalized prototype-owned data in the same transaction that creates the prototype. No separate inspection-completion record is needed because a prototype and its complete inspection are committed atomically.
+Kotlin inspection reads Ludii's Option declarations and named rulesets. Its Phase 1 JSON contract returns each Option's name and Items, each Item's name and nullable description, and one Origin Option definition containing its base Item, fixed/variation mode, and allowed Items. It does not expose Ludii arguments or native setting strings. Inspection does not compile games or expand variation products. The Rust/SQLite consumer in this repository snapshot still uses the pre-redesign inspection contract and is intentionally not wire-compatible with the Phase 1 Kotlin DTOs; Phase 3 aligns that consumer and its persistence with the new model. In the completed architecture, Rust persists the Option/Item vocabulary and Origin definitions as normalized prototype-owned data in the same transaction that creates the prototype.
 
 Initial variant generation compiles only the complete Default game configuration and the base configuration of each ruleset. Identical complete item selections are deduplicated before compilation. Other allowed variation choices are not materialized automatically; a user can explicitly create a complete selection later. If no initial configuration compiles, the prototype and its inspection still persist, and the variant collection is simply empty.
 
@@ -430,7 +432,7 @@ The sidecar is a separate, lazy-started JVM process. Its production JSON-RPC ope
 
 Agent handling is deliberately split into two operations:
 
-1. `ludii.listAgentsForGame` materializes/loads the variant's game snapshot and obtains compatible registered names from Ludii's `AIRegistry.generateValidAgentNames(game)`. The result includes the configured game's name, player count, compatibility flags, randomness assessment, and registered agent names. These are runtime discovery details, not persisted game metadata, and the response is cached in a bounded sidecar cache keyed by source/options fingerprint.
+1. `ludii.listAgentsForGame` materializes/loads the variant's game snapshot and obtains compatible registered names from Ludii's `AIRegistry.generateValidAgentNames(game)`. The Phase 1 Kotlin request carries structured Option–Item selections; Kotlin resolves them at the Ludii boundary. The result includes the configured game's name, player count, compatibility flags, randomness assessment, and registered agent names. These are runtime discovery details, not persisted game metadata, and the response is cached in a bounded sidecar cache keyed by source and canonicalized Option–Item selections. The current Rust caller still uses the previous request contract until Phase 3.
 2. `ludii.inspectAgents` instantiates only the selected registered names through `AIRegistry.fromRegistry(name)` to inspect defaults and internal diagnostics. Successful results are cached by registered name.
 
 Simulation creation repeats compatibility validation against the current game snapshot before persisting assignments. Do not replace the game-filtered registry with classpath scanning, and do not exclude otherwise compatible agents because their complete random behavior cannot be classified. The frontend uses stable registered names as option labels; inspected friendly names/metadata do not change the selected value.

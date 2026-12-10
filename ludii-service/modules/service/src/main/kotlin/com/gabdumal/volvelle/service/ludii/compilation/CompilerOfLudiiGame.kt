@@ -2,50 +2,54 @@ package com.gabdumal.volvelle.service.ludii.compilation
 
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.transport.games.dto.GameDiagnostic
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import java.io.File
 
-/** Compiles exactly one requested option-settings list through Ludii. */
+/** Compiles one complete Option–Item configuration through Ludii. */
 class CompilerOfLudiiGame(
     private val loader: LoaderOfLudiiGame,
 ) {
     fun compile(
         file: File,
-        settingsOfOptions: List<String>,
+        selections: List<SelectionOfOption>,
     ): ResultOfGameCompilation {
-        val game =
-            requireNotNull(loader.loadConfigured(file, settingsOfOptions)) {
-                "Ludii returned no compiled game for the requested option settings."
-            }
-        val optionsInEffect: List<String> =
+        val game = loader.loadConfigured(file, selections)
+        val selectionsAppliedByLudii =
             game
                 .description()
                 .gameOptions()
                 .allOptionStrings(game.options)
-
-        val optionsNotInEffect = settingsOfOptions.filterNot { it in optionsInEffect }
+                .map(::selectionFromLudiiSetting)
+        val selectionsNotApplied = selections.filterNot { it in selectionsAppliedByLudii }
         val diagnostics =
-            if (optionsNotInEffect.isEmpty()) {
+            if (selectionsNotApplied.isEmpty()) {
                 emptyList()
             } else {
                 listOf(
                     GameDiagnostic(
-                        code = "OPTIONS_NOT_IN_EFFECT",
-                        message = "Ludii compiled the game without applying every requested option selection.",
+                        code = "OPTION_SELECTIONS_NOT_APPLIED",
+                        message = "Ludii compiled the game without applying every requested Option–Item selection.",
                         details =
-                            "Requested but not in effect: ${optionsNotInEffect.joinToString()}; " +
-                                "options in effect: ${optionsInEffect.joinToString()}",
+                            selectionsNotApplied.joinToString { selection ->
+                                "${selection.nameOfOption}: ${selection.nameOfItem}"
+                            },
                     ),
                 )
             }
 
-        return ResultOfGameCompilation(
-            optionsInEffect = optionsInEffect,
-            diagnostics = diagnostics,
-        )
+        return ResultOfGameCompilation(diagnostics)
+    }
+
+    private fun selectionFromLudiiSetting(setting: String): SelectionOfOption {
+        val nameOfOption = setting.substringBefore('/')
+        val nameOfItem = setting.substringAfterLast('/', missingDelimiterValue = "")
+        require(nameOfOption.isNotBlank() && nameOfItem.isNotBlank()) {
+            "Ludii returned an Option setting without an Option or Item name."
+        }
+        return SelectionOfOption(nameOfOption, nameOfItem)
     }
 }
 
 data class ResultOfGameCompilation(
-    val optionsInEffect: List<String>,
     val diagnostics: List<GameDiagnostic>,
 )

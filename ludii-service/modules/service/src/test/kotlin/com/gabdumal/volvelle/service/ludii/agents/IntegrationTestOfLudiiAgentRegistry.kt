@@ -1,6 +1,9 @@
 package com.gabdumal.volvelle.service.ludii.agents
 
+import com.gabdumal.volvelle.service.ludii.inspection.InspectorOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
+import com.gabdumal.volvelle.transport.games.dto.KindOfOriginDefinitionInLudiiInspection
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgentConfigurations
 import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
 import io.kotest.core.spec.style.FunSpec
@@ -25,6 +28,31 @@ class IntegrationTestOfLudiiAgentRegistry :
             names shouldContain "Random"
             names shouldContain "UCT"
             names shouldContain "Alpha-Beta"
+        }
+
+        test("loads a complete Option–Item selection before discovering compatible agents") {
+            val source = requireNotNull(javaClass.getResource("/games/Hex.lud")).readText()
+            val loader = LoaderOfLudiiGame()
+            val game = loader.withMaterializedSource(source, loader::loadDefault)
+            val selections =
+                InspectorOfLudiiGame()
+                    .inspect(game)
+                    .originDefinitions
+                    .single { it.kind == KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME }
+                    .options
+                    .map { option ->
+                        SelectionOfOption(
+                            nameOfOption = option.nameOfOption,
+                            nameOfItem = if (option.nameOfOption == "Board Size") "5x5" else option.nameOfBaseItem,
+                        )
+                    }
+            val result =
+                ListerOfLudiiAgents(loader).list(
+                    RequestToInspectLudiiAgents(source, selections),
+                )
+
+            result.nameOfGame shouldBe "Hex"
+            result.registeredAgentNames shouldContain "Random"
         }
 
         test("filters registered agents for simultaneous games") {

@@ -7,26 +7,23 @@ import com.gabdumal.volvelle.transport.games.dto.KindOfOriginDefinitionInLudiiIn
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameInspection
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 
-/**
- * Integration coverage for the option shapes found in the checked-in Ludii fixtures.
- * These tests intentionally use the real Ludii loader: mapper-only tests cannot prove
- * that the selection strings emitted by inspection are accepted by GameLoader.
- */
+/** Integration coverage for the Option and Item shapes found in the checked-in Ludii fixtures. */
 class IntegrationTestOfLudiiGameOptions :
     FunSpec({
         val expectationsOfFixtures =
             listOf(
-                "Adugo.lud" to listOf(2), // Parameterized numeric choice (the original regression).
-                "Bajr.lud" to listOf(3, 2), // Multiple categories with several arguments per choice.
-                "Chisolo.lud" to listOf(4, 4, 2, 2), // Complex expressions and several categories.
-                "Fox and Geese.lud" to listOf(3), // A single category with three choices.
-                "Gavalata.lud" to listOf(2, 2, 2), // Three independent option categories.
-                "Hex.lud" to listOf(17, 2, 2), // Parameterless/toggle options and a long choice list.
+                "Adugo.lud" to listOf(2),
+                "Bajr.lud" to listOf(3, 2),
+                "Chisolo.lud" to listOf(4, 4, 2, 2),
+                "Fox and Geese.lud" to listOf(3),
+                "Gavalata.lud" to listOf(2, 2, 2),
+                "Hex.lud" to listOf(17, 2, 2),
             )
 
         fun loadSourceOfFixture(nameOfFixture: String): String =
@@ -34,13 +31,13 @@ class IntegrationTestOfLudiiGameOptions :
                 "Missing Ludii option integration fixture: $nameOfFixture"
             }.bufferedReader().use { it.readText() }
 
-        fun extractSelectionsOfDefaultOrigin(inspection: ResponseOfLudiiGameInspection): List<String> =
+        fun selectionsOfDefaultOrigin(inspection: ResponseOfLudiiGameInspection): List<SelectionOfOption> =
             inspection.originDefinitions
                 .single { it.kind == KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME }
-                .categories
-                .map { it.selectionOfBase }
+                .options
+                .map { option -> SelectionOfOption(option.nameOfOption, option.nameOfBaseItem) }
 
-        test("every inspected choice can be selected and is returned as in effect") {
+        test("every inspected Item can be selected as part of a complete configuration") {
             val loader = LoaderOfLudiiGame()
             val inspector = InspectorOfLudiiGame()
             val compiler = CompilerOfLudiiGame(loader)
@@ -48,160 +45,123 @@ class IntegrationTestOfLudiiGameOptions :
             val handlerOfCompilation = HandlerOfGameCompilation(loader, compiler)
             val failures = mutableListOf<String>()
 
-            expectationsOfFixtures.forEach { (nameOfFixture, countsOfExpectedChoices) ->
+            expectationsOfFixtures.forEach { (nameOfFixture, countsOfExpectedItems) ->
                 val source = loadSourceOfFixture(nameOfFixture)
                 val inspection = handlerOfInspection.inspect(RequestToInspectGame(source))
-                val selectionsOfDefaultOrigin = extractSelectionsOfDefaultOrigin(inspection)
+                val selectionsOfDefault = selectionsOfDefaultOrigin(inspection)
 
                 withClue("fixture=$nameOfFixture") {
-                    inspection.categoriesOfOptions.map { it.choices.size } shouldBe countsOfExpectedChoices
+                    inspection.options.map { it.items.size } shouldBe countsOfExpectedItems
                 }
 
-                inspection.categoriesOfOptions.forEach { category ->
-                    val defaultForCategory =
-                        selectionsOfDefaultOrigin.singleOrNull {
-                            it.startsWith("${category.heading}/")
-                        }
-
-                    withClue("fixture=$nameOfFixture category=${category.heading}") {
-                        (category.choices.isNotEmpty()) shouldBe true
-                        val defaultSelection =
-                            requireNotNull(defaultForCategory) {
-                                "No default option was present in the options in effect for ${category.heading} in $nameOfFixture."
-                            }
-                        val matchingDefault = category.choices.single { it.selection == defaultSelection }
-                        matchingDefault.selection shouldBe defaultSelection
-                        category.choices
-                            .map { it.selection }
+                inspection.options.forEach { option ->
+                    withClue("fixture=$nameOfFixture option=${option.name}") {
+                        option.items.isNotEmpty() shouldBe true
+                        option.items
+                            .map { it.name }
                             .distinct()
-                            .size shouldBe category.choices.size
+                            .size shouldBe option.items.size
+                        val defaultSelection = selectionsOfDefault.single { it.nameOfOption == option.name }
+                        option.items.any { it.name == defaultSelection.nameOfItem } shouldBe true
                     }
 
-                    category.choices.forEach { choice ->
-                        val optionsOfRequest =
-                            (
-                                selectionsOfDefaultOrigin.filterNot {
-                                    it.startsWith("${category.heading}/")
-                                } + choice.selection
-                            ).sorted()
+                    option.items.forEach { item ->
+                        val selections =
+                            selectionsOfDefault.map { defaultSelection ->
+                                if (defaultSelection.nameOfOption == option.name) {
+                                    SelectionOfOption(option.name, item.name)
+                                } else {
+                                    defaultSelection
+                                }
+                            }
                         val compilation =
                             handlerOfCompilation.compile(
-                                RequestToCompileGame(
-                                    contentOfSource = source,
-                                    settingsOfOptions = optionsOfRequest,
-                                ),
+                                RequestToCompileGame(contentOfSource = source, selections = selections),
                             )
 
-                        val hasUnexpectedCompilationResult =
-                            listOf(
-                                !compilation.successOfCompilation,
-                                compilation.optionsOfRequest.toSet() != optionsOfRequest.toSet(),
-                                compilation.optionsInEffect.toSet() != optionsOfRequest.toSet(),
-                                compilation.diagnostics.isNotEmpty(),
-                            ).any { it }
-
-                        if (hasUnexpectedCompilationResult) {
+                        if (!compilation.successOfCompilation || compilation.diagnostics.isNotEmpty()) {
                             failures +=
-                                "fixture=$nameOfFixture choice=${choice.selection}; " +
-                                "optionsOfRequest=${compilation.optionsOfRequest}; " +
-                                "optionsInEffect=${compilation.optionsInEffect}; " +
+                                "fixture=$nameOfFixture selection=${option.name}=${item.name}; " +
                                 "successOfCompilation=${compilation.successOfCompilation}; " +
                                 "diagnostics=${compilation.diagnostics}"
                         }
                     }
                 }
 
-                // Also verify that independently selected values compose when multiple
-                // categories are supplied together, rather than only working in isolation.
-                val settingsOfCombinedSelection =
-                    inspection.categoriesOfOptions
-                        .map { category ->
-                            val defaultSetting =
-                                selectionsOfDefaultOrigin.singleOrNull {
-                                    it.startsWith("${category.heading}/")
-                                }
-                            category.choices.firstOrNull { it.selection != defaultSetting }?.selection
-                                ?: requireNotNull(defaultSetting) {
-                                    "No default option was returned for ${category.heading} in $nameOfFixture."
-                                }
-                        }.sorted()
-                val compilationOfCombinedSelection =
+                val selectionsOfCombinedConfiguration =
+                    inspection.options.map { option ->
+                        val defaultSelection = selectionsOfDefault.single { it.nameOfOption == option.name }
+                        val differentItem = option.items.firstOrNull { it.name != defaultSelection.nameOfItem }
+                        SelectionOfOption(option.name, differentItem?.name ?: defaultSelection.nameOfItem)
+                    }
+                val compilationOfCombinedConfiguration =
                     handlerOfCompilation.compile(
-                        RequestToCompileGame(contentOfSource = source, settingsOfOptions = settingsOfCombinedSelection),
+                        RequestToCompileGame(
+                            contentOfSource = source,
+                            selections = selectionsOfCombinedConfiguration,
+                        ),
                     )
 
                 if (
-                    !compilationOfCombinedSelection.successOfCompilation ||
-                    compilationOfCombinedSelection.optionsInEffect.toSet() != settingsOfCombinedSelection.toSet() ||
-                    compilationOfCombinedSelection.diagnostics.isNotEmpty()
+                    !compilationOfCombinedConfiguration.successOfCompilation ||
+                    compilationOfCombinedConfiguration.diagnostics.isNotEmpty()
                 ) {
                     failures +=
-                        "fixture=$nameOfFixture combined settings=$settingsOfCombinedSelection; " +
-                        "optionsInEffect=${compilationOfCombinedSelection.optionsInEffect}; " +
-                        "successOfCompilation=${compilationOfCombinedSelection.successOfCompilation}; " +
-                        "diagnostics=${compilationOfCombinedSelection.diagnostics}"
+                        "fixture=$nameOfFixture combined selections=$selectionsOfCombinedConfiguration; " +
+                        "successOfCompilation=${compilationOfCombinedConfiguration.successOfCompilation}; " +
+                        "diagnostics=${compilationOfCombinedConfiguration.diagnostics}"
                 }
             }
 
-            withClue("Ludii option-selection failures:\n${failures.joinToString("\n")}") {
+            withClue("Ludii Option–Item selection failures:\n${failures.joinToString("\n")}") {
                 failures.shouldBeEmpty()
             }
         }
 
-        test("Adugo exposes and applies both End Rules choices") {
+        test("Adugo exposes both End Rules Items by name") {
             val source = loadSourceOfFixture("Adugo.lud")
-            val loader = LoaderOfLudiiGame()
             val inspection =
-                HandlerOfGameInspection(loader, InspectorOfLudiiGame()).inspect(
-                    RequestToInspectGame(source),
-                )
-            val endRules = inspection.categoriesOfOptions.single { it.heading == "End Rules" }
-            val choices = endRules.choices.map { it.selection }
+                HandlerOfGameInspection(LoaderOfLudiiGame(), InspectorOfLudiiGame())
+                    .inspect(RequestToInspectGame(source))
+            val endRules = inspection.options.single { it.name == "End Rules" }
 
-            choices.toSet() shouldBe
+            endRules.items.map { it.name }.toSet() shouldBe
                 setOf(
-                    "End Rules/Capture all the dogs",
-                    "End Rules/Capture at least five dogs",
+                    "Capture all the dogs",
+                    "Capture at least five dogs",
                 )
         }
 
-        test("a partial option override leaves unrequested categories at their defaults") {
+        test("a configuration must select exactly one Item for every Option") {
             val source = loadSourceOfFixture("Hex.lud")
             val loader = LoaderOfLudiiGame()
-            val inspection =
-                HandlerOfGameInspection(loader, InspectorOfLudiiGame()).inspect(
-                    RequestToInspectGame(source),
-                )
-            val selectionsOfDefaultOrigin = extractSelectionsOfDefaultOrigin(inspection)
-            val requested = "End Rules/Misere"
-            val expectedOptionsInEffect =
-                (selectionsOfDefaultOrigin.filterNot { it.startsWith("End Rules/") } + requested)
-                    .sorted()
+            val handlerOfInspection = HandlerOfGameInspection(loader, InspectorOfLudiiGame())
+            val inspection = handlerOfInspection.inspect(RequestToInspectGame(source))
+            val completeSelections = selectionsOfDefaultOrigin(inspection)
             val compilation =
                 HandlerOfGameCompilation(loader, CompilerOfLudiiGame(loader)).compile(
-                    RequestToCompileGame(contentOfSource = source, settingsOfOptions = listOf(requested)),
+                    RequestToCompileGame(
+                        contentOfSource = source,
+                        selections = completeSelections.dropLast(1),
+                    ),
                 )
 
-            compilation.successOfCompilation shouldBe true
-            compilation.optionsInEffect.sorted() shouldBe expectedOptionsInEffect
-            compilation.diagnostics.shouldBeEmpty()
+            compilation.successOfCompilation shouldBe false
+            compilation.diagnostics.isNotEmpty() shouldBe true
         }
 
-        test("an empty option list still compiles the default configuration") {
-            val source = loadSourceOfFixture("Adugo.lud")
+        test("an empty selection set compiles a game that declares no Options") {
+            val source = loadSourceOfFixture("Tic-Tac-Toe.lud")
             val loader = LoaderOfLudiiGame()
-            val inspection =
-                HandlerOfGameInspection(loader, InspectorOfLudiiGame()).inspect(
-                    RequestToInspectGame(source),
-                )
-            val selectionsOfDefaultOrigin = extractSelectionsOfDefaultOrigin(inspection)
+            val handlerOfInspection = HandlerOfGameInspection(loader, InspectorOfLudiiGame())
+            val inspection = handlerOfInspection.inspect(RequestToInspectGame(source))
             val compilation =
                 HandlerOfGameCompilation(loader, CompilerOfLudiiGame(loader)).compile(
-                    RequestToCompileGame(contentOfSource = source, settingsOfOptions = emptyList()),
+                    RequestToCompileGame(contentOfSource = source, selections = emptyList()),
                 )
 
+            inspection.options.shouldBeEmpty()
             compilation.successOfCompilation shouldBe true
-            compilation.optionsInEffect.toSet() shouldBe selectionsOfDefaultOrigin.toSet()
             compilation.diagnostics.shouldBeEmpty()
         }
     })
