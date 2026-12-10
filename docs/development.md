@@ -246,7 +246,7 @@ Cached-data error precedence is handled by the query-state model: stale successf
 
 #### Form submission scenarios
 
-Form submission errors can be triggered without changing a route or deliberately breaking the backend. The `forms:submission-errors` scenario rejects every mutation used by an entity form, so submitting any supported create/edit form displays the real `ErrorAlert` inside `LayoutOfFormOfEntity`. Route and query behavior remains normal unless the same scenario also defines corresponding overrides. The default message is `This form submission failed in the active development scenario.`
+Form submission errors can be triggered without changing a route or deliberately breaking the backend. The `forms:submission-errors` scenario rejects every mutation used by an entity form, so submitting any supported create/edit form displays the shared `Feedback` component inside `LayoutOfFormOfEntity`. Route and query behavior remains normal unless the same scenario also defines corresponding overrides. The default message is `This form submission failed in the active development scenario.`
 
 The mutation IDs supported by scenarios are `projects:create`, `projects:update`, `prototypes:create`, `prototypes:update`, `simulations:create`, `simulations:update-annotations`, `variants:create`, and `variants:update-annotations`. To fail only one form, copy `forms:submission-errors` into another scenario and retain only the desired mutation entry. Each mutation override has `state: "error"` and a non-empty `error.message`; optional `delayMs` can keep the form in its submitting state briefly before the error appears. These overrides reject the actual mutation function before it calls the backend or runs success-side cache updates.
 

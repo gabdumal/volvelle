@@ -19,7 +19,7 @@ const Empty = ({ className, ...props }: ComponentProps<"div">) => (
 
 const EmptyHeader = ({ className, ...props }: ComponentProps<"div">) => (
   <div
-    className={cn("flex max-w-sm flex-col items-center gap-2", className)}
+    className={cn("flex flex-col items-center gap-2", className)}
     data-slot="empty-header"
     {...props}
   />
@@ -85,7 +85,7 @@ const EmptyDescription = ({ className, ...props }: ComponentProps<"p">) => (
 const EmptyContent = ({ className, ...props }: ComponentProps<"div">) => (
   <div
     className={cn(
-      "flex w-full max-w-sm min-w-0 flex-col items-center gap-4 text-sm text-balance",
+      "flex w-full min-w-0 flex-col items-center gap-4 text-sm text-balance",
       className,
     )}
     data-slot="empty-content"

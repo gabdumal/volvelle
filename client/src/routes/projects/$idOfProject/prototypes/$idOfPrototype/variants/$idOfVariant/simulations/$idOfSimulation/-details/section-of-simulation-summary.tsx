@@ -37,7 +37,7 @@ const SectionOfSimulationSummary = ({
 
       case "loading":
         return {
-          content: <StateOfPendingContent headingLevel="h3" variant="empty" />,
+          content: <StateOfPendingContent label="Loading trial progress…" />,
           sectionOfResults: null,
         };
 
@@ -55,6 +55,7 @@ const SectionOfSimulationSummary = ({
                 <DataRefreshWarning
                   description="The latest simulation summary could not be loaded. Previously loaded progress and results remain visible and may be out of date."
                   error={stateOfSummary.refreshError}
+                  headingLevel="h3"
                   onRetry={onRetry}
                 />
               )}

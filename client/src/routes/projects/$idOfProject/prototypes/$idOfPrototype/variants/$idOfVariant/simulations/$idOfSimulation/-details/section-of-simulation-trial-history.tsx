@@ -13,7 +13,7 @@ import { HeaderForSortableColumn } from "@/shared/components/collections/data-ta
 import { FiltersOfDataTable } from "@/shared/components/collections/data-table/controls/filters-of-data-table";
 import { ResultsOfDataTable } from "@/shared/components/collections/data-table/controls/results-of-data-table";
 import { SelectForDataTableFilter } from "@/shared/components/collections/data-table/controls/select-for-data-table-filter";
-import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
@@ -231,13 +231,13 @@ const SectionOfSimulationTrialHistory = ({
 
       case "idle":
         return (
-          <EmptyState
-            appearance="dashed"
+          <Feedback
+            border="dashed"
             description="Trial records will appear here as the simulation progresses."
             headingLevel="h3"
             icon={<IconHistory />}
             title="No trials available"
-            tone="neutral"
+            tone="muted"
           />
         );
 
@@ -245,16 +245,20 @@ const SectionOfSimulationTrialHistory = ({
         return (
           <div className="flex min-w-0 flex-col gap-3">
             {typeof stateOfTrials.refreshError === "undefined" ? null : (
-              <DataRefreshWarning error={stateOfTrials.refreshError} onRetry={onRetry} />
+              <DataRefreshWarning
+                error={stateOfTrials.refreshError}
+                headingLevel="h3"
+                onRetry={onRetry}
+              />
             )}
             {stateOfTrials.data.length === EMPTY ? (
-              <EmptyState
-                appearance="dashed"
+              <Feedback
+                border="dashed"
                 description="Trial records will appear here as the simulation progresses."
                 headingLevel="h3"
                 icon={<IconHistory />}
                 title="No trials available"
-                tone="neutral"
+                tone="muted"
               />
             ) : (
               <DataTableOfRecords<TrialInSimulationList>
@@ -273,22 +277,22 @@ const SectionOfSimulationTrialHistory = ({
                     (typeof valueOfStatusFilter === "string" && valueOfStatusFilter !== "all");
 
                   return hasActiveFilter ? (
-                    <EmptyState
-                      appearance="dashed"
+                    <Feedback
+                      border="dashed"
                       description="Try changing the search terms or status filter."
                       headingLevel="h3"
                       icon={<IconSearch />}
                       title="No matching trials"
-                      tone="neutral"
+                      tone="muted"
                     />
                   ) : (
-                    <EmptyState
-                      appearance="dashed"
+                    <Feedback
+                      border="dashed"
                       description="Trial records will appear here as the simulation progresses."
                       headingLevel="h3"
                       icon={<IconHistory />}
                       title="No trials available"
-                      tone="neutral"
+                      tone="muted"
                     />
                   );
                 }}

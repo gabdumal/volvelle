@@ -6,7 +6,7 @@ import {
   getLastSelectedTabOfPrototype,
   isTabOfPrototype,
   saveLastSelectedTabOfPrototype,
-} from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/-preference-for-prototype-tab";
+} from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/preference-for-prototype-tab";
 
 interface ResultOfPrototypeTabPreference {
   handleTabChange: (value: string) => void;

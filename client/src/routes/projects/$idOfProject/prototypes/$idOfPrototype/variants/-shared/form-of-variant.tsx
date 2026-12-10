@@ -25,7 +25,7 @@ import {
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 import { SelectWithLabel } from "@/shared/components/collections/select-with-label";
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -415,11 +415,13 @@ const FormOfVariant = (props: PropsOfFormOfVariant) => {
         onCancel={props.onCancel}
       >
         {errorOfOpeningExistingVariant === null ? null : (
-          <ErrorAlert
+          <Feedback
+            announcement="assertive"
             description="The variant is available, but its details page could not be opened. Retry the action or use the breadcrumbs to return."
             error={errorOfOpeningExistingVariant}
             headingLevel="h2"
             title="Navigation failed"
+            tone="destructive"
           />
         )}
 

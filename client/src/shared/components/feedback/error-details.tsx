@@ -34,7 +34,7 @@ const ErrorDetails = ({ error }: PropsOfErrorDetails) => {
         }
       />
 
-      <CollapsibleContent className="pt-2">
+      <CollapsibleContent className="pt-1">
         <CodeBlock size="sm">
           <CodeBlockHeader>
             <CodeBlockTitle>Diagnostic information</CodeBlockTitle>

@@ -2,7 +2,7 @@ import { IconUsers } from "@tabler/icons-react";
 
 import type { ConfigurationOfSimulationForDisplay } from "@/features/simulations/data-access/schemas-of-simulation";
 
-import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import { Section } from "@/shared/components/layout/section";
 import {
   Table,
@@ -23,26 +23,25 @@ const PlayerAssignmentsOfSimulation = ({
 }: PropsOfSectionOfSimulationPlayerAssignments) => {
   if (configuration === null) {
     return (
-      <EmptyState
-        appearance="plain"
+      <Feedback
+        announcement="assertive"
         description="The saved player-to-agent assignments could not be read."
         headingLevel="h3"
-        icon={<IconUsers />}
+        icon={<IconUsers aria-hidden="true" />}
         title="Assignments unavailable"
-        tone="danger"
+        tone="destructive"
       />
     );
   }
 
   if (configuration.assignments.length === EMPTY) {
     return (
-      <EmptyState
-        appearance="plain"
+      <Feedback
         description="No player-to-agent assignments were saved for this simulation."
         headingLevel="h3"
         icon={<IconUsers />}
         title="No player assignments"
-        tone="neutral"
+        tone="muted"
       />
     );
   }

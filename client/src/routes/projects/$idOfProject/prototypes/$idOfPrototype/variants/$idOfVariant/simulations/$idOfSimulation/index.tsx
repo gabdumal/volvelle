@@ -19,7 +19,7 @@ import { SectionOfSimulationTrialHistory } from "@/routes/projects/$idOfProject/
 import { useSimulationDetails } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/use-simulation-details";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import { ActionsOfDetailsOfResource } from "@/shared/components/resources/actions-of-details-of-resource";
@@ -133,12 +133,13 @@ const PageToViewSimulationDetails = ({
 
       {typeof simulation.messageOfFailure === "string" &&
       simulation.messageOfFailure.length > EMPTY ? (
-        <ErrorAlert
+        <Feedback
           announcement="none"
           description="The simulation terminated with an error."
           error={simulation.messageOfFailure}
           headingLevel="h2"
           title="Simulation failure"
+          tone="destructive"
         />
       ) : null}
 

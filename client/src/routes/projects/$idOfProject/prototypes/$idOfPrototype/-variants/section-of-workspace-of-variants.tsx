@@ -1,4 +1,4 @@
-import { IconAlertCircle, IconPlus } from "@tabler/icons-react";
+import { IconBoxMultiple, IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -13,7 +13,7 @@ import {
   WorkspaceOfVariants,
 } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/workspace-of-variants";
 import { SkeletonOfDataTable } from "@/shared/components/collections/data-table/views/skeleton-of-data-table";
-import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
@@ -41,12 +41,12 @@ const SkeletonOfWorkspaceOfVariants = () => (
 );
 
 const EmptyStateForWorkspaceOfVariants = () => (
-  <EmptyState
+  <Feedback
     description="Create a variant or add one after reviewing the prototype configuration."
     headingLevel="h3"
-    icon={<IconAlertCircle />}
+    icon={<IconBoxMultiple />}
     title="No variants yet"
-    tone="neutral"
+    tone="muted"
   />
 );
 
@@ -91,6 +91,7 @@ const SectionOfWorkspaceOfVariants = ({
               to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/create"
             />
           }
+          size="sm"
         >
           <IconPlus aria-hidden="true" />
           Create variant

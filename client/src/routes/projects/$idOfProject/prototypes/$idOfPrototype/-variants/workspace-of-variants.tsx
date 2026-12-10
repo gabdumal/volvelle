@@ -10,8 +10,7 @@ import { useStateOfVariantWorkspace } from "@/routes/projects/$idOfProject/proto
 import { useVariantActivationDraft } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/use-variant-activation-draft";
 import { ResultsOfDataTable } from "@/shared/components/collections/data-table/controls/results-of-data-table";
 import { StickyFooterOfDataTable } from "@/shared/components/collections/data-table/layout/sticky-footer-of-data-table";
-import { EmptyState } from "@/shared/components/feedback/empty-state";
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
@@ -30,13 +29,13 @@ const EmptyStateForIncludedVariants = () => {
   const { setViewOfVariantWorkspace } = useStateOfVariantWorkspace();
 
   return (
-    <EmptyState
-      appearance="dashed"
+    <Feedback
+      border="dashed"
       description="All generated variants are hidden."
       headingLevel="h3"
       icon={<IconEyeOff />}
       title="No variants included"
-      tone="neutral"
+      tone="muted"
     >
       <Button
         onClick={() => {
@@ -47,7 +46,7 @@ const EmptyStateForIncludedVariants = () => {
       >
         Manage variants
       </Button>
-    </EmptyState>
+    </Feedback>
   );
 };
 
@@ -126,12 +125,10 @@ const SectionOfVariantManagement = ({
   };
 
   const handleApply = (): void => {
-    mutation
-      .mutateAsync({ idOfPrototype, updates: draft.updatesOfActivation })
-      .then(draft.applySavedChanges)
-      .catch(() => {
-        // Keep staged changes visible and show the mutation error below the table.
-      });
+    mutation.mutate(
+      { idOfPrototype, updates: draft.updatesOfActivation },
+      { onSuccess: draft.applySavedChanges },
+    );
   };
 
   return (
@@ -149,10 +146,13 @@ const SectionOfVariantManagement = ({
       footer={
         <>
           {mutation.error === null ? null : (
-            <ErrorAlert
+            <Feedback
+              announcement="assertive"
               description="The variant activation changes could not be saved."
               error={mutation.error}
+              headingLevel="h3"
               title="Could not apply changes"
+              tone="destructive"
             />
           )}
 

@@ -2,7 +2,7 @@ import { IconZoomCancel } from "@tabler/icons-react";
 
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
-import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { Feedback, type PropsOfFeedback } from "@/shared/components/feedback/feedback";
 import {
   type PropsOfReturnToParentAction,
   ReturnToParentAction,
@@ -10,12 +10,16 @@ import {
 import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
-interface PropsOfStateOfMissingEntity {
+interface PropsOfStateOfMissingEntity extends Pick<PropsOfFeedback, "headingLevel"> {
   namesOfEntity: NamesOfEntity;
   returnToParent: PropsOfReturnToParentAction;
 }
 
-const StateOfMissingEntity = ({ namesOfEntity, returnToParent }: PropsOfStateOfMissingEntity) => {
+const StateOfMissingEntity = ({
+  headingLevel = "h2",
+  namesOfEntity,
+  returnToParent,
+}: PropsOfStateOfMissingEntity) => {
   const title = `${capitalizeFirst(namesOfEntity.singular)} not found`;
   const description = `The requested ${namesOfEntity.singular} does not exist or may have been deleted.`;
 
@@ -25,11 +29,18 @@ const StateOfMissingEntity = ({ namesOfEntity, returnToParent }: PropsOfStateOfM
         {title}. {description}
       </span>
 
-      <EmptyState description={description} icon={<IconZoomCancel />} title={title}>
+      <Feedback
+        announcement="none"
+        description={description}
+        headingLevel={headingLevel}
+        icon={<IconZoomCancel aria-hidden="true" />}
+        title={title}
+        tone="destructive"
+      >
         <ContainerOfPills>
           <ReturnToParentAction {...returnToParent} />
         </ContainerOfPills>
-      </EmptyState>
+      </Feedback>
     </div>
   );
 };

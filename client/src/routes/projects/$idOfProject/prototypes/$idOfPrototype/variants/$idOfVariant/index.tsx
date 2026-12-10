@@ -78,7 +78,7 @@ const SectionOfVariantConfiguration = ({
   })();
 
   return (
-    <Section title="Compiled configuration">
+    <Section title="Configuration">
       <ListOfDescriptionEntries>
         <EntryOfDescriptionList term="Origins">
           {variant.origins.length > EMPTY ? (
@@ -87,6 +87,7 @@ const SectionOfVariantConfiguration = ({
             <span className="text-muted-foreground">No matching origin</span>
           )}
         </EntryOfDescriptionList>
+
         <EntryOfDescriptionList term="Selected option items">
           {selectedOptionItems}
           {stateOfConfiguration.kind === "loading" ? (
@@ -99,12 +100,14 @@ const SectionOfVariantConfiguration = ({
             </p>
           ) : null}
         </EntryOfDescriptionList>
+
         <EntryOfDescriptionList term="Fingerprint">
           <code className="block max-w-full overflow-x-auto text-xs whitespace-nowrap text-muted-foreground">
             {variant.fingerprint}
           </code>
         </EntryOfDescriptionList>
       </ListOfDescriptionEntries>
+
       {stateOfConfiguration.kind === "error" ? (
         <StateOfDataLoadingError
           description="The read-only option category reference could not be loaded. Variant details and simulation navigation remain available."
@@ -113,6 +116,7 @@ const SectionOfVariantConfiguration = ({
           title="Prototype configuration unavailable"
         />
       ) : null}
+
       {stateOfConfiguration.kind === "data" &&
       typeof stateOfConfiguration.refreshError !== "undefined" ? (
         <DataRefreshWarning
@@ -170,8 +174,11 @@ const PageToViewVariantDetails = ({
           onRetry={onRetryContext}
         />
       )}
+
       <SectionOfDetailsOfResource notes={variant.notes} />
+
       <SectionOfVariantConfiguration idOfPrototype={idOfPrototype} variant={variant} />
+
       <SectionOfSimulationsForVariant
         idOfProject={idOfProject}
         idOfPrototype={idOfPrototype}

@@ -2,7 +2,7 @@ import { IconFolderPlus } from "@tabler/icons-react";
 
 import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 
-import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { Feedback } from "@/shared/components/feedback/feedback";
 
 interface PropsOfEmptyStateForCollection {
   description?: string;
@@ -15,11 +15,12 @@ const EmptyStateForCollection = ({
   headingLevel,
   nameOfEntity,
 }: PropsOfEmptyStateForCollection) => (
-  <EmptyState
+  <Feedback
     description={description}
-    headingLevel={headingLevel}
+    headingLevel={headingLevel ?? "h2"}
     icon={<IconFolderPlus />}
     title={`Create your first ${nameOfEntity}`}
+    tone="primary"
   />
 );
 

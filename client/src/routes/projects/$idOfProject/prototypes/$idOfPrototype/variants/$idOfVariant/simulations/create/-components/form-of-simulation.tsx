@@ -559,18 +559,21 @@ const FormOfSimulation = ({
           <StateOfDataLoadingError
             description="Agent configuration details could not be loaded. Player assignments remain editable, but custom agent limits cannot be inspected."
             error={errorOfAgentConfigurations}
-            headingLevel="h3"
+            headingLevel="h2"
             onRetry={retryAgentConfigurations}
             title="Agent configuration unavailable"
           />
         )}
+
         {refreshErrorOfAgentConfigurations === null ? null : (
           <DataRefreshWarning
             description="The latest agent configuration could not be loaded. Previously loaded configuration details remain available and may be out of date."
             error={refreshErrorOfAgentConfigurations}
+            headingLevel="h2"
             onRetry={retryAgentConfigurations}
           />
         )}
+
         <FieldsOfFormOfSimulation
           agentConfigurations={agentConfigurations}
           form={form}
@@ -579,6 +582,7 @@ const FormOfSimulation = ({
           registeredAgentNames={registeredAgentNames}
           registeredNamesOfAgentsBeingInspected={registeredNamesOfAgentsBeingInspected}
         />
+
         <InformationAboutSimulationQueue />
       </form.FormOfEntity>
     </form.AppForm>

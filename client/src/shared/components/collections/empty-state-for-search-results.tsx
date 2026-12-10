@@ -2,7 +2,7 @@ import { IconSearch } from "@tabler/icons-react";
 
 import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 
-import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { Feedback } from "@/shared/components/feedback/feedback";
 
 interface PropsOfEmptyStateForSearchResults {
   headingLevel?: HeadingLevelOfSection;
@@ -15,13 +15,13 @@ const EmptyStateForSearchResults = ({
   nameOfEntity,
   queryOfSearch,
 }: PropsOfEmptyStateForSearchResults) => (
-  <EmptyState
-    appearance="dashed"
+  <Feedback
+    border="dashed"
     description={`No ${nameOfEntity} match “${queryOfSearch}”. Try a different search.`}
-    headingLevel={headingLevel}
+    headingLevel={headingLevel ?? "h2"}
     icon={<IconSearch />}
     title={`No matching ${nameOfEntity}`}
-    tone="neutral"
+    tone="muted"
   />
 );
 

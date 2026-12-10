@@ -3,7 +3,7 @@ import { type PropsWithChildren, type SubmitEvent, useState } from "react";
 import type { ModeOfFormOfEntity } from "@/shared/forms/notifications-of-form-of-entity";
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import { Field, FieldGroup } from "@/shared/components/ui/field";
 import { ActionsOfForm } from "@/shared/forms/controls/actions-of-form";
 import { StatusOfFormSubmission } from "@/shared/forms/controls/status-of-form-submission";
@@ -69,11 +69,13 @@ const LayoutOfFormOfEntity = ({
   return (
     <>
       {errorOfForm === null ? null : (
-        <ErrorAlert
+        <Feedback
+          announcement="assertive"
           description={errorOfForm.description}
           error={errorOfForm.error}
           headingLevel="h2"
           title={errorOfForm.title}
+          tone="destructive"
         />
       )}
 

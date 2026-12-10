@@ -1,17 +1,15 @@
-import { IconAlertCircle, IconRefresh } from "@tabler/icons-react";
+import { IconProgressAlert, IconRefresh } from "@tabler/icons-react";
 import { useState, useTransition } from "react";
 
 import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 
-import { EmptyState } from "@/shared/components/feedback/empty-state";
-import { ErrorDetails } from "@/shared/components/feedback/error-details";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import {
   type PropsOfReturnToParentAction,
   ReturnToParentAction,
 } from "@/shared/components/feedback/states/return-to-parent-action";
 import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Button } from "@/shared/components/ui/button";
-import { useReportError } from "@/shared/diagnostics/use-report-error";
 
 const ERROR_REPORT_CONTEXT = {
   boundary: "feedback",
@@ -43,8 +41,6 @@ const StateOfDataLoadingError = ({
   const retryFailureIsCurrent = retryFailure !== null && Object.is(retryFailure.sourceError, error);
   const errorToDisplay = retryFailureIsCurrent ? retryFailure.error : error;
   const hasRetryFailed = retryFailureIsCurrent;
-  useReportError(errorToDisplay, ERROR_REPORT_CONTEXT);
-
   const descriptionOfError = hasRetryFailed
     ? `${description} The retry failed; this content is still unavailable.`
     : description;
@@ -63,30 +59,34 @@ const StateOfDataLoadingError = ({
     });
   };
 
+  const actions = (
+    <ContainerOfPills>
+      {returnToParent ? <ReturnToParentAction {...returnToParent} /> : null}
+      <Button disabled={isPending} onClick={handleRetry} size="sm" variant="outline">
+        <IconRefresh aria-hidden="true" className={isPending ? "animate-spin" : ""} />
+        {isPending ? "Retrying…" : "Try again"}
+      </Button>
+    </ContainerOfPills>
+  );
+
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
         {announcementOfError}
       </span>
 
-      <EmptyState
-        appearance="plain"
+      <Feedback
+        announcement="none"
+        contextOfErrorReport={ERROR_REPORT_CONTEXT}
         description={descriptionOfError}
+        error={errorToDisplay}
         headingLevel={headingLevel}
-        icon={<IconAlertCircle />}
+        icon={<IconProgressAlert aria-hidden="true" />}
         title={title}
-        tone="danger"
+        tone="destructive"
       >
-        <ErrorDetails error={errorToDisplay} />
-
-        <ContainerOfPills>
-          {returnToParent ? <ReturnToParentAction {...returnToParent} /> : null}
-          <Button disabled={isPending} onClick={handleRetry} size="sm" variant="outline">
-            <IconRefresh aria-hidden="true" className={isPending ? "animate-spin" : ""} />
-            {isPending ? "Retrying…" : "Try again"}
-          </Button>
-        </ContainerOfPills>
-      </EmptyState>
+        {actions}
+      </Feedback>
     </div>
   );
 };

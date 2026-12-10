@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import type { NamesOfEntity } from "@/shared/lib/entity";
 
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import {
   addSuccessNotification,
   addWarningNotification,
@@ -100,10 +100,13 @@ const DialogForResourceDeletion = ({
           </AlertDialogDescription>
         </AlertDialogHeader>
         {errorOfDeletion === null ? null : (
-          <ErrorAlert
+          <Feedback
+            announcement="assertive"
             description={`The ${namesOfEntity.singular} could not be deleted. The dialog remains open so you can review the error and retry.`}
             error={errorOfDeletion}
+            headingLevel="h3"
             title={`Unable to delete ${namesOfEntity.singular}`}
+            tone="destructive"
           />
         )}
         <AlertDialogFooter>

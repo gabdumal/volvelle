@@ -3,18 +3,16 @@ import { useState, useTransition } from "react";
 
 import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 
-import { ErrorDetails } from "@/shared/components/feedback/error-details";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
 import { Button } from "@/shared/components/ui/button";
-import { useReportError } from "@/shared/diagnostics/use-report-error";
 
 const ERROR_REPORT_CONTEXT = { boundary: "feedback", component: "DataRefreshWarning" } as const;
 
 interface PropsOfDataRefreshWarning {
   description?: string;
   error?: unknown;
-  headingLevel?: HeadingLevelOfSection;
+  headingLevel: HeadingLevelOfSection;
   onRetry: () => Promise<void>;
 }
 
@@ -24,7 +22,7 @@ const DEFAULT_DESCRIPTION =
 const DataRefreshWarning = ({
   description = DEFAULT_DESCRIPTION,
   error,
-  headingLevel = "h3",
+  headingLevel,
   onRetry,
 }: PropsOfDataRefreshWarning) => {
   const [isPending, startTransition] = useTransition();
@@ -34,7 +32,6 @@ const DataRefreshWarning = ({
   } | null>(null);
   const retryFailureIsCurrent = retryFailure !== null && Object.is(retryFailure.sourceError, error);
   const errorToDisplay = retryFailureIsCurrent ? retryFailure.error : error;
-  useReportError(errorToDisplay, ERROR_REPORT_CONTEXT);
   const hasRetryFailed = retryFailureIsCurrent;
 
   let descriptionOfStatus = description;
@@ -57,29 +54,34 @@ const DataRefreshWarning = ({
     });
   };
 
+  const actions = (
+    <ContainerOfPills>
+      <Button disabled={isPending} onClick={handleRetry} size="sm" variant="outline">
+        <IconRefresh aria-hidden="true" className={isPending ? "animate-spin" : ""} />
+        {isPending ? "Retrying…" : "Retry refresh"}
+      </Button>
+    </ContainerOfPills>
+  );
+
   return (
-    <Alert className="items-center" variant="warning">
-      <IconAlertTriangle aria-hidden="true" />
+    <div className="flex min-w-0 flex-col gap-3">
+      <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
+        Showing previously loaded information. {descriptionOfStatus}
+      </span>
 
-      <div className="min-w-0">
-        <AlertTitle level={headingLevel}>Showing previously loaded information</AlertTitle>
-        <AlertDescription className="flex flex-col gap-2">
-          <span aria-atomic="true" aria-live="polite" role="status">
-            {descriptionOfStatus}
-          </span>
-          {typeof errorToDisplay === "undefined" ? null : <ErrorDetails error={errorToDisplay} />}
-        </AlertDescription>
-      </div>
-
-      <AlertAction className="static shrink-0">
-        <ContainerOfPills>
-          <Button disabled={isPending} onClick={handleRetry} size="sm" variant="outline">
-            <IconRefresh aria-hidden="true" className={isPending ? "animate-spin" : ""} />
-            {isPending ? "Retrying…" : "Retry refresh"}
-          </Button>
-        </ContainerOfPills>
-      </AlertAction>
-    </Alert>
+      <Feedback
+        announcement="none"
+        contextOfErrorReport={ERROR_REPORT_CONTEXT}
+        description={descriptionOfStatus}
+        error={errorToDisplay}
+        headingLevel={headingLevel}
+        icon={<IconAlertTriangle aria-hidden="true" />}
+        title="Showing previously loaded information"
+        tone="warning"
+      >
+        {actions}
+      </Feedback>
+    </div>
   );
 };
 

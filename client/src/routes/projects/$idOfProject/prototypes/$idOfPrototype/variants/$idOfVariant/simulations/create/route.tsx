@@ -1,4 +1,4 @@
-import { IconAlertCircle } from "@tabler/icons-react";
+import { IconUsers } from "@tabler/icons-react";
 import {
   type ErrorComponentProps,
   Link,
@@ -25,8 +25,7 @@ import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototype
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { FormOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create/-components/form-of-simulation";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
-import { EmptyState } from "@/shared/components/feedback/empty-state";
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
@@ -40,12 +39,13 @@ import { EMPTY } from "@/shared/lib/utils";
 import { loadQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 const StateOfUnavailableAgents = () => (
-  <EmptyState
-    appearance="plain"
+  <Feedback
+    border="none"
     description="Ludii did not report any compatible agents for this game."
-    icon={<IconAlertCircle />}
+    headingLevel="h2"
+    icon={<IconUsers />}
     title="No compatible agents"
-    tone="danger"
+    tone="muted"
   />
 );
 
@@ -118,23 +118,28 @@ const PageToCreateSimulation = ({
           onRetry={onRetryContext}
         />
       )}
+
       {areAgentsUnavailable ? (
-        <div className="flex grow flex-col gap-7">
+        <>
           <StateOfUnavailableAgents />
+
           {errorOfNavigation === null ? null : (
-            <ErrorAlert
+            <Feedback
+              announcement="assertive"
               description="The variant page could not be opened. Retry the navigation or use the breadcrumb to return to the variant."
               error={errorOfNavigation}
               headingLevel="h2"
               title="Navigation failed"
+              tone="destructive"
             />
           )}
+
           <ContainerOfPills className="justify-end">
             <Button onClick={handleBackToVariant} type="button" variant="outline">
               Cancel
             </Button>
           </ContainerOfPills>
-        </div>
+        </>
       ) : (
         <FormOfSimulation
           defaultValues={createDefaultValuesOfFormOfSimulation(countOfPlayers)}

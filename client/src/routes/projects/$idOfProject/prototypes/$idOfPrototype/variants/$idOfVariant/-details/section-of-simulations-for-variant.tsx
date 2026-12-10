@@ -277,22 +277,24 @@ const SectionOfSimulationsForVariant = ({
 
       case "data":
         return (
-          <div className="flex min-w-0 flex-col gap-3">
+          <>
             {typeof stateOfSimulations.refreshError === "undefined" ? null : (
               <DataRefreshWarning
                 error={stateOfSimulations.refreshError}
+                headingLevel="h3"
                 onRetry={async () => {
                   await simulationsQuery.refetch({ throwOnError: true });
                 }}
               />
             )}
+
             <TableOfSimulationsForVariant
               idOfProject={idOfProject}
               idOfPrototype={idOfPrototype}
               idOfVariant={idOfVariant}
               simulations={stateOfSimulations.data}
             />
-          </div>
+          </>
         );
 
       case "idle":
@@ -307,7 +309,6 @@ const SectionOfSimulationsForVariant = ({
 
   return (
     <Section
-      display="inline"
       pills={
         <Button
           nativeButton={false}

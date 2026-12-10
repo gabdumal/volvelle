@@ -2,7 +2,7 @@ import { IconFilter } from "@tabler/icons-react";
 
 import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 
-import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { Feedback } from "@/shared/components/feedback/feedback";
 
 interface PropsOfEmptyStateForFilters {
   headingLevel?: HeadingLevelOfSection;
@@ -10,13 +10,13 @@ interface PropsOfEmptyStateForFilters {
 }
 
 const EmptyStateForFilters = ({ headingLevel, nameOfEntity }: PropsOfEmptyStateForFilters) => (
-  <EmptyState
-    appearance="dashed"
+  <Feedback
+    border="dashed"
     description="Try adjusting or clearing the search and filters."
-    headingLevel={headingLevel}
+    headingLevel={headingLevel ?? "h2"}
     icon={<IconFilter />}
     title={`No ${nameOfEntity} match these filters`}
-    tone="neutral"
+    tone="muted"
   />
 );
 

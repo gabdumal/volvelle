@@ -3,7 +3,7 @@ import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulat
 import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for-simulation-status";
 import { getPresentationOfSimulationStatus } from "@/features/simulations/views/presentations-of-simulation-status";
 import { ActionsOfSimulationLifecycle } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/actions-of-simulation-lifecycle";
-import { ErrorAlert } from "@/shared/components/feedback/error-alert";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import { Section } from "@/shared/components/layout/section";
 
 interface PropsOfStatusOfSimulation {
@@ -62,10 +62,13 @@ const SectionOfSimulationStatus = ({
       />
     </div>
     {errorOfLifecycleAction === null ? null : (
-      <ErrorAlert
+      <Feedback
+        announcement="assertive"
         description="The operation could not be completed. Check the current simulation status before trying again."
         error={errorOfLifecycleAction.error}
+        headingLevel="h3"
         title={`${errorOfLifecycleAction.action} failed`}
+        tone="destructive"
       />
     )}
   </Section>

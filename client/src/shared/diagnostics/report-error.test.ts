@@ -35,7 +35,7 @@ describe("reportError", () => {
     const error = new TypeError("Unexpected response shape.");
 
     expect(reportError(error, CONTEXT_OF_TEST_ERROR)).toBe(true);
-    expect(reportError(error, { boundary: "feedback", component: "ErrorAlert" })).toBe(false);
+    expect(reportError(error, { boundary: "feedback", component: "Feedback" })).toBe(false);
     expect(loggedCalls).toHaveLength(COUNT_OF_EXPECTED_ERROR_LOGS);
     expect(errorLogger).toHaveBeenCalledWith(
       "[Volvelle] Unexpected application failure",

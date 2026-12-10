@@ -13,7 +13,7 @@ import { DECIMAL_PLACES_FOR_PERCENTAGE } from "@/features/simulations/model/util
 import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for-simulation-status";
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
 import { useSimulationQueueViewModel } from "@/routes/simulations/queue/-use-simulation-queue-view-model";
-import { EmptyState } from "@/shared/components/feedback/empty-state";
+import { Feedback } from "@/shared/components/feedback/feedback";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { HeadingBlock } from "@/shared/components/layout/heading-block";
@@ -295,12 +295,13 @@ const OverviewOfSimulationQueue = () => {
       )}
 
       {hasQueueStatusData && idOfActiveSimulation === null ? (
-        <EmptyState
-          appearance="dashed"
+        <Feedback
+          border="dashed"
           description="The execution slot is available. A queued simulation will start when one is waiting."
+          headingLevel="h2"
           icon={<IconActivity />}
           title="No active simulation"
-          tone="neutral"
+          tone="muted"
         />
       ) : null}
 
@@ -353,11 +354,12 @@ const OverviewOfSimulationQueue = () => {
       ) : null}
 
       {hasQueuedSimulationsData && !hasQueuedSimulations ? (
-        <EmptyState
+        <Feedback
           description="New simulations are automatically added here and start when the execution slot becomes available."
           headingLevel="h3"
           icon={<IconActivity />}
           title="The waiting queue is empty"
+          tone="muted"
         />
       ) : null}
     </>
