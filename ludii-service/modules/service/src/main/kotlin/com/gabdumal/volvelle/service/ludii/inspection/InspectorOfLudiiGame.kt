@@ -5,20 +5,12 @@ import game.Game
 
 /** Coordinates the Ludii inspection mappers for a default-loaded game. */
 class InspectorOfLudiiGame(
-    private val extractorOfGameMetadata: ExtractorOfGameMetadata = ExtractorOfGameMetadata(),
     private val mapperOfOptions: MapperOfLudiiOptions = MapperOfLudiiOptions(),
     private val mapperOfRulesets: MapperOfLudiiRulesets = MapperOfLudiiRulesets(),
 ) {
-    fun inspect(game: Game): ResponseOfLudiiGameInspection {
-        val optionsOfGame = game.description().gameOptions()
-        val defaultOptionsInEffect: List<String> =
-            optionsOfGame.allOptionStrings(game.options)
-
-        return ResponseOfLudiiGameInspection(
-            metadataOfGame = extractorOfGameMetadata.extract(game),
-            defaultOptionsInEffect = defaultOptionsInEffect,
+    fun inspect(game: Game): ResponseOfLudiiGameInspection =
+        ResponseOfLudiiGameInspection(
             categoriesOfOptions = mapperOfOptions.map(game),
             originDefinitions = mapperOfRulesets.map(game),
         )
-    }
 }

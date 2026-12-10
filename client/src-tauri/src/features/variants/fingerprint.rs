@@ -8,7 +8,7 @@ pub const VERSION_OF_CONFIGURATION_FINGERPRINT: i64 = 1;
 /// Versioned identity of a variant's Ludii configuration represented by the options in effect.
 ///
 /// The fingerprint intentionally excludes the source text, display name, notes,
-/// metadata, and provenance. It identifies only the configuration in effect.
+/// and provenance. It identifies only the configuration in effect.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(transparent)]
 pub struct FingerprintOfConfiguration(String);

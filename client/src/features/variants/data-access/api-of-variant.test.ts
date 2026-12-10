@@ -5,6 +5,7 @@ import {
   apiOfVariant,
   isNotFoundErrorOfVariant,
 } from "@/features/variants/data-access/api-of-variant";
+import { ERROR_CODES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/errors";
 import {
   type RequestToCreateVariant_Deserialize,
   type ResponseOfPrototypeConfiguration_Serialize,
@@ -37,7 +38,6 @@ const VARIANT: VariantInPrototypeList_Serialize = {
   id: "variant-id",
   idOfPrototype: ID_OF_PROTOTYPE,
   isActive: true,
-  metadataOfGame: { countOfBoardSites: null, countOfPlayers: 2, name: "Test game" },
   name: "Configured variant",
   notes: "Designer notes",
   optionSelections: REQUEST_TO_CREATE_VARIANT.optionSelections,
@@ -47,9 +47,16 @@ const VARIANT: VariantInPrototypeList_Serialize = {
 
 const CREATION_REQUIREMENTS: ResponseOfVariantCreationRequirements_Serialize = {
   categoriesOfOptions: [],
-  defaultOptionsInEffect: [],
+  defaultOriginDefinition: {
+    categories: [],
+    declarationOrder: 0,
+    displayName: "Default game",
+    id: "default-origin",
+    idOfPrototype: ID_OF_PROTOTYPE,
+    kind: "defaultGame",
+    priority: 0,
+  },
   idOfPrototype: ID_OF_PROTOTYPE,
-  metadataOfGame: { countOfBoardSites: null, countOfPlayers: 2, name: "Test game" },
 };
 
 const PROTOTYPE_CONFIGURATION: ResponseOfPrototypeConfiguration_Serialize = {
@@ -119,17 +126,17 @@ describe("Variant operation APIs", () => {
   it("preserves structured Tauri errors from the prototype configuration read", async () => {
     vi.spyOn(commands, "getConfigurationOfPrototype").mockResolvedValue({
       error: {
-        code: ERROR_CODES_OF_VARIANT.inspectionOfPrototypeNotFound,
+        code: ERROR_CODES_OF_PROTOTYPE.prototypeNotFound,
         field: null,
-        message: "Prototype inspection was not found.",
+        message: "The prototype was not found.",
       },
       status: "error",
     });
 
     await expect(apiOfVariant.getPrototypeConfiguration(ID_OF_PROTOTYPE)).rejects.toMatchObject({
-      code: ERROR_CODES_OF_VARIANT.inspectionOfPrototypeNotFound,
+      code: ERROR_CODES_OF_PROTOTYPE.prototypeNotFound,
       field: null,
-      message: "Prototype inspection was not found.",
+      message: "The prototype was not found.",
     });
   });
 
@@ -148,7 +155,7 @@ describe("Variant operation APIs", () => {
 });
 
 describe("Variant resource error classification", () => {
-  it("recognizes prototype identifier, inspection, and variant not-found errors", () => {
+  it("recognizes prototype and variant not-found errors", () => {
     expect(
       isNotFoundErrorOfVariant(
         createErrorFromVariantApi(ERROR_CODES_OF_VARIANT.invalidIdOfPrototype),
@@ -156,7 +163,7 @@ describe("Variant resource error classification", () => {
     ).toBe(true);
     expect(
       isNotFoundErrorOfVariant(
-        createErrorFromVariantApi(ERROR_CODES_OF_VARIANT.inspectionOfPrototypeNotFound),
+        createErrorFromVariantApi(ERROR_CODES_OF_PROTOTYPE.prototypeNotFound),
       ),
     ).toBe(true);
     expect(

@@ -530,12 +530,9 @@ fn request_of_trial(
             ),
         })
         .collect();
-    let count_of_players = configuration
-        .variant
-        .metadata_of_game
-        .count_of_players
-        .unwrap_or_default()
-        .max(0) as u32;
+    // Assignment validation guarantees one assignment for every contiguous player number.
+    let count_of_players = u32::try_from(configuration.assignments.len())
+        .expect("validated assignments fit the supported player count");
 
     RequestToExecuteLudiiTrial {
         id_of_simulation,

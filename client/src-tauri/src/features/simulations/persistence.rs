@@ -3,10 +3,7 @@
 use sqlx::SqlitePool;
 use thiserror::Error;
 
-use crate::{
-    features::variants::model::MetadataOfGame,
-    shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfTrial, IdOfVariant},
-};
+use crate::shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfTrial, IdOfVariant};
 
 use super::model::{
     AttributesOfReconstitutedSimulation, AttributesOfReconstitutedTrial, ConfigurationOfSimulation,
@@ -26,7 +23,6 @@ pub struct SnapshotOfVariantFromDatabase {
     pub fingerprint_of_source_content: String,
     pub fingerprint: String,
     pub options_in_effect: Vec<String>,
-    pub metadata_of_game: MetadataOfGame,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

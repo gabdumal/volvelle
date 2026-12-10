@@ -4,33 +4,43 @@ pub async fn get_variant_snapshot(
     database: &SqlitePool,
     id_of_variant: IdOfVariant,
 ) -> Result<SnapshotOfVariantFromDatabase, ErrorOfSimulationPersistence> {
-    let row = sqlx::query_as::<_, (String, String, String, String)>(
-        "SELECT variants.fingerprint, variants.json_of_options_in_effect, \
-         variants.json_of_metadata_of_game, prototypes.content \
+    let mut transaction = database.begin().await?;
+    let row = sqlx::query_as::<_, (String, String)>(
+        "SELECT variants.fingerprint, prototypes.content \
          FROM variants_of_prototype AS variants \
          INNER JOIN prototypes ON prototypes.id = variants.id_of_prototype \
          WHERE variants.id = ?",
     )
     .bind(id_of_variant.to_string())
-    .fetch_optional(database)
+    .fetch_optional(&mut *transaction)
     .await?
     .ok_or(ErrorOfSimulationPersistence::VariantNotFound)?;
 
-    let options_in_effect = serde_json::from_str(&row.1)?;
-    let metadata_of_game: MetadataOfGame = serde_json::from_str(&row.2)?;
-    if metadata_of_game.count_of_players.unwrap_or_default() <= 0 {
-        return Err(ErrorOfSimulationPersistence::InvalidStoredData(
-            "Variant has no valid player count".to_owned(),
-        ));
-    }
+    let options_in_effect = sqlx::query_scalar::<_, String>(
+        "SELECT items.selection \
+         FROM option_selections_of_variant AS selections \
+         INNER JOIN option_items_of_category AS items \
+           ON items.id = selections.id_of_option_item \
+          AND items.id_of_option_category = selections.id_of_option_category \
+          AND items.id_of_prototype = selections.id_of_prototype \
+         INNER JOIN option_categories_of_prototype AS categories \
+           ON categories.id = selections.id_of_option_category \
+          AND categories.id_of_prototype = selections.id_of_prototype \
+         WHERE selections.id_of_variant = ? \
+         ORDER BY categories.declaration_order",
+    )
+    .bind(id_of_variant.to_string())
+    .fetch_all(&mut *transaction)
+    .await?;
+
+    transaction.commit().await?;
 
     Ok(SnapshotOfVariantFromDatabase {
         id: id_of_variant,
-        content_of_source: row.3.clone(),
-        fingerprint_of_source_content: super::super::model::fingerprint_of_ludii_source(&row.3),
+        content_of_source: row.1.clone(),
+        fingerprint_of_source_content: super::super::model::fingerprint_of_ludii_source(&row.1),
         fingerprint: row.0,
         options_in_effect,
-        metadata_of_game,
     })
 }
 

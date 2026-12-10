@@ -85,9 +85,6 @@ const SectionOfSimulationConfiguration = ({
 }: PropsOfSectionOfSimulationConfiguration) => (
   <Section headingLevel="h2" title="Configuration">
     <ListOfDescriptionEntries>
-      <EntryOfDescriptionList term="Game">
-        {configuration?.variant?.metadataOfGame?.name ?? "Unavailable"}
-      </EntryOfDescriptionList>
       <EntryOfDescriptionList term="Trials">
         <span className="tabular-nums">{countOfTrialsRequested.toLocaleString()}</span>
       </EntryOfDescriptionList>

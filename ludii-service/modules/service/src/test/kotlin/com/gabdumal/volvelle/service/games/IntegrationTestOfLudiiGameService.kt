@@ -21,7 +21,6 @@ class IntegrationTestOfLudiiGameService :
             val handler = HandlerOfGameInspection(LoaderOfLudiiGame(), InspectorOfLudiiGame())
             val inspection = handler.inspect(RequestToInspectGame(source))
 
-            inspection.defaultOptionsInEffect.shouldBeEmpty()
             inspection.categoriesOfOptions.shouldBeEmpty()
             inspection.originDefinitions
                 .filter { it.kind == KindOfOriginDefinitionInLudiiInspection.RULESET }

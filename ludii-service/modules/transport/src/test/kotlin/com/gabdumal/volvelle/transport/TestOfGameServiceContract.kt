@@ -2,7 +2,6 @@ package com.gabdumal.volvelle.transport
 
 import com.gabdumal.volvelle.transport.games.dto.CategoryOfOriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.GameDiagnostic
-import com.gabdumal.volvelle.transport.games.dto.GameMetadata
 import com.gabdumal.volvelle.transport.games.dto.KindOfOriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.OptionArgument
 import com.gabdumal.volvelle.transport.games.dto.OptionCategory
@@ -43,8 +42,6 @@ class TestOfGameServiceContract :
             val inspection =
                 gson.toJson(
                     ResponseOfLudiiGameInspection(
-                        metadataOfGame = GameMetadata(countOfPlayers = 2, countOfBoardSites = 33),
-                        defaultOptionsInEffect = emptyList(),
                         categoriesOfOptions =
                             listOf(
                                 OptionCategory(
@@ -117,10 +114,6 @@ class TestOfGameServiceContract :
             check(inspection.contains("\"kind\":\"ruleset\""))
 
             listOf(
-                "metadataOfGame",
-                "countOfPlayers",
-                "countOfBoardSites",
-                "defaultOptionsInEffect",
                 "categoriesOfOptions",
                 "indexOfDeclaration",
                 "tagsOfArguments",
@@ -139,7 +132,6 @@ class TestOfGameServiceContract :
                         successOfCompilation = true,
                         optionsOfRequest = emptyList(),
                         optionsInEffect = emptyList(),
-                        metadataOfGame = null,
                         diagnostics =
                             listOf(
                                 GameDiagnostic(

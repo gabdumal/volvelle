@@ -16,20 +16,9 @@ pub struct RequestToCompileGame {
     pub settings_of_options: Vec<String>,
 }
 
-/// Metadata returned by `game.inspect` and `game.compile`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GameMetadata {
-    pub name: Option<String>,
-    pub count_of_players: Option<i32>,
-    pub count_of_board_sites: Option<i32>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResponseOfLudiiGameInspection {
-    pub metadata_of_game: GameMetadata,
-    pub default_options_in_effect: Vec<String>,
     pub categories_of_options: Vec<OptionCategory>,
     pub origin_definitions: Vec<OriginDefinitionInLudiiInspection>,
 }
@@ -101,7 +90,6 @@ pub struct ResponseOfLudiiGameCompilation {
     pub success_of_compilation: bool,
     pub options_of_request: Vec<String>,
     pub options_in_effect: Vec<String>,
-    pub metadata_of_game: Option<GameMetadata>,
     #[serde(default)]
     pub diagnostics: Vec<GameDiagnostic>,
 }
@@ -134,8 +122,6 @@ mod tests {
     #[test]
     fn inspection_response_deserializes_named_origin_definitions_without_expanded_configurations() {
         let response = serde_json::json!({
-            "metadataOfGame": {"name":"Fox and Geese","countOfPlayers":2,"countOfBoardSites":33},
-            "defaultOptionsInEffect": ["Start Rules/13 Geese"],
             "categoriesOfOptions": [{
                 "indexOfDeclaration":0,"heading":"Start Rules","tag":"Start Rules","tagsOfArguments":[],
                 "choices":[{"headingsOfMenu":["13 Geese"],"selection":"Start Rules/13 Geese","description":null,"priority":0,"arguments":[]}]
@@ -176,7 +162,7 @@ mod tests {
     #[test]
     fn compilation_response_deserializes_options_in_effect_and_diagnostics() {
         let response = serde_json::json!({
-            "successOfCompilation":false,"optionsOfRequest":["Start Rules/99 Geese"],"optionsInEffect":[],"metadataOfGame":null,
+            "successOfCompilation":false,"optionsOfRequest":["Start Rules/99 Geese"],"optionsInEffect":[],
             "diagnostics":[{"code":"GAME_COMPILATION_FAILED","message":"Invalid configuration","details":"The option selection is not valid."}]
         });
         let compilation: ResponseOfLudiiGameCompilation = serde_json::from_value(response).unwrap();

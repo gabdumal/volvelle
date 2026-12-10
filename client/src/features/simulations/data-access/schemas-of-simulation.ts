@@ -159,15 +159,7 @@ const SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY = z
     countOfTrialsRequested: z.number().int().positive(),
     maxTurnsPerPlayer: z.number().int().positive().nullable(),
     variant: z
-      .object({
-        metadataOfGame: z
-          .object({
-            name: z.string().nullable(),
-          })
-          .loose()
-          .optional(),
-        optionsInEffect: z.array(z.string()).optional(),
-      })
+      .object({ optionsInEffect: z.array(z.string()).optional() })
       .loose()
       .optional(),
     versionOfJava: z.string(),
@@ -179,22 +171,60 @@ type ConfigurationOfSimulationForDisplay = z.infer<
   typeof SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY
 >;
 
+const SCHEMA_OF_PLAYER_TO_AGENT_MAPPING = z
+  .object({
+    numberOfPlayer: z.number().int().positive(),
+    slotOfAgent: z.number().int().nonnegative(),
+  })
+  .strict();
+
 const SCHEMA_OF_RESULT_OF_TRIAL = z
   .object({
     countOfPlayoutMoves: z.number().int().nonnegative(),
     countOfSetupMoves: z.number().int().nonnegative(),
     durationInMilliseconds: z.number().int().nonnegative(),
     endType: z.string().nullable(),
+    mappingsOfPlayersToAgentsAtCompletion: z.array(SCHEMA_OF_PLAYER_TO_AGENT_MAPPING),
+    mappingsOfPlayersToAgentsAtInitialization: z.array(SCHEMA_OF_PLAYER_TO_AGENT_MAPPING),
     numberOfWinningPlayer: z.number().int().positive().nullable(),
     ranking: z.array(
-      z.object({
-        numberOfPlayer: z.number().int().positive(),
-        rank: z.number(),
-      }),
+      z
+        .object({
+          numberOfPlayer: z.number().int().positive(),
+          rank: z.number(),
+        })
+        .strict(),
     ),
-    terminationReason: z.string(),
+    serializedMoves: z.array(z.string()),
+    terminationReason: z.enum([
+      "gameEnded",
+      "maxTurnLimitReached",
+      "forceCancelled",
+      "executionFailure",
+      "simulationStopped",
+      "simulationCancelled",
+      "simulationFailed",
+    ]),
+    timingsOfAgents: z.array(
+      z
+        .object({
+          countOfDecisions: z.number().int().nonnegative(),
+          slotOfAgent: z.number().int().nonnegative(),
+          totalThinkingTimeInMilliseconds: z.number().int().nonnegative(),
+        })
+        .strict(),
+    ),
+    turnsOfPlayers: z.array(
+      z
+        .object({
+          countOfTurns: z.number().int().nonnegative(),
+          numberOfPlayer: z.number().int().positive(),
+        })
+        .strict(),
+    ),
+    versionOfMoveSerialization: z.number().int().nonnegative(),
   })
-  .loose();
+  .strict();
 
 const parseJsonValue = (json: string): unknown => {
   try {
@@ -227,6 +257,7 @@ export {
   SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
   SCHEMA_OF_LUDII_REGISTERED_AGENT,
   SCHEMA_OF_PLAYER_STATISTICS_IN_SIMULATION_SUMMARY,
+  SCHEMA_OF_RESULT_OF_TRIAL,
   SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY,
   SCHEMA_OF_SIMULATION_CREATION,
   SCHEMA_OF_SIMULATION_DETAILS,

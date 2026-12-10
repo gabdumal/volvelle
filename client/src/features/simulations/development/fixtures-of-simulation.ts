@@ -45,7 +45,6 @@ const createConfigurationJsonOfSimulation = (countOfTrialsRequested: number): st
     countOfTrialsRequested,
     maxTurnsPerPlayer: 200,
     variant: {
-      metadataOfGame: { name: "Adugo" },
       optionsInEffect: ["End Rules: Capture all the dogs"],
     },
     versionOfJava: VERSION_OF_JAVA,

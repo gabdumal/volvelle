@@ -148,7 +148,6 @@ pub async fn create_simulation(
             fingerprint_of_source_content: stored_variant.fingerprint_of_source_content,
             fingerprint: stored_variant.fingerprint,
             options_in_effect: stored_variant.options_in_effect,
-            metadata_of_game: stored_variant.metadata_of_game,
         },
         count_of_trials_requested: request.count_of_trials_requested,
         max_turns_per_player: request.max_turns_per_player,
@@ -261,13 +260,7 @@ fn summarize_simulation(simulation: &Simulation, trials: &[Trial]) -> SummaryOfS
     let mut total_duration_in_milliseconds = 0.0;
     let mut total_count_of_moves = 0.0;
     let mut count_of_trials_with_result = 0_u32;
-    let count_of_players = simulation
-        .configuration()
-        .variant
-        .metadata_of_game
-        .count_of_players
-        .unwrap_or_default()
-        .max(0) as usize;
+    let count_of_players = simulation.configuration().assignments.len();
     let mut player_totals = (1..=count_of_players)
         .map(|number_of_player| (number_of_player as u32, (0_u32, 0_u32, 0_u32, 0.0_f64)))
         .collect::<BTreeMap<_, _>>();

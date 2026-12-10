@@ -392,14 +392,10 @@ pub(crate) fn validate_result_for_configuration(
         return Ok(());
     }
 
-    let count_of_players = usize::try_from(
-        configuration
-            .variant
-            .metadata_of_game
-            .count_of_players
-            .unwrap_or_default(),
-    )
-    .map_err(|_| ErrorOfSimulation::InvalidPlayerCount)?;
+    let count_of_players = configuration.assignments.len();
+    if count_of_players == 0 {
+        return Err(ErrorOfSimulation::InvalidPlayerCount);
+    }
     let expected_initial_mapping = configuration
         .assignments
         .iter()

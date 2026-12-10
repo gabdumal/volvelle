@@ -5,12 +5,13 @@ use thiserror::Error;
 use super::names::NAMES_OF_VARIANT;
 
 use crate::{
-    features::prototypes::names::NAMES_OF_PROTOTYPE,
+    features::prototypes::{errors::ERROR_CODES_OF_PROTOTYPE, names::NAMES_OF_PROTOTYPE},
     shared::{
         domain::text::{ErrorOfName, ErrorOfNotes},
         messages::{
-            message_of_entity_was_not_found_in_scope, message_of_invalid_identifier,
-            message_of_name_is_duplicate, message_of_name_is_required, message_of_name_is_too_long,
+            message_of_entity_was_not_found, message_of_entity_was_not_found_in_scope,
+            message_of_invalid_identifier, message_of_name_is_duplicate,
+            message_of_name_is_required, message_of_name_is_too_long,
             message_of_notes_are_too_long, message_of_storage_error,
         },
     },
@@ -59,7 +60,6 @@ impl From<ErrorOfNotes> for ErrorOfVariant {
 pub struct ErrorCodesOfVariant {
     pub invalid_id_of_prototype: &'static str,
     pub invalid_id_of_variant: &'static str,
-    pub inspection_of_prototype_not_found: &'static str,
     pub variant_not_found: &'static str,
     pub name_is_required: &'static str,
     pub name_is_too_long: &'static str,
@@ -74,7 +74,6 @@ pub struct ErrorCodesOfVariant {
 pub const ERROR_CODES_OF_VARIANT: ErrorCodesOfVariant = ErrorCodesOfVariant {
     invalid_id_of_prototype: "INVALID_ID_OF_PROTOTYPE",
     invalid_id_of_variant: "INVALID_ID_OF_VARIANT",
-    inspection_of_prototype_not_found: "INSPECTION_OF_PROTOTYPE_NOT_FOUND",
     variant_not_found: "VARIANT_NOT_FOUND",
     name_is_required: "NAME_IS_REQUIRED",
     name_is_too_long: "NAME_IS_TOO_LONG",
@@ -132,9 +131,9 @@ impl From<super::persistence::ErrorOfVariantPersistence> for CommandErrorOfVaria
         use super::persistence::ErrorOfVariantPersistence;
 
         match error {
-            ErrorOfVariantPersistence::InspectionOfPrototypeNotFound => Self::new(
-                ERROR_CODES_OF_VARIANT.inspection_of_prototype_not_found,
-                "The inspected prototype requirements were not found.",
+            ErrorOfVariantPersistence::PrototypeNotFound => Self::new(
+                ERROR_CODES_OF_PROTOTYPE.prototype_not_found,
+                &message_of_entity_was_not_found(NAMES_OF_PROTOTYPE),
                 None,
             ),
             ErrorOfVariantPersistence::VariantNotFound => Self::new(
@@ -201,7 +200,18 @@ impl CommandErrorOfVariant {
 
 #[cfg(test)]
 mod tests {
-    use super::ErrorOfVariant;
+    use super::{CommandErrorOfVariant, ErrorOfVariant};
+    use crate::features::{
+        prototypes::errors::ERROR_CODES_OF_PROTOTYPE,
+        variants::persistence::ErrorOfVariantPersistence,
+    };
+
+    #[test]
+    fn maps_a_missing_prototype_to_the_shared_prototype_error_code() {
+        let error = CommandErrorOfVariant::from(ErrorOfVariantPersistence::PrototypeNotFound);
+
+        assert_eq!(error.code, ERROR_CODES_OF_PROTOTYPE.prototype_not_found);
+    }
 
     #[test]
     fn uses_sentence_case_for_entity_names_in_domain_errors() {

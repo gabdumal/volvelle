@@ -60,18 +60,6 @@ const SectionOfVariantConfiguration = ({
   const retryConfiguration = async (): Promise<void> => {
     await queryOfConfiguration.refetch({ throwOnError: true });
   };
-  const detailsOfMetadata = [
-    variant.metadataOfGame.name,
-    variant.metadataOfGame.countOfPlayers === null
-      ? null
-      : `${variant.metadataOfGame.countOfPlayers} players`,
-    variant.metadataOfGame.countOfBoardSites === null
-      ? null
-      : `${variant.metadataOfGame.countOfBoardSites} board sites`,
-  ]
-    .filter((detail): detail is string => detail !== null)
-    .join(" · ");
-  const labelOfMetadata = detailsOfMetadata.length > EMPTY ? detailsOfMetadata : "Not available";
   const selectedOptionItems = (() => {
     if (stateOfConfiguration.kind === "data") {
       return (
@@ -111,7 +99,6 @@ const SectionOfVariantConfiguration = ({
             </p>
           ) : null}
         </EntryOfDescriptionList>
-        <EntryOfDescriptionList term="Game metadata">{labelOfMetadata}</EntryOfDescriptionList>
         <EntryOfDescriptionList term="Fingerprint">
           <code className="block max-w-full overflow-x-auto text-xs whitespace-nowrap text-muted-foreground">
             {variant.fingerprint}

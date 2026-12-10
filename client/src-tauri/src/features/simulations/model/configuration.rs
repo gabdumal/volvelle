@@ -5,7 +5,6 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::{ErrorOfSimulation, fingerprint_of_ludii_source};
-use crate::features::variants::model::MetadataOfGame;
 use crate::shared::domain::ids::IdOfVariant;
 
 pub const VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT: i64 = 4;
@@ -80,7 +79,6 @@ pub struct SnapshotOfVariant {
     pub fingerprint_of_source_content: String,
     pub fingerprint: String,
     pub options_in_effect: Vec<String>,
-    pub metadata_of_game: MetadataOfGame,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -138,11 +136,7 @@ fn validate_attributes_with_execution_limit_range(
         return Err(ErrorOfSimulation::MissingRuntimeVersion);
     }
     validate_variant_snapshot(&attributes.variant)?;
-    validate_assignments(
-        &attributes.assignments,
-        attributes.variant.metadata_of_game.count_of_players,
-        enforce_signed_32_bit_ludii_limits,
-    )?;
+    validate_assignments(&attributes.assignments, enforce_signed_32_bit_ludii_limits)?;
     for reason in &attributes.assessment_of_game_randomness.details {
         if reason.trim().is_empty() {
             return Err(ErrorOfSimulation::InvalidRandomnessAssessment);
@@ -181,14 +175,6 @@ fn validate_variant_snapshot(variant: &SnapshotOfVariant) -> Result<(), ErrorOfS
         return Err(ErrorOfSimulation::InvalidVariantSnapshot);
     }
     if variant
-        .metadata_of_game
-        .count_of_players
-        .unwrap_or_default()
-        <= 0
-    {
-        return Err(ErrorOfSimulation::InvalidPlayerCount);
-    }
-    if variant
         .options_in_effect
         .iter()
         .any(|option| option.trim().is_empty())
@@ -200,21 +186,19 @@ fn validate_variant_snapshot(variant: &SnapshotOfVariant) -> Result<(), ErrorOfS
 
 fn validate_assignments(
     assignments: &[AssignmentOfAgentToPlayer],
-    count_of_players: Option<i32>,
     enforce_signed_32_bit_ludii_limits: bool,
 ) -> Result<(), ErrorOfSimulation> {
-    let Some(count_of_players) = count_of_players.filter(|count| *count > 0) else {
+    let count_of_players =
+        u32::try_from(assignments.len()).map_err(|_| ErrorOfSimulation::InvalidPlayerCount)?;
+    if count_of_players == 0 {
         return Err(ErrorOfSimulation::InvalidPlayerCount);
-    };
-    if assignments.len() != count_of_players as usize {
-        return Err(ErrorOfSimulation::IncompleteAgentAssignments);
     }
     let mut players = assignments
         .iter()
         .map(|assignment| assignment.number_of_player)
         .collect::<Vec<_>>();
     players.sort_unstable();
-    if players != (1..=count_of_players as u32).collect::<Vec<_>>() {
+    if players != (1..=count_of_players).collect::<Vec<_>>() {
         return Err(ErrorOfSimulation::InvalidAgentAssignments);
     }
     for assignment in assignments {

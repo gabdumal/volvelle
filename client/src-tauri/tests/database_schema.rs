@@ -62,11 +62,11 @@ async fn initial_relationship_tables_enforce_ownership_and_immutability() {
         .execute(&mut database)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO items_of_origin_definition (id_of_origin_definition, id_of_option_category, id_of_option_item, id_of_prototype, is_base_selection) VALUES ('origin-1', 'category-1', 'item-1', 'prototype-1', 1)")
+    sqlx::query("INSERT INTO items_of_origin_definition (id_of_origin_definition, id_of_option_category, id_of_option_item, id_of_prototype) VALUES ('origin-1', 'category-1', 'item-1', 'prototype-1')")
         .execute(&mut database)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint, json_of_options_in_effect, json_of_metadata_of_game) VALUES ('variant-1', 'prototype-1', NULL, NULL, '', 'fingerprint', 1, '[]', '{}')")
+    sqlx::query("INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) VALUES ('variant-1', 'prototype-1', NULL, NULL, '', 'fingerprint', 1)")
         .execute(&mut database)
         .await
         .unwrap();
@@ -74,6 +74,21 @@ async fn initial_relationship_tables_enforce_ownership_and_immutability() {
         .execute(&mut database)
         .await
         .unwrap();
+    sqlx::query(
+        "INSERT INTO activation_of_variant (id_of_variant, is_active) VALUES ('variant-1', 1)",
+    )
+    .execute(&mut database)
+    .await
+    .unwrap();
+
+    let late_option_selection = sqlx::query(
+        "INSERT INTO option_selections_of_variant \
+         (id_of_variant, id_of_option_category, id_of_option_item, id_of_prototype) \
+         VALUES ('variant-1', 'category-1', 'item-1', 'prototype-1')",
+    )
+    .execute(&mut database)
+    .await;
+    assert!(late_option_selection.is_err());
 
     let tables_and_count_queries: [(&'static str, &'static str); 3] = [
         (
@@ -109,14 +124,14 @@ async fn initial_relationship_tables_enforce_ownership_and_immutability() {
     .unwrap();
     assert_eq!(selection_mode, "fixed");
 
-    let base_selection = sqlx::query_scalar::<_, i64>(
-        "SELECT is_base_selection FROM items_of_origin_definition \
-         WHERE id_of_origin_definition = 'origin-1' AND id_of_option_item = 'item-1'",
+    let base_selection = sqlx::query_scalar::<_, String>(
+        "SELECT id_of_base_option_item FROM categories_of_origin_definition \
+         WHERE id_of_origin_definition = 'origin-1' AND id_of_option_category = 'category-1'",
     )
     .fetch_one(&mut database)
     .await
     .unwrap();
-    assert_eq!(base_selection, 1);
+    assert_eq!(base_selection, "item-1");
 
     let selected_item = sqlx::query_scalar::<_, String>(
         "SELECT id_of_option_item FROM option_selections_of_variant \
@@ -137,7 +152,7 @@ async fn initial_relationship_tables_enforce_ownership_and_immutability() {
 
     for statement in [
         "UPDATE categories_of_origin_definition SET selection_mode = 'variation' WHERE id_of_origin_definition = 'origin-1'",
-        "UPDATE items_of_origin_definition SET is_base_selection = 0 WHERE id_of_origin_definition = 'origin-1'",
+        "UPDATE categories_of_origin_definition SET id_of_base_option_item = 'item-1' WHERE id_of_origin_definition = 'origin-1'",
         "UPDATE option_selections_of_variant SET id_of_option_item = 'item-1' WHERE id_of_variant = 'variant-1'",
         "DELETE FROM categories_of_origin_definition WHERE id_of_origin_definition = 'origin-1'",
         "DELETE FROM items_of_origin_definition WHERE id_of_origin_definition = 'origin-1'",
@@ -153,10 +168,17 @@ async fn initial_relationship_tables_enforce_ownership_and_immutability() {
         .execute(&mut database)
         .await
         .unwrap();
-    let duplicate_base_selection = sqlx::query("INSERT INTO items_of_origin_definition (id_of_origin_definition, id_of_option_category, id_of_option_item, id_of_prototype, is_base_selection) VALUES ('origin-1', 'category-1', 'item-2', 'prototype-1', 1)")
+    sqlx::query("INSERT INTO items_of_origin_definition (id_of_origin_definition, id_of_option_category, id_of_option_item, id_of_prototype) VALUES ('origin-1', 'category-1', 'item-2', 'prototype-1')")
         .execute(&mut database)
-        .await;
-    assert!(duplicate_base_selection.is_err());
+        .await
+        .unwrap();
+    let allowed_item_count = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM items_of_origin_definition WHERE id_of_origin_definition = 'origin-1' AND id_of_option_category = 'category-1'",
+    )
+    .fetch_one(&mut database)
+    .await
+    .unwrap();
+    assert_eq!(allowed_item_count, 2);
 
     let foreign_key_violations = sqlx::query("PRAGMA foreign_key_check")
         .fetch_all(&mut database)
@@ -190,7 +212,6 @@ async fn applies_the_initial_database_schema() {
     for table in [
         "projects",
         "prototypes",
-        "inspection_of_prototype",
         "option_categories_of_prototype",
         "option_items_of_category",
         "origin_definitions_of_prototype",
@@ -221,26 +242,17 @@ async fn applies_the_initial_database_schema() {
     assert!(!columns_of_option_item.contains("tag"));
 
     let columns_of_variant = names_of_table_columns(&database, "variants_of_prototype").await;
-    for column in [
-        "json_of_options_in_effect",
-        "json_of_metadata_of_game",
-        "fingerprint",
-        "version_of_fingerprint",
-    ] {
+    for column in ["fingerprint", "version_of_fingerprint"] {
         assert!(
             columns_of_variant.contains(column),
             "missing column {column}"
         );
     }
+    assert!(!columns_of_variant.contains("json_of_options_in_effect"));
+    assert!(!columns_of_variant.contains("json_of_metadata_of_game"));
     assert!(!columns_of_variant.contains("json_of_primary_origin"));
 
-    let columns_of_inspection = names_of_table_columns(&database, "inspection_of_prototype").await;
-    for column in ["json_of_metadata_of_game", "json_of_inspection"] {
-        assert!(
-            columns_of_inspection.contains(column),
-            "missing column {column}"
-        );
-    }
+    assert!(!tables.contains("inspection_of_prototype"));
 
     let columns_of_origin_attribution =
         names_of_table_columns(&database, "origins_of_variant").await;
@@ -251,13 +263,15 @@ async fn applies_the_initial_database_schema() {
     let indexes = names_of_database_objects(&database, "index").await;
     assert!(indexes.contains("ux_projects_key_of_name"));
     assert!(indexes.contains("ux_variants_of_prototype_id_of_prototype_key_of_name"));
-    assert!(indexes.contains("ux_one_base_item_per_category_of_origin_definition"));
+    assert!(!indexes.contains("ux_one_base_item_per_category_of_origin_definition"));
     assert!(!indexes.contains("ux_one_base_item_per_origin_definition_category"));
+    let columns_of_allowed_items =
+        names_of_table_columns(&database, "items_of_origin_definition").await;
+    assert!(!columns_of_allowed_items.contains("is_base_selection"));
 
     let triggers = names_of_database_objects(&database, "trigger").await;
+    assert!(triggers.contains("prevent_insert_of_option_selection_after_variant_creation"));
     assert!(triggers.contains("prevent_update_of_compiled_data_of_variant"));
-    assert!(triggers.contains("prevent_insert_of_origin_definition_after_inspection"));
-    assert!(triggers.contains("prevent_insert_of_category_of_origin_definition_after_inspection"));
     assert!(triggers.contains("prevent_direct_deletion_of_origin_definition"));
     assert!(triggers.contains("prevent_direct_deletion_of_option_selection_of_variant"));
     for obsolete_trigger in [
@@ -269,6 +283,13 @@ async fn applies_the_initial_database_schema() {
         "prevent_direct_deletion_of_origin_definition_item",
         "prevent_update_of_variant_option_selection",
         "prevent_direct_deletion_of_variant_option_selection",
+        "prevent_direct_deletion_of_inspection_of_prototype",
+        "prevent_update_of_inspection_of_prototype",
+        "prevent_insert_of_category_of_origin_definition_after_inspection",
+        "prevent_insert_of_item_of_origin_definition_after_inspection",
+        "prevent_insert_of_option_category_after_inspection",
+        "prevent_insert_of_option_item_after_inspection",
+        "prevent_insert_of_origin_definition_after_inspection",
     ] {
         assert!(
             !triggers.contains(obsolete_trigger),
@@ -284,12 +305,11 @@ async fn applies_the_initial_database_schema() {
 }
 
 #[tokio::test]
-async fn origin_definitions_are_sealed_and_variant_attributions_are_unique_and_cascading() {
+async fn origin_definitions_are_immutable_and_variant_attributions_are_unique_and_cascading() {
     let (_directory, database) = support::temporary_database().await;
     let project_id = "00000000-0000-4000-8000-000000000001";
     let id_of_prototype = IdOfPrototype::new_v4();
     let id_of_origin_definition = IdOfOriginDefinition::new_v4();
-    let id_of_another_origin = IdOfOriginDefinition::new_v4();
     let id_of_variant = IdOfVariant::new_v4();
 
     sqlx::query(
@@ -303,22 +323,22 @@ async fn origin_definitions_are_sealed_and_variant_attributions_are_unique_and_c
         .bind(id_of_prototype.to_string()).bind(project_id).execute(&database).await.unwrap();
     sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'defaultGame', 'Default game', 0, 0)")
         .bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
-    let inspection = serde_json::json!({
-        "metadataOfGame": {}, "defaultOptionsInEffect": [], "categoriesOfOptions": [],
-        "originDefinitions": [{
-            "id": id_of_origin_definition.to_string(), "idOfPrototype": id_of_prototype.to_string(),
-            "kind": "defaultGame", "displayName": "Default game", "declarationOrder": 0,
-            "priority": 0, "categories": []
-        }]
-    });
-    sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection) VALUES (?, '{}', ?)")
-        .bind(id_of_prototype.to_string()).bind(inspection.to_string()).execute(&database).await.unwrap();
+    let attempted_origin_update = sqlx::query(
+        "UPDATE origin_definitions_of_prototype SET display_name = 'Changed' WHERE id = ?",
+    )
+    .bind(id_of_origin_definition.to_string())
+    .execute(&database)
+    .await;
+    assert!(attempted_origin_update.is_err());
 
-    let insertion_after_seal = sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'ruleset', 'Later ruleset', 1, 0)")
-        .bind(id_of_another_origin.to_string()).bind(id_of_prototype.to_string()).execute(&database).await;
-    assert!(insertion_after_seal.is_err());
+    let attempted_origin_deletion =
+        sqlx::query("DELETE FROM origin_definitions_of_prototype WHERE id = ?")
+            .bind(id_of_origin_definition.to_string())
+            .execute(&database)
+            .await;
+    assert!(attempted_origin_deletion.is_err());
 
-    sqlx::query("INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint, json_of_options_in_effect, json_of_metadata_of_game) VALUES (?, ?, NULL, NULL, '', 'fingerprint', 1, '[]', '{}')")
+    sqlx::query("INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) VALUES (?, ?, NULL, NULL, '', 'fingerprint', 1)")
         .bind(id_of_variant.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
     let attribution = || {
         sqlx::query("INSERT INTO origins_of_variant (id_of_variant, id_of_origin_definition, id_of_prototype) VALUES (?, ?, ?)")
@@ -373,27 +393,6 @@ async fn default_game_origin_display_name_uses_sentence_case_in_the_initial_sche
         .execute(&database)
         .await
         .unwrap();
-    let inspection = serde_json::json!({
-        "metadataOfGame": {},
-        "defaultOptionsInEffect": [],
-        "categoriesOfOptions": [],
-        "originDefinitions": [{
-            "id": id_of_origin_definition.to_string(),
-            "idOfPrototype": id_of_prototype.to_string(),
-            "kind": "defaultGame",
-            "displayName": "Default game",
-            "declarationOrder": 0,
-            "priority": 0,
-            "categories": []
-        }]
-    });
-    sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection) VALUES (?, '{}', ?)")
-        .bind(id_of_prototype.to_string())
-        .bind(inspection.to_string())
-        .execute(&database)
-        .await
-        .unwrap();
-
     let display_name = sqlx::query_scalar::<_, String>(
         "SELECT display_name FROM origin_definitions_of_prototype WHERE id = ?",
     )
@@ -401,17 +400,8 @@ async fn default_game_origin_display_name_uses_sentence_case_in_the_initial_sche
     .fetch_one(&database)
     .await
     .unwrap();
-    let display_name_in_inspection = sqlx::query_scalar::<_, String>(
-        "SELECT json_extract(json_of_inspection, '$.originDefinitions[0].displayName') \
-         FROM inspection_of_prototype WHERE id_of_prototype = ?",
-    )
-    .bind(id_of_prototype.to_string())
-    .fetch_one(&database)
-    .await
-    .unwrap();
 
     assert_eq!(display_name, "Default game");
-    assert_eq!(display_name_in_inspection, "Default game");
 }
 
 #[tokio::test]
@@ -429,8 +419,8 @@ async fn database_trigger_messages_use_sentence_case_for_entity_names() {
         "A simulation cannot pause or finalize while a trial is running",
         "A simulation can complete only after every trial is resolved",
         "Origin definitions are immutable",
-        "Origin definition categories are immutable after prototype inspection",
-        "Option categories are immutable after prototype inspection",
+        "Origin definition categories are immutable",
+        "Option categories are immutable",
         "Variant selections can only be deleted with their variant",
     ] {
         assert!(

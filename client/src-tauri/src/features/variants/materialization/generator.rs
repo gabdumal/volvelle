@@ -180,11 +180,6 @@ pub fn materialize_automatic_variants(
             continue;
         }
 
-        let metadata_of_game = compilation
-            .metadata_of_game
-            .clone()
-            .unwrap_or_default()
-            .into();
         let fingerprint =
             crate::features::variants::fingerprint::FingerprintOfConfiguration::from_options_in_effect(
                 &compilation.options_in_effect,
@@ -207,7 +202,6 @@ pub fn materialize_automatic_variants(
             options_in_effect: compilation.options_in_effect,
             option_selections: candidate.selections,
             origins,
-            metadata_of_game,
             is_active: true,
         })
         .map_err(ErrorOfAutomaticVariantMaterialization::from)?;
@@ -306,7 +300,7 @@ mod tests {
         features::variants::{
             inspection::KindOfOriginDefinition,
             materialization::{
-                CategoryOfOriginDefinitionInLudiiInspection, GameDiagnostic, GameMetadata,
+                CategoryOfOriginDefinitionInLudiiInspection, GameDiagnostic,
                 KindOfOriginDefinitionInLudiiInspection, OptionCategory, OptionChoice,
                 OriginDefinitionInLudiiInspection, ResponseOfLudiiGameCompilation,
                 ResponseOfLudiiGameInspection, SelectionModeOfOriginDefinitionInLudiiInspection,
@@ -349,7 +343,6 @@ mod tests {
                     success_of_compilation: false,
                     options_of_request: settings_of_options.to_vec(),
                     options_in_effect: Vec::new(),
-                    metadata_of_game: None,
                     diagnostics: vec![GameDiagnostic {
                         code: "GAME_COMPILATION_FAILED".to_owned(),
                         message: "Mock compilation failed".to_owned(),
@@ -361,11 +354,6 @@ mod tests {
                 success_of_compilation: true,
                 options_of_request: settings_of_options.to_vec(),
                 options_in_effect: settings_of_options.to_vec(),
-                metadata_of_game: Some(GameMetadata {
-                    name: Some("Test".to_owned()),
-                    count_of_players: Some(2),
-                    count_of_board_sites: Some(9),
-                }),
                 diagnostics: Vec::new(),
             })
         }
@@ -413,12 +401,6 @@ mod tests {
                 }],
             };
         ResponseOfLudiiGameInspection {
-            metadata_of_game: GameMetadata {
-                name: Some("Test".to_owned()),
-                count_of_players: Some(2),
-                count_of_board_sites: Some(9),
-            },
-            default_options_in_effect: vec!["Board Size/7".to_owned()],
             categories_of_options: vec![category],
             origin_definitions: vec![
                 origin(

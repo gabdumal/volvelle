@@ -1,4 +1,5 @@
 import type {
+  OriginDefinitionOfPrototype,
   ResponseOfPrototypeConfiguration_Serialize,
   ResponseOfVariantCreationRequirements_Serialize,
   VariantInPrototypeList_Serialize,
@@ -18,6 +19,29 @@ const INDEX_OF_FIRST_DECLARATION = 0;
 const INDEX_OF_SECOND_DECLARATION = 1;
 const PRIORITY_OF_DEFAULT_OPTION = 10;
 const PRIORITY_OF_NO_PREFERENCE = 0;
+
+const DEFAULT_ORIGIN_DEFINITION = {
+  categories: [
+    {
+      idOfBaseOptionItem: ID_OF_BOARD_SIZE_7_BY_7,
+      idOfOptionCategory: ID_OF_BOARD_SIZE_CATEGORY,
+      idsOfAllowedOptionItems: [ID_OF_BOARD_SIZE_7_BY_7],
+      selectionMode: "fixed",
+    },
+    {
+      idOfBaseOptionItem: ID_OF_PLAYERS_2,
+      idOfOptionCategory: ID_OF_PLAYERS_CATEGORY,
+      idsOfAllowedOptionItems: [ID_OF_PLAYERS_2],
+      selectionMode: "fixed",
+    },
+  ],
+  declarationOrder: INDEX_OF_FIRST_DECLARATION,
+  displayName: "Default game",
+  id: ID_OF_DEFAULT_ORIGIN,
+  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+  kind: "defaultGame",
+  priority: PRIORITY_OF_DEFAULT_OPTION,
+} satisfies OriginDefinitionOfPrototype;
 
 const VARIANT_CREATION_REQUIREMENTS = {
   categoriesOfOptions: [
@@ -78,41 +102,15 @@ const VARIANT_CREATION_REQUIREMENTS = {
       tagsOfArguments: ["players"],
     },
   ],
-  defaultOptionsInEffect: ["Board Size/7x7", "Players/2"],
+  defaultOriginDefinition: DEFAULT_ORIGIN_DEFINITION,
   idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
-  metadataOfGame: {
-    countOfBoardSites: 49,
-    countOfPlayers: 2,
-    name: "Example Strategy Game",
-  },
 } satisfies ResponseOfVariantCreationRequirements_Serialize;
 
 const PROTOTYPE_CONFIGURATION = {
   categoriesOfOptions: VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions,
   idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
   originDefinitions: [
-    {
-      categories: [
-        {
-          idOfBaseOptionItem: ID_OF_BOARD_SIZE_7_BY_7,
-          idOfOptionCategory: ID_OF_BOARD_SIZE_CATEGORY,
-          idsOfAllowedOptionItems: [ID_OF_BOARD_SIZE_7_BY_7],
-          selectionMode: "fixed",
-        },
-        {
-          idOfBaseOptionItem: ID_OF_PLAYERS_2,
-          idOfOptionCategory: ID_OF_PLAYERS_CATEGORY,
-          idsOfAllowedOptionItems: [ID_OF_PLAYERS_2],
-          selectionMode: "fixed",
-        },
-      ],
-      declarationOrder: INDEX_OF_FIRST_DECLARATION,
-      displayName: "Default game",
-      id: ID_OF_DEFAULT_ORIGIN,
-      idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
-      kind: "defaultGame",
-      priority: PRIORITY_OF_DEFAULT_OPTION,
-    },
+    DEFAULT_ORIGIN_DEFINITION,
     {
       categories: [
         {
@@ -143,7 +141,6 @@ const VARIANT = {
   id: IDS_OF_DEVELOPMENT_FIXTURES.variant,
   idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
   isActive: true,
-  metadataOfGame: VARIANT_CREATION_REQUIREMENTS.metadataOfGame,
   name: "Standard board",
   notes: "The default configuration, also covered by the Board Options ruleset.",
   optionSelections: [
@@ -170,7 +167,6 @@ const ALTERNATIVE_VARIANT = {
   fingerprint: "development:strategy-game-large-board",
   id: IDS_OF_DEVELOPMENT_FIXTURES.variantAlternative,
   isActive: false,
-  metadataOfGame: { ...VARIANT.metadataOfGame, countOfBoardSites: 81 },
   name: "Large board",
   notes: "A non-default configuration that matches the Board Options ruleset.",
   optionSelections: [
@@ -192,7 +188,6 @@ const VARIANT_WITHOUT_ORIGIN = {
   fingerprint: "development:strategy-game-four-player",
   id: "development-variant-without-origin",
   isActive: false,
-  metadataOfGame: { ...VARIANT.metadataOfGame, countOfPlayers: 4 },
   name: "Four-player configuration",
   notes: "A valid configuration not described by any named origin definition.",
   optionSelections: [

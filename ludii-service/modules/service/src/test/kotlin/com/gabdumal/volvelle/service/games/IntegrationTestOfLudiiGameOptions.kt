@@ -3,8 +3,10 @@ package com.gabdumal.volvelle.service.games
 import com.gabdumal.volvelle.service.ludii.compilation.CompilerOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.inspection.InspectorOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
+import com.gabdumal.volvelle.transport.games.dto.KindOfOriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
+import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameInspection
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -32,6 +34,12 @@ class IntegrationTestOfLudiiGameOptions :
                 "Missing Ludii option integration fixture: $nameOfFixture"
             }.bufferedReader().use { it.readText() }
 
+        fun extractSelectionsOfDefaultOrigin(inspection: ResponseOfLudiiGameInspection): List<String> =
+            inspection.originDefinitions
+                .single { it.kind == KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME }
+                .categories
+                .map { it.selectionOfBase }
+
         test("every inspected choice can be selected and is returned as in effect") {
             val loader = LoaderOfLudiiGame()
             val inspector = InspectorOfLudiiGame()
@@ -43,6 +51,7 @@ class IntegrationTestOfLudiiGameOptions :
             expectationsOfFixtures.forEach { (nameOfFixture, countsOfExpectedChoices) ->
                 val source = loadSourceOfFixture(nameOfFixture)
                 val inspection = handlerOfInspection.inspect(RequestToInspectGame(source))
+                val selectionsOfDefaultOrigin = extractSelectionsOfDefaultOrigin(inspection)
 
                 withClue("fixture=$nameOfFixture") {
                     inspection.categoriesOfOptions.map { it.choices.size } shouldBe countsOfExpectedChoices
@@ -50,7 +59,7 @@ class IntegrationTestOfLudiiGameOptions :
 
                 inspection.categoriesOfOptions.forEach { category ->
                     val defaultForCategory =
-                        inspection.defaultOptionsInEffect.singleOrNull {
+                        selectionsOfDefaultOrigin.singleOrNull {
                             it.startsWith("${category.heading}/")
                         }
 
@@ -71,7 +80,7 @@ class IntegrationTestOfLudiiGameOptions :
                     category.choices.forEach { choice ->
                         val optionsOfRequest =
                             (
-                                inspection.defaultOptionsInEffect.filterNot {
+                                selectionsOfDefaultOrigin.filterNot {
                                     it.startsWith("${category.heading}/")
                                 } + choice.selection
                             ).sorted()
@@ -108,7 +117,7 @@ class IntegrationTestOfLudiiGameOptions :
                     inspection.categoriesOfOptions
                         .map { category ->
                             val defaultSetting =
-                                inspection.defaultOptionsInEffect.singleOrNull {
+                                selectionsOfDefaultOrigin.singleOrNull {
                                     it.startsWith("${category.heading}/")
                                 }
                             category.choices.firstOrNull { it.selection != defaultSetting }?.selection
@@ -143,7 +152,9 @@ class IntegrationTestOfLudiiGameOptions :
             val source = loadSourceOfFixture("Adugo.lud")
             val loader = LoaderOfLudiiGame()
             val inspection =
-                HandlerOfGameInspection(loader, InspectorOfLudiiGame()).inspect(RequestToInspectGame(source))
+                HandlerOfGameInspection(loader, InspectorOfLudiiGame()).inspect(
+                    RequestToInspectGame(source),
+                )
             val endRules = inspection.categoriesOfOptions.single { it.heading == "End Rules" }
             val choices = endRules.choices.map { it.selection }
 
@@ -158,10 +169,14 @@ class IntegrationTestOfLudiiGameOptions :
             val source = loadSourceOfFixture("Hex.lud")
             val loader = LoaderOfLudiiGame()
             val inspection =
-                HandlerOfGameInspection(loader, InspectorOfLudiiGame()).inspect(RequestToInspectGame(source))
+                HandlerOfGameInspection(loader, InspectorOfLudiiGame()).inspect(
+                    RequestToInspectGame(source),
+                )
+            val selectionsOfDefaultOrigin = extractSelectionsOfDefaultOrigin(inspection)
             val requested = "End Rules/Misere"
             val expectedOptionsInEffect =
-                (inspection.defaultOptionsInEffect.filterNot { it.startsWith("End Rules/") } + requested).sorted()
+                (selectionsOfDefaultOrigin.filterNot { it.startsWith("End Rules/") } + requested)
+                    .sorted()
             val compilation =
                 HandlerOfGameCompilation(loader, CompilerOfLudiiGame(loader)).compile(
                     RequestToCompileGame(contentOfSource = source, settingsOfOptions = listOf(requested)),
@@ -176,14 +191,17 @@ class IntegrationTestOfLudiiGameOptions :
             val source = loadSourceOfFixture("Adugo.lud")
             val loader = LoaderOfLudiiGame()
             val inspection =
-                HandlerOfGameInspection(loader, InspectorOfLudiiGame()).inspect(RequestToInspectGame(source))
+                HandlerOfGameInspection(loader, InspectorOfLudiiGame()).inspect(
+                    RequestToInspectGame(source),
+                )
+            val selectionsOfDefaultOrigin = extractSelectionsOfDefaultOrigin(inspection)
             val compilation =
                 HandlerOfGameCompilation(loader, CompilerOfLudiiGame(loader)).compile(
                     RequestToCompileGame(contentOfSource = source, settingsOfOptions = emptyList()),
                 )
 
             compilation.successOfCompilation shouldBe true
-            compilation.optionsInEffect.toSet() shouldBe inspection.defaultOptionsInEffect.toSet()
+            compilation.optionsInEffect.toSet() shouldBe selectionsOfDefaultOrigin.toSet()
             compilation.diagnostics.shouldBeEmpty()
         }
     })

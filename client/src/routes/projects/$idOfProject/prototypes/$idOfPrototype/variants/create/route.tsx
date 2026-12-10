@@ -27,7 +27,6 @@ import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
-import { EMPTY } from "@/shared/lib/utils";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { loadQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
@@ -55,17 +54,6 @@ const PageToCreateVariant = ({
   const navigate = useNavigate({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create",
   });
-  const detailsOfGame = [
-    requirements.metadataOfGame.name,
-    requirements.metadataOfGame.countOfPlayers === null
-      ? null
-      : `${requirements.metadataOfGame.countOfPlayers} players`,
-    requirements.metadataOfGame.countOfBoardSites === null
-      ? null
-      : `${requirements.metadataOfGame.countOfBoardSites} board sites`,
-  ]
-    .filter((detail): detail is string => detail !== null)
-    .join(" · ");
 
   const navigateToVariant = async (idOfVariant: string): Promise<void> => {
     await navigate({
@@ -78,7 +66,6 @@ const PageToCreateVariant = ({
   return (
     <Page
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current="Create variant" />}
-      subtitle={detailsOfGame.length > EMPTY ? detailsOfGame : "Game metadata unavailable"}
       title="Create variant"
       width="limited"
     >

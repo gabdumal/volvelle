@@ -286,7 +286,6 @@ mod tests {
             },
             operations::RequestToCreateSimulation as RequestToCreateSimulationDomain,
         },
-        features::variants::model::MetadataOfGame,
         shared::domain::ids::IdOfVariant,
     };
 
@@ -373,7 +372,6 @@ mod tests {
                 fingerprint_of_source_content: "source-fingerprint".to_owned(),
                 fingerprint: "variant-fingerprint".to_owned(),
                 options_in_effect: vec![],
-                metadata_of_game: MetadataOfGame::default(),
             },
             count_of_trials_requested: 1,
             master_seed: i64::MAX,

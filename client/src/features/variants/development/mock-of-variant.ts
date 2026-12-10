@@ -13,6 +13,7 @@ import type {
   VariantInPrototypeList_Serialize,
 } from "@/shared/api/generated/variants/commands";
 
+import { ERROR_CODES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/errors";
 import { ERROR_CODES_OF_VARIANT } from "@/shared/api/generated/variants/errors";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 import { countGraphemes } from "@/shared/lib/strings";
@@ -36,7 +37,6 @@ const ID_OF_OPTION_ITEM_CAPTURE_FIVE = "mock-option-item-capture-five-dogs";
 const ID_OF_ORIGIN_DEFINITION_DEFAULT_GAME = "mock-origin-definition-default-game";
 const ID_OF_ORIGIN_DEFINITION_STANDARD_RULESET = "mock-origin-definition-standard-ruleset";
 const LENGTH_OF_EMPTY_COLLECTION = 0;
-const COUNT_OF_PLAYERS = 2;
 const INDEX_OF_FIRST_DECLARATION = 0;
 const INDEX_OF_SECOND_DECLARATION = 1;
 const PRIORITY_OF_DEFAULT_OPTION = 10;
@@ -78,9 +78,23 @@ const createMockCreationRequirements = (
       tagsOfArguments: [],
     },
   ],
-  defaultOptionsInEffect: ["End Rules: Capture all the dogs"],
+  defaultOriginDefinition: {
+    categories: [
+      {
+        idOfBaseOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL,
+        idOfOptionCategory: ID_OF_OPTION_CATEGORY_END_RULES,
+        idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM_CAPTURE_ALL],
+        selectionMode: "fixed",
+      },
+    ],
+    declarationOrder: INDEX_OF_FIRST_DECLARATION,
+    displayName: "Default game",
+    id: ID_OF_ORIGIN_DEFINITION_DEFAULT_GAME,
+    idOfPrototype,
+    kind: "defaultGame",
+    priority: PRIORITY_OF_DEFAULT_OPTION,
+  },
   idOfPrototype,
-  metadataOfGame: { countOfBoardSites: null, countOfPlayers: COUNT_OF_PLAYERS, name: "Adugo" },
 });
 
 const optionSelection = (idOfOptionItem: string): OptionSelection => ({
@@ -114,22 +128,7 @@ const matchingOriginsOfVariant = (
 
 const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype => {
   const creationRequirements = createMockCreationRequirements(idOfPrototype);
-  const defaultOrigin: OriginDefinitionOfPrototype = {
-    categories: [
-      {
-        idOfBaseOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL,
-        idOfOptionCategory: ID_OF_OPTION_CATEGORY_END_RULES,
-        idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM_CAPTURE_ALL],
-        selectionMode: "fixed",
-      },
-    ],
-    declarationOrder: INDEX_OF_FIRST_DECLARATION,
-    displayName: "Default game",
-    id: ID_OF_ORIGIN_DEFINITION_DEFAULT_GAME,
-    idOfPrototype,
-    kind: "defaultGame",
-    priority: PRIORITY_OF_DEFAULT_OPTION,
-  };
+  const defaultOrigin = creationRequirements.defaultOriginDefinition;
   const standardRulesetOrigin: OriginDefinitionOfPrototype = {
     categories: [
       {
@@ -154,7 +153,6 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
       id: ID_OF_DEFAULT_VARIANT,
       idOfPrototype,
       isActive: true,
-      metadataOfGame: { ...creationRequirements.metadataOfGame },
       name: null,
       notes: "",
       optionSelections: selectionsOfDefaultVariant,
@@ -187,7 +185,6 @@ const cloneVariant = (
   variant: VariantInPrototypeList_Serialize,
 ): VariantInPrototypeList_Serialize => ({
   ...variant,
-  metadataOfGame: { ...variant.metadataOfGame },
   optionSelections: variant.optionSelections.map((selection) => ({ ...selection })),
   optionsInEffect: [...variant.optionsInEffect],
   origins: variant.origins.map((origin) => ({ ...origin })),
@@ -211,8 +208,13 @@ const cloneCreationRequirements = (
 ): ResponseOfVariantCreationRequirements_Serialize => ({
   ...requirements,
   categoriesOfOptions: cloneOptionCategories(requirements.categoriesOfOptions),
-  defaultOptionsInEffect: [...requirements.defaultOptionsInEffect],
-  metadataOfGame: { ...requirements.metadataOfGame },
+  defaultOriginDefinition: {
+    ...requirements.defaultOriginDefinition,
+    categories: requirements.defaultOriginDefinition.categories.map((category) => ({
+      ...category,
+      idsOfAllowedOptionItems: [...category.idsOfAllowedOptionItems],
+    })),
+  },
 });
 
 const clonePrototypeConfiguration = (
@@ -415,7 +417,6 @@ const createMockVariant = (
     id: `mock-variant-${nextMockVariantId}`,
     idOfPrototype: request.idOfPrototype,
     isActive: request.isActive,
-    metadataOfGame: { ...state.creationRequirements.metadataOfGame },
     name,
     notes: request.notes,
     optionSelections: normalizedSelections,
@@ -436,10 +437,7 @@ const updateMockActivationOfVariant = (
 ): ResultOfMock<null> => {
   const state = STATES_OF_MOCK_PROTOTYPES.get(request.idOfPrototype);
   if (typeof state === "undefined") {
-    return errorOfMock(
-      ERROR_CODES_OF_VARIANT.inspectionOfPrototypeNotFound,
-      "The prototype inspection could not be found.",
-    );
+    return errorOfMock(ERROR_CODES_OF_PROTOTYPE.prototypeNotFound, "The prototype was not found.");
   }
 
   const idsOfVariants = new Set(state.variants.map((variant) => variant.id));

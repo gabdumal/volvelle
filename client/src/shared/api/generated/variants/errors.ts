@@ -2,4 +2,4 @@
 
 
 /* Constants */
-export const ERROR_CODES_OF_VARIANT = {"compilationFailed":"VARIANT_COMPILATION_FAILED","inspectionOfPrototypeNotFound":"INSPECTION_OF_PROTOTYPE_NOT_FOUND","invalidIdOfPrototype":"INVALID_ID_OF_PROTOTYPE","invalidIdOfVariant":"INVALID_ID_OF_VARIANT","invalidOptionConfiguration":"INVALID_OPTION_CONFIGURATION","invalidUpdateOfActivation":"INVALID_UPDATE_OF_ACTIVATION","nameIsDuplicate":"NAME_IS_DUPLICATE","nameIsRequired":"NAME_IS_REQUIRED","nameIsTooLong":"NAME_IS_TOO_LONG","notesAreTooLong":"NOTES_ARE_TOO_LONG","storageError":"STORAGE_ERROR","variantNotFound":"VARIANT_NOT_FOUND"} as const;
+export const ERROR_CODES_OF_VARIANT = {"compilationFailed":"VARIANT_COMPILATION_FAILED","invalidIdOfPrototype":"INVALID_ID_OF_PROTOTYPE","invalidIdOfVariant":"INVALID_ID_OF_VARIANT","invalidOptionConfiguration":"INVALID_OPTION_CONFIGURATION","invalidUpdateOfActivation":"INVALID_UPDATE_OF_ACTIVATION","nameIsDuplicate":"NAME_IS_DUPLICATE","nameIsRequired":"NAME_IS_REQUIRED","nameIsTooLong":"NAME_IS_TOO_LONG","notesAreTooLong":"NOTES_ARE_TOO_LONG","storageError":"STORAGE_ERROR","variantNotFound":"VARIANT_NOT_FOUND"} as const;

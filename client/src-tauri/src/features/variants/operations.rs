@@ -5,7 +5,7 @@ use crate::shared::domain::ids::{IdOfPrototype, IdOfVariant};
 use super::{
     inspection::{InspectionOfPrototype, OptionSelection},
     materialization::ServiceForLudiiGame,
-    model::{AnnotationsOfVariant, AttributesOfVariant, MetadataOfGame, Variant},
+    model::{AnnotationsOfVariant, AttributesOfVariant, Variant},
     persistence::{self, ChangeOfVariantActivation, ErrorOfVariantPersistence},
 };
 
@@ -158,7 +158,6 @@ where
         options_in_effect: compilation.options_in_effect,
         option_selections,
         origins: matching_origins,
-        metadata_of_game: compilation.metadata_of_game.unwrap_or_default().into(),
         is_active,
     })
     .map_err(|error| ErrorOfVariantPersistence::InvalidOptionSelection(error.to_string()))?;
@@ -222,14 +221,4 @@ fn canonicalize_selections(mut selections: Vec<OptionSelection>) -> Vec<OptionSe
         )
     });
     selections
-}
-
-impl From<super::materialization::GameMetadata> for MetadataOfGame {
-    fn from(metadata: super::materialization::GameMetadata) -> Self {
-        Self {
-            name: metadata.name,
-            count_of_players: metadata.count_of_players,
-            count_of_board_sites: metadata.count_of_board_sites,
-        }
-    }
 }

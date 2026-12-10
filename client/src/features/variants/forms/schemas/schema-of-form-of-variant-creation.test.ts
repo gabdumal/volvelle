@@ -128,7 +128,6 @@ describe("Variant creation form schema", () => {
     const requirementsWithoutCategories = {
       ...VARIANT_CREATION_REQUIREMENTS,
       categoriesOfOptions: [],
-      defaultOptionsInEffect: [],
     };
     const defaultValues = createDefaultValuesOfFormOfVariantCreation(requirementsWithoutCategories);
     const schema = createSchemaOfFormOfVariantCreation(requirementsWithoutCategories);

@@ -76,7 +76,7 @@ mod tests {
     use crate::{
         features::variants::{
             materialization::{
-                GameDiagnostic, GameMetadata, KindOfOriginDefinitionInLudiiInspection,
+                GameDiagnostic, KindOfOriginDefinitionInLudiiInspection,
                 OriginDefinitionInLudiiInspection, ResponseOfLudiiGameCompilation,
                 ResponseOfLudiiGameInspection, ServiceForLudiiGame,
             },
@@ -102,12 +102,6 @@ mod tests {
             _content_of_source: &str,
         ) -> Result<ResponseOfLudiiGameInspection, String> {
             Ok(ResponseOfLudiiGameInspection {
-                metadata_of_game: GameMetadata {
-                    name: Some("Test game".to_owned()),
-                    count_of_players: Some(2),
-                    count_of_board_sites: Some(9),
-                },
-                default_options_in_effect: Vec::new(),
                 categories_of_options: Vec::new(),
                 origin_definitions: vec![OriginDefinitionInLudiiInspection {
                     kind: KindOfOriginDefinitionInLudiiInspection::DefaultGame,
@@ -132,11 +126,6 @@ mod tests {
                 } else {
                     settings_of_options.to_vec()
                 },
-                metadata_of_game: Some(GameMetadata {
-                    name: Some("Test game".to_owned()),
-                    count_of_players: Some(2),
-                    count_of_board_sites: Some(9),
-                }),
                 diagnostics: if self.fail_compilation {
                     vec![GameDiagnostic {
                         code: "GAME_COMPILATION_FAILED".to_owned(),
@@ -184,13 +173,6 @@ mod tests {
         .await
         .unwrap();
 
-        let inspection_count = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM inspection_of_prototype WHERE id_of_prototype = ?",
-        )
-        .bind(prototype.id().to_string())
-        .fetch_one(&database)
-        .await
-        .unwrap();
         let variant_count = sqlx::query_scalar::<_, i64>(
             "SELECT COUNT(*) FROM variants_of_prototype WHERE id_of_prototype = ?",
         )
@@ -206,7 +188,6 @@ mod tests {
         .await
         .unwrap();
 
-        assert_eq!(inspection_count, 1);
         assert_eq!(variant_count, 1);
         assert_eq!(origin_definition_count, 1);
     }
@@ -284,8 +265,8 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(
-            requirements.metadata_of_game.name.as_deref(),
-            Some("Test game")
+            requirements.default_origin_definition().display_name,
+            "Default game"
         );
 
         let successful_variants = operations_of_variant::list_variants_of_prototype(
@@ -312,7 +293,7 @@ mod tests {
                 missing_prototype
             )
             .await,
-            Err(crate::features::variants::persistence::ErrorOfVariantPersistence::InspectionOfPrototypeNotFound)
+            Err(crate::features::variants::persistence::ErrorOfVariantPersistence::PrototypeNotFound)
         ));
     }
 }

@@ -3,7 +3,7 @@ mod errors;
 mod generator;
 
 pub use dto::{
-    CategoryOfOriginDefinitionInLudiiInspection, GameDiagnostic, GameMetadata,
+    CategoryOfOriginDefinitionInLudiiInspection, GameDiagnostic,
     KindOfOriginDefinitionInLudiiInspection, OptionArgument, OptionCategory, OptionChoice,
     OriginDefinitionInLudiiInspection, RequestToCompileGame, RequestToInspectGame,
     ResponseOfLudiiGameCompilation, ResponseOfLudiiGameInspection,

@@ -60,8 +60,11 @@ const createDefaultValuesOfFormOfVariantCreation = (
   notes: "",
   optionSelections: categoriesInDeclarationOrder(requirements.categoriesOfOptions).flatMap(
     (category) => {
-      const defaultItem = itemsInDeclarationOrder(category.items).find((item) =>
-        requirements.defaultOptionsInEffect.includes(item.selection),
+      const defaultCategory = requirements.defaultOriginDefinition.categories.find(
+        (candidate) => candidate.idOfOptionCategory === category.id,
+      );
+      const defaultItem = itemsInDeclarationOrder(category.items).find(
+        (item) => item.id === defaultCategory?.idOfBaseOptionItem,
       );
 
       return typeof defaultItem === "undefined"

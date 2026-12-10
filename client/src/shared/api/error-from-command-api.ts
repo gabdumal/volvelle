@@ -3,7 +3,6 @@ import type { ErrorFromTauriCommand } from "@/shared/api/types-of-command-api";
 const EXPECTED_DOMAIN_ERROR_CODES = new Set([
   "AGENT_NOT_COMPATIBLE",
   "CONTENT_IS_REQUIRED",
-  "INSPECTION_OF_PROTOTYPE_NOT_FOUND",
   "INVALID_ID_OF_PROJECT",
   "INVALID_ID_OF_PROTOTYPE",
   "INVALID_ID_OF_SIMULATION",

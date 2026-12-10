@@ -21,6 +21,7 @@ import {
   createValidatedCommandExecutor,
   isCommandLoadError,
 } from "@/shared/api/api-for-commands";
+import { ERROR_CODES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/errors";
 import {
   type CommandErrorOfVariant,
   type RequestToCreateVariant_Deserialize as RequestToCreateVariantDeserialize,
@@ -177,7 +178,7 @@ const apiOfVariant = {
 
 const isNotFoundErrorOfVariant = (error: unknown): boolean =>
   error instanceof ErrorFromVariantApi &&
-  (error.code === ERROR_CODES_OF_VARIANT.inspectionOfPrototypeNotFound ||
+  (error.code === ERROR_CODES_OF_PROTOTYPE.prototypeNotFound ||
     error.code === ERROR_CODES_OF_VARIANT.invalidIdOfPrototype ||
     error.code === ERROR_CODES_OF_VARIANT.variantNotFound);
 

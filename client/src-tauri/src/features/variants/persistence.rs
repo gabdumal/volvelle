@@ -8,10 +8,13 @@ use crate::{
         errors::ErrorOfVariant,
         fingerprint::VERSION_OF_CONFIGURATION_FINGERPRINT,
         inspection::{
-            InspectionOfPrototype, KindOfOriginDefinition, OptionSelection, OriginOfVariant,
+            ArgumentOfOptionItem, CategoryOfOriginDefinition, InspectionOfPrototype,
+            KindOfOriginDefinition, OptionCategoryOfPrototype, OptionItemOfCategory,
+            OptionSelection, OriginDefinitionOfPrototype, OriginOfVariant,
+            SelectionModeOfOriginDefinition,
         },
         materialization::PartsOfAutomaticVariantMaterialization,
-        model::{AnnotationsOfVariant, AttributesOfVariant, MetadataOfGame, Variant},
+        model::{AnnotationsOfVariant, AttributesOfVariant, Variant},
     },
     shared::domain::{
         canonical_name::key_of_canonical_name,
@@ -35,8 +38,8 @@ pub enum ErrorOfVariantPersistence {
     Serialization(#[from] serde_json::Error),
     #[error("Stored variant data is invalid: {0}")]
     InvalidStoredData(String),
-    #[error("The immutable Ludii inspection for this prototype was not found.")]
-    InspectionOfPrototypeNotFound,
+    #[error("The requested prototype was not found.")]
+    PrototypeNotFound,
     #[error("The requested variant was not found.")]
     VariantNotFound,
     #[error("The selected option configuration is invalid: {0}")]
@@ -66,9 +69,54 @@ struct RowOfVariant {
     notes: String,
     fingerprint: String,
     version_of_fingerprint: i64,
-    json_of_options_in_effect: String,
-    json_of_metadata_of_game: String,
     is_active: Option<i64>,
+}
+
+#[derive(Debug, FromRow)]
+struct RowOfOptionCategory {
+    id: String,
+    id_of_prototype: String,
+    tag: String,
+    heading: String,
+    declaration_order: i64,
+    json_of_argument_tags: String,
+}
+
+#[derive(Debug, FromRow)]
+struct RowOfOptionItem {
+    id: String,
+    id_of_option_category: String,
+    selection: String,
+    json_of_headings_of_menu: String,
+    description: Option<String>,
+    priority: i64,
+    declaration_order: i64,
+    json_of_arguments: String,
+}
+
+#[derive(Debug, FromRow)]
+struct RowOfOriginDefinition {
+    id: String,
+    id_of_prototype: String,
+    kind: String,
+    display_name: String,
+    declaration_order: i64,
+    priority: i64,
+}
+
+#[derive(Debug, FromRow)]
+struct RowOfCategoryOfOriginDefinition {
+    id_of_origin_definition: String,
+    id_of_option_category: String,
+    selection_mode: String,
+    id_of_base_option_item: String,
+}
+
+#[derive(Debug, FromRow)]
+struct RowOfItemOfOriginDefinition {
+    id_of_origin_definition: String,
+    id_of_option_category: String,
+    id_of_option_item: String,
 }
 
 #[derive(Debug, FromRow)]
@@ -86,8 +134,8 @@ struct RowOfOriginOfVariant {
     display_name: String,
 }
 
-/// Persists the immutable Ludii inspection, durable origin definitions, and successfully
-/// compiled automatic base variants in the prototype transaction.
+/// Persists the normalized Ludii inspection relationships and successfully compiled
+/// automatic base variants in the prototype transaction.
 pub async fn insert_automatic_materialization(
     connection: &mut SqliteConnection,
     materialization: &PartsOfAutomaticVariantMaterialization,
@@ -98,20 +146,6 @@ pub async fn insert_automatic_materialization(
     for variant in &materialization.variants {
         insert_variant(connection, variant).await?;
     }
-
-    // Insert this row last. It seals the immutable Ludii vocabulary and origin
-    // definitions; SQL triggers reject later additions to those tables.
-    sqlx::query(
-        "INSERT INTO inspection_of_prototype \
-         (id_of_prototype, json_of_metadata_of_game, json_of_inspection) VALUES (?, ?, ?)",
-    )
-    .bind(materialization.id_of_prototype.to_string())
-    .bind(serde_json::to_string(
-        &materialization.inspection.metadata_of_game,
-    )?)
-    .bind(serde_json::to_string(&materialization.inspection)?)
-    .execute(&mut *connection)
-    .await?;
 
     Ok(())
 }
@@ -193,14 +227,13 @@ async fn insert_option_and_origin_definitions(
             for id_of_item in &category.ids_of_allowed_option_items {
                 sqlx::query(
                     "INSERT INTO items_of_origin_definition \
-                     (id_of_origin_definition, id_of_option_category, id_of_option_item, id_of_prototype, is_base_selection) \
-                     VALUES (?, ?, ?, ?, ?)",
+                     (id_of_origin_definition, id_of_option_category, id_of_option_item, id_of_prototype) \
+                     VALUES (?, ?, ?, ?)",
                 )
                 .bind(origin.id.to_string())
                 .bind(category.id_of_option_category.to_string())
                 .bind(id_of_item.to_string())
                 .bind(origin.id_of_prototype.to_string())
-                .bind(if id_of_item == &category.id_of_base_option_item { 1_i64 } else { 0_i64 })
                 .execute(&mut *connection)
                 .await?;
             }
@@ -270,18 +303,20 @@ async fn insert_variant(
 ) -> Result<(), ErrorOfVariantPersistence> {
     sqlx::query(
         "INSERT INTO variants_of_prototype \
-         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint, json_of_options_in_effect, json_of_metadata_of_game) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) \
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(variant.id().to_string())
     .bind(variant.id_of_prototype().to_string())
     .bind(variant.name().map(|name| name.as_ref().to_owned()))
-    .bind(variant.name().map(|name| key_of_canonical_name(name.as_ref())))
+    .bind(
+        variant
+            .name()
+            .map(|name| key_of_canonical_name(name.as_ref())),
+    )
     .bind(variant.notes().as_ref())
     .bind(variant.fingerprint().as_ref())
     .bind(VERSION_OF_CONFIGURATION_FINGERPRINT)
-    .bind(serde_json::to_string(variant.options_in_effect())?)
-    .bind(serde_json::to_string(variant.metadata_of_game())?)
     .execute(&mut *connection)
     .await
     .map_err(map_write_error)?;
@@ -355,28 +390,25 @@ pub async fn insert_or_reuse_variant(
     // concurrent creates for the same configuration then serialize here: the
     // second transaction sees and reuses the first committed variant.
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
-    let existing = sqlx::query_as::<_, (String, String)>(
-        "SELECT id, json_of_options_in_effect FROM variants_of_prototype \
-         WHERE id_of_prototype = ? AND fingerprint = ?",
+    let existing = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM variants_of_prototype WHERE id_of_prototype = ? AND fingerprint = ?",
     )
     .bind(variant.id_of_prototype().to_string())
     .bind(variant.fingerprint().as_ref())
     .fetch_optional(&mut *transaction)
     .await?;
 
-    if let Some((id, json_of_options_in_effect)) = existing {
-        let stored_options: Vec<String> = serde_json::from_str(&json_of_options_in_effect)?;
-        if stored_options != variant.options_in_effect() {
-            return Err(ErrorOfVariantPersistence::FingerprintCollision);
-        }
+    if let Some(id) = existing {
         let id_of_existing_variant = id.parse::<IdOfVariant>().map_err(|error| {
             ErrorOfVariantPersistence::InvalidStoredData(format!(
                 "invalid variant identifier: {error}"
             ))
         })?;
         let stored_selections = sqlx::query_as::<_, (String, String)>(
-            "SELECT id_of_option_category, id_of_option_item FROM option_selections_of_variant \
-             WHERE id_of_variant = ? ORDER BY id_of_option_category",
+            "SELECT s.id_of_option_category, s.id_of_option_item \
+             FROM option_selections_of_variant s \
+             INNER JOIN option_categories_of_prototype c ON c.id = s.id_of_option_category \
+             WHERE s.id_of_variant = ? ORDER BY c.declaration_order, c.id",
         )
         .bind(&id)
         .fetch_all(&mut *transaction)
@@ -392,8 +424,12 @@ pub async fn insert_or_reuse_variant(
             })
         })
         .collect::<Result<Vec<_>, ErrorOfVariantPersistence>>()?;
+        let stored_options = inspection
+            .settings_of_selection(&stored_selections)
+            .map_err(|error| ErrorOfVariantPersistence::InvalidStoredData(error.to_string()))?;
         if canonicalize_selections(stored_selections)
             != canonicalize_selections(variant.option_selections().to_vec())
+            || stored_options != variant.options_in_effect()
         {
             return Err(ErrorOfVariantPersistence::FingerprintCollision);
         }
@@ -558,19 +594,192 @@ pub async fn update_activation_of_variant(
     .await
 }
 
-/// Loads only the immutable inspection requirements used to construct a variant form.
+/// Reconstructs the immutable inspection from normalized rows for variant forms and validation.
 pub async fn get_inspection_of_prototype(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
 ) -> Result<InspectionOfPrototype, ErrorOfVariantPersistence> {
-    let json_of_inspection = sqlx::query_scalar::<_, String>(
-        "SELECT json_of_inspection FROM inspection_of_prototype WHERE id_of_prototype = ?",
+    let mut transaction = database.begin().await?;
+    let inspection =
+        get_inspection_of_prototype_from_connection(&mut transaction, id_of_prototype).await?;
+    transaction.commit().await?;
+    Ok(inspection)
+}
+
+async fn get_inspection_of_prototype_from_connection(
+    connection: &mut SqliteConnection,
+    id_of_prototype: IdOfPrototype,
+) -> Result<InspectionOfPrototype, ErrorOfVariantPersistence> {
+    let id_of_prototype_as_string = id_of_prototype.to_string();
+    let prototype_exists =
+        sqlx::query_scalar::<_, i64>("SELECT EXISTS(SELECT 1 FROM prototypes WHERE id = ?)")
+            .bind(&id_of_prototype_as_string)
+            .fetch_one(&mut *connection)
+            .await?;
+    if prototype_exists == 0 {
+        return Err(ErrorOfVariantPersistence::PrototypeNotFound);
+    }
+
+    let category_rows = sqlx::query_as::<_, RowOfOptionCategory>(
+        "SELECT id, id_of_prototype, tag, heading, declaration_order, json_of_argument_tags \
+         FROM option_categories_of_prototype WHERE id_of_prototype = ? \
+         ORDER BY declaration_order, id",
     )
-    .bind(id_of_prototype.to_string())
-    .fetch_optional(database)
-    .await?
-    .ok_or(ErrorOfVariantPersistence::InspectionOfPrototypeNotFound)?;
-    let inspection: InspectionOfPrototype = serde_json::from_str(&json_of_inspection)?;
+    .bind(&id_of_prototype_as_string)
+    .fetch_all(&mut *connection)
+    .await?;
+
+    let item_rows = sqlx::query_as::<_, RowOfOptionItem>(
+        "SELECT id, id_of_option_category, selection, json_of_headings_of_menu, \
+         description, priority, declaration_order, json_of_arguments \
+         FROM option_items_of_category WHERE id_of_prototype = ? \
+         ORDER BY id_of_option_category, declaration_order, id",
+    )
+    .bind(&id_of_prototype_as_string)
+    .fetch_all(&mut *connection)
+    .await?;
+    let mut items_by_category = HashMap::<String, Vec<OptionItemOfCategory>>::new();
+    for row in item_rows {
+        items_by_category
+            .entry(row.id_of_option_category)
+            .or_default()
+            .push(OptionItemOfCategory {
+                id: parse_id::<IdOfOptionItem>(&row.id, "option item")?,
+                headings_of_menu: serde_json::from_str(&row.json_of_headings_of_menu)?,
+                selection: row.selection,
+                description: row.description,
+                priority: parse_i32(row.priority, "option item priority")?,
+                declaration_order: parse_u32(
+                    row.declaration_order,
+                    "option item declaration order",
+                )?,
+                arguments: serde_json::from_str::<Vec<ArgumentOfOptionItem>>(
+                    &row.json_of_arguments,
+                )?,
+            });
+    }
+
+    let mut categories_of_options = Vec::with_capacity(category_rows.len());
+    for row in category_rows {
+        let id = parse_id::<IdOfOptionCategory>(&row.id, "option category")?;
+        categories_of_options.push(OptionCategoryOfPrototype {
+            id,
+            id_of_prototype: parse_id::<IdOfPrototype>(&row.id_of_prototype, "prototype")?,
+            tag: row.tag,
+            heading: row.heading,
+            tags_of_arguments: serde_json::from_str(&row.json_of_argument_tags)?,
+            declaration_order: parse_u32(
+                row.declaration_order,
+                "option category declaration order",
+            )?,
+            items: items_by_category.remove(&row.id).unwrap_or_default(),
+        });
+    }
+    if !items_by_category.is_empty() {
+        return Err(ErrorOfVariantPersistence::InvalidStoredData(
+            "an option item refers to an unknown option category".to_owned(),
+        ));
+    }
+
+    let origin_rows = sqlx::query_as::<_, RowOfOriginDefinition>(
+        "SELECT id, id_of_prototype, kind, display_name, declaration_order, priority \
+         FROM origin_definitions_of_prototype WHERE id_of_prototype = ? \
+         ORDER BY declaration_order, id",
+    )
+    .bind(&id_of_prototype_as_string)
+    .fetch_all(&mut *connection)
+    .await?;
+
+    let allowed_item_rows = sqlx::query_as::<_, RowOfItemOfOriginDefinition>(
+        "SELECT i.id_of_origin_definition, i.id_of_option_category, i.id_of_option_item \
+         FROM items_of_origin_definition i \
+         INNER JOIN origin_definitions_of_prototype o ON o.id = i.id_of_origin_definition \
+         INNER JOIN option_categories_of_prototype c ON c.id = i.id_of_option_category \
+         INNER JOIN option_items_of_category oi ON oi.id = i.id_of_option_item \
+         WHERE i.id_of_prototype = ? \
+         ORDER BY o.declaration_order, c.declaration_order, oi.declaration_order, oi.id",
+    )
+    .bind(&id_of_prototype_as_string)
+    .fetch_all(&mut *connection)
+    .await?;
+    let mut allowed_items = HashMap::<(String, String), Vec<IdOfOptionItem>>::new();
+    for row in allowed_item_rows {
+        allowed_items
+            .entry((row.id_of_origin_definition, row.id_of_option_category))
+            .or_default()
+            .push(parse_id::<IdOfOptionItem>(
+                &row.id_of_option_item,
+                "origin definition option item",
+            )?);
+    }
+
+    let origin_category_rows = sqlx::query_as::<_, RowOfCategoryOfOriginDefinition>(
+        "SELECT c.id_of_origin_definition, c.id_of_option_category, c.selection_mode, \
+         c.id_of_base_option_item FROM categories_of_origin_definition c \
+         INNER JOIN origin_definitions_of_prototype o ON o.id = c.id_of_origin_definition \
+         INNER JOIN option_categories_of_prototype category ON category.id = c.id_of_option_category \
+         WHERE c.id_of_prototype = ? \
+         ORDER BY o.declaration_order, category.declaration_order, category.id",
+    )
+    .bind(&id_of_prototype_as_string)
+    .fetch_all(&mut *connection)
+    .await?;
+    let mut categories_by_origin = HashMap::<String, Vec<CategoryOfOriginDefinition>>::new();
+    for row in origin_category_rows {
+        let key = (
+            row.id_of_origin_definition.clone(),
+            row.id_of_option_category.clone(),
+        );
+        let ids_of_allowed_option_items = allowed_items.remove(&key).unwrap_or_default();
+        let id_of_base_option_item =
+            parse_id::<IdOfOptionItem>(&row.id_of_base_option_item, "base option item")?;
+        if !ids_of_allowed_option_items.contains(&id_of_base_option_item) {
+            return Err(ErrorOfVariantPersistence::InvalidStoredData(
+                "an origin definition base selection is not among its allowed option items"
+                    .to_owned(),
+            ));
+        }
+        categories_by_origin
+            .entry(row.id_of_origin_definition)
+            .or_default()
+            .push(CategoryOfOriginDefinition {
+                id_of_option_category: parse_id::<IdOfOptionCategory>(
+                    &row.id_of_option_category,
+                    "origin definition option category",
+                )?,
+                selection_mode: parse_selection_mode(&row.selection_mode)?,
+                id_of_base_option_item,
+                ids_of_allowed_option_items,
+            });
+    }
+    if !allowed_items.is_empty() {
+        return Err(ErrorOfVariantPersistence::InvalidStoredData(
+            "an allowed origin selection has no origin category".to_owned(),
+        ));
+    }
+
+    let mut origin_definitions = Vec::with_capacity(origin_rows.len());
+    for row in origin_rows {
+        origin_definitions.push(OriginDefinitionOfPrototype {
+            id: parse_id::<IdOfOriginDefinition>(&row.id, "origin definition")?,
+            id_of_prototype: parse_id::<IdOfPrototype>(&row.id_of_prototype, "prototype")?,
+            kind: parse_origin_kind(&row.kind)?,
+            display_name: row.display_name,
+            declaration_order: parse_u32(row.declaration_order, "origin declaration order")?,
+            priority: parse_i32(row.priority, "origin priority")?,
+            categories: categories_by_origin.remove(&row.id).unwrap_or_default(),
+        });
+    }
+    if !categories_by_origin.is_empty() {
+        return Err(ErrorOfVariantPersistence::InvalidStoredData(
+            "an origin category refers to an unknown origin definition".to_owned(),
+        ));
+    }
+
+    let inspection = InspectionOfPrototype {
+        categories_of_options,
+        origin_definitions,
+    };
     validate_inspection_relationships(id_of_prototype, &inspection)?;
     Ok(inspection)
 }
@@ -581,8 +790,12 @@ pub async fn list_variants_of_prototype(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
 ) -> Result<Vec<Variant>, ErrorOfVariantPersistence> {
-    let inspection = get_inspection_of_prototype(database, id_of_prototype).await?;
-    load_variants(database, id_of_prototype, &inspection).await
+    let mut transaction = database.begin().await?;
+    let inspection =
+        get_inspection_of_prototype_from_connection(&mut transaction, id_of_prototype).await?;
+    let variants = load_variants(&mut transaction, id_of_prototype, &inspection).await?;
+    transaction.commit().await?;
+    Ok(variants)
 }
 
 pub async fn get_prototype_source(
@@ -593,31 +806,32 @@ pub async fn get_prototype_source(
         .bind(id_of_prototype.to_string())
         .fetch_optional(database)
         .await?
-        .ok_or(ErrorOfVariantPersistence::InspectionOfPrototypeNotFound)
+        .ok_or(ErrorOfVariantPersistence::PrototypeNotFound)
 }
 
 async fn load_variants(
-    database: &SqlitePool,
+    connection: &mut SqliteConnection,
     id_of_prototype: IdOfPrototype,
     inspection: &InspectionOfPrototype,
 ) -> Result<Vec<Variant>, ErrorOfVariantPersistence> {
     let rows = sqlx::query_as::<_, RowOfVariant>(
         "SELECT v.id, v.id_of_prototype, v.name, v.key_of_name, v.notes, v.fingerprint, \
-         v.version_of_fingerprint, v.json_of_options_in_effect, v.json_of_metadata_of_game, a.is_active \
+         v.version_of_fingerprint, a.is_active \
          FROM variants_of_prototype v LEFT JOIN activation_of_variant a ON a.id_of_variant = v.id \
          WHERE v.id_of_prototype = ? ORDER BY v.key_of_name IS NULL, v.key_of_name, v.id",
     )
     .bind(id_of_prototype.to_string())
-    .fetch_all(database)
+    .fetch_all(&mut *connection)
     .await?;
 
     let selection_rows = sqlx::query_as::<_, RowOfOptionSelectionOfVariant>(
         "SELECT s.id_of_variant, s.id_of_option_category, s.id_of_option_item \
          FROM option_selections_of_variant s INNER JOIN variants_of_prototype v ON v.id = s.id_of_variant \
-         WHERE v.id_of_prototype = ? ORDER BY s.id_of_variant, s.id_of_option_category",
+         INNER JOIN option_categories_of_prototype c ON c.id = s.id_of_option_category \
+         WHERE v.id_of_prototype = ? ORDER BY s.id_of_variant, c.declaration_order, c.id",
     )
     .bind(id_of_prototype.to_string())
-    .fetch_all(database)
+    .fetch_all(&mut *connection)
     .await?;
     let mut selections_by_variant = HashMap::<String, Vec<OptionSelection>>::new();
     for row in selection_rows {
@@ -644,7 +858,7 @@ async fn load_variants(
          WHERE v.id_of_prototype = ? ORDER BY a.id_of_variant, d.declaration_order, d.id",
     )
     .bind(id_of_prototype.to_string())
-    .fetch_all(database)
+    .fetch_all(&mut *connection)
     .await?;
     let mut origins_by_variant = HashMap::<String, Vec<OriginOfVariant>>::new();
     for row in origin_rows {
@@ -684,8 +898,9 @@ fn variant_from_row(
     }
     let id_of_variant = parse_id::<IdOfVariant>(&row.id, "variant")?;
     let id_of_prototype = parse_id::<IdOfPrototype>(&row.id_of_prototype, "prototype")?;
-    let options_in_effect: Vec<String> = serde_json::from_str(&row.json_of_options_in_effect)?;
-    let metadata_of_game: MetadataOfGame = serde_json::from_str(&row.json_of_metadata_of_game)?;
+    let options_in_effect = inspection
+        .settings_of_selection(&option_selections)
+        .map_err(|error| ErrorOfVariantPersistence::InvalidStoredData(error.to_string()))?;
     let is_active = match row.is_active {
         Some(0) => false,
         Some(1) => true,
@@ -710,7 +925,6 @@ fn variant_from_row(
             options_in_effect,
             option_selections,
             origins: origins.clone(),
-            metadata_of_game,
             is_active,
         },
     )
@@ -759,6 +973,29 @@ fn validate_inspection_relationships(
     {
         return Err(ErrorOfVariantPersistence::InvalidRelationshipOfPrototype);
     }
+    if inspection
+        .origin_definitions
+        .iter()
+        .filter(|origin| origin.kind == KindOfOriginDefinition::DefaultGame)
+        .count()
+        != 1
+        || inspection.origin_definitions.iter().any(|origin| {
+            origin.categories.len() != inspection.categories_of_options.len()
+                || inspection.categories_of_options.iter().any(|category| {
+                    origin
+                        .categories
+                        .iter()
+                        .filter(|item| item.id_of_option_category == category.id)
+                        .count()
+                        != 1
+                })
+        })
+    {
+        return Err(ErrorOfVariantPersistence::InvalidStoredData(
+            "the prototype inspection must contain one Default game origin and exactly one selection definition per option category"
+                .to_owned(),
+        ));
+    }
     Ok(())
 }
 
@@ -766,6 +1003,34 @@ fn kind_for_database(kind: KindOfOriginDefinition) -> &'static str {
     match kind {
         KindOfOriginDefinition::DefaultGame => "defaultGame",
         KindOfOriginDefinition::Ruleset => "ruleset",
+    }
+}
+
+fn parse_u32(value: i64, field: &str) -> Result<u32, ErrorOfVariantPersistence> {
+    u32::try_from(value).map_err(|_| {
+        ErrorOfVariantPersistence::InvalidStoredData(format!(
+            "{field} must be a nonnegative 32-bit integer"
+        ))
+    })
+}
+
+fn parse_i32(value: i64, field: &str) -> Result<i32, ErrorOfVariantPersistence> {
+    i32::try_from(value).map_err(|_| {
+        ErrorOfVariantPersistence::InvalidStoredData(format!(
+            "{field} is outside the supported 32-bit range"
+        ))
+    })
+}
+
+fn parse_selection_mode(
+    value: &str,
+) -> Result<SelectionModeOfOriginDefinition, ErrorOfVariantPersistence> {
+    match value {
+        "fixed" => Ok(SelectionModeOfOriginDefinition::Fixed),
+        "variation" => Ok(SelectionModeOfOriginDefinition::Variation),
+        other => Err(ErrorOfVariantPersistence::InvalidStoredData(format!(
+            "unknown origin selection mode '{other}'"
+        ))),
     }
 }
 
@@ -779,9 +1044,7 @@ fn parse_origin_kind(value: &str) -> Result<KindOfOriginDefinition, ErrorOfVaria
     }
 }
 
-fn selection_mode_for_database(
-    mode: crate::features::variants::inspection::SelectionModeOfOriginDefinition,
-) -> &'static str {
+fn selection_mode_for_database(mode: SelectionModeOfOriginDefinition) -> &'static str {
     match mode {
         crate::features::variants::inspection::SelectionModeOfOriginDefinition::Fixed => "fixed",
         crate::features::variants::inspection::SelectionModeOfOriginDefinition::Variation => {

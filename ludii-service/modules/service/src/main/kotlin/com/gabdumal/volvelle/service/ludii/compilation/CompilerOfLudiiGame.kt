@@ -1,15 +1,12 @@
 package com.gabdumal.volvelle.service.ludii.compilation
 
-import com.gabdumal.volvelle.service.ludii.inspection.ExtractorOfGameMetadata
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.transport.games.dto.GameDiagnostic
-import com.gabdumal.volvelle.transport.games.dto.GameMetadata
 import java.io.File
 
 /** Compiles exactly one requested option-settings list through Ludii. */
 class CompilerOfLudiiGame(
     private val loader: LoaderOfLudiiGame,
-    private val extractorOfGameMetadata: ExtractorOfGameMetadata = ExtractorOfGameMetadata(),
 ) {
     fun compile(
         file: File,
@@ -43,7 +40,6 @@ class CompilerOfLudiiGame(
 
         return ResultOfGameCompilation(
             optionsInEffect = optionsInEffect,
-            metadataOfGame = extractorOfGameMetadata.extract(game),
             diagnostics = diagnostics,
         )
     }
@@ -51,6 +47,5 @@ class CompilerOfLudiiGame(
 
 data class ResultOfGameCompilation(
     val optionsInEffect: List<String>,
-    val metadataOfGame: GameMetadata,
     val diagnostics: List<GameDiagnostic>,
 )

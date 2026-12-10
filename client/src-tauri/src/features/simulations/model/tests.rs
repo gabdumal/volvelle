@@ -1,8 +1,5 @@
 use super::*;
-use crate::{
-    features::variants::model::MetadataOfGame,
-    shared::domain::ids::{IdOfSimulation, IdOfVariant},
-};
+use crate::shared::domain::ids::{IdOfSimulation, IdOfVariant};
 
 fn attributes(
     game_seedability: SeedabilityOfRandomSource,
@@ -17,11 +14,6 @@ fn attributes(
             fingerprint_of_source_content: fingerprint_of_ludii_source("(game \"test\")"),
             fingerprint: "variant-fingerprint".to_owned(),
             options_in_effect: vec!["Board Size/3x3".to_owned()],
-            metadata_of_game: MetadataOfGame {
-                name: Some("Tic-Tac-Toe".to_owned()),
-                count_of_players: Some(2),
-                count_of_board_sites: Some(9),
-            },
         },
         count_of_trials_requested: 10,
         max_turns_per_player: Some(100),

@@ -44,23 +44,6 @@ export type FieldOfVariant = "name" | "notes";
 
 export type KindOfOriginDefinition = "defaultGame" | "ruleset";
 
-/**  Metadata read from the successfully compiled Ludii game. */
-export type MetadataOfGame = MetadataOfGame_Serialize | MetadataOfGame_Deserialize;
-
-/**  Metadata read from the successfully compiled Ludii game. */
-export type MetadataOfGame_Deserialize = {
-	name?: string | null,
-	countOfPlayers?: number | null,
-	countOfBoardSites?: number | null,
-};
-
-/**  Metadata read from the successfully compiled Ludii game. */
-export type MetadataOfGame_Serialize = {
-	name: string | null,
-	countOfPlayers: number | null,
-	countOfBoardSites: number | null,
-};
-
 export type OptionCategoryOfPrototype = OptionCategoryOfPrototype_Serialize | OptionCategoryOfPrototype_Deserialize;
 
 export type OptionCategoryOfPrototype_Deserialize = {
@@ -185,15 +168,13 @@ export type ResponseOfVariantCreationRequirements = ResponseOfVariantCreationReq
 
 export type ResponseOfVariantCreationRequirements_Deserialize = {
 	idOfPrototype: string,
-	metadataOfGame: MetadataOfGame_Deserialize,
-	defaultOptionsInEffect: string[],
+	defaultOriginDefinition: OriginDefinitionOfPrototype,
 	categoriesOfOptions: OptionCategoryOfPrototype_Deserialize[],
 };
 
 export type ResponseOfVariantCreationRequirements_Serialize = {
 	idOfPrototype: string,
-	metadataOfGame: MetadataOfGame_Serialize,
-	defaultOptionsInEffect: string[],
+	defaultOriginDefinition: OriginDefinitionOfPrototype,
 	categoriesOfOptions: OptionCategoryOfPrototype_Serialize[],
 };
 
@@ -218,7 +199,6 @@ export type ResponseOfVariantUpdate_Deserialize = {
 	optionsInEffect: string[],
 	optionSelections: OptionSelection[],
 	origins: OriginOfVariant[],
-	metadataOfGame: MetadataOfGame_Deserialize,
 	isActive: boolean,
 };
 
@@ -231,7 +211,6 @@ export type ResponseOfVariantUpdate_Serialize = {
 	optionsInEffect: string[],
 	optionSelections: OptionSelection[],
 	origins: OriginOfVariant[],
-	metadataOfGame: MetadataOfGame_Serialize,
 	isActive: boolean,
 };
 
@@ -253,7 +232,6 @@ export type VariantInPrototypeList_Deserialize = {
 	optionsInEffect: string[],
 	optionSelections: OptionSelection[],
 	origins: OriginOfVariant[],
-	metadataOfGame: MetadataOfGame_Deserialize,
 	isActive: boolean,
 };
 
@@ -266,7 +244,6 @@ export type VariantInPrototypeList_Serialize = {
 	optionsInEffect: string[],
 	optionSelections: OptionSelection[],
 	origins: OriginOfVariant[],
-	metadataOfGame: MetadataOfGame_Serialize,
 	isActive: boolean,
 };
 

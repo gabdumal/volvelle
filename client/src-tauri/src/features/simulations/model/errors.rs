@@ -15,10 +15,8 @@ pub enum ErrorOfSimulation {
     InvalidMaximumTurnLimit,
     #[error("The variant snapshot is invalid.")]
     InvalidVariantSnapshot,
-    #[error("The variant must have a known positive player count.")]
+    #[error("At least one player assignment is required.")]
     InvalidPlayerCount,
-    #[error("An agent assignment is required for every player position.")]
-    IncompleteAgentAssignments,
     #[error("Agent assignments must cover player positions 1 through N exactly once.")]
     InvalidAgentAssignments,
     #[error("An agent registry name cannot be blank.")]

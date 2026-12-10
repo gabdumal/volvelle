@@ -1,7 +1,5 @@
 use std::collections::HashSet;
 
-use serde::{Deserialize, Serialize};
-use specta::Type;
 
 use crate::shared::domain::ids::{IdOfPrototype, IdOfVariant};
 
@@ -12,15 +10,6 @@ use super::{
     validation::{NameOfVariant, NotesOfVariant},
 };
 
-/// Metadata read from the successfully compiled Ludii game.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct MetadataOfGame {
-    pub name: Option<String>,
-    pub count_of_players: Option<i32>,
-    pub count_of_board_sites: Option<i32>,
-}
-
 /// Input data shared by generated variant construction and persistence reconstitution.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttributesOfVariant {
@@ -30,7 +19,6 @@ pub struct AttributesOfVariant {
     pub options_in_effect: Vec<String>,
     pub option_selections: Vec<OptionSelection>,
     pub origins: Vec<OriginOfVariant>,
-    pub metadata_of_game: MetadataOfGame,
     pub is_active: bool,
 }
 
@@ -67,7 +55,6 @@ pub struct Variant {
     options_in_effect: Vec<String>,
     option_selections: Vec<OptionSelection>,
     origins: Vec<OriginOfVariant>,
-    metadata_of_game: MetadataOfGame,
     is_active: bool,
 }
 
@@ -99,7 +86,6 @@ impl Variant {
             options_in_effect: attributes.options_in_effect,
             option_selections: attributes.option_selections,
             origins: attributes.origins,
-            metadata_of_game: attributes.metadata_of_game,
             is_active: attributes.is_active,
         })
     }
@@ -151,10 +137,6 @@ impl Variant {
         &self.origins
     }
 
-    pub fn metadata_of_game(&self) -> &MetadataOfGame {
-        &self.metadata_of_game
-    }
-
     pub fn is_active(&self) -> bool {
         self.is_active
     }
@@ -198,7 +180,7 @@ mod tests {
         IdOfOptionCategory, IdOfOptionItem, IdOfOriginDefinition, IdOfPrototype,
     };
 
-    use super::{AnnotationsOfVariant, AttributesOfVariant, MetadataOfGame, Variant};
+    use super::{AnnotationsOfVariant, AttributesOfVariant, Variant};
     use crate::features::variants::inspection::{
         KindOfOriginDefinition, OptionSelection, OriginOfVariant,
     };
@@ -218,7 +200,6 @@ mod tests {
                 kind: KindOfOriginDefinition::DefaultGame,
                 display_name: "Default game".to_owned(),
             }],
-            metadata_of_game: MetadataOfGame::default(),
             is_active: true,
         }
     }
@@ -263,7 +244,6 @@ mod tests {
         let original_options = variant.options_in_effect().to_vec();
         let original_selections = variant.option_selections().to_vec();
         let original_origins = variant.origins().to_vec();
-        let original_metadata = variant.metadata_of_game().clone();
 
         variant
             .update_annotations(AnnotationsOfVariant {
@@ -278,7 +258,6 @@ mod tests {
         assert_eq!(variant.options_in_effect(), original_options.as_slice());
         assert_eq!(variant.option_selections(), original_selections.as_slice());
         assert_eq!(variant.origins(), original_origins.as_slice());
-        assert_eq!(variant.metadata_of_game(), &original_metadata);
         assert_eq!(variant.name().unwrap().as_ref(), "Club Rules");
         assert_eq!(variant.notes().as_ref(), "Used in local tournaments");
     }

@@ -104,7 +104,6 @@ async fn reads_variant_snapshot_and_hashes_the_exact_source_content() {
     let snapshot = get_variant_snapshot(&database, id_of_variant)
         .await
         .unwrap();
-    assert_eq!(snapshot.metadata_of_game.count_of_players, Some(2));
     assert_eq!(snapshot.options_in_effect, Vec::<String>::new());
     let expected_fingerprint =
         crate::features::variants::fingerprint::FingerprintOfConfiguration::from_options_in_effect(

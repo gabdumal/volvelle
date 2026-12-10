@@ -6,7 +6,7 @@ use super::{
         InspectionOfPrototype, OptionCategoryOfPrototype, OptionSelection,
         OriginDefinitionOfPrototype, OriginOfVariant,
     },
-    model::{MetadataOfGame, Variant},
+    model::Variant,
 };
 
 #[derive(Debug, Clone, Deserialize, Type)]
@@ -53,7 +53,6 @@ pub struct VariantInPrototypeList {
     pub options_in_effect: Vec<String>,
     pub option_selections: Vec<OptionSelection>,
     pub origins: Vec<OriginOfVariant>,
-    pub metadata_of_game: MetadataOfGame,
     pub is_active: bool,
 }
 
@@ -68,7 +67,6 @@ impl From<&Variant> for VariantInPrototypeList {
             options_in_effect: variant.options_in_effect().to_vec(),
             option_selections: variant.option_selections().to_vec(),
             origins: variant.origins().to_vec(),
-            metadata_of_game: variant.metadata_of_game().clone(),
             is_active: variant.is_active(),
         }
     }
@@ -85,7 +83,6 @@ pub struct ResponseOfVariantUpdate {
     pub options_in_effect: Vec<String>,
     pub option_selections: Vec<OptionSelection>,
     pub origins: Vec<OriginOfVariant>,
-    pub metadata_of_game: MetadataOfGame,
     pub is_active: bool,
 }
 
@@ -100,7 +97,6 @@ impl From<VariantInPrototypeList> for ResponseOfVariantUpdate {
             options_in_effect: variant.options_in_effect,
             option_selections: variant.option_selections,
             origins: variant.origins,
-            metadata_of_game: variant.metadata_of_game,
             is_active: variant.is_active,
         }
     }
@@ -123,17 +119,15 @@ pub struct ResponseOfVariantCreation {
 #[serde(rename_all = "camelCase")]
 pub struct ResponseOfVariantCreationRequirements {
     pub id_of_prototype: String,
-    pub metadata_of_game: MetadataOfGame,
-    pub default_options_in_effect: Vec<String>,
-    pub categories_of_options: Vec<super::inspection::OptionCategoryOfPrototype>,
+    pub default_origin_definition: OriginDefinitionOfPrototype,
+    pub categories_of_options: Vec<OptionCategoryOfPrototype>,
 }
 
 impl ResponseOfVariantCreationRequirements {
     pub fn new(id_of_prototype: String, inspection: InspectionOfPrototype) -> Self {
         Self {
             id_of_prototype,
-            metadata_of_game: inspection.metadata_of_game,
-            default_options_in_effect: inspection.default_options_in_effect,
+            default_origin_definition: inspection.default_origin_definition().clone(),
             categories_of_options: inspection.categories_of_options,
         }
     }
@@ -164,8 +158,11 @@ mod tests {
     };
     use crate::{
         features::variants::{
-            inspection::{OptionSelection, OriginOfVariant},
-            model::{AttributesOfVariant, MetadataOfGame, Variant},
+            inspection::{
+                KindOfOriginDefinition, OptionSelection, OriginDefinitionOfPrototype,
+                OriginOfVariant,
+            },
+            model::{AttributesOfVariant, Variant},
         },
         shared::domain::ids::{IdOfOptionCategory, IdOfOptionItem, IdOfPrototype},
     };
@@ -182,7 +179,6 @@ mod tests {
                 id_of_option_item: IdOfOptionItem::new_v4(),
             }],
             origins: Vec::<OriginOfVariant>::new(),
-            metadata_of_game: MetadataOfGame::default(),
             is_active: false,
         })
         .unwrap();
@@ -202,17 +198,22 @@ mod tests {
     fn creation_requirements_response_contains_only_inspection_requirements() {
         let id_of_prototype = crate::shared::domain::ids::IdOfPrototype::new_v4();
         let inspection = crate::features::variants::inspection::InspectionOfPrototype {
-            metadata_of_game: MetadataOfGame::default(),
-            default_options_in_effect: vec!["Players/2".to_owned()],
             categories_of_options: vec![],
-            origin_definitions: vec![],
+            origin_definitions: vec![OriginDefinitionOfPrototype {
+                id: crate::shared::domain::ids::IdOfOriginDefinition::new_v4(),
+                id_of_prototype,
+                kind: KindOfOriginDefinition::DefaultGame,
+                display_name: "Default game".to_owned(),
+                declaration_order: 0,
+                priority: 0,
+                categories: vec![],
+            }],
         };
         let response =
             ResponseOfVariantCreationRequirements::new(id_of_prototype.to_string(), inspection);
 
         let value = serde_json::to_value(response).unwrap();
-        assert!(value.get("metadataOfGame").is_some());
-        assert!(value.get("defaultOptionsInEffect").is_some());
+        assert!(value.get("defaultOriginDefinition").is_some());
         assert!(value.get("categoriesOfOptions").is_some());
         assert!(value.get("originDefinitions").is_none());
         assert!(value.get("variants").is_none());

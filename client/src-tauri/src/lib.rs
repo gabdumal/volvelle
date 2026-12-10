@@ -168,7 +168,8 @@ mod binding_tests {
             "Kotlin transport arguments must not leak into the generated domain contract"
         );
         assert!(variant_commands.contains("categoriesOfOptions"));
-        assert!(variant_commands.contains("defaultOptionsInEffect"));
+        assert!(variant_commands.contains("defaultOriginDefinition"));
+        assert!(!variant_commands.contains("metadataOfGame"));
         assert!(variant_commands.contains("optionsInEffect"));
         assert!(variant_commands.contains("optionSelections"));
         assert!(variant_commands.contains("idOfOriginDefinition: string"));
@@ -176,7 +177,7 @@ mod binding_tests {
         assert!(variant_commands.contains("declarationOrder: number"));
         let variant_errors =
             fs::read_to_string(directory.path().join("variants/errors.ts")).unwrap();
-        assert!(variant_errors.contains("inspectionOfPrototypeNotFound"));
+        assert!(!variant_errors.contains("inspectionOfPrototypeNotFound"));
         assert!(variant_errors.contains("invalidOptionConfiguration"));
         assert!(variant_errors.contains("compilationFailed"));
 

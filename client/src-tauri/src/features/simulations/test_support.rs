@@ -30,29 +30,10 @@ pub(crate) async fn database_with_variant() -> (TempDir, SqlitePool, IdOfVariant
     sqlx::query("INSERT INTO prototypes (id, id_of_project, name, key_of_name, notes, name_of_source_file, content) VALUES (?, ?, 'Prototype', 'prototype', '', 'game.lud', '(game \"test\")')")
         .bind(id_of_prototype.to_string()).bind(id_of_project).execute(&database).await.unwrap();
 
-    let inspection = serde_json::json!({
-        "metadataOfGame": {"name":"Tic-Tac-Toe","countOfPlayers":2,"countOfBoardSites":9},
-        "defaultOptionsInEffect": [],
-        "categoriesOfOptions": [],
-        "originDefinitions": [{
-            "id": id_of_origin_definition.to_string(),
-            "idOfPrototype": id_of_prototype.to_string(),
-            "kind": "defaultGame",
-            "displayName": "Default game",
-            "declarationOrder": 0,
-            "priority": 0,
-            "categories": []
-        }]
-    });
     sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'defaultGame', 'Default game', 0, 0)")
         .bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
-    sqlx::query("INSERT INTO inspection_of_prototype (id_of_prototype, json_of_metadata_of_game, json_of_inspection) VALUES (?, ?, ?)")
-        .bind(id_of_prototype.to_string())
-        .bind(serde_json::json!({"name":"Tic-Tac-Toe","countOfPlayers":2,"countOfBoardSites":9}).to_string())
-        .bind(inspection.to_string())
-        .execute(&database).await.unwrap();
 
-    sqlx::query("INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint, json_of_options_in_effect, json_of_metadata_of_game) VALUES (?, ?, NULL, NULL, '', 'sha256:v1:f1d38379be24fe7b179a648cd19ee0e0458a18375d476d3844984bedb061e7bf', 1, '[]', '{\"name\":\"Tic-Tac-Toe\",\"countOfPlayers\":2,\"countOfBoardSites\":9}')")
+    sqlx::query("INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) VALUES (?, ?, NULL, NULL, '', 'sha256:v1:f1d38379be24fe7b179a648cd19ee0e0458a18375d476d3844984bedb061e7bf', 1)")
         .bind(id_of_variant.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
     sqlx::query("INSERT INTO origins_of_variant (id_of_variant, id_of_origin_definition, id_of_prototype) VALUES (?, ?, ?)")
         .bind(id_of_variant.to_string()).bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();

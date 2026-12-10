@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
   SCHEMA_OF_LUDII_REGISTERED_AGENT,
+  SCHEMA_OF_RESULT_OF_TRIAL,
   SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY,
   SCHEMA_OF_SIMULATION_CREATION,
   SCHEMA_OF_SIMULATION_DETAILS,
@@ -103,11 +104,6 @@ describe("Simulation API response schemas", () => {
       maxTurnsPerPlayer: null,
       variant: {
         id: "variant-1",
-        metadataOfGame: {
-          countOfBoardSites: 9,
-          countOfPlayers: 2,
-          name: "Tic-Tac-Toe",
-        },
         optionsInEffect: ["Board Size=3"],
       },
       versionOfJava: "25",
@@ -145,7 +141,6 @@ describe("Simulation API response schemas", () => {
     );
     const parsedConfiguration = parseConfigurationOfSimulation(simulation.configurationJson);
     expect(parsedConfiguration?.assignments).toHaveLength(COUNT_OF_ONE);
-    expect(parsedConfiguration?.variant?.metadataOfGame?.name).toBe("Tic-Tac-Toe");
     expect(parsedConfiguration?.variant?.optionsInEffect).toEqual(["Board Size=3"]);
   });
 
@@ -186,14 +181,30 @@ describe("Simulation API response schemas", () => {
       countOfSetupMoves: 0,
       durationInMilliseconds: 250,
       endType: "Decision",
-      numberOfWinningPlayer: 1,
-      ranking: [{ numberOfPlayer: 1, rank: 1 }],
+      mappingsOfPlayersToAgentsAtCompletion: [
+        { numberOfPlayer: NUMBER_OF_PLAYER_ONE, slotOfAgent: 0 },
+      ],
+      mappingsOfPlayersToAgentsAtInitialization: [
+        { numberOfPlayer: NUMBER_OF_PLAYER_ONE, slotOfAgent: 0 },
+      ],
+      numberOfWinningPlayer: NUMBER_OF_PLAYER_ONE,
+      ranking: [{ numberOfPlayer: NUMBER_OF_PLAYER_ONE, rank: 1 }],
+      serializedMoves: ["move-1"],
       terminationReason: "gameEnded",
+      timingsOfAgents: [
+        { countOfDecisions: 1, slotOfAgent: 0, totalThinkingTimeInMilliseconds: 12 },
+      ],
+      turnsOfPlayers: [{ countOfTurns: 1, numberOfPlayer: NUMBER_OF_PLAYER_ONE }],
+      versionOfMoveSerialization: 1,
     };
+    expect(SCHEMA_OF_RESULT_OF_TRIAL.safeParse(result).success).toBe(true);
     expect(parseResultOfTrial(JSON.stringify(result))?.numberOfWinningPlayer).toBe(
       NUMBER_OF_PLAYER_ONE,
     );
     expect(parseResultOfTrial("not-json")).toBeNull();
     expect(parseResultOfTrial(null)).toBeNull();
+    expect(
+      SCHEMA_OF_RESULT_OF_TRIAL.safeParse({ ...result, terminationReason: "unknown" }).success,
+    ).toBe(false);
   });
 });

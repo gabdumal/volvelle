@@ -62,7 +62,6 @@ class HandlerOfGameCompilation(
                 successOfCompilation = compiled.diagnostics.isEmpty(),
                 optionsOfRequest = optionsOfRequest,
                 optionsInEffect = compiled.optionsInEffect,
-                metadataOfGame = compiled.metadataOfGame,
                 diagnostics = compiled.diagnostics,
             )
         } catch (exception: ExceptionOfLudiiOperation) {
@@ -77,7 +76,6 @@ class HandlerOfGameCompilation(
         successOfCompilation = false,
         optionsOfRequest = optionsOfRequest,
         optionsInEffect = emptyList(),
-        metadataOfGame = null,
         diagnostics =
             listOf(
                 GameDiagnostic(
@@ -99,7 +97,6 @@ class HandlerOfGameCompilation(
         successOfCompilation = false,
         optionsOfRequest = optionsOfRequest,
         optionsInEffect = emptyList(),
-        metadataOfGame = null,
         diagnostics =
             listOf(
                 GameDiagnostic(

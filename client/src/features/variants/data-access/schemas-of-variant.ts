@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import type {
   CategoryOfOriginDefinition,
-  MetadataOfGame_Serialize,
   OptionCategoryOfPrototype_Serialize,
   OptionItemOfCategory_Serialize,
   OptionSelection,
@@ -87,18 +86,11 @@ const SCHEMA_OF_ORIGIN_OF_VARIANT = z.object({
   kind: z.enum(["defaultGame", "ruleset"]),
 }) satisfies z.ZodType<OriginOfVariant>;
 
-const SCHEMA_OF_METADATA_OF_GAME = z.object({
-  countOfBoardSites: z.number().int().nullable(),
-  countOfPlayers: z.number().int().nullable(),
-  name: z.string().nullable(),
-}) satisfies z.ZodType<MetadataOfGame_Serialize>;
-
 const SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST = z.object({
   fingerprint: z.string().min(MINIMUM_LENGTH_OF_FINGERPRINT),
   id: SCHEMA_OF_ENTITY_ID,
   idOfPrototype: SCHEMA_OF_ENTITY_ID,
   isActive: z.boolean(),
-  metadataOfGame: SCHEMA_OF_METADATA_OF_GAME,
   name: SCHEMA_OF_VARIANT_NAME.nullable(),
   notes: SCHEMA_OF_VARIANT_NOTES,
   optionSelections: z.array(SCHEMA_OF_OPTION_SELECTION),
@@ -111,7 +103,6 @@ const SCHEMA_OF_VARIANT_UPDATE = z.object({
   id: SCHEMA_OF_ENTITY_ID,
   idOfPrototype: SCHEMA_OF_ENTITY_ID,
   isActive: z.boolean(),
-  metadataOfGame: SCHEMA_OF_METADATA_OF_GAME,
   name: SCHEMA_OF_VARIANT_NAME.nullable(),
   notes: SCHEMA_OF_VARIANT_NOTES,
   optionSelections: z.array(SCHEMA_OF_OPTION_SELECTION),
@@ -121,9 +112,8 @@ const SCHEMA_OF_VARIANT_UPDATE = z.object({
 
 const SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS = z.object({
   categoriesOfOptions: z.array(SCHEMA_OF_OPTION_CATEGORY_OF_PROTOTYPE),
-  defaultOptionsInEffect: z.array(z.string()),
+  defaultOriginDefinition: SCHEMA_OF_ORIGIN_DEFINITION_OF_PROTOTYPE,
   idOfPrototype: SCHEMA_OF_ENTITY_ID,
-  metadataOfGame: SCHEMA_OF_METADATA_OF_GAME,
 }) satisfies z.ZodType<ResponseOfVariantCreationRequirements_Serialize>;
 
 const SCHEMA_OF_REQUEST_TO_CREATE_VARIANT = z

@@ -4,11 +4,8 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use thiserror::Error;
 
-use crate::{
-    features::variants::model::MetadataOfGame,
-    shared::domain::ids::{
-        IdOfOptionCategory, IdOfOptionItem, IdOfOriginDefinition, IdOfPrototype,
-    },
+use crate::shared::domain::ids::{
+    IdOfOptionCategory, IdOfOptionItem, IdOfOriginDefinition, IdOfPrototype,
 };
 
 use super::materialization::{
@@ -111,8 +108,6 @@ pub struct OriginOfVariant {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct InspectionOfPrototype {
-    pub metadata_of_game: MetadataOfGame,
-    pub default_options_in_effect: Vec<String>,
     pub categories_of_options: Vec<OptionCategoryOfPrototype>,
     pub origin_definitions: Vec<OriginDefinitionOfPrototype>,
 }
@@ -223,15 +218,16 @@ impl InspectionOfPrototype {
         }
 
         Ok(Self {
-            metadata_of_game: MetadataOfGame {
-                name: inspection.metadata_of_game.name.clone(),
-                count_of_players: inspection.metadata_of_game.count_of_players,
-                count_of_board_sites: inspection.metadata_of_game.count_of_board_sites,
-            },
-            default_options_in_effect: inspection.default_options_in_effect.clone(),
             categories_of_options,
             origin_definitions,
         })
+    }
+
+    pub fn default_origin_definition(&self) -> &OriginDefinitionOfPrototype {
+        self.origin_definitions
+            .iter()
+            .find(|origin| origin.kind == KindOfOriginDefinition::DefaultGame)
+            .expect("prototype inspection must contain exactly one Default game origin")
     }
 
     pub fn base_configuration_of_origin(
@@ -515,16 +511,13 @@ fn to_u32(value: usize) -> Result<u32, ErrorOfPrototypeInspection> {
 mod tests {
     use super::*;
     use crate::features::variants::materialization::{
-        CategoryOfOriginDefinitionInLudiiInspection, GameMetadata,
-        KindOfOriginDefinitionInLudiiInspection, OptionArgument, OptionCategory, OptionChoice,
-        OriginDefinitionInLudiiInspection, ResponseOfLudiiGameInspection,
-        SelectionModeOfOriginDefinitionInLudiiInspection,
+        CategoryOfOriginDefinitionInLudiiInspection, KindOfOriginDefinitionInLudiiInspection,
+        OptionArgument, OptionCategory, OptionChoice, OriginDefinitionInLudiiInspection,
+        ResponseOfLudiiGameInspection, SelectionModeOfOriginDefinitionInLudiiInspection,
     };
 
     fn inspection() -> ResponseOfLudiiGameInspection {
         ResponseOfLudiiGameInspection {
-            metadata_of_game: GameMetadata::default(),
-            default_options_in_effect: vec!["Board Size/7".to_owned()],
             categories_of_options: vec![OptionCategory {
                 index_of_declaration: 0,
                 heading: "Board Size".to_owned(),

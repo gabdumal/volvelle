@@ -43,7 +43,6 @@ const VARIANT: VariantInPrototypeList_Serialize = {
   id: "variant-id",
   idOfPrototype: ID_OF_PROTOTYPE,
   isActive: true,
-  metadataOfGame: { countOfBoardSites: null, countOfPlayers: 2, name: "Tic-Tac-Toe" },
   name: null,
   notes: "",
   optionSelections: [OPTION_SELECTION],
@@ -73,9 +72,23 @@ const CREATION_REQUIREMENTS: ResponseOfVariantCreationRequirements_Serialize = {
       tagsOfArguments: [],
     },
   ],
-  defaultOptionsInEffect: ["Board Size/9x9"],
+  defaultOriginDefinition: {
+    categories: [
+      {
+        idOfBaseOptionItem: ID_OF_OPTION_ITEM,
+        idOfOptionCategory: ID_OF_OPTION_CATEGORY,
+        idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM],
+        selectionMode: "fixed",
+      },
+    ],
+    declarationOrder: INDEX_OF_FIRST_DECLARATION,
+    displayName: "Default game",
+    id: ID_OF_DEFAULT_ORIGIN,
+    idOfPrototype: ID_OF_PROTOTYPE,
+    kind: "defaultGame",
+    priority: PRIORITY_OF_DEFAULT_OPTION,
+  },
   idOfPrototype: ID_OF_PROTOTYPE,
-  metadataOfGame: { countOfBoardSites: 81, countOfPlayers: 2, name: "Tic-Tac-Toe" },
 };
 
 const PROTOTYPE_CONFIGURATION: ResponseOfPrototypeConfiguration_Serialize = {
@@ -172,21 +185,18 @@ describe("Variant list and update schemas", () => {
 });
 
 describe("Variant creation requirements schema", () => {
-  it("validates only game metadata, default options, and option categories/items", () => {
+  it("validates the default origin definition and option categories", () => {
     expect(SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS.safeParse(CREATION_REQUIREMENTS).success).toBe(
       true,
     );
-    expect(CREATION_REQUIREMENTS).not.toHaveProperty("originDefinitions");
+    expect(CREATION_REQUIREMENTS).not.toHaveProperty("metadataOfGame");
+    expect(CREATION_REQUIREMENTS).not.toHaveProperty("defaultOptionsInEffect");
   });
 
-  it("requires every serializable nullable metadata field", () => {
-    const { countOfBoardSites: _countOfBoardSites, ...metadataOfGame } =
-      CREATION_REQUIREMENTS.metadataOfGame;
-    const invalidRequirements = { ...CREATION_REQUIREMENTS, metadataOfGame };
-
-    expect(SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS.safeParse(invalidRequirements).success).toBe(
-      false,
-    );
+  it("requires a default origin definition", () => {
+    const { defaultOriginDefinition: _defaultOriginDefinition, ...requirements } =
+      CREATION_REQUIREMENTS;
+    expect(SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS.safeParse(requirements).success).toBe(false);
   });
 });
 
