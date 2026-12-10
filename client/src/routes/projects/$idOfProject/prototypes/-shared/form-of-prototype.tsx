@@ -18,7 +18,7 @@ import { getMessagesOfFieldErrors } from "@/shared/forms/messages-of-field-error
 import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
 
 const FIELDS_OF_FORM_OF_PROTOTYPE = ["name", "notes", "nameOfSourceFile", "content"] as const;
-const FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT = ["name", "notes", "nameOfSourceFile"] as const;
+const FIELDS_OF_FORM_OF_PROTOTYPE_FOR_EDIT = ["name", "nameOfSourceFile", "notes"] as const;
 type FieldOfFormOfPrototype = (typeof FIELDS_OF_FORM_OF_PROTOTYPE)[number];
 
 const FieldsOfFormOfPrototype = withForm({
@@ -47,22 +47,21 @@ const FieldsOfFormOfPrototype = withForm({
               />
             )}
           </form.AppField>
-        </FieldSetOfForm>
-        <FieldSetOfForm title="Ludii source">
           {mode === "edit" ? (
             <form.AppField name="nameOfSourceFile">
               {(field) => (
                 <field.FieldForText
-                  description="Update the source filename. The original description content is preserved."
                   label="Ludii source filename"
                   maxGraphemes={RULES_OF_PROTOTYPE.nameOfSourceFile.maxGraphemes}
-                  placeholder="Chess.lud"
+                  placeholder="game.lud"
                   required
                 />
               )}
             </form.AppField>
           ) : null}
-          {mode === "create" ? (
+        </FieldSetOfForm>
+        {mode === "create" ? (
+          <FieldSetOfForm title="Ludii source">
             <form.AppField name="content">
               {(contentField) => (
                 <form.AppField name="nameOfSourceFile">
@@ -81,8 +80,8 @@ const FieldsOfFormOfPrototype = withForm({
                 </form.AppField>
               )}
             </form.AppField>
-          ) : null}
-        </FieldSetOfForm>
+          </FieldSetOfForm>
+        ) : null}
       </>
     );
   },

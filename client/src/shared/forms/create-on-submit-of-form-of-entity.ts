@@ -24,6 +24,7 @@ interface PropsOfCreateOnSubmitOfFormOfEntity<
   mode: ModeOfFormOfEntity;
   namesOfEntity: NamesOfEntity;
   onSuccess: (entity: TEntity) => Promise<unknown>;
+  shouldNotifySuccess?: (entity: TEntity) => boolean;
   submit: (value: TValues) => Promise<TEntity>;
 }
 
@@ -104,11 +105,15 @@ const createOnSubmitOfFormOfEntity =
       return;
     }
 
-    addSuccessNotificationOfFormOfEntity({
-      mode: props.mode,
-      nameOfRecord,
-      namesOfEntity: props.namesOfEntity,
-    });
+    const shouldNotifySuccess = props.shouldNotifySuccess?.(entity) ?? true;
+
+    if (shouldNotifySuccess) {
+      addSuccessNotificationOfFormOfEntity({
+        mode: props.mode,
+        nameOfRecord,
+        namesOfEntity: props.namesOfEntity,
+      });
+    }
   };
 
 export { createOnSubmitOfFormOfEntity };

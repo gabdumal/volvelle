@@ -19,6 +19,7 @@ interface PropsOfUseFormOfEntity<
   mode: ModeOfFormOfEntity;
   namesOfEntity: NamesOfEntity;
   onSuccess: (entity: TEntity) => Promise<unknown>;
+  shouldNotifySuccess?: (entity: TEntity) => boolean;
   submit: (value: TValues) => Promise<TEntity>;
   validator: StandardSchemaV1<TValues, unknown>;
 }
@@ -35,6 +36,7 @@ const useFormOfEntity = <
   mode,
   namesOfEntity,
   onSuccess,
+  shouldNotifySuccess,
   submit,
   validator,
 }: PropsOfUseFormOfEntity<TValues, TEntity, TField>) => {
@@ -45,6 +47,7 @@ const useFormOfEntity = <
     mode,
     namesOfEntity,
     onSuccess,
+    shouldNotifySuccess,
     submit,
   });
   const form = useAppForm({

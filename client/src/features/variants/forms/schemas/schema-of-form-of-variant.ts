@@ -5,6 +5,7 @@ import type {
   OptionSelection,
   RequestToCreateVariant_Deserialize,
   ResponseOfVariantCreationRequirements_Serialize,
+  VariantInPrototypeList,
 } from "@/shared/api/generated/variants/commands";
 
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
@@ -17,16 +18,16 @@ const SCHEMA_OF_OPTION_SELECTION_FOR_FORM = z.object({
   idOfOptionItem: z.string(),
 }) satisfies z.ZodType<OptionSelection>;
 
-const VALUES_OF_ACTIVATION_OF_VARIANT_CREATION = ["included", "hidden"] as const;
-type ActivationOfVariantCreation = (typeof VALUES_OF_ACTIVATION_OF_VARIANT_CREATION)[number];
+const VALUES_OF_ACTIVATION_OF_VARIANT = ["included", "hidden"] as const;
+type ActivationOfVariant = (typeof VALUES_OF_ACTIVATION_OF_VARIANT)[number];
 
-const DEFAULT_ACTIVATION_OF_VARIANT_CREATION: ActivationOfVariantCreation = "included";
+const DEFAULT_ACTIVATION_OF_VARIANT: ActivationOfVariant = "included";
 
-const isActivationOfVariantCreation = (value: unknown): value is ActivationOfVariantCreation =>
-  VALUES_OF_ACTIVATION_OF_VARIANT_CREATION.some((activation) => activation === value);
+const isActivationOfVariant = (value: unknown): value is ActivationOfVariant =>
+  VALUES_OF_ACTIVATION_OF_VARIANT.some((activation) => activation === value);
 
-const SCHEMA_OF_FORM_OF_VARIANT_CREATION = z.object({
-  activation: z.enum(VALUES_OF_ACTIVATION_OF_VARIANT_CREATION, {
+const SCHEMA_OF_FORM_OF_VARIANT = z.object({
+  activation: z.enum(VALUES_OF_ACTIVATION_OF_VARIANT, {
     error: "Choose whether this variant should be included or hidden.",
   }),
   name: z
@@ -39,8 +40,8 @@ const SCHEMA_OF_FORM_OF_VARIANT_CREATION = z.object({
   optionSelections: z.array(SCHEMA_OF_OPTION_SELECTION_FOR_FORM),
 });
 
-type ValuesOfFormOfVariantCreation = z.input<typeof SCHEMA_OF_FORM_OF_VARIANT_CREATION>;
-type ValidatedValuesOfFormOfVariantCreation = z.output<typeof SCHEMA_OF_FORM_OF_VARIANT_CREATION>;
+type ValuesOfFormOfVariant = z.input<typeof SCHEMA_OF_FORM_OF_VARIANT>;
+type ValidatedValuesOfFormOfVariant = z.output<typeof SCHEMA_OF_FORM_OF_VARIANT>;
 
 const categoriesInDeclarationOrder = (
   categories: readonly OptionCategoryOfPrototype_Serialize[],
@@ -54,8 +55,8 @@ const itemsInDeclarationOrder = (
 
 const createDefaultValuesOfFormOfVariantCreation = (
   requirements: ResponseOfVariantCreationRequirements_Serialize,
-): ValuesOfFormOfVariantCreation => ({
-  activation: DEFAULT_ACTIVATION_OF_VARIANT_CREATION,
+): ValuesOfFormOfVariant => ({
+  activation: DEFAULT_ACTIVATION_OF_VARIANT,
   name: "",
   notes: "",
   optionSelections: categoriesInDeclarationOrder(requirements.categoriesOfOptions).flatMap(
@@ -79,10 +80,17 @@ const createDefaultValuesOfFormOfVariantCreation = (
   ),
 });
 
+const getValuesOfFormOfVariant = (variant: VariantInPrototypeList): ValuesOfFormOfVariant => ({
+  activation: variant.isActive ? "included" : "hidden",
+  name: variant.name ?? "",
+  notes: variant.notes,
+  optionSelections: variant.optionSelections,
+});
+
 const createSchemaOfFormOfVariantCreation = (
   requirements: ResponseOfVariantCreationRequirements_Serialize,
 ) =>
-  SCHEMA_OF_FORM_OF_VARIANT_CREATION.superRefine((values, context) => {
+  SCHEMA_OF_FORM_OF_VARIANT.superRefine((values, context) => {
     const categories = categoriesInDeclarationOrder(requirements.categoriesOfOptions);
 
     for (const category of categories) {
@@ -143,7 +151,7 @@ const replaceSelectionOfOptionCategory = (
 
 const createRequestOfVariant = (
   requirements: ResponseOfVariantCreationRequirements_Serialize,
-  values: ValidatedValuesOfFormOfVariantCreation,
+  values: ValidatedValuesOfFormOfVariant,
 ): RequestToCreateVariant_Deserialize => {
   const selectionsByIdOfCategory = new Map(
     values.optionSelections.map((selection) => [selection.idOfOptionCategory, selection]),
@@ -165,13 +173,15 @@ const createRequestOfVariant = (
 };
 
 export {
-  DEFAULT_ACTIVATION_OF_VARIANT_CREATION,
+  DEFAULT_ACTIVATION_OF_VARIANT,
+  SCHEMA_OF_FORM_OF_VARIANT,
   createDefaultValuesOfFormOfVariantCreation,
   createRequestOfVariant,
   replaceSelectionOfOptionCategory,
   createSchemaOfFormOfVariantCreation,
   categoriesInDeclarationOrder,
+  getValuesOfFormOfVariant,
   itemsInDeclarationOrder,
-  isActivationOfVariantCreation,
+  isActivationOfVariant,
 };
-export type { ValuesOfFormOfVariantCreation, ValidatedValuesOfFormOfVariantCreation };
+export type { ValuesOfFormOfVariant, ValidatedValuesOfFormOfVariant };

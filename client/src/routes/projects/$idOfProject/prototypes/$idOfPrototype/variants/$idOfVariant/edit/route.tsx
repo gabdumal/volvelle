@@ -5,103 +5,30 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 
-import type {
-  ResponseOfVariantUpdate,
-  VariantInPrototypeList,
-} from "@/shared/api/generated/variants/commands";
+import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
 
-import { ErrorFromVariantApi } from "@/features/variants/data-access/api-of-variant";
 import { DEFINITION_OF_VARIANT } from "@/features/variants/data-access/definition-of-variant";
-import { useUpdateAnnotationsMutationOfVariant } from "@/features/variants/data-access/mutations-of-variant";
-import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
 import {
-  FIELDS_OF_FORM_OF_VARIANT_ANNOTATIONS,
-  type FieldOfFormOfVariantAnnotations,
-  SCHEMA_OF_FORM_OF_VARIANT_ANNOTATIONS,
-  type ValuesOfFormOfVariantAnnotations,
-  getValuesOfFormOfVariantAnnotations,
-} from "@/features/variants/forms/schemas/schema-of-form-of-variant-annotations";
+  useUpdateActivationMutationOfVariant,
+  useUpdateAnnotationsMutationOfVariant,
+} from "@/features/variants/data-access/mutations-of-variant";
+import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
+import { getValuesOfFormOfVariant } from "@/features/variants/forms/schemas/schema-of-form-of-variant";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/state-of-missing-variant";
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
+import { FormOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/-shared/form-of-variant";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
-import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
-import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
-import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
 import { EMPTY } from "@/shared/lib/utils";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
-
-interface PropsOfFormOfVariantAnnotations {
-  defaultValues: ValuesOfFormOfVariantAnnotations;
-  onCancel: () => Promise<unknown>;
-  onSuccess: (variant: ResponseOfVariantUpdate) => Promise<unknown>;
-  submit: (values: ValuesOfFormOfVariantAnnotations) => Promise<ResponseOfVariantUpdate>;
-}
-
-const FormOfVariantAnnotations = ({
-  defaultValues,
-  onCancel,
-  onSuccess,
-  submit,
-}: PropsOfFormOfVariantAnnotations) => {
-  const form = useFormOfEntity<
-    ValuesOfFormOfVariantAnnotations,
-    ResponseOfVariantUpdate,
-    FieldOfFormOfVariantAnnotations
-  >({
-    allowedFields: FIELDS_OF_FORM_OF_VARIANT_ANNOTATIONS,
-    defaultValues,
-    getNameOfRecord: labelOfVariant,
-    getServerFieldError: (error) =>
-      error instanceof ErrorFromVariantApi
-        ? { field: error.field ?? null, message: error.message }
-        : null,
-    mode: "edit",
-    namesOfEntity: DEFINITION_OF_VARIANT.names,
-    onSuccess,
-    submit,
-    validator: SCHEMA_OF_FORM_OF_VARIANT_ANNOTATIONS,
-  });
-
-  return (
-    <form.AppForm>
-      <form.FormOfEntity
-        mode="edit"
-        namesOfEntity={DEFINITION_OF_VARIANT.names}
-        onCancel={onCancel}
-      >
-        <FieldSetOfForm title="Definitions">
-          <form.AppField name="name">
-            {(field) => (
-              <field.FieldForText
-                label="Name (optional)"
-                maxGraphemes={RULES_OF_VARIANT.name.maxGraphemes}
-                placeholder="Add a name"
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="notes">
-            {(field) => (
-              <field.FieldForTextarea
-                label="Notes"
-                maxGraphemes={RULES_OF_VARIANT.notes.maxGraphemes}
-                placeholder="Add context about this variant…"
-              />
-            )}
-          </form.AppField>
-        </FieldSetOfForm>
-      </form.FormOfEntity>
-    </form.AppForm>
-  );
-};
 
 interface PropsOfPageToEditVariant {
   ancestors: readonly AncestorOfResource[];
@@ -118,19 +45,31 @@ const PageToEditVariant = ({
   refreshErrorOfContext,
   variant,
 }: PropsOfPageToEditVariant) => {
-  const mutation = useUpdateAnnotationsMutationOfVariant();
+  const mutationOfActivation = useUpdateActivationMutationOfVariant();
+  const mutationOfAnnotations = useUpdateAnnotationsMutationOfVariant();
   const { idOfPrototype } = variant;
   const navigate = useNavigate({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit",
   });
 
-  const submit = async (values: ValuesOfFormOfVariantAnnotations) =>
-    await mutation.mutateAsync({
+  const submit = async (values: ReturnType<typeof getValuesOfFormOfVariant>) => {
+    const updatedVariant = await mutationOfAnnotations.mutateAsync({
       idOfPrototype: variant.idOfPrototype,
       idOfVariant: variant.id,
       name: values.name.trim().length > EMPTY ? values.name.trim() : null,
       notes: values.notes,
     });
+    const isActive = values.activation === "included";
+
+    if (isActive !== variant.isActive) {
+      await mutationOfActivation.mutateAsync({
+        idOfPrototype: variant.idOfPrototype,
+        updates: [{ idOfVariant: variant.id, isActive }],
+      });
+    }
+
+    return updatedVariant;
+  };
 
   const navigateToVariantDetails = async (idOfVariant: string): Promise<void> => {
     await navigate({
@@ -154,9 +93,10 @@ const PageToEditVariant = ({
           onRetry={onRetryContext}
         />
       )}
-      <FormOfVariantAnnotations
-        defaultValues={getValuesOfFormOfVariantAnnotations(variant)}
+      <FormOfVariant
+        defaultValues={getValuesOfFormOfVariant(variant)}
         key={variant.id}
+        mode="edit"
         onCancel={async () => {
           await navigateToVariantDetails(variant.id);
         }}

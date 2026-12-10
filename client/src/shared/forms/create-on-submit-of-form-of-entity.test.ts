@@ -56,6 +56,31 @@ describe("createOnSubmitOfFormOfEntity", () => {
     expect(optionsOfToast.description).toContain(VARIANT_WITHOUT_NAME.label);
   });
 
+  it("can suppress the success notification when the requested entity already exists", async () => {
+    const toastAdd = vi.spyOn(toast, "add");
+    const onSuccess = vi.fn(async () => await Promise.resolve("success"));
+    const submit = async () => await Promise.resolve(VARIANT_WITHOUT_NAME);
+    const handleSubmit = createOnSubmitOfFormOfEntity<
+      typeof VALUE_OF_FORM,
+      typeof VARIANT_WITHOUT_NAME,
+      (typeof FIELDS_OF_FORM)[number]
+    >({
+      allowedFields: FIELDS_OF_FORM,
+      getNameOfRecord: (variant) => variant.name ?? variant.label,
+      mode: "create",
+      namesOfEntity: NAMES_OF_VARIANT,
+      onSuccess,
+      shouldNotifySuccess: () => false,
+      submit,
+    });
+
+    const setFieldError = vi.fn<(field: "name", message: string) => void>();
+    await handleSubmit({ setFieldError, value: VALUE_OF_FORM });
+
+    expect(onSuccess).toHaveBeenCalledWith(VARIANT_WITHOUT_NAME);
+    expect(toastAdd).not.toHaveBeenCalled();
+  });
+
   it("uses the supplied record label when success navigation fails", async () => {
     const toastAdd = vi.spyOn(toast, "add");
     const submit = async () => await Promise.resolve(VARIANT_WITHOUT_NAME);

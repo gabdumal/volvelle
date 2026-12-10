@@ -1,17 +1,23 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { VARIANT_CREATION_REQUIREMENTS } from "@/features/variants/development/fixtures-of-variant";
 import {
-  type ValidatedValuesOfFormOfVariantCreation,
+  ALTERNATIVE_VARIANT,
+  VARIANT_CREATION_REQUIREMENTS,
+} from "@/features/variants/development/fixtures-of-variant";
+import {
+  SCHEMA_OF_FORM_OF_VARIANT,
+  type ValidatedValuesOfFormOfVariant,
   createDefaultValuesOfFormOfVariantCreation,
   createRequestOfVariant,
   createSchemaOfFormOfVariantCreation,
+  getValuesOfFormOfVariant,
   replaceSelectionOfOptionCategory,
-} from "@/features/variants/forms/schemas/schema-of-form-of-variant-creation";
+} from "@/features/variants/forms/schemas/schema-of-form-of-variant";
+import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 import { AT_LEAST_ONE, EMPTY } from "@/shared/lib/utils";
 
 const DEFAULT_VALUES = createDefaultValuesOfFormOfVariantCreation(VARIANT_CREATION_REQUIREMENTS);
-const VALID_VALUES: ValidatedValuesOfFormOfVariantCreation = {
+const VALID_VALUES: ValidatedValuesOfFormOfVariant = {
   ...DEFAULT_VALUES,
   name: "  Large board  ",
   notes: "Designer notes",
@@ -26,7 +32,21 @@ const getValuesWithoutDefaultForPlayers = () => ({
   ),
 });
 
-describe("Variant creation form schema", () => {
+describe("Variant form schema", () => {
+  it("allows an unnamed variant and enforces the generated name and notes limits", () => {
+    const validValues = { ...DEFAULT_VALUES, name: "", notes: "" };
+    const overLimitName = "x".repeat(RULES_OF_VARIANT.name.maxGraphemes + AT_LEAST_ONE);
+    const overLimitNotes = "x".repeat(RULES_OF_VARIANT.notes.maxGraphemes + AT_LEAST_ONE);
+
+    expect(SCHEMA_OF_FORM_OF_VARIANT.safeParse(validValues).success).toBe(true);
+    expect(
+      SCHEMA_OF_FORM_OF_VARIANT.safeParse({ ...validValues, name: overLimitName }).success,
+    ).toBe(false);
+    expect(
+      SCHEMA_OF_FORM_OF_VARIANT.safeParse({ ...validValues, notes: overLimitNotes }).success,
+    ).toBe(false);
+  });
+
   it("initializes one selection per category from the Default game configuration", () => {
     expect(DEFAULT_VALUES.optionSelections).toEqual([
       {
@@ -49,6 +69,18 @@ describe("Variant creation form schema", () => {
     expect(schema.safeParse({ ...VALID_VALUES, activation: "hidden" }).success).toBe(true);
     expect(schema.safeParse({ ...VALID_VALUES, activation: "other" }).success).toBe(false);
     expect(createRequestOfVariant(VARIANT_CREATION_REQUIREMENTS, VALID_VALUES).isActive).toBe(true);
+  });
+
+  it("loads an existing variant's definitions and inclusion without changing its options", () => {
+    const defaultValues = getValuesOfFormOfVariant(ALTERNATIVE_VARIANT);
+
+    expect(defaultValues).toEqual({
+      activation: "hidden",
+      name: "Large board",
+      notes: ALTERNATIVE_VARIANT.notes,
+      optionSelections: ALTERNATIVE_VARIANT.optionSelections,
+    });
+    expect(SCHEMA_OF_FORM_OF_VARIANT.safeParse(defaultValues).success).toBe(true);
   });
 
   it("requires exactly one available item per option category", () => {

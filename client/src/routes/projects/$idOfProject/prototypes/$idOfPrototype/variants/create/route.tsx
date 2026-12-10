@@ -16,9 +16,9 @@ import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/defin
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { useCreateVariantMutationOfVariant } from "@/features/variants/data-access/mutations-of-variant";
 import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
-import { createDefaultValuesOfFormOfVariantCreation } from "@/features/variants/forms/schemas/schema-of-form-of-variant-creation";
+import { createDefaultValuesOfFormOfVariantCreation } from "@/features/variants/forms/schemas/schema-of-form-of-variant";
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
-import { FormOfVariantCreation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/create/-components/form-of-variant-creation";
+import { FormOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/-shared/form-of-variant";
 import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
@@ -78,8 +78,9 @@ const PageToCreateVariant = ({
         />
       )}
 
-      <FormOfVariantCreation
+      <FormOfVariant
         defaultValues={createDefaultValuesOfFormOfVariantCreation(requirements)}
+        mode="create"
         onCancel={async () => {
           await navigate({
             params: { idOfProject, idOfPrototype },
