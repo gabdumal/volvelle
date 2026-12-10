@@ -1,26 +1,23 @@
 import type { ReactNode } from "react";
 
 import type {
-  OptionCategoryOfPrototype_Serialize,
+  OptionOfPrototype_Serialize,
   OriginOfVariant,
   VariantInPrototypeList,
 } from "@/shared/api/generated/variants/commands";
 
 import { labelOfOriginOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { Badge } from "@/shared/components/ui/badge";
-import { EMPTY } from "@/shared/lib/utils";
+
+const COUNT_OF_EMPTY_ITEMS = 0;
 
 interface PropsOfBadgesOfVariantOrigins {
   origins: readonly OriginOfVariant[];
 }
 
-interface PropsOfBadgesOfVariantOptions {
-  options: readonly string[];
-}
-
 interface PropsOfBadgesOfVariantOptionSelections {
-  categories: readonly OptionCategoryOfPrototype_Serialize[];
-  variant: Pick<VariantInPrototypeList, "optionSelections" | "optionsInEffect">;
+  options: readonly OptionOfPrototype_Serialize[];
+  variant: Pick<VariantInPrototypeList, "optionSelections">;
 }
 
 interface PropsOfBadgeGroupOfVariant {
@@ -46,42 +43,27 @@ const BadgesOfVariantOrigins = ({ origins }: PropsOfBadgesOfVariantOrigins) => (
   />
 );
 
-const BadgesOfVariantOptions = ({ options }: PropsOfBadgesOfVariantOptions) => (
-  <BadgeGroupOfVariant items={options.map((option) => ({ key: option, label: option }))} />
-);
-
 const BadgesOfVariantOptionSelections = ({
-  categories,
+  options,
   variant,
 }: PropsOfBadgesOfVariantOptionSelections) => {
-  const labels = variant.optionSelections.map((selection) => {
-    const category = categories.find((candidate) => candidate.id === selection.idOfOptionCategory);
-    const item = category?.items.find((candidate) => candidate.id === selection.idOfOptionItem);
+  const items = variant.optionSelections.map((selection) => {
+    const option = options.find((candidate) => candidate.id === selection.idOfOption);
+    const item = option?.items.find((candidate) => candidate.id === selection.idOfOptionItem);
     return {
-      key: `${selection.idOfOptionCategory}:${selection.idOfOptionItem}`,
+      key: `${selection.idOfOption}:${selection.idOfOptionItem}`,
       label:
-        typeof category === "undefined" || typeof item === "undefined"
-          ? null
-          : `${category.heading}: ${item.headingsOfMenu.join(" / ")}`,
+        typeof option === "undefined" || typeof item === "undefined"
+          ? "Option selection unavailable"
+          : `${option.name}: ${item.name}`,
     };
   });
-  const hasCompleteLabels = labels.length > EMPTY && labels.every((item) => item.label !== null);
 
-  if (hasCompleteLabels) {
-    return (
-      <BadgeGroupOfVariant
-        items={labels.flatMap((item) =>
-          item.label === null ? [] : [{ ...item, label: item.label }],
-        )}
-      />
-    );
-  }
-
-  if (variant.optionsInEffect.length > EMPTY) {
-    return <BadgesOfVariantOptions options={variant.optionsInEffect} />;
-  }
-
-  return <span className="text-xs text-muted-foreground">Default options</span>;
+  return items.length === COUNT_OF_EMPTY_ITEMS ? (
+    <span className="text-muted-foreground">No option–item selections.</span>
+  ) : (
+    <BadgeGroupOfVariant items={items} />
+  );
 };
 
 export { BadgesOfVariantOptionSelections, BadgesOfVariantOrigins };

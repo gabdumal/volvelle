@@ -1,4 +1,5 @@
 import type {
+  OptionOfPrototype_Serialize,
   OriginDefinitionOfPrototype,
   ResponseOfPrototypeConfiguration_Serialize,
   ResponseOfVariantCreationRequirements_Serialize,
@@ -7,133 +8,138 @@ import type {
 
 import { IDS_OF_DEVELOPMENT_FIXTURES } from "@/shared/development/ids-of-development-fixtures";
 
-const ID_OF_BOARD_SIZE_CATEGORY = "development-option-category-board-size";
-const ID_OF_PLAYERS_CATEGORY = "development-option-category-players";
+const ID_OF_BOARD_SIZE_OPTION = "development-option-board-size";
+const ID_OF_PLAYERS_OPTION = "development-option-players";
 const ID_OF_BOARD_SIZE_7_BY_7 = "development-option-item-board-size-7x7";
 const ID_OF_BOARD_SIZE_9_BY_9 = "development-option-item-board-size-9x9";
 const ID_OF_PLAYERS_2 = "development-option-item-players-2";
 const ID_OF_PLAYERS_4 = "development-option-item-players-4";
 const ID_OF_DEFAULT_ORIGIN = "development-origin-default-game";
 const ID_OF_BOARD_OPTIONS_ORIGIN = "development-origin-board-options";
+const ID_OF_CLASSIC_RULES_ORIGIN = "development-origin-classic-rules";
 const INDEX_OF_FIRST_DECLARATION = 0;
 const INDEX_OF_SECOND_DECLARATION = 1;
-const PRIORITY_OF_DEFAULT_OPTION = 10;
-const PRIORITY_OF_NO_PREFERENCE = 0;
+const INDEX_OF_THIRD_DECLARATION = 2;
+
+const OPTIONS: OptionOfPrototype_Serialize[] = [
+  {
+    declarationOrder: INDEX_OF_FIRST_DECLARATION,
+    id: ID_OF_BOARD_SIZE_OPTION,
+    idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+    items: [
+      {
+        declarationOrder: INDEX_OF_FIRST_DECLARATION,
+        description: "A compact board.",
+        id: ID_OF_BOARD_SIZE_7_BY_7,
+        name: "7 × 7",
+      },
+      {
+        declarationOrder: INDEX_OF_SECOND_DECLARATION,
+        description: "A larger board.",
+        id: ID_OF_BOARD_SIZE_9_BY_9,
+        name: "9 × 9",
+      },
+    ],
+    name: "Board Size",
+  },
+  {
+    declarationOrder: INDEX_OF_SECOND_DECLARATION,
+    id: ID_OF_PLAYERS_OPTION,
+    idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+    items: [
+      {
+        declarationOrder: INDEX_OF_FIRST_DECLARATION,
+        description: "Two-player game.",
+        id: ID_OF_PLAYERS_2,
+        name: "2 players",
+      },
+      {
+        declarationOrder: INDEX_OF_SECOND_DECLARATION,
+        description: "Four-player game.",
+        id: ID_OF_PLAYERS_4,
+        name: "4 players",
+      },
+    ],
+    name: "Players",
+  },
+];
 
 const DEFAULT_ORIGIN_DEFINITION = {
-  categories: [
-    {
-      idOfBaseOptionItem: ID_OF_BOARD_SIZE_7_BY_7,
-      idOfOptionCategory: ID_OF_BOARD_SIZE_CATEGORY,
-      idsOfAllowedOptionItems: [ID_OF_BOARD_SIZE_7_BY_7],
-      selectionMode: "fixed",
-    },
-    {
-      idOfBaseOptionItem: ID_OF_PLAYERS_2,
-      idOfOptionCategory: ID_OF_PLAYERS_CATEGORY,
-      idsOfAllowedOptionItems: [ID_OF_PLAYERS_2],
-      selectionMode: "fixed",
-    },
-  ],
   declarationOrder: INDEX_OF_FIRST_DECLARATION,
   displayName: "Default game",
   id: ID_OF_DEFAULT_ORIGIN,
   idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
   kind: "defaultGame",
-  priority: PRIORITY_OF_DEFAULT_OPTION,
+  options: [
+    {
+      idOfBaseItem: ID_OF_BOARD_SIZE_7_BY_7,
+      idOfOption: ID_OF_BOARD_SIZE_OPTION,
+      idsOfAllowedItems: [ID_OF_BOARD_SIZE_7_BY_7],
+      selectionMode: "fixed",
+    },
+    {
+      idOfBaseItem: ID_OF_PLAYERS_2,
+      idOfOption: ID_OF_PLAYERS_OPTION,
+      idsOfAllowedItems: [ID_OF_PLAYERS_2],
+      selectionMode: "fixed",
+    },
+  ],
+} satisfies OriginDefinitionOfPrototype;
+
+const BOARD_OPTIONS_ORIGIN = {
+  declarationOrder: INDEX_OF_SECOND_DECLARATION,
+  displayName: "Board Options",
+  id: ID_OF_BOARD_OPTIONS_ORIGIN,
+  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+  kind: "ruleset",
+  options: [
+    {
+      idOfBaseItem: ID_OF_BOARD_SIZE_7_BY_7,
+      idOfOption: ID_OF_BOARD_SIZE_OPTION,
+      idsOfAllowedItems: [ID_OF_BOARD_SIZE_7_BY_7, ID_OF_BOARD_SIZE_9_BY_9],
+      selectionMode: "variation",
+    },
+    {
+      idOfBaseItem: ID_OF_PLAYERS_2,
+      idOfOption: ID_OF_PLAYERS_OPTION,
+      idsOfAllowedItems: [ID_OF_PLAYERS_2],
+      selectionMode: "fixed",
+    },
+  ],
+} satisfies OriginDefinitionOfPrototype;
+
+const CLASSIC_RULES_ORIGIN = {
+  declarationOrder: INDEX_OF_THIRD_DECLARATION,
+  displayName: "Classic Rules",
+  id: ID_OF_CLASSIC_RULES_ORIGIN,
+  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+  kind: "ruleset",
+  options: [
+    {
+      idOfBaseItem: ID_OF_BOARD_SIZE_7_BY_7,
+      idOfOption: ID_OF_BOARD_SIZE_OPTION,
+      idsOfAllowedItems: [ID_OF_BOARD_SIZE_7_BY_7],
+      selectionMode: "fixed",
+    },
+    {
+      idOfBaseItem: ID_OF_PLAYERS_2,
+      idOfOption: ID_OF_PLAYERS_OPTION,
+      idsOfAllowedItems: [ID_OF_PLAYERS_2],
+      selectionMode: "fixed",
+    },
+  ],
 } satisfies OriginDefinitionOfPrototype;
 
 const VARIANT_CREATION_REQUIREMENTS = {
-  categoriesOfOptions: [
-    {
-      declarationOrder: 0,
-      heading: "Board Size",
-      id: ID_OF_BOARD_SIZE_CATEGORY,
-      idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
-      items: [
-        {
-          arguments: [{ expression: "7", name: "dim" }],
-          declarationOrder: 0,
-          description: "A compact board.",
-          headingsOfMenu: ["7 × 7"],
-          id: ID_OF_BOARD_SIZE_7_BY_7,
-          priority: 10,
-          selection: "Board Size/7x7",
-        },
-        {
-          arguments: [{ expression: "9", name: "dim" }],
-          declarationOrder: 1,
-          description: "A larger board.",
-          headingsOfMenu: ["9 × 9"],
-          id: ID_OF_BOARD_SIZE_9_BY_9,
-          priority: 0,
-          selection: "Board Size/9x9",
-        },
-      ],
-      tag: "Board Size",
-      tagsOfArguments: ["dim"],
-    },
-    {
-      declarationOrder: 1,
-      heading: "Players",
-      id: ID_OF_PLAYERS_CATEGORY,
-      idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
-      items: [
-        {
-          arguments: [{ expression: "2", name: "players" }],
-          declarationOrder: 0,
-          description: "Two-player game.",
-          headingsOfMenu: ["2 players"],
-          id: ID_OF_PLAYERS_2,
-          priority: 10,
-          selection: "Players/2",
-        },
-        {
-          arguments: [{ expression: "4", name: "players" }],
-          declarationOrder: 1,
-          description: "Four-player game.",
-          headingsOfMenu: ["4 players"],
-          id: ID_OF_PLAYERS_4,
-          priority: 0,
-          selection: "Players/4",
-        },
-      ],
-      tag: "Players",
-      tagsOfArguments: ["players"],
-    },
-  ],
   defaultOriginDefinition: DEFAULT_ORIGIN_DEFINITION,
   idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+  options: OPTIONS,
 } satisfies ResponseOfVariantCreationRequirements_Serialize;
 
 const PROTOTYPE_CONFIGURATION = {
-  categoriesOfOptions: VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions,
   idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
-  originDefinitions: [
-    DEFAULT_ORIGIN_DEFINITION,
-    {
-      categories: [
-        {
-          idOfBaseOptionItem: ID_OF_BOARD_SIZE_7_BY_7,
-          idOfOptionCategory: ID_OF_BOARD_SIZE_CATEGORY,
-          idsOfAllowedOptionItems: [ID_OF_BOARD_SIZE_7_BY_7, ID_OF_BOARD_SIZE_9_BY_9],
-          selectionMode: "variation",
-        },
-        {
-          idOfBaseOptionItem: ID_OF_PLAYERS_2,
-          idOfOptionCategory: ID_OF_PLAYERS_CATEGORY,
-          idsOfAllowedOptionItems: [ID_OF_PLAYERS_2],
-          selectionMode: "fixed",
-        },
-      ],
-      declarationOrder: INDEX_OF_SECOND_DECLARATION,
-      displayName: "Board Options",
-      id: ID_OF_BOARD_OPTIONS_ORIGIN,
-      idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
-      kind: "ruleset",
-      priority: PRIORITY_OF_NO_PREFERENCE,
-    },
-  ],
+  options: OPTIONS,
+  originDefinitions: [DEFAULT_ORIGIN_DEFINITION, BOARD_OPTIONS_ORIGIN, CLASSIC_RULES_ORIGIN],
 } satisfies ResponseOfPrototypeConfiguration_Serialize;
 
 const VARIANT = {
@@ -144,10 +150,9 @@ const VARIANT = {
   name: "Standard board",
   notes: "The default configuration, also covered by the Board Options ruleset.",
   optionSelections: [
-    { idOfOptionCategory: ID_OF_BOARD_SIZE_CATEGORY, idOfOptionItem: ID_OF_BOARD_SIZE_7_BY_7 },
-    { idOfOptionCategory: ID_OF_PLAYERS_CATEGORY, idOfOptionItem: ID_OF_PLAYERS_2 },
+    { idOfOption: ID_OF_BOARD_SIZE_OPTION, idOfOptionItem: ID_OF_BOARD_SIZE_7_BY_7 },
+    { idOfOption: ID_OF_PLAYERS_OPTION, idOfOptionItem: ID_OF_PLAYERS_2 },
   ],
-  optionsInEffect: ["Board Size/7x7", "Players/2"],
   origins: [
     {
       displayName: "Default game",
@@ -157,6 +162,11 @@ const VARIANT = {
     {
       displayName: "Board Options",
       idOfOriginDefinition: ID_OF_BOARD_OPTIONS_ORIGIN,
+      kind: "ruleset",
+    },
+    {
+      displayName: "Classic Rules",
+      idOfOriginDefinition: ID_OF_CLASSIC_RULES_ORIGIN,
       kind: "ruleset",
     },
   ],
@@ -170,10 +180,9 @@ const ALTERNATIVE_VARIANT = {
   name: "Large board",
   notes: "A non-default configuration that matches the Board Options ruleset.",
   optionSelections: [
-    { idOfOptionCategory: ID_OF_BOARD_SIZE_CATEGORY, idOfOptionItem: ID_OF_BOARD_SIZE_9_BY_9 },
-    { idOfOptionCategory: ID_OF_PLAYERS_CATEGORY, idOfOptionItem: ID_OF_PLAYERS_2 },
+    { idOfOption: ID_OF_BOARD_SIZE_OPTION, idOfOptionItem: ID_OF_BOARD_SIZE_9_BY_9 },
+    { idOfOption: ID_OF_PLAYERS_OPTION, idOfOptionItem: ID_OF_PLAYERS_2 },
   ],
-  optionsInEffect: ["Board Size/9x9", "Players/2"],
   origins: [
     {
       displayName: "Board Options",
@@ -191,10 +200,9 @@ const VARIANT_WITHOUT_ORIGIN = {
   name: "Four-player configuration",
   notes: "A valid configuration not described by any named origin definition.",
   optionSelections: [
-    { idOfOptionCategory: ID_OF_BOARD_SIZE_CATEGORY, idOfOptionItem: ID_OF_BOARD_SIZE_7_BY_7 },
-    { idOfOptionCategory: ID_OF_PLAYERS_CATEGORY, idOfOptionItem: ID_OF_PLAYERS_4 },
+    { idOfOption: ID_OF_BOARD_SIZE_OPTION, idOfOptionItem: ID_OF_BOARD_SIZE_7_BY_7 },
+    { idOfOption: ID_OF_PLAYERS_OPTION, idOfOptionItem: ID_OF_PLAYERS_4 },
   ],
-  optionsInEffect: ["Board Size/7x7", "Players/4"],
   origins: [],
 } satisfies VariantInPrototypeList_Serialize;
 

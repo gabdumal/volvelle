@@ -5,64 +5,27 @@ import {
   apiOfVariant,
   isNotFoundErrorOfVariant,
 } from "@/features/variants/data-access/api-of-variant";
+import {
+  PROTOTYPE_CONFIGURATION,
+  VARIANT,
+  VARIANT_CREATION_REQUIREMENTS,
+} from "@/features/variants/development/fixtures-of-variant";
 import { ERROR_CODES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/errors";
 import {
   type RequestToCreateVariant_Deserialize,
-  type ResponseOfPrototypeConfiguration_Serialize,
-  type ResponseOfVariantCreationRequirements_Serialize,
   type ResponseOfVariantCreation_Serialize,
-  type VariantInPrototypeList_Serialize,
   commands,
 } from "@/shared/api/generated/variants/commands";
 import { ERROR_CODES_OF_VARIANT } from "@/shared/api/generated/variants/errors";
 
-const ID_OF_PROTOTYPE = "prototype-id";
-const ID_OF_OPTION_CATEGORY = "category-board-size";
-const ID_OF_OPTION_ITEM = "item-9x9";
+const ID_OF_PROTOTYPE = VARIANT.idOfPrototype;
 
 const REQUEST_TO_CREATE_VARIANT: RequestToCreateVariant_Deserialize = {
   idOfPrototype: ID_OF_PROTOTYPE,
   isActive: true,
   name: "Configured variant",
   notes: "Designer notes",
-  optionSelections: [
-    {
-      idOfOptionCategory: ID_OF_OPTION_CATEGORY,
-      idOfOptionItem: ID_OF_OPTION_ITEM,
-    },
-  ],
-};
-
-const VARIANT: VariantInPrototypeList_Serialize = {
-  fingerprint: "sha256:test",
-  id: "variant-id",
-  idOfPrototype: ID_OF_PROTOTYPE,
-  isActive: true,
-  name: "Configured variant",
-  notes: "Designer notes",
-  optionSelections: REQUEST_TO_CREATE_VARIANT.optionSelections,
-  optionsInEffect: ["Board Size/9x9"],
-  origins: [],
-};
-
-const CREATION_REQUIREMENTS: ResponseOfVariantCreationRequirements_Serialize = {
-  categoriesOfOptions: [],
-  defaultOriginDefinition: {
-    categories: [],
-    declarationOrder: 0,
-    displayName: "Default game",
-    id: "default-origin",
-    idOfPrototype: ID_OF_PROTOTYPE,
-    kind: "defaultGame",
-    priority: 0,
-  },
-  idOfPrototype: ID_OF_PROTOTYPE,
-};
-
-const PROTOTYPE_CONFIGURATION: ResponseOfPrototypeConfiguration_Serialize = {
-  categoriesOfOptions: [],
-  idOfPrototype: ID_OF_PROTOTYPE,
-  originDefinitions: [],
+  optionSelections: VARIANT.optionSelections,
 };
 
 const createResult = (alreadyExisted: boolean): ResponseOfVariantCreation_Serialize => ({
@@ -104,10 +67,10 @@ describe("Variant operation APIs", () => {
   it("loads creation requirements through their independent command", async () => {
     const getRequirements = vi
       .spyOn(commands, "getRequirementsForVariantCreation")
-      .mockResolvedValue({ data: CREATION_REQUIREMENTS, status: "ok" });
+      .mockResolvedValue({ data: VARIANT_CREATION_REQUIREMENTS, status: "ok" });
 
     await expect(apiOfVariant.getCreationRequirements(ID_OF_PROTOTYPE)).resolves.toEqual(
-      CREATION_REQUIREMENTS,
+      VARIANT_CREATION_REQUIREMENTS,
     );
     expect(getRequirements).toHaveBeenCalledWith(ID_OF_PROTOTYPE);
   });

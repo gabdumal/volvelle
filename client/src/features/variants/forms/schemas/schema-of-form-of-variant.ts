@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type {
-  OptionCategoryOfPrototype_Serialize,
+  OptionOfPrototype_Serialize,
   OptionSelection,
   RequestToCreateVariant_Deserialize,
   ResponseOfVariantCreationRequirements_Serialize,
@@ -14,7 +14,7 @@ import { countGraphemes } from "@/shared/lib/strings";
 import { AT_LEAST_ONE, EMPTY, INDEX_OF_FIRST } from "@/shared/lib/utils";
 
 const SCHEMA_OF_OPTION_SELECTION_FOR_FORM = z.object({
-  idOfOptionCategory: z.string(),
+  idOfOption: z.string(),
   idOfOptionItem: z.string(),
 }) satisfies z.ZodType<OptionSelection>;
 
@@ -43,14 +43,14 @@ const SCHEMA_OF_FORM_OF_VARIANT = z.object({
 type ValuesOfFormOfVariant = z.input<typeof SCHEMA_OF_FORM_OF_VARIANT>;
 type ValidatedValuesOfFormOfVariant = z.output<typeof SCHEMA_OF_FORM_OF_VARIANT>;
 
-const categoriesInDeclarationOrder = (
-  categories: readonly OptionCategoryOfPrototype_Serialize[],
-): OptionCategoryOfPrototype_Serialize[] =>
-  [...categories].sort((left, right) => left.declarationOrder - right.declarationOrder);
+const optionsInDeclarationOrder = (
+  options: readonly OptionOfPrototype_Serialize[],
+): OptionOfPrototype_Serialize[] =>
+  [...options].sort((left, right) => left.declarationOrder - right.declarationOrder);
 
 const itemsInDeclarationOrder = (
-  items: OptionCategoryOfPrototype_Serialize["items"],
-): OptionCategoryOfPrototype_Serialize["items"] =>
+  items: OptionOfPrototype_Serialize["items"],
+): OptionOfPrototype_Serialize["items"] =>
   [...items].sort((left, right) => left.declarationOrder - right.declarationOrder);
 
 const createDefaultValuesOfFormOfVariantCreation = (
@@ -59,25 +59,18 @@ const createDefaultValuesOfFormOfVariantCreation = (
   activation: DEFAULT_ACTIVATION_OF_VARIANT,
   name: "",
   notes: "",
-  optionSelections: categoriesInDeclarationOrder(requirements.categoriesOfOptions).flatMap(
-    (category) => {
-      const defaultCategory = requirements.defaultOriginDefinition.categories.find(
-        (candidate) => candidate.idOfOptionCategory === category.id,
-      );
-      const defaultItem = itemsInDeclarationOrder(category.items).find(
-        (item) => item.id === defaultCategory?.idOfBaseOptionItem,
-      );
+  optionSelections: optionsInDeclarationOrder(requirements.options).flatMap((option) => {
+    const defaultOption = requirements.defaultOriginDefinition.options.find(
+      (candidate) => candidate.idOfOption === option.id,
+    );
+    const defaultItem = itemsInDeclarationOrder(option.items).find(
+      (item) => item.id === defaultOption?.idOfBaseItem,
+    );
 
-      return typeof defaultItem === "undefined"
-        ? []
-        : [
-            {
-              idOfOptionCategory: category.id,
-              idOfOptionItem: defaultItem.id,
-            },
-          ];
-    },
-  ),
+    return typeof defaultItem === "undefined"
+      ? []
+      : [{ idOfOption: option.id, idOfOptionItem: defaultItem.id }];
+  }),
 });
 
 const getValuesOfFormOfVariant = (variant: VariantInPrototypeList): ValuesOfFormOfVariant => ({
@@ -91,70 +84,65 @@ const createSchemaOfFormOfVariantCreation = (
   requirements: ResponseOfVariantCreationRequirements_Serialize,
 ) =>
   SCHEMA_OF_FORM_OF_VARIANT.superRefine((values, context) => {
-    const categories = categoriesInDeclarationOrder(requirements.categoriesOfOptions);
+    const options = optionsInDeclarationOrder(requirements.options);
 
-    for (const category of categories) {
-      const selectionsOfCategory = values.optionSelections.filter(
-        (selection) => selection.idOfOptionCategory === category.id,
+    for (const option of options) {
+      const selectionsOfOption = values.optionSelections.filter(
+        (selection) => selection.idOfOption === option.id,
       );
 
-      if (selectionsOfCategory.length === AT_LEAST_ONE) {
-        const selectedItem = category.items.find(
-          (item) => item.id === selectionsOfCategory[INDEX_OF_FIRST].idOfOptionItem,
+      if (selectionsOfOption.length === AT_LEAST_ONE) {
+        const selectedItem = option.items.find(
+          (item) => item.id === selectionsOfOption[INDEX_OF_FIRST].idOfOptionItem,
         );
 
         if (typeof selectedItem === "undefined") {
           context.addIssue({
             code: "custom",
-            message: `Choose an available item for ${category.heading}.`,
+            message: `Choose an available item for ${option.name}.`,
             path: ["optionSelections"],
           });
         }
       } else {
         context.addIssue({
           code: "custom",
-          message: `Choose exactly one option for ${category.heading}.`,
+          message: `Choose exactly one item for ${option.name}.`,
           path: ["optionSelections"],
         });
       }
     }
 
-    const idsOfCategories = new Set(categories.map((category) => category.id));
+    const idsOfOptions = new Set(options.map((option) => option.id));
 
-    if (
-      values.optionSelections.some(
-        (selection) => !idsOfCategories.has(selection.idOfOptionCategory),
-      )
-    ) {
+    if (values.optionSelections.some((selection) => !idsOfOptions.has(selection.idOfOption))) {
       context.addIssue({
         code: "custom",
-        message:
-          "The selection contains an option category that is not available for this prototype.",
+        message: "The selection contains an option that is not available for this prototype.",
         path: ["optionSelections"],
       });
     }
   });
 
-const replaceSelectionOfOptionCategory = (
+const replaceSelectionOfOption = (
   selections: readonly OptionSelection[],
-  idOfOptionCategory: string,
+  idOfOption: string,
   idOfOptionItem: string | null,
 ): OptionSelection[] => {
-  const selectionsOfOtherCategories = selections.filter(
-    (selection) => selection.idOfOptionCategory !== idOfOptionCategory,
+  const selectionsOfOtherOptions = selections.filter(
+    (selection) => selection.idOfOption !== idOfOption,
   );
 
   return idOfOptionItem === null || idOfOptionItem.length === EMPTY
-    ? selectionsOfOtherCategories
-    : [...selectionsOfOtherCategories, { idOfOptionCategory, idOfOptionItem }];
+    ? selectionsOfOtherOptions
+    : [...selectionsOfOtherOptions, { idOfOption, idOfOptionItem }];
 };
 
 const createRequestOfVariant = (
   requirements: ResponseOfVariantCreationRequirements_Serialize,
   values: ValidatedValuesOfFormOfVariant,
 ): RequestToCreateVariant_Deserialize => {
-  const selectionsByIdOfCategory = new Map(
-    values.optionSelections.map((selection) => [selection.idOfOptionCategory, selection]),
+  const selectionsByIdOfOption = new Map(
+    values.optionSelections.map((selection) => [selection.idOfOption, selection]),
   );
   const name = values.name.trim();
 
@@ -163,12 +151,10 @@ const createRequestOfVariant = (
     isActive: values.activation === "included",
     name: name.length === EMPTY ? null : name,
     notes: values.notes,
-    optionSelections: categoriesInDeclarationOrder(requirements.categoriesOfOptions).flatMap(
-      (category) => {
-        const selection = selectionsByIdOfCategory.get(category.id);
-        return typeof selection === "undefined" ? [] : [selection];
-      },
-    ),
+    optionSelections: optionsInDeclarationOrder(requirements.options).flatMap((option) => {
+      const selection = selectionsByIdOfOption.get(option.id);
+      return typeof selection === "undefined" ? [] : [selection];
+    }),
   };
 };
 
@@ -177,9 +163,9 @@ export {
   SCHEMA_OF_FORM_OF_VARIANT,
   createDefaultValuesOfFormOfVariantCreation,
   createRequestOfVariant,
-  replaceSelectionOfOptionCategory,
+  replaceSelectionOfOption,
   createSchemaOfFormOfVariantCreation,
-  categoriesInDeclarationOrder,
+  optionsInDeclarationOrder,
   getValuesOfFormOfVariant,
   itemsInDeclarationOrder,
   isActivationOfVariant,

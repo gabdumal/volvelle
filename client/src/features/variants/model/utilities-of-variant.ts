@@ -1,4 +1,5 @@
 import type {
+  OptionOfPrototype_Serialize,
   OriginOfVariant,
   VariantInPrototypeList,
 } from "@/shared/api/generated/variants/commands";
@@ -49,14 +50,26 @@ const hasStatusOfVariant = (
   (filter === "included" && variant.isActive) ||
   (filter === "hidden" && !variant.isActive);
 
-const searchableTextOfVariant = (variant: VariantInPrototypeList): string =>
-  [
+const searchableTextOfVariant = (
+  variant: VariantInPrototypeList,
+  options: readonly OptionOfPrototype_Serialize[],
+): string => {
+  const labelsOfSelections = variant.optionSelections.map((selection) => {
+    const option = options.find((candidate) => candidate.id === selection.idOfOption);
+    const item = option?.items.find((candidate) => candidate.id === selection.idOfOptionItem);
+    return typeof option === "undefined" || typeof item === "undefined"
+      ? ""
+      : `${option.name} ${item.name}`;
+  });
+
+  return [
     variant.name ?? "",
-    variant.optionsInEffect.join(" "),
+    labelsOfSelections.join(" "),
     variant.origins.map(labelOfOriginOfVariant).join(" "),
   ]
     .join(" ")
     .toLocaleLowerCase();
+};
 
 const createActivationUpdates = (
   variants: readonly VariantInPrototypeList[],

@@ -11,7 +11,7 @@ import {
   createRequestOfVariant,
   createSchemaOfFormOfVariantCreation,
   getValuesOfFormOfVariant,
-  replaceSelectionOfOptionCategory,
+  replaceSelectionOfOption,
 } from "@/features/variants/forms/schemas/schema-of-form-of-variant";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 import { AT_LEAST_ONE, EMPTY } from "@/shared/lib/utils";
@@ -26,9 +26,7 @@ const VALID_VALUES: ValidatedValuesOfFormOfVariant = {
 const getValuesWithoutDefaultForPlayers = () => ({
   ...VALID_VALUES,
   optionSelections: DEFAULT_VALUES.optionSelections.filter(
-    (selection) =>
-      selection.idOfOptionCategory !==
-      VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[AT_LEAST_ONE].id,
+    (selection) => selection.idOfOption !== VARIANT_CREATION_REQUIREMENTS.options[AT_LEAST_ONE].id,
   ),
 });
 
@@ -47,16 +45,15 @@ describe("Variant form schema", () => {
     ).toBe(false);
   });
 
-  it("initializes one selection per category from the Default game configuration", () => {
+  it("initializes one selection per option from the Default game origin", () => {
     expect(DEFAULT_VALUES.optionSelections).toEqual([
       {
-        idOfOptionCategory: VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[EMPTY].id,
-        idOfOptionItem: VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[EMPTY].items[EMPTY].id,
+        idOfOption: VARIANT_CREATION_REQUIREMENTS.options[EMPTY].id,
+        idOfOptionItem: VARIANT_CREATION_REQUIREMENTS.options[EMPTY].items[EMPTY].id,
       },
       {
-        idOfOptionCategory: VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[AT_LEAST_ONE].id,
-        idOfOptionItem:
-          VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[AT_LEAST_ONE].items[EMPTY].id,
+        idOfOption: VARIANT_CREATION_REQUIREMENTS.options[AT_LEAST_ONE].id,
+        idOfOptionItem: VARIANT_CREATION_REQUIREMENTS.options[AT_LEAST_ONE].items[EMPTY].id,
       },
     ]);
     expect(DEFAULT_VALUES.activation).toBe("included");
@@ -71,7 +68,7 @@ describe("Variant form schema", () => {
     expect(createRequestOfVariant(VARIANT_CREATION_REQUIREMENTS, VALID_VALUES).isActive).toBe(true);
   });
 
-  it("loads an existing variant's definitions and inclusion without changing its options", () => {
+  it("loads an existing variant's definitions and inclusion without changing its selections", () => {
     const defaultValues = getValuesOfFormOfVariant(ALTERNATIVE_VARIANT);
 
     expect(defaultValues).toEqual({
@@ -83,50 +80,51 @@ describe("Variant form schema", () => {
     expect(SCHEMA_OF_FORM_OF_VARIANT.safeParse(defaultValues).success).toBe(true);
   });
 
-  it("requires exactly one available item per option category", () => {
+  it("requires exactly one available item per option", () => {
     const schema = createSchemaOfFormOfVariantCreation(VARIANT_CREATION_REQUIREMENTS);
 
     expect(schema.safeParse(VALID_VALUES).success).toBe(true);
     expect(schema.safeParse({ ...VALID_VALUES, optionSelections: [] }).success).toBe(false);
     expect(schema.safeParse(getValuesWithoutDefaultForPlayers()).success).toBe(false);
+    expect(
+      schema.safeParse({
+        ...VALID_VALUES,
+        optionSelections: [...VALID_VALUES.optionSelections, VALID_VALUES.optionSelections[EMPTY]],
+      }).success,
+    ).toBe(false);
   });
 
-  it("replaces only the selected category and preserves the remaining selections", () => {
-    const [boardCategory, playerCategory] = DEFAULT_VALUES.optionSelections;
+  it("replaces only the selected option and preserves the remaining selections", () => {
+    const [boardOption, playersOption] = DEFAULT_VALUES.optionSelections;
     const idOfAlternativeBoardItem =
-      VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[EMPTY].items[AT_LEAST_ONE].id;
+      VARIANT_CREATION_REQUIREMENTS.options[EMPTY].items[AT_LEAST_ONE].id;
 
     expect(
-      replaceSelectionOfOptionCategory(
+      replaceSelectionOfOption(
         DEFAULT_VALUES.optionSelections,
-        boardCategory.idOfOptionCategory,
+        boardOption.idOfOption,
         idOfAlternativeBoardItem,
       ),
     ).toEqual([
-      playerCategory,
+      playersOption,
       {
-        idOfOptionCategory: boardCategory.idOfOptionCategory,
+        idOfOption: boardOption.idOfOption,
         idOfOptionItem: idOfAlternativeBoardItem,
       },
     ]);
     expect(
-      replaceSelectionOfOptionCategory(
-        DEFAULT_VALUES.optionSelections,
-        boardCategory.idOfOptionCategory,
-        null,
-      ),
-    ).toEqual([playerCategory]);
+      replaceSelectionOfOption(DEFAULT_VALUES.optionSelections, boardOption.idOfOption, null),
+    ).toEqual([playersOption]);
   });
 
-  it("rejects an item that does not belong to its selected category", () => {
+  it("rejects an item that does not belong to its selected option", () => {
     const schema = createSchemaOfFormOfVariantCreation(VARIANT_CREATION_REQUIREMENTS);
     const invalidValues = {
       ...VALID_VALUES,
       optionSelections: [
         {
-          idOfOptionCategory: VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[EMPTY].id,
-          idOfOptionItem:
-            VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions[AT_LEAST_ONE].items[EMPTY].id,
+          idOfOption: VARIANT_CREATION_REQUIREMENTS.options[EMPTY].id,
+          idOfOptionItem: VARIANT_CREATION_REQUIREMENTS.options[AT_LEAST_ONE].items[EMPTY].id,
         },
         VALID_VALUES.optionSelections[AT_LEAST_ONE],
       ],
@@ -135,7 +133,7 @@ describe("Variant form schema", () => {
     expect(schema.safeParse(invalidValues).success).toBe(false);
   });
 
-  it("builds an operation request in category order without expanding combinations", () => {
+  it("builds an operation request in option declaration order without expanding combinations", () => {
     const request = createRequestOfVariant(VARIANT_CREATION_REQUIREMENTS, {
       ...VALID_VALUES,
       activation: "hidden",
@@ -149,9 +147,7 @@ describe("Variant form schema", () => {
       notes: "Designer notes",
       optionSelections: DEFAULT_VALUES.optionSelections,
     });
-    expect(request.optionSelections).toHaveLength(
-      VARIANT_CREATION_REQUIREMENTS.categoriesOfOptions.length,
-    );
+    expect(request.optionSelections).toHaveLength(VARIANT_CREATION_REQUIREMENTS.options.length);
   });
 
   it("sends an empty optional name as null", () => {
@@ -163,17 +159,21 @@ describe("Variant form schema", () => {
     expect(request.name).toBeNull();
   });
 
-  it("allows a requirements response with no option categories", () => {
-    const requirementsWithoutCategories = {
+  it("allows a requirements response with no options", () => {
+    const requirementsWithoutOptions = {
       ...VARIANT_CREATION_REQUIREMENTS,
-      categoriesOfOptions: [],
+      defaultOriginDefinition: {
+        ...VARIANT_CREATION_REQUIREMENTS.defaultOriginDefinition,
+        options: [],
+      },
+      options: [],
     };
-    const defaultValues = createDefaultValuesOfFormOfVariantCreation(requirementsWithoutCategories);
-    const schema = createSchemaOfFormOfVariantCreation(requirementsWithoutCategories);
+    const defaultValues = createDefaultValuesOfFormOfVariantCreation(requirementsWithoutOptions);
+    const schema = createSchemaOfFormOfVariantCreation(requirementsWithoutOptions);
 
     expect(defaultValues.optionSelections).toEqual([]);
     expect(schema.safeParse(defaultValues).success).toBe(true);
-    expect(createRequestOfVariant(requirementsWithoutCategories, defaultValues)).toMatchObject({
+    expect(createRequestOfVariant(requirementsWithoutOptions, defaultValues)).toMatchObject({
       isActive: true,
       optionSelections: [],
     });

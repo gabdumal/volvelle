@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 
 import type {
-  OptionCategoryOfPrototype_Serialize,
+  OptionOfPrototype_Serialize,
   VariantInPrototypeList,
 } from "@/shared/api/generated/variants/commands";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
@@ -31,10 +31,10 @@ interface IncludeColumnOfVariant {
 }
 
 interface OptionsOfVariantColumns {
-  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
   idOfProject: string;
   idOfPrototype: string;
   include?: IncludeColumnOfVariant;
+  options: readonly OptionOfPrototype_Serialize[];
 }
 
 const LinkToVariant = ({
@@ -70,10 +70,10 @@ const isFilterForStatusOfVariant = (value: unknown): value is FilterForStatusOfV
   value === "all" || value === "included" || value === "hidden";
 
 const createColumnsOfVariant = ({
-  categoriesOfOptions,
   idOfProject,
   idOfPrototype,
   include,
+  options,
 }: OptionsOfVariantColumns) => {
   const helperOfColumns = createColumnHelper<FeaturesOfDataTable, VariantInPrototypeList>();
 
@@ -118,13 +118,13 @@ const createColumnsOfVariant = ({
     },
   );
   const columnForOptions = helperOfColumns.accessor(
-    (variant) => variant.optionsInEffect.join(" "),
+    (variant) => searchableTextOfVariant(variant, options),
     {
       cell: ({ row }) => (
-        <BadgesOfVariantOptionSelections categories={categoriesOfOptions} variant={row.original} />
+        <BadgesOfVariantOptionSelections options={options} variant={row.original} />
       ),
       enableSorting: false,
-      header: "Selected items by category",
+      header: "Options",
       id: "options",
     },
   );
@@ -158,12 +158,15 @@ const createColumnsOfVariant = ({
     header: () => null,
     id: "filterForStatusOfVariant",
   });
-  const columnOfSearch = helperOfColumns.accessor((variant) => searchableTextOfVariant(variant), {
-    enableSorting: false,
-    filterFn: "includesString",
-    header: () => null,
-    id: "search",
-  });
+  const columnOfSearch = helperOfColumns.accessor(
+    (variant) => searchableTextOfVariant(variant, options),
+    {
+      enableSorting: false,
+      filterFn: "includesString",
+      header: () => null,
+      id: "search",
+    },
+  );
   const columnForInclusion = include
     ? helperOfColumns.accessor((variant) => variant.isActive, {
         cell: ({ row }) => (

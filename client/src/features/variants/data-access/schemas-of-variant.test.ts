@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type {
-  OptionSelection,
   RequestToCreateVariant_Deserialize,
-  ResponseOfPrototypeConfiguration_Serialize,
-  ResponseOfVariantCreationRequirements_Serialize,
   ResponseOfVariantCreation_Serialize,
   VariantInPrototypeList_Serialize,
 } from "@/shared/api/generated/variants/commands";
@@ -17,115 +14,28 @@ import {
   SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST,
   SCHEMA_OF_VARIANT_UPDATE,
 } from "@/features/variants/data-access/schemas-of-variant";
+import {
+  PROTOTYPE_CONFIGURATION,
+  VARIANT,
+  VARIANT_CREATION_REQUIREMENTS,
+} from "@/features/variants/development/fixtures-of-variant";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 
-const ID_OF_PROTOTYPE = "prototype-id";
-const ID_OF_OPTION_CATEGORY = "option-category-board-size";
-const ID_OF_OPTION_ITEM = "option-item-9x9";
-const ID_OF_DEFAULT_ORIGIN = "origin-definition-default";
-const INDEX_OF_FIRST_DECLARATION = 0;
-const INCREMENT_OF_GRAPHEME_LIMIT = 1;
-const PRIORITY_OF_DEFAULT_OPTION = 10;
-
-const OPTION_SELECTION: OptionSelection = {
-  idOfOptionCategory: ID_OF_OPTION_CATEGORY,
-  idOfOptionItem: ID_OF_OPTION_ITEM,
-};
-
-const ORIGIN = {
-  displayName: "Default game",
-  idOfOriginDefinition: ID_OF_DEFAULT_ORIGIN,
-  kind: "defaultGame",
-} as const;
-
-const VARIANT: VariantInPrototypeList_Serialize = {
-  fingerprint: "sha256:test",
-  id: "variant-id",
-  idOfPrototype: ID_OF_PROTOTYPE,
-  isActive: true,
-  name: null,
-  notes: "",
-  optionSelections: [OPTION_SELECTION],
-  optionsInEffect: [],
-  origins: [ORIGIN],
-};
-
-const CREATION_REQUIREMENTS: ResponseOfVariantCreationRequirements_Serialize = {
-  categoriesOfOptions: [
-    {
-      declarationOrder: 0,
-      heading: "Board Size",
-      id: ID_OF_OPTION_CATEGORY,
-      idOfPrototype: ID_OF_PROTOTYPE,
-      items: [
-        {
-          arguments: [],
-          declarationOrder: 0,
-          description: null,
-          headingsOfMenu: ["9 × 9"],
-          id: ID_OF_OPTION_ITEM,
-          priority: 1,
-          selection: "Board Size/9x9",
-        },
-      ],
-      tag: "Board Size",
-      tagsOfArguments: [],
-    },
-  ],
-  defaultOriginDefinition: {
-    categories: [
-      {
-        idOfBaseOptionItem: ID_OF_OPTION_ITEM,
-        idOfOptionCategory: ID_OF_OPTION_CATEGORY,
-        idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM],
-        selectionMode: "fixed",
-      },
-    ],
-    declarationOrder: INDEX_OF_FIRST_DECLARATION,
-    displayName: "Default game",
-    id: ID_OF_DEFAULT_ORIGIN,
-    idOfPrototype: ID_OF_PROTOTYPE,
-    kind: "defaultGame",
-    priority: PRIORITY_OF_DEFAULT_OPTION,
-  },
-  idOfPrototype: ID_OF_PROTOTYPE,
-};
-
-const PROTOTYPE_CONFIGURATION: ResponseOfPrototypeConfiguration_Serialize = {
-  categoriesOfOptions: CREATION_REQUIREMENTS.categoriesOfOptions,
-  idOfPrototype: ID_OF_PROTOTYPE,
-  originDefinitions: [
-    {
-      categories: [
-        {
-          idOfBaseOptionItem: ID_OF_OPTION_ITEM,
-          idOfOptionCategory: ID_OF_OPTION_CATEGORY,
-          idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM],
-          selectionMode: "fixed",
-        },
-      ],
-      declarationOrder: INDEX_OF_FIRST_DECLARATION,
-      displayName: "Default game",
-      id: ID_OF_DEFAULT_ORIGIN,
-      idOfPrototype: ID_OF_PROTOTYPE,
-      kind: "defaultGame",
-      priority: PRIORITY_OF_DEFAULT_OPTION,
-    },
-  ],
-};
-
 const CREATE_REQUEST: RequestToCreateVariant_Deserialize = {
-  idOfPrototype: ID_OF_PROTOTYPE,
+  idOfPrototype: VARIANT_CREATION_REQUIREMENTS.idOfPrototype,
   isActive: true,
   name: "Configured variant",
   notes: "Designer notes",
-  optionSelections: [OPTION_SELECTION],
+  optionSelections: VARIANT.optionSelections,
 };
 
 const CREATION: ResponseOfVariantCreation_Serialize = {
   alreadyExisted: false,
   variant: VARIANT,
 };
+
+const INCREMENT_OF_GRAPHEME_LIMIT = 1;
+const COUNT_OF_RULE_ORIGINS = 2;
 
 describe("Variant list and update schemas", () => {
   it("accepts a serialized variant with no origin attribution", () => {
@@ -135,15 +45,14 @@ describe("Variant list and update schemas", () => {
   });
 
   it("accepts multiple origin attributions", () => {
-    const variantWithMultipleOrigins = {
+    const variantWithMultipleOrigins: VariantInPrototypeList_Serialize = {
       ...VARIANT,
       origins: [
-        ORIGIN,
+        ...VARIANT.origins,
         {
-          ...ORIGIN,
-          displayName: "Classic Rules",
-          idOfOriginDefinition: "origin-classic",
-          kind: "ruleset" as const,
+          displayName: "Additional Rules",
+          idOfOriginDefinition: "origin-additional",
+          kind: "ruleset",
         },
       ],
     };
@@ -153,9 +62,23 @@ describe("Variant list and update schemas", () => {
     );
   });
 
+  it("represents one base configuration attributed to multiple origins", () => {
+    const countOfRuleOrigins = VARIANT.origins.filter((origin) => origin.kind === "ruleset").length;
+
+    expect(countOfRuleOrigins).toBe(COUNT_OF_RULE_ORIGINS);
+    expect(VARIANT.optionSelections).toEqual(
+      VARIANT_CREATION_REQUIREMENTS.options.map((option) => ({
+        idOfOption: option.id,
+        idOfOptionItem: VARIANT_CREATION_REQUIREMENTS.defaultOriginDefinition.options.find(
+          (definition) => definition.idOfOption === option.id,
+        )?.idOfBaseItem,
+      })),
+    );
+    expect(SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.safeParse(VARIANT).success).toBe(true);
+  });
+
   it("requires serialized nullable fields to be present", () => {
     const { name: _name, ...variantWithoutName } = VARIANT;
-
     expect(SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.safeParse(variantWithoutName).success).toBe(false);
   });
 
@@ -163,7 +86,6 @@ describe("Variant list and update schemas", () => {
     const overlongName = "x".repeat(
       RULES_OF_VARIANT.name.maxGraphemes + INCREMENT_OF_GRAPHEME_LIMIT,
     );
-
     expect(
       SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.safeParse({ ...VARIANT, name: overlongName }).success,
     ).toBe(false);
@@ -173,7 +95,6 @@ describe("Variant list and update schemas", () => {
     const overlongNotes = "x".repeat(
       RULES_OF_VARIANT.notes.maxGraphemes + INCREMENT_OF_GRAPHEME_LIMIT,
     );
-
     expect(
       SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.safeParse({ ...VARIANT, notes: overlongNotes }).success,
     ).toBe(false);
@@ -185,34 +106,34 @@ describe("Variant list and update schemas", () => {
 });
 
 describe("Variant creation requirements schema", () => {
-  it("validates the default origin definition and option categories", () => {
-    expect(SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS.safeParse(CREATION_REQUIREMENTS).success).toBe(
-      true,
-    );
-    expect(CREATION_REQUIREMENTS).not.toHaveProperty("metadataOfGame");
-    expect(CREATION_REQUIREMENTS).not.toHaveProperty("defaultOptionsInEffect");
+  it("validates the Default game origin and option–item definitions", () => {
+    expect(
+      SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS.safeParse(VARIANT_CREATION_REQUIREMENTS).success,
+    ).toBe(true);
+    expect(VARIANT_CREATION_REQUIREMENTS).not.toHaveProperty("metadataOfGame");
+    expect(VARIANT_CREATION_REQUIREMENTS).not.toHaveProperty("defaultOptions");
   });
 
-  it("requires a default origin definition", () => {
+  it("requires a Default game origin definition", () => {
     const { defaultOriginDefinition: _defaultOriginDefinition, ...requirements } =
-      CREATION_REQUIREMENTS;
+      VARIANT_CREATION_REQUIREMENTS;
     expect(SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS.safeParse(requirements).success).toBe(false);
   });
 });
 
 describe("Prototype configuration reference schema", () => {
-  it("accepts option categories and read-only origin definition rules", () => {
+  it("accepts options, items, and read-only origin definitions", () => {
     expect(SCHEMA_OF_PROTOTYPE_CONFIGURATION.safeParse(PROTOTYPE_CONFIGURATION).success).toBe(true);
   });
 
-  it("validates fixed and variable origin category rules", () => {
+  it("validates fixed and variation option definitions within origins", () => {
     const variableOrigin = {
       ...PROTOTYPE_CONFIGURATION,
       originDefinitions: PROTOTYPE_CONFIGURATION.originDefinitions.map((origin) => ({
         ...origin,
-        categories: origin.categories.map((category) => ({
-          ...category,
-          idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM, "option-item-another"],
+        options: origin.options.map((option) => ({
+          ...option,
+          idsOfAllowedItems: [option.idOfBaseItem, "option-item-another"],
           selectionMode: "variation" as const,
         })),
       })),

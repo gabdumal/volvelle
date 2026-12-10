@@ -104,7 +104,7 @@ describe("Simulation API response schemas", () => {
       maxTurnsPerPlayer: null,
       variant: {
         id: "variant-1",
-        optionsInEffect: ["Board Size=3"],
+        selections: [{ nameOfItem: "3 × 3", nameOfOption: "Board Size" }],
       },
       versionOfJava: "25",
       versionOfLudii: "1.3.14",
@@ -141,7 +141,9 @@ describe("Simulation API response schemas", () => {
     );
     const parsedConfiguration = parseConfigurationOfSimulation(simulation.configurationJson);
     expect(parsedConfiguration?.assignments).toHaveLength(COUNT_OF_ONE);
-    expect(parsedConfiguration?.variant?.optionsInEffect).toEqual(["Board Size=3"]);
+    expect(parsedConfiguration?.variant?.selections).toEqual([
+      { nameOfItem: "3 × 3", nameOfOption: "Board Size" },
+    ]);
   });
 
   it("validates separate operation response schemas with the same snapshot fields", () => {

@@ -1,7 +1,7 @@
 import { type ReactElement, type ReactNode, useMemo } from "react";
 
 import type {
-  OptionCategoryOfPrototype_Serialize,
+  OptionOfPrototype_Serialize,
   VariantInPrototypeList,
 } from "@/shared/api/generated/variants/commands";
 import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
@@ -40,7 +40,6 @@ const OPTIONS_OF_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
 
 interface PropsOfSectionOfTableOfVariants {
   actions?: ReactNode;
-  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
   description: string;
   emptyStateWhenNoData?: ReactElement;
   footer?: ReactNode;
@@ -51,6 +50,7 @@ interface PropsOfSectionOfTableOfVariants {
     variantsAfterFiltering: readonly VariantInPrototypeList[],
     isActive: boolean,
   ) => void;
+  options: readonly OptionOfPrototype_Serialize[];
   renderResults?: (countOfFilteredVariants: number) => ReactNode;
   title: string;
   variants: readonly VariantInPrototypeList[];
@@ -65,7 +65,6 @@ const CLASS_OF_TABLE_COLUMN: Readonly<Record<string, string>> = {
 
 const SectionOfTableOfVariants = ({
   actions,
-  categoriesOfOptions,
   description,
   emptyStateWhenNoData,
   footer,
@@ -73,6 +72,7 @@ const SectionOfTableOfVariants = ({
   idOfPrototype,
   include,
   onBulkActivationChange,
+  options,
   renderResults,
   title,
   variants,
@@ -80,19 +80,19 @@ const SectionOfTableOfVariants = ({
   const optionsOfOptionFilter = useMemo(
     () => [
       { label: "All option items", value: "all" },
-      ...categoriesOfOptions.flatMap((category) =>
-        category.items.map((item) => ({
-          label: `${category.heading}: ${item.headingsOfMenu.join(" / ")}`,
+      ...options.flatMap((option) =>
+        option.items.map((item) => ({
+          label: `${option.name}: ${item.name}`,
           value: item.id,
         })),
       ),
     ],
-    [categoriesOfOptions],
+    [options],
   );
   const dataOfTable = useMemo(() => [...variants], [variants]);
   const columns = useMemo(
-    () => createColumnsOfVariant({ categoriesOfOptions, idOfProject, idOfPrototype, include }),
-    [categoriesOfOptions, idOfProject, idOfPrototype, include],
+    () => createColumnsOfVariant({ idOfProject, idOfPrototype, include, options }),
+    [options, idOfProject, idOfPrototype, include],
   );
 
   return (
@@ -136,7 +136,7 @@ const SectionOfTableOfVariants = ({
                     table={table}
                   />
                   <SelectForDataTableFilter
-                    ariaLabel="Filter by selected option item"
+                    ariaLabel="Filter by option item"
                     idOfColumn="filterForOptionItemOfVariant"
                     options={optionsOfOptionFilter}
                     table={table}

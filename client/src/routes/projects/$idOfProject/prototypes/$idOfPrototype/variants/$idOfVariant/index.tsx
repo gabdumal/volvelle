@@ -60,32 +60,32 @@ const SectionOfVariantConfiguration = ({
     await queryOfConfiguration.refetch({ throwOnError: true });
   };
 
-  const categoriesOfOptions = queryOfConfiguration.data?.categoriesOfOptions ?? [];
-
   return (
     <Section title="Configuration">
       <ListOfDescriptionEntries>
+        <EntryOfDescriptionList term="Options">
+          {stateOfConfiguration.kind === "data" ? (
+            <BadgesOfVariantOptionSelections
+              options={stateOfConfiguration.data.options}
+              variant={variant}
+            />
+          ) : null}
+
+          {stateOfConfiguration.kind === "loading" ? (
+            <Skeleton aria-label="Loading options" className="mt-2 h-6 w-40" />
+          ) : null}
+
+          {stateOfConfiguration.kind === "error" ? (
+            <p className="text-xs text-muted-foreground">Option and Item labels are unavailable.</p>
+          ) : null}
+        </EntryOfDescriptionList>
+
         <EntryOfDescriptionList term="Origins">
           {variant.origins.length > EMPTY ? (
             <BadgesOfVariantOrigins origins={variant.origins} />
           ) : (
             <span className="text-muted-foreground">No matching origin</span>
           )}
-        </EntryOfDescriptionList>
-
-        <EntryOfDescriptionList term="Options">
-          <BadgesOfVariantOptionSelections categories={categoriesOfOptions} variant={variant} />
-
-          {stateOfConfiguration.kind === "loading" ? (
-            <Skeleton aria-label="Loading option category labels" className="mt-2 h-6 w-40" />
-          ) : null}
-
-          {stateOfConfiguration.kind === "error" ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Option category labels are unavailable; compiled option descriptions are shown
-              instead.
-            </p>
-          ) : null}
         </EntryOfDescriptionList>
 
         <EntryOfDescriptionList term="Fingerprint">
@@ -97,7 +97,7 @@ const SectionOfVariantConfiguration = ({
 
       {stateOfConfiguration.kind === "error" ? (
         <StateOfDataLoadingError
-          description="The read-only option category reference could not be loaded. Variant details and simulation navigation remain available."
+          description="The options reference could not be loaded. Variant details and simulation navigation remain available."
           error={stateOfConfiguration.error}
           onRetry={retryConfiguration}
           title="Prototype configuration unavailable"

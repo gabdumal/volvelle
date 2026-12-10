@@ -31,7 +31,7 @@ const ButtonToClearFiltersOfDataTable = <TData extends RowData>({
         table.setPageIndex(INDEX_OF_FIRST);
       }}
       size="sm"
-      variant="ghost"
+      variant="outline"
     >
       Clear filters
     </Button>

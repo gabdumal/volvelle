@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 import type {
-  CategoryOfOriginDefinition,
-  OptionCategoryOfPrototype_Serialize,
-  OptionItemOfCategory_Serialize,
+  ItemOfOption_Serialize,
+  OptionDefinitionOfOrigin,
+  OptionOfPrototype_Serialize,
   OptionSelection,
   OriginDefinitionOfPrototype,
   OriginOfVariant,
@@ -33,50 +33,44 @@ const SCHEMA_OF_VARIANT_NOTES = z
   .refine((value) => countGraphemes(value) <= RULES_OF_VARIANT.notes.maxGraphemes);
 
 const SCHEMA_OF_OPTION_SELECTION = z.object({
-  idOfOptionCategory: SCHEMA_OF_ENTITY_ID,
+  idOfOption: SCHEMA_OF_ENTITY_ID,
   idOfOptionItem: SCHEMA_OF_ENTITY_ID,
 }) satisfies z.ZodType<OptionSelection>;
 
-const SCHEMA_OF_OPTION_ITEM_OF_CATEGORY = z.object({
-  arguments: z.array(z.object({ expression: z.string(), name: z.string() })),
+const SCHEMA_OF_ITEM_OF_OPTION = z.object({
   declarationOrder: z.number().int().nonnegative(),
   description: z.string().nullable(),
-  headingsOfMenu: z.array(z.string()),
   id: SCHEMA_OF_ENTITY_ID,
-  priority: z.number().int(),
-  selection: z.string(),
-}) satisfies z.ZodType<OptionItemOfCategory_Serialize>;
+  name: z.string(),
+}) satisfies z.ZodType<ItemOfOption_Serialize>;
 
-const SCHEMA_OF_OPTION_CATEGORY_OF_PROTOTYPE = z.object({
+const SCHEMA_OF_OPTION_OF_PROTOTYPE = z.object({
   declarationOrder: z.number().int().nonnegative(),
-  heading: z.string(),
   id: SCHEMA_OF_ENTITY_ID,
   idOfPrototype: SCHEMA_OF_ENTITY_ID,
-  items: z.array(SCHEMA_OF_OPTION_ITEM_OF_CATEGORY),
-  tag: z.string(),
-  tagsOfArguments: z.array(z.string()),
-}) satisfies z.ZodType<OptionCategoryOfPrototype_Serialize>;
+  items: z.array(SCHEMA_OF_ITEM_OF_OPTION),
+  name: z.string(),
+}) satisfies z.ZodType<OptionOfPrototype_Serialize>;
 
-const SCHEMA_OF_CATEGORY_OF_ORIGIN_DEFINITION = z.object({
-  idOfBaseOptionItem: SCHEMA_OF_ENTITY_ID,
-  idOfOptionCategory: SCHEMA_OF_ENTITY_ID,
-  idsOfAllowedOptionItems: z.array(SCHEMA_OF_ENTITY_ID),
+const SCHEMA_OF_OPTION_DEFINITION_OF_ORIGIN = z.object({
+  idOfBaseItem: SCHEMA_OF_ENTITY_ID,
+  idOfOption: SCHEMA_OF_ENTITY_ID,
+  idsOfAllowedItems: z.array(SCHEMA_OF_ENTITY_ID),
   selectionMode: z.enum(["fixed", "variation"]),
-}) satisfies z.ZodType<CategoryOfOriginDefinition>;
+}) satisfies z.ZodType<OptionDefinitionOfOrigin>;
 
 const SCHEMA_OF_ORIGIN_DEFINITION_OF_PROTOTYPE = z.object({
-  categories: z.array(SCHEMA_OF_CATEGORY_OF_ORIGIN_DEFINITION),
   declarationOrder: z.number().int().nonnegative(),
   displayName: z.string(),
   id: SCHEMA_OF_ENTITY_ID,
   idOfPrototype: SCHEMA_OF_ENTITY_ID,
   kind: z.enum(["defaultGame", "ruleset"]),
-  priority: z.number().int(),
+  options: z.array(SCHEMA_OF_OPTION_DEFINITION_OF_ORIGIN),
 }) satisfies z.ZodType<OriginDefinitionOfPrototype>;
 
 const SCHEMA_OF_PROTOTYPE_CONFIGURATION = z.object({
-  categoriesOfOptions: z.array(SCHEMA_OF_OPTION_CATEGORY_OF_PROTOTYPE),
   idOfPrototype: SCHEMA_OF_ENTITY_ID,
+  options: z.array(SCHEMA_OF_OPTION_OF_PROTOTYPE),
   originDefinitions: z.array(SCHEMA_OF_ORIGIN_DEFINITION_OF_PROTOTYPE),
 }) satisfies z.ZodType<ResponseOfPrototypeConfiguration_Serialize>;
 
@@ -94,7 +88,6 @@ const SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST = z.object({
   name: SCHEMA_OF_VARIANT_NAME.nullable(),
   notes: SCHEMA_OF_VARIANT_NOTES,
   optionSelections: z.array(SCHEMA_OF_OPTION_SELECTION),
-  optionsInEffect: z.array(z.string()),
   origins: z.array(SCHEMA_OF_ORIGIN_OF_VARIANT),
 }) satisfies z.ZodType<VariantInPrototypeList_Serialize>;
 
@@ -106,14 +99,13 @@ const SCHEMA_OF_VARIANT_UPDATE = z.object({
   name: SCHEMA_OF_VARIANT_NAME.nullable(),
   notes: SCHEMA_OF_VARIANT_NOTES,
   optionSelections: z.array(SCHEMA_OF_OPTION_SELECTION),
-  optionsInEffect: z.array(z.string()),
   origins: z.array(SCHEMA_OF_ORIGIN_OF_VARIANT),
 }) satisfies z.ZodType<ResponseOfVariantUpdate_Serialize>;
 
 const SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS = z.object({
-  categoriesOfOptions: z.array(SCHEMA_OF_OPTION_CATEGORY_OF_PROTOTYPE),
   defaultOriginDefinition: SCHEMA_OF_ORIGIN_DEFINITION_OF_PROTOTYPE,
   idOfPrototype: SCHEMA_OF_ENTITY_ID,
+  options: z.array(SCHEMA_OF_OPTION_OF_PROTOTYPE),
 }) satisfies z.ZodType<ResponseOfVariantCreationRequirements_Serialize>;
 
 const SCHEMA_OF_REQUEST_TO_CREATE_VARIANT = z
@@ -132,7 +124,9 @@ const SCHEMA_OF_VARIANT_CREATION = z.object({
 }) satisfies z.ZodType<ResponseOfVariantCreation_Serialize>;
 
 export {
-  SCHEMA_OF_CATEGORY_OF_ORIGIN_DEFINITION,
+  SCHEMA_OF_OPTION_DEFINITION_OF_ORIGIN,
+  SCHEMA_OF_OPTION_OF_PROTOTYPE,
+  SCHEMA_OF_OPTION_SELECTION,
   SCHEMA_OF_ORIGIN_DEFINITION_OF_PROTOTYPE,
   SCHEMA_OF_ORIGIN_OF_VARIANT,
   SCHEMA_OF_PROTOTYPE_CONFIGURATION,

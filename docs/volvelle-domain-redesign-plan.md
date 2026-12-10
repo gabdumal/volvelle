@@ -485,6 +485,8 @@ A Prototype can be created; Origins persist; base Variants are generated and att
 
 # Phase 4 — Vite
 
+**Implementation status:** The frontend models, API schemas, forms, workspace, Variant details, simulation snapshot display, development mocks/fixtures, tests, and architecture/development documentation have been migrated to the generated Option–Item contracts. Frontend automated checks and a fresh desktop end-to-end run remain validation tasks; see the delivery notes for environment limitations.
+
 **Objective:** Make the entire frontend use the new vocabulary and domain contracts without introducing its own interpretation of Origin matching.
 
 ## 4.1. Update feature models and contracts
@@ -622,7 +624,7 @@ Then run the full desktop application against a freshly initialized database.
 
 ### Phase 4 completion gate
 
-The interface consistently expresses Options, Items, Origins, and Variants, and the complete creation-to-simulation workflow works.
+The interface consistently expresses Options, Items, Origins, and Variants, and the complete creation-to-simulation workflow works. The source migration is implemented; mark this gate complete only after `pnpm check`, `pnpm test`, `pnpm build`, and a fresh desktop workflow have been run successfully.
 
 ---
 

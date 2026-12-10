@@ -1,6 +1,6 @@
 # Volvelle
 
-Volvelle is a local-first desktop workspace for tabletop-game design and experimentation. Projects contain prototypes; prototypes preserve immutable Ludii source, inspected option definitions, and named origin definitions; variants are compiled configurations selected from that immutable option vocabulary; simulations run repeated trials against a selected variant.
+Volvelle is a local-first desktop workspace for tabletop-game design and experimentation. Projects contain prototypes; prototypes preserve immutable Ludii source, Options and their Items, and named Origin definitions; each Variant records exactly one Item per Option and every matching Origin; simulations run repeated trials against a selected Variant.
 
 The desktop application uses React, TypeScript, TanStack Router/Query/Form, Tauri 2, Rust, SQLite, Kotlin/JVM, and Ludii 1.3.14. Rust is authoritative for Volvelle state, persistence, simulation scheduling, lifecycle, and JVM process supervision. Kotlin adapts Ludii and executes individual trials.
 
@@ -14,6 +14,7 @@ The application supports project, prototype, and variant workflows; simulation c
 
 - [Architecture](docs/architecture.md) — system ownership, domain and persistence invariants, frontend composition and loading policy, simulation scheduling, lifecycle, and known limitations.
 - [Development guide](docs/development.md) — prerequisites, setup, run/build commands, development scenarios, checks, tests, generated artifacts, migrations, and local data.
+- [Domain redesign plan](docs/volvelle-domain-redesign-plan.md) — the completed Kotlin, SQLite, Tauri, and frontend migration from category-based settings to structured Option–Item selections.
 - [Simulation execution and notifications migration plan](docs/simulation-execution-and-notifications-migration-plan.md) — planned, incremental work spanning Kotlin–Ludii integration, simulation lifecycle, event-driven state updates, and execution settings.
 
 ## Repository layout

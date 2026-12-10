@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import type {
-  OptionCategoryOfPrototype_Serialize,
+  OptionOfPrototype_Serialize,
   VariantInPrototypeList,
 } from "@/shared/api/generated/variants/commands";
 
@@ -54,17 +54,17 @@ const hasVariantsForWorkspace = (
 ): variants is VariantsForWorkspace => variants.length > EMPTY;
 
 interface PropsOfSectionOfWorkspaceOfVariants {
-  categoriesOfOptions: OptionCategoryOfPrototype_Serialize[];
   idOfProject: string;
   idOfPrototype: string;
   isActive: boolean;
+  options: OptionOfPrototype_Serialize[];
 }
 
 const SectionOfWorkspaceOfVariants = ({
-  categoriesOfOptions,
   idOfProject,
   idOfPrototype,
   isActive,
+  options,
 }: PropsOfSectionOfWorkspaceOfVariants) => {
   const queryOfVariants = useQuery({
     ...queriesOfVariant.list(idOfPrototype),
@@ -96,7 +96,7 @@ const SectionOfWorkspaceOfVariants = ({
           Create variant
         </Button>
       }
-      subtitle="Browse generated variants, included them, or create new ones."
+      subtitle="Browse generated variants, included them, and create new ones."
       title="Variants"
     >
       {(() => {
@@ -127,10 +127,10 @@ const SectionOfWorkspaceOfVariants = ({
 
                 {hasVariantsForWorkspace(stateOfVariants.data) ? (
                   <WorkspaceOfVariants
-                    categoriesOfOptions={categoriesOfOptions}
                     idOfProject={idOfProject}
                     idOfPrototype={idOfPrototype}
                     key={idOfPrototype}
+                    options={options}
                     variants={stateOfVariants.data}
                   />
                 ) : (

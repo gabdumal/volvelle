@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 
 import type {
-  OptionCategoryOfPrototype_Serialize,
+  OptionOfPrototype_Serialize,
   RequestToCreateVariant_Deserialize,
   ResponseOfVariantCreationRequirements_Serialize,
   ResponseOfVariantCreation_Serialize,
@@ -15,12 +15,12 @@ import {
   DEFAULT_ACTIVATION_OF_VARIANT,
   SCHEMA_OF_FORM_OF_VARIANT,
   type ValuesOfFormOfVariant,
-  categoriesInDeclarationOrder,
   createRequestOfVariant,
   createSchemaOfFormOfVariantCreation,
   isActivationOfVariant,
   itemsInDeclarationOrder,
-  replaceSelectionOfOptionCategory,
+  optionsInDeclarationOrder,
+  replaceSelectionOfOption,
 } from "@/features/variants/forms/schemas/schema-of-form-of-variant";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
@@ -52,11 +52,11 @@ import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
 import { AT_LEAST_ONE, EMPTY, INDEX_OF_FIRST } from "@/shared/lib/utils";
 
 interface PropsOfFieldsOfFormOfVariantOptions {
-  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
+  options: readonly OptionOfPrototype_Serialize[];
 }
 
 const DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_VARIANT_OPTIONS: PropsOfFieldsOfFormOfVariantOptions = {
-  categoriesOfOptions: [],
+  options: [],
 };
 const ID_OF_FIELD_ERROR_FOR_OPTION_SELECTIONS = "variant-option-selections-error";
 const DEFAULT_VALUES_OF_FORM_OF_VARIANT: ValuesOfFormOfVariant = {
@@ -192,10 +192,10 @@ const FieldsOfFormOfVariant = withForm({
 const FieldsOfFormOfVariantOptions = withForm({
   defaultValues: DEFAULT_VALUES_OF_FORM_OF_VARIANT,
   props: DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_VARIANT_OPTIONS,
-  render: function render({ categoriesOfOptions, form }) {
-    const categories = categoriesInDeclarationOrder(categoriesOfOptions);
+  render: function render({ form, options }) {
+    const orderedOptions = optionsInDeclarationOrder(options);
 
-    if (categories.length === EMPTY) {
+    if (orderedOptions.length === EMPTY) {
       return null;
     }
 
@@ -208,70 +208,53 @@ const FieldsOfFormOfVariantOptions = withForm({
 
               return (
                 <FieldGroup>
-                  {categories.map((category) => {
-                    const selectionsOfCategory = field.state.value.filter(
-                      (selection) => selection.idOfOptionCategory === category.id,
+                  {orderedOptions.map((option) => {
+                    const selectionsOfOption = field.state.value.filter(
+                      (selection) => selection.idOfOption === option.id,
                     );
-                    const selectedItemId = selectionsOfCategory[INDEX_OF_FIRST]?.idOfOptionItem;
-                    const selectedItem = category.items.find((item) => item.id === selectedItemId);
-                    const hasErrorForCategory =
+                    const selectedItemId = selectionsOfOption[INDEX_OF_FIRST]?.idOfOptionItem;
+                    const selectedItem = option.items.find((item) => item.id === selectedItemId);
+                    const hasErrorForOption =
                       messages.length > EMPTY &&
-                      (selectionsOfCategory.length !== AT_LEAST_ONE ||
+                      (selectionsOfOption.length !== AT_LEAST_ONE ||
                         typeof selectedItem === "undefined");
-                    const itemsOfCategory = itemsInDeclarationOrder(category.items);
-
-                    const description = (() => {
-                      if (itemsOfCategory.length === EMPTY) {
-                        return (
-                          <FieldDescription>
-                            No selectable items are available for this category.
-                          </FieldDescription>
-                        );
-                      }
-                      if (category.tagsOfArguments.length === EMPTY) {
-                        return null;
-                      }
-                      return (
-                        <FieldDescription>
-                          Arguments: {category.tagsOfArguments.join(", ")}.
-                        </FieldDescription>
-                      );
-                    })();
+                    const itemsOfOption = itemsInDeclarationOrder(option.items);
 
                     return (
-                      <Field key={category.id}>
+                      <Field key={option.id}>
                         <FieldContent>
-                          <FieldLabel>{category.heading}</FieldLabel>
-                          {description}
+                          <FieldLabel>{option.name}</FieldLabel>
+                          {itemsOfOption.length === EMPTY ? (
+                            <FieldDescription>
+                              No items are available for this Option.
+                            </FieldDescription>
+                          ) : null}
                         </FieldContent>
 
-                        {itemsOfCategory.length === EMPTY ? null : (
+                        {itemsOfOption.length === EMPTY ? null : (
                           <SelectWithLabel
-                            {...(hasErrorForCategory
+                            {...(hasErrorForOption
                               ? { "aria-describedby": ID_OF_FIELD_ERROR_FOR_OPTION_SELECTIONS }
                               : {})}
-                            aria-invalid={hasErrorForCategory}
-                            ariaLabel={category.heading}
+                            aria-invalid={hasErrorForOption}
+                            ariaLabel={option.name}
                             className="w-full"
-                            id={`option-category-${category.id}`}
+                            id={`option-${option.id}`}
                             onBlur={field.handleBlur}
                             onValueChange={(idOfOptionItem) => {
                               field.handleChange(
-                                replaceSelectionOfOptionCategory(
+                                replaceSelectionOfOption(
                                   field.state.value,
-                                  category.id,
+                                  option.id,
                                   idOfOptionItem,
                                 ),
                               );
                             }}
-                            options={itemsOfCategory.map((item) => ({
-                              label:
-                                item.headingsOfMenu.length === EMPTY
-                                  ? item.selection
-                                  : item.headingsOfMenu.join(" / "),
+                            options={itemsOfOption.map((item) => ({
+                              label: item.name,
                               value: item.id,
                             }))}
-                            placeholder="Choose an option"
+                            placeholder="Choose an item"
                             value={selectedItemId}
                           />
                         )}
@@ -438,10 +421,7 @@ const FormOfVariant = (props: PropsOfFormOfVariant) => {
         />
 
         {props.mode === "create" ? (
-          <FieldsOfFormOfVariantOptions
-            categoriesOfOptions={props.requirements.categoriesOfOptions}
-            form={form}
-          />
+          <FieldsOfFormOfVariantOptions form={form} options={props.requirements.options} />
         ) : null}
       </form.FormOfEntity>
 

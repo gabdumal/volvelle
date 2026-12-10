@@ -2,7 +2,7 @@
 
 This document describes the architecture implemented by the current repository snapshot, the invariants the implementation must preserve, and the areas that remain intentionally out of scope. All paths are relative to the repository root.
 
-The approved breaking domain redesign is implemented in four sequential phases: Kotlin, SQL, Tauri, then Vite. Kotlin, the SQLite baseline, and Rust/Tauri source now use the Option–Item model and structured selection transport. Regenerate Specta TypeScript bindings from the updated Rust declarations before the Phase 4 frontend consumes them; do not run or package the mixed-phase application until those consumers use the generated contracts.
+The approved breaking domain redesign is implemented across four sequential phases: Kotlin, SQL, Tauri, then Vite. All four layers now use the Option–Item model and structured selection transport. The frontend consumes the checked-in Specta-generated contracts; Rust command and DTO declarations remain authoritative, and generated bindings must be regenerated with the documented exporter after any future contract change.
 
 The central execution invariant is **one active simulation at a time, with multiple trials of that simulation dispatched concurrently to a reusable JVM worker pool**. Simulations are serialized by a persistent FIFO queue; trials belonging to the active simulation can overlap across independent worker processes.
 

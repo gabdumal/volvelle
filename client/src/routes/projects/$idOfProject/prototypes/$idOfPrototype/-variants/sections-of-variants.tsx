@@ -8,7 +8,7 @@ import {
   SectionOfWorkspaceOfVariants,
 } from "./section-of-workspace-of-variants";
 
-type PropsOfSectionsOfVariants = Omit<PropsOfSectionOfWorkspaceOfVariants, "categoriesOfOptions">;
+type PropsOfSectionsOfVariants = Omit<PropsOfSectionOfWorkspaceOfVariants, "options">;
 
 const SectionsOfVariants = ({
   idOfProject,
@@ -32,10 +32,10 @@ const SectionsOfVariants = ({
   return (
     <>
       <SectionOfWorkspaceOfVariants
-        categoriesOfOptions={queryOfConfiguration.data?.categoriesOfOptions ?? []}
         idOfProject={idOfProject}
         idOfPrototype={idOfPrototype}
         isActive={isActive}
+        options={queryOfConfiguration.data?.options ?? []}
       />
 
       <SectionOfPrototypeConfiguration

@@ -159,7 +159,14 @@ const SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY = z
     countOfTrialsRequested: z.number().int().positive(),
     maxTurnsPerPlayer: z.number().int().positive().nullable(),
     variant: z
-      .object({ optionsInEffect: z.array(z.string()).optional() })
+      .object({
+        selections: z.array(
+          z.object({
+            nameOfItem: z.string(),
+            nameOfOption: z.string(),
+          }),
+        ),
+      })
       .loose()
       .optional(),
     versionOfJava: z.string(),

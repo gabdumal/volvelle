@@ -1,5 +1,6 @@
 import type {
-  OptionCategoryOfPrototype_Serialize,
+  OptionOfPrototype_Serialize,
+  OriginDefinitionOfPrototype,
   ResponseOfPrototypeConfiguration_Serialize,
 } from "@/shared/api/generated/variants/commands";
 
@@ -11,20 +12,120 @@ import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
 import { stateOfQuery } from "@/shared/query/state-of-query";
 
-const labelOfOptionItem = (item: OptionCategoryOfPrototype_Serialize["items"][number]): string =>
-  item.headingsOfMenu.join(" / ");
+const SectionOfOptions = ({ options }: { options: readonly OptionOfPrototype_Serialize[] }) => (
+  <Section headingLevel="h3" title="Options">
+    {options.length === EMPTY ? (
+      <p className="text-sm text-muted-foreground">No options are defined.</p>
+    ) : (
+      <ul className="grid min-w-0 gap-3 @2xl/page:grid-cols-2">
+        {options.map((option) => (
+          <li className="min-w-0 rounded-2xl border p-3" key={option.id}>
+            <Section
+              display="grid"
+              displayOfPills="flex"
+              headingLevel="h4"
+              pills={<Badge variant="outline">{option.items.length} Items</Badge>}
+              title={option.name}
+            >
+              {option.items.length === EMPTY ? (
+                <p className="text-sm text-muted-foreground">No items are defined.</p>
+              ) : (
+                <ul className="grid gap-2">
+                  {option.items.map((item) => (
+                    <li className="min-w-0" key={item.id}>
+                      <p className="text-sm">{item.name}</p>
+                      {item.description === null ? null : (
+                        <p className="text-xs text-muted-foreground">{item.description}</p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+          </li>
+        ))}
+      </ul>
+    )}
+  </Section>
+);
 
-const labelOfCategoryItem = (
-  categories: readonly OptionCategoryOfPrototype_Serialize[],
-  idOfCategory: string,
+const labelOfItem = (
+  options: readonly OptionOfPrototype_Serialize[],
+  idOfOption: string,
   idOfItem: string,
 ): string => {
-  const category = categories.find((candidate) => candidate.id === idOfCategory);
-  const item = category?.items.find((candidate) => candidate.id === idOfItem);
-  return typeof category === "undefined" || typeof item === "undefined"
-    ? "Unresolved option item"
-    : labelOfOptionItem(item);
+  const option = options.find((candidate) => candidate.id === idOfOption);
+  return option?.items.find((item) => item.id === idOfItem)?.name ?? "Unknown Item";
 };
+
+const labelOfOption = (
+  options: readonly OptionOfPrototype_Serialize[],
+  idOfOption: string,
+): string => options.find((candidate) => candidate.id === idOfOption)?.name ?? "Unknown option";
+
+const SectionOfOriginDefinitions = ({
+  options,
+  origins,
+}: {
+  options: readonly OptionOfPrototype_Serialize[];
+  origins: readonly OriginDefinitionOfPrototype[];
+}) => (
+  <Section headingLevel="h3" title="Origins">
+    {origins.length === EMPTY ? (
+      <p className="text-sm text-muted-foreground">No origins are declared.</p>
+    ) : (
+      <ul className="grid min-w-0 gap-3 @2xl/page:grid-cols-2">
+        {origins.map((origin) => (
+          <li className="min-w-0 rounded-2xl border p-3" key={origin.id}>
+            <Section
+              display="grid"
+              displayOfPills="flex"
+              headingLevel="h4"
+              pills={
+                <Badge variant="secondary">
+                  {origin.kind === "defaultGame" ? "Default" : "Ruleset"}
+                </Badge>
+              }
+              title={origin.displayName}
+            >
+              {origin.options.length === EMPTY ? (
+                <p className="text-sm text-muted-foreground">No option definitions.</p>
+              ) : (
+                <div className="flex min-w-0 flex-col gap-2">
+                  {origin.options.map((optionDefinition) => (
+                    <dl className="flex min-w-0 text-sm" key={optionDefinition.idOfOption}>
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <dt className="font-medium text-foreground">
+                          {labelOfOption(options, optionDefinition.idOfOption)}
+                        </dt>
+                        <dd className="flex flex-wrap gap-1">
+                          {optionDefinition.idsOfAllowedItems.map((idOfItem) => {
+                            const isBaseItem = idOfItem === optionDefinition.idOfBaseItem;
+                            return (
+                              <Badge
+                                aria-label={isBaseItem ? "Base item" : ""}
+                                className="gap-1"
+                                key={idOfItem}
+                                title={isBaseItem ? "Base item" : ""}
+                                variant={isBaseItem ? "default" : "secondary"}
+                              >
+                                {labelOfItem(options, optionDefinition.idOfOption, idOfItem)}
+                              </Badge>
+                            );
+                          })}
+                        </dd>
+                      </div>
+                    </dl>
+                  ))}
+                </div>
+              )}
+            </Section>
+          </li>
+        ))}
+      </ul>
+    )}
+  </Section>
+);
 
 interface PropsOfPrototypeConfiguration {
   configuration: ResponseOfPrototypeConfiguration_Serialize | undefined;
@@ -66,7 +167,7 @@ const SectionOfPrototypeConfiguration = ({
       case "error":
         return (
           <StateOfDataLoadingError
-            description="Option categories and origin definitions could not be loaded."
+            description="Options and origin definitions could not be loaded."
             error={state.error}
             onRetry={onRetry}
             title="Could not load prototype configuration"
@@ -79,123 +180,12 @@ const SectionOfPrototypeConfiguration = ({
       case "data":
         return (
           <>
-            <div className="grid min-w-0 gap-[inherit]">
-              <Section headingLevel="h3" title="Options and items">
-                {state.data.categoriesOfOptions.length === EMPTY ? (
-                  <p className="text-sm text-muted-foreground">No option categories are defined.</p>
-                ) : (
-                  <ul className="grid min-w-0 gap-3 @2xl/page:grid-cols-2">
-                    {state.data.categoriesOfOptions.map((category) => (
-                      <li className="min-w-0 rounded-2xl border p-3" key={category.id}>
-                        <Section
-                          display="grid"
-                          displayOfPills="flex"
-                          headingLevel="h4"
-                          pills={<Badge variant="outline">{category.items.length} items</Badge>}
-                          title={category.heading}
-                        >
-                          <ul className="grid gap-2">
-                            {category.items.map((item) => (
-                              <li className="min-w-0" key={item.id}>
-                                <p className="text-sm">{labelOfOptionItem(item)}</p>
-                                {item.description === null ? null : (
-                                  <p className="text-xs text-muted-foreground">
-                                    {item.description}
-                                  </p>
-                                )}
-                              </li>
-                            ))}
-                          </ul>
-                        </Section>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Section>
+            <SectionOfOptions options={state.data.options} />
 
-              <Section headingLevel="h3" title="Prominent configurations">
-                {state.data.originDefinitions.length === EMPTY ? (
-                  <p className="text-sm text-muted-foreground">
-                    No prominent configurations are declared.
-                  </p>
-                ) : (
-                  <ul className="grid min-w-0 gap-3 @2xl/page:grid-cols-2">
-                    {state.data.originDefinitions.map((origin) => (
-                      <li className="min-w-0 rounded-2xl border p-3" key={origin.id}>
-                        <Section
-                          display="grid"
-                          displayOfPills="flex"
-                          headingLevel="h4"
-                          pills={
-                            <Badge variant="secondary">
-                              {origin.kind === "defaultGame" ? "Default" : "Ruleset"}
-                            </Badge>
-                          }
-                          title={origin.displayName}
-                        >
-                          {origin.categories.length > EMPTY ? (
-                            <ul className="grid gap-2">
-                              {origin.categories.map((category) => (
-                                <li
-                                  className="text-xs text-muted-foreground"
-                                  key={category.idOfOptionCategory}
-                                >
-                                  <dt className="font-medium text-foreground">
-                                    {state.data.categoriesOfOptions.find(
-                                      (candidate) => candidate.id === category.idOfOptionCategory,
-                                    )?.heading ?? "Option category"}
-                                  </dt>
-                                  <dd>
-                                    {category.selectionMode === "fixed" ? (
-                                      <div className="flex flex-col">
-                                        Fixed at:{" "}
-                                        {labelOfCategoryItem(
-                                          state.data.categoriesOfOptions,
-                                          category.idOfOptionCategory,
-                                          category.idOfBaseOptionItem,
-                                        )}
-                                        .
-                                      </div>
-                                    ) : (
-                                      <div className="flex flex-col">
-                                        <span>
-                                          Varies among:{" "}
-                                          {category.idsOfAllowedOptionItems
-                                            .map((id) =>
-                                              labelOfCategoryItem(
-                                                state.data.categoriesOfOptions,
-                                                category.idOfOptionCategory,
-                                                id,
-                                              ),
-                                            )
-                                            .join(", ")}
-                                          .
-                                        </span>
-                                        <span>
-                                          Base:{" "}
-                                          {labelOfCategoryItem(
-                                            state.data.categoriesOfOptions,
-                                            category.idOfOptionCategory,
-                                            category.idOfBaseOptionItem,
-                                          )}
-                                          .
-                                        </span>
-                                      </div>
-                                    )}
-                                  </dd>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="text-xs text-muted-foreground">No option constraints.</p>
-                          )}
-                        </Section>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Section>
-            </div>
+            <SectionOfOriginDefinitions
+              options={state.data.options}
+              origins={state.data.originDefinitions}
+            />
 
             {typeof state.refreshError === "undefined" ? null : (
               <DataRefreshWarning

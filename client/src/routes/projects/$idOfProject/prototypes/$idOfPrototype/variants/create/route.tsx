@@ -149,7 +149,7 @@ const ErrorStateForRouteToCreateVariant = ({ error }: ErrorComponentProps) => {
   return (
     <Page contentLayout="centered">
       <StateOfDataLoadingError
-        description="The option categories and items needed to create a variant could not be loaded. Try again or return to the prototype."
+        description="The options needed to create a variant could not be loaded. Try again or return to the prototype."
         error={error}
         onRetry={async () => {
           await router.invalidate();

@@ -116,7 +116,7 @@ The following findings were recorded during the initial inspection and were deli
 
 - `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit/route.tsx`: reuse the existing `StateOfMissingVariantRoute` in the other missing-variant branch instead of repeating its centered page.
 - `client/src/shared/components/feedback/states/state-of-pending-content.tsx`: review the `empty` versus `centered` presentation choice for a consistent finite-variant convention.
-- `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/sections-of-prototype-variant-workspace.tsx`: review the finite choices based on `origin.kind` and `category.selectionMode`.
+- `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/sections-of-prototype-variant-workspace.tsx`: review the finite choices based on `origin.kind` and each Origin Option definition’s `selectionMode`.
 
 **Reason:** These are smaller opportunities to reuse an existing page definition or make finite presentation choices consistent. Apply an exhaustive `switch` only where it makes the alternatives clearer; do not replace simple sequential guards or straightforward boolean conditions without a readability benefit.
 

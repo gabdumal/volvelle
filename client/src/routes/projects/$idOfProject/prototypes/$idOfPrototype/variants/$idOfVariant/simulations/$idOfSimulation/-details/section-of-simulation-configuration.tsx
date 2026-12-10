@@ -16,48 +16,56 @@ import {
 } from "@/shared/components/ui/collapsible";
 import { EMPTY, INDEX_OF_FIRST } from "@/shared/lib/utils";
 
-const MAXIMUM_VISIBLE_OPTIONS = 6;
+const MAXIMUM_VISIBLE_SELECTIONS = 6;
 
-const BadgesOfOptions = ({ options }: { options: readonly string[] }) => (
+type SelectionOfOptionForDisplay = NonNullable<
+  ConfigurationOfSimulationForDisplay["variant"]
+>["selections"][number];
+
+const BadgesOfOptionSelections = ({
+  selections,
+}: {
+  selections: readonly SelectionOfOptionForDisplay[];
+}) => (
   <div className="flex min-w-0 flex-wrap gap-1.5">
-    {options.map((option) => (
+    {selections.map((selection) => (
       <Badge
         className="h-auto max-w-full wrap-break-word whitespace-normal"
-        key={option}
+        key={`${selection.nameOfOption}:${selection.nameOfItem}`}
         variant="secondary"
       >
-        {option}
+        {selection.nameOfOption}: {selection.nameOfItem}
       </Badge>
     ))}
   </div>
 );
 
-interface PropsOfListOfEffectiveOptions {
+interface PropsOfOptionSelectionSnapshot {
   isAvailable: boolean;
-  options: readonly string[];
+  selections: readonly SelectionOfOptionForDisplay[];
 }
 
-const ListOfEffectiveOptions = ({ isAvailable, options }: PropsOfListOfEffectiveOptions) => {
+const OptionSelectionSnapshot = ({ isAvailable, selections }: PropsOfOptionSelectionSnapshot) => {
   if (!isAvailable) {
     return <span className="text-muted-foreground">Unavailable</span>;
   }
 
-  if (options.length === EMPTY) {
-    return <span>Default game options</span>;
+  if (selections.length === EMPTY) {
+    return <span>No options were selected.</span>;
   }
 
-  const visibleOptions = options.slice(INDEX_OF_FIRST, MAXIMUM_VISIBLE_OPTIONS);
-  const remainingOptions = options.slice(MAXIMUM_VISIBLE_OPTIONS);
+  const visibleSelections = selections.slice(INDEX_OF_FIRST, MAXIMUM_VISIBLE_SELECTIONS);
+  const remainingSelections = selections.slice(MAXIMUM_VISIBLE_SELECTIONS);
 
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
-      <BadgesOfOptions options={visibleOptions} />
-      {remainingOptions.length > EMPTY ? (
+      <BadgesOfOptionSelections selections={visibleSelections} />
+      {remainingSelections.length > EMPTY ? (
         <Collapsible className="w-full">
           <CollapsibleTrigger
             render={
               <Button className="group px-0" size="sm" variant="ghost">
-                Show {remainingOptions.length.toLocaleString()} more options
+                Show {remainingSelections.length.toLocaleString()} more selections
                 <IconChevronDown
                   aria-hidden="true"
                   className="transition-transform group-data-open:rotate-180"
@@ -66,7 +74,7 @@ const ListOfEffectiveOptions = ({ isAvailable, options }: PropsOfListOfEffective
             }
           />
           <CollapsibleContent className="pt-2">
-            <BadgesOfOptions options={remainingOptions} />
+            <BadgesOfOptionSelections selections={remainingSelections} />
           </CollapsibleContent>
         </Collapsible>
       ) : null}
@@ -93,10 +101,10 @@ const SectionOfSimulationConfiguration = ({
           ? "Unavailable"
           : (configuration.maxTurnsPerPlayer?.toLocaleString() ?? "No limit")}
       </EntryOfDescriptionList>
-      <EntryOfDescriptionList term="Effective options">
-        <ListOfEffectiveOptions
+      <EntryOfDescriptionList term="Option–Item snapshot">
+        <OptionSelectionSnapshot
           isAvailable={typeof configuration?.variant !== "undefined"}
-          options={configuration?.variant?.optionsInEffect ?? []}
+          selections={configuration?.variant?.selections ?? []}
         />
       </EntryOfDescriptionList>
       <EntryOfDescriptionList term="Ludii version">

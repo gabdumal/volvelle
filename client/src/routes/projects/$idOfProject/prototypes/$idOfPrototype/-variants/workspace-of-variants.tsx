@@ -1,7 +1,7 @@
 import { IconEyeOff } from "@tabler/icons-react";
 
 import type {
-  OptionCategoryOfPrototype_Serialize,
+  OptionOfPrototype_Serialize,
   VariantInPrototypeList,
 } from "@/shared/api/generated/variants/commands";
 
@@ -52,29 +52,29 @@ const EmptyStateForIncludedVariants = () => {
 };
 
 interface PropsOfSectionOfIncludedVariants {
-  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
   countOfTotalVariants: number;
   idOfProject: string;
   idOfPrototype: string;
+  options: readonly OptionOfPrototype_Serialize[];
   variants: readonly VariantInPrototypeList[];
 }
 
 const SectionOfIncludedVariants = ({
-  categoriesOfOptions,
   countOfTotalVariants,
   idOfProject,
   idOfPrototype,
+  options,
   variants,
 }: PropsOfSectionOfIncludedVariants) => {
   const countOfHiddenVariants = countOfTotalVariants - variants.length;
 
   return (
     <SectionOfTableOfVariants
-      categoriesOfOptions={categoriesOfOptions}
       description="Recommended variants."
       emptyStateWhenNoData={<EmptyStateForIncludedVariants />}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
+      options={options}
       renderResults={(countOfFilteredVariants) => (
         <div className="flex flex-wrap items-center gap-2">
           <ResultsOfDataTable
@@ -93,17 +93,17 @@ const SectionOfIncludedVariants = ({
 };
 
 interface PropsOfSectionOfVariantManagement {
-  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
   draft: ReturnType<typeof useVariantActivationDraft>;
   idOfProject: string;
   idOfPrototype: string;
+  options: readonly OptionOfPrototype_Serialize[];
 }
 
 const SectionOfVariantManagement = ({
-  categoriesOfOptions,
   draft,
   idOfProject,
   idOfPrototype,
+  options,
 }: PropsOfSectionOfVariantManagement) => {
   const mutation = useUpdateActivationMutationOfVariant();
 
@@ -142,7 +142,6 @@ const SectionOfVariantManagement = ({
           <Badge variant="secondary">{draft.countsOfActivation.countOfHiddenVariants} hidden</Badge>
         </div>
       }
-      categoriesOfOptions={categoriesOfOptions}
       description="Choose which variants are rec&shy;om&shy;mended."
       footer={
         <>
@@ -199,6 +198,7 @@ const SectionOfVariantManagement = ({
       idOfPrototype={idOfPrototype}
       include={{ disabled: mutation.isPending, onChange: handleActivationChange }}
       onBulkActivationChange={handleBulkActivationChange}
+      options={options}
       title="Manage variants"
       variants={draft.variantsWithActivation}
     />
@@ -206,16 +206,16 @@ const SectionOfVariantManagement = ({
 };
 
 interface PropsOfWorkspaceOfVariants {
-  categoriesOfOptions: readonly OptionCategoryOfPrototype_Serialize[];
   idOfProject: string;
   idOfPrototype: string;
+  options: readonly OptionOfPrototype_Serialize[];
   variants: VariantsForWorkspace;
 }
 
 const WorkspaceOfVariants = ({
-  categoriesOfOptions,
   idOfProject,
   idOfPrototype,
+  options,
   variants,
 }: PropsOfWorkspaceOfVariants) => {
   const draft = useVariantActivationDraft({ variants });
@@ -237,20 +237,20 @@ const WorkspaceOfVariants = ({
       <>
         <TabsContent value="included">
           <SectionOfIncludedVariants
-            categoriesOfOptions={categoriesOfOptions}
             countOfTotalVariants={variants.length}
             idOfProject={idOfProject}
             idOfPrototype={idOfPrototype}
+            options={options}
             variants={variants.filter((variant) => variant.isActive)}
           />
         </TabsContent>
 
         <TabsContent value="manage">
           <SectionOfVariantManagement
-            categoriesOfOptions={categoriesOfOptions}
             draft={draft}
             idOfProject={idOfProject}
             idOfPrototype={idOfPrototype}
+            options={options}
           />
         </TabsContent>
       </>

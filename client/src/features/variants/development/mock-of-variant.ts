@@ -1,6 +1,6 @@
 import type {
   CommandErrorOfVariant,
-  OptionCategoryOfPrototype_Serialize,
+  OptionOfPrototype_Serialize,
   OptionSelection,
   OriginDefinitionOfPrototype,
   RequestToCreateVariant_Deserialize as RequestToCreateVariantDeserialize,
@@ -31,91 +31,87 @@ interface StateOfMockPrototype {
 }
 
 const ID_OF_DEFAULT_VARIANT = "00000000-0000-4000-8000-000000000001";
-const ID_OF_OPTION_CATEGORY_END_RULES = "mock-option-category-end-rules";
-const ID_OF_OPTION_ITEM_CAPTURE_ALL = "mock-option-item-capture-all-dogs";
-const ID_OF_OPTION_ITEM_CAPTURE_FIVE = "mock-option-item-capture-five-dogs";
-const ID_OF_ORIGIN_DEFINITION_DEFAULT_GAME = "mock-origin-definition-default-game";
-const ID_OF_ORIGIN_DEFINITION_STANDARD_RULESET = "mock-origin-definition-standard-ruleset";
-const LENGTH_OF_EMPTY_COLLECTION = 0;
+const ID_OF_END_RULES_OPTION = "mock-option-end-rules";
+const ID_OF_ITEM_CAPTURE_ALL = "mock-option-item-capture-all-dogs";
+const ID_OF_ITEM_CAPTURE_FIVE = "mock-option-item-capture-five-dogs";
+const ID_OF_ORIGIN_DEFAULT_GAME = "mock-origin-definition-default-game";
+const ID_OF_ORIGIN_STANDARD_RULESET = "mock-origin-definition-standard-ruleset";
 const INDEX_OF_FIRST_DECLARATION = 0;
 const INDEX_OF_SECOND_DECLARATION = 1;
-const PRIORITY_OF_DEFAULT_OPTION = 10;
 const INITIAL_MOCK_VARIANT_SEQUENCE = 1;
 const INCREMENT_OF_VARIANT_SEQUENCE = 1;
+const LENGTH_OF_EMPTY_COLLECTION = 0;
 
 let nextMockVariantId = INITIAL_MOCK_VARIANT_SEQUENCE;
 
-const createMockCreationRequirements = (
-  idOfPrototype: string,
-): ResponseOfVariantCreationRequirements_Serialize => ({
-  categoriesOfOptions: [
-    {
-      declarationOrder: INDEX_OF_FIRST_DECLARATION,
-      heading: "End Rules",
-      id: ID_OF_OPTION_CATEGORY_END_RULES,
-      idOfPrototype,
-      items: [
-        {
-          arguments: [],
-          declarationOrder: INDEX_OF_FIRST_DECLARATION,
-          description: "Win by capturing all opposing dogs.",
-          headingsOfMenu: ["Capture all the dogs"],
-          id: ID_OF_OPTION_ITEM_CAPTURE_ALL,
-          priority: PRIORITY_OF_DEFAULT_OPTION,
-          selection: "End Rules: Capture all the dogs",
-        },
-        {
-          arguments: [],
-          declarationOrder: INDEX_OF_SECOND_DECLARATION,
-          description: "Win by capturing at least five opposing dogs.",
-          headingsOfMenu: ["Capture at least five dogs"],
-          id: ID_OF_OPTION_ITEM_CAPTURE_FIVE,
-          priority: LENGTH_OF_EMPTY_COLLECTION,
-          selection: "End Rules: Capture at least five dogs",
-        },
-      ],
-      tag: "End Rules",
-      tagsOfArguments: [],
-    },
-  ],
-  defaultOriginDefinition: {
-    categories: [
+const createMockOptions = (idOfPrototype: string): OptionOfPrototype_Serialize[] => [
+  {
+    declarationOrder: INDEX_OF_FIRST_DECLARATION,
+    id: ID_OF_END_RULES_OPTION,
+    idOfPrototype,
+    items: [
       {
-        idOfBaseOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL,
-        idOfOptionCategory: ID_OF_OPTION_CATEGORY_END_RULES,
-        idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM_CAPTURE_ALL],
-        selectionMode: "fixed",
+        declarationOrder: INDEX_OF_FIRST_DECLARATION,
+        description: "Win by capturing all opposing dogs.",
+        id: ID_OF_ITEM_CAPTURE_ALL,
+        name: "Capture all the dogs",
+      },
+      {
+        declarationOrder: INDEX_OF_SECOND_DECLARATION,
+        description: "Win by capturing at least five opposing dogs.",
+        id: ID_OF_ITEM_CAPTURE_FIVE,
+        name: "Capture at least five dogs",
       },
     ],
-    declarationOrder: INDEX_OF_FIRST_DECLARATION,
-    displayName: "Default game",
-    id: ID_OF_ORIGIN_DEFINITION_DEFAULT_GAME,
-    idOfPrototype,
-    kind: "defaultGame",
-    priority: PRIORITY_OF_DEFAULT_OPTION,
+    name: "End Rules",
   },
-  idOfPrototype,
-});
+];
+
+const createMockCreationRequirements = (
+  idOfPrototype: string,
+): ResponseOfVariantCreationRequirements_Serialize => {
+  const options = createMockOptions(idOfPrototype);
+  return {
+    defaultOriginDefinition: {
+      declarationOrder: INDEX_OF_FIRST_DECLARATION,
+      displayName: "Default game",
+      id: ID_OF_ORIGIN_DEFAULT_GAME,
+      idOfPrototype,
+      kind: "defaultGame",
+      options: [
+        {
+          idOfBaseItem: ID_OF_ITEM_CAPTURE_ALL,
+          idOfOption: ID_OF_END_RULES_OPTION,
+          idsOfAllowedItems: [ID_OF_ITEM_CAPTURE_ALL],
+          selectionMode: "fixed",
+        },
+      ],
+    },
+    idOfPrototype,
+    options,
+  };
+};
 
 const optionSelection = (idOfOptionItem: string): OptionSelection => ({
-  idOfOptionCategory: ID_OF_OPTION_CATEGORY_END_RULES,
+  idOfOption: ID_OF_END_RULES_OPTION,
   idOfOptionItem,
 });
 
+// This mock mirrors the backend's returned associations for development data only.
 const matchingOriginsOfVariant = (
   origins: readonly OriginDefinitionOfPrototype[],
   selections: readonly OptionSelection[],
 ): VariantInPrototypeList_Serialize["origins"] => {
-  const selectionsByCategory = new Map(
-    selections.map((selection) => [selection.idOfOptionCategory, selection.idOfOptionItem]),
+  const selectionsByOption = new Map(
+    selections.map((selection) => [selection.idOfOption, selection.idOfOptionItem]),
   );
   return origins
     .filter((origin) =>
-      origin.categories.every((category) => {
-        const idOfSelectedItem = selectionsByCategory.get(category.idOfOptionCategory);
+      origin.options.every((option) => {
+        const idOfSelectedItem = selectionsByOption.get(option.idOfOption);
         return (
           typeof idOfSelectedItem !== "undefined" &&
-          category.idsOfAllowedOptionItems.includes(idOfSelectedItem)
+          option.idsOfAllowedItems.includes(idOfSelectedItem)
         );
       }),
     )
@@ -130,23 +126,22 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
   const creationRequirements = createMockCreationRequirements(idOfPrototype);
   const defaultOrigin = creationRequirements.defaultOriginDefinition;
   const standardRulesetOrigin: OriginDefinitionOfPrototype = {
-    categories: [
+    declarationOrder: INDEX_OF_SECOND_DECLARATION,
+    displayName: "Standard Ruleset",
+    id: ID_OF_ORIGIN_STANDARD_RULESET,
+    idOfPrototype,
+    kind: "ruleset",
+    options: [
       {
-        idOfBaseOptionItem: ID_OF_OPTION_ITEM_CAPTURE_ALL,
-        idOfOptionCategory: ID_OF_OPTION_CATEGORY_END_RULES,
-        idsOfAllowedOptionItems: [ID_OF_OPTION_ITEM_CAPTURE_ALL, ID_OF_OPTION_ITEM_CAPTURE_FIVE],
+        idOfBaseItem: ID_OF_ITEM_CAPTURE_ALL,
+        idOfOption: ID_OF_END_RULES_OPTION,
+        idsOfAllowedItems: [ID_OF_ITEM_CAPTURE_ALL, ID_OF_ITEM_CAPTURE_FIVE],
         selectionMode: "variation",
       },
     ],
-    declarationOrder: INDEX_OF_SECOND_DECLARATION,
-    displayName: "Standard Ruleset",
-    id: ID_OF_ORIGIN_DEFINITION_STANDARD_RULESET,
-    idOfPrototype,
-    kind: "ruleset",
-    priority: LENGTH_OF_EMPTY_COLLECTION,
   };
   const originDefinitions = [defaultOrigin, standardRulesetOrigin];
-  const selectionsOfDefaultVariant = [optionSelection(ID_OF_OPTION_ITEM_CAPTURE_ALL)];
+  const selectionsOfDefaultVariant = [optionSelection(ID_OF_ITEM_CAPTURE_ALL)];
   const variants: VariantInPrototypeList_Serialize[] = [
     {
       fingerprint: "mock:adugo-default-configuration",
@@ -156,29 +151,17 @@ const createMockStateOfPrototype = (idOfPrototype: string): StateOfMockPrototype
       name: null,
       notes: "",
       optionSelections: selectionsOfDefaultVariant,
-      optionsInEffect: ["End Rules: Capture all the dogs"],
-      // The stored base variant can have a partial legacy attribution; reusing it reconciles all origins.
-      origins: [
-        {
-          displayName: defaultOrigin.displayName,
-          idOfOriginDefinition: defaultOrigin.id,
-          kind: defaultOrigin.kind,
-        },
-      ],
+      origins: matchingOriginsOfVariant(originDefinitions, selectionsOfDefaultVariant),
     },
   ];
 
   const prototypeConfiguration: ResponseOfPrototypeConfiguration_Serialize = {
-    categoriesOfOptions: creationRequirements.categoriesOfOptions,
     idOfPrototype,
+    options: creationRequirements.options,
     originDefinitions,
   };
 
-  return {
-    creationRequirements,
-    prototypeConfiguration,
-    variants,
-  };
+  return { creationRequirements, prototypeConfiguration, variants };
 };
 
 const cloneVariant = (
@@ -186,49 +169,41 @@ const cloneVariant = (
 ): VariantInPrototypeList_Serialize => ({
   ...variant,
   optionSelections: variant.optionSelections.map((selection) => ({ ...selection })),
-  optionsInEffect: [...variant.optionsInEffect],
   origins: variant.origins.map((origin) => ({ ...origin })),
 });
 
-const cloneOptionCategories = (
-  categories: readonly OptionCategoryOfPrototype_Serialize[],
-): OptionCategoryOfPrototype_Serialize[] =>
-  categories.map((category) => ({
-    ...category,
-    items: category.items.map((item) => ({
-      ...item,
-      arguments: item.arguments.map((argument) => ({ ...argument })),
-      headingsOfMenu: [...item.headingsOfMenu],
-    })),
-    tagsOfArguments: [...category.tagsOfArguments],
+const cloneOptions = (
+  options: readonly OptionOfPrototype_Serialize[],
+): OptionOfPrototype_Serialize[] =>
+  options.map((option) => ({
+    ...option,
+    items: option.items.map((item) => ({ ...item })),
   }));
+
+const cloneOriginDefinition = (
+  origin: OriginDefinitionOfPrototype,
+): OriginDefinitionOfPrototype => ({
+  ...origin,
+  options: origin.options.map((option) => ({
+    ...option,
+    idsOfAllowedItems: [...option.idsOfAllowedItems],
+  })),
+});
 
 const cloneCreationRequirements = (
   requirements: ResponseOfVariantCreationRequirements_Serialize,
 ): ResponseOfVariantCreationRequirements_Serialize => ({
   ...requirements,
-  categoriesOfOptions: cloneOptionCategories(requirements.categoriesOfOptions),
-  defaultOriginDefinition: {
-    ...requirements.defaultOriginDefinition,
-    categories: requirements.defaultOriginDefinition.categories.map((category) => ({
-      ...category,
-      idsOfAllowedOptionItems: [...category.idsOfAllowedOptionItems],
-    })),
-  },
+  defaultOriginDefinition: cloneOriginDefinition(requirements.defaultOriginDefinition),
+  options: cloneOptions(requirements.options),
 });
 
 const clonePrototypeConfiguration = (
   configuration: ResponseOfPrototypeConfiguration_Serialize,
 ): ResponseOfPrototypeConfiguration_Serialize => ({
   ...configuration,
-  categoriesOfOptions: cloneOptionCategories(configuration.categoriesOfOptions),
-  originDefinitions: configuration.originDefinitions.map((origin) => ({
-    ...origin,
-    categories: origin.categories.map((category) => ({
-      ...category,
-      idsOfAllowedOptionItems: [...category.idsOfAllowedOptionItems],
-    })),
-  })),
+  options: cloneOptions(configuration.options),
+  originDefinitions: configuration.originDefinitions.map(cloneOriginDefinition),
 });
 
 const STATES_OF_MOCK_PROTOTYPES = new Map<string, StateOfMockPrototype>();
@@ -238,7 +213,6 @@ const stateOfMockPrototype = (idOfPrototype: string): StateOfMockPrototype => {
   if (typeof existingState !== "undefined") {
     return existingState;
   }
-
   const state = createMockStateOfPrototype(idOfPrototype);
   STATES_OF_MOCK_PROTOTYPES.set(idOfPrototype, state);
   return state;
@@ -261,7 +235,7 @@ const errorOfMock = (
 
 const keyOfSelections = (selections: readonly OptionSelection[]): string =>
   selections
-    .map((selection) => `${selection.idOfOptionCategory}:${selection.idOfOptionItem}`)
+    .map((selection) => `${selection.idOfOption}:${selection.idOfOptionItem}`)
     .sort()
     .join("|");
 
@@ -283,31 +257,31 @@ const hasDuplicateName = (
 };
 
 const normalizeOptionSelections = (
-  categories: readonly OptionCategoryOfPrototype_Serialize[],
+  options: readonly OptionOfPrototype_Serialize[],
   selections: readonly OptionSelection[],
 ): OptionSelection[] | null => {
-  if (selections.length !== categories.length) {
+  if (selections.length !== options.length) {
     return null;
   }
 
-  const selectionsByCategory = new Map<string, string>();
+  const selectionsByOption = new Map<string, string>();
   for (const selection of selections) {
-    if (selectionsByCategory.has(selection.idOfOptionCategory)) {
+    if (selectionsByOption.has(selection.idOfOption)) {
       return null;
     }
-    selectionsByCategory.set(selection.idOfOptionCategory, selection.idOfOptionItem);
+    selectionsByOption.set(selection.idOfOption, selection.idOfOptionItem);
   }
 
   const normalized: OptionSelection[] = [];
-  for (const category of categories) {
-    const idOfOptionItem = selectionsByCategory.get(category.id);
+  for (const option of options) {
+    const idOfOptionItem = selectionsByOption.get(option.id);
     if (
       typeof idOfOptionItem === "undefined" ||
-      !category.items.some((item) => item.id === idOfOptionItem)
+      !option.items.some((item) => item.id === idOfOptionItem)
     ) {
       return null;
     }
-    normalized.push({ idOfOptionCategory: category.id, idOfOptionItem });
+    normalized.push({ idOfOption: option.id, idOfOptionItem });
   }
   return normalized;
 };
@@ -363,13 +337,13 @@ const createMockVariant = (
 ): ResultOfMock<ResponseOfVariantCreation_Serialize> => {
   const state = stateOfMockPrototype(request.idOfPrototype);
   const normalizedSelections = normalizeOptionSelections(
-    state.creationRequirements.categoriesOfOptions,
+    state.creationRequirements.options,
     request.optionSelections,
   );
   if (normalizedSelections === null) {
     return errorOfMock(
       ERROR_CODES_OF_VARIANT.invalidOptionConfiguration,
-      "Select exactly one valid option item from every option category.",
+      "Select exactly one valid item for every option.",
     );
   }
 
@@ -378,7 +352,6 @@ const createMockVariant = (
     (variant) => keyOfSelections(variant.optionSelections) === keyOfRequestedSelections,
   );
   if (typeof existingVariant !== "undefined") {
-    // Reconcile origins without changing the existing variant's annotations or activation.
     existingVariant.origins = matchingOriginsOfVariant(
       state.prototypeConfiguration.originDefinitions,
       normalizedSelections,
@@ -404,14 +377,6 @@ const createMockVariant = (
     );
   }
 
-  const itemsById = new Map(
-    state.creationRequirements.categoriesOfOptions.flatMap((category) =>
-      category.items.map((item) => [item.id, item] as const),
-    ),
-  );
-  const optionsInEffect = normalizedSelections.map(
-    (selection) => itemsById.get(selection.idOfOptionItem)?.selection ?? "",
-  );
   const variant: VariantInPrototypeList_Serialize = {
     fingerprint: `mock:${keyOfSelections(normalizedSelections)}`,
     id: `mock-variant-${nextMockVariantId}`,
@@ -420,7 +385,6 @@ const createMockVariant = (
     name,
     notes: request.notes,
     optionSelections: normalizedSelections,
-    optionsInEffect,
     origins: matchingOriginsOfVariant(
       state.prototypeConfiguration.originDefinitions,
       normalizedSelections,
@@ -496,12 +460,7 @@ const updateMockAnnotationsOfVariant = (
 
   variant.name = name;
   variant.notes = request.notes;
-  return {
-    data: {
-      ...cloneVariant(variant),
-    },
-    status: "ok",
-  };
+  return { data: cloneVariant(variant), status: "ok" };
 };
 
 const resetMockVariants = (): void => {

@@ -253,6 +253,7 @@ const SectionOfSimulationTrialHistory = ({
                 onRetry={onRetry}
               />
             )}
+
             {stateOfTrials.data.length === EMPTY ? (
               <Feedback
                 assertive={false}

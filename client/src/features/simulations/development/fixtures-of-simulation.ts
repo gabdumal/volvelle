@@ -45,7 +45,7 @@ const createConfigurationJsonOfSimulation = (countOfTrialsRequested: number): st
     countOfTrialsRequested,
     maxTurnsPerPlayer: 200,
     variant: {
-      optionsInEffect: ["End Rules: Capture all the dogs"],
+      selections: [{ nameOfItem: "Capture all the dogs", nameOfOption: "End Rules" }],
     },
     versionOfJava: VERSION_OF_JAVA,
     versionOfLudii: VERSION_OF_LUDII,
