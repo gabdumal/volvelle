@@ -22,7 +22,7 @@ pub struct SnapshotOfVariantFromDatabase {
     pub content_of_source: String,
     pub fingerprint_of_source_content: String,
     pub fingerprint: String,
-    pub options_in_effect: Vec<String>,
+    pub selections: Vec<crate::features::variants::materialization::SelectionOfOption>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

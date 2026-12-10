@@ -5,12 +5,14 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::{ErrorOfSimulation, fingerprint_of_ludii_source};
-use crate::shared::domain::ids::IdOfVariant;
+use crate::{
+    features::variants::materialization::SelectionOfOption, shared::domain::ids::IdOfVariant,
+};
 
-pub const VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT: i64 = 4;
+pub const VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT: i64 = 5;
 pub const DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT: &[u8] = b"volvelle-ludii-source-v1\0";
 pub const DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT: &[u8] =
-    b"volvelle-simulation-configuration-v4\0";
+    b"volvelle-simulation-configuration-v5\0";
 pub const VERSION_OF_TRIAL_SEED_DERIVATION: u32 = 1;
 pub const DOMAIN_SEPARATOR_OF_TRIAL_SEED: &[u8] = b"volvelle-trial-seed-v1\0";
 pub const VERSION_OF_LUDII_TRIAL_SERIALIZATION: u32 = 1;
@@ -78,7 +80,7 @@ pub struct SnapshotOfVariant {
     pub content_of_source: String,
     pub fingerprint_of_source_content: String,
     pub fingerprint: String,
-    pub options_in_effect: Vec<String>,
+    pub selections: Vec<SelectionOfOption>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -174,11 +176,12 @@ fn validate_variant_snapshot(variant: &SnapshotOfVariant) -> Result<(), ErrorOfS
     {
         return Err(ErrorOfSimulation::InvalidVariantSnapshot);
     }
-    if variant
-        .options_in_effect
-        .iter()
-        .any(|option| option.trim().is_empty())
-    {
+    let mut names_of_options = std::collections::HashSet::with_capacity(variant.selections.len());
+    if variant.selections.iter().any(|selection| {
+        selection.name_of_option.trim().is_empty()
+            || selection.name_of_item.trim().is_empty()
+            || !names_of_options.insert(selection.name_of_option.as_str())
+    }) {
         return Err(ErrorOfSimulation::InvalidVariantSnapshot);
     }
     Ok(())
@@ -265,14 +268,24 @@ pub(crate) fn fingerprint_of_configuration(
     if let Some(object) = payload.as_object_mut() {
         object.remove("masterSeed");
         if let Some(variant) = object.get_mut("variant").and_then(Value::as_object_mut) {
-            // Variant IDs are database identities. The source and effective configuration
-            // fingerprints identify the game data, even across duplicate imports.
+            // Variant IDs are database identities. The source and structured Option–Item
+            // selections identify the game data, even across duplicate imports.
             variant.remove("id");
-            if let Some(options) = variant
-                .get_mut("optionsInEffect")
-                .and_then(Value::as_array_mut)
-            {
-                options.sort_by_key(|option| option.as_str().unwrap_or_default().to_owned());
+            if let Some(selections) = variant.get_mut("selections").and_then(Value::as_array_mut) {
+                selections.sort_by_key(|selection| {
+                    (
+                        selection
+                            .get("nameOfOption")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_owned(),
+                        selection
+                            .get("nameOfItem")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_owned(),
+                    )
+                });
             }
         }
         object.remove("assessmentOfGameRandomness");

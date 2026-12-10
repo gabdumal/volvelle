@@ -147,7 +147,7 @@ pub async fn create_simulation(
             content_of_source: stored_variant.content_of_source,
             fingerprint_of_source_content: stored_variant.fingerprint_of_source_content,
             fingerprint: stored_variant.fingerprint,
-            options_in_effect: stored_variant.options_in_effect,
+            selections: stored_variant.selections,
         },
         count_of_trials_requested: request.count_of_trials_requested,
         max_turns_per_player: request.max_turns_per_player,

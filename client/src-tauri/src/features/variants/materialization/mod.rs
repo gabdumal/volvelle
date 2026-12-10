@@ -3,11 +3,11 @@ mod errors;
 mod generator;
 
 pub use dto::{
-    CategoryOfOriginDefinitionInLudiiInspection, GameDiagnostic,
-    KindOfOriginDefinitionInLudiiInspection, OptionArgument, OptionCategory, OptionChoice,
+    GameDiagnostic, ItemOfLudiiOption, KindOfOriginDefinitionInLudiiInspection,
+    OptionDefinitionOfOriginInLudiiInspection, OptionOfLudiiGameInspection,
     OriginDefinitionInLudiiInspection, RequestToCompileGame, RequestToInspectGame,
     ResponseOfLudiiGameCompilation, ResponseOfLudiiGameInspection,
-    SelectionModeOfOriginDefinitionInLudiiInspection,
+    SelectionModeOfOriginDefinitionInLudiiInspection, SelectionOfOption,
 };
 pub use errors::ErrorOfAutomaticVariantMaterialization;
 pub use generator::{

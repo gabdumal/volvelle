@@ -84,11 +84,11 @@ pub async fn list_ludii_agents_for_variant(
 
     let runtime = (*ludii_runtime).clone();
     let content_of_source = variant.content_of_source;
-    let settings_of_options = variant.options_in_effect;
+    let selections = variant.selections;
 
     run_ludii_operation_on_blocking_pool("agent_discovery", move || {
         runtime
-            .list_agents_for_game(&content_of_source, &settings_of_options)
+            .list_agents_for_game(&content_of_source, &selections)
             .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)
     })
     .await
@@ -110,11 +110,11 @@ pub async fn inspect_ludii_agents_for_variant(
     let requested_names = unique_registered_agent_names(&registered_names);
     let runtime = (*ludii_runtime).clone();
     let content_of_source = variant.content_of_source;
-    let settings_of_options = variant.options_in_effect;
+    let selections = variant.selections;
 
     run_ludii_operation_on_blocking_pool("agent_inspection", move || {
         let discovery = runtime
-            .list_agents_for_game(&content_of_source, &settings_of_options)
+            .list_agents_for_game(&content_of_source, &selections)
             .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
         ensure_agents_are_compatible(&discovery, &requested_names)?;
 
@@ -149,11 +149,11 @@ pub async fn create_simulation(
     );
     let runtime = (*ludii_runtime).clone();
     let content_of_source = variant.content_of_source;
-    let settings_of_options = variant.options_in_effect;
+    let selections = variant.selections;
     let (runtime_agents, inspected_agents) =
         run_ludii_operation_on_blocking_pool("simulation_creation_preparation", move || {
             let runtime_agents = runtime
-                .list_agents_for_game(&content_of_source, &settings_of_options)
+                .list_agents_for_game(&content_of_source, &selections)
                 .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
             ensure_agents_are_compatible(&runtime_agents, &requested_names)?;
             let inspected_agents = runtime

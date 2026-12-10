@@ -14,18 +14,6 @@ export const commands = {
 };
 
 /* Types */
-export type ArgumentOfOptionItem = {
-	name: string,
-	expression: string,
-};
-
-export type CategoryOfOriginDefinition = {
-	idOfOptionCategory: string,
-	selectionMode: SelectionModeOfOriginDefinition,
-	idOfBaseOptionItem: string,
-	idsOfAllowedOptionItems: string[],
-};
-
 export type CommandErrorOfVariant = CommandErrorOfVariant_Serialize | CommandErrorOfVariant_Deserialize;
 
 export type CommandErrorOfVariant_Deserialize = {
@@ -42,54 +30,52 @@ export type CommandErrorOfVariant_Serialize = {
 
 export type FieldOfVariant = "name" | "notes";
 
+export type ItemOfOption = ItemOfOption_Serialize | ItemOfOption_Deserialize;
+
+export type ItemOfOption_Deserialize = {
+	id: string,
+	name: string,
+	description?: string | null,
+	declarationOrder: number,
+};
+
+export type ItemOfOption_Serialize = {
+	id: string,
+	name: string,
+	description: string | null,
+	declarationOrder: number,
+};
+
 export type KindOfOriginDefinition = "defaultGame" | "ruleset";
 
-export type OptionCategoryOfPrototype = OptionCategoryOfPrototype_Serialize | OptionCategoryOfPrototype_Deserialize;
+export type OptionDefinitionOfOrigin = {
+	idOfOption: string,
+	selectionMode: SelectionModeOfOriginDefinition,
+	idOfBaseItem: string,
+	idsOfAllowedItems: string[],
+};
 
-export type OptionCategoryOfPrototype_Deserialize = {
+export type OptionOfPrototype = OptionOfPrototype_Serialize | OptionOfPrototype_Deserialize;
+
+export type OptionOfPrototype_Deserialize = {
 	id: string,
 	idOfPrototype: string,
-	tag: string,
-	heading: string,
-	tagsOfArguments: string[],
+	name: string,
 	declarationOrder: number,
-	items: OptionItemOfCategory_Deserialize[],
+	items: ItemOfOption_Deserialize[],
 };
 
-export type OptionCategoryOfPrototype_Serialize = {
+export type OptionOfPrototype_Serialize = {
 	id: string,
 	idOfPrototype: string,
-	tag: string,
-	heading: string,
-	tagsOfArguments: string[],
+	name: string,
 	declarationOrder: number,
-	items: OptionItemOfCategory_Serialize[],
+	items: ItemOfOption_Serialize[],
 };
 
-export type OptionItemOfCategory = OptionItemOfCategory_Serialize | OptionItemOfCategory_Deserialize;
-
-export type OptionItemOfCategory_Deserialize = {
-	id: string,
-	headingsOfMenu: string[],
-	selection: string,
-	description?: string | null,
-	priority: number,
-	declarationOrder: number,
-	arguments: ArgumentOfOptionItem[],
-};
-
-export type OptionItemOfCategory_Serialize = {
-	id: string,
-	headingsOfMenu: string[],
-	selection: string,
-	description: string | null,
-	priority: number,
-	declarationOrder: number,
-	arguments: ArgumentOfOptionItem[],
-};
-
+/**  One selected Item for one Option. IDs are stable for the lifetime of a Prototype. */
 export type OptionSelection = {
-	idOfOptionCategory: string,
+	idOfOption: string,
 	idOfOptionItem: string,
 };
 
@@ -99,8 +85,7 @@ export type OriginDefinitionOfPrototype = {
 	kind: KindOfOriginDefinition,
 	displayName: string,
 	declarationOrder: number,
-	priority: number,
-	categories: CategoryOfOriginDefinition[],
+	options: OptionDefinitionOfOrigin[],
 };
 
 export type OriginOfVariant = {
@@ -152,13 +137,13 @@ export type ResponseOfPrototypeConfiguration = ResponseOfPrototypeConfiguration_
 
 export type ResponseOfPrototypeConfiguration_Deserialize = {
 	idOfPrototype: string,
-	categoriesOfOptions: OptionCategoryOfPrototype_Deserialize[],
+	options: OptionOfPrototype_Deserialize[],
 	originDefinitions: OriginDefinitionOfPrototype[],
 };
 
 export type ResponseOfPrototypeConfiguration_Serialize = {
 	idOfPrototype: string,
-	categoriesOfOptions: OptionCategoryOfPrototype_Serialize[],
+	options: OptionOfPrototype_Serialize[],
 	originDefinitions: OriginDefinitionOfPrototype[],
 };
 
@@ -169,13 +154,13 @@ export type ResponseOfVariantCreationRequirements = ResponseOfVariantCreationReq
 export type ResponseOfVariantCreationRequirements_Deserialize = {
 	idOfPrototype: string,
 	defaultOriginDefinition: OriginDefinitionOfPrototype,
-	categoriesOfOptions: OptionCategoryOfPrototype_Deserialize[],
+	options: OptionOfPrototype_Deserialize[],
 };
 
 export type ResponseOfVariantCreationRequirements_Serialize = {
 	idOfPrototype: string,
 	defaultOriginDefinition: OriginDefinitionOfPrototype,
-	categoriesOfOptions: OptionCategoryOfPrototype_Serialize[],
+	options: OptionOfPrototype_Serialize[],
 };
 
 export type ResponseOfVariantCreation_Deserialize = {
@@ -196,7 +181,6 @@ export type ResponseOfVariantUpdate_Deserialize = {
 	name?: string | null,
 	notes: string,
 	fingerprint: string,
-	optionsInEffect: string[],
 	optionSelections: OptionSelection[],
 	origins: OriginOfVariant[],
 	isActive: boolean,
@@ -208,7 +192,6 @@ export type ResponseOfVariantUpdate_Serialize = {
 	name: string | null,
 	notes: string,
 	fingerprint: string,
-	optionsInEffect: string[],
 	optionSelections: OptionSelection[],
 	origins: OriginOfVariant[],
 	isActive: boolean,
@@ -229,7 +212,6 @@ export type VariantInPrototypeList_Deserialize = {
 	name?: string | null,
 	notes: string,
 	fingerprint: string,
-	optionsInEffect: string[],
 	optionSelections: OptionSelection[],
 	origins: OriginOfVariant[],
 	isActive: boolean,
@@ -241,7 +223,6 @@ export type VariantInPrototypeList_Serialize = {
 	name: string | null,
 	notes: string,
 	fingerprint: string,
-	optionsInEffect: string[],
 	optionSelections: OptionSelection[],
 	origins: OriginOfVariant[],
 	isActive: boolean,

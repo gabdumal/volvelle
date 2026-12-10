@@ -141,6 +141,7 @@ mod binding_tests {
             .nth(1)
             .and_then(|response| response.split("};").next())
             .expect("missing prototype configuration response shape");
+        assert!(prototype_configuration.contains("options: OptionOfPrototype_Serialize[]"));
         assert!(
             prototype_configuration.contains("originDefinitions: OriginDefinitionOfPrototype[]")
         );
@@ -150,6 +151,7 @@ mod binding_tests {
             .nth(1)
             .and_then(|response| response.split("};").next())
             .expect("missing variant creation requirements response shape");
+        assert!(creation_requirements.contains("options: OptionOfPrototype_Serialize[]"));
         assert!(!creation_requirements.contains("originDefinitions"));
 
         assert!(variant_commands.contains("ResponseOfPrototypeConfiguration"));
@@ -162,15 +164,18 @@ mod binding_tests {
         assert!(variant_commands.contains("VariantInPrototypeList"));
         assert!(variant_commands.contains("ResponseOfVariantUpdate"));
         assert!(variant_commands.contains("OptionSelection"));
-        assert!(variant_commands.contains("ArgumentOfOptionItem"));
+        assert!(variant_commands.contains("ItemOfOption"));
+        assert!(variant_commands.contains("OptionOfPrototype"));
+        assert!(variant_commands.contains("OptionDefinitionOfOrigin"));
         assert!(
             !variant_commands.contains("DtoOfOptionArgument"),
             "Kotlin transport arguments must not leak into the generated domain contract"
         );
-        assert!(variant_commands.contains("categoriesOfOptions"));
         assert!(variant_commands.contains("defaultOriginDefinition"));
         assert!(!variant_commands.contains("metadataOfGame"));
-        assert!(variant_commands.contains("optionsInEffect"));
+        assert!(!variant_commands.contains("optionsInEffect"));
+        assert!(!variant_commands.contains("categoriesOfOptions"));
+        assert!(!variant_commands.contains("idOfOptionCategory"));
         assert!(variant_commands.contains("optionSelections"));
         assert!(variant_commands.contains("idOfOriginDefinition: string"));
         assert!(variant_commands.contains("displayName: string"));

@@ -13,7 +13,12 @@ fn attributes(
             content_of_source: "(game \"test\")".to_owned(),
             fingerprint_of_source_content: fingerprint_of_ludii_source("(game \"test\")"),
             fingerprint: "variant-fingerprint".to_owned(),
-            options_in_effect: vec!["Board Size/3x3".to_owned()],
+            selections: vec![
+                crate::features::variants::materialization::SelectionOfOption {
+                    name_of_option: "Board Size".to_owned(),
+                    name_of_item: "3x3".to_owned(),
+                },
+            ],
         },
         count_of_trials_requested: 10,
         max_turns_per_player: Some(100),
@@ -243,16 +248,24 @@ fn configuration_identity_uses_game_content_not_the_variant_database_id() {
 }
 
 #[test]
-fn configuration_identity_does_not_depend_on_effective_option_order() {
+fn configuration_identity_does_not_depend_on_option_selection_order() {
     let first_attributes = attributes(
         SeedabilityOfRandomSource::Guaranteed,
         SeedabilityOfRandomSource::Guaranteed,
     );
     let mut first_attributes = first_attributes;
-    first_attributes.variant.options_in_effect =
-        vec!["Board Size/3x3".to_owned(), "Rules/Standard".to_owned()];
+    first_attributes.variant.selections = vec![
+        crate::features::variants::materialization::SelectionOfOption {
+            name_of_option: "Board Size".to_owned(),
+            name_of_item: "3x3".to_owned(),
+        },
+        crate::features::variants::materialization::SelectionOfOption {
+            name_of_option: "Rules".to_owned(),
+            name_of_item: "Standard".to_owned(),
+        },
+    ];
     let mut second_attributes = first_attributes.clone();
-    second_attributes.variant.options_in_effect.reverse();
+    second_attributes.variant.selections.reverse();
     let first = Simulation::build(first_attributes).unwrap();
     let second = Simulation::build(second_attributes).unwrap();
     assert_eq!(

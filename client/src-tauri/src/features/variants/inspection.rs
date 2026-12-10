@@ -4,13 +4,12 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use thiserror::Error;
 
-use crate::shared::domain::ids::{
-    IdOfOptionCategory, IdOfOptionItem, IdOfOriginDefinition, IdOfPrototype,
-};
+use crate::shared::domain::ids::{IdOfOption, IdOfOptionItem, IdOfOriginDefinition, IdOfPrototype};
 
 use super::materialization::{
     KindOfOriginDefinitionInLudiiInspection, OriginDefinitionInLudiiInspection,
     ResponseOfLudiiGameInspection, SelectionModeOfOriginDefinitionInLudiiInspection,
+    SelectionOfOption as SelectionForLudii,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -27,59 +26,48 @@ pub enum SelectionModeOfOriginDefinition {
     Variation,
 }
 
+/// One selected Item for one Option. IDs are stable for the lifetime of a Prototype.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OptionSelection {
     #[specta(type = String)]
-    pub id_of_option_category: IdOfOptionCategory,
+    pub id_of_option: IdOfOption,
     #[specta(type = String)]
     pub id_of_option_item: IdOfOptionItem,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArgumentOfOptionItem {
-    pub name: String,
-    pub expression: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OptionItemOfCategory {
+pub struct ItemOfOption {
     #[specta(type = String)]
     pub id: IdOfOptionItem,
-    pub headings_of_menu: Vec<String>,
-    pub selection: String,
+    pub name: String,
     pub description: Option<String>,
-    pub priority: i32,
     pub declaration_order: u32,
-    pub arguments: Vec<ArgumentOfOptionItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OptionCategoryOfPrototype {
+pub struct OptionOfPrototype {
     #[specta(type = String)]
-    pub id: IdOfOptionCategory,
+    pub id: IdOfOption,
     #[specta(type = String)]
     pub id_of_prototype: IdOfPrototype,
-    pub tag: String,
-    pub heading: String,
-    pub tags_of_arguments: Vec<String>,
+    pub name: String,
     pub declaration_order: u32,
-    pub items: Vec<OptionItemOfCategory>,
+    pub items: Vec<ItemOfOption>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CategoryOfOriginDefinition {
+pub struct OptionDefinitionOfOrigin {
     #[specta(type = String)]
-    pub id_of_option_category: IdOfOptionCategory,
+    pub id_of_option: IdOfOption,
     pub selection_mode: SelectionModeOfOriginDefinition,
     #[specta(type = String)]
-    pub id_of_base_option_item: IdOfOptionItem,
+    pub id_of_base_item: IdOfOptionItem,
     #[specta(type = Vec<String>)]
-    pub ids_of_allowed_option_items: Vec<IdOfOptionItem>,
+    pub ids_of_allowed_items: Vec<IdOfOptionItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -92,8 +80,7 @@ pub struct OriginDefinitionOfPrototype {
     pub kind: KindOfOriginDefinition,
     pub display_name: String,
     pub declaration_order: u32,
-    pub priority: i32,
-    pub categories: Vec<CategoryOfOriginDefinition>,
+    pub options: Vec<OptionDefinitionOfOrigin>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -108,32 +95,34 @@ pub struct OriginOfVariant {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct InspectionOfPrototype {
-    pub categories_of_options: Vec<OptionCategoryOfPrototype>,
+    pub options: Vec<OptionOfPrototype>,
     pub origin_definitions: Vec<OriginDefinitionOfPrototype>,
 }
 
 #[derive(Debug, Error)]
 pub enum ErrorOfPrototypeInspection {
-    #[error("The Ludii inspection contains duplicate option category heading '{0}'.")]
-    DuplicateOptionCategory(String),
+    #[error("The Ludii inspection contains duplicate Option name '{0}'.")]
+    DuplicateOption(String),
+    #[error("The Ludii inspection contains duplicate Item name '{item}' in Option '{option}'.")]
+    DuplicateItem { option: String, item: String },
+    #[error("Origin definition '{origin}' refers to unknown Option '{option}'.")]
+    UnknownOption { origin: String, option: String },
+    #[error("Origin definition '{origin}' refers to unknown Item '{item}'.")]
+    UnknownItem { origin: String, item: String },
+    #[error("Origin definition '{origin}' defines Option '{option}' more than once.")]
+    DuplicateOptionDefinition { origin: String, option: String },
+    #[error("Origin definition '{origin}' does not define every Option exactly once.")]
+    IncompleteOriginDefinition { origin: String },
     #[error(
-        "The Ludii inspection contains duplicate selection '{selection}' in category '{category}'."
+        "Origin definition '{origin}' has an invalid fixed/variation Item set for Option '{option}'."
     )]
-    DuplicateOptionSelection { category: String, selection: String },
-    #[error("Origin definition '{origin}' refers to unknown option category '{category}'.")]
-    UnknownOptionCategory { origin: String, category: String },
-    #[error("Origin definition '{origin}' refers to unknown option selection '{selection}'.")]
-    UnknownOptionSelection { origin: String, selection: String },
+    InvalidItemSet { origin: String, option: String },
+    #[error("The submitted configuration must contain exactly one Item for every Option.")]
+    IncompleteSelection,
+    #[error("The submitted configuration selects an unknown Option or Item.")]
+    UnknownSelection,
     #[error("The Ludii inspection index exceeds the supported 32-bit range.")]
     IndexOutOfRange,
-    #[error(
-        "Origin definition '{origin}' must define exactly one base selection per option category."
-    )]
-    InvalidBaseSelection { origin: String },
-    #[error(
-        "Origin definition '{origin}' has an invalid fixed/variation selection set for '{category}'."
-    )]
-    InvalidSelectionSet { origin: String, category: String },
     #[error("The Ludii inspection must contain exactly one Default game origin definition.")]
     InvalidDefaultOriginCount,
 }
@@ -143,69 +132,54 @@ impl InspectionOfPrototype {
         id_of_prototype: IdOfPrototype,
         inspection: &ResponseOfLudiiGameInspection,
     ) -> Result<Self, ErrorOfPrototypeInspection> {
-        let mut categories_of_options = Vec::with_capacity(inspection.categories_of_options.len());
-        let mut ids_by_category_heading = HashMap::new();
+        let mut options = Vec::with_capacity(inspection.options.len());
+        let mut option_ids_by_name = HashMap::with_capacity(inspection.options.len());
 
-        for category in &inspection.categories_of_options {
-            if ids_by_category_heading.contains_key(&category.heading) {
-                return Err(ErrorOfPrototypeInspection::DuplicateOptionCategory(
-                    category.heading.clone(),
+        for inspected_option in &inspection.options {
+            if option_ids_by_name.contains_key(inspected_option.name.as_str()) {
+                return Err(ErrorOfPrototypeInspection::DuplicateOption(
+                    inspected_option.name.clone(),
                 ));
             }
 
-            let id_of_option_category = IdOfOptionCategory::new_v4();
-            ids_by_category_heading.insert(category.heading.clone(), id_of_option_category);
-            let mut seen_selections = HashSet::new();
-            let mut items = Vec::with_capacity(category.choices.len());
+            let id_of_option = IdOfOption::new_v4();
+            option_ids_by_name.insert(inspected_option.name.as_str(), id_of_option);
 
-            for (declaration_order, choice) in category.choices.iter().enumerate() {
-                if !seen_selections.insert(choice.selection.clone()) {
-                    return Err(ErrorOfPrototypeInspection::DuplicateOptionSelection {
-                        category: category.heading.clone(),
-                        selection: choice.selection.clone(),
+            let mut seen_items = HashSet::with_capacity(inspected_option.items.len());
+            let mut items = Vec::with_capacity(inspected_option.items.len());
+            for (declaration_order, inspected_item) in inspected_option.items.iter().enumerate() {
+                if !seen_items.insert(inspected_item.name.as_str()) {
+                    return Err(ErrorOfPrototypeInspection::DuplicateItem {
+                        option: inspected_option.name.clone(),
+                        item: inspected_item.name.clone(),
                     });
                 }
-
-                items.push(OptionItemOfCategory {
+                items.push(ItemOfOption {
                     id: IdOfOptionItem::new_v4(),
-                    headings_of_menu: choice.headings_of_menu.clone(),
-                    selection: choice.selection.clone(),
-                    description: choice.description.clone(),
-                    priority: choice.priority,
+                    name: inspected_item.name.clone(),
+                    description: inspected_item.description.clone(),
                     declaration_order: to_u32(declaration_order)?,
-                    arguments: choice
-                        .arguments
-                        .iter()
-                        .map(|argument| ArgumentOfOptionItem {
-                            name: argument.name.clone(),
-                            expression: argument.expression.clone(),
-                        })
-                        .collect(),
                 });
             }
-
-            categories_of_options.push(OptionCategoryOfPrototype {
-                id: id_of_option_category,
+            options.push(OptionOfPrototype {
+                id: id_of_option,
                 id_of_prototype,
-                tag: category.tag.clone(),
-                heading: category.heading.clone(),
-                tags_of_arguments: category.tags_of_arguments.clone(),
-                declaration_order: to_u32(category.index_of_declaration)?,
+                name: inspected_option.name.clone(),
+                declaration_order: to_u32(inspected_option.index_of_declaration)?,
                 items,
             });
         }
 
-        let categories_by_heading = categories_of_options
+        let options_by_name = options
             .iter()
-            .map(|category| (category.heading.as_str(), category))
+            .map(|option| (option.name.as_str(), option))
             .collect::<HashMap<_, _>>();
         let mut origin_definitions = Vec::with_capacity(inspection.origin_definitions.len());
-
         for inspected_origin in &inspection.origin_definitions {
             origin_definitions.push(build_origin_definition(
                 id_of_prototype,
                 inspected_origin,
-                &categories_by_heading,
+                &options_by_name,
             )?);
         }
 
@@ -218,7 +192,7 @@ impl InspectionOfPrototype {
         }
 
         Ok(Self {
-            categories_of_options,
+            options,
             origin_definitions,
         })
     }
@@ -235,157 +209,84 @@ impl InspectionOfPrototype {
         origin: &OriginDefinitionOfPrototype,
     ) -> Vec<OptionSelection> {
         origin
-            .categories
+            .options
             .iter()
-            .map(|category| OptionSelection {
-                id_of_option_category: category.id_of_option_category,
-                id_of_option_item: category.id_of_base_option_item,
+            .map(|option| OptionSelection {
+                id_of_option: option.id_of_option,
+                id_of_option_item: option.id_of_base_item,
             })
             .collect()
     }
 
-    /// Resolves a complete, valid selection into Ludii settings in declaration order.
-    pub fn settings_of_selection(
+    /// Converts validated IDs into the structured names expected by the Kotlin adapter.
+    pub fn selections_for_ludii(
         &self,
         selections: &[OptionSelection],
-    ) -> Result<Vec<String>, ErrorOfPrototypeInspection> {
-        if selections.len() != self.categories_of_options.len() {
-            return Err(ErrorOfPrototypeInspection::InvalidSelectionSet {
-                origin: "Submitted configuration".to_owned(),
-                category: "all option categories".to_owned(),
-            });
-        }
-
-        let mut selections_by_category = HashMap::with_capacity(selections.len());
-        for selection in selections {
-            if selections_by_category
-                .insert(selection.id_of_option_category, selection.id_of_option_item)
-                .is_some()
-            {
-                return Err(ErrorOfPrototypeInspection::InvalidSelectionSet {
-                    origin: "Submitted configuration".to_owned(),
-                    category: "duplicate option category".to_owned(),
-                });
-            }
-        }
-
-        self.categories_of_options
+    ) -> Result<Vec<SelectionForLudii>, ErrorOfPrototypeInspection> {
+        self.validate_selection(selections)?;
+        self.options
             .iter()
-            .map(|category| {
-                let id_of_item = selections_by_category.get(&category.id).ok_or_else(|| {
-                    ErrorOfPrototypeInspection::InvalidSelectionSet {
-                        origin: "Submitted configuration".to_owned(),
-                        category: category.heading.clone(),
-                    }
-                })?;
-                category
+            .map(|option| {
+                let selected = selections
+                    .iter()
+                    .find(|selection| selection.id_of_option == option.id)
+                    .expect("validated selections contain every Option");
+                let item = option
                     .items
                     .iter()
-                    .find(|item| item.id == *id_of_item)
-                    .map(|item| item.selection.clone())
-                    .ok_or_else(|| ErrorOfPrototypeInspection::UnknownOptionSelection {
-                        origin: "Submitted configuration".to_owned(),
-                        selection: id_of_item.to_string(),
-                    })
+                    .find(|item| item.id == selected.id_of_option_item)
+                    .expect("validated selections contain Items owned by their Option");
+                Ok(SelectionForLudii {
+                    name_of_option: option.name.clone(),
+                    name_of_item: item.name.clone(),
+                })
             })
             .collect()
     }
 
-    pub fn selections_for_settings(
+    pub fn validate_selection(
         &self,
-        settings: &[String],
-    ) -> Result<Vec<OptionSelection>, ErrorOfPrototypeInspection> {
-        if settings.len() != self.categories_of_options.len() {
-            return Err(ErrorOfPrototypeInspection::InvalidSelectionSet {
-                origin: "Submitted configuration".to_owned(),
-                category: "all option categories".to_owned(),
-            });
+        selections: &[OptionSelection],
+    ) -> Result<(), ErrorOfPrototypeInspection> {
+        if selections.len() != self.options.len() {
+            return Err(ErrorOfPrototypeInspection::IncompleteSelection);
         }
-        let mut unique_settings = HashSet::with_capacity(settings.len());
-        if settings
-            .iter()
-            .any(|setting| !unique_settings.insert(setting.as_str()))
-        {
-            return Err(ErrorOfPrototypeInspection::InvalidSelectionSet {
-                origin: "Submitted configuration".to_owned(),
-                category: "duplicate option selection".to_owned(),
-            });
-        }
-
-        let mut selections = Vec::with_capacity(self.categories_of_options.len());
-        for category in &self.categories_of_options {
-            let matching_items = category
+        let mut seen_options = HashSet::with_capacity(selections.len());
+        for selection in selections {
+            if !seen_options.insert(selection.id_of_option) {
+                return Err(ErrorOfPrototypeInspection::IncompleteSelection);
+            }
+            let option = self
+                .options
+                .iter()
+                .find(|option| option.id == selection.id_of_option)
+                .ok_or(ErrorOfPrototypeInspection::UnknownSelection)?;
+            if !option
                 .items
                 .iter()
-                .filter(|item| settings.iter().any(|setting| setting == &item.selection))
-                .collect::<Vec<_>>();
-            if matching_items.len() != 1 {
-                return Err(ErrorOfPrototypeInspection::InvalidSelectionSet {
-                    origin: "Submitted configuration".to_owned(),
-                    category: category.heading.clone(),
-                });
+                .any(|item| item.id == selection.id_of_option_item)
+            {
+                return Err(ErrorOfPrototypeInspection::UnknownSelection);
             }
-            selections.push(OptionSelection {
-                id_of_option_category: category.id,
-                id_of_option_item: matching_items[0].id,
-            });
         }
-
-        let matched_settings = selections
-            .iter()
-            .filter_map(|selection| {
-                self.categories_of_options
-                    .iter()
-                    .find(|category| category.id == selection.id_of_option_category)
-                    .and_then(|category| {
-                        category
-                            .items
-                            .iter()
-                            .find(|item| item.id == selection.id_of_option_item)
-                    })
-                    .map(|item| item.selection.as_str())
-            })
-            .collect::<HashSet<_>>();
-        if matched_settings.len() != settings.len()
-            || settings
-                .iter()
-                .any(|setting| !matched_settings.contains(setting.as_str()))
-        {
-            return Err(ErrorOfPrototypeInspection::InvalidSelectionSet {
-                origin: "Submitted configuration".to_owned(),
-                category: "all option categories".to_owned(),
-            });
-        }
-        Ok(selections)
+        Ok(())
     }
 
+    /// Returns every Origin that permits the complete Option–Item configuration.
     pub fn all_matching_origins(&self, selections: &[OptionSelection]) -> Vec<OriginOfVariant> {
-        if selections.len() != self.categories_of_options.len() {
+        if self.validate_selection(selections).is_err() {
             return Vec::new();
         }
-        let selections_by_category = selections
-            .iter()
-            .map(|selection| (selection.id_of_option_category, selection.id_of_option_item))
-            .collect::<HashMap<_, _>>();
-        if selections_by_category.len() != selections.len()
-            || self.categories_of_options.iter().any(|category| {
-                selections_by_category
-                    .get(&category.id)
-                    .is_none_or(|id| !category.items.iter().any(|item| item.id == *id))
-            })
-        {
-            return Vec::new();
-        }
-
         self.origin_definitions
             .iter()
             .filter(|origin| {
-                origin.categories.iter().all(|category| {
-                    selections_by_category
-                        .get(&category.id_of_option_category)
-                        .is_some_and(|id_of_item| {
-                            category.ids_of_allowed_option_items.contains(id_of_item)
-                        })
+                origin.options.iter().all(|definition| {
+                    selections.iter().any(|selection| {
+                        selection.id_of_option == definition.id_of_option
+                            && definition
+                                .ids_of_allowed_items
+                                .contains(&selection.id_of_option_item)
+                    })
                 })
             })
             .map(|origin| OriginOfVariant {
@@ -400,32 +301,58 @@ impl InspectionOfPrototype {
 fn build_origin_definition(
     id_of_prototype: IdOfPrototype,
     inspected: &OriginDefinitionInLudiiInspection,
-    categories_by_heading: &HashMap<&str, &OptionCategoryOfPrototype>,
+    options_by_name: &HashMap<&str, &OptionOfPrototype>,
 ) -> Result<OriginDefinitionOfPrototype, ErrorOfPrototypeInspection> {
     let kind = match inspected.kind {
         KindOfOriginDefinitionInLudiiInspection::DefaultGame => KindOfOriginDefinition::DefaultGame,
         KindOfOriginDefinitionInLudiiInspection::Ruleset => KindOfOriginDefinition::Ruleset,
     };
 
-    let mut categories = Vec::with_capacity(inspected.categories.len());
-    let mut seen_categories = HashSet::new();
-
-    for inspected_category in &inspected.categories {
-        if !seen_categories.insert(inspected_category.heading_of_option_category.clone()) {
-            return Err(ErrorOfPrototypeInspection::InvalidSelectionSet {
+    let mut definitions = Vec::with_capacity(inspected.options.len());
+    let mut seen_options = HashSet::with_capacity(inspected.options.len());
+    for inspected_option in &inspected.options {
+        if !seen_options.insert(inspected_option.name_of_option.as_str()) {
+            return Err(ErrorOfPrototypeInspection::DuplicateOptionDefinition {
                 origin: inspected.display_name.clone(),
-                category: inspected_category.heading_of_option_category.clone(),
+                option: inspected_option.name_of_option.clone(),
             });
         }
-        let category = categories_by_heading
-            .get(inspected_category.heading_of_option_category.as_str())
+        let option = options_by_name
+            .get(inspected_option.name_of_option.as_str())
             .copied()
-            .ok_or_else(|| ErrorOfPrototypeInspection::UnknownOptionCategory {
+            .ok_or_else(|| ErrorOfPrototypeInspection::UnknownOption {
                 origin: inspected.display_name.clone(),
-                category: inspected_category.heading_of_option_category.clone(),
+                option: inspected_option.name_of_option.clone(),
             })?;
 
-        let mode = match inspected_category.selection_mode {
+        let id_of_base_item = option
+            .items
+            .iter()
+            .find(|item| item.name == inspected_option.name_of_base_item)
+            .map(|item| item.id)
+            .ok_or_else(|| ErrorOfPrototypeInspection::UnknownItem {
+                origin: inspected.display_name.clone(),
+                item: inspected_option.name_of_base_item.clone(),
+            })?;
+
+        let mut ids_of_allowed_items =
+            Vec::with_capacity(inspected_option.names_of_allowed_items.len());
+        for name_of_item in &inspected_option.names_of_allowed_items {
+            let id_of_item = option
+                .items
+                .iter()
+                .find(|item| item.name == *name_of_item)
+                .map(|item| item.id)
+                .ok_or_else(|| ErrorOfPrototypeInspection::UnknownItem {
+                    origin: inspected.display_name.clone(),
+                    item: name_of_item.clone(),
+                })?;
+            if !ids_of_allowed_items.contains(&id_of_item) {
+                ids_of_allowed_items.push(id_of_item);
+            }
+        }
+
+        let selection_mode = match inspected_option.selection_mode {
             SelectionModeOfOriginDefinitionInLudiiInspection::Fixed => {
                 SelectionModeOfOriginDefinition::Fixed
             }
@@ -433,62 +360,35 @@ fn build_origin_definition(
                 SelectionModeOfOriginDefinition::Variation
             }
         };
-        let id_of_base_option_item = category
-            .items
-            .iter()
-            .find(|item| item.selection == inspected_category.selection_of_base)
-            .map(|item| item.id)
-            .ok_or_else(|| ErrorOfPrototypeInspection::UnknownOptionSelection {
+        let valid_item_set = !(kind == KindOfOriginDefinition::DefaultGame
+            && selection_mode != SelectionModeOfOriginDefinition::Fixed)
+            && match selection_mode {
+                SelectionModeOfOriginDefinition::Fixed => {
+                    ids_of_allowed_items.as_slice() == [id_of_base_item]
+                }
+                SelectionModeOfOriginDefinition::Variation => {
+                    !ids_of_allowed_items.is_empty()
+                        && ids_of_allowed_items.contains(&id_of_base_item)
+                }
+            };
+        if !valid_item_set {
+            return Err(ErrorOfPrototypeInspection::InvalidItemSet {
                 origin: inspected.display_name.clone(),
-                selection: inspected_category.selection_of_base.clone(),
-            })?;
-
-        let mut ids_of_allowed_option_items =
-            Vec::with_capacity(inspected_category.selections.len());
-        for selection in &inspected_category.selections {
-            let id_of_item = category
-                .items
-                .iter()
-                .find(|item| item.selection == *selection)
-                .map(|item| item.id)
-                .ok_or_else(|| ErrorOfPrototypeInspection::UnknownOptionSelection {
-                    origin: inspected.display_name.clone(),
-                    selection: selection.clone(),
-                })?;
-            if !ids_of_allowed_option_items.contains(&id_of_item) {
-                ids_of_allowed_option_items.push(id_of_item);
-            }
-        }
-
-        let is_valid_set = match mode {
-            SelectionModeOfOriginDefinition::Fixed => {
-                ids_of_allowed_option_items.len() == 1
-                    && ids_of_allowed_option_items[0] == id_of_base_option_item
-            }
-            SelectionModeOfOriginDefinition::Variation => {
-                !ids_of_allowed_option_items.is_empty()
-                    && ids_of_allowed_option_items.contains(&id_of_base_option_item)
-            }
-        };
-        if !is_valid_set {
-            return Err(ErrorOfPrototypeInspection::InvalidSelectionSet {
-                origin: inspected.display_name.clone(),
-                category: category.heading.clone(),
+                option: option.name.clone(),
             });
         }
 
-        categories.push(CategoryOfOriginDefinition {
-            id_of_option_category: category.id,
-            selection_mode: mode,
-            id_of_base_option_item,
-            ids_of_allowed_option_items,
+        definitions.push(OptionDefinitionOfOrigin {
+            id_of_option: option.id,
+            selection_mode,
+            id_of_base_item,
+            ids_of_allowed_items,
         });
     }
 
-    if categories.len() != categories_by_heading.len() {
-        return Err(ErrorOfPrototypeInspection::InvalidSelectionSet {
+    if definitions.len() != options_by_name.len() {
+        return Err(ErrorOfPrototypeInspection::IncompleteOriginDefinition {
             origin: inspected.display_name.clone(),
-            category: "all option categories".to_owned(),
         });
     }
 
@@ -498,8 +398,7 @@ fn build_origin_definition(
         kind,
         display_name: inspected.display_name.clone(),
         declaration_order: to_u32(inspected.index_of_declaration)?,
-        priority: inspected.priority,
-        categories,
+        options: definitions,
     })
 }
 
@@ -511,42 +410,27 @@ fn to_u32(value: usize) -> Result<u32, ErrorOfPrototypeInspection> {
 mod tests {
     use super::*;
     use crate::features::variants::materialization::{
-        CategoryOfOriginDefinitionInLudiiInspection, KindOfOriginDefinitionInLudiiInspection,
-        OptionArgument, OptionCategory, OptionChoice, OriginDefinitionInLudiiInspection,
-        ResponseOfLudiiGameInspection, SelectionModeOfOriginDefinitionInLudiiInspection,
+        ItemOfLudiiOption, OptionDefinitionOfOriginInLudiiInspection, OptionOfLudiiGameInspection,
+        OriginDefinitionInLudiiInspection, SelectionModeOfOriginDefinitionInLudiiInspection,
     };
 
     fn inspection() -> ResponseOfLudiiGameInspection {
         ResponseOfLudiiGameInspection {
-            categories_of_options: vec![OptionCategory {
+            options: vec![OptionOfLudiiGameInspection {
                 index_of_declaration: 0,
-                heading: "Board Size".to_owned(),
-                tag: "Board".to_owned(),
-                tags_of_arguments: vec!["size".to_owned()],
-                choices: vec![
-                    OptionChoice {
-                        headings_of_menu: vec!["Board Size".to_owned(), "7".to_owned()],
-                        selection: "Board Size/7".to_owned(),
-                        description: None,
-                        priority: 1,
-                        arguments: vec![OptionArgument {
-                            name: "boardSize".to_owned(),
-                            expression: "7".to_owned(),
-                        }],
+                name: "Board Size".to_owned(),
+                items: vec![
+                    ItemOfLudiiOption {
+                        name: "7x7".to_owned(),
+                        description: Some("Seven by seven".to_owned()),
                     },
-                    OptionChoice {
-                        headings_of_menu: vec!["Board Size".to_owned(), "8".to_owned()],
-                        selection: "Board Size/8".to_owned(),
+                    ItemOfLudiiOption {
+                        name: "8x8".to_owned(),
                         description: None,
-                        priority: 0,
-                        arguments: Vec::new(),
                     },
-                    OptionChoice {
-                        headings_of_menu: vec!["Board Size".to_owned(), "9".to_owned()],
-                        selection: "Board Size/9".to_owned(),
+                    ItemOfLudiiOption {
+                        name: "9x9".to_owned(),
                         description: None,
-                        priority: 0,
-                        arguments: Vec::new(),
                     },
                 ],
             }],
@@ -555,24 +439,22 @@ mod tests {
                     kind: KindOfOriginDefinitionInLudiiInspection::DefaultGame,
                     display_name: "Default game".to_owned(),
                     index_of_declaration: 0,
-                    priority: 0,
-                    categories: vec![CategoryOfOriginDefinitionInLudiiInspection {
-                        heading_of_option_category: "Board Size".to_owned(),
+                    options: vec![OptionDefinitionOfOriginInLudiiInspection {
+                        name_of_option: "Board Size".to_owned(),
                         selection_mode: SelectionModeOfOriginDefinitionInLudiiInspection::Fixed,
-                        selection_of_base: "Board Size/7".to_owned(),
-                        selections: vec!["Board Size/7".to_owned()],
+                        name_of_base_item: "7x7".to_owned(),
+                        names_of_allowed_items: vec!["7x7".to_owned()],
                     }],
                 },
                 OriginDefinitionInLudiiInspection {
                     kind: KindOfOriginDefinitionInLudiiInspection::Ruleset,
                     display_name: "Small".to_owned(),
                     index_of_declaration: 1,
-                    priority: 0,
-                    categories: vec![CategoryOfOriginDefinitionInLudiiInspection {
-                        heading_of_option_category: "Board Size".to_owned(),
+                    options: vec![OptionDefinitionOfOriginInLudiiInspection {
+                        name_of_option: "Board Size".to_owned(),
                         selection_mode: SelectionModeOfOriginDefinitionInLudiiInspection::Variation,
-                        selection_of_base: "Board Size/7".to_owned(),
-                        selections: vec!["Board Size/7".to_owned(), "Board Size/8".to_owned()],
+                        name_of_base_item: "7x7".to_owned(),
+                        names_of_allowed_items: vec!["7x7".to_owned(), "8x8".to_owned()],
                     }],
                 },
             ],
@@ -580,46 +462,48 @@ mod tests {
     }
 
     #[test]
-    fn creates_durable_option_and_origin_definitions_without_generating_variation_products() {
-        let inspected =
+    fn maps_options_items_and_all_origin_definitions_without_argument_metadata() {
+        let inspection =
             InspectionOfPrototype::from_ludii_inspection(IdOfPrototype::new_v4(), &inspection())
                 .unwrap();
-        assert_eq!(inspected.categories_of_options.len(), 1);
-        assert_eq!(inspected.categories_of_options[0].items.len(), 3);
+        assert_eq!(inspection.options.len(), 1);
+        assert_eq!(inspection.options[0].items.len(), 3);
         assert_eq!(
-            inspected.categories_of_options[0].items[0].arguments,
-            vec![ArgumentOfOptionItem {
-                name: "boardSize".to_owned(),
-                expression: "7".to_owned(),
-            }]
+            inspection.options[0].items[0].description.as_deref(),
+            Some("Seven by seven")
         );
-        assert_eq!(inspected.origin_definitions.len(), 2);
-        assert_eq!(inspected.origin_definitions[1].display_name, "Small");
+        assert_eq!(inspection.origin_definitions.len(), 2);
+        assert_eq!(inspection.origin_definitions[1].display_name, "Small");
         assert_eq!(
-            inspected.origin_definitions[1].categories[0]
-                .ids_of_allowed_option_items
+            inspection.origin_definitions[1].options[0]
+                .ids_of_allowed_items
                 .len(),
             2
         );
     }
 
     #[test]
-    fn permits_a_valid_configuration_with_no_matching_origin_definition() {
+    fn permits_a_valid_configuration_with_no_matching_origin() {
         let inspected =
             InspectionOfPrototype::from_ludii_inspection(IdOfPrototype::new_v4(), &inspection())
                 .unwrap();
-        let selection = inspected
-            .selections_for_settings(&["Board Size/9".to_owned()])
-            .unwrap();
-        assert!(inspected.all_matching_origins(&selection).is_empty());
+        let selection = OptionSelection {
+            id_of_option: inspected.options[0].id,
+            id_of_option_item: inspected.options[0].items[2].id,
+        };
+        assert!(
+            inspected
+                .all_matching_origins(std::slice::from_ref(&selection))
+                .is_empty()
+        );
         assert_eq!(
-            inspected.settings_of_selection(&selection).unwrap(),
-            vec!["Board Size/9".to_owned()]
+            inspected.selections_for_ludii(&[selection]).unwrap()[0].name_of_item,
+            "9x9"
         );
     }
 
     #[test]
-    fn discovers_every_origin_matching_a_configuration() {
+    fn finds_every_origin_matching_a_complete_configuration() {
         let inspected =
             InspectionOfPrototype::from_ludii_inspection(IdOfPrototype::new_v4(), &inspection())
                 .unwrap();
@@ -628,5 +512,60 @@ mod tests {
         assert_eq!(origins.len(), 2);
         assert_eq!(origins[0].display_name, "Default game");
         assert_eq!(origins[1].display_name, "Small");
+    }
+
+    #[test]
+    fn rejects_duplicate_option_names() {
+        let mut response = inspection();
+        response.options.push(response.options[0].clone());
+        assert!(matches!(
+            InspectionOfPrototype::from_ludii_inspection(IdOfPrototype::new_v4(), &response),
+            Err(ErrorOfPrototypeInspection::DuplicateOption(_))
+        ));
+    }
+
+    #[test]
+    fn rejects_duplicate_item_names_within_an_option() {
+        let mut response = inspection();
+        let duplicate_item = response.options[0].items[0].clone();
+        response.options[0].items.push(duplicate_item);
+        assert!(matches!(
+            InspectionOfPrototype::from_ludii_inspection(IdOfPrototype::new_v4(), &response),
+            Err(ErrorOfPrototypeInspection::DuplicateItem { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_an_origin_that_does_not_define_every_option() {
+        let mut response = inspection();
+        response.origin_definitions[1].options.clear();
+        assert!(matches!(
+            InspectionOfPrototype::from_ludii_inspection(IdOfPrototype::new_v4(), &response),
+            Err(ErrorOfPrototypeInspection::IncompleteOriginDefinition { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_variation_on_the_default_game_origin() {
+        let mut response = inspection();
+        response.origin_definitions[0].options[0].selection_mode =
+            SelectionModeOfOriginDefinitionInLudiiInspection::Variation;
+        response.origin_definitions[0].options[0].names_of_allowed_items =
+            vec!["7x7".to_owned(), "8x8".to_owned()];
+        assert!(matches!(
+            InspectionOfPrototype::from_ludii_inspection(IdOfPrototype::new_v4(), &response),
+            Err(ErrorOfPrototypeInspection::InvalidItemSet { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_a_fixed_origin_that_allows_a_non_base_item() {
+        let mut response = inspection();
+        response.origin_definitions[0].options[0].names_of_allowed_items =
+            vec!["7x7".to_owned(), "8x8".to_owned()];
+        assert!(matches!(
+            InspectionOfPrototype::from_ludii_inspection(IdOfPrototype::new_v4(), &response),
+            Err(ErrorOfPrototypeInspection::InvalidItemSet { .. })
+        ));
     }
 }

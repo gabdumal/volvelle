@@ -111,30 +111,30 @@ async fn deletes_nested_terminal_simulations_and_their_trial_history_atomically(
     .execute(&database)
     .await
     .unwrap();
-    sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order, priority) VALUES (?, ?, 'defaultGame', 'Default game', 0, 0)")
+    sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order) VALUES (?, ?, 'defaultGame', 'Default game', 0)")
         .bind(id_of_origin_definition.to_string())
         .bind(id_of_prototype.to_string())
         .execute(&database).await.unwrap();
     sqlx::query(
-        "INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) VALUES (?, ?, NULL, NULL, '', 'sha256:v1:f1d38379be24fe7b179a648cd19ee0e0458a18375d476d3844984bedb061e7bf', 1)",
+        "INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) VALUES (?, ?, NULL, NULL, '', 'sha256:v2:b452ff32de79105070365f5e7632a21f9abd29f57e0522bd488b022625a53e23', 2)",
     )
     .bind(id_of_variant.to_string())
     .bind(id_of_prototype.to_string())
     .execute(&database)
     .await
     .unwrap();
-    sqlx::query("INSERT INTO origins_of_variant (id_of_variant, id_of_origin_definition, id_of_prototype) VALUES (?, ?, ?)")
-        .bind(id_of_variant.to_string())
-        .bind(id_of_origin_definition.to_string())
-        .bind(id_of_prototype.to_string())
-        .execute(&database).await.unwrap();
     sqlx::query("INSERT INTO activation_of_variant (id_of_variant, is_active) VALUES (?, 1)")
         .bind(id_of_variant.to_string())
         .execute(&database)
         .await
         .unwrap();
+    sqlx::query("INSERT INTO origins_of_variant (id_of_variant, id_of_origin_definition, id_of_prototype) VALUES (?, ?, ?)")
+        .bind(id_of_variant.to_string())
+        .bind(id_of_origin_definition.to_string())
+        .bind(id_of_prototype.to_string())
+        .execute(&database).await.unwrap();
     sqlx::query(
-        "INSERT INTO simulations          (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration,           version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested)          VALUES (?, 'Simulation', '', ?, 1, 'queued', 'configuration-fingerprint', 1, '{}', 1)",
+        "INSERT INTO simulations          (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration,           version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested)          VALUES (?, 'Simulation', '', ?, 1, 'queued', 'configuration-fingerprint', 5, '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())

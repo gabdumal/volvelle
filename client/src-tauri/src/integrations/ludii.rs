@@ -3,7 +3,7 @@ use specta::Type;
 
 use crate::features::variants::materialization::{
     RequestToCompileGame, RequestToInspectGame, ResponseOfLudiiGameCompilation,
-    ResponseOfLudiiGameInspection, ServiceForLudiiGame,
+    ResponseOfLudiiGameInspection, SelectionOfOption, ServiceForLudiiGame,
 };
 
 use std::{
@@ -43,7 +43,7 @@ const TIMEOUT_OF_SIMULATION_WORKER_REQUEST: Duration = Duration::from_secs(24 * 
 #[serde(rename_all = "camelCase")]
 struct RequestToInspectLudiiAgents<'a> {
     content_of_source: &'a str,
-    settings_of_options: &'a [String],
+    selections: &'a [SelectionOfOption],
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -191,13 +191,13 @@ impl RuntimeOfLudii {
     pub fn list_agents_for_game(
         &self,
         content_of_source: &str,
-        settings_of_options: &[String],
+        selections: &[SelectionOfOption],
     ) -> Result<LudiiAgentsForGame, String> {
         self.request_typed(
             "ludii.listAgentsForGame",
             &RequestToInspectLudiiAgents {
                 content_of_source,
-                settings_of_options,
+                selections,
             },
         )
     }
@@ -279,13 +279,13 @@ impl ServiceForLudiiGame for RuntimeOfLudii {
     fn compile_game(
         &self,
         content_of_source: &str,
-        settings_of_options: &[String],
+        selections: &[SelectionOfOption],
     ) -> Result<ResponseOfLudiiGameCompilation, String> {
         self.request_typed(
             "game.compile",
             &RequestToCompileGame {
                 content_of_source: content_of_source.to_owned(),
-                settings_of_options: settings_of_options.to_vec(),
+                selections: selections.to_vec(),
             },
         )
     }

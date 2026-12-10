@@ -5,8 +5,8 @@ pub async fn get_variant_snapshot(
     id_of_variant: IdOfVariant,
 ) -> Result<SnapshotOfVariantFromDatabase, ErrorOfSimulationPersistence> {
     let mut transaction = database.begin().await?;
-    let row = sqlx::query_as::<_, (String, String)>(
-        "SELECT variants.fingerprint, prototypes.content \
+    let row = sqlx::query_as::<_, (String, String, i64)>(
+        "SELECT variants.fingerprint, prototypes.content, variants.version_of_fingerprint \
          FROM variants_of_prototype AS variants \
          INNER JOIN prototypes ON prototypes.id = variants.id_of_prototype \
          WHERE variants.id = ?",
@@ -15,23 +15,38 @@ pub async fn get_variant_snapshot(
     .fetch_optional(&mut *transaction)
     .await?
     .ok_or(ErrorOfSimulationPersistence::VariantNotFound)?;
+    if row.2 != crate::features::variants::fingerprint::VERSION_OF_CONFIGURATION_FINGERPRINT {
+        return Err(ErrorOfSimulationPersistence::InvalidStoredData(format!(
+            "Variant uses unsupported Option–Item fingerprint version {}",
+            row.2
+        )));
+    }
 
-    let options_in_effect = sqlx::query_scalar::<_, String>(
-        "SELECT items.selection \
-         FROM option_selections_of_variant AS selections \
-         INNER JOIN option_items_of_category AS items \
-           ON items.id = selections.id_of_option_item \
-          AND items.id_of_option_category = selections.id_of_option_category \
-          AND items.id_of_prototype = selections.id_of_prototype \
-         INNER JOIN option_categories_of_prototype AS categories \
-           ON categories.id = selections.id_of_option_category \
-          AND categories.id_of_prototype = selections.id_of_prototype \
-         WHERE selections.id_of_variant = ? \
-         ORDER BY categories.declaration_order",
+    let selection_rows = sqlx::query_as::<_, (String, String)>(
+        "SELECT option.name, item.name \
+         FROM option_selections_of_variant AS selection \
+         INNER JOIN options_of_prototype AS option \
+           ON option.id = selection.id_of_option \
+          AND option.id_of_prototype = selection.id_of_prototype \
+         INNER JOIN items_of_option AS item \
+           ON item.id = selection.id_of_option_item \
+          AND item.id_of_option = selection.id_of_option \
+          AND item.id_of_prototype = selection.id_of_prototype \
+         WHERE selection.id_of_variant = ? \
+         ORDER BY option.declaration_order, option.id",
     )
     .bind(id_of_variant.to_string())
     .fetch_all(&mut *transaction)
     .await?;
+    let selections = selection_rows
+        .into_iter()
+        .map(|(name_of_option, name_of_item)| {
+            crate::features::variants::materialization::SelectionOfOption {
+                name_of_option,
+                name_of_item,
+            }
+        })
+        .collect();
 
     transaction.commit().await?;
 
@@ -40,7 +55,7 @@ pub async fn get_variant_snapshot(
         content_of_source: row.1.clone(),
         fingerprint_of_source_content: super::super::model::fingerprint_of_ludii_source(&row.1),
         fingerprint: row.0,
-        options_in_effect,
+        selections,
     })
 }
 

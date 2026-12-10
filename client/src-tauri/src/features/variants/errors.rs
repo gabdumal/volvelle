@@ -25,12 +25,10 @@ pub enum ErrorOfVariant {
     NameTooLong { maximum_graphemes: usize },
     #[error("Notes cannot exceed {maximum_graphemes} graphemes.")]
     NotesTooLong { maximum_graphemes: usize },
-    #[error("A variant cannot select more than one item from the same option category.")]
-    DuplicateOptionCategorySelection,
+    #[error("A variant cannot select more than one item from the same option.")]
+    DuplicateOptionSelection,
     #[error("A variant cannot have more than one association to the same origin definition.")]
     DuplicateOriginDefinitionAttribution,
-    #[error("A variant cannot contain blank option selections.")]
-    BlankOptionInEffect,
 }
 
 impl From<ErrorOfName> for ErrorOfVariant {
@@ -216,8 +214,8 @@ mod tests {
     #[test]
     fn uses_sentence_case_for_entity_names_in_domain_errors() {
         assert_eq!(
-            ErrorOfVariant::DuplicateOptionCategorySelection.to_string(),
-            "A variant cannot select more than one item from the same option category."
+            ErrorOfVariant::DuplicateOptionSelection.to_string(),
+            "A variant cannot select more than one item from the same option."
         );
     }
 }

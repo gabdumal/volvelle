@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use crate::{
     features::variants::{
+        fingerprint::FingerprintOfConfiguration,
         inspection::{InspectionOfPrototype, OptionSelection},
+        materialization::SelectionOfOption,
         model::{AttributesOfVariant, Variant},
     },
     shared::domain::ids::IdOfPrototype,
@@ -23,11 +25,11 @@ pub trait ServiceForLudiiGame {
     fn compile_game(
         &self,
         content_of_source: &str,
-        settings_of_options: &[String],
+        selections: &[SelectionOfOption],
     ) -> Result<ResponseOfLudiiGameCompilation, String>;
 }
 
-/// Inspection and successfully compiled automatic base variants persisted with a prototype.
+/// Inspection and successfully compiled automatic base Variants persisted with a Prototype.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartsOfAutomaticVariantMaterialization {
     pub id_of_prototype: IdOfPrototype,
@@ -38,12 +40,10 @@ pub struct PartsOfAutomaticVariantMaterialization {
 #[derive(Debug, Clone)]
 struct CandidateForBaseConfiguration {
     selections: Vec<OptionSelection>,
-    settings_of_options: Vec<String>,
+    selections_for_ludii: Vec<SelectionOfOption>,
 }
 
-/// Inspects the source and compiles only the default configuration and each
-/// named origin definition's base configuration. Variation products are never
-/// expanded here; users can create additional complete selections explicitly.
+/// Compiles only each Origin's base configuration. Variation products are never expanded.
 pub fn materialize_automatic_variants(
     ludii_service: &impl ServiceForLudiiGame,
     id_of_prototype: IdOfPrototype,
@@ -65,57 +65,41 @@ pub fn materialize_automatic_variants(
     for candidate in candidates {
         let origins = inspection.all_matching_origins(&candidate.selections);
         let compilation =
-            match ludii_service.compile_game(content_of_source, &candidate.settings_of_options) {
+            match ludii_service.compile_game(content_of_source, &candidate.selections_for_ludii) {
                 Ok(compilation) => compilation,
                 Err(error) => {
                     warn_of_failed_base_configuration(
                         "COMPILATION_REQUEST_FAILED",
                         "The Ludii service could not process this automatic base configuration.",
                         Some(error),
-                        &candidate.settings_of_options,
+                        &candidate.selections_for_ludii,
                         &origins,
                     );
                     continue;
                 }
             };
 
-        if !compilation_matches_request(&compilation, &candidate.settings_of_options) {
-            warn_of_failed_base_configuration(
-                "COMPILATION_REQUEST_MISMATCH",
-                "The Ludii service returned a compilation result for a different requested configuration.",
-                Some(format!(
-                    "Requested by Rust: [{}]; echoed by Kotlin: [{}]",
-                    candidate.settings_of_options.join(", "),
-                    compilation.options_of_request.join(", ")
-                )),
-                &candidate.settings_of_options,
-                &origins,
-            );
-            continue;
-        }
-
-        if let Some(materialization_diagnostic) = compilation
+        if let Some(diagnostic) = compilation
             .diagnostics
             .iter()
             .find(|item| item.code == "SOURCE_MATERIALIZATION_FAILED")
         {
             warn_of_failed_base_configuration(
-                &materialization_diagnostic.code,
-                &materialization_diagnostic.message,
-                materialization_diagnostic.details.clone(),
-                &candidate.settings_of_options,
+                &diagnostic.code,
+                &diagnostic.message,
+                diagnostic.details.clone(),
+                &candidate.selections_for_ludii,
                 &origins,
             );
             continue;
         }
-
         if !compilation.success_of_compilation {
             if compilation.diagnostics.is_empty() {
                 warn_of_failed_base_configuration(
                     "GAME_COMPILATION_FAILED",
                     "Ludii could not compile the requested configuration.",
                     None,
-                    &candidate.settings_of_options,
+                    &candidate.selections_for_ludii,
                     &origins,
                 );
             } else {
@@ -124,7 +108,7 @@ pub fn materialize_automatic_variants(
                         &diagnostic.code,
                         &diagnostic.message,
                         diagnostic.details.clone(),
-                        &candidate.settings_of_options,
+                        &candidate.selections_for_ludii,
                         &origins,
                     );
                 }
@@ -132,60 +116,8 @@ pub fn materialize_automatic_variants(
             continue;
         }
 
-        if compilation
-            .options_in_effect
-            .iter()
-            .any(|setting| setting.trim().is_empty())
-        {
-            warn_of_failed_base_configuration(
-                "INVALID_OPTIONS_IN_EFFECT",
-                "Ludii returned a blank option selection for a successful compilation.",
-                Some(format!(
-                    "Options in effect: {:?}",
-                    compilation.options_in_effect
-                )),
-                &candidate.settings_of_options,
-                &origins,
-            );
-            continue;
-        }
-
-        let selections_in_effect = match inspection
-            .selections_for_settings(&compilation.options_in_effect)
-        {
-            Ok(selections) => selections,
-            Err(error) => {
-                warn_of_failed_base_configuration(
-                    "INVALID_OPTIONS_IN_EFFECT",
-                    "Ludii compiled a configuration that does not map to exactly one declared item per option category.",
-                    Some(error.to_string()),
-                    &candidate.settings_of_options,
-                    &origins,
-                );
-                continue;
-            }
-        };
-        if selections_in_effect != candidate.selections {
-            warn_of_failed_base_configuration(
-                "OPTIONS_NOT_IN_EFFECT",
-                "Ludii compiled the game without applying the submitted option-item selections.",
-                Some(format!(
-                    "Requested: [{}]; effective: [{}]",
-                    candidate.settings_of_options.join(", "),
-                    compilation.options_in_effect.join(", ")
-                )),
-                &candidate.settings_of_options,
-                &origins,
-            );
-            continue;
-        }
-
         let fingerprint =
-            crate::features::variants::fingerprint::FingerprintOfConfiguration::from_options_in_effect(
-                &compilation.options_in_effect,
-            )
-            .to_string();
-
+            FingerprintOfConfiguration::from_selections(&candidate.selections).to_string();
         if let Some(index) = indices_by_fingerprint.get(&fingerprint).copied() {
             if variants[index].option_selections() != candidate.selections.as_slice() {
                 return Err(
@@ -199,7 +131,6 @@ pub fn materialize_automatic_variants(
             id_of_prototype,
             name: None,
             notes: String::new(),
-            options_in_effect: compilation.options_in_effect,
             option_selections: candidate.selections,
             origins,
             is_active: true,
@@ -211,7 +142,6 @@ pub fn materialize_automatic_variants(
     }
 
     variants.sort_by_key(|variant| variant.fingerprint().to_string());
-
     Ok(PartsOfAutomaticVariantMaterialization {
         id_of_prototype,
         inspection,
@@ -226,9 +156,9 @@ fn base_configurations(
     let mut indices_by_key = HashMap::<String, usize>::new();
     for origin in &inspection.origin_definitions {
         let selections = inspection.base_configuration_of_origin(origin);
-        let settings_of_options =
+        let selections_for_ludii =
             inspection
-                .settings_of_selection(&selections)
+                .selections_for_ludii(&selections)
                 .map_err(|error| {
                     ErrorOfAutomaticVariantMaterialization::InvalidInspection(error.to_string())
                 })?;
@@ -239,7 +169,7 @@ fn base_configurations(
         indices_by_key.insert(key, candidates.len());
         candidates.push(CandidateForBaseConfiguration {
             selections,
-            settings_of_options,
+            selections_for_ludii,
         });
     }
     Ok(candidates)
@@ -248,12 +178,7 @@ fn base_configurations(
 fn key_of_selections(selections: &[OptionSelection]) -> String {
     let mut keys = selections
         .iter()
-        .map(|selection| {
-            format!(
-                "{}:{}",
-                selection.id_of_option_category, selection.id_of_option_item
-            )
-        })
+        .map(|selection| format!("{}:{}", selection.id_of_option, selection.id_of_option_item))
         .collect::<Vec<_>>();
     keys.sort();
     keys.into_iter()
@@ -261,36 +186,20 @@ fn key_of_selections(selections: &[OptionSelection]) -> String {
         .collect()
 }
 
-fn compilation_matches_request(
-    compilation: &ResponseOfLudiiGameCompilation,
-    options_of_request: &[String],
-) -> bool {
-    key_of_settings(&compilation.options_of_request) == key_of_settings(options_of_request)
-}
-
-fn key_of_settings(settings: &[String]) -> String {
-    let mut settings = settings.to_vec();
-    settings.sort();
-    settings
-        .into_iter()
-        .map(|setting| format!("{}:{setting};", setting.len()))
-        .collect()
-}
-
 fn warn_of_failed_base_configuration(
     code: &str,
     message: &str,
     details: Option<String>,
-    settings_of_options: &[String],
+    selections: &[SelectionOfOption],
     origins: &[crate::features::variants::inspection::OriginOfVariant],
 ) {
     tracing::warn!(
         code = %code,
         message = %message,
         details = details.as_deref().unwrap_or_default(),
-        settings_of_options = ?settings_of_options,
+        selections = ?selections,
         origins = ?origins,
-        "Automatic base-variant compilation did not produce a variant"
+        "Automatic base-Variant compilation did not produce a Variant"
     );
 }
 
@@ -300,17 +209,15 @@ mod tests {
         features::variants::{
             inspection::KindOfOriginDefinition,
             materialization::{
-                CategoryOfOriginDefinitionInLudiiInspection, GameDiagnostic,
-                KindOfOriginDefinitionInLudiiInspection, OptionCategory, OptionChoice,
+                GameDiagnostic, ItemOfLudiiOption, KindOfOriginDefinitionInLudiiInspection,
+                OptionDefinitionOfOriginInLudiiInspection, OptionOfLudiiGameInspection,
                 OriginDefinitionInLudiiInspection, ResponseOfLudiiGameCompilation,
                 ResponseOfLudiiGameInspection, SelectionModeOfOriginDefinitionInLudiiInspection,
-                ServiceForLudiiGame, materialize_automatic_variants,
+                SelectionOfOption, ServiceForLudiiGame, materialize_automatic_variants,
             },
         },
         shared::domain::ids::IdOfPrototype,
     };
-
-    use super::key_of_settings;
 
     #[derive(Clone)]
     struct MockLudiiService {
@@ -330,19 +237,18 @@ mod tests {
         fn compile_game(
             &self,
             _content_of_source: &str,
-            settings_of_options: &[String],
+            selections: &[SelectionOfOption],
         ) -> Result<ResponseOfLudiiGameCompilation, String> {
             if self.request_error {
                 return Err("Mock compilation transport failure".to_owned());
             }
             if self.failures.iter().any(|failed| {
-                key_of_settings(std::slice::from_ref(failed))
-                    == key_of_settings(settings_of_options)
+                selections
+                    .iter()
+                    .any(|selection| selection.name_of_item == *failed)
             }) {
                 return Ok(ResponseOfLudiiGameCompilation {
                     success_of_compilation: false,
-                    options_of_request: settings_of_options.to_vec(),
-                    options_in_effect: Vec::new(),
                     diagnostics: vec![GameDiagnostic {
                         code: "GAME_COMPILATION_FAILED".to_owned(),
                         message: "Mock compilation failed".to_owned(),
@@ -352,87 +258,69 @@ mod tests {
             }
             Ok(ResponseOfLudiiGameCompilation {
                 success_of_compilation: true,
-                options_of_request: settings_of_options.to_vec(),
-                options_in_effect: settings_of_options.to_vec(),
                 diagnostics: Vec::new(),
             })
         }
     }
 
     fn inspection() -> ResponseOfLudiiGameInspection {
-        let category = OptionCategory {
+        let option = OptionOfLudiiGameInspection {
             index_of_declaration: 0,
-            heading: "Board Size".to_owned(),
-            tag: "Board".to_owned(),
-            tags_of_arguments: vec!["size".to_owned()],
-            choices: vec![
-                OptionChoice {
-                    headings_of_menu: vec!["7".to_owned()],
-                    selection: "Board Size/7".to_owned(),
+            name: "Board Size".to_owned(),
+            items: ["7x7", "8x8"]
+                .into_iter()
+                .map(|name| ItemOfLudiiOption {
+                    name: name.to_owned(),
                     description: None,
-                    priority: 1,
-                    arguments: Vec::new(),
-                },
-                OptionChoice {
-                    headings_of_menu: vec!["8".to_owned()],
-                    selection: "Board Size/8".to_owned(),
-                    description: None,
-                    priority: 0,
-                    arguments: Vec::new(),
-                },
-            ],
+                })
+                .collect(),
         };
-        let origin =
-            |kind: KindOfOriginDefinitionInLudiiInspection,
-             name: &str,
-             index: usize,
-             mode: SelectionModeOfOriginDefinitionInLudiiInspection,
-             base: &str,
-             selections: Vec<String>| OriginDefinitionInLudiiInspection {
+        let origin = |kind, name: &str, index, mode, base: &str, allowed: Vec<&str>| {
+            OriginDefinitionInLudiiInspection {
                 kind,
                 display_name: name.to_owned(),
                 index_of_declaration: index,
-                priority: 0,
-                categories: vec![CategoryOfOriginDefinitionInLudiiInspection {
-                    heading_of_option_category: "Board Size".to_owned(),
+                options: vec![OptionDefinitionOfOriginInLudiiInspection {
+                    name_of_option: "Board Size".to_owned(),
                     selection_mode: mode,
-                    selection_of_base: base.to_owned(),
-                    selections,
+                    name_of_base_item: base.to_owned(),
+                    names_of_allowed_items: allowed.into_iter().map(str::to_owned).collect(),
                 }],
-            };
+            }
+        };
         ResponseOfLudiiGameInspection {
-            categories_of_options: vec![category],
+            options: vec![option],
             origin_definitions: vec![
                 origin(
                     KindOfOriginDefinitionInLudiiInspection::DefaultGame,
                     "Default game",
                     0,
                     SelectionModeOfOriginDefinitionInLudiiInspection::Fixed,
-                    "Board Size/7",
-                    vec!["Board Size/7".to_owned()],
+                    "7x7",
+                    vec!["7x7"],
                 ),
                 origin(
                     KindOfOriginDefinitionInLudiiInspection::Ruleset,
                     "Small",
                     1,
                     SelectionModeOfOriginDefinitionInLudiiInspection::Variation,
-                    "Board Size/7",
-                    vec!["Board Size/7".to_owned(), "Board Size/8".to_owned()],
+                    "7x7",
+                    vec!["7x7", "8x8"],
                 ),
                 origin(
                     KindOfOriginDefinitionInLudiiInspection::Ruleset,
                     "Large",
                     2,
                     SelectionModeOfOriginDefinitionInLudiiInspection::Fixed,
-                    "Board Size/8",
-                    vec!["Board Size/8".to_owned()],
+                    "8x8",
+                    vec!["8x8"],
                 ),
             ],
         }
     }
 
     #[test]
-    fn only_default_and_ruleset_base_configurations_are_compiled_and_deduplicated() {
+    fn compiles_only_distinct_base_configurations_and_attributes_all_matches() {
         let service = MockLudiiService {
             inspection: inspection(),
             failures: Vec::new(),
@@ -445,15 +333,14 @@ mod tests {
         let default = materialization
             .variants
             .iter()
-            .find(|variant| variant.options_in_effect() == ["Board Size/7"])
+            .find(|variant| {
+                variant
+                    .origins()
+                    .iter()
+                    .any(|origin| origin.kind == KindOfOriginDefinition::DefaultGame)
+            })
             .unwrap();
         assert_eq!(default.origins().len(), 2);
-        assert!(
-            default
-                .origins()
-                .iter()
-                .any(|origin| origin.kind == KindOfOriginDefinition::DefaultGame)
-        );
         assert!(
             default
                 .origins()
@@ -464,7 +351,7 @@ mod tests {
     }
 
     #[test]
-    fn prototype_inspection_survives_when_the_compilation_service_request_fails() {
+    fn inspection_survives_compilation_request_failure() {
         let service = MockLudiiService {
             inspection: inspection(),
             failures: Vec::new(),
@@ -478,10 +365,10 @@ mod tests {
     }
 
     #[test]
-    fn prototype_inspection_survives_when_all_automatic_base_compilations_fail() {
+    fn inspection_survives_when_all_base_compilations_fail() {
         let service = MockLudiiService {
             inspection: inspection(),
-            failures: vec!["Board Size/7".to_owned(), "Board Size/8".to_owned()],
+            failures: vec!["7x7".to_owned(), "8x8".to_owned()],
             request_error: false,
         };
         let materialization =

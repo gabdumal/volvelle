@@ -541,7 +541,7 @@ fn request_of_trial(
         expected_ludii_version: configuration.version_of_ludii.clone(),
         expected_java_version: configuration.version_of_java.clone(),
         content_of_source: configuration.variant.content_of_source.clone(),
-        settings_of_options: configuration.variant.options_in_effect.clone(),
+        selections: configuration.variant.selections.clone(),
         seed_of_game: derive_seed_of_trial(
             configuration.master_seed,
             trial.number(),

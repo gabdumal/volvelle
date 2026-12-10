@@ -8,18 +8,26 @@ pub struct RequestToInspectGame {
     pub content_of_source: String,
 }
 
+/// A selected Option–Item pair in the language-neutral Kotlin transport contract.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SelectionOfOption {
+    pub name_of_option: String,
+    pub name_of_item: String,
+}
+
 /// Rust representation of Kotlin's `RequestToCompileGame`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestToCompileGame {
     pub content_of_source: String,
-    pub settings_of_options: Vec<String>,
+    pub selections: Vec<SelectionOfOption>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResponseOfLudiiGameInspection {
-    pub categories_of_options: Vec<OptionCategory>,
+    pub options: Vec<OptionOfLudiiGameInspection>,
     pub origin_definitions: Vec<OriginDefinitionInLudiiInspection>,
 }
 
@@ -43,53 +51,37 @@ pub struct OriginDefinitionInLudiiInspection {
     pub kind: KindOfOriginDefinitionInLudiiInspection,
     pub display_name: String,
     pub index_of_declaration: usize,
-    pub priority: i32,
-    pub categories: Vec<CategoryOfOriginDefinitionInLudiiInspection>,
+    pub options: Vec<OptionDefinitionOfOriginInLudiiInspection>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CategoryOfOriginDefinitionInLudiiInspection {
-    pub heading_of_option_category: String,
+pub struct OptionDefinitionOfOriginInLudiiInspection {
+    pub name_of_option: String,
     pub selection_mode: SelectionModeOfOriginDefinitionInLudiiInspection,
-    pub selection_of_base: String,
-    pub selections: Vec<String>,
+    pub name_of_base_item: String,
+    pub names_of_allowed_items: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OptionCategory {
+pub struct OptionOfLudiiGameInspection {
     pub index_of_declaration: usize,
-    pub heading: String,
-    pub tag: String,
-    pub tags_of_arguments: Vec<String>,
-    pub choices: Vec<OptionChoice>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OptionChoice {
-    pub headings_of_menu: Vec<String>,
-    pub selection: String,
-    pub description: Option<String>,
-    pub priority: i32,
-    #[serde(default)]
-    pub arguments: Vec<OptionArgument>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OptionArgument {
     pub name: String,
-    pub expression: String,
+    pub items: Vec<ItemOfLudiiOption>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ItemOfLudiiOption {
+    pub name: String,
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResponseOfLudiiGameCompilation {
     pub success_of_compilation: bool,
-    pub options_of_request: Vec<String>,
-    pub options_in_effect: Vec<String>,
     #[serde(default)]
     pub diagnostics: Vec<GameDiagnostic>,
 }
@@ -105,8 +97,8 @@ pub struct GameDiagnostic {
 #[cfg(test)]
 mod tests {
     use super::{
-        RequestToCompileGame, RequestToInspectGame, ResponseOfLudiiGameCompilation,
-        ResponseOfLudiiGameInspection, SelectionModeOfOriginDefinitionInLudiiInspection,
+        KindOfOriginDefinitionInLudiiInspection, RequestToCompileGame, RequestToInspectGame,
+        ResponseOfLudiiGameCompilation, ResponseOfLudiiGameInspection, SelectionOfOption,
     };
 
     #[test]
@@ -120,64 +112,64 @@ mod tests {
     }
 
     #[test]
-    fn inspection_response_deserializes_named_origin_definitions_without_expanded_configurations() {
+    fn inspection_response_deserializes_options_items_and_origin_definitions() {
         let response = serde_json::json!({
-            "categoriesOfOptions": [{
-                "indexOfDeclaration":0,"heading":"Start Rules","tag":"Start Rules","tagsOfArguments":[],
-                "choices":[{"headingsOfMenu":["13 Geese"],"selection":"Start Rules/13 Geese","description":null,"priority":0,"arguments":[]}]
+            "options": [{
+                "indexOfDeclaration": 0,
+                "name": "Board Size",
+                "items": [{"name": "7x7", "description": "Seven by seven"}]
             }],
             "originDefinitions": [{
-                "kind":"defaultGame","displayName":"Default game","indexOfDeclaration":0,"priority":0,
-                "categories":[{"headingOfOptionCategory":"Start Rules","selectionMode":"fixed","selectionOfBase":"Start Rules/13 Geese","selections":["Start Rules/13 Geese"]}]
-            }, {
-                "kind":"ruleset","displayName":"Thirteen Geese","indexOfDeclaration":1,"priority":0,
-                "categories":[{"headingOfOptionCategory":"Start Rules","selectionMode":"fixed","selectionOfBase":"Start Rules/13 Geese","selections":["Start Rules/13 Geese"]}]
+                "kind": "defaultGame",
+                "displayName": "Default game",
+                "indexOfDeclaration": 0,
+                "options": [{
+                    "nameOfOption": "Board Size",
+                    "selectionMode": "fixed",
+                    "nameOfBaseItem": "7x7",
+                    "namesOfAllowedItems": ["7x7"]
+                }]
             }]
         });
         let inspection: ResponseOfLudiiGameInspection =
             serde_json::from_value(response.clone()).unwrap();
-        assert_eq!(inspection.origin_definitions.len(), 2);
         assert_eq!(
-            inspection.origin_definitions[1].display_name,
-            "Thirteen Geese"
+            inspection.options[0].items[0].description.as_deref(),
+            Some("Seven by seven")
         );
         assert_eq!(
-            inspection.origin_definitions[1].categories[0].selection_mode,
-            SelectionModeOfOriginDefinitionInLudiiInspection::Fixed
+            inspection.origin_definitions[0].kind,
+            KindOfOriginDefinitionInLudiiInspection::DefaultGame
         );
 
-        let mut unsupported_kind = response.clone();
-        unsupported_kind["originDefinitions"][0]["kind"] = serde_json::json!("unrecognized");
+        let mut unsupported_kind = response;
+        unsupported_kind["originDefinitions"][0]["kind"] = serde_json::json!("unknown");
         assert!(serde_json::from_value::<ResponseOfLudiiGameInspection>(unsupported_kind).is_err());
-
-        let mut unsupported_selection_mode = response;
-        unsupported_selection_mode["originDefinitions"][0]["categories"][0]["selectionMode"] =
-            serde_json::json!("unrecognized");
-        assert!(
-            serde_json::from_value::<ResponseOfLudiiGameInspection>(unsupported_selection_mode)
-                .is_err()
-        );
     }
 
     #[test]
-    fn compilation_response_deserializes_options_in_effect_and_diagnostics() {
+    fn compilation_response_contains_only_success_and_diagnostics() {
         let response = serde_json::json!({
-            "successOfCompilation":false,"optionsOfRequest":["Start Rules/99 Geese"],"optionsInEffect":[],
-            "diagnostics":[{"code":"GAME_COMPILATION_FAILED","message":"Invalid configuration","details":"The option selection is not valid."}]
+            "successOfCompilation": false,
+            "diagnostics": [{"code":"GAME_COMPILATION_FAILED","message":"Invalid configuration","details":null}]
         });
         let compilation: ResponseOfLudiiGameCompilation = serde_json::from_value(response).unwrap();
         assert!(!compilation.success_of_compilation);
-        assert_eq!(compilation.options_of_request, vec!["Start Rules/99 Geese"]);
         assert_eq!(compilation.diagnostics[0].code, "GAME_COMPILATION_FAILED");
     }
 
     #[test]
-    fn compilation_request_preserves_an_empty_selection_list() {
+    fn compilation_request_uses_structured_option_item_selections() {
         let request = RequestToCompileGame {
             content_of_source: "(game \"Tic-Tac-Toe\")".to_owned(),
-            settings_of_options: Vec::new(),
+            selections: vec![SelectionOfOption {
+                name_of_option: "Board Size".to_owned(),
+                name_of_item: "7x7".to_owned(),
+            }],
         };
         let value = serde_json::to_value(request).unwrap();
-        assert_eq!(value["settingsOfOptions"], serde_json::json!([]));
+        assert_eq!(value["selections"][0]["nameOfOption"], "Board Size");
+        assert_eq!(value["selections"][0]["nameOfItem"], "7x7");
+        assert!(value.get("settingsOfOptions").is_none());
     }
 }

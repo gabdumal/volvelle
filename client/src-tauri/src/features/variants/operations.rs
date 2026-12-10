@@ -36,9 +36,7 @@ pub async fn list_variants_of_prototype(
     persistence::list_variants_of_prototype(database, id_of_prototype).await
 }
 
-/// Creates a variant from a complete user-selected option item configuration.
-/// Existing configurations are reused without compilation, and their origin
-/// attributions are reconciled from the immutable inspection definitions.
+/// Creates one complete Option–Item configuration, reusing an equivalent stored Variant.
 pub async fn create_variant<S>(
     database: &SqlitePool,
     ludii_service: S,
@@ -54,12 +52,11 @@ where
     let inspection = persistence::get_inspection_of_prototype(database, id_of_prototype).await?;
     let existing_variants =
         persistence::list_variants_of_prototype(database, id_of_prototype).await?;
-    let settings_of_options = inspection
-        .settings_of_selection(&option_selections)
+    let selections_for_ludii = inspection
+        .selections_for_ludii(&option_selections)
         .map_err(|error| ErrorOfVariantPersistence::InvalidOptionSelection(error.to_string()))?;
     let matching_origins = inspection.all_matching_origins(&option_selections);
 
-    // Fast path: no JVM call for an equivalent stored variant.
     if let Some(existing_variant) = existing_variants.into_iter().find(|variant| {
         canonicalize_selections(variant.option_selections().to_vec())
             == canonicalize_selections(option_selections.clone())
@@ -77,10 +74,12 @@ where
         });
     }
 
+    // Keep JVM work outside SQLite transactions; the immutable inspection/source snapshot
+    // is sufficient to compile the requested structured configuration.
     let content_of_source = persistence::get_prototype_source(database, id_of_prototype).await?;
-    let settings_for_compilation = settings_of_options.clone();
+    let selections_for_compilation = selections_for_ludii.clone();
     let compilation = tauri::async_runtime::spawn_blocking(move || {
-        ludii_service.compile_game(&content_of_source, &settings_for_compilation)
+        ludii_service.compile_game(&content_of_source, &selections_for_compilation)
     })
     .await
     .map_err(|error| {
@@ -90,12 +89,6 @@ where
     })?
     .map_err(ErrorOfVariantPersistence::CompilationFailure)?;
 
-    if compilation.options_of_request != settings_of_options {
-        return Err(ErrorOfVariantPersistence::CompilationFailure(
-            "The Ludii service returned a result for a different requested configuration."
-                .to_owned(),
-        ));
-    }
     if let Some(diagnostic) = compilation
         .diagnostics
         .iter()
@@ -132,30 +125,10 @@ where
         ));
     }
 
-    if key_of_settings(&compilation.options_in_effect) != key_of_settings(&settings_of_options) {
-        return Err(ErrorOfVariantPersistence::CompilationFailure(format!(
-            "Ludii did not apply the complete requested configuration. Requested: [{}]. In effect: [{}].",
-            settings_of_options.join(", "),
-            compilation.options_in_effect.join(", ")
-        )));
-    }
-    let selections_in_effect = inspection
-        .selections_for_settings(&compilation.options_in_effect)
-        .map_err(|error| ErrorOfVariantPersistence::CompilationFailure(error.to_string()))?;
-    if canonicalize_selections(selections_in_effect)
-        != canonicalize_selections(option_selections.clone())
-    {
-        return Err(ErrorOfVariantPersistence::CompilationFailure(
-            "Ludii compiled a configuration that does not match the selected option items."
-                .to_owned(),
-        ));
-    }
-
     let variant = Variant::build(AttributesOfVariant {
         id_of_prototype,
         name,
         notes,
-        options_in_effect: compilation.options_in_effect,
         option_selections,
         origins: matching_origins,
         is_active,
@@ -196,7 +169,6 @@ pub async fn update_annotations_of_variant(
         annotations,
     )
     .await?;
-
     let variants = persistence::list_variants_of_prototype(database, id_of_prototype).await?;
     variants
         .into_iter()
@@ -204,19 +176,10 @@ pub async fn update_annotations_of_variant(
         .ok_or(ErrorOfVariantPersistence::VariantNotFound)
 }
 
-fn key_of_settings(settings: &[String]) -> String {
-    let mut canonical_settings = settings.to_vec();
-    canonical_settings.sort();
-    canonical_settings
-        .into_iter()
-        .map(|setting| format!("{}:{setting};", setting.len()))
-        .collect()
-}
-
 fn canonicalize_selections(mut selections: Vec<OptionSelection>) -> Vec<OptionSelection> {
     selections.sort_by_key(|selection| {
         (
-            selection.id_of_option_category.to_string(),
+            selection.id_of_option.to_string(),
             selection.id_of_option_item.to_string(),
         )
     });

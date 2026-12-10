@@ -102,13 +102,12 @@ mod tests {
             _content_of_source: &str,
         ) -> Result<ResponseOfLudiiGameInspection, String> {
             Ok(ResponseOfLudiiGameInspection {
-                categories_of_options: Vec::new(),
+                options: Vec::new(),
                 origin_definitions: vec![OriginDefinitionInLudiiInspection {
                     kind: KindOfOriginDefinitionInLudiiInspection::DefaultGame,
                     display_name: "Default game".to_owned(),
                     index_of_declaration: 0,
-                    priority: 0,
-                    categories: Vec::new(),
+                    options: Vec::new(),
                 }],
             })
         }
@@ -116,16 +115,10 @@ mod tests {
         fn compile_game(
             &self,
             _content_of_source: &str,
-            settings_of_options: &[String],
+            _selections: &[crate::features::variants::materialization::SelectionOfOption],
         ) -> Result<ResponseOfLudiiGameCompilation, String> {
             Ok(ResponseOfLudiiGameCompilation {
                 success_of_compilation: !self.fail_compilation,
-                options_of_request: settings_of_options.to_vec(),
-                options_in_effect: if self.fail_compilation {
-                    Vec::new()
-                } else {
-                    settings_of_options.to_vec()
-                },
                 diagnostics: if self.fail_compilation {
                     vec![GameDiagnostic {
                         code: "GAME_COMPILATION_FAILED".to_owned(),

@@ -371,7 +371,7 @@ mod tests {
                 content_of_source: "(game \"Example\")".to_owned(),
                 fingerprint_of_source_content: "source-fingerprint".to_owned(),
                 fingerprint: "variant-fingerprint".to_owned(),
-                options_in_effect: vec![],
+                selections: vec![],
             },
             count_of_trials_requested: 1,
             master_seed: i64::MAX,

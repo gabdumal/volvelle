@@ -3,10 +3,11 @@ mod support;
 use volvelle_lib::features::simulations::persistence::get_variant_snapshot;
 use volvelle_lib::features::variants::{
     materialization::{
-        CategoryOfOriginDefinitionInLudiiInspection, KindOfOriginDefinitionInLudiiInspection,
-        OptionArgument, OptionCategory, OptionChoice, OriginDefinitionInLudiiInspection,
-        ResponseOfLudiiGameCompilation, ResponseOfLudiiGameInspection,
-        SelectionModeOfOriginDefinitionInLudiiInspection, ServiceForLudiiGame,
+        ItemOfLudiiOption, KindOfOriginDefinitionInLudiiInspection,
+        OptionDefinitionOfOriginInLudiiInspection, OptionOfLudiiGameInspection,
+        OriginDefinitionInLudiiInspection, ResponseOfLudiiGameCompilation,
+        ResponseOfLudiiGameInspection, SelectionModeOfOriginDefinitionInLudiiInspection,
+        SelectionOfOption, ServiceForLudiiGame,
     },
     operations::{get_configuration_of_prototype, list_variants_of_prototype},
 };
@@ -31,13 +32,12 @@ impl ServiceForLudiiGame for NoOptionsLudiiService {
         _content_of_source: &str,
     ) -> Result<ResponseOfLudiiGameInspection, String> {
         Ok(ResponseOfLudiiGameInspection {
-            categories_of_options: Vec::new(),
+            options: Vec::new(),
             origin_definitions: vec![OriginDefinitionInLudiiInspection {
                 kind: KindOfOriginDefinitionInLudiiInspection::DefaultGame,
                 display_name: "Default game".to_owned(),
                 index_of_declaration: 0,
-                priority: 0,
-                categories: Vec::new(),
+                options: Vec::new(),
             }],
         })
     }
@@ -45,12 +45,10 @@ impl ServiceForLudiiGame for NoOptionsLudiiService {
     fn compile_game(
         &self,
         _content_of_source: &str,
-        settings_of_options: &[String],
+        _selections: &[SelectionOfOption],
     ) -> Result<ResponseOfLudiiGameCompilation, String> {
         Ok(ResponseOfLudiiGameCompilation {
             success_of_compilation: true,
-            options_of_request: settings_of_options.to_vec(),
-            options_in_effect: Vec::new(),
             diagnostics: Vec::new(),
         })
     }
@@ -366,34 +364,24 @@ impl ServiceForLudiiGame for OneOptionLudiiService {
         &self,
         _content_of_source: &str,
     ) -> Result<ResponseOfLudiiGameInspection, String> {
-        let category = |selection: &str,
-                        selection_mode: SelectionModeOfOriginDefinitionInLudiiInspection,
-                        selections: Vec<String>| {
-            CategoryOfOriginDefinitionInLudiiInspection {
-                heading_of_option_category: "Board Size".to_owned(),
+        let definition = |selection_mode, base: &str, allowed: &[&str]| {
+            OptionDefinitionOfOriginInLudiiInspection {
+                name_of_option: "Board Size".to_owned(),
                 selection_mode,
-                selection_of_base: selection.to_owned(),
-                selections,
+                name_of_base_item: base.to_owned(),
+                names_of_allowed_items: allowed.iter().map(|name| (*name).to_owned()).collect(),
             }
         };
 
         Ok(ResponseOfLudiiGameInspection {
-            categories_of_options: vec![OptionCategory {
+            options: vec![OptionOfLudiiGameInspection {
                 index_of_declaration: 0,
-                heading: "Board Size".to_owned(),
-                tag: "Board".to_owned(),
-                tags_of_arguments: Vec::new(),
-                choices: vec!["8", "10"]
+                name: "Board Size".to_owned(),
+                items: ["8", "9", "10"]
                     .into_iter()
-                    .map(|size| OptionChoice {
-                        headings_of_menu: vec![size.to_owned()],
-                        selection: format!("Board Size/{size}"),
+                    .map(|name| ItemOfLudiiOption {
+                        name: name.to_owned(),
                         description: None,
-                        priority: 0,
-                        arguments: vec![OptionArgument {
-                            name: "size".to_owned(),
-                            expression: size.to_owned(),
-                        }],
                     })
                     .collect(),
             }],
@@ -402,22 +390,20 @@ impl ServiceForLudiiGame for OneOptionLudiiService {
                     kind: KindOfOriginDefinitionInLudiiInspection::DefaultGame,
                     display_name: "Default game".to_owned(),
                     index_of_declaration: 0,
-                    priority: 0,
-                    categories: vec![category(
-                        "Board Size/8",
+                    options: vec![definition(
                         SelectionModeOfOriginDefinitionInLudiiInspection::Fixed,
-                        vec!["Board Size/8".to_owned()],
+                        "8",
+                        &["8"],
                     )],
                 },
                 OriginDefinitionInLudiiInspection {
                     kind: KindOfOriginDefinitionInLudiiInspection::Ruleset,
                     display_name: "Large board".to_owned(),
                     index_of_declaration: 1,
-                    priority: 1,
-                    categories: vec![category(
-                        "Board Size/10",
+                    options: vec![definition(
                         SelectionModeOfOriginDefinitionInLudiiInspection::Variation,
-                        vec!["Board Size/8".to_owned(), "Board Size/10".to_owned()],
+                        "10",
+                        &["8", "10"],
                     )],
                 },
             ],
@@ -427,12 +413,10 @@ impl ServiceForLudiiGame for OneOptionLudiiService {
     fn compile_game(
         &self,
         _content_of_source: &str,
-        settings_of_options: &[String],
+        _selections: &[SelectionOfOption],
     ) -> Result<ResponseOfLudiiGameCompilation, String> {
         Ok(ResponseOfLudiiGameCompilation {
             success_of_compilation: true,
-            options_of_request: settings_of_options.to_vec(),
-            options_in_effect: settings_of_options.to_vec(),
             diagnostics: Vec::new(),
         })
     }
@@ -457,15 +441,15 @@ async fn reconstructs_inspection_and_variant_settings_from_normalized_relationsh
     let inspection = get_configuration_of_prototype(&database, *prototype.id())
         .await
         .unwrap();
-    assert_eq!(inspection.categories_of_options.len(), 1);
-    assert_eq!(inspection.categories_of_options[0].heading, "Board Size");
+    assert_eq!(inspection.options.len(), 1);
+    assert_eq!(inspection.options[0].name, "Board Size");
     assert_eq!(
-        inspection.categories_of_options[0]
+        inspection.options[0]
             .items
             .iter()
-            .map(|item| item.selection.as_str())
+            .map(|item| item.name.as_str())
             .collect::<Vec<_>>(),
-        vec!["Board Size/8", "Board Size/10"]
+        vec!["8", "9", "10"]
     );
     assert_eq!(inspection.origin_definitions.len(), 2);
     assert_eq!(
@@ -474,11 +458,15 @@ async fn reconstructs_inspection_and_variant_settings_from_normalized_relationsh
     );
     let selections_of_default_origin =
         inspection.base_configuration_of_origin(inspection.default_origin_definition());
+    let selected_names = inspection
+        .selections_for_ludii(&selections_of_default_origin)
+        .unwrap();
     assert_eq!(
-        inspection
-            .settings_of_selection(&selections_of_default_origin)
-            .unwrap(),
-        vec!["Board Size/8"]
+        selected_names,
+        vec![SelectionOfOption {
+            name_of_option: "Board Size".to_owned(),
+            name_of_item: "8".to_owned(),
+        }]
     );
 
     let variants = list_variants_of_prototype(&database, *prototype.id())
@@ -487,28 +475,154 @@ async fn reconstructs_inspection_and_variant_settings_from_normalized_relationsh
     assert_eq!(variants.len(), 2);
     let mut settings = variants
         .iter()
-        .map(|variant| variant.options_in_effect().to_vec())
+        .map(|variant| {
+            let selections = variant.option_selections();
+            inspection.selections_for_ludii(selections).unwrap()
+        })
+        .map(|selections| selections[0].name_of_item.clone())
         .collect::<Vec<_>>();
     settings.sort();
-    assert_eq!(
-        settings,
-        vec![
-            vec!["Board Size/10".to_owned()],
-            vec!["Board Size/8".to_owned()],
-        ]
-    );
+    assert_eq!(settings, vec!["10".to_owned(), "8".to_owned()]);
     assert!(
         variants
             .iter()
             .all(|variant| variant.option_selections().len() == 1)
     );
+    let variant_with_default_board = variants
+        .iter()
+        .find(|variant| {
+            inspection
+                .selections_for_ludii(variant.option_selections())
+                .is_ok_and(|selections| selections[0].name_of_item == "8")
+        })
+        .unwrap();
+    assert_eq!(variant_with_default_board.origins().len(), 2);
+    assert!(
+        variant_with_default_board
+            .origins()
+            .iter()
+            .any(|origin| origin.display_name == "Default game")
+    );
+    assert!(
+        variant_with_default_board
+            .origins()
+            .iter()
+            .any(|origin| origin.display_name == "Large board")
+    );
 
     let variant_with_large_board = variants
         .iter()
-        .find(|variant| variant.options_in_effect() == ["Board Size/10"])
+        .find(|variant| {
+            inspection
+                .selections_for_ludii(variant.option_selections())
+                .is_ok_and(|selections| selections[0].name_of_item == "10")
+        })
         .unwrap();
     let simulation_snapshot = get_variant_snapshot(&database, *variant_with_large_board.id())
         .await
         .unwrap();
-    assert_eq!(simulation_snapshot.options_in_effect, ["Board Size/10"]);
+    assert_eq!(
+        simulation_snapshot.selections,
+        vec![SelectionOfOption {
+            name_of_option: "Board Size".to_owned(),
+            name_of_item: "10".to_owned(),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn manually_creates_and_reuses_a_valid_configuration_without_a_matching_origin() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use volvelle_lib::features::variants::{
+        inspection::OptionSelection, operations::create_variant,
+    };
+
+    #[derive(Clone)]
+    struct CountingLudiiService(Arc<AtomicUsize>);
+
+    impl ServiceForLudiiGame for CountingLudiiService {
+        fn inspect_game(
+            &self,
+            content_of_source: &str,
+        ) -> Result<ResponseOfLudiiGameInspection, String> {
+            OneOptionLudiiService.inspect_game(content_of_source)
+        }
+
+        fn compile_game(
+            &self,
+            content_of_source: &str,
+            selections: &[SelectionOfOption],
+        ) -> Result<ResponseOfLudiiGameCompilation, String> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            OneOptionLudiiService.compile_game(content_of_source, selections)
+        }
+    }
+
+    let (_directory, database) = support::temporary_database().await;
+    let project = create_project(&database, "Chess", "").await.unwrap();
+    let prototype = create_prototype_for_project(
+        &database,
+        OneOptionLudiiService,
+        *project.id(),
+        "Configured game",
+        "",
+        "Configured.lud",
+        "(game Configured)",
+    )
+    .await
+    .unwrap();
+    let inspection = get_configuration_of_prototype(&database, *prototype.id())
+        .await
+        .unwrap();
+    let option = &inspection.options[0];
+    let item_not_permitted_by_any_origin =
+        option.items.iter().find(|item| item.name == "9").unwrap();
+    let selections = vec![OptionSelection {
+        id_of_option: option.id,
+        id_of_option_item: item_not_permitted_by_any_origin.id,
+    }];
+    let compilation_count = Arc::new(AtomicUsize::new(0));
+
+    let created = create_variant(
+        &database,
+        CountingLudiiService(Arc::clone(&compilation_count)),
+        *prototype.id(),
+        selections.clone(),
+        None,
+        String::new(),
+        true,
+    )
+    .await
+    .unwrap();
+    assert!(!created.already_existed);
+    assert!(created.variant.origins().is_empty());
+    assert_eq!(compilation_count.load(Ordering::SeqCst), 1);
+
+    let reused = create_variant(
+        &database,
+        CountingLudiiService(Arc::clone(&compilation_count)),
+        *prototype.id(),
+        selections,
+        None,
+        String::new(),
+        true,
+    )
+    .await
+    .unwrap();
+    assert!(reused.already_existed);
+    assert_eq!(reused.variant.id(), created.variant.id());
+    assert!(reused.variant.origins().is_empty());
+    assert_eq!(compilation_count.load(Ordering::SeqCst), 1);
+
+    assert_eq!(
+        list_variants_of_prototype(&database, *prototype.id())
+            .await
+            .unwrap()
+            .len(),
+        3
+    );
 }

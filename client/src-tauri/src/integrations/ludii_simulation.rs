@@ -16,7 +16,10 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
-    features::simulations::model::{ConfigurationOfAgent, MappingOfPlayerToAgent, ResultOfTrial},
+    features::{
+        simulations::model::{ConfigurationOfAgent, MappingOfPlayerToAgent, ResultOfTrial},
+        variants::materialization::SelectionOfOption,
+    },
     shared::domain::ids::{IdOfSimulation, IdOfTrial},
 };
 
@@ -66,7 +69,7 @@ pub struct RequestToExecuteLudiiTrial {
     pub expected_ludii_version: String,
     pub expected_java_version: String,
     pub content_of_source: String,
-    pub settings_of_options: Vec<String>,
+    pub selections: Vec<SelectionOfOption>,
     pub seed_of_game: i64,
     pub seed_of_playout: i64,
     pub max_turns_per_player: Option<u32>,
@@ -172,7 +175,7 @@ mod tests {
             expected_ludii_version: "1.3.14".to_owned(),
             expected_java_version: "25".to_owned(),
             content_of_source: "(game \"Example\")".to_owned(),
-            settings_of_options: vec![],
+            selections: vec![],
             seed_of_game: i64::MIN,
             seed_of_playout: i64::MAX,
             max_turns_per_player: Some(100),
