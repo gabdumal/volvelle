@@ -1,4 +1,5 @@
 import { IconProgressAlert, IconRefresh } from "@tabler/icons-react";
+import { cn } from "cn";
 import { useState, useTransition } from "react";
 
 import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
@@ -76,7 +77,10 @@ const StateOfDataLoadingError = ({
         title={title}
         tone="destructive"
       >
-        <ContainerOfPills>
+        <ContainerOfPills
+          className={cn("justify-center", returnToParent && "w-full")}
+          display={returnToParent ? "grow" : "grid"}
+        >
           {returnToParent ? <ReturnToParentAction {...returnToParent} /> : null}
           <Button disabled={isPending} onClick={handleRetry} size="sm" variant="outline">
             <IconRefresh aria-hidden="true" className={isPending ? "animate-spin" : ""} />

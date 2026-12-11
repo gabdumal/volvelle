@@ -44,6 +44,7 @@ const SCHEMA_OF_DEVELOPMENT_MUTATION_OVERRIDE = z
   .strict();
 
 const SCHEMA_OF_DEVELOPMENT_QUERY_OVERRIDE = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("idle") }).strict(),
   z.object({ state: z.literal("pending") }).strict(),
   z
     .object({
@@ -57,6 +58,14 @@ const SCHEMA_OF_DEVELOPMENT_QUERY_OVERRIDE = z.discriminatedUnion("state", [
       data: z.json(),
       delayMs: SCHEMA_OF_DELAY_IN_MILLISECONDS.optional(),
       state: z.literal("success"),
+    })
+    .strict(),
+  z
+    .object({
+      data: z.json(),
+      delayMs: SCHEMA_OF_DELAY_IN_MILLISECONDS.optional(),
+      error: SCHEMA_OF_DEVELOPMENT_ERROR,
+      state: z.literal("refresh-error"),
     })
     .strict(),
 ]);
@@ -166,7 +175,13 @@ const validateQueryOverride = ({
     pathOfOverride,
   );
 
-  if (parsedOverride.state === "success") {
+  if (parsedOverride.state === "idle" && idOfQuery !== "variants:prototype-configuration") {
+    throwInvalidConfiguration(
+      `${pathOfOverride}: idle is currently supported only for "variants:prototype-configuration".`,
+    );
+  }
+
+  if (parsedOverride.state === "success" || parsedOverride.state === "refresh-error") {
     validateQueryData({
       data: parsedOverride.data,
       idOfQuery,

@@ -24,7 +24,7 @@ const queryFunctionWithDevelopmentState =
     idOfQuery: TIdOfQuery,
     executeQuery: () => Promise<NoInfer<DataOfDevelopmentQuery<TIdOfQuery>>>,
   ): QueryFunction<DataOfDevelopmentQuery<TIdOfQuery>> =>
-  async ({ signal }) => {
+  async ({ client, queryKey, signal }) => {
     if (signal.aborted) {
       throw createErrorOfAbortedQuery(signal);
     }
@@ -36,7 +36,13 @@ const queryFunctionWithDevelopmentState =
     const { executeQueryWithDevelopmentState } =
       await import("@/shared/query/development/query-function-with-development-state.dev");
 
-    return await executeQueryWithDevelopmentState({ executeQuery, idOfQuery, signal });
+    return await executeQueryWithDevelopmentState({
+      executeQuery,
+      idOfQuery,
+      queryClient: client,
+      queryKey,
+      signal,
+    });
   };
 
 export { queryFunctionWithDevelopmentState };

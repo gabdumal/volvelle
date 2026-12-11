@@ -1,8 +1,4 @@
 import type { IdOfDevelopmentMutation } from "@/shared/development/registry-of-development-mutations";
-import type {
-  DataOfDevelopmentQuery,
-  IdOfDevelopmentQuery,
-} from "@/shared/development/registry-of-development-queries";
 import type { IdOfDevelopmentRoute } from "@/shared/development/registry-of-development-routes";
 import type {
   OverrideOfDevelopmentMutation,
@@ -11,8 +7,14 @@ import type {
   SchemasOfDevelopmentQueries,
 } from "@/shared/development/types-of-development-scenarios";
 
+import {
+  type DataOfDevelopmentQuery,
+  type IdOfDevelopmentQuery,
+  isIdOfDevelopmentQuery,
+} from "@/shared/development/registry-of-development-queries";
 import { resolveDevelopmentScenario } from "@/shared/development/resolve-development-scenario";
 import { validateDevelopmentScenarios } from "@/shared/development/validate-development-scenarios";
+import { setIdsOfDisabledQueries } from "@/shared/query/query-enablement";
 
 interface RuntimeOfDevelopmentOverrides {
   getOverrideOfMutation: (
@@ -23,6 +25,7 @@ interface RuntimeOfDevelopmentOverrides {
   ) => OverrideOfDevelopmentQuery<DataOfDevelopmentQuery<TIdOfQuery>> | null;
   getOverrideOfRoute: (idOfRoute: IdOfDevelopmentRoute) => OverrideOfDevelopmentRoute | null;
   idOfActiveScenario: string | null;
+  idsOfDisabledQueries: readonly IdOfDevelopmentQuery[];
   isEnabled: boolean;
 }
 
@@ -37,6 +40,7 @@ const RUNTIME_WITHOUT_OVERRIDES: RuntimeOfDevelopmentOverrides = {
   getOverrideOfQuery: () => null,
   getOverrideOfRoute: () => null,
   idOfActiveScenario: null,
+  idsOfDisabledQueries: [],
   isEnabled: false,
 };
 
@@ -51,6 +55,10 @@ const createRuntimeOfDevelopmentOverrides = ({
 
   const validatedConfiguration = validateDevelopmentScenarios(configuration, schemasOfQueries);
   const { idOfScenario, scenario } = resolveDevelopmentScenario(validatedConfiguration);
+  const idsOfDisabledQueries = Object.entries(scenario.queries ?? {}).flatMap(
+    ([idOfQuery, override]) =>
+      isIdOfDevelopmentQuery(idOfQuery) && override?.state === "idle" ? [idOfQuery] : [],
+  );
 
   return {
     getOverrideOfMutation: (idOfMutation: IdOfDevelopmentMutation) =>
@@ -59,6 +67,7 @@ const createRuntimeOfDevelopmentOverrides = ({
       scenario.queries?.[idOfQuery] ?? null,
     getOverrideOfRoute: (idOfRoute: IdOfDevelopmentRoute) => scenario.routes?.[idOfRoute] ?? null,
     idOfActiveScenario: idOfScenario,
+    idsOfDisabledQueries,
     isEnabled: true,
   };
 };
@@ -69,6 +78,7 @@ const initializeDevelopmentOverrides = (
   parameters: ParametersOfCreatingRuntimeOfDevelopmentOverrides,
 ): RuntimeOfDevelopmentOverrides => {
   RUNTIME_OF_DEVELOPMENT_OVERRIDES = createRuntimeOfDevelopmentOverrides(parameters);
+  setIdsOfDisabledQueries(RUNTIME_OF_DEVELOPMENT_OVERRIDES.idsOfDisabledQueries);
   return RUNTIME_OF_DEVELOPMENT_OVERRIDES;
 };
 

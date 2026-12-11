@@ -17,7 +17,7 @@ const ActionsOfDetailsOfResource = ({
   ...deleteProps
 }: PropsOfActionsOfDetailsOfResource) => (
   <>
-    <Button nativeButton={false} render={editLink} size="sm" variant="outline">
+    <Button nativeButton={false} render={editLink} size="sm" variant="secondary">
       <IconPencil aria-hidden="true" />
       Edit
     </Button>

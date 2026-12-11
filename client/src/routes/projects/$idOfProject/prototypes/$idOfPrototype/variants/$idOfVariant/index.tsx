@@ -73,14 +73,14 @@ const SectionOfVariantConfiguration = ({
       case "error":
         return {
           error: stateOfConfiguration.error,
-          options: <p className="text-xs text-muted-foreground">Option labels are unavailable.</p>,
+          options: <p className="text-destructive">Options are unavailable.</p>,
           refreshError: null,
         };
 
       case "loading":
         return {
           error: null,
-          options: <Skeleton aria-label="Loading options" className="mt-2 h-6 w-40" />,
+          options: <Skeleton aria-label="Loading options" className="h-[23.98px] w-40" />,
           refreshError: null,
         };
 
@@ -99,6 +99,23 @@ const SectionOfVariantConfiguration = ({
 
   return (
     <Section title="Configuration">
+      {configurationView.error === null ? null : (
+        <StateOfDataLoadingError
+          description="The options reference could not be loaded. Variant details and simulation navigation remain available."
+          error={configurationView.error}
+          onRetry={retryConfiguration}
+          title="Prototype configuration unavailable"
+        />
+      )}
+
+      {configurationView.refreshError === null ? null : (
+        <DataRefreshWarning
+          error={configurationView.refreshError}
+          headingLevel="h3"
+          onRetry={retryConfiguration}
+        />
+      )}
+
       <ListOfDescriptionEntries>
         <EntryOfDescriptionList term="Options">{configurationView.options}</EntryOfDescriptionList>
 
@@ -116,23 +133,6 @@ const SectionOfVariantConfiguration = ({
           </code>
         </EntryOfDescriptionList>
       </ListOfDescriptionEntries>
-
-      {configurationView.error === null ? null : (
-        <StateOfDataLoadingError
-          description="The options reference could not be loaded. Variant details and simulation navigation remain available."
-          error={configurationView.error}
-          onRetry={retryConfiguration}
-          title="Prototype configuration unavailable"
-        />
-      )}
-
-      {configurationView.refreshError === null ? null : (
-        <DataRefreshWarning
-          error={configurationView.refreshError}
-          headingLevel="h3"
-          onRetry={retryConfiguration}
-        />
-      )}
     </Section>
   );
 };

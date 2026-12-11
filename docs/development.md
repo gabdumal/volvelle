@@ -197,54 +197,63 @@ The frontend checks do not include a custom dependency-graph/architecture checke
 
 ### Frontend development override scenarios
 
-The frontend has one named-scenario configuration for TanStack Router, TanStack Query, and selected TanStack Query mutations. It is initialized before React mounts, and the default `normal` scenario leaves all route, query, and mutation behavior connected to the real application/backend.
+The frontend has one named-scenario configuration for TanStack Router, TanStack Query, and selected TanStack Query mutations. It is initialized before React mounts. The default `normal` scenario leaves all route, query, and mutation behavior connected to the real application/backend.
 
-The tracked reference scenario catalogue is `client/src/app/composition/scenarios.example.ts`. This is development tooling for route, query, and form-mutation overrides, not a variant API or domain collection. To create a private local selection, copy it from the repository root:
+The tracked reference scenario catalogue is `client/src/app/composition/scenarios.example.ts`. Its purpose is to make UI layouts easy to inspect by selecting a page-oriented scenario, opening the corresponding route, and viewing that screen in a chosen state. Scenario names describe the intended screen or section; query IDs inside each scenario identify the underlying requests being overridden. A query may be shared by multiple pages, so a scenario can affect every mounted consumer of that query even when its name highlights one intended screen.
+
+To create a private local selection, copy the reference catalogue from the repository root:
 
 ```sh
 cp client/src/app/composition/scenarios.example.ts client/src/app/composition/scenarios.local.ts
 ```
 
-Edit `activeScenario` in the local copy. For example, set it to `"forms:submission-errors"` to preview form submission alerts. Open `/projects/create` (or another create/edit form), enter valid values, and submit it; the mutation is rejected locally and the alert appears without sending a request to the backend. Restart the development app after changing the active scenario because the configuration is initialized before React mounts. `client/.gitignore` excludes this file. The local file is a complete replacement for the reference configuration, not an overlay: retain the fixture imports and scenario entries you want to use. When the local file is absent, the application uses the tracked reference catalogue.
+Edit `activeScenario` in the local copy. For example, set it to `"variant-details:option-labels-error"`, then open a Variant Details route using the reference fixture IDs to inspect the unavailable-Options fallback. Set it to `"forms:submission-errors"` to inspect form submission feedback: open a create/edit form, enter valid values, and submit it; the mutation is rejected locally without sending a request to the backend. Restart the development app after changing the active scenario because the configuration is initialized before React mounts. `client/.gitignore` excludes this file. The local file is a complete replacement for the reference configuration, not an overlay: retain the fixture imports and scenario entries you want to use. When the local file is absent, the application uses the tracked reference catalogue.
 
 Scenario initialization, local configuration loading, and devtools are dynamically imported only when `import.meta.env.DEV` is true. The route, query, and mutation adapters also put their scenario implementation behind that compile-time flag: production route loaders call the normal resource loaders, and production query/mutation functions execute their real functions directly. Scenario registry/runtime modules and feature fixtures are therefore not reachable from the production application entry point. Production does not register extra testing URLs; the route scenario registry only names ordinary application route IDs.
 
 The Vite production build includes an assertion plugin that inspects emitted chunk modules and fails the build if scenario composition/runtime modules, feature development fixtures, development route/query/mutation adapters, the dev-invoke API, or TanStack devtools appear in the bundle. The Rust Tauri setup likewise registers the dev-invoke plugin only with `cfg(debug_assertions)`. This is the regression guard for the production isolation requirement; do not remove it when refactoring the development scenario system.
 
+#### Page-oriented scenarios
+
+The reference catalogue is grouped by the UI surface to inspect:
+
+- Projects list: `projects-list:empty`, `projects-list:populated`, `projects-list:loading`, `projects-list:error`, and `projects-list:refresh-error`.
+- Project Details: `project-details:prototypes-empty`, `project-details:prototypes-populated`, `project-details:prototypes-loading`, `project-details:prototypes-error`, and `project-details:prototypes-refresh-error`.
+- Prototype Details: Variant-list `empty`, `populated`, `loading`, `error`, and `refresh-error` scenarios; configuration `loading`, `error`, `idle`, and `refresh-error` scenarios.
+- Variant Details: Option-label states `available`, `loading`, `error`, `idle`, and `refresh-error`; simulation history states `empty`, `populated`, `loading`, `error`, and `refresh-error`.
+- Variant creation: `variant-creation:ready`, `variant-creation:requirements-loading`, and `variant-creation:requirements-error`.
+- Simulation creation: `simulation-creation:agents-available` and `simulation-creation:agents-unavailable`; the selected-agent configuration panel has loading, error, and refresh-error scenarios. Select an agent in the form to trigger that query.
+- Simulation queue: `simulation-queue:idle`, `simulation-queue:waiting`, `simulation-queue:active`, `simulation-queue:active-with-waiting`, focused loading/error scenarios, and refresh-error scenarios for queue status, waiting queue, active simulation, and active summary.
+- Simulation Details: `simulation-details:completed`, `simulation-details:queued-before-dispatch`, loading/error scenarios, and refresh-error scenarios for the summary and trial history.
+- Shared navigation and forms: `navigation:all-routes-pending`, `navigation:all-routes-error`, `navigation:all-routes-not-found`, `navigation:all-routes-not-loaded`, `settings:route-pending`, and `forms:submission-errors`.
+
+These names are visual entry points, not new routes. After selecting a scenario, navigate to its corresponding existing application page. For example, the Prototype Details and Variant Details configuration scenarios override the same logical query (`variants:prototype-configuration`), because both screens consume that query. The scenario name identifies which consumer's layout you intend to inspect; the override itself remains attached to the shared query family.
+
 #### Route scenarios
 
-The route registry is derived from TanStack Router's generated route tree and is exhaustive at compile time for routes with development-aware loaders. The static `/` Overview route is intentionally excluded so it remains a stable recovery destination. The redirect-only `/projects/$idOfProject/prototypes` and `/projects/$idOfProject/prototypes/$idOfPrototype/variants` index routes are also excluded because their `beforeLoad` callbacks redirect to their owning detail pages before a route-specific loader can apply a route-state override. The `/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations` parent route remains registered: its index child redirects to variant details, but the parent owns the development-aware loader used by nested simulation creation and detail routes. The manual variant creation route is covered by the same full-route presets; its requirements query retains independent loading and error scenarios. The reference scenario catalogue includes full-route presets, so the selected state applies to whichever registered route is navigated to:
+The route registry is derived from TanStack Router's generated route tree and is exhaustive at compile time for routes with development-aware loaders. The static `/` Overview route is intentionally excluded so it remains a stable recovery destination. The redirect-only `/projects/$idOfProject/prototypes` and `/projects/$idOfProject/prototypes/$idOfPrototype/variants` index routes are also excluded because their `beforeLoad` callbacks redirect to their owning detail pages before a route-specific loader can apply a route-state override. The `/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations` parent route remains registered: its index child redirects to Variant Details, but the parent owns the development-aware loader used by nested simulation creation and detail routes.
 
-- `routes:all-pending` keeps foreground navigation pending until Router aborts it.
-- `routes:all-errors` throws an unexpected route error.
-- `routes:all-not-found` uses TanStack Router's not-found control flow.
-- `routes:all-not-loaded` simulates the recognized resource-loading/transport error.
-- `settings:pending` is a focused example for the settings route.
+- `navigation:all-routes-pending` keeps foreground navigation pending until Router aborts it.
+- `navigation:all-routes-error` throws an unexpected route error.
+- `navigation:all-routes-not-found` uses TanStack Router's not-found control flow.
+- `navigation:all-routes-not-loaded` simulates the recognized resource-loading/transport error.
+- `settings:route-pending` is a focused example for the Settings route.
 
 Route overrides are applied only during foreground navigation. Speculative Router preloads intentionally skip them. A route's ordinary loader still performs its real resource work when no override is configured.
 
-#### Query scenarios
+#### Query and cache scenarios
 
-The query registry contains 15 logical query families. Every registered family has an operation response type, a Zod response schema, and an entry in the global pending, error, and success presets:
+Query overrides are selected by logical query family, not by entity ID. A scenario overrides only the query families needed to establish the intended screen; unspecified queries use the real implementation. Shared page-context bundles in the reference catalogue provide the fixture data needed for parent details and related sections, then replace only the request whose visual state is under inspection.
 
-- `queries:all-pending`
-- `queries:all-errors`
-- `queries:all-success`
+Query states are:
 
-Feature and page presets include:
+- `success`: return the typed fixture data.
+- `error`: reject the request with the configured message.
+- `pending`: remain pending until TanStack Query cancels the request, allowing loading layouts to remain visible.
+- `idle`: disable the query so the observer has no data, error, or active fetch. The reference catalogue currently uses this for `variants:prototype-configuration`; the corresponding query options participate in the development enablement switch.
+- `refresh-error`: place the supplied fixture data into that query's cache during the overridden fetch, then reject the request. The observer receives data together with an error, so the component renders its retained-data refresh warning instead of a cold-load error.
 
-- Collections: `projects:populated`, `projects:empty`, `projects:error`, `projects:loading`, `prototypes:populated`, `prototypes:empty`, `prototypes:error`, `prototypes:loading`, `variants:populated`, `variants:empty`, `variants:error`, and `variants:loading`.
-- Simulation setup and detail: `simulations:agent-discovery`, `simulations:agent-discovery-empty`, `simulations:completed-detail`, `simulations:queued-before-dispatch`, `simulations:variant-history`, and `simulations:variant-history-empty`.
-- Independently loaded variant reads: `variants:creation-requirements-loading` / `variants:creation-requirements-error`, `variants:prototype-configuration-loading` / `variants:prototype-configuration-error`, in addition to the variant-list `variants:loading` and `variants:error` states.
-- Independently loaded simulation sections: `simulations:summary-error`, `simulations:summary-loading`, `simulations:trials-error`, `simulations:trials-loading`, `simulations:variant-history-error`, and `simulations:variant-history-loading`.
-
-Queue presets are grouped by behavior:
-
-- Composition: `queue:idle`, `queue:waiting`, `queue:active`, and `queue:active-with-waiting`.
-- Primary queue queries: `queue:initial-loading`, `queue:status-error`, `queue:waiting-error`, and `queue:both-errors`.
-- Active simulation sections: `queue:active-detail-pending`, `queue:active-detail-error`, `queue:active-summary-pending`, and `queue:active-summary-error`.
-
-Cached-data error precedence is handled by the query-state model: stale successful data remains visible after a failed refresh, with a separate refresh warning and retry action. Scenario IDs describe route/query loading states and the registered form-mutation failures, not every frontend-only interaction.
+Optional `delayMs` values apply to `success`, `error`, and `refresh-error` overrides and are abort-aware. `idle` is currently wired only for `variants:prototype-configuration`; validation rejects idle overrides for other query families until their query options participate in the enablement switch. Successful and refresh-error fixture data is validated against the Zod schema registered for its query family before the application mounts.
 
 #### Form submission scenarios
 
@@ -252,13 +261,9 @@ Form submission errors can be triggered without changing a route or deliberately
 
 The mutation IDs supported by scenarios are `projects:create`, `projects:update`, `prototypes:create`, `prototypes:update`, `simulations:create`, `simulations:update-annotations`, `variants:create`, and `variants:update-annotations`. To fail only one form, copy `forms:submission-errors` into another scenario and retain only the desired mutation entry. Each mutation override has `state: "error"` and a non-empty `error.message`; optional `delayMs` can keep the form in its submitting state briefly before the error appears. These overrides reject the actual mutation function before it calls the backend or runs success-side cache updates.
 
-A scenario may override only the route, query, and mutation families relevant to that page; unspecified entries use the real implementation. Query overrides are selected by logical query family, not by entity ID. Consequently, each detail query family has one canonical fixture, and the primary fixture IDs should be used for direct detail-route testing. Additional rows in populated collection fixtures are summary-only presentation data.
-
-Query states are `pending`, `error`, and `success`. Pending overrides wait until TanStack Query cancels the request. Error overrides throw the configured message. Success overrides return typed fixture data. Optional response delays apply to error/success states and are abort-aware.
-
 The frontend test suite is intentionally selective. It focuses on schema validation, API command/response boundaries, query/cache behavior, simulation status rules, resource loading, and critical form submission/deletion behavior. It does not maintain a rendered-component test for every table, feedback state, or queue presentation, and the reference scenario catalogue is not backed by a dedicated scenario-catalogue test file. Keep new tests only when they protect a meaningful domain rule, contract, state transition, or critical user workflow; avoid tests of routine presentation and implementation details.
 
-During development startup, all scenarios in the selected configuration are validated before the application mounts. Validation checks the active scenario, registered route/query/mutation identifiers, allowed states, non-negative integer response delays, non-empty error messages, and successful query fixtures against the Zod schema for their query family. Invalid configurations fail fast with path-specific errors; they do not silently fall back to normal behavior.
+During development startup, all scenarios in the selected configuration are validated before the application mounts. Validation checks the active scenario, registered route/query/mutation identifiers, allowed states, non-negative integer response delays, non-empty error messages, and successful or refresh-error query fixtures against the Zod schema for their query family. Invalid configurations fail fast with path-specific errors; they do not silently fall back to normal behavior.
 
 Feature-owned fixtures live under each feature's `development/` directory. Their cross-feature composition belongs in `client/src/app/composition/scenarios.example.ts`; shared runtime code must not import feature modules. The common reference fixture IDs are `development-project`, `development-prototype`, `development-variant`, and `development-simulation`. Use these IDs in URLs when testing detail routes against the reference fixtures.
 

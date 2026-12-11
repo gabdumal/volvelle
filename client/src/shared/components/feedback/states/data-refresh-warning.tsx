@@ -37,7 +37,7 @@ const DataRefreshWarning = ({
   let descriptionOfStatus = description;
 
   if (isPending) {
-    descriptionOfStatus = "Refreshing the latest information.";
+    descriptionOfStatus = "Refreshing the latest information…";
   } else if (hasRetryFailed) {
     descriptionOfStatus =
       "The refresh failed again. The previously loaded information is still displayed and may be out of date.";

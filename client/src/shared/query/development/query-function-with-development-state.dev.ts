@@ -1,3 +1,5 @@
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
+
 import type {
   DataOfDevelopmentQuery,
   IdOfDevelopmentQuery,
@@ -9,6 +11,8 @@ import { getRuntimeOfDevelopmentOverrides } from "@/shared/development/runtime-o
 interface PropsOfExecuteQueryWithDevelopmentState<TIdOfQuery extends IdOfDevelopmentQuery> {
   executeQuery: () => Promise<NoInfer<DataOfDevelopmentQuery<TIdOfQuery>>>;
   idOfQuery: TIdOfQuery;
+  queryClient: QueryClient;
+  queryKey: QueryKey;
   signal: AbortSignal;
 }
 
@@ -76,11 +80,27 @@ const waitForQueryOverrideDelay = async (delayMs: number, signal: AbortSignal): 
   });
 };
 
-const executeQueryOverride = async <TData>(
-  override: OverrideOfDevelopmentQuery<TData>,
-  signal: AbortSignal,
-): Promise<TData> => {
+interface ParametersOfExecutingQueryOverride<TData> {
+  idOfQuery: string;
+  override: OverrideOfDevelopmentQuery<TData>;
+  queryClient: QueryClient;
+  queryKey: QueryKey;
+  signal: AbortSignal;
+}
+
+const executeQueryOverride = async <TData>({
+  idOfQuery,
+  override,
+  queryClient,
+  queryKey,
+  signal,
+}: ParametersOfExecutingQueryOverride<TData>): Promise<TData> => {
   switch (override.state) {
+    case "idle":
+      throw new Error(
+        `The "${idOfQuery}" query must be disabled to render its idle development state.`,
+      );
+
     case "pending":
       return await waitUntilQueryIsAborted(signal);
 
@@ -98,6 +118,14 @@ const executeQueryOverride = async <TData>(
       throwIfQueryWasAborted(signal);
       return override.data;
 
+    case "refresh-error":
+      if (typeof override.delayMs === "number") {
+        await waitForQueryOverrideDelay(override.delayMs, signal);
+      }
+      throwIfQueryWasAborted(signal);
+      queryClient.setQueryData(queryKey, override.data);
+      throw new Error(override.error.message);
+
     default: {
       const unhandledOverride: never = override;
       throw new Error("Unsupported development query override.", {
@@ -110,6 +138,8 @@ const executeQueryOverride = async <TData>(
 const executeQueryWithDevelopmentState = async <TIdOfQuery extends IdOfDevelopmentQuery>({
   executeQuery,
   idOfQuery,
+  queryClient,
+  queryKey,
   signal,
 }: PropsOfExecuteQueryWithDevelopmentState<TIdOfQuery>): Promise<
   DataOfDevelopmentQuery<TIdOfQuery>
@@ -122,7 +152,7 @@ const executeQueryWithDevelopmentState = async <TIdOfQuery extends IdOfDevelopme
     return await executeQuery();
   }
 
-  return await executeQueryOverride(override, signal);
+  return await executeQueryOverride({ idOfQuery, override, queryClient, queryKey, signal });
 };
 
 export { executeQueryWithDevelopmentState };

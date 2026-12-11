@@ -131,8 +131,7 @@ const useSimulationQueueViewModel = () => {
     hasQueuedSimulations: queuedSimulations.length > EMPTY,
     hasQueuedSimulationsData,
     idOfActiveSimulation,
-    isActiveSimulationPending:
-      viewOfActiveSimulation.isLoading && idOfActiveSimulation !== null,
+    isActiveSimulationPending: viewOfActiveSimulation.isLoading && idOfActiveSimulation !== null,
     isActiveSimulationSummaryPending:
       viewOfActiveSimulationSummary.isLoading && activeSimulation !== null,
     isQueueStatusPending: viewOfQueueStatus.isLoading,

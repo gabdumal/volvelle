@@ -33,8 +33,8 @@ const variantsOfFeedback = cva("", {
     tone: {
       destructive: "border-destructive/30",
       muted: "border-border",
-      primary: "border-primary/30",
-      warning: "border-amber-500/30",
+      primary: "border-primary-on-background/30",
+      warning: "border-warning/30",
     },
   },
 });
@@ -47,8 +47,8 @@ const variantsOfFeedbackIcon = cva("", {
     tone: {
       destructive: "bg-destructive/10 text-destructive",
       muted: "bg-muted text-muted-foreground",
-      primary: "bg-primary/10 text-primary",
-      warning: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+      primary: "bg-primary-on-background/10 text-primary-on-background",
+      warning: "bg-warning/10 text-warning",
     },
   },
 });
@@ -61,7 +61,7 @@ const variantsOfFeedbackTitle = cva("", {
     tone: {
       destructive: "text-destructive",
       muted: "text-foreground",
-      primary: "text-primary",
+      primary: "text-primary-on-background",
       warning: "text-foreground",
     },
   },

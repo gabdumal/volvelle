@@ -7,7 +7,6 @@ import type {
   OverrideOfDevelopmentRoute,
   OverridesOfDevelopmentQueries,
   OverridesOfEveryDevelopmentMutation,
-  OverridesOfEveryDevelopmentQuery,
   ScenarioOfDevelopment,
 } from "@/shared/development/types-of-development-scenarios";
 
@@ -43,7 +42,6 @@ import {
   SUMMARY_OF_COMPLETED_SIMULATION,
   SUMMARY_OF_QUEUED_SIMULATION,
   SUMMARY_OF_SIMULATION,
-  TRIALS,
   TRIALS_OF_QUEUED_SIMULATION,
 } from "@/features/simulations/development/fixtures-of-simulation";
 import {
@@ -52,6 +50,31 @@ import {
   VARIANTS_OF_PROTOTYPE,
   VARIANT_CREATION_REQUIREMENTS,
 } from "@/features/variants/development/fixtures-of-variant";
+
+/**
+ * Select a page-oriented scenario, restart the development app, and open the corresponding page.
+ * Scenario names describe the screen to inspect; query IDs identify the requests being overridden.
+ */
+const OVERRIDE_OF_PENDING_QUERY = { state: "pending" } as const;
+const OVERRIDE_OF_IDLE_QUERY = { state: "idle" } as const;
+const OVERRIDE_OF_ERROR_QUERY = {
+  error: { message: "The query failed in this development scenario." },
+  state: "error",
+} as const;
+
+const successfulQuery = <TData>(data: TData) => ({ data, state: "success" }) as const;
+
+const queryWithRefreshError = <TData>(data: TData, message: string) =>
+  ({
+    data,
+    error: { message },
+    state: "refresh-error",
+  }) as const;
+
+const OVERRIDE_OF_CONFIGURATION_REFRESH_ERROR = queryWithRefreshError(
+  PROTOTYPE_CONFIGURATION,
+  "The prototype configuration could not be refreshed.",
+);
 
 const OVERRIDE_OF_ERROR_MUTATION = {
   error: { message: "This form submission failed in the active development scenario." },
@@ -69,86 +92,30 @@ const OVERRIDES_OF_ALL_FORM_SUBMISSIONS_ERROR = {
   "variants:update-annotations": OVERRIDE_OF_ERROR_MUTATION,
 } satisfies OverridesOfEveryDevelopmentMutation;
 
-const OVERRIDE_OF_PENDING_QUERY = { state: "pending" } as const;
-const OVERRIDE_OF_ERROR_QUERY = {
-  error: { message: "The query failed in this development scenario." },
-  state: "error",
-} as const;
-
-const OVERRIDES_OF_PROJECT_DETAIL = {
-  "projects:detail": { data: PROJECT, state: "success" },
+const OVERRIDES_OF_PROJECT_DETAILS = {
+  "projects:detail": successfulQuery(PROJECT),
 } satisfies OverridesOfDevelopmentQueries;
 
 const OVERRIDES_OF_PROTOTYPE_DETAILS = {
-  ...OVERRIDES_OF_PROJECT_DETAIL,
-  "prototypes:detail": { data: PROTOTYPE, state: "success" },
+  ...OVERRIDES_OF_PROJECT_DETAILS,
+  "prototypes:detail": successfulQuery(PROTOTYPE),
 } satisfies OverridesOfDevelopmentQueries;
 
-const OVERRIDES_OF_VARIANT_DETAILS = {
+const OVERRIDES_OF_PROTOTYPE_WORKSPACE = {
   ...OVERRIDES_OF_PROTOTYPE_DETAILS,
-  "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
-  "variants:list": { data: VARIANTS_OF_PROTOTYPE, state: "success" },
-  "variants:prototype-configuration": { data: PROTOTYPE_CONFIGURATION, state: "success" },
+  "variants:list": successfulQuery(VARIANTS_OF_PROTOTYPE),
+  "variants:prototype-configuration": successfulQuery(PROTOTYPE_CONFIGURATION),
+} satisfies OverridesOfDevelopmentQueries;
+
+const OVERRIDES_OF_VARIANT_CREATION = {
+  ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+  "variants:creation-requirements": successfulQuery(VARIANT_CREATION_REQUIREMENTS),
 } satisfies OverridesOfDevelopmentQueries;
 
 const OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS = {
-  ...OVERRIDES_OF_VARIANT_DETAILS,
-  "simulations:detail": { data: COMPLETED_SIMULATION, state: "success" },
+  ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+  "simulations:detail": successfulQuery(COMPLETED_SIMULATION),
 } satisfies OverridesOfDevelopmentQueries;
-
-const OVERRIDES_OF_ALL_QUERIES_PENDING = {
-  "projects:detail": OVERRIDE_OF_PENDING_QUERY,
-  "projects:list": OVERRIDE_OF_PENDING_QUERY,
-  "prototypes:detail": OVERRIDE_OF_PENDING_QUERY,
-  "prototypes:list": OVERRIDE_OF_PENDING_QUERY,
-  "simulations:agent-configurations": OVERRIDE_OF_PENDING_QUERY,
-  "simulations:agents": OVERRIDE_OF_PENDING_QUERY,
-  "simulations:detail": OVERRIDE_OF_PENDING_QUERY,
-  "simulations:list": OVERRIDE_OF_PENDING_QUERY,
-  "simulations:queue": OVERRIDE_OF_PENDING_QUERY,
-  "simulations:queue-status": OVERRIDE_OF_PENDING_QUERY,
-  "simulations:summary": OVERRIDE_OF_PENDING_QUERY,
-  "simulations:trials": OVERRIDE_OF_PENDING_QUERY,
-  "variants:creation-requirements": OVERRIDE_OF_PENDING_QUERY,
-  "variants:list": OVERRIDE_OF_PENDING_QUERY,
-  "variants:prototype-configuration": OVERRIDE_OF_PENDING_QUERY,
-} satisfies OverridesOfEveryDevelopmentQuery;
-
-const OVERRIDES_OF_ALL_QUERIES_ERROR = {
-  "projects:detail": OVERRIDE_OF_ERROR_QUERY,
-  "projects:list": OVERRIDE_OF_ERROR_QUERY,
-  "prototypes:detail": OVERRIDE_OF_ERROR_QUERY,
-  "prototypes:list": OVERRIDE_OF_ERROR_QUERY,
-  "simulations:agent-configurations": OVERRIDE_OF_ERROR_QUERY,
-  "simulations:agents": OVERRIDE_OF_ERROR_QUERY,
-  "simulations:detail": OVERRIDE_OF_ERROR_QUERY,
-  "simulations:list": OVERRIDE_OF_ERROR_QUERY,
-  "simulations:queue": OVERRIDE_OF_ERROR_QUERY,
-  "simulations:queue-status": OVERRIDE_OF_ERROR_QUERY,
-  "simulations:summary": OVERRIDE_OF_ERROR_QUERY,
-  "simulations:trials": OVERRIDE_OF_ERROR_QUERY,
-  "variants:creation-requirements": OVERRIDE_OF_ERROR_QUERY,
-  "variants:list": OVERRIDE_OF_ERROR_QUERY,
-  "variants:prototype-configuration": OVERRIDE_OF_ERROR_QUERY,
-} satisfies OverridesOfEveryDevelopmentQuery;
-
-const OVERRIDES_OF_ALL_QUERIES_SUCCESS = {
-  "projects:detail": { data: PROJECT, state: "success" },
-  "projects:list": { data: PROJECTS, state: "success" },
-  "prototypes:detail": { data: PROTOTYPE, state: "success" },
-  "prototypes:list": { data: PROTOTYPES, state: "success" },
-  "simulations:agent-configurations": { data: REGISTERED_AGENTS, state: "success" },
-  "simulations:agents": { data: AGENTS_FOR_VARIANT, state: "success" },
-  "simulations:detail": { data: SIMULATION, state: "success" },
-  "simulations:list": { data: SIMULATIONS, state: "success" },
-  "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
-  "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
-  "simulations:summary": { data: SUMMARY_OF_SIMULATION, state: "success" },
-  "simulations:trials": { data: TRIALS, state: "success" },
-  "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
-  "variants:list": { data: VARIANTS_OF_PROTOTYPE, state: "success" },
-  "variants:prototype-configuration": { data: PROTOTYPE_CONFIGURATION, state: "success" },
-} satisfies OverridesOfEveryDevelopmentQuery;
 
 const createOverridesOfEveryRoute = (
   state: StateOfDevelopmentRoute,
@@ -179,191 +146,317 @@ const createOverridesOfEveryRoute = (
   "/simulations/queue": { state },
 });
 
-const OVERRIDES_OF_ALL_ROUTES_ERROR = createOverridesOfEveryRoute("error");
-const OVERRIDES_OF_ALL_ROUTES_NOT_FOUND = createOverridesOfEveryRoute("not-found");
-const OVERRIDES_OF_ALL_ROUTES_NOT_LOADED = createOverridesOfEveryRoute("not-loaded");
-const OVERRIDES_OF_ALL_ROUTES_PENDING = createOverridesOfEveryRoute("pending");
-
-const SCENARIOS_OF_QUERY_STATES = {
-  "projects:error": {
+const SCENARIOS_OF_PROJECTS_LIST = {
+  "projects-list:empty": {
+    queries: { "projects:list": successfulQuery(EMPTY_PROJECTS) },
+  },
+  "projects-list:error": {
     queries: { "projects:list": OVERRIDE_OF_ERROR_QUERY },
   },
-  "projects:loading": {
+  "projects-list:loading": {
     queries: { "projects:list": OVERRIDE_OF_PENDING_QUERY },
   },
-  "prototypes:error": {
-    queries: {
-      ...OVERRIDES_OF_PROJECT_DETAIL,
-      "prototypes:list": OVERRIDE_OF_ERROR_QUERY,
-    },
+  "projects-list:populated": {
+    queries: { "projects:list": successfulQuery(PROJECTS) },
   },
-  "prototypes:loading": {
+  "projects-list:refresh-error": {
     queries: {
-      ...OVERRIDES_OF_PROJECT_DETAIL,
-      "prototypes:list": OVERRIDE_OF_PENDING_QUERY,
-    },
-  },
-  "simulations:summary-error": {
-    queries: {
-      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
-      "simulations:summary": OVERRIDE_OF_ERROR_QUERY,
-      "simulations:trials": { data: COMPLETED_TRIALS, state: "success" },
-    },
-  },
-  "simulations:summary-loading": {
-    queries: {
-      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
-      "simulations:summary": OVERRIDE_OF_PENDING_QUERY,
-      "simulations:trials": { data: COMPLETED_TRIALS, state: "success" },
-    },
-  },
-  "simulations:trials-error": {
-    queries: {
-      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
-      "simulations:summary": { data: SUMMARY_OF_COMPLETED_SIMULATION, state: "success" },
-      "simulations:trials": OVERRIDE_OF_ERROR_QUERY,
-    },
-  },
-  "simulations:trials-loading": {
-    queries: {
-      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
-      "simulations:summary": { data: SUMMARY_OF_COMPLETED_SIMULATION, state: "success" },
-      "simulations:trials": OVERRIDE_OF_PENDING_QUERY,
-    },
-  },
-  "simulations:variant-history-error": {
-    queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "simulations:list": OVERRIDE_OF_ERROR_QUERY,
-    },
-  },
-  "simulations:variant-history-loading": {
-    queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "simulations:list": OVERRIDE_OF_PENDING_QUERY,
-    },
-  },
-  "variants:creation-requirements-error": {
-    queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "variants:creation-requirements": OVERRIDE_OF_ERROR_QUERY,
-    },
-  },
-  "variants:creation-requirements-loading": {
-    queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "variants:creation-requirements": OVERRIDE_OF_PENDING_QUERY,
-    },
-  },
-  "variants:error": {
-    queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "variants:list": OVERRIDE_OF_ERROR_QUERY,
-    },
-  },
-  "variants:loading": {
-    queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "variants:list": OVERRIDE_OF_PENDING_QUERY,
-    },
-  },
-  "variants:prototype-configuration-error": {
-    queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "variants:prototype-configuration": OVERRIDE_OF_ERROR_QUERY,
-    },
-  },
-  "variants:prototype-configuration-loading": {
-    queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "variants:prototype-configuration": OVERRIDE_OF_PENDING_QUERY,
+      "projects:list": queryWithRefreshError(PROJECTS, "The projects list could not be refreshed."),
     },
   },
 } satisfies Record<string, ScenarioOfDevelopment>;
 
-const SCENARIOS = {
-  normal: {},
-  ...SCENARIOS_OF_QUERY_STATES,
-  "forms:submission-errors": {
-    mutations: OVERRIDES_OF_ALL_FORM_SUBMISSIONS_ERROR,
-  },
-  "projects:empty": {
-    queries: { "projects:list": { data: EMPTY_PROJECTS, state: "success" } },
-  },
-  "projects:populated": {
+const SCENARIOS_OF_PROJECT_DETAILS = {
+  "project-details:prototypes-empty": {
     queries: {
-      "projects:detail": { data: PROJECT, state: "success" },
-      "projects:list": { data: PROJECTS, state: "success" },
+      ...OVERRIDES_OF_PROJECT_DETAILS,
+      "prototypes:list": successfulQuery(EMPTY_PROTOTYPES),
     },
   },
-  "prototypes:empty": {
+  "project-details:prototypes-error": {
     queries: {
-      ...OVERRIDES_OF_PROJECT_DETAIL,
-      "prototypes:list": { data: EMPTY_PROTOTYPES, state: "success" },
+      ...OVERRIDES_OF_PROJECT_DETAILS,
+      "prototypes:list": OVERRIDE_OF_ERROR_QUERY,
     },
   },
-  "prototypes:populated": {
+  "project-details:prototypes-loading": {
     queries: {
-      "prototypes:detail": { data: PROTOTYPE, state: "success" },
-      "prototypes:list": { data: PROTOTYPES, state: "success" },
+      ...OVERRIDES_OF_PROJECT_DETAILS,
+      "prototypes:list": OVERRIDE_OF_PENDING_QUERY,
     },
   },
-  "queries:all-errors": { queries: OVERRIDES_OF_ALL_QUERIES_ERROR },
-  "queries:all-pending": { queries: OVERRIDES_OF_ALL_QUERIES_PENDING },
-  "queries:all-success": { queries: OVERRIDES_OF_ALL_QUERIES_SUCCESS },
-  "queue:active": {
+  "project-details:prototypes-populated": {
     queries: {
-      "simulations:detail": { data: SIMULATION, state: "success" },
-      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
-      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
-      "simulations:summary": { data: SUMMARY_OF_SIMULATION, state: "success" },
+      ...OVERRIDES_OF_PROJECT_DETAILS,
+      "prototypes:list": successfulQuery(PROTOTYPES),
     },
   },
-  "queue:active-detail-error": {
+  "project-details:prototypes-refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_PROJECT_DETAILS,
+      "prototypes:list": queryWithRefreshError(
+        PROTOTYPES,
+        "The prototypes list could not be refreshed.",
+      ),
+    },
+  },
+} satisfies Record<string, ScenarioOfDevelopment>;
+
+const SCENARIOS_OF_PROTOTYPE_DETAILS = {
+  "prototype-details:configuration-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "variants:prototype-configuration": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "prototype-details:configuration-idle": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "variants:prototype-configuration": OVERRIDE_OF_IDLE_QUERY,
+    },
+  },
+  "prototype-details:configuration-loading": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "variants:prototype-configuration": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "prototype-details:configuration-refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "variants:prototype-configuration": OVERRIDE_OF_CONFIGURATION_REFRESH_ERROR,
+    },
+  },
+  "prototype-details:variants-empty": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "variants:list": successfulQuery(EMPTY_VARIANTS_OF_PROTOTYPE),
+    },
+  },
+  "prototype-details:variants-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "variants:list": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "prototype-details:variants-loading": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "variants:list": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "prototype-details:variants-populated": {
+    queries: OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+  },
+  "prototype-details:variants-refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "variants:list": queryWithRefreshError(
+        VARIANTS_OF_PROTOTYPE,
+        "The Variants list could not be refreshed.",
+      ),
+    },
+  },
+} satisfies Record<string, ScenarioOfDevelopment>;
+
+const SCENARIOS_OF_VARIANT_DETAILS = {
+  "variant-details:option-labels-available": {
+    queries: OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+  },
+  "variant-details:option-labels-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "variants:prototype-configuration": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "variant-details:option-labels-idle": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "variants:prototype-configuration": OVERRIDE_OF_IDLE_QUERY,
+    },
+  },
+  "variant-details:option-labels-loading": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "variants:prototype-configuration": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "variant-details:option-labels-refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "variants:prototype-configuration": OVERRIDE_OF_CONFIGURATION_REFRESH_ERROR,
+    },
+  },
+  "variant-details:simulation-history-empty": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:list": successfulQuery(EMPTY_SIMULATIONS),
+    },
+  },
+  "variant-details:simulation-history-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:list": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "variant-details:simulation-history-loading": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:list": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "variant-details:simulation-history-populated": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:list": successfulQuery(SIMULATIONS),
+    },
+  },
+  "variant-details:simulation-history-refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:list": queryWithRefreshError(
+        SIMULATIONS,
+        "The simulation history could not be refreshed.",
+      ),
+    },
+  },
+} satisfies Record<string, ScenarioOfDevelopment>;
+
+const SCENARIOS_OF_VARIANT_CREATION = {
+  "variant-creation:ready": {
+    queries: OVERRIDES_OF_VARIANT_CREATION,
+  },
+  "variant-creation:requirements-error": {
+    queries: {
+      ...OVERRIDES_OF_VARIANT_CREATION,
+      "variants:creation-requirements": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "variant-creation:requirements-loading": {
+    queries: {
+      ...OVERRIDES_OF_VARIANT_CREATION,
+      "variants:creation-requirements": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+} satisfies Record<string, ScenarioOfDevelopment>;
+
+const SCENARIOS_OF_SIMULATION_CREATION = {
+  "simulation-creation:agent-configurations-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:agent-configurations": OVERRIDE_OF_ERROR_QUERY,
+      "simulations:agents": successfulQuery(AGENTS_FOR_VARIANT),
+    },
+  },
+  "simulation-creation:agent-configurations-loading": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:agent-configurations": OVERRIDE_OF_PENDING_QUERY,
+      "simulations:agents": successfulQuery(AGENTS_FOR_VARIANT),
+    },
+  },
+  "simulation-creation:agent-configurations-refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:agent-configurations": queryWithRefreshError(
+        REGISTERED_AGENTS,
+        "The selected agent configurations could not be refreshed.",
+      ),
+      "simulations:agents": successfulQuery(AGENTS_FOR_VARIANT),
+    },
+  },
+  "simulation-creation:agents-available": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:agent-configurations": successfulQuery(REGISTERED_AGENTS),
+      "simulations:agents": successfulQuery(AGENTS_FOR_VARIANT),
+    },
+  },
+  "simulation-creation:agents-unavailable": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:agent-configurations": successfulQuery(EMPTY_REGISTERED_AGENTS),
+      "simulations:agents": successfulQuery(AGENTS_FOR_VARIANT_WITHOUT_REGISTERED_AGENTS),
+    },
+  },
+} satisfies Record<string, ScenarioOfDevelopment>;
+
+const SCENARIOS_OF_SIMULATION_QUEUE = {
+  "simulation-queue:active": {
+    queries: {
+      "simulations:detail": successfulQuery(SIMULATION),
+      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
+      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
+      "simulations:summary": successfulQuery(SUMMARY_OF_SIMULATION),
+    },
+  },
+  "simulation-queue:active-simulation-error": {
     queries: {
       "simulations:detail": {
         error: { message: "The active simulation is unavailable in this development scenario." },
         state: "error",
       },
-      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
-      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
+      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
+      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
     },
   },
-  "queue:active-detail-pending": {
+  "simulation-queue:active-simulation-loading": {
     queries: {
-      "simulations:detail": { state: "pending" },
-      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
-      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
+      "simulations:detail": OVERRIDE_OF_PENDING_QUERY,
+      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
+      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
     },
   },
-  "queue:active-summary-error": {
+  "simulation-queue:active-simulation-refresh-error": {
     queries: {
-      "simulations:detail": { data: SIMULATION, state: "success" },
-      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
-      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
+      "simulations:detail": queryWithRefreshError(
+        SIMULATION,
+        "The active simulation could not be refreshed.",
+      ),
+      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
+      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
+      "simulations:summary": successfulQuery(SUMMARY_OF_SIMULATION),
+    },
+  },
+  "simulation-queue:active-summary-error": {
+    queries: {
+      "simulations:detail": successfulQuery(SIMULATION),
+      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
+      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
       "simulations:summary": {
         error: { message: "Trial progress is unavailable in this development scenario." },
         state: "error",
       },
     },
   },
-  "queue:active-summary-pending": {
+  "simulation-queue:active-summary-loading": {
     queries: {
-      "simulations:detail": { data: SIMULATION, state: "success" },
-      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
-      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_ACTIVE, state: "success" },
-      "simulations:summary": { state: "pending" },
+      "simulations:detail": successfulQuery(SIMULATION),
+      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
+      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
+      "simulations:summary": OVERRIDE_OF_PENDING_QUERY,
     },
   },
-  "queue:active-with-waiting": {
+  "simulation-queue:active-summary-refresh-error": {
     queries: {
-      "simulations:detail": { data: SIMULATION, state: "success" },
-      "simulations:queue": { data: QUEUED_SIMULATIONS, state: "success" },
-      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS, state: "success" },
-      "simulations:summary": { data: SUMMARY_OF_SIMULATION, state: "success" },
+      "simulations:detail": successfulQuery(SIMULATION),
+      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
+      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
+      "simulations:summary": queryWithRefreshError(
+        SUMMARY_OF_SIMULATION,
+        "The active simulation summary could not be refreshed.",
+      ),
     },
   },
-  "queue:both-errors": {
+  "simulation-queue:active-with-waiting": {
+    queries: {
+      "simulations:detail": successfulQuery(SIMULATION),
+      "simulations:queue": successfulQuery(QUEUED_SIMULATIONS),
+      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS),
+      "simulations:summary": successfulQuery(SUMMARY_OF_SIMULATION),
+    },
+  },
+  "simulation-queue:both-sections-error": {
     queries: {
       "simulations:queue": {
         error: { message: "The waiting queue is unavailable in this development scenario." },
@@ -375,118 +468,170 @@ const SCENARIOS = {
       },
     },
   },
-  "queue:idle": {
+  "simulation-queue:idle": {
     queries: {
-      "simulations:queue": { data: EMPTY_QUEUED_SIMULATIONS, state: "success" },
-      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_IDLE, state: "success" },
+      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
+      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_IDLE),
     },
   },
-  "queue:initial-loading": {
+  "simulation-queue:initial-loading": {
     queries: {
-      "simulations:queue": { state: "pending" },
-      "simulations:queue-status": { state: "pending" },
+      "simulations:queue": OVERRIDE_OF_PENDING_QUERY,
+      "simulations:queue-status": OVERRIDE_OF_PENDING_QUERY,
     },
   },
-  "queue:status-error": {
+  "simulation-queue:status-error": {
     queries: {
-      "simulations:queue": { data: QUEUED_SIMULATIONS, state: "success" },
+      "simulations:queue": successfulQuery(QUEUED_SIMULATIONS),
       "simulations:queue-status": {
         error: { message: "The simulation queue status is unavailable." },
         state: "error",
       },
     },
   },
-  "queue:waiting": {
+  "simulation-queue:status-refresh-error": {
     queries: {
-      "simulations:queue": { data: QUEUED_SIMULATIONS, state: "success" },
-      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_WITH_WAITING, state: "success" },
+      "simulations:detail": successfulQuery(SIMULATION),
+      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
+      "simulations:queue-status": queryWithRefreshError(
+        SIMULATION_QUEUE_STATUS_ACTIVE,
+        "The queue status could not be refreshed.",
+      ),
+      "simulations:summary": successfulQuery(SUMMARY_OF_SIMULATION),
     },
   },
-  "queue:waiting-error": {
+  "simulation-queue:waiting": {
+    queries: {
+      "simulations:detail": successfulQuery(SIMULATION),
+      "simulations:queue": successfulQuery(QUEUED_SIMULATIONS),
+      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_WITH_WAITING),
+      "simulations:summary": successfulQuery(SUMMARY_OF_SIMULATION),
+    },
+  },
+  "simulation-queue:waiting-error": {
     queries: {
       "simulations:queue": {
         error: { message: "The waiting queue is unavailable in this development scenario." },
         state: "error",
       },
-      "simulations:queue-status": { data: SIMULATION_QUEUE_STATUS_WITH_WAITING, state: "success" },
+      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_WITH_WAITING),
     },
   },
-  "routes:all-errors": { routes: OVERRIDES_OF_ALL_ROUTES_ERROR },
-  "routes:all-not-found": { routes: OVERRIDES_OF_ALL_ROUTES_NOT_FOUND },
-  "routes:all-not-loaded": { routes: OVERRIDES_OF_ALL_ROUTES_NOT_LOADED },
-  "routes:all-pending": { routes: OVERRIDES_OF_ALL_ROUTES_PENDING },
-  "settings:pending": {
-    routes: { "/settings": { state: "pending" } },
-  },
-  "simulations:agent-discovery": {
+  "simulation-queue:waiting-refresh-error": {
     queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "simulations:agent-configurations": { data: REGISTERED_AGENTS, state: "success" },
-      "simulations:agents": { data: AGENTS_FOR_VARIANT, state: "success" },
-    },
-  },
-  "simulations:agent-discovery-empty": {
-    queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "simulations:agent-configurations": { data: EMPTY_REGISTERED_AGENTS, state: "success" },
-      "simulations:agents": {
-        data: AGENTS_FOR_VARIANT_WITHOUT_REGISTERED_AGENTS,
-        state: "success",
-      },
-    },
-  },
-  "simulations:completed-detail": {
-    queries: {
-      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
-      "simulations:list": { data: SIMULATIONS_WITH_COMPLETED, state: "success" },
-      "simulations:summary": { data: SUMMARY_OF_COMPLETED_SIMULATION, state: "success" },
-      "simulations:trials": { data: COMPLETED_TRIALS, state: "success" },
-    },
-  },
-  "simulations:queued-before-dispatch": {
-    queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "simulations:detail": { data: QUEUED_SIMULATION, state: "success" },
-      "simulations:list": { data: SIMULATIONS_WITH_QUEUED, state: "success" },
-      "simulations:summary": { data: SUMMARY_OF_QUEUED_SIMULATION, state: "success" },
-      "simulations:trials": { data: TRIALS_OF_QUEUED_SIMULATION, state: "success" },
-    },
-  },
-  "simulations:variant-history": {
-    queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "simulations:detail": { data: SIMULATION, state: "success" },
-      "simulations:list": { data: SIMULATIONS, state: "success" },
-      "simulations:summary": { data: SUMMARY_OF_SIMULATION, state: "success" },
-      "simulations:trials": { data: TRIALS, state: "success" },
-    },
-  },
-  "simulations:variant-history-empty": {
-    queries: {
-      ...OVERRIDES_OF_VARIANT_DETAILS,
-      "simulations:list": { data: EMPTY_SIMULATIONS, state: "success" },
-    },
-  },
-  "variants:empty": {
-    queries: {
-      ...OVERRIDES_OF_PROTOTYPE_DETAILS,
-      "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
-      "variants:list": { data: EMPTY_VARIANTS_OF_PROTOTYPE, state: "success" },
-      "variants:prototype-configuration": { data: PROTOTYPE_CONFIGURATION, state: "success" },
-    },
-  },
-  "variants:populated": {
-    queries: {
-      ...OVERRIDES_OF_PROTOTYPE_DETAILS,
-      "variants:creation-requirements": { data: VARIANT_CREATION_REQUIREMENTS, state: "success" },
-      "variants:list": { data: VARIANTS_OF_PROTOTYPE, state: "success" },
-      "variants:prototype-configuration": { data: PROTOTYPE_CONFIGURATION, state: "success" },
+      "simulations:queue": queryWithRefreshError(
+        QUEUED_SIMULATIONS,
+        "The waiting queue could not be refreshed.",
+      ),
+      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_WITH_WAITING),
     },
   },
 } satisfies Record<string, ScenarioOfDevelopment>;
 
+const SCENARIOS_OF_SIMULATION_DETAILS = {
+  "simulation-details:completed": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:list": successfulQuery(SIMULATIONS_WITH_COMPLETED),
+      "simulations:summary": successfulQuery(SUMMARY_OF_COMPLETED_SIMULATION),
+      "simulations:trials": successfulQuery(COMPLETED_TRIALS),
+    },
+  },
+  "simulation-details:queued-before-dispatch": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:detail": successfulQuery(QUEUED_SIMULATION),
+      "simulations:list": successfulQuery(SIMULATIONS_WITH_QUEUED),
+      "simulations:summary": successfulQuery(SUMMARY_OF_QUEUED_SIMULATION),
+      "simulations:trials": successfulQuery(TRIALS_OF_QUEUED_SIMULATION),
+    },
+  },
+  "simulation-details:summary-error": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:summary": OVERRIDE_OF_ERROR_QUERY,
+      "simulations:trials": successfulQuery(COMPLETED_TRIALS),
+    },
+  },
+  "simulation-details:summary-loading": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:summary": OVERRIDE_OF_PENDING_QUERY,
+      "simulations:trials": successfulQuery(COMPLETED_TRIALS),
+    },
+  },
+  "simulation-details:summary-refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:summary": queryWithRefreshError(
+        SUMMARY_OF_COMPLETED_SIMULATION,
+        "The simulation summary could not be refreshed.",
+      ),
+      "simulations:trials": successfulQuery(COMPLETED_TRIALS),
+    },
+  },
+  "simulation-details:trial-history-error": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:summary": successfulQuery(SUMMARY_OF_COMPLETED_SIMULATION),
+      "simulations:trials": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "simulation-details:trial-history-loading": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:summary": successfulQuery(SUMMARY_OF_COMPLETED_SIMULATION),
+      "simulations:trials": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "simulation-details:trial-history-refresh-error": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:summary": successfulQuery(SUMMARY_OF_COMPLETED_SIMULATION),
+      "simulations:trials": queryWithRefreshError(
+        COMPLETED_TRIALS,
+        "The simulation trial history could not be refreshed.",
+      ),
+    },
+  },
+} satisfies Record<string, ScenarioOfDevelopment>;
+
+const SCENARIOS_OF_NAVIGATION = {
+  "navigation:all-routes-error": {
+    routes: createOverridesOfEveryRoute("error"),
+  },
+  "navigation:all-routes-not-found": {
+    routes: createOverridesOfEveryRoute("not-found"),
+  },
+  "navigation:all-routes-not-loaded": {
+    routes: createOverridesOfEveryRoute("not-loaded"),
+  },
+  "navigation:all-routes-pending": {
+    routes: createOverridesOfEveryRoute("pending"),
+  },
+  "settings:route-pending": {
+    routes: { "/settings": { state: "pending" } },
+  },
+} satisfies Record<string, ScenarioOfDevelopment>;
+
+const SCENARIOS = {
+  normal: {},
+  ...SCENARIOS_OF_PROJECTS_LIST,
+  ...SCENARIOS_OF_PROJECT_DETAILS,
+  ...SCENARIOS_OF_PROTOTYPE_DETAILS,
+  ...SCENARIOS_OF_VARIANT_DETAILS,
+  ...SCENARIOS_OF_VARIANT_CREATION,
+  ...SCENARIOS_OF_SIMULATION_CREATION,
+  ...SCENARIOS_OF_SIMULATION_QUEUE,
+  ...SCENARIOS_OF_SIMULATION_DETAILS,
+  ...SCENARIOS_OF_NAVIGATION,
+  "forms:submission-errors": {
+    mutations: OVERRIDES_OF_ALL_FORM_SUBMISSIONS_ERROR,
+  },
+} satisfies Record<string, ScenarioOfDevelopment>;
+
 const CONFIGURATION_OF_DEVELOPMENT_SCENARIOS = {
-  activeScenario: "variants:prototype-configuration-loading",
+  activeScenario: "navigation:all-routes-not-loaded",
   scenarios: SCENARIOS,
 } satisfies ConfigurationOfDevelopmentScenarios<typeof SCENARIOS>;
 

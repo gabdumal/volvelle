@@ -20,6 +20,9 @@ interface ConfigurationOfDevelopmentQueryError {
 
 type OverrideOfDevelopmentQuery<TData> =
   | {
+      state: "idle";
+    }
+  | {
       state: "pending";
     }
   | {
@@ -30,6 +33,12 @@ type OverrideOfDevelopmentQuery<TData> =
   | {
       state: "success";
       data: TData;
+      delayMs?: number;
+    }
+  | {
+      state: "refresh-error";
+      data: TData;
+      error: ConfigurationOfDevelopmentQueryError;
       delayMs?: number;
     };
 

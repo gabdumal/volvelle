@@ -3,6 +3,7 @@ import { queryOptions } from "@tanstack/react-query";
 import type { DataOfDevelopmentQuery } from "@/shared/development/registry-of-development-queries";
 
 import { apiOfVariant } from "@/features/variants/data-access/api-of-variant";
+import { isQueryEnabled } from "@/shared/query/query-enablement";
 import { queryFunctionWithDevelopmentState } from "@/shared/query/query-function-with-development-state";
 
 const keysOfVariant = {
@@ -33,6 +34,7 @@ const queriesOfVariant = {
     }),
   prototypeConfiguration: (idOfPrototype: string) =>
     queryOptions<DataOfDevelopmentQuery<"variants:prototype-configuration">>({
+      enabled: isQueryEnabled("variants:prototype-configuration"),
       queryFn: queryFunctionWithDevelopmentState(
         "variants:prototype-configuration",
         async () => await apiOfVariant.getPrototypeConfiguration(idOfPrototype),

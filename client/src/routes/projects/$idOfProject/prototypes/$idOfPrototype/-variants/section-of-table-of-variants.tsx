@@ -153,7 +153,7 @@ const SectionOfTableOfVariants = ({
                       onBulkActivationChange(variantsAfterFiltering, true);
                     }}
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Include filtered
                   </Button>
@@ -163,7 +163,7 @@ const SectionOfTableOfVariants = ({
                       onBulkActivationChange(variantsAfterFiltering, false);
                     }}
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Hide filtered
                   </Button>

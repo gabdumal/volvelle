@@ -15,9 +15,10 @@ const SectionsOfVariants = ({
   idOfPrototype,
   isActive,
 }: PropsOfSectionsOfVariants) => {
+  const optionsOfConfiguration = queriesOfVariant.prototypeConfiguration(idOfPrototype);
   const queryOfConfiguration = useQuery({
-    ...queriesOfVariant.prototypeConfiguration(idOfPrototype),
-    enabled: isActive,
+    ...optionsOfConfiguration,
+    enabled: isActive && optionsOfConfiguration.enabled !== false,
     retry: false,
   });
 

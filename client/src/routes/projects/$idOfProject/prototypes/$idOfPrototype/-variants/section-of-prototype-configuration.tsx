@@ -140,10 +140,10 @@ const SectionOfPrototypeConfiguration = ({
   isLoading,
   onRetry,
 }: PropsOfPrototypeConfiguration) => {
-  const state = stateOfQuery({ data: configuration, error, isLoading });
+  const stateOfPrototypeConfiguration = stateOfQuery({ data: configuration, error, isLoading });
 
   const content = (() => {
-    switch (state.kind) {
+    switch (stateOfPrototypeConfiguration.kind) {
       case "loading":
         return (
           <div aria-label="Loading prototype configuration" className="flex flex-col gap-6">
@@ -168,7 +168,7 @@ const SectionOfPrototypeConfiguration = ({
         return (
           <StateOfDataLoadingError
             description="Options and origin definitions could not be loaded."
-            error={state.error}
+            error={stateOfPrototypeConfiguration.error}
             onRetry={onRetry}
             title="Could not load prototype configuration"
           />
@@ -180,26 +180,26 @@ const SectionOfPrototypeConfiguration = ({
       case "data":
         return (
           <>
-            <SectionOfOptions options={state.data.options} />
-
-            <SectionOfOriginDefinitions
-              options={state.data.options}
-              origins={state.data.originDefinitions}
-            />
-
-            {typeof state.refreshError === "undefined" ? null : (
+            {typeof stateOfPrototypeConfiguration.refreshError === "undefined" ? null : (
               <DataRefreshWarning
                 description="The last successfully loaded prototype configuration remains visible."
-                error={state.refreshError}
+                error={stateOfPrototypeConfiguration.refreshError}
                 headingLevel="h3"
                 onRetry={onRetry}
               />
             )}
+
+            <SectionOfOptions options={stateOfPrototypeConfiguration.data.options} />
+
+            <SectionOfOriginDefinitions
+              options={stateOfPrototypeConfiguration.data.options}
+              origins={stateOfPrototypeConfiguration.data.originDefinitions}
+            />
           </>
         );
 
       default: {
-        const unhandledState: never = state;
+        const unhandledState: never = stateOfPrototypeConfiguration;
         throw new Error("Unsupported query state.", {
           cause: unhandledState,
         });

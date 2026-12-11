@@ -29,7 +29,7 @@ const HeaderForSortableColumn = ({
   label,
   onToggle,
 }: PropsOfHeaderForSortableColumn) => (
-  <Button aria-label={ariaLabel} className="-ml-2" onClick={onToggle} size="sm" variant="ghost">
+  <Button aria-label={ariaLabel} className="px-0" onClick={onToggle} size="sm" variant="ghost">
     {label}
     <IconOfSortDirection direction={direction} />
   </Button>

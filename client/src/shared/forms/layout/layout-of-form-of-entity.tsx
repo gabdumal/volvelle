@@ -1,3 +1,4 @@
+import { IconSendOff } from "@tabler/icons-react";
 import { type PropsWithChildren, type SubmitEvent, useState } from "react";
 
 import type { ModeOfFormOfEntity } from "@/shared/forms/notifications-of-form-of-entity";
@@ -69,15 +70,18 @@ const LayoutOfFormOfEntity = ({
   return (
     <>
       {errorOfForm === null ? null : (
-        <Feedback
-          assertive
-          border="simple"
-          description={errorOfForm.description}
-          error={errorOfForm.error}
-          headingLevel="h2"
-          title={errorOfForm.title}
-          tone="destructive"
-        />
+        <div>
+          <Feedback
+            assertive
+            border="simple"
+            description={errorOfForm.description}
+            error={errorOfForm.error}
+            headingLevel="h2"
+            icon={<IconSendOff aria-hidden="true" />}
+            title={errorOfForm.title}
+            tone="destructive"
+          />
+        </div>
       )}
 
       <form aria-busy={isBusy || isSubmitting} className="w-full" onSubmit={handleSubmit}>

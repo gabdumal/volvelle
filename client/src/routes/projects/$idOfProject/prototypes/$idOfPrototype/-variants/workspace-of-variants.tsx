@@ -175,7 +175,7 @@ const SectionOfVariantManagement = ({
                 disabled={mutation.isPending}
                 onClick={handleDiscard}
                 size="sm"
-                variant="outline"
+                variant="secondary"
               >
                 Discard changes
               </Button>

@@ -59,6 +59,7 @@ const SectionOfSimulationSummary = ({
                   onRetry={onRetry}
                 />
               )}
+
               <ProgressOfSimulation
                 countOfTrialsRequested={countOfTrialsRequested}
                 summary={stateOfSummary.data}
