@@ -183,6 +183,13 @@ pub async fn list_ids_of_simulations_of_project(
     Ok(persistence::list_ids_of_simulations_of_project(database, id_of_project).await?)
 }
 
+pub async fn list_ids_of_simulations_of_variant(
+    database: &SqlitePool,
+    id_of_variant: IdOfVariant,
+) -> Result<Vec<IdOfSimulation>, ErrorOfSimulationOperation> {
+    Ok(persistence::list_ids_of_simulations_of_variant(database, id_of_variant).await?)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueuedSimulation {
     pub queue_position: u32,

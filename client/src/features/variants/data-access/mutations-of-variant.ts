@@ -1,17 +1,30 @@
 import { mutationOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type {
+  ResponseOfSimulationDetails,
+  SimulationInVariantList_Serialize,
+} from "@/shared/api/generated/simulations/commands";
+import type {
   RequestToCreateVariant_Deserialize as RequestToCreateVariantDeserialize,
   RequestToUpdateVariantActivations,
   RequestToUpdateVariantAnnotations_Deserialize,
 } from "@/shared/api/generated/variants/commands";
 
+import { keysOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { apiOfVariant } from "@/features/variants/data-access/api-of-variant";
 import { keysOfVariant } from "@/features/variants/data-access/queries-of-variant";
 import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
-import { invalidateQueriesInQueryCache } from "@/shared/query/operations-of-query-cache";
+import {
+  invalidateQueriesInQueryCache,
+  removeQueriesFromQueryCache,
+} from "@/shared/query/operations-of-query-cache";
 
 type RequestToUpdateVariantAnnotationsDeserialize = RequestToUpdateVariantAnnotations_Deserialize;
+
+interface RequestOfDeleteVariant {
+  idOfPrototype: string;
+  idOfVariant: string;
+}
 
 const mutationsOfVariant = {
   create: () =>
@@ -21,6 +34,12 @@ const mutationsOfVariant = {
         async (request: RequestToCreateVariantDeserialize) => await apiOfVariant.create(request),
       ),
       mutationKey: ["variants", "create"],
+    }),
+  delete: () =>
+    mutationOptions({
+      mutationFn: async ({ idOfPrototype, idOfVariant }: RequestOfDeleteVariant) =>
+        await apiOfVariant.delete(idOfPrototype, idOfVariant),
+      mutationKey: ["variants", "delete"],
     }),
   updateActivation: () =>
     mutationOptions({
@@ -50,6 +69,52 @@ const useCreateVariantMutationOfVariant = () => {
   });
 };
 
+const removeSimulationQueriesOfVariant = (
+  queryClient: ReturnType<typeof useQueryClient>,
+  idOfVariant: string,
+): void => {
+  const simulationsInList =
+    queryClient.getQueryData<SimulationInVariantList_Serialize[]>(
+      keysOfSimulation.list(idOfVariant),
+    ) ?? [];
+  const idsOfSimulations = new Set(simulationsInList.map((simulation) => simulation.id));
+
+  for (const [, simulation] of queryClient.getQueriesData<ResponseOfSimulationDetails>({
+    queryKey: keysOfSimulation.details(),
+  })) {
+    if (simulation?.idOfVariant === idOfVariant) {
+      idsOfSimulations.add(simulation.id);
+    }
+  }
+
+  removeQueriesFromQueryCache(queryClient, [
+    keysOfSimulation.list(idOfVariant),
+    keysOfSimulation.agents(idOfVariant),
+    ...Array.from(idsOfSimulations).flatMap((idOfSimulation) => [
+      keysOfSimulation.detail(idOfSimulation),
+      keysOfSimulation.summary(idOfSimulation),
+      keysOfSimulation.trials(idOfSimulation),
+    ]),
+  ]);
+  queryClient.removeQueries({ queryKey: keysOfSimulation.agentConfigurations(idOfVariant, []) });
+};
+
+const useDeleteMutationOfVariant = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    ...mutationsOfVariant.delete(),
+    onSuccess: async (_data, { idOfPrototype, idOfVariant }) => {
+      removeSimulationQueriesOfVariant(queryClient, idOfVariant);
+      await invalidateQueriesInQueryCache(queryClient, [
+        keysOfVariant.list(idOfPrototype),
+        keysOfSimulation.queue(),
+        keysOfSimulation.queueStatus(),
+      ]);
+    },
+  });
+};
+
 const useUpdateActivationMutationOfVariant = () => {
   const queryClient = useQueryClient();
 
@@ -74,6 +139,7 @@ const useUpdateAnnotationsMutationOfVariant = () => {
 
 export {
   useCreateVariantMutationOfVariant,
+  useDeleteMutationOfVariant,
   useUpdateActivationMutationOfVariant,
   useUpdateAnnotationsMutationOfVariant,
 };

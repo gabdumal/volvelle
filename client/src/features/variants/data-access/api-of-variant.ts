@@ -10,6 +10,7 @@ import {
 } from "@/features/variants/data-access/schemas-of-variant";
 import {
   createMockVariant,
+  deleteMockVariant,
   getMockPrototypeConfiguration,
   getMockRequirementsForVariantCreation,
   getMockVariantsOfPrototype,
@@ -81,6 +82,23 @@ const apiOfVariant = {
       commandName: "create variant",
       nameOfResource: "variant creation",
       schema: SCHEMA_OF_VARIANT_CREATION,
+    });
+  },
+  delete: async (idOfPrototype: string, idOfVariant: string): Promise<null> => {
+    if (USE_MOCK_VARIANT_DATA) {
+      return validateApiResponse({
+        context: { feature: "variants", operation: "delete variant" },
+        nameOfResource: "variant deletion",
+        response: unwrapMockResult(deleteMockVariant(idOfPrototype, idOfVariant)),
+        schema: z.null(),
+      });
+    }
+    return await executeVariantCommand({
+      command: async () => await commands.deleteVariantInPrototype(idOfPrototype, idOfVariant),
+      commandIdentifier: "delete_variant_in_prototype",
+      commandName: "delete variant",
+      nameOfResource: "variant deletion",
+      schema: z.null(),
     });
   },
   getCreationRequirements: async (

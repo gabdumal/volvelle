@@ -177,6 +177,24 @@ impl CoordinatorOfSimulations {
         Ok(())
     }
 
+    /// Cancels every simulation belonging to a variant and waits until all
+    /// associated worker controls have been released before variant deletion.
+    pub async fn cancel_and_wait_for_simulations_of_variant(
+        &self,
+        id_of_variant: IdOfVariant,
+    ) -> Result<(), String> {
+        let ids = operations::list_ids_of_simulations_of_variant(&self.database, id_of_variant)
+            .await
+            .map_err(message_of_operation)?;
+
+        for id_of_simulation in ids {
+            self.cancel_and_wait_for_completion(id_of_simulation)
+                .await?;
+        }
+
+        Ok(())
+    }
+
     /// A JVM worker cannot survive application restart. Recover interrupted active
     /// Trials explicitly instead of leaving a simulation permanently Running.
     pub async fn recover_interrupted(&self) -> Result<(), String> {

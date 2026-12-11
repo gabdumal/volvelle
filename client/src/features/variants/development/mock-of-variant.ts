@@ -41,6 +41,8 @@ const INDEX_OF_SECOND_DECLARATION = 1;
 const INITIAL_MOCK_VARIANT_SEQUENCE = 1;
 const INCREMENT_OF_VARIANT_SEQUENCE = 1;
 const LENGTH_OF_EMPTY_COLLECTION = 0;
+const INDEX_NOT_FOUND = -1;
+const COUNT_OF_VARIANTS_TO_REMOVE = 1;
 
 let nextMockVariantId = INITIAL_MOCK_VARIANT_SEQUENCE;
 
@@ -463,6 +465,21 @@ const updateMockAnnotationsOfVariant = (
   return { data: cloneVariant(variant), status: "ok" };
 };
 
+const deleteMockVariant = (idOfPrototype: string, idOfVariant: string): ResultOfMock<null> => {
+  const state = STATES_OF_MOCK_PROTOTYPES.get(idOfPrototype);
+  if (typeof state === "undefined") {
+    return errorOfMock(ERROR_CODES_OF_VARIANT.variantNotFound, "The variant could not be found.");
+  }
+
+  const indexOfVariant = state.variants.findIndex((variant) => variant.id === idOfVariant);
+  if (indexOfVariant === INDEX_NOT_FOUND) {
+    return errorOfMock(ERROR_CODES_OF_VARIANT.variantNotFound, "The variant could not be found.");
+  }
+
+  state.variants.splice(indexOfVariant, COUNT_OF_VARIANTS_TO_REMOVE);
+  return { data: null, status: "ok" };
+};
+
 const resetMockVariants = (): void => {
   STATES_OF_MOCK_PROTOTYPES.clear();
   nextMockVariantId = INITIAL_MOCK_VARIANT_SEQUENCE;
@@ -470,6 +487,7 @@ const resetMockVariants = (): void => {
 
 export {
   createMockVariant,
+  deleteMockVariant,
   getMockPrototypeConfiguration,
   getMockRequirementsForVariantCreation,
   getMockVariantsOfPrototype,

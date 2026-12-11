@@ -202,6 +202,28 @@ pub async fn list_ids_of_simulations_of_project(
         .collect()
 }
 
+pub async fn list_ids_of_simulations_of_variant(
+    database: &SqlitePool,
+    id_of_variant: IdOfVariant,
+) -> Result<Vec<IdOfSimulation>, ErrorOfSimulationPersistence> {
+    let ids = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM simulations WHERE id_of_variant = ? ORDER BY created_at, id",
+    )
+    .bind(id_of_variant.to_string())
+    .fetch_all(database)
+    .await?;
+
+    ids.into_iter()
+        .map(|id| {
+            id.parse::<IdOfSimulation>().map_err(|error| {
+                ErrorOfSimulationPersistence::InvalidStoredData(format!(
+                    "invalid simulation identifier while listing variant descendants: {error}"
+                ))
+            })
+        })
+        .collect()
+}
+
 pub async fn list_simulations_of_variant(
     database: &SqlitePool,
     id_of_variant: IdOfVariant,

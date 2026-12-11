@@ -66,6 +66,7 @@ pub struct ErrorCodesOfVariant {
     pub invalid_update_of_activation: &'static str,
     pub invalid_option_configuration: &'static str,
     pub compilation_failed: &'static str,
+    pub simulation_coordinator_error: &'static str,
     pub storage_error: &'static str,
 }
 
@@ -80,6 +81,7 @@ pub const ERROR_CODES_OF_VARIANT: ErrorCodesOfVariant = ErrorCodesOfVariant {
     invalid_update_of_activation: "INVALID_UPDATE_OF_ACTIVATION",
     invalid_option_configuration: "INVALID_OPTION_CONFIGURATION",
     compilation_failed: "VARIANT_COMPILATION_FAILED",
+    simulation_coordinator_error: "SIMULATION_COORDINATOR_ERROR",
     storage_error: "STORAGE_ERROR",
 };
 
@@ -111,6 +113,15 @@ impl CommandErrorOfVariant {
         Self::new(
             ERROR_CODES_OF_VARIANT.invalid_id_of_variant,
             &message_of_invalid_identifier(NAMES_OF_VARIANT),
+            None,
+        )
+    }
+
+    pub fn simulation_coordinator_failure(reason: impl std::fmt::Display) -> Self {
+        tracing::error!(%reason, "Could not stop simulations before deleting variant");
+        Self::new(
+            ERROR_CODES_OF_VARIANT.simulation_coordinator_error,
+            "One or more simulations could not be stopped. The variant was not deleted.",
             None,
         )
     }
@@ -155,6 +166,11 @@ impl From<super::persistence::ErrorOfVariantPersistence> for CommandErrorOfVaria
             ErrorOfVariantPersistence::DuplicateUpdateOfActivation => Self::new(
                 ERROR_CODES_OF_VARIANT.invalid_update_of_activation,
                 "An activation update contains the same variant more than once.",
+                None,
+            ),
+            ErrorOfVariantPersistence::SimulationsRequireCancellation => Self::new(
+                ERROR_CODES_OF_VARIANT.simulation_coordinator_error,
+                "One or more simulations must be cancelled before deleting this variant.",
                 None,
             ),
             ErrorOfVariantPersistence::InvalidAnnotations(error) => match error {

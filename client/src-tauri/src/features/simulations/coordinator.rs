@@ -19,7 +19,7 @@ use crate::{
             WorkerOfLudiiTrialExecution, execute_ludii_trial_on_blocking_pool,
         },
     },
-    shared::domain::ids::{IdOfProject, IdOfSimulation},
+    shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfVariant},
 };
 
 use super::{

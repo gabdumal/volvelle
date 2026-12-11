@@ -36,6 +36,14 @@ pub async fn list_variants_of_prototype(
     persistence::list_variants_of_prototype(database, id_of_prototype).await
 }
 
+pub async fn delete_variant(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+    id_of_variant: IdOfVariant,
+) -> Result<(), ErrorOfVariantPersistence> {
+    persistence::delete_variant(database, id_of_prototype, id_of_variant).await
+}
+
 /// Creates one complete Option–Item configuration, reusing an equivalent stored Variant.
 pub async fn create_variant<S>(
     database: &SqlitePool,

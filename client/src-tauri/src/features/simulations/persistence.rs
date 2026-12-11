@@ -67,7 +67,8 @@ pub use queue::{
 };
 pub use simulations::{
     delete_simulation, get_simulation, get_variant_snapshot, insert_simulation,
-    list_ids_of_simulations_of_project, list_simulations_of_variant,
+    list_ids_of_simulations_of_project, list_ids_of_simulations_of_variant,
+    list_simulations_of_variant,
     update_annotations_of_simulation, update_lifecycle_status,
 };
 pub use trials::{

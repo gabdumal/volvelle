@@ -2,6 +2,7 @@ use tauri::State;
 
 use crate::{
     app::state::StateOfApp,
+    features::simulations::coordinator::CoordinatorOfSimulations,
     integrations::ludii::RuntimeOfLudii,
     shared::domain::ids::{IdOfPrototype, IdOfVariant, parse_typed_id},
 };
@@ -16,8 +17,10 @@ use super::{
     errors::CommandErrorOfVariant,
     model::AnnotationsOfVariant,
     operations,
-    persistence::ChangeOfVariantActivation,
+    persistence::{ChangeOfVariantActivation, ErrorOfVariantPersistence},
 };
+
+const MAXIMUM_ATTEMPTS_TO_DELETE_VARIANT: usize = 3;
 
 #[tauri::command]
 #[specta::specta]
@@ -70,6 +73,35 @@ pub async fn list_variants_in_prototype(
         .await
         .map(|variants| variants.iter().map(VariantInPrototypeList::from).collect())
         .map_err(Into::into)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn delete_variant_in_prototype(
+    state: State<'_, StateOfApp>,
+    coordinator: State<'_, CoordinatorOfSimulations>,
+    id_of_prototype: String,
+    id_of_variant: String,
+) -> Result<(), CommandErrorOfVariant> {
+    let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
+    let id_of_variant = parse_id_of_variant(&id_of_variant)?;
+
+    for _ in 0..MAXIMUM_ATTEMPTS_TO_DELETE_VARIANT {
+        coordinator
+            .cancel_and_wait_for_simulations_of_variant(id_of_variant)
+            .await
+            .map_err(CommandErrorOfVariant::simulation_coordinator_failure)?;
+
+        match operations::delete_variant(&state.database, id_of_prototype, id_of_variant).await {
+            Ok(()) => return Ok(()),
+            Err(ErrorOfVariantPersistence::SimulationsRequireCancellation) => continue,
+            Err(error) => return Err(error.into()),
+        }
+    }
+
+    Err(CommandErrorOfVariant::simulation_coordinator_failure(
+        "New simulations continued to appear while the variant was being deleted.",
+    ))
 }
 
 #[tauri::command]

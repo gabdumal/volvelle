@@ -29,6 +29,7 @@ const keysOfSimulation = {
   agents: (idOfVariant: string) => ["simulations", "agents", idOfVariant] as const,
   all: ["simulations"] as const,
   detail: (idOfSimulation: string) => ["simulations", "detail", idOfSimulation] as const,
+  details: () => ["simulations", "detail"] as const,
   list: (idOfVariant: string) => ["simulations", "list", idOfVariant] as const,
   queue: () => ["simulations", "queue"] as const,
   queueStatus: () => ["simulations", "queue-status"] as const,

@@ -1,10 +1,11 @@
-import { IconPencil } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
 
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
+import { DEFINITION_OF_VARIANT } from "@/features/variants/data-access/definition-of-variant";
+import { useDeleteMutationOfVariant } from "@/features/variants/data-access/mutations-of-variant";
 import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import {
@@ -20,6 +21,7 @@ import { DataRefreshWarning } from "@/shared/components/feedback/states/data-ref
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
+import { ActionsOfDetailsOfResource } from "@/shared/components/resources/actions-of-details-of-resource";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
@@ -29,7 +31,6 @@ import {
   ListOfDescriptionEntries,
 } from "@/shared/components/resources/list-of-description-entries";
 import { SectionOfDetailsOfResource } from "@/shared/components/resources/section-of-details-of-resource";
-import { Button } from "@/shared/components/ui/button";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
 import { stateOfQuery } from "@/shared/query/state-of-query";
@@ -146,13 +147,25 @@ const PageToViewVariantDetails = ({
   variant,
 }: PropsOfPageToViewVariantDetails) => {
   const labelOfVariantForPage = labelOfVariant(variant);
+  const deleteMutation = useDeleteMutationOfVariant();
+  const navigate = useNavigate();
+  const deleteRecord = async () =>
+    await deleteMutation.mutateAsync({ idOfPrototype, idOfVariant: variant.id });
+  const handleDeleteSuccess = async (): Promise<void> => {
+    await navigate({
+      params: { idOfProject, idOfPrototype },
+      search: (previous) => ({ ...previous, tab: "variants" }),
+      to: "/projects/$idOfProject/prototypes/$idOfPrototype",
+    });
+  };
 
   return (
     <Page
       actions={
-        <Button
-          nativeButton={false}
-          render={
+        <ActionsOfDetailsOfResource
+          deleteRecord={deleteRecord}
+          descriptionOfDeletion="Deleting this variant also permanently deletes its simulations and trial history. Any unfinished simulations are cancelled first. This action cannot be undone."
+          editLink={
             <Link
               params={{
                 idOfProject,
@@ -163,12 +176,11 @@ const PageToViewVariantDetails = ({
               to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit"
             />
           }
-          size="sm"
-          variant="outline"
-        >
-          <IconPencil aria-hidden="true" />
-          Edit
-        </Button>
+          isDeleting={deleteMutation.isPending}
+          nameOfRecord={labelOfVariantForPage}
+          namesOfEntity={DEFINITION_OF_VARIANT.names}
+          onSuccess={handleDeleteSuccess}
+        />
       }
       breadcrumbs={<BreadcrumbsOfResource ancestors={ancestors} current={labelOfVariantForPage} />}
       title={labelOfVariantForPage}

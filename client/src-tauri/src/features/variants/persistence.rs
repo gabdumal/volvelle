@@ -53,6 +53,8 @@ pub enum ErrorOfVariantPersistence {
     FingerprintCollision,
     #[error("The same variant appears more than once in an activation update.")]
     DuplicateUpdateOfActivation,
+    #[error("The variant has simulations that must be cancelled before deletion.")]
+    SimulationsRequireCancellation,
     #[error("Stored variant data uses unsupported fingerprint version {0}.")]
     UnsupportedVersionOfFingerprint(i64),
     #[error("Variant annotations are invalid: {0}")]
@@ -724,6 +726,75 @@ pub async fn get_prototype_source(
         .ok_or(ErrorOfVariantPersistence::PrototypeNotFound)
 }
 
+/// Deletes a variant and its terminal simulation history atomically.
+/// Active simulations must be cancelled by the coordinator before this operation.
+pub async fn delete_variant(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+    id_of_variant: IdOfVariant,
+) -> Result<(), ErrorOfVariantPersistence> {
+    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
+
+    let prototype_exists = sqlx::query_scalar::<_, i64>(
+        "SELECT EXISTS(SELECT 1 FROM prototypes WHERE id = ?)",
+    )
+    .bind(id_of_prototype.to_string())
+    .fetch_one(&mut *transaction)
+    .await?;
+    if prototype_exists == 0 {
+        return Err(ErrorOfVariantPersistence::PrototypeNotFound);
+    }
+
+    let variant_exists = sqlx::query_scalar::<_, i64>(
+        "SELECT EXISTS(SELECT 1 FROM variants_of_prototype WHERE id = ? AND id_of_prototype = ?)",
+    )
+    .bind(id_of_variant.to_string())
+    .bind(id_of_prototype.to_string())
+    .fetch_one(&mut *transaction)
+    .await?;
+    if variant_exists == 0 {
+        return Err(ErrorOfVariantPersistence::VariantNotFound);
+    }
+
+    // The command first cancels every simulation and waits for worker-control
+    // release. Recheck under the write lock so a concurrently created simulation
+    // cannot leave an active worker or a restrictive foreign key behind.
+    let has_non_terminal_simulations = sqlx::query_scalar::<_, i64>(
+        "SELECT EXISTS( \
+            SELECT 1 FROM simulations \
+            WHERE id_of_variant = ? \
+              AND status NOT IN ('completed', 'stopped', 'cancelled', 'failed') \
+        )",
+    )
+    .bind(id_of_variant.to_string())
+    .fetch_one(&mut *transaction)
+    .await?;
+    if has_non_terminal_simulations != 0 {
+        return Err(ErrorOfVariantPersistence::SimulationsRequireCancellation);
+    }
+
+    // Simulation rows reference variants with ON DELETE RESTRICT. Remove their
+    // terminal history explicitly; each simulation's trial history cascades.
+    sqlx::query("DELETE FROM simulations WHERE id_of_variant = ?")
+        .bind(id_of_variant.to_string())
+        .execute(&mut *transaction)
+        .await?;
+
+    let result = sqlx::query(
+        "DELETE FROM variants_of_prototype WHERE id = ? AND id_of_prototype = ?",
+    )
+    .bind(id_of_variant.to_string())
+    .bind(id_of_prototype.to_string())
+    .execute(&mut *transaction)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(ErrorOfVariantPersistence::VariantNotFound);
+    }
+
+    transaction.commit().await?;
+    Ok(())
+}
+
 async fn load_variants(
     connection: &mut SqliteConnection,
     id_of_prototype: IdOfPrototype,
@@ -989,3 +1060,6 @@ fn map_write_error(error: sqlx::Error) -> ErrorOfVariantPersistence {
     }
     ErrorOfVariantPersistence::Storage(error)
 }
+
+#[cfg(test)]
+mod tests;
