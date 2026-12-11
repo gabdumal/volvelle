@@ -314,13 +314,13 @@ SQLite `PRAGMA data_version` detects commits made by other connections, includin
 
 ### Milestone 3 — Release Ludii trial-scoped resources
 
-- [ ] Add `closeAI()` delegation to `AgentForExecution` and close all initialized agents in a `finally` path.
-- [ ] Verify a partially initialized trial closes every successfully initialized agent.
-- [ ] Verify the materialized source directory is still removed and no trial-scoped Ludii references escape the RPC.
-- [ ] Verify pause does not interrupt a running AI or kill the reusable JVM worker pool.
-- [ ] Add/adjust Kotlin integration tests for successful, failed, and pause-drained trial completion.
+- [x] Add `closeAI()` delegation to `AgentForExecution` and close all created trial agents after result construction in a `finally` path. Cleanup runs in reverse initialization order, attempts every agent even if another `closeAI()` throws, and preserves the primary trial failure (with cleanup failures attached as suppressed exceptions).
+- [x] Register each wrapper for cleanup before calling `initAI()`. If a later agent fails during initialization, close every already-created delegate, including the delegate whose initialization failed partway through.
+- [x] Verify the materialized source directory is removed after both successful and failed operations. Keep `Game`, `Context`, `Trial`, `Model`, and agent references local to the RPC; only the result DTO escapes.
+- [x] Verify a pause-drained in-flight request is allowed to finish before agent cleanup. Do not call `setWantsInterrupt`, add a pause RPC, or terminate the reusable JVM worker process.
+- [x] Add/adjust Kotlin integration tests for successful execution, failed execution, partial initialization, pause-boundary draining, source-directory cleanup, and sequential reuse of the same worker process.
 
-**Exit:** each RPC releases trial-scoped resources while worker processes remain reusable; no unsupported checkpoint behavior is introduced.
+**Exit:** each RPC releases trial-scoped resources after it returns or fails, including partial initialization; worker processes remain reusable; no unsupported checkpoint or interrupt-based pause behavior is introduced. Kotlin test execution remains to be verified in a complete development environment.
 
 ### Milestone 4 — Publish committed changes and observe foreign-process changes
 
@@ -363,6 +363,14 @@ This lifecycle migration does not include:
 - Mid-trial Ludii checkpointing, interruption-based pause, or deterministic replay of partially completed trials.
 - Eager inspection of every compatible agent, arbitrary agent parameter editing, or new form controls unrelated to the current request.
 - Broad trial performance instrumentation, reflection optimization, or generalized Ludii compatibility wrappers unless required by the `closeAI()` cleanup change.
+
+### 9.1 Player assignments: display effective default values
+
+- [ ] In the Simulation details **Player assignments** table, display the actual effective values instead of the literal `Default` for the **Seconds / move**, **Iterations / move**, **Search depth**, and **Leniency** columns when the saved assignment has no explicit override.
+- [ ] Capture the resolved defaults in the immutable Simulation execution snapshot when the Simulation is created. Historical details must show the values used by that Simulation, not values re-read from the current Ludii installation or agent registry.
+- [ ] Preserve the distinction between an explicit override and an agent/Ludii default (for example, with a subtle `default` provenance hint), while keeping the numeric/effective value visible. Do not guess values or introduce Volvelle-wide constants for agent-specific defaults.
+
+This is a separate presentation/snapshot follow-up; it is not part of Milestone 3's resource cleanup.
 
 ## 10. References
 

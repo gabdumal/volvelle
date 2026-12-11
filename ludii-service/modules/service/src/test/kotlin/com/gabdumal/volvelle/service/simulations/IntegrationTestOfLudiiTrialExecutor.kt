@@ -19,6 +19,10 @@ import other.AI
 import other.context.Context
 import other.move.Move
 import utils.AIRegistry
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Executes actual Ludii trials through the same executor exposed by the sidecar RPC. */
 class IntegrationTestOfLudiiTrialExecutor :
@@ -115,6 +119,158 @@ class IntegrationTestOfLudiiTrialExecutor :
                     MappingOfPlayerToAgent(1L, 1L),
                     MappingOfPlayerToAgent(2L, 2L),
                 )
+        }
+
+        test("closes every agent after a successful trial") {
+            val agents = mutableListOf<TrackingAgent>()
+            val executorOfTest =
+                ExecutorOfLudiiTrial(loader) { _ ->
+                    TrackingAgent().also(agents::add)
+                }
+
+            completedResult(execute("Tic-Tac-Toe.lud", executorOfTest = executorOfTest).outcome)
+
+            agents.size shouldBe 2
+            agents.forEach { agent ->
+                agent.countOfInitializations.get() shouldBe 1
+                agent.countOfCloses.get() shouldBe 1
+                agent.countOfInterruptRequests.get() shouldBe 0
+            }
+        }
+
+        test("closes every initialized agent after a failed trial") {
+            val agents = mutableListOf<TrackingAgent>()
+            val executorOfTest =
+                ExecutorOfLudiiTrial(loader) { _ ->
+                    TrackingAgent(
+                        onSelectAction = { throw IllegalStateException("The test agent failed.") },
+                    ).also(agents::add)
+                }
+
+            shouldBeFailed(execute("Tic-Tac-Toe.lud", executorOfTest = executorOfTest).outcome)
+
+            agents.size shouldBe 2
+            agents.forEach { agent ->
+                agent.countOfInitializations.get() shouldBe 1
+                agent.countOfCloses.get() shouldBe 1
+            }
+        }
+
+        test("closes every agent even when one agent cleanup fails") {
+            val agents = mutableListOf<TrackingAgent>()
+            val executorOfTest =
+                ExecutorOfLudiiTrial(loader) { _ ->
+                    val slot = agents.size + 1
+                    TrackingAgent(
+                        onClose = {
+                            if (slot == 2) {
+                                throw IllegalStateException("The test agent cleanup failed.")
+                            }
+                        },
+                    ).also(agents::add)
+                }
+
+            shouldBeFailed(execute("Tic-Tac-Toe.lud", executorOfTest = executorOfTest).outcome)
+
+            agents.size shouldBe 2
+            agents.forEach { agent ->
+                agent.countOfInitializations.get() shouldBe 1
+                agent.countOfCloses.get() shouldBe 1
+            }
+        }
+
+        test("closes an agent when applying its configuration fails") {
+            val agents = mutableListOf<TrackingAgent>()
+            val executorOfTest =
+                ExecutorOfLudiiTrial(loader) { _ ->
+                    TrackingAgent(
+                        onSetLeniency = { throw IllegalStateException("The agent rejected its leniency.") },
+                    ).also(agents::add)
+                }
+            val configurationWithLeniency =
+                ConfigurationOfAgentForTrial(
+                    maxSecondsPerMove = 1.0,
+                    maxIterationsPerMove = 100L,
+                    maxSearchDepthPerMove = 10L,
+                    leniency = 0.5,
+                    parameters = JsonObject(),
+                )
+
+            shouldBeFailed(
+                execute(
+                    "Tic-Tac-Toe.lud",
+                    executorOfTest = executorOfTest,
+                    configurationOfAgent = configurationWithLeniency,
+                ).outcome,
+            )
+
+            agents.size shouldBe 1
+            agents.forEach { agent ->
+                agent.countOfInitializations.get() shouldBe 0
+                agent.countOfCloses.get() shouldBe 1
+            }
+        }
+
+        test("closes agents created before a later agent fails initialization") {
+            val agents = mutableListOf<TrackingAgent>()
+            val executorOfTest =
+                ExecutorOfLudiiTrial(loader) { _ ->
+                    TrackingAgent(
+                        onInitialize = { playerID ->
+                            if (playerID == 2) {
+                                throw IllegalStateException("The second agent failed to initialize.")
+                            }
+                        },
+                    ).also(agents::add)
+                }
+
+            shouldBeFailed(execute("Tic-Tac-Toe.lud", executorOfTest = executorOfTest).outcome)
+
+            agents.size shouldBe 2
+            agents.forEach { agent ->
+                agent.countOfInitializations.get() shouldBe 1
+                agent.countOfCloses.get() shouldBe 1
+            }
+        }
+
+        test("keeps agents alive until an in-flight trial returns without interrupting them") {
+            val actionStarted = CountDownLatch(1)
+            val allowTrialToContinue = CountDownLatch(1)
+            val agents = mutableListOf<TrackingAgent>()
+            val executorOfTest =
+                ExecutorOfLudiiTrial(loader) { _ ->
+                    TrackingAgent(
+                        onSelectAction = {
+                            actionStarted.countDown()
+                            check(allowTrialToContinue.await(TIMEOUT_IN_SECONDS, TimeUnit.SECONDS)) {
+                                "The test did not release the running Ludii action."
+                            }
+                        },
+                    ).also(agents::add)
+                }
+            val execution =
+                CompletableFuture.supplyAsync {
+                    execute("Tic-Tac-Toe.lud", executorOfTest = executorOfTest).outcome
+                }
+
+            try {
+                check(actionStarted.await(TIMEOUT_IN_SECONDS, TimeUnit.SECONDS)) {
+                    "The test agent did not start its Ludii action."
+                }
+                agents.size shouldBe 2
+                agents.forEach { agent ->
+                    agent.countOfCloses.get() shouldBe 0
+                    agent.countOfInterruptRequests.get() shouldBe 0
+                }
+            } finally {
+                allowTrialToContinue.countDown()
+            }
+
+            completedResult(execution.get(TIMEOUT_IN_SECONDS, TimeUnit.SECONDS))
+            agents.forEach { agent ->
+                agent.countOfCloses.get() shouldBe 1
+                agent.countOfInterruptRequests.get() shouldBe 0
+            }
         }
 
         test("executes simultaneous decisions") {
@@ -272,3 +428,52 @@ class IntegrationTestOfLudiiTrialExecutor :
             shouldBeFailed(executor.execute(request).outcome)
         }
     })
+
+private class TrackingAgent(
+    private val onInitialize: (Int) -> Unit = {},
+    private val onSelectAction: () -> Unit = {},
+    private val onSetLeniency: (Double) -> Unit = {},
+    private val onClose: () -> Unit = {},
+) : AI() {
+    val countOfInitializations = AtomicInteger(0)
+    val countOfCloses = AtomicInteger(0)
+    val countOfInterruptRequests = AtomicInteger(0)
+
+    override fun initAI(
+        game: game.Game,
+        playerID: Int,
+    ) {
+        countOfInitializations.incrementAndGet()
+        onInitialize(playerID)
+    }
+
+    override fun setLeniency(value: Double) {
+        onSetLeniency(value)
+        super.setLeniency(value)
+    }
+
+    override fun selectAction(
+        game: game.Game,
+        context: Context,
+        maxSeconds: Double,
+        maxIterations: Int,
+        maxDepth: Int,
+    ): Move {
+        onSelectAction()
+        return game.moves(context).moves().first()
+    }
+
+    override fun setWantsInterrupt(value: Boolean) {
+        if (value) {
+            countOfInterruptRequests.incrementAndGet()
+        }
+        super.setWantsInterrupt(value)
+    }
+
+    override fun closeAI() {
+        countOfCloses.incrementAndGet()
+        onClose()
+    }
+}
+
+private const val TIMEOUT_IN_SECONDS = 10L

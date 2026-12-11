@@ -129,8 +129,8 @@ class IntegrationTestOfSimulationWorkerProcess :
                 trialResponse shouldNotContain "\"finalPlayerToAgent\""
                 trialResponse shouldNotContain "\"turnsByPlayer\""
 
-                // The same process must execute another independent
-                // trial without retaining the previous trial's mutable Ludii state.
+                // The executor closes the previous trial's AIs before responding. The same
+                // worker process must remain reusable for another independent trial afterward.
                 val subsequentTrialResponse =
                     exchangeWithWorker(
                         worker,

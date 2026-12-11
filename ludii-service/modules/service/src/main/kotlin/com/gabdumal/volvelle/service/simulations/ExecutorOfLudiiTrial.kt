@@ -19,6 +19,7 @@ import other.context.Context
 import other.move.Move
 import other.trial.Trial
 import utils.AIRegistry
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
@@ -53,8 +54,16 @@ class ExecutorOfLudiiTrial(
             validateRequest(request, countOfPlayers)
             val initializedTrial = initializeTrial(request, game)
             val agents = initializeAgents(request, game, countOfPlayers)
-            val playback = executeGame(request, game, initializedTrial.context, countOfPlayers, agents)
-            createOutcome(initializedTrial, agents, playback, countOfPlayers)
+            val outcome =
+                runCatching {
+                    val playback = executeGame(request, game, initializedTrial.context, countOfPlayers, agents)
+                    createOutcome(initializedTrial, agents, playback, countOfPlayers)
+                }
+            try {
+                outcome.getOrThrow()
+            } finally {
+                closeAgents(agents, outcome.exceptionOrNull())
+            }
         }
     }
 
@@ -100,39 +109,79 @@ class ExecutorOfLudiiTrial(
     ): RuntimeOfAgents {
         val metricsByAgent =
             request.assignments.associate { it.slotOfAgent.toInt() to MetricsOfAgent() }
-        val agents = MutableList<AI?>(countOfPlayers + 1) { null }
-        val timeLimits = DoubleArray(countOfPlayers + 1)
-        request.assignments.forEach { assignment ->
-            val adapter =
-                createAgentAdapter(
-                    assignment,
-                    game,
-                    metricsByAgent.getValue(assignment.slotOfAgent.toInt()),
-                )
-            agents[assignment.slotOfAgent.toInt()] = adapter
-            timeLimits[assignment.slotOfAgent.toInt()] =
-                assignment.configuration.maxSecondsPerMove ?: adapter.defaultMaxSecondsPerMove
+        val runtime =
+            RuntimeOfAgents(
+                agents = MutableList<AI?>(countOfPlayers + 1) { null },
+                timeLimits = DoubleArray(countOfPlayers + 1),
+                metricsByAgent = metricsByAgent,
+                agentsToClose = mutableListOf(),
+            )
+        val initialization =
+            runCatching {
+                request.assignments.forEach { assignment ->
+                    val slot = assignment.slotOfAgent.toInt()
+                    val adapter =
+                        createAgentAdapter(
+                            assignment,
+                            metricsByAgent.getValue(slot),
+                        )
+                    runtime.agents[slot] = adapter
+                    runtime.agentsToClose += adapter
+                    adapter.configureDelegate()
+                    adapter.initAI(game, slot)
+                    runtime.timeLimits[slot] =
+                        assignment.configuration.maxSecondsPerMove ?: adapter.defaultMaxSecondsPerMove
+                }
+            }
+        try {
+            initialization.getOrThrow()
+        } finally {
+            initialization.exceptionOrNull()?.let { failure -> closeAgents(runtime, failure) }
         }
-        return RuntimeOfAgents(agents, timeLimits, metricsByAgent)
+        return runtime
     }
 
     private fun createAgentAdapter(
         assignment: AgentForTrial,
-        game: game.Game,
         metrics: MetricsOfAgent,
     ): AgentForExecution {
-        val delegate =
-            requireNotNull(resolveAgent(assignment.registeredAgentName)) {
-                "Ludii no longer registers agent '${assignment.registeredAgentName}'."
-            }
         val parameters = assignment.configuration.parameters
         require(parameters is JsonObject && parameters.size() == 0) {
             "Agent '${assignment.registeredAgentName}' has parameters that this Ludii adapter " +
                 "does not support yet."
         }
-        assignment.configuration.leniency?.let(delegate::setLeniency)
-        return AgentForExecution(assignment, delegate, metrics).apply {
-            initAI(game, assignment.slotOfAgent.toInt())
+        val delegate =
+            requireNotNull(resolveAgent(assignment.registeredAgentName)) {
+                "Ludii no longer registers agent '${assignment.registeredAgentName}'."
+            }
+        return AgentForExecution(assignment, delegate, metrics)
+    }
+
+    private fun closeAgents(
+        runtime: RuntimeOfAgents,
+        failure: Throwable?,
+    ) {
+        var failureOfCleanup: Throwable? = null
+        runtime.agentsToClose.asReversed().forEach { agent ->
+            runCatching { agent.closeAI() }.exceptionOrNull()?.let { caught ->
+                val previousFailure = failureOfCleanup
+                if (previousFailure == null) {
+                    failureOfCleanup = caught
+                } else if (previousFailure !== caught) {
+                    previousFailure.addSuppressed(caught)
+                }
+            }
+        }
+        runtime.agentsToClose.clear()
+        runtime.agents.indices.forEach { slot -> runtime.agents[slot] = null }
+
+        val cleanupFailure = failureOfCleanup ?: return
+        if (failure != null) {
+            if (failure !== cleanupFailure) {
+                failure.addSuppressed(cleanupFailure)
+            }
+        } else {
+            throw IllegalStateException("Ludii could not close all trial agents.", cleanupFailure)
         }
     }
 
@@ -373,6 +422,7 @@ class ExecutorOfLudiiTrial(
         val agents: MutableList<AI?>,
         val timeLimits: DoubleArray,
         val metricsByAgent: Map<Int, MetricsOfAgent>,
+        val agentsToClose: MutableList<AgentForExecution>,
     )
 
     private data class PlaybackOfTrial(
@@ -391,8 +441,14 @@ class ExecutorOfLudiiTrial(
         private val delegate: AI,
         private val metrics: MetricsOfAgent,
     ) : AI() {
+        private val isClosed = AtomicBoolean(false)
+
         val defaultMaxSecondsPerMove: Double
             get() = delegate.maxSecondsPerMove()
+
+        fun configureDelegate() {
+            assignment.configuration.leniency?.let(delegate::setLeniency)
+        }
 
         override fun initAI(
             game: game.Game,
@@ -432,6 +488,12 @@ class ExecutorOfLudiiTrial(
         override fun setWantsInterrupt(value: Boolean) {
             super.setWantsInterrupt(value)
             delegate.setWantsInterrupt(value)
+        }
+
+        override fun closeAI() {
+            if (isClosed.compareAndSet(false, true)) {
+                delegate.closeAI()
+            }
         }
 
         private fun defaultLimit(
