@@ -21,8 +21,6 @@ import {
   PROTOTYPES,
 } from "@/features/prototypes/development/fixtures-of-prototype";
 import {
-  AGENTS_FOR_VARIANT,
-  AGENTS_FOR_VARIANT_WITHOUT_REGISTERED_AGENTS,
   COMPLETED_SIMULATION,
   COMPLETED_TRIALS,
   EMPTY_QUEUED_SIMULATIONS,
@@ -35,6 +33,8 @@ import {
   SIMULATIONS,
   SIMULATIONS_WITH_COMPLETED,
   SIMULATIONS_WITH_QUEUED,
+  SIMULATION_CREATION_REQUIREMENTS,
+  SIMULATION_CREATION_REQUIREMENTS_WITHOUT_AGENTS,
   SIMULATION_QUEUE_STATUS,
   SIMULATION_QUEUE_STATUS_ACTIVE,
   SIMULATION_QUEUE_STATUS_IDLE,
@@ -345,14 +345,14 @@ const SCENARIOS_OF_SIMULATION_CREATION = {
     queries: {
       ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
       "simulations:agent-configurations": OVERRIDE_OF_ERROR_QUERY,
-      "simulations:agents": successfulQuery(AGENTS_FOR_VARIANT),
+      "simulations:creation-requirements": successfulQuery(SIMULATION_CREATION_REQUIREMENTS),
     },
   },
   "simulation-creation:agent-configurations-loading": {
     queries: {
       ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
       "simulations:agent-configurations": OVERRIDE_OF_PENDING_QUERY,
-      "simulations:agents": successfulQuery(AGENTS_FOR_VARIANT),
+      "simulations:creation-requirements": successfulQuery(SIMULATION_CREATION_REQUIREMENTS),
     },
   },
   "simulation-creation:agent-configurations-refresh-error": {
@@ -362,21 +362,23 @@ const SCENARIOS_OF_SIMULATION_CREATION = {
         REGISTERED_AGENTS,
         "The selected agent configurations could not be refreshed.",
       ),
-      "simulations:agents": successfulQuery(AGENTS_FOR_VARIANT),
+      "simulations:creation-requirements": successfulQuery(SIMULATION_CREATION_REQUIREMENTS),
     },
   },
   "simulation-creation:agents-available": {
     queries: {
       ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
       "simulations:agent-configurations": successfulQuery(REGISTERED_AGENTS),
-      "simulations:agents": successfulQuery(AGENTS_FOR_VARIANT),
+      "simulations:creation-requirements": successfulQuery(SIMULATION_CREATION_REQUIREMENTS),
     },
   },
   "simulation-creation:agents-unavailable": {
     queries: {
       ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
       "simulations:agent-configurations": successfulQuery(EMPTY_REGISTERED_AGENTS),
-      "simulations:agents": successfulQuery(AGENTS_FOR_VARIANT_WITHOUT_REGISTERED_AGENTS),
+      "simulations:creation-requirements": successfulQuery(
+        SIMULATION_CREATION_REQUIREMENTS_WITHOUT_AGENTS,
+      ),
     },
   },
 } satisfies Record<string, ScenarioOfDevelopment>;

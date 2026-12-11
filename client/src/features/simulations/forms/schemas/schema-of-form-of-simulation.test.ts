@@ -11,7 +11,7 @@ import {
   MAXIMUM_VALUE_OF_U32,
   PLAYER_NUMBER_OFFSET,
 } from "@/features/simulations/model/constants-of-simulation";
-import { AT_LEAST_ONE, EMPTY, INDEX_OF_SECOND } from "@/shared/lib/utils";
+import { AT_LEAST_ONE, EMPTY } from "@/shared/lib/utils";
 
 const NUMBER_OF_SECOND_PLAYER = PLAYER_NUMBER_OFFSET + AT_LEAST_ONE;
 const COUNT_OF_PLAYERS = NUMBER_OF_SECOND_PLAYER;
@@ -104,18 +104,42 @@ describe("Simulation creation form schema", () => {
       ...VALID_VALUES,
       assignments: [
         { ...VALID_ASSIGNMENT, maxIterationsPerMove: String(ITERATIONS_PER_MOVE) },
-        { ...VALID_ASSIGNMENT, maxSecondsPerMove: String(SECONDS_PER_MOVE) },
+        {
+          ...VALID_ASSIGNMENT,
+          maxSecondsPerMove: String(SECONDS_PER_MOVE),
+          registeredAgentName: "UCT",
+        },
       ],
       maxTurnsPerPlayer: NUMBER_OF_MAX_TURNS,
     };
     const request = createRequestOfSimulation(ID_OF_VARIANT, values);
 
-    expect(request.assignments[EMPTY].numberOfPlayer).toBe(PLAYER_NUMBER_OFFSET);
-    expect(request.assignments[EMPTY].maxIterationsPerMove).toBe(ITERATIONS_PER_MOVE);
-    expect(request.assignments[INDEX_OF_SECOND].numberOfPlayer).toBe(NUMBER_OF_SECOND_PLAYER);
-    expect(request.assignments[INDEX_OF_SECOND].maxSecondsPerMove).toBe(SECONDS_PER_MOVE);
-    expect(request.countOfTrialsRequested).toBe(Number(NUMBER_OF_TRIALS));
-    expect(request.maxTurnsPerPlayer).toBe(Number(NUMBER_OF_MAX_TURNS));
-    expect(request.idOfVariant).toBe(ID_OF_VARIANT);
+    expect(request).toEqual({
+      assignments: [
+        {
+          leniency: null,
+          maxIterationsPerMove: ITERATIONS_PER_MOVE,
+          maxSearchDepthPerMove: null,
+          maxSecondsPerMove: null,
+          numberOfPlayer: PLAYER_NUMBER_OFFSET,
+          parametersJson: null,
+          registeredAgentName: "Random",
+        },
+        {
+          leniency: null,
+          maxIterationsPerMove: null,
+          maxSearchDepthPerMove: null,
+          maxSecondsPerMove: SECONDS_PER_MOVE,
+          numberOfPlayer: NUMBER_OF_SECOND_PLAYER,
+          parametersJson: null,
+          registeredAgentName: "UCT",
+        },
+      ],
+      countOfTrialsRequested: Number(NUMBER_OF_TRIALS),
+      idOfVariant: ID_OF_VARIANT,
+      maxTurnsPerPlayer: Number(NUMBER_OF_MAX_TURNS),
+      name: "Baseline matchup",
+      notes: "",
+    });
   });
 });

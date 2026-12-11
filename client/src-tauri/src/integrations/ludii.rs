@@ -69,7 +69,7 @@ struct RequestToInspectLudiiAgentConfigurations<'a> {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LudiiAgentsForGame {
+pub struct DiscoveryOfLudiiAgentsForGame {
     pub version: String,
     pub java_version: String,
     pub name_of_game: String,
@@ -192,7 +192,7 @@ impl RuntimeOfLudii {
         &self,
         content_of_source: &str,
         selections: &[SelectionOfOption],
-    ) -> Result<LudiiAgentsForGame, String> {
+    ) -> Result<DiscoveryOfLudiiAgentsForGame, String> {
         self.request_typed(
             "ludii.listAgentsForGame",
             &RequestToInspectLudiiAgents {
@@ -707,7 +707,9 @@ fn stop_ludii_service_process(shared_process_of_ludii_service: &SharedProcessOfL
 
 #[cfg(test)]
 mod tests {
-    use super::{LudiiAgentsForGame, hex_bytes_around_json_error, parse_java_major_version};
+    use super::{
+        DiscoveryOfLudiiAgentsForGame, hex_bytes_around_json_error, parse_java_major_version,
+    };
 
     #[test]
     fn reports_only_hex_bytes_around_an_invalid_response_position() {
@@ -737,7 +739,7 @@ mod tests {
             "notes": []
         });
 
-        let metadata: LudiiAgentsForGame = serde_json::from_value(response).unwrap();
+        let metadata: DiscoveryOfLudiiAgentsForGame = serde_json::from_value(response).unwrap();
 
         assert_eq!(metadata.name_of_game, "Tic-Tac-Toe");
         assert_eq!(metadata.count_of_players, 2);
@@ -759,7 +761,7 @@ mod tests {
             "notes": ["Names come from Ludii's game-filtered registry."]
         });
 
-        let metadata: LudiiAgentsForGame = serde_json::from_value(response).unwrap();
+        let metadata: DiscoveryOfLudiiAgentsForGame = serde_json::from_value(response).unwrap();
         assert_eq!(
             metadata.registered_agent_names,
             vec!["Random".to_owned(), "UCT".to_owned()]

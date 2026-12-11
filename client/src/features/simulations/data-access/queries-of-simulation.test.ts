@@ -48,10 +48,10 @@ const STATUSES_THAT_DO_NOT_REQUIRE_POLLING = [
 ] as const;
 
 describe("Simulation query keys", () => {
-  it("scopes agent discovery and normalized inspection by variant", () => {
-    expect(queriesOfSimulation.agents("variant-77").queryKey).toEqual([
+  it("scopes creation requirements and normalized agent inspection by variant", () => {
+    expect(queriesOfSimulation.creationRequirements("variant-77").queryKey).toEqual([
       "simulations",
-      "agents",
+      "creation-requirements",
       "variant-77",
     ]);
     expect(

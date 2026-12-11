@@ -1,5 +1,5 @@
 import { IconChevronDown } from "@tabler/icons-react";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 import type {
   LudiiRegisteredAgent_Serialize,
@@ -22,7 +22,10 @@ import {
   MINIMUM_POSITIVE_VALUE,
   PLAYER_NUMBER_OFFSET,
 } from "@/features/simulations/model/constants-of-simulation";
-import { useAgentConfigurationsForAssignments } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/-shared/use-agent-configurations-for-assignments";
+import {
+  type ModelOfAgentConfigurationsForAssignments,
+  useAgentConfigurationsForAssignments,
+} from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/-shared/use-agent-configurations-for-assignments";
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
 import {
   type OptionOfSelectWithLabel,
@@ -355,6 +358,14 @@ const FieldSetOfSimulationPlayerAssignment = withForm({
   },
 });
 
+const FIELDS_OF_FORM_OF_SIMULATION = [
+  "countOfTrialsRequested",
+  "maxTurnsPerPlayer",
+  "name",
+  "notes",
+] as const;
+type FieldOfFormOfSimulation = (typeof FIELDS_OF_FORM_OF_SIMULATION)[number];
+
 const FieldsOfSimulationDefinitions = withForm({
   defaultValues: DEFAULT_VALUES_OF_FORM_OF_SIMULATION,
   render: function render({ form }) {
@@ -448,7 +459,7 @@ const FieldsOfSimulationPlayerAssignments = withForm({
         {isLoadingAgentConfigurations ? (
           <div aria-live="polite" className="text-sm text-muted-foreground" role="status">
             <Spinner aria-hidden="true" className="mb-0.5 inline" />
-            <span className="ms-2 inline">Loading configurations for compatible agents…</span>
+            <span className="ms-2 inline">Loading configurations for selected agents…</span>
           </div>
         ) : null}
 
@@ -486,54 +497,129 @@ const FieldsOfSimulationPlayerAssignments = withForm({
   },
 });
 
-interface PropsOfFieldsOfFormOfSimulation {
-  agentConfigurations: readonly LudiiRegisteredAgent_Serialize[];
-  canEditCustomAgentLimits: boolean;
+interface PropsOfFieldsOfFormOfSimulationForSelectedAgents {
   idOfPlayerAssignments: string;
-  isLoadingAgentConfigurations: boolean;
+  idOfVariant: string;
+  registeredAgentNames: readonly string[];
+  selectedRegisteredAgentNames: readonly string[];
+}
+
+const DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION_FOR_SELECTED_AGENTS: PropsOfFieldsOfFormOfSimulationForSelectedAgents =
+  {
+    idOfPlayerAssignments: "player-assignments",
+    idOfVariant: "",
+    registeredAgentNames: [],
+    selectedRegisteredAgentNames: [],
+  };
+
+interface PropsOfFieldsOfSimulationForSelectedAgentsContent {
+  children: (model: ModelOfAgentConfigurationsForAssignments) => ReactNode;
+  idOfVariant: string;
+  selectedRegisteredAgentNames: readonly string[];
+}
+
+const FieldsOfSimulationForSelectedAgentsContent = ({
+  children,
+  idOfVariant,
+  selectedRegisteredAgentNames,
+}: PropsOfFieldsOfSimulationForSelectedAgentsContent) => {
+  const model = useAgentConfigurationsForAssignments(idOfVariant, selectedRegisteredAgentNames);
+
+  return <>{children(model)}</>;
+};
+
+const FieldsOfFormOfSimulationForSelectedAgents = withForm({
+  defaultValues: DEFAULT_VALUES_OF_FORM_OF_SIMULATION,
+  props: DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION_FOR_SELECTED_AGENTS,
+  render: function render({
+    form,
+    idOfPlayerAssignments,
+    idOfVariant,
+    registeredAgentNames,
+    selectedRegisteredAgentNames,
+  }) {
+    return (
+      <FieldsOfSimulationForSelectedAgentsContent
+        idOfVariant={idOfVariant}
+        selectedRegisteredAgentNames={selectedRegisteredAgentNames}
+      >
+        {({
+          agentConfigurations,
+          canEditCustomAgentLimits,
+          errorOfAgentConfigurations,
+          isLoadingAgentConfigurations,
+          refreshErrorOfAgentConfigurations,
+          retryAgentConfigurations,
+        }) => (
+          <>
+            {errorOfAgentConfigurations === null ? null : (
+              <StateOfDataLoadingError
+                description="Agent configuration details could not be loaded. Player assignments remain editable, but custom agent limits are disabled until the configurations can be loaded."
+                error={errorOfAgentConfigurations}
+                headingLevel="h2"
+                onRetry={retryAgentConfigurations}
+                title="Agent configuration unavailable"
+              />
+            )}
+
+            {refreshErrorOfAgentConfigurations === null ? null : (
+              <DataRefreshWarning
+                description="The latest selected agent configuration could not be loaded. Previously loaded details may be out of date, so custom agent limits are disabled until a successful refresh."
+                error={refreshErrorOfAgentConfigurations}
+                headingLevel="h2"
+                onRetry={retryAgentConfigurations}
+              />
+            )}
+
+            <FieldsOfSimulationDefinitions form={form} />
+            <FieldsOfSimulationPlayerAssignments
+              agentConfigurations={agentConfigurations}
+              canEditCustomAgentLimits={canEditCustomAgentLimits}
+              form={form}
+              idOfPlayerAssignments={idOfPlayerAssignments}
+              isLoadingAgentConfigurations={isLoadingAgentConfigurations}
+              registeredAgentNames={registeredAgentNames}
+            />
+          </>
+        )}
+      </FieldsOfSimulationForSelectedAgentsContent>
+    );
+  },
+});
+
+interface PropsOfFieldsOfFormOfSimulationWithSelectedAgentNames {
+  idOfPlayerAssignments: string;
+  idOfVariant: string;
   registeredAgentNames: readonly string[];
 }
 
-const DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION: PropsOfFieldsOfFormOfSimulation = {
-  agentConfigurations: [],
-  canEditCustomAgentLimits: false,
-  idOfPlayerAssignments: "player-assignments",
-  isLoadingAgentConfigurations: false,
-  registeredAgentNames: [],
-};
+const DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION_WITH_SELECTED_AGENT_NAMES: PropsOfFieldsOfFormOfSimulationWithSelectedAgentNames =
+  {
+    idOfPlayerAssignments: "player-assignments",
+    idOfVariant: "",
+    registeredAgentNames: [],
+  };
 
-const FIELDS_OF_FORM_OF_SIMULATION = [
-  "countOfTrialsRequested",
-  "maxTurnsPerPlayer",
-  "name",
-  "notes",
-] as const;
-type FieldOfFormOfSimulation = (typeof FIELDS_OF_FORM_OF_SIMULATION)[number];
-
-const FieldsOfFormOfSimulation = withForm({
+const FieldsOfFormOfSimulationWithSelectedAgentNames = withForm({
   defaultValues: DEFAULT_VALUES_OF_FORM_OF_SIMULATION,
-  props: DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION,
-  render: function render({
-    agentConfigurations,
-    canEditCustomAgentLimits,
-    form,
-    idOfPlayerAssignments,
-    isLoadingAgentConfigurations,
-    registeredAgentNames,
-  }) {
+  props: DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION_WITH_SELECTED_AGENT_NAMES,
+  render: function render({ form, idOfPlayerAssignments, idOfVariant, registeredAgentNames }) {
     return (
-      <>
-        <FieldsOfSimulationDefinitions form={form} />
-
-        <FieldsOfSimulationPlayerAssignments
-          agentConfigurations={agentConfigurations}
-          canEditCustomAgentLimits={canEditCustomAgentLimits}
-          form={form}
-          idOfPlayerAssignments={idOfPlayerAssignments}
-          isLoadingAgentConfigurations={isLoadingAgentConfigurations}
-          registeredAgentNames={registeredAgentNames}
-        />
-      </>
+      <form.Subscribe
+        selector={(state) =>
+          state.values.assignments.map((assignment) => assignment.registeredAgentName)
+        }
+      >
+        {(selectedRegisteredAgentNames) => (
+          <FieldsOfFormOfSimulationForSelectedAgents
+            form={form}
+            idOfPlayerAssignments={idOfPlayerAssignments}
+            idOfVariant={idOfVariant}
+            registeredAgentNames={registeredAgentNames}
+            selectedRegisteredAgentNames={selectedRegisteredAgentNames}
+          />
+        )}
+      </form.Subscribe>
     );
   },
 });
@@ -566,14 +652,6 @@ const FormOfSimulationForCreation = ({
   submit,
 }: PropsOfFormOfSimulationForCreation) => {
   const idOfPlayerAssignments = useId();
-  const {
-    agentConfigurations,
-    canEditCustomAgentLimits,
-    errorOfAgentConfigurations,
-    isLoadingAgentConfigurations,
-    refreshErrorOfAgentConfigurations,
-    retryAgentConfigurations,
-  } = useAgentConfigurationsForAssignments(idOfVariant, registeredAgentNames);
   const form = useFormOfEntity<
     ValuesOfFormOfSimulation,
     ResponseOfSimulationCreation,
@@ -596,31 +674,10 @@ const FormOfSimulationForCreation = ({
         namesOfEntity={DEFINITION_OF_SIMULATION.names}
         onCancel={onCancel}
       >
-        {errorOfAgentConfigurations === null ? null : (
-          <StateOfDataLoadingError
-            description="Agent configuration details could not be loaded. Player assignments remain editable, but custom agent limits are disabled until the configurations can be loaded."
-            error={errorOfAgentConfigurations}
-            headingLevel="h2"
-            onRetry={retryAgentConfigurations}
-            title="Agent configuration unavailable"
-          />
-        )}
-
-        {refreshErrorOfAgentConfigurations === null ? null : (
-          <DataRefreshWarning
-            description="The latest agent configuration could not be loaded. Previously loaded details may be out of date, so custom agent limits are disabled until a successful refresh."
-            error={refreshErrorOfAgentConfigurations}
-            headingLevel="h2"
-            onRetry={retryAgentConfigurations}
-          />
-        )}
-
-        <FieldsOfFormOfSimulation
-          agentConfigurations={agentConfigurations}
-          canEditCustomAgentLimits={canEditCustomAgentLimits}
+        <FieldsOfFormOfSimulationWithSelectedAgentNames
           form={form}
           idOfPlayerAssignments={idOfPlayerAssignments}
-          isLoadingAgentConfigurations={isLoadingAgentConfigurations}
+          idOfVariant={idOfVariant}
           registeredAgentNames={registeredAgentNames}
         />
 

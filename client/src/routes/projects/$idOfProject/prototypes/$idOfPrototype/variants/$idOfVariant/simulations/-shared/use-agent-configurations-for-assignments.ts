@@ -15,11 +15,14 @@ interface ModelOfAgentConfigurationsForAssignments {
   retryAgentConfigurations: () => Promise<void>;
 }
 
+const getUniqueRegisteredAgentNames = (registeredAgentNames: readonly string[]): string[] =>
+  [...new Set(registeredAgentNames.filter((name) => name.trim().length > EMPTY))].sort();
+
 const useAgentConfigurationsForAssignments = (
   idOfVariant: string,
-  registeredAgentNames: readonly string[],
+  selectedRegisteredAgentNames: readonly string[],
 ): ModelOfAgentConfigurationsForAssignments => {
-  const uniqueRegisteredAgentNames = [...new Set(registeredAgentNames)].sort();
+  const uniqueRegisteredAgentNames = getUniqueRegisteredAgentNames(selectedRegisteredAgentNames);
   const agentConfigurationsQuery = useQuery({
     ...queriesOfSimulation.agentConfigurations(idOfVariant, uniqueRegisteredAgentNames),
     enabled: uniqueRegisteredAgentNames.length > EMPTY,
@@ -80,5 +83,5 @@ const useAgentConfigurationsForAssignments = (
   };
 };
 
-export { useAgentConfigurationsForAssignments };
+export { getUniqueRegisteredAgentNames, useAgentConfigurationsForAssignments };
 export type { ModelOfAgentConfigurationsForAssignments };

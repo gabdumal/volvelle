@@ -237,6 +237,20 @@ mod binding_tests {
         assert!(simulation_commands.contains("TrialInSimulationList"));
         assert!(simulation_commands.contains("ResponseOfSimulationSummary"));
         assert!(simulation_commands.contains("LudiiAgentsForGame"));
+        let creation_requirements = simulation_commands
+            .split("export type LudiiAgentsForGame = {")
+            .nth(1)
+            .and_then(|response| response.split("};").next())
+            .expect("missing minimal Ludii agent discovery projection");
+        let fields_of_creation_requirements = creation_requirements
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            fields_of_creation_requirements,
+            vec!["countOfPlayers: number,", "registeredAgentNames: string[],"]
+        );
         assert!(simulation_commands.contains("LudiiRegisteredAgent"));
         assert!(
             !simulation_commands.contains("DtoOfLudiiAgentsForGame")

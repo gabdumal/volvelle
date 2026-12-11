@@ -197,7 +197,7 @@ const ErrorStateForRouteToCreateSimulation = ({ error }: ErrorComponentProps) =>
 
 const ViewToCreateSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
-  const agentDiscovery = useLoaderData({ from: ID_OF_ROUTE_FOR_SIMULATION_CREATION });
+  const creationRequirements = useLoaderData({ from: ID_OF_ROUTE_FOR_SIMULATION_CREATION });
   const { project, prototype, refreshErrorOfContext, retryContext, variant } =
     useVariantRouteContext({
       idOfProject,
@@ -213,7 +213,7 @@ const ViewToCreateSimulation = () => {
     );
   }
 
-  if (agentDiscovery === null) {
+  if (creationRequirements === null) {
     return null;
   }
 
@@ -225,14 +225,14 @@ const ViewToCreateSimulation = () => {
   return (
     <PageToCreateSimulation
       ancestors={ancestors}
-      countOfPlayers={agentDiscovery.countOfPlayers}
+      countOfPlayers={creationRequirements.countOfPlayers}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
       idOfVariant={idOfVariant}
       key={idOfVariant}
       onRetryContext={retryContext}
       refreshErrorOfContext={refreshErrorOfContext}
-      registeredAgentNames={agentDiscovery.registeredAgentNames}
+      registeredAgentNames={creationRequirements.registeredAgentNames}
     />
   );
 };
@@ -246,7 +246,7 @@ const Route = createFileRoute(
     await loadQueryWithDevelopmentState({
       abortController,
       idOfRoute: ID_OF_ROUTE_FOR_SIMULATION_CREATION,
-      optionsOfQuery: queriesOfSimulation.agents(params.idOfVariant),
+      optionsOfQuery: queriesOfSimulation.creationRequirements(params.idOfVariant),
       preload,
       queryClient: context.queryClient,
     }),

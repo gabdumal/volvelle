@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
-  SCHEMA_OF_LUDII_REGISTERED_AGENT,
   SCHEMA_OF_RESULT_OF_TRIAL,
   SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY,
   SCHEMA_OF_SIMULATION_CREATION,
+  SCHEMA_OF_SIMULATION_CREATION_REQUIREMENTS,
   SCHEMA_OF_SIMULATION_DETAILS,
   SCHEMA_OF_SIMULATION_IN_QUEUE,
   SCHEMA_OF_SIMULATION_IN_VARIANT_LIST,
@@ -16,67 +15,41 @@ import {
   parseResultOfTrial,
 } from "@/features/simulations/data-access/schemas-of-simulation";
 
-const validAgent = {
-  className: "utils.RandomAI",
-  defaultLeniency: 0,
-  defaultMaxIterationsPerMove: 100,
-  defaultMaxSearchDepthPerMove: 4,
-  defaultMaxSecondsPerMove: 1,
-  error: null,
-  friendlyName: "Random",
-  registeredName: "Random",
-  seedability: "NOT_GUARANTEED",
-  seedabilityDetails: "Uses a non-seedable random source.",
-} as const;
-
-describe("Ludii agent discovery response schemas", () => {
-  it("accepts nullable agent configuration defaults and seedability metadata", () => {
-    expect(SCHEMA_OF_LUDII_REGISTERED_AGENT.safeParse(validAgent).success).toBe(true);
-    expect(
-      SCHEMA_OF_LUDII_REGISTERED_AGENT.safeParse({
-        ...validAgent,
-        defaultLeniency: null,
-        defaultMaxIterationsPerMove: null,
-        defaultMaxSearchDepthPerMove: null,
-        defaultMaxSecondsPerMove: null,
-      }).success,
-    ).toBe(true);
-  });
-
-  it("rejects malformed or unclassified agent metadata", () => {
-    expect(
-      SCHEMA_OF_LUDII_REGISTERED_AGENT.safeParse({ ...validAgent, seedability: "MAYBE" }).success,
-    ).toBe(false);
-    expect(
-      SCHEMA_OF_LUDII_REGISTERED_AGENT.safeParse({ ...validAgent, registeredName: "" }).success,
-    ).toBe(false);
-  });
-
-  it("validates the complete game-filtered discovery response", () => {
+describe("Simulation creation requirements response schema", () => {
+  it("accepts the minimal player-count and compatible-agent projection", () => {
     const response = {
       countOfPlayers: 2,
-      gameRandomnessSeedability: "GUARANTEED",
-      gameRandomnessSeedabilityDetails: "Ludii context RNG can be seeded.",
-      isAlternating: true,
-      isSimultaneous: false,
-      isStochastic: false,
-      javaVersion: "25.0.5",
-      nameOfGame: "Tic-Tac-Toe",
-      notes: ["Registry names are the persisted identifiers."],
       registeredAgentNames: ["Random", "UCT"],
-      version: "1.3.14",
     } as const;
 
-    expect(SCHEMA_OF_LUDII_AGENTS_FOR_GAME.safeParse(response).success).toBe(true);
+    expect(SCHEMA_OF_SIMULATION_CREATION_REQUIREMENTS.safeParse(response).success).toBe(true);
     expect(
-      SCHEMA_OF_LUDII_AGENTS_FOR_GAME.safeParse({ ...response, countOfPlayers: 0 }).success,
+      SCHEMA_OF_SIMULATION_CREATION_REQUIREMENTS.safeParse({
+        ...response,
+        countOfPlayers: 0,
+      }).success,
     ).toBe(false);
     expect(
-      SCHEMA_OF_LUDII_AGENTS_FOR_GAME.safeParse({
+      SCHEMA_OF_SIMULATION_CREATION_REQUIREMENTS.safeParse({
         ...response,
         registeredAgentNames: [""],
       }).success,
     ).toBe(false);
+  });
+
+  it("does not expose runtime metadata returned internally by Ludii", () => {
+    const parsed = SCHEMA_OF_SIMULATION_CREATION_REQUIREMENTS.parse({
+      countOfPlayers: 2,
+      gameRandomnessSeedability: "GUARANTEED",
+      javaVersion: "25",
+      registeredAgentNames: ["Random", "UCT"],
+      version: "1.3.14",
+    });
+
+    expect(parsed).toEqual({
+      countOfPlayers: 2,
+      registeredAgentNames: ["Random", "UCT"],
+    });
   });
 });
 

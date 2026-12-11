@@ -1,6 +1,6 @@
 # Simulation Creation, Lifecycle, Queue, and Notifications — Updated Migration Plan
 
-**Status:** Planned; this document replaces the previous execution/settings migration plan. No implementation is implied by this plan.
+**Status:** Milestone 1 implemented; Milestones 2–6 remain planned. This document replaces the previous execution/settings migration plan.
 
 **Purpose:** Simplify the create-simulation form and public lifecycle, make pause/resume/cancel match the user's workflow, preserve the existing persistent FIFO scheduler, and replace one-second frontend polling with event-driven invalidation without losing the currently supported cross-process visibility.
 
@@ -80,9 +80,9 @@ A watcher is suitable for the app's local database. Do not claim reliable cross-
 
 ## 2. Create form: current data and proposed simplification
 
-### 2.1 What is fetched today
+### 2.1 Baseline before Milestone 1
 
-The create route loads `list_ludii_agents_for_variant` through `queriesOfSimulation.agents(idOfVariant)`. Its `LudiiAgentsForGame` response contains more information than the form consumes:
+At the supplied baseline, the create route loaded `list_ludii_agents_for_variant` through `queriesOfSimulation.agents(idOfVariant)`. Its original `LudiiAgentsForGame` response contained more information than the form consumed:
 
 - `countOfPlayers` — used to create the player assignment fields.
 - `registeredAgentNames` — used to populate compatible-agent choices.
@@ -90,18 +90,18 @@ The create route loads `list_ludii_agents_for_variant` through `queriesOfSimulat
 
 The Rust create command independently re-reads the Variant snapshot and calls Ludii agent discovery/inspection when validating the submitted choices and building the immutable execution snapshot. Do not trust client-supplied runtime metadata in place of this server-side validation.
 
-The shared form currently calls `useAgentConfigurationsForAssignments(idOfVariant, registeredAgentNames)` with **every** compatible agent name as soon as the form mounts. This invokes `inspect_ludii_agents_for_variant` for all compatible agents, although a user assigns only a subset to players. The inspected response contains class/friendly names, agent details, default execution limits, and seedability information. The form needs those details only for agents currently selected in its assignments (principally to populate defaults and agent-limit UI).
+The shared form at that baseline called `useAgentConfigurationsForAssignments(idOfVariant, registeredAgentNames)` with **every** compatible agent name as soon as the form mounted. This invoked `inspect_ludii_agents_for_variant` for all compatible agents, although a user assigns only a subset to players. The inspected response contains class/friendly names, agent details, default execution limits, and seedability information. The form needs those details only for agents currently selected in its assignments (principally to populate defaults and agent-limit UI).
 
 The form also uses `useVariantRouteContext` to load Project, Prototype, and Variant data for the page, breadcrumbs, and navigation. Those are route context, not Ludii form configuration; retain the fields needed by the surrounding page rather than adding them to the simulation request.
 
-### 2.2 Proposed form data flow
+### 2.2 Implemented form data flow
 
-- [ ] Keep one initial agent-discovery request for the selected Variant, but expose a deliberately small form projection: `countOfPlayers` and `registeredAgentNames`. The underlying Ludii discovery operation can continue to return the richer internal model for Rust validation and snapshot construction.
-- [ ] Change the agent-configuration hook to derive the distinct, sorted `registeredAgentName` values from the **current form assignments**, not from the full compatible-agent list.
-- [ ] Inspect only selected agents. Re-run when a selected agent changes; reuse TanStack Query's existing key by Variant plus sorted unique agent names and retain the existing short stale time/cache behavior.
-- [ ] Do not inspect every compatible agent speculatively. If no selected agent needs custom/default limits, do not call `inspect_ludii_agents_for_variant` until it does.
-- [ ] Keep server-side agent compatibility validation and runtime-version/randomness capture in `create_simulation`. Do not add those values to client form state or the create request.
-- [ ] Use the separately supplied `merge-create-edit-simulation-forms(1).patch` as the shared create/edit-form baseline: it consolidates annotation schema and reuses `FormOfSimulation`. It does not solve eager all-agent inspection, so layer the selected-agent query change on top of it.
+- [x] Keep one initial agent-discovery request for the selected Variant, but expose a deliberately small form projection: `countOfPlayers` and `registeredAgentNames`. The underlying Ludii discovery operation continues to return the richer internal model for Rust validation and snapshot construction.
+- [x] Change the agent-configuration hook to derive the distinct, sorted `registeredAgentName` values from the **current form assignments**, not from the full compatible-agent list.
+- [x] Inspect only selected agents. Re-run when a selected agent changes; reuse TanStack Query's existing key by Variant plus sorted unique agent names and retain the existing short stale time/cache behavior.
+- [x] Do not inspect every compatible agent speculatively. If no selected agent needs custom/default limits, do not call `inspect_ludii_agents_for_variant` until it does.
+- [x] Keep server-side agent compatibility validation and runtime-version/randomness capture in `create_simulation`. Do not add those values to client form state or the create request.
+- [x] Use the separately supplied shared create/edit-form baseline: it consolidates annotation schema and reuses `FormOfSimulation`. This consolidation was already present in the supplied repository revision; Milestone 1 layers the selected-agent query change on top of it.
 
 The form should be driven by only the data it renders: player count, compatible agent names, and details for the selected agents. Do not introduce a generalized form-data endpoint unless the small projection cannot be represented cleanly through the existing query.
 
@@ -307,12 +307,12 @@ SQLite `PRAGMA data_version` detects commits made by other connections, includin
 
 ### Milestone 1 — Tighten creation data flow and document the wire contract
 
-- [ ] Apply the supplied shared create/edit form patch, if not already applied to this base revision.
-- [ ] Add the minimal creation-requirements projection and ensure the create page consumes only player count and compatible-agent names from initial discovery.
-- [ ] Drive agent inspection from selected form assignments, deduplicated and sorted; retain query caching.
-- [ ] Keep server-side validation and immutable snapshot construction unchanged in responsibility.
-- [ ] Add tests that the form does not inspect every compatible agent on mount and that changing a selected agent loads only the required details.
-- [ ] Add a request mapper test that asserts only editable values are sent and the response is created with `queued` status.
+- [x] Shared create/edit form consolidation was already present in the supplied revision.
+- [x] Add the minimal creation-requirements projection and ensure the create page consumes only player count and compatible-agent names from initial discovery.
+- [x] Drive agent inspection from selected form assignments, deduplicated and sorted; retain query caching.
+- [x] Keep server-side validation and immutable snapshot construction unchanged in responsibility.
+- [x] Add tests that no agent inspection occurs before a player selection and that changes inspect only the selected distinct agent names.
+- [x] Assert the create request mapper sends only editable values; the existing Rust creation-operation test confirms the persisted result is `queued` with all trials `pending`.
 
 **Exit:** the form loads only what it renders and only inspects agents it uses; server-side validation remains authoritative.
 

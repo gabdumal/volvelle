@@ -4,14 +4,14 @@ use tauri::State;
 
 use crate::{
     app::state::StateOfApp,
-    integrations::ludii::{LudiiAgentsForGame, LudiiRegisteredAgent, RuntimeOfLudii},
+    integrations::ludii::{DiscoveryOfLudiiAgentsForGame, LudiiRegisteredAgent, RuntimeOfLudii},
     shared::domain::ids::{IdOfSimulation, IdOfVariant, parse_typed_id},
 };
 
 use super::{
     coordinator::CoordinatorOfSimulations,
     dto::{
-        RequestToCreateSimulation, RequestToUpdateSimulationAnnotations,
+        LudiiAgentsForGame, RequestToCreateSimulation, RequestToUpdateSimulationAnnotations,
         ResponseOfSimulationCreation, ResponseOfSimulationDetails, ResponseOfSimulationLifecycle,
         ResponseOfSimulationQueueStatus, ResponseOfSimulationSummary, ResponseOfSimulationUpdate,
         SimulationInQueue, SimulationInVariantList, TrialInSimulationList,
@@ -68,8 +68,8 @@ where
     }
 }
 
-/// Lists the game-filtered agents exposed by Ludii for a variant's immutable snapshot.
-/// The shared Kotlin sidecar is started lazily by `RuntimeOfLudii` on this first request.
+/// Returns the player count and compatible agent names required by the create form.
+/// The richer discovery record stays inside Rust for create-time validation and snapshotting.
 #[tauri::command]
 #[specta::specta]
 pub async fn list_ludii_agents_for_variant(
@@ -86,10 +86,26 @@ pub async fn list_ludii_agents_for_variant(
     let content_of_source = variant.content_of_source;
     let selections = variant.selections;
 
-    run_ludii_operation_on_blocking_pool("agent_discovery", move || {
-        runtime
+    run_ludii_operation_on_blocking_pool("simulation_creation_requirements", move || {
+        let discovery = runtime
             .list_agents_for_game(&content_of_source, &selections)
-            .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)
+            .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
+        let count_of_players = u32::try_from(discovery.count_of_players).map_err(|_| {
+            ErrorOfSimulationCommand::RuntimeUnavailable(format!(
+                "Ludii reported an invalid player count: {}.",
+                discovery.count_of_players
+            ))
+        })?;
+        if count_of_players == 0 {
+            return Err(ErrorOfSimulationCommand::RuntimeUnavailable(
+                "Ludii reported a game with no players.".to_owned(),
+            ));
+        }
+
+        Ok(LudiiAgentsForGame {
+            count_of_players,
+            registered_agent_names: discovery.registered_agent_names,
+        })
     })
     .await
     .map_err(Into::into)
@@ -219,7 +235,7 @@ fn unique_registered_agent_names(registered_names: &[String]) -> Vec<String> {
 }
 
 fn ensure_agents_are_compatible(
-    discovery: &LudiiAgentsForGame,
+    discovery: &DiscoveryOfLudiiAgentsForGame,
     requested_names: &[String],
 ) -> Result<(), ErrorOfSimulationOperation> {
     let available_names = discovery
@@ -502,7 +518,7 @@ mod tests {
     use super::{ensure_agents_are_compatible, unique_registered_agent_names};
     use crate::{
         features::simulations::operations::ErrorOfSimulationOperation,
-        integrations::ludii::LudiiAgentsForGame,
+        integrations::ludii::DiscoveryOfLudiiAgentsForGame,
     };
 
     #[test]
@@ -519,7 +535,7 @@ mod tests {
 
     #[test]
     fn compatibility_validation_rejects_names_not_reported_by_ludii() {
-        let discovery = LudiiAgentsForGame {
+        let discovery = DiscoveryOfLudiiAgentsForGame {
             version: "1.3.14".to_owned(),
             java_version: "25".to_owned(),
             name_of_game: "Tic-Tac-Toe".to_owned(),

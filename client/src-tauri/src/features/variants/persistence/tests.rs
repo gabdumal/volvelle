@@ -28,13 +28,12 @@ async fn deletes_variant_without_simulations() {
         .await
         .unwrap();
 
-    let count = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM variants_of_prototype WHERE id = ?",
-    )
-    .bind(id_of_variant.to_string())
-    .fetch_one(&database)
-    .await
-    .unwrap();
+    let count =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM variants_of_prototype WHERE id = ?")
+            .bind(id_of_variant.to_string())
+            .fetch_one(&database)
+            .await
+            .unwrap();
     assert_eq!(count, 0);
 }
 
@@ -124,13 +123,12 @@ async fn refuses_variant_deletion_while_a_simulation_is_non_terminal() {
         result,
         Err(ErrorOfVariantPersistence::SimulationsRequireCancellation)
     ));
-    let variant_count = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM variants_of_prototype WHERE id = ?",
-    )
-    .bind(id_of_variant.to_string())
-    .fetch_one(&database)
-    .await
-    .unwrap();
+    let variant_count =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM variants_of_prototype WHERE id = ?")
+            .bind(id_of_variant.to_string())
+            .fetch_one(&database)
+            .await
+            .unwrap();
     let simulation_count =
         sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM simulations WHERE id = ?")
             .bind(id_of_simulation.to_string())

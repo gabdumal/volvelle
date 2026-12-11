@@ -32,19 +32,10 @@ const SCHEMA_OF_LUDII_REGISTERED_AGENT = z.object({
   seedabilityDetails: z.string(),
 }) satisfies z.ZodType<LudiiRegisteredAgent_Serialize>;
 
-const SCHEMA_OF_LUDII_AGENTS_FOR_GAME = z.object({
+const SCHEMA_OF_SIMULATION_CREATION_REQUIREMENTS = z.object({
   countOfPlayers: z.number().int().positive(),
-  gameRandomnessSeedability: z.enum(["GUARANTEED", "NOT_GUARANTEED", "UNVERIFIED"]),
-  gameRandomnessSeedabilityDetails: z.string(),
-  isAlternating: z.boolean(),
-  isSimultaneous: z.boolean(),
-  isStochastic: z.boolean(),
-  javaVersion: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
-  nameOfGame: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
-  notes: z.array(z.string()),
   registeredAgentNames: z.array(z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING)),
-  version: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
-}) satisfies z.ZodType<LudiiAgentsForGame>;
+}) satisfies z.ZodType<Pick<LudiiAgentsForGame, "countOfPlayers" | "registeredAgentNames">>;
 
 const createSchemaOfSimulationRecord = () =>
   z.object({
@@ -261,12 +252,12 @@ const parseResultOfTrial = (resultJson: string | null) => {
 
 export {
   SCHEMA_OF_DELETE_SIMULATION_RESPONSE,
-  SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
   SCHEMA_OF_LUDII_REGISTERED_AGENT,
   SCHEMA_OF_PLAYER_STATISTICS_IN_SIMULATION_SUMMARY,
   SCHEMA_OF_RESULT_OF_TRIAL,
   SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY,
   SCHEMA_OF_SIMULATION_CREATION,
+  SCHEMA_OF_SIMULATION_CREATION_REQUIREMENTS,
   SCHEMA_OF_SIMULATION_DETAILS,
   SCHEMA_OF_SIMULATION_IN_QUEUE,
   SCHEMA_OF_SIMULATION_IN_VARIANT_LIST,

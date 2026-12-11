@@ -14,7 +14,9 @@ import { queryFunctionWithDevelopmentState } from "@/shared/query/query-function
 const MILLISECONDS_OF_ACTIVE_SIMULATION_REFRESH = MILLISECONDS_PER_SECOND;
 // The queue is shared with other windows and processes; keep idle polling responsive to their work.
 const MILLISECONDS_OF_QUEUE_REFRESH = MILLISECONDS_PER_SECOND;
-const MINUTES_OF_AGENT_DISCOVERY_STALE_TIME = 5;
+const MINUTES_OF_SIMULATION_CREATION_DATA_STALE_TIME = 5;
+const MILLISECONDS_OF_SIMULATION_CREATION_DATA_STALE_TIME =
+  MINUTES_OF_SIMULATION_CREATION_DATA_STALE_TIME * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND;
 
 const shouldPollSimulation = (
   simulation: Pick<ResponseOfSimulationDetails, "status"> | null,
@@ -26,8 +28,9 @@ const getRefetchIntervalOfQueue = (error: unknown): number | false =>
 const keysOfSimulation = {
   agentConfigurations: (idOfVariant: string, registeredNames: readonly string[]) =>
     ["simulations", "agent-configurations", idOfVariant, ...registeredNames] as const,
-  agents: (idOfVariant: string) => ["simulations", "agents", idOfVariant] as const,
   all: ["simulations"] as const,
+  creationRequirements: (idOfVariant: string) =>
+    ["simulations", "creation-requirements", idOfVariant] as const,
   detail: (idOfSimulation: string) => ["simulations", "detail", idOfSimulation] as const,
   details: () => ["simulations", "detail"] as const,
   list: (idOfVariant: string) => ["simulations", "list", idOfVariant] as const,
@@ -47,19 +50,17 @@ const queriesOfSimulation = {
       ),
       queryKey: keysOfSimulation.agentConfigurations(idOfVariant, uniqueRegisteredNames),
       retry: false,
-      staleTime:
-        MINUTES_OF_AGENT_DISCOVERY_STALE_TIME * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND,
+      staleTime: MILLISECONDS_OF_SIMULATION_CREATION_DATA_STALE_TIME,
     });
   },
-  agents: (idOfVariant: string) =>
-    queryOptions<DataOfDevelopmentQuery<"simulations:agents">>({
+  creationRequirements: (idOfVariant: string) =>
+    queryOptions<DataOfDevelopmentQuery<"simulations:creation-requirements">>({
       queryFn: queryFunctionWithDevelopmentState(
-        "simulations:agents",
-        async () => await apiOfSimulation.listAgents(idOfVariant),
+        "simulations:creation-requirements",
+        async () => await apiOfSimulation.getCreationRequirements(idOfVariant),
       ),
-      queryKey: keysOfSimulation.agents(idOfVariant),
-      staleTime:
-        MINUTES_OF_AGENT_DISCOVERY_STALE_TIME * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND,
+      queryKey: keysOfSimulation.creationRequirements(idOfVariant),
+      staleTime: MILLISECONDS_OF_SIMULATION_CREATION_DATA_STALE_TIME,
     }),
   detail: (idOfSimulation: string) =>
     queryOptions<DataOfDevelopmentQuery<"simulations:detail">>({

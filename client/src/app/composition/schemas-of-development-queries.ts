@@ -11,8 +11,8 @@ import {
   SCHEMA_OF_PROTOTYPE_LIST,
 } from "@/features/prototypes/data-access/schemas-of-prototype";
 import {
-  SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
   SCHEMA_OF_LUDII_REGISTERED_AGENT,
+  SCHEMA_OF_SIMULATION_CREATION_REQUIREMENTS,
   SCHEMA_OF_SIMULATION_DETAILS,
   SCHEMA_OF_SIMULATION_IN_QUEUE,
   SCHEMA_OF_SIMULATION_IN_VARIANT_LIST,
@@ -32,7 +32,7 @@ const SCHEMAS_OF_DEVELOPMENT_QUERIES = {
   "prototypes:detail": SCHEMA_OF_PROTOTYPE_DETAILS,
   "prototypes:list": SCHEMA_OF_PROTOTYPE_LIST,
   "simulations:agent-configurations": z.array(SCHEMA_OF_LUDII_REGISTERED_AGENT),
-  "simulations:agents": SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
+  "simulations:creation-requirements": SCHEMA_OF_SIMULATION_CREATION_REQUIREMENTS,
   "simulations:detail": SCHEMA_OF_SIMULATION_DETAILS,
   "simulations:list": z.array(SCHEMA_OF_SIMULATION_IN_VARIANT_LIST),
   "simulations:queue": z.array(SCHEMA_OF_SIMULATION_IN_QUEUE),

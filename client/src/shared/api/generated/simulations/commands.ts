@@ -6,8 +6,8 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	/**
-	 *  Lists the game-filtered agents exposed by Ludii for a variant's immutable snapshot.
-	 *  The shared Kotlin sidecar is started lazily by `RuntimeOfLudii` on this first request.
+	 *  Returns the player count and compatible agent names required by the create form.
+	 *  The richer discovery record stays inside Rust for create-time validation and snapshotting.
 	 */
 	listLudiiAgentsForVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<LudiiAgentsForGame, CommandErrorOfSimulation>(__TAURI_INVOKE("list_ludii_agents_for_variant", { idOfVariant }, options)),
 	inspectLudiiAgentsForVariant: (idOfVariant: string, registeredNames: string[], options?: InvokeOptions) => typedError<LudiiRegisteredAgent_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("inspect_ludii_agents_for_variant", { idOfVariant, registeredNames }, options)),
@@ -57,17 +57,8 @@ export type CommandErrorOfSimulation = {
 };
 
 export type LudiiAgentsForGame = {
-	version: string,
-	javaVersion: string,
-	nameOfGame: string,
 	countOfPlayers: number,
-	isAlternating: boolean,
-	isSimultaneous: boolean,
-	isStochastic: boolean,
-	gameRandomnessSeedability: string,
-	gameRandomnessSeedabilityDetails: string,
 	registeredAgentNames: string[],
-	notes: string[],
 };
 
 export type LudiiRegisteredAgent = LudiiRegisteredAgent_Serialize | LudiiRegisteredAgent_Deserialize;

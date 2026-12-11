@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import {
   SCHEMA_OF_DELETE_SIMULATION_RESPONSE,
-  SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
   SCHEMA_OF_LUDII_REGISTERED_AGENT,
   SCHEMA_OF_SIMULATION_CREATION,
+  SCHEMA_OF_SIMULATION_CREATION_REQUIREMENTS,
   SCHEMA_OF_SIMULATION_DETAILS,
   SCHEMA_OF_SIMULATION_IN_QUEUE,
   SCHEMA_OF_SIMULATION_IN_VARIANT_LIST,
@@ -21,6 +21,7 @@ import {
 } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfSimulation,
+  type LudiiAgentsForGame,
   type RequestToCreateSimulation_Deserialize as RequestToCreateSimulationDeserialize,
   type RequestToUpdateSimulationAnnotations,
   type ResponseOfSimulationCreation_Serialize,
@@ -75,6 +76,16 @@ const apiOfSimulation = {
       nameOfResource: "simulation details",
       schema: SCHEMA_OF_SIMULATION_DETAILS,
     }),
+  getCreationRequirements: async (idOfVariant: string) =>
+    await executeSimulationCommand<
+      Pick<LudiiAgentsForGame, "countOfPlayers" | "registeredAgentNames">
+    >({
+      command: async () => await commands.listLudiiAgentsForVariant(idOfVariant),
+      commandIdentifier: "list_ludii_agents_for_variant",
+      commandName: "load simulation creation requirements",
+      nameOfResource: "simulation creation requirements",
+      schema: SCHEMA_OF_SIMULATION_CREATION_REQUIREMENTS,
+    }),
   getQueueStatus: async () =>
     await executeSimulationCommand({
       command: async () => await commands.getSimulationQueueStatus(),
@@ -107,14 +118,6 @@ const apiOfSimulation = {
       commandName: "load simulations for this variant",
       nameOfResource: "simulation list",
       schema: SCHEMA_OF_SIMULATION_IN_VARIANT_LIST.array(),
-    }),
-  listAgents: async (idOfVariant: string) =>
-    await executeSimulationCommand({
-      command: async () => await commands.listLudiiAgentsForVariant(idOfVariant),
-      commandIdentifier: "list_ludii_agents_for_variant",
-      commandName: "load agents compatible with this variant",
-      nameOfResource: "game-compatible Ludii agents",
-      schema: SCHEMA_OF_LUDII_AGENTS_FOR_GAME,
     }),
   listQueued: async () =>
     await executeSimulationCommand({

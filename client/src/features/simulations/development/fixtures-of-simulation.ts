@@ -396,28 +396,17 @@ const REGISTERED_AGENTS = [
 
 const EMPTY_REGISTERED_AGENTS: LudiiRegisteredAgent_Serialize[] = [];
 
-const AGENTS_FOR_VARIANT = {
+const SIMULATION_CREATION_REQUIREMENTS = {
   countOfPlayers: 2,
-  gameRandomnessSeedability: "GUARANTEED",
-  gameRandomnessSeedabilityDetails: "The game does not use unseeded randomness.",
-  isAlternating: true,
-  isSimultaneous: false,
-  isStochastic: false,
-  javaVersion: VERSION_OF_JAVA,
-  nameOfGame: "Adugo",
-  notes: [],
   registeredAgentNames: REGISTERED_AGENTS.map((agent) => agent.registeredName),
-  version: VERSION_OF_LUDII,
-} satisfies LudiiAgentsForGame;
+} satisfies Pick<LudiiAgentsForGame, "countOfPlayers" | "registeredAgentNames">;
 
-const AGENTS_FOR_VARIANT_WITHOUT_REGISTERED_AGENTS = {
-  ...AGENTS_FOR_VARIANT,
+const SIMULATION_CREATION_REQUIREMENTS_WITHOUT_AGENTS = {
+  ...SIMULATION_CREATION_REQUIREMENTS,
   registeredAgentNames: [],
-} satisfies LudiiAgentsForGame;
+} satisfies Pick<LudiiAgentsForGame, "countOfPlayers" | "registeredAgentNames">;
 
 export {
-  AGENTS_FOR_VARIANT,
-  AGENTS_FOR_VARIANT_WITHOUT_REGISTERED_AGENTS,
   COMPLETED_SIMULATION,
   COMPLETED_TRIALS,
   EMPTY_QUEUED_SIMULATIONS,
@@ -427,6 +416,8 @@ export {
   QUEUED_SIMULATION,
   REGISTERED_AGENTS,
   SIMULATION,
+  SIMULATION_CREATION_REQUIREMENTS,
+  SIMULATION_CREATION_REQUIREMENTS_WITHOUT_AGENTS,
   SIMULATION_QUEUE_STATUS,
   SIMULATION_QUEUE_STATUS_ACTIVE,
   SIMULATION_QUEUE_STATUS_IDLE,

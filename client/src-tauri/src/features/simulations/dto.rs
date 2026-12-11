@@ -8,6 +8,13 @@ use super::{
     },
 };
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LudiiAgentsForGame {
+    pub count_of_players: u32,
+    pub registered_agent_names: Vec<String>,
+}
+
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RequestToUpdateSimulationAnnotations {
@@ -275,7 +282,7 @@ impl ToLowerCamelCase for String {
 #[cfg(test)]
 mod tests {
     use super::{
-        AssignmentOfAgentForSimulation, RequestToCreateSimulation,
+        AssignmentOfAgentForSimulation, LudiiAgentsForGame, RequestToCreateSimulation,
         RequestToUpdateSimulationAnnotations, StatusOfSimulation,
     };
     use crate::{
@@ -306,6 +313,22 @@ mod tests {
                 parameters_json: Some("{}".to_owned()),
             }],
         }
+    }
+
+    #[test]
+    fn ludii_agent_discovery_exposes_only_simulation_creation_requirements() {
+        let requirements = LudiiAgentsForGame {
+            count_of_players: 2,
+            registered_agent_names: vec!["Random".to_owned(), "UCT".to_owned()],
+        };
+
+        assert_eq!(
+            serde_json::to_value(requirements).unwrap(),
+            serde_json::json!({
+                "countOfPlayers": 2,
+                "registeredAgentNames": ["Random", "UCT"]
+            })
+        );
     }
 
     #[test]

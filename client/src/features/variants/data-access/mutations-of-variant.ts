@@ -89,7 +89,7 @@ const removeSimulationQueriesOfVariant = (
 
   removeQueriesFromQueryCache(queryClient, [
     keysOfSimulation.list(idOfVariant),
-    keysOfSimulation.agents(idOfVariant),
+    keysOfSimulation.creationRequirements(idOfVariant),
     ...Array.from(idsOfSimulations).flatMap((idOfSimulation) => [
       keysOfSimulation.detail(idOfSimulation),
       keysOfSimulation.summary(idOfSimulation),

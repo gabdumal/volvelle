@@ -12,7 +12,7 @@ import { queriesOfSimulation } from "@/features/simulations/data-access/queries-
 import { DECIMAL_PLACES_FOR_PERCENTAGE } from "@/features/simulations/model/utilities-of-simulation";
 import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for-simulation-status";
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
-import { useSimulationQueueViewModel } from "@/routes/simulations/queue/use-simulation-queue-view-model";
+import { useSimulationQueueViewModel } from "@/routes/simulations/queue/-use-simulation-queue-view-model";
 import { Feedback } from "@/shared/components/feedback/feedback";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";

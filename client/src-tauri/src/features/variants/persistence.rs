@@ -735,12 +735,11 @@ pub async fn delete_variant(
 ) -> Result<(), ErrorOfVariantPersistence> {
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
 
-    let prototype_exists = sqlx::query_scalar::<_, i64>(
-        "SELECT EXISTS(SELECT 1 FROM prototypes WHERE id = ?)",
-    )
-    .bind(id_of_prototype.to_string())
-    .fetch_one(&mut *transaction)
-    .await?;
+    let prototype_exists =
+        sqlx::query_scalar::<_, i64>("SELECT EXISTS(SELECT 1 FROM prototypes WHERE id = ?)")
+            .bind(id_of_prototype.to_string())
+            .fetch_one(&mut *transaction)
+            .await?;
     if prototype_exists == 0 {
         return Err(ErrorOfVariantPersistence::PrototypeNotFound);
     }
@@ -780,13 +779,12 @@ pub async fn delete_variant(
         .execute(&mut *transaction)
         .await?;
 
-    let result = sqlx::query(
-        "DELETE FROM variants_of_prototype WHERE id = ? AND id_of_prototype = ?",
-    )
-    .bind(id_of_variant.to_string())
-    .bind(id_of_prototype.to_string())
-    .execute(&mut *transaction)
-    .await?;
+    let result =
+        sqlx::query("DELETE FROM variants_of_prototype WHERE id = ? AND id_of_prototype = ?")
+            .bind(id_of_variant.to_string())
+            .bind(id_of_prototype.to_string())
+            .execute(&mut *transaction)
+            .await?;
     if result.rows_affected() == 0 {
         return Err(ErrorOfVariantPersistence::VariantNotFound);
     }
