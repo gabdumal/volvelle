@@ -8,7 +8,7 @@ The work is intentionally incremental. Each step should improve a shared abstrac
 
 ## Status review — 2026-12-11
 
-The page abstraction (Step 1) and mutually exclusive query-state rendering (Priority 1) are complete. The remaining opportunities below were rechecked against the current Option–Item frontend rather than carried forward mechanically from the original inspection.
+The page abstraction (Step 1), mutually exclusive query-state rendering (Priority 1), repeated query-state derivation (Priority 2), and missing-Variant page reuse (Priority 3) are complete. The remaining query-state projections were rechecked across the current frontend; Origin configuration presentation was intentionally left unchanged.
 
 ## Inspection process
 
@@ -109,30 +109,24 @@ The following findings were recorded during the initial inspection and were deli
 
 ### Priority 2 — Centralize repeated state-derived values
 
-**Current status:** One focused opportunity remains; the original form-error item is obsolete.
+**Status: implemented.**
 
-**Remaining target:**
+- `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/index.tsx` now derives Option content, the blocking error, and the refresh warning from one exhaustive IIFE `switch` over `stateOfConfiguration.kind`. The page keeps its existing Section and Entry wrappers; only state interpretation is consolidated.
+- `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create/-components/use-agent-configurations-for-assignments.ts` now derives agent data, inspection feedback, and both error values from one exhaustive IIFE `switch` rather than separately checking the same discriminant in the returned object.
+- `client/src/routes/simulations/queue/-use-simulation-queue-view-model.ts` now projects each queue-related `StateOfQuery` once through a local exhaustive IIFE `switch`. Data, errors, refresh errors, and loading flags are read from that projection instead of repeated `kind` checks.
 
-- `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/index.tsx`
-
-The Variant details page reads `stateOfConfiguration.kind` in multiple parts of the same section to derive Option labels, loading/error feedback, and refresh warnings. Consolidate these state-derived view values in one small local derivation (or a focused IIFE `switch`) while keeping the `Section` wrapper and the fallback description visible when labels are unavailable. Do not force the entire page into a large state switch.
-
-**Closed candidate:**
-
-The old `variants/create/-components/form-of-variant-creation.tsx` target no longer exists. Creation now uses the shared `variants/-shared/form-of-variant.tsx`, where the former repeated `submissionError.kind` classification is no longer present; server field errors are mapped once through `getServerFieldError`. No replacement refactor is needed.
+The old `variants/create/-components/form-of-variant-creation.tsx` target remains closed: creation uses the shared `variants/-shared/form-of-variant.tsx`, where server field errors are mapped once through `getServerFieldError`. No replacement refactor is needed.
 
 ### Priority 3 — Remove repeated route-state page definitions and normalize small finite choices
 
-**Current status:** One small route-rendering duplication remains. The other original candidates do not justify a refactor in their current form.
+**Status: implemented for the justified route duplication.**
 
-**Remaining target:**
-
-- `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit/route.tsx`: `StateOfMissingVariantRoute` already renders the centered missing-Variant page, but `ViewToEditVariant` duplicates that exact page when its loaded Variant is absent. Reuse the helper (or extract a shared renderer accepting the IDs) so the missing state has one page definition. Preserve the same route params and layout.
+- `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit/route.tsx`: `ViewToEditVariant` now renders `StateOfMissingVariantRoute` when the Variant is absent, reusing the same page component registered as `notFoundComponent`. The route params, centered layout, and missing-entity content are unchanged.
 
 **Reviewed and intentionally not refactored:**
 
 - `client/src/shared/components/feedback/states/state-of-pending-content.tsx`: it has one presentation; callers decide page centering through the surrounding `Page`. There is no current `empty`/`centered` finite choice in this component, so adding a variant now would create an unused abstraction.
-- `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/section-of-prototype-configuration.tsx`: the two-case `origin.kind` ternary is already clear and does not benefit from a `switch`. The Origin Option `selectionMode` is not currently rendered; that is a domain-redesign presentation gap tracked in `volvelle-domain-redesign-plan.md`, not a generic conditional-refactoring task. Once the mode is displayed, choose the simplest exhaustive rendering that improves clarity; do not introduce a switch just to satisfy a convention.
+- `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/section-of-prototype-configuration.tsx`: the two-case `origin.kind` ternary is already clear and does not benefit from a `switch`. The existing Origin configuration badge presentation was reviewed and intentionally left unchanged; this refactoring pass does not add labels or alter its layout.
 
 **Reason:** Reuse should remove a real duplicate, and finite-state syntax should make the choices clearer. Do not add props or abstractions for hypothetical states.
 
@@ -147,8 +141,8 @@ The old `variants/create/-components/form-of-variant-creation.tsx` target no lon
 
 - [x] Step 1 — Consolidate the `Page` abstraction and entity-load error page.
 - [x] Priority 1 — Consolidate mutually exclusive query-state rendering.
-- [ ] Priority 2 — Consolidate the remaining repeated configuration-query state derivation in Variant details.
+- [x] Priority 2 — Consolidate repeated query-state derivation in Variant details and similar agent-configuration and simulation-queue view models.
 - [x] Priority 2 creation-form candidate — closed; the original duplicate classification no longer exists.
-- [ ] Priority 3 — Reuse the missing-Variant page definition in the edit route.
+- [x] Priority 3 — Reuse the missing-Variant page definition in the edit route.
 - [x] Priority 3 pending-state and `origin.kind` candidates — reviewed; no refactor is justified.
-- [x] Priority 3 `selectionMode` candidate — moved to the domain-redesign UI gap; implement as part of Origin configuration presentation, not as a standalone switch cleanup.
+- [x] Origin configuration presentation — reviewed and intentionally left unchanged; no badge or layout changes were requested.

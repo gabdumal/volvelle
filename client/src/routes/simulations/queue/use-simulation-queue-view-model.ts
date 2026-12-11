@@ -8,29 +8,79 @@ import { percentageOfTotal } from "@/features/simulations/model/utilities-of-sim
 import { EMPTY } from "@/shared/lib/utils";
 import { type StateOfQuery, stateOfQuery } from "@/shared/query/state-of-query";
 
-const errorOfQueryState = (state: StateOfQuery<unknown>): Error | null =>
-  state.kind === "error" ? state.error : null;
+interface ViewOfQueryState<TData> {
+  data: TData | null;
+  error: Error | null;
+  hasData: boolean;
+  isLoading: boolean;
+  refreshError: Error | null;
+}
 
-const refreshErrorOfQueryState = (state: StateOfQuery<unknown>): Error | null =>
-  state.kind === "data" ? (state.refreshError ?? null) : null;
+const viewOfQueryState = <TData>(state: StateOfQuery<TData>): ViewOfQueryState<TData> =>
+  (() => {
+    switch (state.kind) {
+      case "data":
+        return {
+          data: state.data,
+          error: null,
+          hasData: true,
+          isLoading: false,
+          refreshError: state.refreshError ?? null,
+        };
+
+      case "error":
+        return {
+          data: null,
+          error: state.error,
+          hasData: false,
+          isLoading: false,
+          refreshError: null,
+        };
+
+      case "loading":
+        return {
+          data: null,
+          error: null,
+          hasData: false,
+          isLoading: true,
+          refreshError: null,
+        };
+
+      case "idle":
+        return {
+          data: null,
+          error: null,
+          hasData: false,
+          isLoading: false,
+          refreshError: null,
+        };
+
+      default: {
+        const unhandledState: never = state;
+        throw new Error("Unsupported query state.", { cause: unhandledState });
+      }
+    }
+  })();
 
 const useSimulationQueueViewModel = () => {
   const queueStatusQuery = useQuery(queriesOfSimulation.queueStatus());
   const queueQuery = useQuery(queriesOfSimulation.queue());
   const stateOfQueueStatus = stateOfQuery(queueStatusQuery);
   const stateOfQueue = stateOfQuery(queueQuery);
-  const queueStatus = stateOfQueueStatus.kind === "data" ? stateOfQueueStatus.data : null;
-  const queuedSimulations = stateOfQueue.kind === "data" ? stateOfQueue.data : [];
-  const hasQueueStatusData = stateOfQueueStatus.kind === "data";
-  const hasQueuedSimulationsData = stateOfQueue.kind === "data";
+  const viewOfQueueStatus = viewOfQueryState(stateOfQueueStatus);
+  const viewOfQueue = viewOfQueryState(stateOfQueue);
+  const queueStatus = viewOfQueueStatus.data;
+  const queuedSimulations = viewOfQueue.data ?? [];
+  const hasQueueStatusData = viewOfQueueStatus.hasData;
+  const hasQueuedSimulationsData = viewOfQueue.hasData;
   const idOfActiveSimulation = queueStatus?.idOfActiveSimulation ?? null;
   const activeSimulationQuery = useQuery({
     ...queriesOfSimulation.detail(idOfActiveSimulation ?? ""),
     enabled: idOfActiveSimulation !== null,
   });
   const stateOfActiveSimulation = stateOfQuery(activeSimulationQuery);
-  const activeSimulation =
-    stateOfActiveSimulation.kind === "data" ? stateOfActiveSimulation.data : null;
+  const viewOfActiveSimulation = viewOfQueryState(stateOfActiveSimulation);
+  const activeSimulation = viewOfActiveSimulation.data;
   const activeSimulationSummaryQuery = useQuery({
     ...queriesOfSimulation.summary(
       idOfActiveSimulation ?? "",
@@ -39,8 +89,8 @@ const useSimulationQueueViewModel = () => {
     enabled: idOfActiveSimulation !== null && activeSimulation !== null,
   });
   const stateOfActiveSimulationSummary = stateOfQuery(activeSimulationSummaryQuery);
-  const summaryOfActiveSimulation =
-    stateOfActiveSimulationSummary.kind === "data" ? stateOfActiveSimulationSummary.data : null;
+  const viewOfActiveSimulationSummary = viewOfQueryState(stateOfActiveSimulationSummary);
+  const summaryOfActiveSimulation = viewOfActiveSimulationSummary.data;
   const workerPoolCapacity = queueStatus?.workerPoolCapacity ?? EMPTY;
   const countOfLeasedWorkers = Math.min(
     queueStatus?.countOfLeasedWorkers ?? EMPTY,
@@ -73,26 +123,26 @@ const useSimulationQueueViewModel = () => {
     countOfQueuedSimulations: hasQueuedSimulationsData
       ? queuedSimulations.length
       : (queueStatus?.countOfQueuedSimulations ?? EMPTY),
-    errorOfActiveSimulation: errorOfQueryState(stateOfActiveSimulation),
-    errorOfActiveSimulationSummary: errorOfQueryState(stateOfActiveSimulationSummary),
-    errorOfQueueStatus: errorOfQueryState(stateOfQueueStatus),
-    errorOfQueuedSimulations: errorOfQueryState(stateOfQueue),
+    errorOfActiveSimulation: viewOfActiveSimulation.error,
+    errorOfActiveSimulationSummary: viewOfActiveSimulationSummary.error,
+    errorOfQueueStatus: viewOfQueueStatus.error,
+    errorOfQueuedSimulations: viewOfQueue.error,
     hasQueueStatusData,
     hasQueuedSimulations: queuedSimulations.length > EMPTY,
     hasQueuedSimulationsData,
     idOfActiveSimulation,
     isActiveSimulationPending:
-      stateOfActiveSimulation.kind === "loading" && idOfActiveSimulation !== null,
+      viewOfActiveSimulation.isLoading && idOfActiveSimulation !== null,
     isActiveSimulationSummaryPending:
-      stateOfActiveSimulationSummary.kind === "loading" && activeSimulation !== null,
-    isQueueStatusPending: stateOfQueueStatus.kind === "loading",
-    isQueuedSimulationsPending: stateOfQueue.kind === "loading",
+      viewOfActiveSimulationSummary.isLoading && activeSimulation !== null,
+    isQueueStatusPending: viewOfQueueStatus.isLoading,
+    isQueuedSimulationsPending: viewOfQueue.isLoading,
     percentageOfWorkerPoolInUse: percentageOfTotal(countOfLeasedWorkers, workerPoolCapacity),
     queuedSimulations,
-    refreshErrorOfActiveSimulation: refreshErrorOfQueryState(stateOfActiveSimulation),
-    refreshErrorOfActiveSimulationSummary: refreshErrorOfQueryState(stateOfActiveSimulationSummary),
-    refreshErrorOfQueueStatus: refreshErrorOfQueryState(stateOfQueueStatus),
-    refreshErrorOfQueuedSimulations: refreshErrorOfQueryState(stateOfQueue),
+    refreshErrorOfActiveSimulation: viewOfActiveSimulation.refreshError,
+    refreshErrorOfActiveSimulationSummary: viewOfActiveSimulationSummary.refreshError,
+    refreshErrorOfQueueStatus: viewOfQueueStatus.refreshError,
+    refreshErrorOfQueuedSimulations: viewOfQueue.refreshError,
     retryActiveSimulation,
     retryActiveSimulationSummary,
     retryQueue,

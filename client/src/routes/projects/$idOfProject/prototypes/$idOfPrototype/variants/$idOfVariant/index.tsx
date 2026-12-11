@@ -56,6 +56,43 @@ const SectionOfVariantConfiguration = ({
     retry: false,
   });
   const stateOfConfiguration = stateOfQuery(queryOfConfiguration);
+  const configurationView = (() => {
+    switch (stateOfConfiguration.kind) {
+      case "data":
+        return {
+          error: null,
+          options: (
+            <BadgesOfVariantOptionSelections
+              options={stateOfConfiguration.data.options}
+              variant={variant}
+            />
+          ),
+          refreshError: stateOfConfiguration.refreshError ?? null,
+        };
+
+      case "error":
+        return {
+          error: stateOfConfiguration.error,
+          options: <p className="text-xs text-muted-foreground">Option labels are unavailable.</p>,
+          refreshError: null,
+        };
+
+      case "loading":
+        return {
+          error: null,
+          options: <Skeleton aria-label="Loading options" className="mt-2 h-6 w-40" />,
+          refreshError: null,
+        };
+
+      case "idle":
+        return { error: null, options: null, refreshError: null };
+
+      default: {
+        const unhandledState: never = stateOfConfiguration;
+        throw new Error("Unsupported query state.", { cause: unhandledState });
+      }
+    }
+  })();
   const retryConfiguration = async (): Promise<void> => {
     await queryOfConfiguration.refetch({ throwOnError: true });
   };
@@ -63,22 +100,7 @@ const SectionOfVariantConfiguration = ({
   return (
     <Section title="Configuration">
       <ListOfDescriptionEntries>
-        <EntryOfDescriptionList term="Options">
-          {stateOfConfiguration.kind === "data" ? (
-            <BadgesOfVariantOptionSelections
-              options={stateOfConfiguration.data.options}
-              variant={variant}
-            />
-          ) : null}
-
-          {stateOfConfiguration.kind === "loading" ? (
-            <Skeleton aria-label="Loading options" className="mt-2 h-6 w-40" />
-          ) : null}
-
-          {stateOfConfiguration.kind === "error" ? (
-            <p className="text-xs text-muted-foreground">Option and Item labels are unavailable.</p>
-          ) : null}
-        </EntryOfDescriptionList>
+        <EntryOfDescriptionList term="Options">{configurationView.options}</EntryOfDescriptionList>
 
         <EntryOfDescriptionList term="Origins">
           {variant.origins.length > EMPTY ? (
@@ -95,23 +117,22 @@ const SectionOfVariantConfiguration = ({
         </EntryOfDescriptionList>
       </ListOfDescriptionEntries>
 
-      {stateOfConfiguration.kind === "error" ? (
+      {configurationView.error === null ? null : (
         <StateOfDataLoadingError
           description="The options reference could not be loaded. Variant details and simulation navigation remain available."
-          error={stateOfConfiguration.error}
+          error={configurationView.error}
           onRetry={retryConfiguration}
           title="Prototype configuration unavailable"
         />
-      ) : null}
+      )}
 
-      {stateOfConfiguration.kind === "data" &&
-      typeof stateOfConfiguration.refreshError !== "undefined" ? (
+      {configurationView.refreshError === null ? null : (
         <DataRefreshWarning
-          error={stateOfConfiguration.refreshError}
+          error={configurationView.refreshError}
           headingLevel="h3"
           onRetry={retryConfiguration}
         />
-      ) : null}
+      )}
     </Section>
   );
 };

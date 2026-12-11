@@ -34,6 +34,46 @@ const useAgentConfigurationsForAssignments = (
     enabled: registeredNamesOfSelectedAgents.length > EMPTY,
   });
   const stateOfAgentConfigurations = stateOfQuery(agentConfigurationsQuery);
+  const agentConfigurationsView = (() => {
+    switch (stateOfAgentConfigurations.kind) {
+      case "data":
+        return {
+          agentConfigurations: stateOfAgentConfigurations.data,
+          errorOfAgentConfigurations: null,
+          refreshErrorOfAgentConfigurations: stateOfAgentConfigurations.refreshError ?? null,
+          registeredNamesOfAgentsBeingInspected: [],
+        };
+
+      case "error":
+        return {
+          agentConfigurations: [],
+          errorOfAgentConfigurations: stateOfAgentConfigurations.error,
+          refreshErrorOfAgentConfigurations: null,
+          registeredNamesOfAgentsBeingInspected: [],
+        };
+
+      case "loading":
+        return {
+          agentConfigurations: [],
+          errorOfAgentConfigurations: null,
+          refreshErrorOfAgentConfigurations: null,
+          registeredNamesOfAgentsBeingInspected: registeredNamesOfSelectedAgents,
+        };
+
+      case "idle":
+        return {
+          agentConfigurations: [],
+          errorOfAgentConfigurations: null,
+          refreshErrorOfAgentConfigurations: null,
+          registeredNamesOfAgentsBeingInspected: [],
+        };
+
+      default: {
+        const unhandledState: never = stateOfAgentConfigurations;
+        throw new Error("Unsupported query state.", { cause: unhandledState });
+      }
+    }
+  })();
 
   const handleAgentSelected = (numberOfPlayer: number, registeredName: string): void => {
     setRegisteredNamesByPlayer((current) => ({ ...current, [numberOfPlayer]: registeredName }));
@@ -44,17 +84,8 @@ const useAgentConfigurationsForAssignments = (
   };
 
   return {
-    agentConfigurations:
-      stateOfAgentConfigurations.kind === "data" ? stateOfAgentConfigurations.data : [],
-    errorOfAgentConfigurations:
-      stateOfAgentConfigurations.kind === "error" ? stateOfAgentConfigurations.error : null,
+    ...agentConfigurationsView,
     handleAgentSelected,
-    refreshErrorOfAgentConfigurations:
-      stateOfAgentConfigurations.kind === "data"
-        ? (stateOfAgentConfigurations.refreshError ?? null)
-        : null,
-    registeredNamesOfAgentsBeingInspected:
-      stateOfAgentConfigurations.kind === "loading" ? registeredNamesOfSelectedAgents : [],
     retryAgentConfigurations,
   };
 };

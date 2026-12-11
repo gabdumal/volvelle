@@ -131,11 +131,7 @@ const ViewToEditVariant = () => {
     });
 
   if (typeof variant === "undefined") {
-    return (
-      <Page contentLayout="centered">
-        <StateOfMissingVariant idOfProject={idOfProject} idOfPrototype={idOfPrototype} />
-      </Page>
-    );
+    return <StateOfMissingVariantRoute />;
   }
 
   return (
