@@ -142,6 +142,15 @@ const SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY = z
               maxSecondsPerMove: z.number().nullable(),
             })
             .loose(),
+          defaultsOfAgent: z
+            .object({
+              leniency: z.number().nullable(),
+              maxIterationsPerMove: z.number().int().nullable(),
+              maxSearchDepthPerMove: z.number().int().nullable(),
+              maxSecondsPerMove: z.number().nullable(),
+            })
+            .nullable()
+            .optional(),
           numberOfPlayer: z.number().int().positive(),
           registeredAgentName: z.string(),
         })

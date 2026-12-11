@@ -18,6 +18,9 @@ interface PropsOfSectionOfSimulationPlayerAssignments {
   configuration: ConfigurationOfSimulationForDisplay | null;
 }
 
+const formatPlayerAssignmentValue = (value: number | null | undefined, suffix = ""): string =>
+  typeof value === "number" ? `${value.toLocaleString()}${suffix}` : "—";
+
 const PlayerAssignmentsOfSimulation = ({
   configuration,
 }: PropsOfSectionOfSimulationPlayerAssignments) => {
@@ -63,30 +66,44 @@ const PlayerAssignmentsOfSimulation = ({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {configuration.assignments.map((assignment) => (
-            <TableRow key={assignment.numberOfPlayer}>
-              <TableCell className="font-medium whitespace-nowrap">
-                Player {assignment.numberOfPlayer}
-              </TableCell>
-              <TableCell className="min-w-40 whitespace-normal">
-                {assignment.registeredAgentName}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {assignment.configuration.maxSecondsPerMove === null
-                  ? "Default"
-                  : `${assignment.configuration.maxSecondsPerMove.toLocaleString()} s`}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {assignment.configuration.maxIterationsPerMove?.toLocaleString() ?? "Default"}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {assignment.configuration.maxSearchDepthPerMove?.toLocaleString() ?? "Default"}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {assignment.configuration.leniency?.toLocaleString() ?? "Default"}
-              </TableCell>
-            </TableRow>
-          ))}
+          {configuration.assignments.map((assignment) => {
+            const { defaultsOfAgent } = assignment;
+
+            return (
+              <TableRow key={assignment.numberOfPlayer}>
+                <TableCell className="font-medium whitespace-nowrap">
+                  Player {assignment.numberOfPlayer}
+                </TableCell>
+                <TableCell className="min-w-40 whitespace-normal">
+                  {assignment.registeredAgentName}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatPlayerAssignmentValue(
+                    assignment.configuration.maxSecondsPerMove ??
+                      defaultsOfAgent?.maxSecondsPerMove,
+                    " s",
+                  )}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatPlayerAssignmentValue(
+                    assignment.configuration.maxIterationsPerMove ??
+                      defaultsOfAgent?.maxIterationsPerMove,
+                  )}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatPlayerAssignmentValue(
+                    assignment.configuration.maxSearchDepthPerMove ??
+                      defaultsOfAgent?.maxSearchDepthPerMove,
+                  )}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatPlayerAssignmentValue(
+                    assignment.configuration.leniency ?? defaultsOfAgent?.leniency,
+                  )}
+                </TableCell>
+              </TableRow>
+            );
+          })}
         </TableBody>
       </Table>
     </div>
@@ -96,11 +113,7 @@ const PlayerAssignmentsOfSimulation = ({
 const SectionOfSimulationPlayerAssignments = ({
   configuration,
 }: PropsOfSectionOfSimulationPlayerAssignments) => (
-  <Section
-    headingLevel="h2"
-    subtitle="Default means no override was saved; the agent or Ludii runtime supplies the value."
-    title="Player assignments"
-  >
+  <Section headingLevel="h2" title="Player assignments">
     <PlayerAssignmentsOfSimulation configuration={configuration} />
   </Section>
 );

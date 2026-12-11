@@ -60,6 +60,17 @@ fn empty_object() -> Value {
     Value::Object(Default::default())
 }
 
+/// Values reported by the selected Ludii agent when the Simulation was created.
+/// These are display metadata; explicit overrides remain in `ConfigurationOfAgent`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefaultsOfAgent {
+    pub max_seconds_per_move: Option<f64>,
+    pub max_iterations_per_move: Option<i32>,
+    pub max_search_depth_per_move: Option<i32>,
+    pub leniency: Option<f64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AssignmentOfAgentToPlayer {
@@ -69,6 +80,9 @@ pub struct AssignmentOfAgentToPlayer {
     pub slot_of_agent: u32,
     pub registered_agent_name: String,
     pub configuration: ConfigurationOfAgent,
+    /// Absent only for snapshots created before effective defaults were captured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defaults_of_agent: Option<DefaultsOfAgent>,
     pub assessment_of_randomness: AssessmentOfRandomSource,
 }
 
@@ -248,6 +262,12 @@ fn validate_assignments(
             .is_some_and(|parameters| !parameters.is_empty())
         {
             return Err(ErrorOfSimulation::AgentParametersNotSupported);
+        }
+        if assignment.defaults_of_agent.as_ref().is_some_and(|defaults| {
+            defaults.max_seconds_per_move.is_some_and(|value| !value.is_finite())
+                || defaults.leniency.is_some_and(|value| !value.is_finite())
+        }) {
+            return Err(ErrorOfSimulation::InvalidAgentLimit);
         }
         if assignment
             .assessment_of_randomness

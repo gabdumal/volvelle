@@ -11,6 +11,7 @@ use crate::{
 
 use super::{
     coordinator::CoordinatorOfSimulations,
+    model::DefaultsOfAgent,
     dto::{
         LudiiAgentsForGame, RequestToCreateSimulation, RequestToUpdateSimulationAnnotations,
         ResponseOfSimulationCreation, ResponseOfSimulationDetails, ResponseOfSimulationLifecycle,
@@ -181,19 +182,36 @@ pub async fn create_simulation(
         })
         .await?;
 
-    let assessments_of_agents = inspected_agents
+    let inspected_agents = inspected_agents
         .into_iter()
         .filter(|agent| agent.error.is_none())
+        .collect::<Vec<_>>();
+    let assessments_of_agents = inspected_agents
+        .iter()
         .map(|agent| {
             (
-                agent.registered_name,
+                agent.registered_name.clone(),
                 super::model::AssessmentOfRandomSource {
                     seedability: match agent.seedability.as_str() {
                         "GUARANTEED" => super::model::SeedabilityOfRandomSource::Guaranteed,
                         "NOT_GUARANTEED" => super::model::SeedabilityOfRandomSource::NotGuaranteed,
                         _ => super::model::SeedabilityOfRandomSource::Unverified,
                     },
-                    details: vec![agent.seedability_details],
+                    details: vec![agent.seedability_details.clone()],
+                },
+            )
+        })
+        .collect();
+    let defaults_of_agents = inspected_agents
+        .into_iter()
+        .map(|agent| {
+            (
+                agent.registered_name,
+                DefaultsOfAgent {
+                    max_seconds_per_move: agent.default_max_seconds_per_move,
+                    max_iterations_per_move: agent.default_max_iterations_per_move,
+                    max_search_depth_per_move: agent.default_max_search_depth_per_move,
+                    leniency: agent.default_leniency,
                 },
             )
         })
@@ -202,6 +220,7 @@ pub async fn create_simulation(
     let assessment = AssessmentOfExecutionEnvironment {
         version_of_ludii: runtime_agents.version,
         version_of_java: runtime_agents.java_version,
+        defaults_of_agents,
         assessment_of_game_randomness: super::model::AssessmentOfRandomSource {
             seedability: match runtime_agents.game_randomness_seedability.as_str() {
                 "GUARANTEED" => super::model::SeedabilityOfRandomSource::Guaranteed,

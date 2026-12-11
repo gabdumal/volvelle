@@ -69,6 +69,12 @@ describe("Simulation API response schemas", () => {
             maxSecondsPerMove: null,
             parameters: {},
           },
+          defaultsOfAgent: {
+            leniency: 0.25,
+            maxIterationsPerMove: 7_500,
+            maxSearchDepthPerMove: 42,
+            maxSecondsPerMove: 3.5,
+          },
           numberOfPlayer: NUMBER_OF_PLAYER_ONE,
           registeredAgentName: "Random",
         },
@@ -114,6 +120,12 @@ describe("Simulation API response schemas", () => {
     );
     const parsedConfiguration = parseConfigurationOfSimulation(simulation.configurationJson);
     expect(parsedConfiguration?.assignments).toHaveLength(COUNT_OF_ONE);
+    expect(parsedConfiguration?.assignments[0]?.defaultsOfAgent).toEqual({
+      leniency: 0.25,
+      maxIterationsPerMove: 7_500,
+      maxSearchDepthPerMove: 42,
+      maxSecondsPerMove: 3.5,
+    });
     expect(parsedConfiguration?.variant?.selections).toEqual([
       { nameOfItem: "3 × 3", nameOfOption: "Board Size" },
     ]);

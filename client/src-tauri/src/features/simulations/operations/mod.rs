@@ -8,8 +8,8 @@ use crate::shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfVariant};
 use super::{
     model::{
         AssessmentOfRandomSource, AssignmentOfAgentToPlayer, AttributesOfSimulation,
-        ConfigurationOfAgent, EventOfSimulationLifecycle, ResultOfTrial, Simulation,
-        SnapshotOfVariant, StatusOfTrial, Trial,
+        ConfigurationOfAgent, DefaultsOfAgent, EventOfSimulationLifecycle, ResultOfTrial,
+        Simulation, SnapshotOfVariant, StatusOfTrial, Trial,
     },
     persistence::{self, ErrorOfSimulationPersistence},
 };
@@ -73,6 +73,7 @@ pub struct AssessmentOfExecutionEnvironment {
     pub version_of_java: String,
     pub assessment_of_game_randomness: AssessmentOfRandomSource,
     pub assessments_of_agents: BTreeMap<String, AssessmentOfRandomSource>,
+    pub defaults_of_agents: BTreeMap<String, DefaultsOfAgent>,
 }
 
 #[derive(Debug, Error)]
@@ -129,11 +130,21 @@ pub async fn create_simulation(
                         assignment.registered_agent_name.clone(),
                     )
                 })?;
+            let defaults_of_agent = assessment
+                .defaults_of_agents
+                .get(&assignment.registered_agent_name)
+                .cloned()
+                .ok_or_else(|| {
+                    ErrorOfSimulationOperation::AgentNotCompatible(
+                        assignment.registered_agent_name.clone(),
+                    )
+                })?;
             Ok(AssignmentOfAgentToPlayer {
                 number_of_player: assignment.number_of_player,
                 slot_of_agent: assignment.number_of_player,
                 registered_agent_name: assignment.registered_agent_name,
                 configuration: assignment.configuration,
+                defaults_of_agent: Some(defaults_of_agent),
                 assessment_of_randomness,
             })
         })
@@ -417,6 +428,7 @@ mod tests {
                 details: vec!["The runtime reports an independent random source".to_owned()],
             },
             assessments_of_agents: BTreeMap::new(),
+            defaults_of_agents: BTreeMap::new(),
         };
         assert_eq!(
             assessment.assessment_of_game_randomness.seedability,
@@ -468,6 +480,15 @@ mod persistence_tests {
                     } else {
                         vec!["The configured agent path is not certified deterministic".to_owned()]
                     },
+                },
+            )]),
+            defaults_of_agents: BTreeMap::from([(
+                "ControlledAgent".to_owned(),
+                DefaultsOfAgent {
+                    max_seconds_per_move: Some(3.5),
+                    max_iterations_per_move: Some(7_500),
+                    max_search_depth_per_move: Some(42),
+                    leniency: Some(0.25),
                 },
             )]),
         }
@@ -558,10 +579,79 @@ mod persistence_tests {
         );
         assert_eq!(simulation.configuration().assignments[0].slot_of_agent, 1,);
         assert_eq!(simulation.configuration().assignments[1].slot_of_agent, 2,);
+        assert_eq!(
+            simulation.configuration().assignments[0].defaults_of_agent,
+            Some(DefaultsOfAgent {
+                max_seconds_per_move: Some(3.5),
+                max_iterations_per_move: Some(7_500),
+                max_search_depth_per_move: Some(42),
+                leniency: Some(0.25),
+            }),
+        );
+        assert_eq!(
+            simulation.configuration().assignments[0]
+                .configuration.max_seconds_per_move,
+            None,
+            "capturing defaults must not convert them into explicit execution overrides",
+        );
         assert!(
             trials
                 .iter()
                 .all(|trial| trial.status() == StatusOfTrial::Pending)
+        );
+    }
+
+    #[tokio::test]
+    async fn explicit_agent_overrides_remain_distinct_from_captured_defaults_after_reload() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let mut request = request(id_of_variant, "ControlledAgent");
+        request.assignments[0].configuration.max_seconds_per_move = Some(1.25);
+
+        let created = create_simulation(
+            &database,
+            request,
+            assessment(SeedabilityOfRandomSource::Guaranteed),
+        )
+        .await
+        .unwrap();
+        let reloaded = get_simulation(&database, *created.id()).await.unwrap();
+        let assignment = &reloaded.configuration().assignments[0];
+
+        assert_eq!(assignment.configuration.max_seconds_per_move, Some(1.25));
+        assert_eq!(
+            assignment.defaults_of_agent.as_ref().unwrap().max_seconds_per_move,
+            Some(3.5),
+        );
+    }
+
+    #[tokio::test]
+    async fn configuration_fingerprint_includes_the_captured_agent_defaults() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let first = create_simulation(
+            &database,
+            request(id_of_variant, "ControlledAgent"),
+            assessment(SeedabilityOfRandomSource::Guaranteed),
+        )
+        .await
+        .unwrap();
+        let mut changed_assessment = assessment(SeedabilityOfRandomSource::Guaranteed);
+        changed_assessment
+            .defaults_of_agents
+            .get_mut("ControlledAgent")
+            .unwrap()
+            .max_seconds_per_move = Some(4.0);
+        let second = create_simulation(
+            &database,
+            request(id_of_variant, "ControlledAgent"),
+            changed_assessment,
+        )
+        .await
+        .unwrap();
+
+        assert_ne!(
+            first.fingerprint_of_configuration(),
+            second.fingerprint_of_configuration(),
+            "a changed inspected default changes the immutable execution snapshot fingerprint",
         );
     }
 

@@ -295,6 +295,15 @@ async fn create_queued_simulation_with_trial_count(
                 details: vec!["Built-in agent RNG is not guaranteed".to_owned()],
             },
         )]),
+        defaults_of_agents: BTreeMap::from([(
+            "Random".to_owned(),
+            crate::features::simulations::model::DefaultsOfAgent {
+                max_seconds_per_move: Some(1.0),
+                max_iterations_per_move: Some(100),
+                max_search_depth_per_move: Some(10),
+                leniency: Some(0.0),
+            },
+        )]),
     };
     let simulation = operations::create_simulation(
         database,

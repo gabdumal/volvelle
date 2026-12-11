@@ -1,6 +1,6 @@
 # Simulation Creation, Lifecycle, Queue, and Notifications — Updated Migration Plan
 
-**Status:** Milestones 1–4 implemented; Milestones 5–6 remain planned. This document replaces the previous execution/settings migration plan.
+**Status:** Milestones 1–5 implementation is present; Milestone 6 integrated verification remains incomplete. This document replaces the previous execution/settings migration plan.
 
 **Purpose:** Simplify the create-simulation form and public lifecycle, make pause/resume/cancel match the user's workflow, preserve the existing persistent FIFO scheduler, and replace one-second frontend polling with event-driven invalidation without losing the currently supported cross-process visibility.
 
@@ -355,10 +355,20 @@ A native `notify::RecommendedWatcher` watches the database directory (non-recurs
 - [ ] Run Kotlin formatting, static analysis, and tests.
 - [ ] Run packaged Tauri scenarios with multiple windows and two app processes sharing the supported local database.
 - [ ] Verify FIFO ordering, queue wakeup, no overlapping execution leases, pause boundary, memory cleanup, resume-to-tail, paused-only cancellation, orderly shutdown, crash recovery, and foreign-process invalidation.
-- [ ] Compare idle IPC/database activity before and after; the target is zero timer-driven queue/detail/trial refetches while idle or active.
-- [ ] Update architecture/development docs only after behavior is implemented and verified.
+- [ ] Measure idle IPC/database activity and confirm that no timer-driven queue/detail/trial refetch occurs while idle or active.
+- [x] Audit the frontend simulation query source: no recurring `refetchInterval` or timer-driven simulation polling is configured; focus/reconnect reconciliation remains enabled.
+- [x] Document the packaged acceptance procedure and the current verification blockers.
+- [ ] Complete documentation closure after the automated and packaged acceptance checks have passed.
 
-**Exit:** all lifecycle and migration tests pass; no polling loop remains; current data and memory behavior are documented honestly.
+**Exit:** all lifecycle and migration tests pass; packaged multi-window/two-process acceptance passes; no timer-driven simulation polling remains; current data, process, and memory behavior are documented honestly.
+
+#### Current verification record — 11 December 2026
+
+A source-level review of the supplied archive found targeted coverage for the lifecycle and notification invariants: Rust coordinator and persistence tests cover FIFO activation/resume-to-tail, idle-scheduler wakeup, exclusive lease acquisition across independent SQLite pools, trial-boundary draining, paused-only cancellation, shutdown, and recovery; database-watcher tests cover event coalescing and SQLite `data_version`; Kotlin integration tests cover agent cleanup and sequential reuse of a worker process; frontend tests cover the app-level listener lifecycle, scoped invalidation, lifecycle controls, and the absence of query polling. These tests are present in the repository, but **the suites were not executed for this verification record**.
+
+The supplied execution environment could not run the required checks: it provides Node.js 22.16.0 (the client requires at least 22.18.0), no installed pnpm, no `cargo`/`rustc`, and JDK 21 (the Kotlin build requires JDK 25). Corepack could not retrieve pnpm because the package registry was unreachable. The source archive also omits the local `Ludii-1.3.14.jar` dependency required by the Kotlin integration and packaging tasks. Consequently, formatting/lint/type checks, frontend tests/build, Rust checks/tests, Kotlin checks/tests, and packaged Tauri acceptance remain unverified.
+
+The Tauri configuration declares one startup window and the repository does not currently expose an application-managed second-window workflow. The multi-window acceptance case therefore needs a test harness that creates an additional `WebviewWindow`; this migration does not add a user-facing window-management feature solely for testing. Cross-process and multi-window behavior must be exercised on a supported local filesystem before Milestone 6 can exit. The source audit confirms the absence of configured recurring simulation query refetches, but it is not a measurement of idle IPC/database activity.
 
 ## 9. Explicitly deferred / out of scope
 
@@ -373,11 +383,11 @@ This lifecycle migration does not include:
 
 ### 9.1 Player assignments: display effective default values
 
-- [ ] In the Simulation details **Player assignments** table, display the actual effective values instead of the literal `Default` for the **Seconds / move**, **Iterations / move**, **Search depth**, and **Leniency** columns when the saved assignment has no explicit override.
-- [ ] Capture the resolved defaults in the immutable Simulation execution snapshot when the Simulation is created. Historical details must show the values used by that Simulation, not values re-read from the current Ludii installation or agent registry.
-- [ ] Preserve the distinction between an explicit override and an agent/Ludii default (for example, with a subtle `default` provenance hint), while keeping the numeric/effective value visible. Do not guess values or introduce Volvelle-wide constants for agent-specific defaults.
+- [x] In the Simulation details **Player assignments** table, display the actual effective values instead of the literal `Default` for the **Seconds / move**, **Iterations / move**, **Search depth**, and **Leniency** columns when the saved assignment has no explicit override. Render every effective value as ordinary cell text.
+- [x] Capture the resolved defaults in the immutable Simulation execution snapshot when the Simulation is created. Historical details show the values captured for that Simulation, not values re-read from the current Ludii installation or agent registry. When no numeric value is available, the table uses the ordinary em-dash placeholder.
+- [x] Display the resolved effective value without a label or other visual distinction between an explicit override and the inspected agent value. Values come from the selected agent's Ludii inspection result; no Volvelle-wide constants or guessed defaults are introduced.
 
-This is a separate presentation/snapshot follow-up; it is not part of Milestone 3's resource cleanup.
+Implemented as a separate snapshot/presentation follow-up after Milestone 3's resource cleanup. Captured defaults are included in the configuration fingerprint for new simulations. The field is omitted when absent so historical snapshots retain their original fingerprint and remain readable. The details table presents only the effective value; it does not identify whether that value came from an override or the captured agent defaults.
 
 ## 10. References
 

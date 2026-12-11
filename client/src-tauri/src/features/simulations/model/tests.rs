@@ -28,6 +28,12 @@ fn attributes(
                 slot_of_agent: number_of_player,
                 registered_agent_name: format!("Agent {number_of_player}"),
                 configuration: ConfigurationOfAgent::default(),
+                defaults_of_agent: Some(DefaultsOfAgent {
+                    max_seconds_per_move: Some(3.5),
+                    max_iterations_per_move: Some(7_500),
+                    max_search_depth_per_move: Some(42),
+                    leniency: Some(0.25),
+                }),
                 assessment_of_randomness: AssessmentOfRandomSource {
                     seedability: agent_seedability,
                     details: if agent_seedability == SeedabilityOfRandomSource::Guaranteed {
@@ -424,4 +430,33 @@ fn a_trial_cannot_be_counted_as_completed_when_it_reaches_the_turn_cap() {
     };
     trial.truncate(result).unwrap();
     assert_eq!(trial.status(), StatusOfTrial::Truncated);
+}
+
+#[test]
+fn historical_agent_assignments_without_captured_defaults_remain_deserializable() {
+    let attributes = attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    );
+    let mut assignment = serde_json::to_value(attributes.assignments[0].clone()).unwrap();
+    assignment.as_object_mut().unwrap().remove("defaultsOfAgent");
+
+    let restored = serde_json::from_value::<AssignmentOfAgentToPlayer>(assignment).unwrap();
+
+    assert_eq!(restored.defaults_of_agent, None);
+}
+
+#[test]
+fn absent_agent_defaults_are_omitted_to_preserve_legacy_configuration_fingerprints() {
+    let mut assignment = attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    )
+    .assignments[0]
+        .clone();
+    assignment.defaults_of_agent = None;
+
+    let serialized = serde_json::to_value(assignment).unwrap();
+
+    assert!(serialized.get("defaultsOfAgent").is_none());
 }

@@ -255,7 +255,7 @@ Query states are:
 
 Optional `delayMs` values apply to `success`, `error`, and `refresh-error` overrides and are abort-aware. `idle` is currently wired only for `variants:prototype-configuration`; validation rejects idle overrides for other query families until their query options participate in the enablement switch. Successful and refresh-error fixture data is validated against the Zod schema registered for its query family before the application mounts.
 
-The `simulations:creation-requirements` query discovers the player count and compatible agent names for the Variant; it does not expose Ludii/Java versions, game-randomness metadata, or other runtime details to the form. The `simulations:agent-configurations` query inspects only the distinct agents currently selected in Player assignments. It is disabled while no agent is selected and its TanStack Query key contains the Variant plus the sorted selected names, so existing cached inspections can be reused when assignments change. The inspection response supplies class/friendly names, seedability information, inspection errors, and default values for the built-in agent limits. The numeric custom-limit controls are defined by the frontend; this query does not load a dynamic list of custom-option definitions. Loading, error, and refresh-error states therefore appear only when selected-agent details are requested. Custom-limit inputs remain disabled while details are loading, unavailable, individually uninspectable, or stale after a refresh error; they become editable only when current details for the selected agent are available. Rust still performs fresh compatibility validation and captures the full runtime metadata when the Simulation is created.
+The `simulations:creation-requirements` query discovers the player count and compatible agent names for the Variant; it does not expose Ludii/Java versions, game-randomness metadata, or other runtime details to the form. The `simulations:agent-configurations` query inspects only the distinct agents currently selected in Player assignments. It is disabled while no agent is selected and its TanStack Query key contains the Variant plus the sorted selected names, so existing cached inspections can be reused when assignments change. The inspection response supplies class/friendly names, seedability information, inspection errors, and the selected agents' default seconds/move, iterations/move, search-depth, and leniency values. The numeric custom-limit controls are defined by the frontend; this query does not load a dynamic list of custom-option definitions. Loading, error, and refresh-error states therefore appear only when selected-agent details are requested. Custom-limit inputs remain disabled while details are loading, unavailable, individually uninspectable, or stale after a refresh error; they become editable only when current details for the selected agent are available. Rust repeats compatibility validation and inspection during Simulation creation, then stores each selected agent's reported defaults beside that assignment in the immutable execution snapshot. Player-assignment details resolve an effective value from the explicit override or the snapshot's captured default and display it as ordinary cell text, with no provenance label. Historical snapshots without captured defaults are not re-inspected or guessed; unavailable values use an em dash.
 
 #### Form submission scenarios
 
@@ -279,9 +279,9 @@ Run from `client/src-tauri/`:
 
 ```sh
 cargo fmt --check
-cargo clippy --all-targets --all-features -- -D warnings
-cargo test
 cargo check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --all-features
 ```
 
 The Rust toolchain is selected by `rust-toolchain.toml`. Rust owns application rules, Tauri commands, SQLite persistence and migrations, the global simulation scheduler, lifecycle coordination, and JVM process supervision.
@@ -319,6 +319,24 @@ Build the two production distributions with:
 The sidecar and simulation worker are separate distributions and entry points. Do not combine them into one assumed application JAR. The worker pool starts multiple instances of the simulation-worker distribution; every process has its own JSON-RPC peer and executes at most one trial at a time.
 
 Both JVM entry points must capture stdout for the JSON-RPC protocol and redirect `System.out` to stderr before constructing any Ludii-backed service. Keep diagnostics off stdout so they cannot corrupt Content-Length framed responses.
+
+### Packaged simulation acceptance
+
+Run this acceptance procedure after the frontend, Rust, and Kotlin checks pass. Use the supported local filesystem and ensure both Volvelle processes open the **same SQLite database file**; copying a database between application-data directories does not test cross-process visibility. Build and launch the packaged application twice using the same user account and application-data directory, and confirm that the launches are separate OS processes rather than a single-instance hand-off. The package build runs the Ludii preparation script, so it requires the JDK and local Ludii dependency listed under [Prerequisites](#prerequisites).
+
+The repository currently declares one startup window in `tauri.conf.json` and does not provide an application-managed second-window action. To test multiple windows without expanding the product UI, the acceptance harness must create an additional Tauri `WebviewWindow` in the same application process. Keep this separate from the two-process test: Tauri events reach WebViews within one process, while SQLite filesystem notifications are the cross-process invalidation path.
+
+Exercise the following cases and record the result for each:
+
+1. **Same-process windows:** with two windows open, create, pause, resume, and complete a Simulation from one window. Verify that the other window refreshes the affected queue, detail, summary, and trial views; close one window and confirm its listener is released without affecting the remaining window.
+2. **Foreign-process invalidation and wakeup:** leave process B's queue scheduler idle, then create or resume a queued Simulation from process A. Verify B observes the committed state, wakes, and re-reads SQLite without restarting. Make a lifecycle or trial-result change in A and verify B's open views reconcile.
+3. **Global FIFO and lease:** queue work from both processes. Confirm only one Simulation owns the global execution lease, successors start in persistent FIFO order, and simultaneous scheduler wakeups do not activate two Simulations. Resume a paused item and confirm it joins the queue tail.
+4. **Pause boundary and cancellation:** run with at least two worker slots and enough trials to keep multiple trials in flight. Request Pause and verify no additional pending trial is claimed, every in-flight trial is persisted before `paused`, the lease is released for the next queue item, and completed results remain. Verify Cancel is rejected before `paused`, succeeds after `paused`, and skips only pending trials.
+5. **Shutdown and recovery:** close a process during active execution and verify orderly shutdown drains the in-flight work, leaves that Simulation paused, preserves queued work, and exits its child JVM workers. Separately terminate a process abruptly during active execution and verify startup recovery marks interrupted running trials/Simulation failed while retaining queued and paused entries.
+6. **Trial-scoped memory/resource handling:** verify the Kotlin integration tests pass for normal completion, failures, partial agent initialization, cleanup failures, and sequential worker reuse. Confirm Pause does not terminate the reusable JVM pool or interrupt an active trial. Do not use a lower JVM RSS after Pause as an acceptance condition: agent cleanup releases references/resources but does not guarantee immediate heap or process-RSS reduction.
+7. **Idle activity:** observe Tauri command/IPC calls and SQLite reads while queue, detail, summary, and trial screens remain open without database changes. Confirm there are no recurring queue/detail/summary/trial refetches; expected refreshes are initial loads, committed-change invalidations, and focus/reconnect reconciliation. Record the observation interval and the instrumentation used.
+
+The automated Rust tests for SQLite pools, FIFO, lease acquisition, coordinator transitions, and watcher components complement this procedure; they do not replace the packaged cross-process test. Likewise, finding no `refetchInterval` in source is not a substitute for measuring idle IPC/database activity. Native filesystem watcher guarantees are limited to supported local filesystems.
 
 ## Simulation execution configuration
 
@@ -401,4 +419,4 @@ git archive \
         HEAD
 ```
 
-For planned cross-layer improvements to Kotlin–Ludii execution, simulation notifications and lifecycle, and execution settings, see the [simulation execution and notifications migration plan](simulation-execution-and-notifications-migration-plan.md).
+For the implemented simulation creation/lifecycle/notification behavior and the remaining integrated acceptance work, see the [simulation execution and notifications migration plan](simulation-execution-and-notifications-migration-plan.md).
