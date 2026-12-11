@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import type { RequestToCreateSimulation_Deserialize as RequestToCreateSimulationDeserialize } from "@/shared/api/generated/simulations/commands";
+import type {
+  RequestToCreateSimulation_Deserialize as RequestToCreateSimulationDeserialize,
+  ResponseOfSimulationDetails,
+} from "@/shared/api/generated/simulations/commands";
 
 import {
   DEFAULT_COUNT_OF_TRIALS,
@@ -78,6 +81,24 @@ const SCHEMA_OF_FORM_OF_SIMULATION = z.object({
   notes: createSchemaOfEntityNotes(RULES_OF_SIMULATION.notes.maxGraphemes),
 });
 
+const SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS = SCHEMA_OF_FORM_OF_SIMULATION.pick({
+  name: true,
+  notes: true,
+});
+
+const FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS = ["name", "notes"] as const;
+type FieldOfFormOfSimulationAnnotations = (typeof FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS)[number];
+type ValuesOfFormOfSimulationAnnotations = z.output<
+  typeof SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS
+>;
+
+const getValuesOfFormOfSimulationAnnotations = (
+  simulation: ResponseOfSimulationDetails,
+): ValuesOfFormOfSimulationAnnotations => ({
+  name: simulation.name,
+  notes: simulation.notes,
+});
+
 type ValuesOfFormOfSimulation = z.input<typeof SCHEMA_OF_FORM_OF_SIMULATION>;
 
 const DEFAULT_VALUES_OF_FORM_OF_SIMULATION: ValuesOfFormOfSimulation = {
@@ -130,6 +151,13 @@ export {
   createDefaultValuesOfFormOfSimulation,
   createRequestOfSimulation,
   DEFAULT_VALUES_OF_FORM_OF_SIMULATION,
+  FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS,
+  getValuesOfFormOfSimulationAnnotations,
   SCHEMA_OF_FORM_OF_SIMULATION,
+  SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS,
 };
-export type { ValuesOfFormOfSimulation };
+export type {
+  FieldOfFormOfSimulationAnnotations,
+  ValuesOfFormOfSimulation,
+  ValuesOfFormOfSimulationAnnotations,
+};

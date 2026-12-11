@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS } from "@/features/simulations/forms/schemas/schema-of-form-of-simulation-annotations";
+import { SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS } from "@/features/simulations/forms/schemas/schema-of-form-of-simulation";
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
 import { AT_LEAST_ONE } from "@/shared/lib/utils";
 

@@ -23,7 +23,7 @@ import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/state-of-missing-variant";
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
-import { FormOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create/-components/form-of-simulation";
+import { FormOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/-shared/form-of-simulation";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { Feedback } from "@/shared/components/feedback/feedback";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
@@ -148,6 +148,7 @@ const PageToCreateSimulation = ({
         <FormOfSimulation
           defaultValues={createDefaultValuesOfFormOfSimulation(countOfPlayers)}
           idOfVariant={idOfVariant}
+          mode="create"
           onCancel={navigateToVariantDetails}
           onSuccess={handleSuccess}
           registeredAgentNames={registeredAgentNames}

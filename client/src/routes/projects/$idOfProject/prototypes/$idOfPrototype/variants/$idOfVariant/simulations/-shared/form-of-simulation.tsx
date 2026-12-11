@@ -4,20 +4,25 @@ import { useId } from "react";
 import type {
   LudiiRegisteredAgent_Serialize,
   ResponseOfSimulationCreation,
+  ResponseOfSimulationUpdate,
 } from "@/shared/api/generated/simulations/commands";
 
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
 import {
   DEFAULT_VALUES_OF_FORM_OF_SIMULATION,
+  FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS,
+  type FieldOfFormOfSimulationAnnotations,
   SCHEMA_OF_FORM_OF_SIMULATION,
+  SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS,
   type ValuesOfFormOfSimulation,
+  type ValuesOfFormOfSimulationAnnotations,
 } from "@/features/simulations/forms/schemas/schema-of-form-of-simulation";
 import {
   MAXIMUM_VALUE_OF_U32,
   MINIMUM_POSITIVE_VALUE,
   PLAYER_NUMBER_OFFSET,
 } from "@/features/simulations/model/constants-of-simulation";
-import { useAgentConfigurationsForAssignments } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create/-components/use-agent-configurations-for-assignments";
+import { useAgentConfigurationsForAssignments } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/-shared/use-agent-configurations-for-assignments";
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
 import {
   type OptionOfSelectWithLabel,
@@ -541,23 +546,25 @@ const InformationAboutSimulationQueue = () => (
   </Alert>
 );
 
-interface PropsOfFormOfSimulation {
+interface PropsOfFormOfSimulationForCreation {
   defaultValues: ValuesOfFormOfSimulation;
   idOfVariant: string;
+  mode: "create";
   onCancel: () => Promise<unknown>;
   onSuccess: (simulation: ResponseOfSimulationCreation) => Promise<unknown>;
   registeredAgentNames: readonly string[];
   submit: (values: ValuesOfFormOfSimulation) => Promise<ResponseOfSimulationCreation>;
 }
 
-const FormOfSimulation = ({
+const FormOfSimulationForCreation = ({
   defaultValues,
   idOfVariant,
+  mode,
   onCancel,
   onSuccess,
   registeredAgentNames,
   submit,
-}: PropsOfFormOfSimulation) => {
+}: PropsOfFormOfSimulationForCreation) => {
   const idOfPlayerAssignments = useId();
   const {
     agentConfigurations,
@@ -575,7 +582,7 @@ const FormOfSimulation = ({
     allowedFields: FIELDS_OF_FORM_OF_SIMULATION,
     defaultValues,
     getNameOfRecord: (simulation) => simulation.name,
-    mode: "create",
+    mode,
     namesOfEntity: DEFINITION_OF_SIMULATION.names,
     onSuccess,
     submit,
@@ -585,7 +592,7 @@ const FormOfSimulation = ({
   return (
     <form.AppForm>
       <form.FormOfEntity
-        mode="create"
+        mode={mode}
         namesOfEntity={DEFINITION_OF_SIMULATION.names}
         onCancel={onCancel}
       >
@@ -620,6 +627,98 @@ const FormOfSimulation = ({
         <InformationAboutSimulationQueue />
       </form.FormOfEntity>
     </form.AppForm>
+  );
+};
+
+interface PropsOfFormOfSimulationForEdition {
+  defaultValues: ValuesOfFormOfSimulationAnnotations;
+  mode: "edit";
+  onCancel: () => Promise<unknown>;
+  onSuccess: (simulation: ResponseOfSimulationUpdate) => Promise<unknown>;
+  submit: (values: ValuesOfFormOfSimulationAnnotations) => Promise<ResponseOfSimulationUpdate>;
+}
+
+const FormOfSimulationForEdition = ({
+  defaultValues,
+  mode,
+  onCancel,
+  onSuccess,
+  submit,
+}: PropsOfFormOfSimulationForEdition) => {
+  const form = useFormOfEntity<
+    ValuesOfFormOfSimulationAnnotations,
+    ResponseOfSimulationUpdate,
+    FieldOfFormOfSimulationAnnotations
+  >({
+    allowedFields: FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS,
+    defaultValues,
+    getNameOfRecord: (simulation) => simulation.name,
+    mode,
+    namesOfEntity: DEFINITION_OF_SIMULATION.names,
+    onSuccess,
+    submit,
+    validator: SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS,
+  });
+
+  return (
+    <form.AppForm>
+      <form.FormOfEntity
+        mode={mode}
+        namesOfEntity={DEFINITION_OF_SIMULATION.names}
+        onCancel={onCancel}
+      >
+        <FieldSetOfForm title="Definitions">
+          <form.AppField name="name">
+            {(field) => (
+              <field.FieldForText
+                label="Name"
+                maxGraphemes={RULES_OF_SIMULATION.name.maxGraphemes}
+                required
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="notes">
+            {(field) => (
+              <field.FieldForTextarea
+                label="Notes"
+                maxGraphemes={RULES_OF_SIMULATION.notes.maxGraphemes}
+                placeholder="Add context about this simulation…"
+              />
+            )}
+          </form.AppField>
+        </FieldSetOfForm>
+      </form.FormOfEntity>
+    </form.AppForm>
+  );
+};
+
+type PropsOfFormOfSimulation =
+  | PropsOfFormOfSimulationForCreation
+  | PropsOfFormOfSimulationForEdition;
+
+const FormOfSimulation = (props: PropsOfFormOfSimulation) => {
+  if (props.mode === "create") {
+    return (
+      <FormOfSimulationForCreation
+        defaultValues={props.defaultValues}
+        idOfVariant={props.idOfVariant}
+        mode="create"
+        onCancel={props.onCancel}
+        onSuccess={props.onSuccess}
+        registeredAgentNames={props.registeredAgentNames}
+        submit={props.submit}
+      />
+    );
+  }
+
+  return (
+    <FormOfSimulationForEdition
+      defaultValues={props.defaultValues}
+      mode="edit"
+      onCancel={props.onCancel}
+      onSuccess={props.onSuccess}
+      submit={props.submit}
+    />
   );
 };
 

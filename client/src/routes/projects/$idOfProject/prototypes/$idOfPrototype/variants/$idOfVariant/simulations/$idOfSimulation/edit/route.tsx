@@ -6,98 +6,30 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 
-import type {
-  ResponseOfSimulationDetails,
-  ResponseOfSimulationUpdate,
-} from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
 
 import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/definition-of-simulation";
 import { useUpdateAnnotationsMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import {
-  FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS,
-  type FieldOfFormOfSimulationAnnotations,
-  SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS,
   type ValuesOfFormOfSimulationAnnotations,
   getValuesOfFormOfSimulationAnnotations,
-} from "@/features/simulations/forms/schemas/schema-of-form-of-simulation-annotations";
+} from "@/features/simulations/forms/schemas/schema-of-form-of-simulation";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
 import { StateOfMissingSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-shared/state-of-missing-simulation";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
+import { FormOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/-shared/form-of-simulation";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
-import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
-import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
-import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
-
-interface PropsOfFormOfSimulationAnnotations {
-  defaultValues: ValuesOfFormOfSimulationAnnotations;
-  onCancel: () => Promise<unknown>;
-  onSuccess: (simulation: ResponseOfSimulationUpdate) => Promise<unknown>;
-  submit: (values: ValuesOfFormOfSimulationAnnotations) => Promise<ResponseOfSimulationUpdate>;
-}
-
-const FormOfSimulationAnnotations = ({
-  defaultValues,
-  onCancel,
-  onSuccess,
-  submit,
-}: PropsOfFormOfSimulationAnnotations) => {
-  const form = useFormOfEntity<
-    ValuesOfFormOfSimulationAnnotations,
-    ResponseOfSimulationUpdate,
-    FieldOfFormOfSimulationAnnotations
-  >({
-    allowedFields: FIELDS_OF_FORM_OF_SIMULATION_ANNOTATIONS,
-    defaultValues,
-    getNameOfRecord: (updatedSimulation) => updatedSimulation.name,
-    mode: "edit",
-    namesOfEntity: DEFINITION_OF_SIMULATION.names,
-    onSuccess,
-    submit,
-    validator: SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS,
-  });
-
-  return (
-    <form.AppForm>
-      <form.FormOfEntity
-        mode="edit"
-        namesOfEntity={DEFINITION_OF_SIMULATION.names}
-        onCancel={onCancel}
-      >
-        <FieldSetOfForm title="Definitions">
-          <form.AppField name="name">
-            {(field) => (
-              <field.FieldForText
-                label="Simulation name"
-                maxGraphemes={RULES_OF_SIMULATION.name.maxGraphemes}
-                required
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="notes">
-            {(field) => (
-              <field.FieldForTextarea
-                label="Notes"
-                maxGraphemes={RULES_OF_SIMULATION.notes.maxGraphemes}
-                placeholder="Add context about this simulation…"
-              />
-            )}
-          </form.AppField>
-        </FieldSetOfForm>
-      </form.FormOfEntity>
-    </form.AppForm>
-  );
-};
 
 interface PropsOfPageToEditSimulation {
   ancestors: readonly AncestorOfResource[];
@@ -154,9 +86,10 @@ const PageToEditSimulation = ({
           onRetry={onRetryPageData}
         />
       )}
-      <FormOfSimulationAnnotations
+      <FormOfSimulation
         defaultValues={getValuesOfFormOfSimulationAnnotations(simulation)}
         key={simulation.id}
+        mode="edit"
         onCancel={navigateToSimulationDetails}
         onSuccess={navigateToSimulationDetails}
         submit={submit}
