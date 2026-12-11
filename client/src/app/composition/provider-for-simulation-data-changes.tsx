@@ -15,6 +15,12 @@ interface PropsOfProviderForSimulationDataChanges {
 
 const INDEX_OF_FIRST_PENDING_EVENT = 0;
 const COUNT_OF_NO_PENDING_EVENTS = 0;
+const SCOPES_OF_ALL_SIMULATION_DATA: EventOfSimulationDataChanged["scopes"] = [
+  "queue",
+  "simulation",
+  "trials",
+  "summary",
+];
 
 const ProviderForSimulationDataChanges = ({
   children,
@@ -25,36 +31,60 @@ const ProviderForSimulationDataChanges = ({
   useEffect(() => {
     let isUnmounted = false;
     let isFlushScheduled = false;
+    let isInvalidationInProgress = false;
     const pendingEvents: EventOfSimulationDataChanged[] = [];
+
+    const reportInvalidationError = (error: unknown): void => {
+      reportError(error, {
+        boundary: "tauri-event",
+        component: "ProviderForSimulationDataChanges",
+        feature: "simulations",
+        operation: "invalidateQueries",
+        resource: EVENT_OF_SIMULATION_DATA_CHANGED,
+      });
+    };
 
     const flushPendingEvents = (): void => {
       isFlushScheduled = false;
-      const events = pendingEvents.splice(INDEX_OF_FIRST_PENDING_EVENT);
-      if (isUnmounted || events.length === COUNT_OF_NO_PENDING_EVENTS) {
+      if (
+        isUnmounted ||
+        isInvalidationInProgress ||
+        pendingEvents.length === COUNT_OF_NO_PENDING_EVENTS
+      ) {
         return;
       }
 
-      invalidateQueriesOfSimulationDataChanges(queryClient, events).catch((error: unknown) => {
-        reportError(error, {
-          boundary: "tauri-event",
-          component: "ProviderForSimulationDataChanges",
-          feature: "simulations",
-          operation: "invalidateQueries",
-          resource: EVENT_OF_SIMULATION_DATA_CHANGED,
-        });
-      });
+      const events = pendingEvents.splice(INDEX_OF_FIRST_PENDING_EVENT);
+      isInvalidationInProgress = true;
+      invalidateQueriesOfSimulationDataChanges(queryClient, events)
+        .finally(() => {
+          isInvalidationInProgress = false;
+          if (
+            !isUnmounted &&
+            pendingEvents.length > COUNT_OF_NO_PENDING_EVENTS &&
+            !isFlushScheduled
+          ) {
+            isFlushScheduled = true;
+            queueMicrotask(flushPendingEvents);
+          }
+        })
+        .catch(reportInvalidationError);
+    };
+
+    const scheduleFlush = (): void => {
+      if (isUnmounted || isFlushScheduled) {
+        return;
+      }
+
+      isFlushScheduled = true;
+      queueMicrotask(flushPendingEvents);
     };
 
     const handleSimulationDataChanged = (event: {
       payload: EventOfSimulationDataChanged;
     }): void => {
       pendingEvents.push(event.payload);
-      if (isFlushScheduled) {
-        return;
-      }
-
-      isFlushScheduled = true;
-      queueMicrotask(flushPendingEvents);
+      scheduleFlush();
     };
 
     const subscribe = async (): Promise<void> => {
@@ -68,6 +98,9 @@ const ProviderForSimulationDataChanges = ({
           stopListening();
         } else {
           unlistenRef.current = stopListening;
+          // Reconcile changes committed before the asynchronous listener was ready.
+          pendingEvents.push({ scopes: SCOPES_OF_ALL_SIMULATION_DATA });
+          scheduleFlush();
         }
       } catch (error) {
         if (!isUnmounted) {

@@ -38,18 +38,6 @@ const getQueryKeyPrefixesOfSimulationDataChanges = (
     );
   };
 
-  const addTrialsScope = (event: EventOfSimulationDataChanged): void => {
-    // Trial claims/results lease and release worker slots reflected by queue status.
-    addPrefix(keysOfSimulation.queueStatus());
-    const { idOfSimulation } = event;
-
-    addPrefix(
-      typeof idOfSimulation === "string"
-        ? keysOfSimulation.trials(idOfSimulation)
-        : keysOfSimulation.trialsOfAll(),
-    );
-  };
-
   const addSummaryScope = (event: EventOfSimulationDataChanged): void => {
     const { idOfSimulation } = event;
 
@@ -57,6 +45,20 @@ const getQueryKeyPrefixesOfSimulationDataChanges = (
       typeof idOfSimulation === "string"
         ? keysOfSimulation.summary(idOfSimulation)
         : keysOfSimulation.summaries(),
+    );
+  };
+
+  const addTrialsScope = (event: EventOfSimulationDataChanged): void => {
+    // Trial state drives detail status, progress summary, trial history, and worker occupancy.
+    addSimulationScope(event);
+    addSummaryScope(event);
+    addPrefix(keysOfSimulation.queueStatus());
+    const { idOfSimulation } = event;
+
+    addPrefix(
+      typeof idOfSimulation === "string"
+        ? keysOfSimulation.trials(idOfSimulation)
+        : keysOfSimulation.trialsOfAll(),
     );
   };
 

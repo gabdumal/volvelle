@@ -61,7 +61,7 @@ const StateOfDataLoadingError = ({
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex w-full">
       <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
         {announcementOfError}
       </span>

@@ -14,7 +14,7 @@ const variantsOfSectionHeader = cva("min-w-0 gap-2", {
     display: {
       default: "flex flex-col",
       grid: "grid grid-flow-col grid-cols-[1fr_auto]",
-      inline: "flex flex-wrap items-start justify-between",
+      inline: "flex flex-wrap items-center justify-between",
     },
   },
 });

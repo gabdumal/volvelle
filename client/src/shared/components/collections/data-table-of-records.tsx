@@ -89,6 +89,7 @@ const SkeletonOfDataTable = ({
     <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
       {label}
     </span>
+
     <div aria-busy="true" aria-hidden="true" className="flex w-full min-w-0 flex-col gap-3">
       <SkeletonOfToolbarOfDataTable
         countOfFilters={countOfFilters}

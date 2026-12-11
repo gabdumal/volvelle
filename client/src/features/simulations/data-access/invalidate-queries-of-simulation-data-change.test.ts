@@ -125,6 +125,43 @@ describe("Simulation data-change invalidation", () => {
     );
   });
 
+  it("refreshes status, progress, history, and worker occupancy for a trial-only event", async () => {
+    const queryClient = createQueryClient();
+    seedQueryCache(queryClient);
+
+    await invalidateQueriesOfSimulationDataChanges(queryClient, [
+      eventOfSimulationDataChanged({
+        idOfSimulation: "simulation-1",
+        idOfVariant: "variant-1",
+        scopes: ["trials"],
+      }),
+    ]);
+
+    expect(queryClient.getQueryState(keysOfSimulation.detail("simulation-1"))?.isInvalidated).toBe(
+      true,
+    );
+    expect(queryClient.getQueryState(keysOfSimulation.summary("simulation-1"))?.isInvalidated).toBe(
+      true,
+    );
+    expect(queryClient.getQueryState(keysOfSimulation.trials("simulation-1"))?.isInvalidated).toBe(
+      true,
+    );
+    expect(queryClient.getQueryState(keysOfSimulation.queueStatus())?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(keysOfSimulation.list("variant-1"))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(keysOfSimulation.list("variant-2"))?.isInvalidated).toBe(
+      false,
+    );
+    expect(queryClient.getQueryState(keysOfSimulation.detail("simulation-2"))?.isInvalidated).toBe(
+      false,
+    );
+    expect(queryClient.getQueryState(keysOfSimulation.summary("simulation-2"))?.isInvalidated).toBe(
+      false,
+    );
+    expect(queryClient.getQueryState(keysOfSimulation.trials("simulation-2"))?.isInvalidated).toBe(
+      false,
+    );
+  });
+
   it("falls back to broad invalidation when the event omits identifiers", async () => {
     const queryClient = createQueryClient();
     seedQueryCache(queryClient);

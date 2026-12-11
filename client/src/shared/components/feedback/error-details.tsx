@@ -25,7 +25,7 @@ const ErrorDetails = ({ error }: PropsOfErrorDetails) => {
   const details = getDiagnosticDetails(error);
 
   return (
-    <Collapsible className="w-full">
+    <Collapsible className="flex w-full flex-col">
       <ContainerOfPills>
         <CollapsibleTrigger
           render={

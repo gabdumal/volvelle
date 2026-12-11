@@ -7,7 +7,6 @@ import type { OptionOfSelectWithLabel } from "@/shared/components/collections/se
 import type { StateOfQuery } from "@/shared/query/state-of-query";
 
 import { parseResultOfTrial } from "@/features/simulations/data-access/schemas-of-simulation";
-import { formatDurationInSeconds } from "@/features/simulations/model/utilities-of-simulation";
 import { DataTableOfRecords } from "@/shared/components/collections/data-table-of-records";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
 import { FiltersOfDataTable } from "@/shared/components/collections/data-table/controls/filters-of-data-table";
@@ -18,6 +17,7 @@ import { DataRefreshWarning } from "@/shared/components/feedback/states/data-ref
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
 import { Badge } from "@/shared/components/ui/badge";
+import { formatDurationInSeconds } from "@/shared/lib/time";
 import { EMPTY } from "@/shared/lib/utils";
 
 const LABELS_OF_TRIAL_STATUS: Partial<Record<string, string>> = {

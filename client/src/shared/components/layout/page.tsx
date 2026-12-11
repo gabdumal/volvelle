@@ -57,7 +57,7 @@ const Page = ({
     typeof actions !== "undefined";
 
   return (
-    <div className="flex w-full grow flex-col items-center px-4 pt-2 pb-4">
+    <div className="flex w-full max-w-dvw grow flex-col items-center px-4 pt-2 pb-4">
       <div className={variantsOfPage({ width })}>
         {hasHeader ? (
           <header className="flex min-w-0 flex-col gap-2">

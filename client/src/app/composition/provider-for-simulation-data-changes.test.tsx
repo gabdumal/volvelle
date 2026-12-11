@@ -23,8 +23,7 @@ const COUNT_OF_GLOBAL_EVENT_LISTENERS = 1;
 
 const queryClients: QueryClient[] = [];
 
-const renderProvider = () => {
-  const queryClient = new QueryClient();
+const renderProvider = (queryClient = new QueryClient()) => {
   queryClients.push(queryClient);
 
   const view = render(
@@ -65,6 +64,35 @@ describe("ProviderForSimulationDataChanges", () => {
     });
   });
 
+  it("reconciles cached simulation queries after the event listener becomes ready", async () => {
+    const unlisten = vi.fn<() => void>();
+    listenMock.mockResolvedValue(unlisten);
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(keysOfSimulation.queue(), []);
+    queryClient.setQueryData(keysOfSimulation.queueStatus(), {});
+    queryClient.setQueryData(keysOfSimulation.detail("simulation-1"), {});
+    queryClient.setQueryData(keysOfSimulation.summary("simulation-1"), {});
+    queryClient.setQueryData(keysOfSimulation.trials("simulation-1"), []);
+
+    const { unmount } = renderProvider(queryClient);
+
+    await waitFor(() => {
+      expect(queryClient.getQueryState(keysOfSimulation.queue())?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(keysOfSimulation.queueStatus())?.isInvalidated).toBe(true);
+      expect(
+        queryClient.getQueryState(keysOfSimulation.detail("simulation-1"))?.isInvalidated,
+      ).toBe(true);
+      expect(
+        queryClient.getQueryState(keysOfSimulation.summary("simulation-1"))?.isInvalidated,
+      ).toBe(true);
+      expect(
+        queryClient.getQueryState(keysOfSimulation.trials("simulation-1"))?.isInvalidated,
+      ).toBe(true);
+    });
+
+    unmount();
+  });
+
   it("routes event payloads into scoped query invalidation", async () => {
     const unlisten = vi.fn<() => void>();
     const handlerOfSimulationDataChanged = {
@@ -84,7 +112,15 @@ describe("ProviderForSimulationDataChanges", () => {
 
     await waitFor(() => {
       expect(handlerOfSimulationDataChanged.current).not.toBeNull();
+      expect(
+        queryClient.getQueryState(keysOfSimulation.detail("simulation-1"))?.isInvalidated,
+      ).toBe(true);
     });
+
+    // Clear the listener-startup reconciliation before testing a queue-only event.
+    queryClient.setQueryData(keysOfSimulation.queue(), []);
+    queryClient.setQueryData(keysOfSimulation.queueStatus(), {});
+    queryClient.setQueryData(keysOfSimulation.detail("simulation-1"), {});
 
     act(() => {
       const handler = handlerOfSimulationDataChanged.current;

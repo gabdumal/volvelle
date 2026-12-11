@@ -24,7 +24,7 @@ const StateOfMissingEntity = ({
   const description = `The requested ${namesOfEntity.singular} does not exist or may have been deleted.`;
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex w-full">
       <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
         {title}. {description}
       </span>

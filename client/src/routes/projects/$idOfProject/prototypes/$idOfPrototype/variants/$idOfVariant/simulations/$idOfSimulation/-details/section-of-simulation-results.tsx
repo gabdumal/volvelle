@@ -1,6 +1,5 @@
 import type { ResponseOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
 
-import { formatDurationInSeconds } from "@/features/simulations/model/utilities-of-simulation";
 import { Section } from "@/shared/components/layout/section";
 import {
   EntryOfDescriptionList,
@@ -14,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/components/ui/table";
+import { formatDurationInSeconds } from "@/shared/lib/time";
 
 const DECIMAL_PLACES_FOR_AVERAGE_MOVES = 1;
 const DECIMAL_PLACES_FOR_AVERAGE_RANK = 2;

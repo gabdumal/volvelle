@@ -18,7 +18,7 @@ interface PropsOfStateOfUnexpectedError {
 }
 
 const StateOfUnexpectedError = ({ error, returnToParent }: PropsOfStateOfUnexpectedError) => (
-  <div className="flex min-w-0 flex-col gap-3">
+  <div className="flex w-full">
     <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
       Something went wrong. An unexpected error prevented this content from being displayed.
     </span>

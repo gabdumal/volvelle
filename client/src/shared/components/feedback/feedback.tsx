@@ -141,7 +141,7 @@ const Feedback = ({
       </EmptyHeader>
 
       {hasContent ? (
-        <EmptyContent>
+        <EmptyContent className="">
           {hasError ? <ErrorDetails error={error} /> : null}
           {children}
         </EmptyContent>

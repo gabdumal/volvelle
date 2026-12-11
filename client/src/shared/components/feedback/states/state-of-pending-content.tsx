@@ -5,7 +5,7 @@ interface PropsOfStateOfPendingContent {
 }
 
 const StateOfPendingContent = ({ label = null }: PropsOfStateOfPendingContent) => (
-  <div>
+  <div className="flex w-full">
     <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
       {label === null ? "Loading…" : label}
     </span>

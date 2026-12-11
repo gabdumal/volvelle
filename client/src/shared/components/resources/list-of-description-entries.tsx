@@ -1,8 +1,22 @@
 import type { PropsWithChildren, ReactNode } from "react";
 
+import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
 
-interface PropsOfListOfDescriptionEntries extends PropsWithChildren {
+const variantsOfListOfDescriptionEntries = cva("grid min-w-0 gap-x-6 gap-y-3", {
+  defaultVariants: {
+    size: "default",
+  },
+  variants: {
+    size: {
+      default: "[&>div>dd]:text-sm",
+      sm: "[&>div>dd]:text-xs [&>div>dt]:text-sm",
+    },
+  },
+});
+
+interface PropsOfListOfDescriptionEntries
+  extends PropsWithChildren, VariantProps<typeof variantsOfListOfDescriptionEntries> {
   className?: string;
 }
 
@@ -13,8 +27,12 @@ interface PropsOfEntryOfDescriptionList extends PropsWithChildren {
   valueClassName?: string;
 }
 
-const ListOfDescriptionEntries = ({ children, className }: PropsOfListOfDescriptionEntries) => (
-  <dl className={cn("grid min-w-0 gap-x-6 gap-y-3", className)}>{children}</dl>
+const ListOfDescriptionEntries = ({
+  children,
+  className,
+  size,
+}: PropsOfListOfDescriptionEntries) => (
+  <dl className={cn(variantsOfListOfDescriptionEntries({ size }), className)}>{children}</dl>
 );
 
 const EntryOfDescriptionList = ({
@@ -34,7 +52,7 @@ const EntryOfDescriptionList = ({
     )}
   >
     <dt className="font-medium">{term}</dt>
-    <dd className={cn("flex min-w-0 flex-col justify-end text-sm", valueClassName)}>{children}</dd>
+    <dd className={cn("flex min-w-0 flex-col justify-end", valueClassName)}>{children}</dd>
   </div>
 );
 
