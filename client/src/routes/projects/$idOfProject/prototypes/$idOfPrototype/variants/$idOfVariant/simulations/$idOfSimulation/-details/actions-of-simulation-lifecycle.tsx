@@ -19,45 +19,38 @@ import { Button } from "@/shared/components/ui/button";
 
 interface PropsOfActionsOfSimulationLifecycle {
   isPending: boolean;
-  onForceStop: () => void;
+  onCancel: () => void;
   onPause: () => void;
   onResume: () => void;
-  onStop: () => void;
   simulation: ResponseOfSimulationDetails;
 }
 
 const ActionsOfSimulationLifecycle = ({
   isPending,
-  onForceStop,
+  onCancel,
   onPause,
   onResume,
-  onStop,
   simulation,
 }: PropsOfActionsOfSimulationLifecycle) => {
-  const { canForceStop, canPause, canResume, canStop } = capabilitiesOfSimulationStatus(
+  const { canCancel, canPause, canResume, isPausing } = capabilitiesOfSimulationStatus(
     simulation.status,
   );
-  const [isStopConfirmationOpen, setIsStopConfirmationOpen] = useState(false);
-  const [isForceStopConfirmationOpen, setIsForceStopConfirmationOpen] = useState(false);
+  const [isCancelConfirmationOpen, setIsCancelConfirmationOpen] = useState(false);
 
-  if (!canPause && !canResume && !canStop && !canForceStop) {
+  if (!canPause && !canResume && !canCancel) {
     return null;
   }
 
-  const handleConfirmStop = (): void => {
-    onStop();
-    setIsStopConfirmationOpen(false);
-  };
-  const handleConfirmForceStop = (): void => {
-    onForceStop();
-    setIsForceStopConfirmationOpen(false);
+  const handleConfirmCancel = (): void => {
+    onCancel();
+    setIsCancelConfirmationOpen(false);
   };
 
   return (
-    <ContainerOfPills>
+    <ContainerOfPills className="w-full">
       {canPause ? (
-        <Button disabled={isPending} onClick={onPause} size="sm" variant="outline">
-          Pause
+        <Button disabled={isPending || isPausing} onClick={onPause} size="sm" variant="outline">
+          {isPausing ? "Pausing…" : "Pause"}
         </Button>
       ) : null}
 
@@ -67,65 +60,31 @@ const ActionsOfSimulationLifecycle = ({
         </Button>
       ) : null}
 
-      {canStop ? (
-        <AlertDialog onOpenChange={setIsStopConfirmationOpen} open={isStopConfirmationOpen}>
+      {canCancel ? (
+        <AlertDialog onOpenChange={setIsCancelConfirmationOpen} open={isCancelConfirmationOpen}>
           <AlertDialogTrigger
             render={
               <Button disabled={isPending} size="sm" variant="destructive">
-                Stop
+                Cancel
               </Button>
             }
           />
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Stop this simulation?</AlertDialogTitle>
+              <AlertDialogTitle>Cancel this simulation?</AlertDialogTitle>
               <AlertDialogDescription>
-                The simulation will stop without starting further trials. Results already recorded
-                will remain available.
+                The simulation is paused and has no active trials. It will be cancelled immediately.
+                Completed trial results will remain available.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={isPending}>Go back</AlertDialogCancel>
               <AlertDialogAction
                 disabled={isPending}
-                onClick={handleConfirmStop}
+                onClick={handleConfirmCancel}
                 variant="destructive"
               >
-                Stop simulation
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      ) : null}
-
-      {canForceStop ? (
-        <AlertDialog
-          onOpenChange={setIsForceStopConfirmationOpen}
-          open={isForceStopConfirmationOpen}
-        >
-          <AlertDialogTrigger
-            render={
-              <Button disabled={isPending} size="sm" variant="destructive">
-                Force stop
-              </Button>
-            }
-          />
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Force stop this simulation?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This terminates active workers immediately and may discard the partial trace from
-                the current trial.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={isPending}>Go back</AlertDialogCancel>
-              <AlertDialogAction
-                disabled={isPending}
-                onClick={handleConfirmForceStop}
-                variant="destructive"
-              >
-                Force stop
+                Cancel simulation
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

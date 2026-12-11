@@ -25,8 +25,8 @@ pub enum ErrorOfProject {
     DuplicateName,
     #[error("Project was not found.")]
     ProjectNotFound,
-    #[error("The project contains simulations that must be cancelled before deletion.")]
-    SimulationsRequireCancellation,
+    #[error("The project contains simulations that must be torn down before deletion.")]
+    SimulationsRequireTeardown,
     #[error("Stored project data is invalid: {0}")]
     InvalidStoredData(String),
     #[error("Project storage operation failed: {0}")]
@@ -97,12 +97,12 @@ impl CommandErrorOfProject {
     }
 
     pub fn simulation_coordinator_failure(reason: impl std::fmt::Display) -> Self {
-        tracing::error!(%reason, "Could not stop simulations before deleting project");
+        tracing::error!(%reason, "Could not tear down simulations before deleting project");
         Self {
             code: ERROR_CODES_OF_PROJECT
                 .simulation_coordinator_error
                 .to_owned(),
-            message: "One or more simulations could not be stopped. The project was not deleted."
+            message: "One or more simulations could not be torn down. The project was not deleted."
                 .to_owned(),
             field: None,
         }
@@ -137,9 +137,10 @@ impl From<ErrorOfProject> for CommandErrorOfProject {
                 message_of_entity_was_not_found(NAMES_OF_PROJECT),
                 None,
             ),
-            ErrorOfProject::SimulationsRequireCancellation => (
+            ErrorOfProject::SimulationsRequireTeardown => (
                 ERROR_CODES_OF_PROJECT.simulation_coordinator_error,
-                "One or more simulations must be stopped before deleting this project.".to_owned(),
+                "One or more simulations must finish teardown before deleting this project."
+                    .to_owned(),
                 None,
             ),
             ErrorOfProject::InvalidStoredData(reason) => {

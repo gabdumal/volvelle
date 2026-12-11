@@ -146,6 +146,35 @@ async fn schema_enqueues_simulations_in_fifo_order() {
 }
 
 #[tokio::test]
+async fn database_rejects_removed_simulation_lifecycle_states_and_has_valid_foreign_keys() {
+    let (_directory, database, id_of_variant) = database_with_variant().await;
+
+    for removed_status in ["stopping", "stopped", "cancelling"] {
+        let result = sqlx::query(
+            "INSERT INTO simulations \
+             (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+              version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
+             VALUES (?, 'Invalid lifecycle state', '', ?, 42, ?, 'fingerprint', 5, '{}', 1)",
+        )
+        .bind(IdOfSimulation::new_v4().to_string())
+        .bind(id_of_variant.to_string())
+        .bind(removed_status)
+        .execute(&database)
+        .await;
+        assert!(
+            result.is_err(),
+            "SQLite accepted removed status {removed_status}"
+        );
+    }
+
+    let foreign_key_violations = sqlx::query("PRAGMA foreign_key_check")
+        .fetch_all(&database)
+        .await
+        .unwrap();
+    assert!(foreign_key_violations.is_empty());
+}
+
+#[tokio::test]
 async fn database_requires_new_simulations_to_enter_through_the_queue() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let direct_active_insert = sqlx::query(
@@ -228,6 +257,14 @@ async fn paused_simulation_reenters_the_queue_at_the_tail() {
         .execute(&database)
         .await
         .unwrap();
+    let lease_after_pause = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM simulation_execution_lease WHERE id_of_simulation = ?",
+    )
+    .bind(first.to_string())
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(lease_after_pause, 0);
 
     let bypass_of_queue = sqlx::query("UPDATE simulations SET status = 'running' WHERE id = ?")
         .bind(first.to_string())

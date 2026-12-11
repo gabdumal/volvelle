@@ -348,8 +348,8 @@ mod tests {
     #[test]
     fn simulation_status_uses_stable_camel_case_serialization() {
         assert_eq!(
-            serde_json::to_value(StatusOfSimulation::Cancelling).unwrap(),
-            serde_json::json!("cancelling")
+            serde_json::to_value(StatusOfSimulation::Pausing).unwrap(),
+            serde_json::json!("pausing")
         );
     }
 

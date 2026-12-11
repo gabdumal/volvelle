@@ -16,7 +16,7 @@ interface StateOfPolling {
   isPolling: boolean;
 }
 
-type ActionOfLifecycle = "Force stop" | "Pause" | "Resume" | "Stop";
+type ActionOfLifecycle = "Cancel" | "Pause" | "Resume";
 
 interface ErrorOfLifecycleAction {
   action: ActionOfLifecycle;
@@ -62,22 +62,14 @@ const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
     simulation.id,
     createLifecycleErrorHandler("Resume"),
   );
-  const stopMutation = useLifecycleMutationOfSimulation(
-    "stop",
-    simulation.id,
-    createLifecycleErrorHandler("Stop"),
-  );
-  const forceStopMutation = useLifecycleMutationOfSimulation(
+  const cancelMutation = useLifecycleMutationOfSimulation(
     "cancel",
     simulation.id,
-    createLifecycleErrorHandler("Force stop"),
+    createLifecycleErrorHandler("Cancel"),
   );
 
   const isPendingMutation =
-    pauseMutation.isPending ||
-    resumeMutation.isPending ||
-    stopMutation.isPending ||
-    forceStopMutation.isPending;
+    pauseMutation.isPending || resumeMutation.isPending || cancelMutation.isPending;
   const executeLifecycleAction = (mutation: typeof pauseMutation): void => {
     setRecordedErrorOfLifecycleAction(null);
     mutation.mutate();
@@ -114,17 +106,14 @@ const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
 
   return {
     errorOfLifecycleAction,
-    handleForceStop: () => {
-      executeLifecycleAction(forceStopMutation);
+    handleCancel: () => {
+      executeLifecycleAction(cancelMutation);
     },
     handlePause: () => {
       executeLifecycleAction(pauseMutation);
     },
     handleResume: () => {
       executeLifecycleAction(resumeMutation);
-    },
-    handleStop: () => {
-      executeLifecycleAction(stopMutation);
     },
     isPendingMutation,
     retrySummary,

@@ -7,6 +7,7 @@ import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/def
 import { useDeleteMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { parseConfigurationOfSimulation } from "@/features/simulations/data-access/schemas-of-simulation";
+import { capabilitiesOfSimulationStatus } from "@/features/simulations/model/status-of-simulation";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/state-of-missing-variant";
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
@@ -43,7 +44,7 @@ interface PropsOfPageToViewSimulationDetails {
 }
 
 const DESCRIPTION_OF_SIMULATION_DELETION =
-  "Deleting this simulation cancels any active execution and permanently removes its trial history. This action cannot be undone.";
+  "Only completed, cancelled, or failed simulations can be deleted. Pause and cancel unfinished work first. This permanently removes its trial history.";
 
 const PageToViewSimulationDetails = ({
   ancestors,
@@ -55,10 +56,9 @@ const PageToViewSimulationDetails = ({
 }: PropsOfPageToViewSimulationDetails) => {
   const {
     errorOfLifecycleAction,
-    handleForceStop,
+    handleCancel,
     handlePause,
     handleResume,
-    handleStop,
     isPendingMutation,
     retrySummary,
     retryTrials,
@@ -89,6 +89,7 @@ const PageToViewSimulationDetails = ({
     <Page
       actions={
         <ActionsOfDetailsOfResource
+          canDelete={capabilitiesOfSimulationStatus(simulation.status).canDelete}
           deleteRecord={deleteRecord}
           descriptionOfDeletion={DESCRIPTION_OF_SIMULATION_DELETION}
           editLink={
@@ -124,10 +125,9 @@ const PageToViewSimulationDetails = ({
       <SectionOfSimulationStatus
         errorOfLifecycleAction={errorOfLifecycleAction}
         isPending={isPendingMutation}
-        onForceStop={handleForceStop}
+        onCancel={handleCancel}
         onPause={handlePause}
         onResume={handleResume}
-        onStop={handleStop}
         simulation={simulation}
       />
 

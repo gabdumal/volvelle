@@ -71,21 +71,21 @@ A Variant configuration fingerprint is a versioned SHA-256 digest of canonical, 
 
 Simulation editing changes only `name` and `notes`. Assignments, variant snapshot, agent settings, trial count, turn cap, master seed, fingerprints, and trial history cannot be changed through the edit form.
 
-Deleting a simulation is a domain operation, not a direct row removal. The coordinator requests cancellation when necessary and waits until the simulation is terminal and its worker-control entry has been released. SQLite permits deletion only after the simulation is terminal (`completed`, `stopped`, `cancelled`, or `failed`). The simulation's trial history is then removed by the parent foreign-key cascade; standalone trial deletion is prohibited.
+Deleting a simulation is a domain operation, not a direct row removal. User cancellation is available only after a simulation reaches `paused`; the coordinator then marks its remaining pending trials skipped and preserves completed trial results. SQLite permits deletion only after the simulation is terminal (`completed`, `cancelled`, or `failed`). The simulation's trial history is then removed by the parent foreign-key cascade; standalone trial deletion is prohibited.
 
 ### Project deletion
 
 Deleting a project must also remove every descendant prototype inspection, origin definition, variant, simulation, and trial record. This is coordinated because `simulations.id_of_variant` deliberately uses `ON DELETE RESTRICT`: a project cannot be deleted while a descendant simulation still exists.
 
-The project command performs a bounded cancellation/deletion sequence:
+The project command performs an internal cooperative teardown sequence, distinct from the user-facing paused-only Cancel action:
 
 1. List all simulations reachable through the project's prototypes and variants.
-2. Ask the global simulation coordinator to cancel each simulation that is not already terminal, and wait until each simulation's worker-control entry is released.
-3. Begin an immediate SQLite write transaction, confirm that the project still exists, and recheck that no descendant simulation is non-terminal. This second check protects against a simulation created concurrently with the cancellation pass.
+2. Cancel queued simulations without starting them. For an active simulation, request Pause, let all in-flight Ludii trial requests finish and persist their results, wait for the `paused` boundary and released execution lease, then cancel it. Already-paused simulations are cancelled immediately. Wait for each worker-control entry to be released.
+3. Begin an immediate SQLite write transaction, confirm that the project still exists, and recheck that no descendant simulation is non-terminal. This second check protects against a simulation created concurrently with the teardown pass.
 4. Delete the now-terminal simulation rows explicitly. Each simulation's trial history is removed by its `ON DELETE CASCADE` relationship.
 5. Delete the project. The existing foreign-key cascades remove its prototypes, Options and Items, Origin definitions, Variants, activation records, and attributions.
 
-The command retries the cancellation/deletion sequence up to three times if the transactional recheck detects a newly created non-terminal simulation. If new simulations continue to appear, deletion fails with a coordination error rather than bypassing the worker or foreign-key protections. The persistence transaction contains no worker execution and remains short; worker shutdown happens before it begins.
+The persistence transaction contains no worker execution and remains short; cooperative worker teardown happens before it begins. The same internal process is used for Variant deletion.
 
 ## API operations and response boundaries
 
@@ -297,10 +297,10 @@ Simulation creation loads compatible agents in the TanStack Router route loader 
 - Feedback is scoped to the failed operation or data dependency. Primary resource failures may replace the resource page, independent section failures replace only their section, lifecycle/form/deletion failures remain next to the controls needed to recover, and persisted domain failures remain part of the resource's content. Toasts are reserved for transient confirmations and non-critical navigation feedback, not as the only record of an actionable failure.
 - `Feedback` is the shared vertical feedback surface. Destructive feedback uses an assertive announcement by default; callers may disable it when a separate polite status announcement already communicates the state. Technical details and their interactive disclosure control sit outside the live region. Loading and refresh messages use polite status announcements; pending content exposes `aria-busy` separately so the live announcement is not suppressed.
 - Project details compose the project description list with the prototype list. Prototype details show only basic prototype information. The variant workspace independently loads the variant list and a read-only prototype configuration reference (Options/Items and Origin definitions). Creation requirements remain a separate read used by the Create variant route; they include the Default game origin only to derive initial selections. Other origin definitions remain attribution rules, not selectable presets. The variants collection path redirects to prototype details because the variants workspace is part of that page. Likewise, the simulations collection path redirects to variant details because simulations are presented within their owning variant. Initial automatic base-variant generation runs during prototype creation: successful base configurations are persisted as variants, while failed attempts are written to structured logs. A prototype and its inspection remain valid even when none of its base configurations compile; the variants tab still offers manual variant creation. In the workspace, the included table may be empty because every variant is hidden; that is a user-controlled view state, not a separate API or domain concept. A table with data but no filter matches uses filter-specific empty feedback. Variant details show configuration and simulations belonging to that variant in the shared DataTable system.
-- Simulation details use the simulation name as the page title and expose standard Edit/Delete actions. The detail composition contains Status and lifecycle actions, resource notes/creation time, Trial progress, Configuration, Player assignments, Results, and Trial history.
+- Simulation details use the simulation name as the page title and expose Edit plus Delete only for terminal simulations. The detail composition contains Status and lifecycle actions, resource notes/creation time, Trial progress, Configuration, Player assignments, Results, and Trial history.
 - Descriptive name/value data uses `ListOfDescriptionEntries` (`<dl>`, `<dt>`, `<dd>`). Trial progress status counts and configuration properties use that pattern. Aggregate result metrics use a description list; the per-player results are a table. Player assignments are one table row per Ludii player position, so their height does not grow as a vertical stack when games have many players.
 - Trial history uses `DataTableOfRecords<TrialInSimulationHistory>`, not `DataTableOfEntities`: trials are records, not named resource entities. The table supports text search across trial number/status/winner/duration/details, a status filter, trial-number sorting (descending initially), client-side pagination (20 rows per page), filtered-result counts, a horizontal-scroll layout, and a table skeleton during loading. An initial query failure replaces only the trial-history section with retryable feedback; a failed background refresh preserves cached records and shows a refresh warning. The current trial query loads the trial history as a whole; pagination is client-side, not server-side.
-- Simulation editing exposes only name and notes. Deleting a simulation cancels active execution as needed, waits for worker control to be released, and removes its trial history. Deleting a project coordinates the same cancellation/release process for all nested simulations before removing simulation history and the project hierarchy.
+- Simulation editing exposes only name and notes. Individual Simulation deletion is limited to terminal states and removes its trial history. Deleting a Project or Variant coordinates internal queued cancellation and cooperative pause/drain of active execution before removing nested simulation history.
 - `useSimulationQueueViewModel` lives beside the simulation queue route and owns queue/status, active-simulation and active-progress queries plus worker-utilization derivation. It exposes independent initial errors and background-refresh errors for queue status, waiting simulations, active simulation details, and active progress so one failed query does not hide another query's failure or usable data. `useSimulationDetails` lives beside the simulation detail sections and owns summary/trial queries, lifecycle mutations and final refresh after the simulation leaves an active state. Summary and trial history therefore do not remain behind the terminal simulation status.
 - Global queue and queue-status polling currently run at one-second intervals, including while the queue is idle, because another window or process can modify the queue without invalidating this window's React Query cache. Active simulation detail, summary, trial-history and variant lists poll only while their simulation is active. A not-found simulation response stops the corresponding background polling. Replacing this polling with same-process notifications and an appropriate cross-process invalidation strategy is planned; see the [simulation execution and notifications migration plan](simulation-execution-and-notifications-migration-plan.md).
 
@@ -378,34 +378,31 @@ Multiple trials in one simulation may be `running` simultaneously. A trial must 
 
 ## 6. Lifecycle, recovery, and shutdown
 
-The transitions below describe the current implementation baseline. The distinction between graceful Stop (`stopped`) and forceful Cancel (`cancelled`) is implemented, but the final product/domain semantics and terminology are scheduled for explicit review before lifecycle changes are made. See Milestone 0 and Milestone 2 of the [simulation execution and notifications migration plan](simulation-execution-and-notifications-migration-plan.md).
-
 Simulation states:
 
-`queued`, `running`, `pausing`, `paused`, `stopping`, `cancelling`, `completed`, `stopped`, `cancelled`, `failed`.
+`queued`, `running`, `pausing`, `paused`, `completed`, `cancelled`, `failed`.
 
 Trial states:
 
 `pending`, `running`, `completed`, `truncated`, `cancelled`, `failed`, `skipped`.
 
-| Operation | Current behavior |
+| Operation | Behavior |
 | --- | --- |
-| Create | Persist the immutable execution snapshot/trials and enqueue automatically. |
-| Pause | Stop dispatch, drain in-flight trials, transition to `paused`, release the lease, and allow the next simulation to run. |
-| Resume | Re-enqueue the paused simulation at the FIFO tail. |
-| Stop | Stop dispatch, drain in-flight work, preserve completed results, skip pending trials, mark interrupted work failed as appropriate, transition to `stopped`, and release the lease. |
-| Cancel | Stop dispatch, terminate workers leased by that simulation, mark its running trials cancelled and pending trials skipped, transition to `cancelled`, and retire terminated workers. |
+| Create | Persist the immutable execution snapshot and pending trials, then enqueue automatically at the FIFO tail. |
+| Pause | Persist `pausing`, stop dispatching new trials, drain all already in-flight trial RPCs, persist their results, transition to `paused`, release the lease, and let the next queued simulation run. |
+| Resume | Change `paused -> queued`; the SQL trigger appends it to the FIFO tail. It loads into workers only when it reaches the head and acquires the lease. |
+| Cancel | Available to the user only from `paused`; preserve completed results, skip remaining pending trials with `simulationCancelled`, and transition to `cancelled`. |
 | Complete | Transition to `completed` only when every requested trial is completed/truncated and none is unresolved. |
 | Fail | Stop new dispatch after a trial failure, drain other in-flight trials, preserve successful results, skip pending trials, transition to `failed`, and release the lease. |
-| Delete | Cancel and wait for worker control to be released if necessary, then delete the terminal simulation; trial history cascades with it. |
+| Delete | Delete only `completed`, `cancelled`, or `failed` simulations after any worker-control entry has been released; trial history cascades with it. |
+
+`pausing` is a durable transitional state, not a user-selectable action. It keeps the Pause control disabled while already-running trials drain. The default worker pool can execute several trials concurrently, so pause is acknowledged only after **all** in-flight trials have returned and their results have committed. If every requested trial resolves while Pause is draining, `completed` wins. If an in-flight trial fails, the Simulation becomes `failed` after the other in-flight trials are drained.
+
+Project and Variant deletion use an internal coordinator teardown operation rather than broadening the user-facing Cancel command: queued work is cancelled without starting; active work is paused cooperatively and then cancelled once paused; paused work is cancelled immediately. Parent rows are not deleted until all corresponding worker-control entries have been released.
 
 The initial failure policy is fail-fast for dispatch, not destructive cancellation of already-running trials. One failed trial stops new dispatch while other active trials are allowed to finish. A failed JVM process is retired and replaced; the pool and simulation are not automatically failed if the affected trial can be recorded and the remaining active trials resolved.
 
-Every trial reaches one terminal state. A force-terminated trial may have no partial trace. Interrupted trials are not automatically retried. Startup recovery resolves persisted running work according to the recorded lifecycle intent: unexpected execution interruption fails the simulation/trials, a persisted cancellation marks active trials cancelled, and an interrupted stop finalizes as stopped after resolving active/pending trials. Queued and paused simulations remain queued/paused; they are not silently resumed.
-
-The coordinator persists cancellation intent during application shutdown, terminates active workers, shuts down the pool including idle workers, and joins the scheduler for up to 15 seconds before aborting as a last resort. Startup recovery handles any remaining persisted state after an abrupt exit.
-
-Trial finalization is serialized with lifecycle transitions in SQLite. If cancellation commits before a worker response is persisted, the active trial is recorded as cancelled and the late response is discarded. If the result commits first, it remains completed/truncated and is no longer active when cancellation takes effect.
+Interrupted trials are not automatically retried. On abrupt startup recovery, persisted `running` trials are marked failed and the corresponding `running` or `pausing` Simulation becomes `failed`; this does not pretend an unfinished trial was paused. `queued` and `paused` Simulations remain persisted. Orderly shutdown requests Pause for active execution, drains and persists its results, leaves the Simulation `paused`, preserves queued work, and only then shuts down reusable workers. A paused Simulation is resumed only by an explicit user action.
 
 ## 7. Seeds, randomness, and repeated configurations
 
@@ -473,7 +470,7 @@ Different seeds can legitimately produce the same outcome. A differing trace in 
 
 `Move.toString()` is human-readable, not a structured trial format. `Move.toTrialFormat(null)` round-tripped through `Move(String)` for the tested fixtures. Validate serialized moves with the exact Ludii version used to write and read them.
 
-`Model.interruptAIs()` signals active agents through `wantsInterrupt` and waits for their threads to finish, but cannot forcibly stop an agent that ignores the signal. Ludii exposes `unpauseAgents()` but no matching public `pauseAgents()` API. Volvelle pauses between trials and uses process termination for forceful cancellation; a forcefully cancelled worker is retired before reuse.
+`Model.interruptAIs()` signals active agents through `wantsInterrupt` and waits for their threads to finish, but cannot forcibly stop an agent that ignores the signal. Ludii exposes `unpauseAgents()` but no matching public `pauseAgents()` API. Volvelle therefore pauses only between trials: it stops dispatching new trials, drains every in-flight RPC, persists the results, and then releases the Simulation lease. The public lifecycle has no forceful-cancellation path; reusable JVM workers remain alive across pause/resume and are shut down only after graceful application shutdown has drained active work.
 
 Diagnostic probes live in `:diagnostics` and are not included in the production sidecar or worker distributions. Production game/agent adapters live in `:service`.
 
@@ -509,7 +506,7 @@ The following are not current product guarantees or implemented features:
 1. **Agent parameters:** the worker currently supports its explicit execution-limit/leniency fields, but does not expose arbitrary typed parameters from every Ludii agent.
 2. **Companion source assets:** prototypes preserve the `.lud` source text; a general manifest/materialization model for companion image/data assets is not implemented.
 3. **Per-move mapping history:** player-to-agent mappings are recorded at initialization and completion, not after every move.
-4. **Partial cancellation traces:** forceful process termination may leave a cancelled trial without a partial move trace; cooperative checkpoints are not generally available.
+4. **Partial trial traces:** abrupt process termination may leave a failed trial without a partial move trace; cooperative checkpoints are not generally available. Normal Pause drains complete trial RPCs and does not interrupt an active trial.
 5. **Variant-list scaling:** large variant lists do not yet have a separately designed resource ceiling/pagination contract.
 6. **Deeper randomness diagnostics:** internal seedability assessments are best-effort observations, not an exhaustive proof of all random sources or deterministic replay.
 7. **Performance baselines:** a committed benchmark matrix for worker counts 1, 2, 4, and 8 and representative games/agents is still needed before changing pool defaults. End-to-end stage instrumentation and a focused Kotlin–Ludii adapter are planned in the migration plan.

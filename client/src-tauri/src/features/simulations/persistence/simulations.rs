@@ -155,10 +155,7 @@ pub async fn delete_simulation(
         .await?
         .ok_or(ErrorOfSimulationPersistence::SimulationNotFound)?;
 
-    if !matches!(
-        status.as_str(),
-        "completed" | "stopped" | "cancelled" | "failed"
-    ) {
+    if !matches!(status.as_str(), "completed" | "cancelled" | "failed") {
         return Err(ErrorOfSimulationPersistence::SimulationNotInactive);
     }
 
@@ -185,7 +182,10 @@ pub async fn list_ids_of_simulations_of_project(
          INNER JOIN variants_of_prototype ON variants_of_prototype.id = simulations.id_of_variant \
          INNER JOIN prototypes ON prototypes.id = variants_of_prototype.id_of_prototype \
          WHERE prototypes.id_of_project = ? \
-         ORDER BY simulations.created_at, simulations.id",
+         ORDER BY CASE simulations.status \
+             WHEN 'queued' THEN 0 WHEN 'paused' THEN 1 \
+             WHEN 'pausing' THEN 2 WHEN 'running' THEN 3 ELSE 4 END, \
+             simulations.created_at, simulations.id",
     )
     .bind(id_of_project.to_string())
     .fetch_all(database)
@@ -207,7 +207,11 @@ pub async fn list_ids_of_simulations_of_variant(
     id_of_variant: IdOfVariant,
 ) -> Result<Vec<IdOfSimulation>, ErrorOfSimulationPersistence> {
     let ids = sqlx::query_scalar::<_, String>(
-        "SELECT id FROM simulations WHERE id_of_variant = ? ORDER BY created_at, id",
+        "SELECT id FROM simulations WHERE id_of_variant = ? \
+         ORDER BY CASE status \
+             WHEN 'queued' THEN 0 WHEN 'paused' THEN 1 \
+             WHEN 'pausing' THEN 2 WHEN 'running' THEN 3 ELSE 4 END, \
+             created_at, id",
     )
     .bind(id_of_variant.to_string())
     .fetch_all(database)
@@ -248,7 +252,6 @@ pub async fn update_lifecycle_status(
     let next_status = simulation_after_transition.status();
     let is_terminal = next_status.is_terminal();
     let reason_to_skip = match next_status {
-        StatusOfSimulation::Stopped => Some(TerminationReasonOfTrial::SimulationStopped),
         StatusOfSimulation::Cancelled => Some(TerminationReasonOfTrial::SimulationCancelled),
         StatusOfSimulation::Failed => Some(TerminationReasonOfTrial::SimulationFailed),
         _ => None,

@@ -36,10 +36,12 @@ const ProgressOfSimulation = ({ countOfTrialsRequested, summary }: PropsOfProgre
         className="w-full"
         value={percentageOfResolved}
       />
+
       <p className="text-right text-xs text-muted-foreground tabular-nums">
         {countOfResolved.toLocaleString()} / {countOfTrialsRequested.toLocaleString()} resolved
       </p>
-      <ListOfDescriptionEntries className="grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))]">
+
+      <ListOfDescriptionEntries className="grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))]">
         {statuses.map(({ label, value }) => (
           <EntryOfDescriptionList key={label} orientation="vertical" term={label}>
             <span className="tabular-nums">{value.toLocaleString()}</span>

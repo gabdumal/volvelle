@@ -95,7 +95,7 @@ pnpm build
 
 ## Database schema and persistence contracts
 
-SQLite schema changes are additive migrations under `client/src-tauri/migrations/`. The checked-in `001_initial_schema.sql` is the canonical baseline for fresh databases. Once a migration has shipped to databases that are retained or shared, do not rewrite its historical SQL; add the next numbered migration instead. Renaming a table, index, or trigger in a forward migration must preserve existing rows, foreign-key relationships, and enforced invariants. Update Rust SQL statements and database schema integration tests in the same change. Schema integration tests must verify the exact intended table/column shape, foreign-key ownership, uniqueness, immutability, and lifecycle constraints.
+SQLite schema changes are additive migrations under `client/src-tauri/migrations/`. The checked-in `001_initial_schema.sql` is the canonical baseline for fresh databases. This repository has not shipped a database file or persisted user data yet, so pre-release breaking schema changes (including the Simulation lifecycle redesign) are made directly in this baseline; no compatibility migration or legacy-data mapping is needed. Once a schema has shipped to databases that are retained or shared, do not rewrite its historical SQL; add the next numbered migration instead. Renaming a table, index, or trigger in a forward migration must preserve existing rows, foreign-key relationships, and enforced invariants. Update Rust SQL statements and database schema integration tests in the same change. Schema integration tests must verify the exact intended table/column shape, foreign-key ownership, uniqueness, immutability, and lifecycle constraints.
 
 Use `snake_case` SQL identifiers and name relationship tables from the owning entity outward (for example, `option_selections_of_variant`). Rust persistence row types should describe the mapped record (for example, `RowOfOptionSelectionOfVariant`) rather than repeat an inverted table name. Rust persistence now targets the normalized Option–Item schema. It writes the base Item through the `options_of_origin_definition` insert trigger and writes only additional allowed Items explicitly; it also validates the complete immutable inspection before persistence.
 
@@ -333,11 +333,11 @@ The accepted range is 1–8; invalid values are logged and fall back to the defa
 The application has two separate JVM process roles:
 
 - **Sidecar:** starts lazily for game inspection, compilation, agent discovery, and selected-agent configuration inspection. Launching the application alone does not start it.
-- **Simulation workers:** start lazily when the scheduler has an active simulation with pending trials. Healthy workers are reused across trials and simulations; unhealthy or force-cancelled workers are retired and replaced on a later acquisition.
+- **Simulation workers:** start lazily when the scheduler has an active simulation with pending trials. Healthy workers are reused across trials and simulations; workers whose process exits or whose trial transport fails are retired and replaced on a later acquisition.
 
 The sidecar's blocking JSON-RPC waits are moved to the Tauri blocking pool so the asynchronous runtime can continue processing the sidecar's stdout responses. Do not replace these calls with synchronous waits directly on an async executor thread.
 
-The global scheduler allows exactly one simulation to own the SQLite execution lease at a time. Trials of that simulation can overlap on separate workers. See [Architecture](architecture.md) for FIFO, pause/resume, stop/cancel, failure, recovery, and shutdown semantics.
+The global scheduler allows exactly one simulation to own the SQLite execution lease at a time. Trials of that simulation can overlap on separate workers. See [Architecture](architecture.md) for FIFO, pause/resume/cancel, failure, recovery, and shutdown semantics.
 
 ## Generated routes and build resources
 

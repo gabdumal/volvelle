@@ -1,96 +1,80 @@
 import type { StatusOfSimulation } from "@/shared/api/generated/simulations/commands";
 
 interface CapabilitiesOfSimulationStatus {
-  canForceStop: boolean;
+  canCancel: boolean;
+  canDelete: boolean;
   canPause: boolean;
   canResume: boolean;
-  canStop: boolean;
   isActive: boolean;
+  isPausing: boolean;
 }
 
 const STATUS_OF_SIMULATION = {
   cancelled: "cancelled",
-  cancelling: "cancelling",
   completed: "completed",
   failed: "failed",
   paused: "paused",
   pausing: "pausing",
   queued: "queued",
   running: "running",
-  stopped: "stopped",
-  stopping: "stopping",
 } as const satisfies Record<StatusOfSimulation, StatusOfSimulation>;
 
 const CAPABILITIES_OF_SIMULATION_STATUS = {
   cancelled: {
-    canForceStop: false,
+    canCancel: false,
+    canDelete: true,
     canPause: false,
     canResume: false,
-    canStop: false,
     isActive: false,
-  },
-  cancelling: {
-    canForceStop: false,
-    canPause: false,
-    canResume: false,
-    canStop: false,
-    isActive: true,
+    isPausing: false,
   },
   completed: {
-    canForceStop: false,
+    canCancel: false,
+    canDelete: true,
     canPause: false,
     canResume: false,
-    canStop: false,
     isActive: false,
+    isPausing: false,
   },
   failed: {
-    canForceStop: false,
+    canCancel: false,
+    canDelete: true,
     canPause: false,
     canResume: false,
-    canStop: false,
     isActive: false,
+    isPausing: false,
   },
   paused: {
-    canForceStop: false,
+    canCancel: true,
+    canDelete: false,
     canPause: false,
     canResume: true,
-    canStop: true,
     isActive: false,
+    isPausing: false,
   },
   pausing: {
-    canForceStop: false,
+    canCancel: false,
+    canDelete: false,
     canPause: false,
     canResume: false,
-    canStop: true,
     isActive: true,
+    isPausing: true,
   },
   queued: {
-    canForceStop: false,
+    canCancel: false,
+    canDelete: false,
     canPause: false,
     canResume: false,
-    canStop: true,
     isActive: true,
+    isPausing: false,
   },
   running: {
-    canForceStop: false,
+    canCancel: false,
+    canDelete: false,
     canPause: true,
     canResume: false,
-    canStop: true,
     isActive: true,
-  },
-  stopped: {
-    canForceStop: false,
-    canPause: false,
-    canResume: false,
-    canStop: false,
-    isActive: false,
-  },
-  stopping: {
-    canForceStop: true,
-    canPause: false,
-    canResume: false,
-    canStop: false,
-    isActive: true,
+    isPausing: false,
   },
 } satisfies Record<StatusOfSimulation, CapabilitiesOfSimulationStatus>;
 

@@ -19,20 +19,14 @@ pub enum StatusOfSimulation {
     Running,
     Pausing,
     Paused,
-    Stopping,
-    Cancelling,
     Completed,
-    Stopped,
     Cancelled,
     Failed,
 }
 
 impl StatusOfSimulation {
     pub fn is_terminal(self) -> bool {
-        matches!(
-            self,
-            Self::Completed | Self::Stopped | Self::Cancelled | Self::Failed
-        )
+        matches!(self, Self::Completed | Self::Cancelled | Self::Failed)
     }
 }
 
@@ -42,10 +36,8 @@ pub enum EventOfSimulationLifecycle {
     RequestPause,
     AcknowledgePause,
     Resume,
-    RequestStop,
-    FinishStop,
-    RequestCancel,
-    FinishCancel,
+    Cancel,
+    CancelForTeardown,
     Complete,
     Fail,
 }
@@ -190,31 +182,17 @@ impl Simulation {
             (StatusOfSimulation::Running, EventOfSimulationLifecycle::RequestPause) => {
                 StatusOfSimulation::Pausing
             }
+            // Repeated pause requests are idempotent. The coordinator still sends
+            // the worker directive only for the first transition from Running.
+            (StatusOfSimulation::Pausing, EventOfSimulationLifecycle::RequestPause) => {
+                StatusOfSimulation::Pausing
+            }
             (StatusOfSimulation::Pausing, EventOfSimulationLifecycle::AcknowledgePause) => {
                 StatusOfSimulation::Paused
             }
-            (StatusOfSimulation::Queued, EventOfSimulationLifecycle::RequestStop)
-            | (StatusOfSimulation::Paused, EventOfSimulationLifecycle::RequestStop) => {
-                StatusOfSimulation::Stopped
-            }
-            (StatusOfSimulation::Running, EventOfSimulationLifecycle::RequestStop)
-            | (StatusOfSimulation::Pausing, EventOfSimulationLifecycle::RequestStop) => {
-                StatusOfSimulation::Stopping
-            }
-            (StatusOfSimulation::Stopping, EventOfSimulationLifecycle::FinishStop) => {
-                StatusOfSimulation::Stopped
-            }
-            (StatusOfSimulation::Queued, EventOfSimulationLifecycle::RequestCancel)
-            | (StatusOfSimulation::Paused, EventOfSimulationLifecycle::RequestCancel) => {
-                StatusOfSimulation::Cancelled
-            }
-            (
-                StatusOfSimulation::Running
-                | StatusOfSimulation::Pausing
-                | StatusOfSimulation::Stopping,
-                EventOfSimulationLifecycle::RequestCancel,
-            ) => StatusOfSimulation::Cancelling,
-            (StatusOfSimulation::Cancelling, EventOfSimulationLifecycle::FinishCancel) => {
+            (StatusOfSimulation::Paused, EventOfSimulationLifecycle::Cancel)
+            | (StatusOfSimulation::Queued, EventOfSimulationLifecycle::CancelForTeardown)
+            | (StatusOfSimulation::Paused, EventOfSimulationLifecycle::CancelForTeardown) => {
                 StatusOfSimulation::Cancelled
             }
             (
@@ -224,8 +202,7 @@ impl Simulation {
             (
                 StatusOfSimulation::Queued
                 | StatusOfSimulation::Running
-                | StatusOfSimulation::Pausing
-                | StatusOfSimulation::Paused,
+                | StatusOfSimulation::Pausing,
                 EventOfSimulationLifecycle::Fail,
             ) => StatusOfSimulation::Failed,
             _ => {

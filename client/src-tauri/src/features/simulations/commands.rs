@@ -279,16 +279,9 @@ pub async fn update_annotations_of_simulation(
 #[specta::specta]
 pub async fn delete_simulation(
     state: State<'_, StateOfApp>,
-    coordinator: State<'_, CoordinatorOfSimulations>,
     id: String,
 ) -> Result<(), CommandErrorOfSimulation> {
     let id = parse_id_of_simulation(&id)?;
-
-    coordinator
-        .cancel_and_wait_for_completion(id)
-        .await
-        .map_err(ErrorOfSimulationCommand::Coordinator)
-        .map_err(CommandErrorOfSimulation::from)?;
 
     operations::delete_simulation(&state.database, id)
         .await
@@ -444,29 +437,6 @@ pub async fn resume_simulation(
     let id = parse_id_of_simulation(&id)?;
     coordinator
         .resume(id)
-        .await
-        .map_err(ErrorOfSimulationCommand::Coordinator)
-        .map_err(CommandErrorOfSimulation::from)?;
-    let simulation = operations::get_simulation(&state.database, id)
-        .await
-        .map_err(|error| {
-            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
-        })?;
-    ResponseOfSimulationLifecycle::try_from(simulation).map_err(|error| {
-        CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
-    })
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn stop_simulation(
-    coordinator: State<'_, CoordinatorOfSimulations>,
-    state: State<'_, StateOfApp>,
-    id: String,
-) -> Result<ResponseOfSimulationLifecycle, CommandErrorOfSimulation> {
-    let id = parse_id_of_simulation(&id)?;
-    coordinator
-        .stop(id)
         .await
         .map_err(ErrorOfSimulationCommand::Coordinator)
         .map_err(CommandErrorOfSimulation::from)?;

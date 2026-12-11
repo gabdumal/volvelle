@@ -293,7 +293,7 @@ fn fingerprint_excludes_master_seed_but_includes_the_effective_variant_and_agent
 }
 
 #[test]
-fn a_stop_finishes_the_active_trial_cooperatively_before_becoming_stopped() {
+fn pause_is_a_cooperative_transition_and_duplicate_requests_are_idempotent() {
     let mut simulation = Simulation::build(attributes(
         SeedabilityOfRandomSource::Guaranteed,
         SeedabilityOfRandomSource::Guaranteed,
@@ -303,75 +303,104 @@ fn a_stop_finishes_the_active_trial_cooperatively_before_becoming_stopped() {
         .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
         .unwrap();
     simulation
-        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestStop, None)
+        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestPause, None)
         .unwrap();
-    assert_eq!(simulation.status(), StatusOfSimulation::Stopping);
     simulation
-        .apply_lifecycle_event(EventOfSimulationLifecycle::FinishStop, None)
+        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestPause, None)
         .unwrap();
-    assert_eq!(simulation.status(), StatusOfSimulation::Stopped);
+    assert_eq!(simulation.status(), StatusOfSimulation::Pausing);
+    simulation
+        .apply_lifecycle_event(EventOfSimulationLifecycle::AcknowledgePause, None)
+        .unwrap();
+    assert_eq!(simulation.status(), StatusOfSimulation::Paused);
 }
 
 #[test]
-fn cancellation_has_an_explicit_intermediate_state_for_forceful_termination() {
-    let mut simulation = Simulation::build(attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    ))
-    .unwrap();
-    simulation
-        .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
-        .unwrap();
-    simulation
-        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestCancel, None)
-        .unwrap();
-    assert_eq!(simulation.status(), StatusOfSimulation::Cancelling);
-    simulation
-        .apply_lifecycle_event(EventOfSimulationLifecycle::FinishCancel, None)
-        .unwrap();
-    assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
-}
-
-#[test]
-fn explicit_stop_and_cancel_intents_cannot_be_overridden_by_failure() {
+fn user_cancellation_is_valid_only_after_pause() {
     let attributes = attributes(
         SeedabilityOfRandomSource::Guaranteed,
         SeedabilityOfRandomSource::Guaranteed,
     );
 
-    let mut stopping = Simulation::build(attributes.clone()).unwrap();
-    stopping
-        .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
-        .unwrap();
-    stopping
-        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestStop, None)
-        .unwrap();
+    let mut queued = Simulation::build(attributes.clone()).unwrap();
     assert!(
-        stopping
-            .apply_lifecycle_event(
-                EventOfSimulationLifecycle::Fail,
-                Some("late failure".to_owned()),
-            )
+        queued
+            .apply_lifecycle_event(EventOfSimulationLifecycle::Cancel, None)
             .is_err()
     );
-    assert_eq!(stopping.status(), StatusOfSimulation::Stopping);
 
-    let mut cancelling = Simulation::build(attributes).unwrap();
-    cancelling
+    let mut running = Simulation::build(attributes.clone()).unwrap();
+    running
         .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
         .unwrap();
-    cancelling
-        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestCancel, None)
-        .unwrap();
     assert!(
-        cancelling
-            .apply_lifecycle_event(
-                EventOfSimulationLifecycle::Fail,
-                Some("late failure".to_owned()),
-            )
+        running
+            .apply_lifecycle_event(EventOfSimulationLifecycle::Cancel, None)
             .is_err()
     );
-    assert_eq!(cancelling.status(), StatusOfSimulation::Cancelling);
+
+    let mut paused = Simulation::build(attributes).unwrap();
+    paused
+        .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
+        .unwrap();
+    paused
+        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestPause, None)
+        .unwrap();
+    paused
+        .apply_lifecycle_event(EventOfSimulationLifecycle::AcknowledgePause, None)
+        .unwrap();
+    paused
+        .apply_lifecycle_event(EventOfSimulationLifecycle::Cancel, None)
+        .unwrap();
+    assert_eq!(paused.status(), StatusOfSimulation::Cancelled);
+}
+
+#[test]
+fn internal_teardown_can_cancel_queued_work_without_exposing_queued_cancel_to_users() {
+    let mut simulation = Simulation::build(attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    ))
+    .unwrap();
+    simulation
+        .apply_lifecycle_event(EventOfSimulationLifecycle::CancelForTeardown, None)
+        .unwrap();
+    assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
+}
+
+#[test]
+fn failure_wins_a_race_with_a_pending_pause_and_completion_can_win_when_all_trials_finish() {
+    let attributes = attributes(
+        SeedabilityOfRandomSource::Guaranteed,
+        SeedabilityOfRandomSource::Guaranteed,
+    );
+
+    let mut failed = Simulation::build(attributes.clone()).unwrap();
+    failed
+        .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
+        .unwrap();
+    failed
+        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestPause, None)
+        .unwrap();
+    failed
+        .apply_lifecycle_event(
+            EventOfSimulationLifecycle::Fail,
+            Some("trial failed".to_owned()),
+        )
+        .unwrap();
+    assert_eq!(failed.status(), StatusOfSimulation::Failed);
+
+    let mut completed = Simulation::build(attributes).unwrap();
+    completed
+        .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
+        .unwrap();
+    completed
+        .apply_lifecycle_event(EventOfSimulationLifecycle::RequestPause, None)
+        .unwrap();
+    completed
+        .apply_lifecycle_event(EventOfSimulationLifecycle::Complete, None)
+        .unwrap();
+    assert_eq!(completed.status(), StatusOfSimulation::Completed);
 }
 
 #[test]

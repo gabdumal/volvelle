@@ -64,7 +64,6 @@ fn builder_with_simulation_commands() -> BuilderOfSpecta {
         simulations::commands::get_simulation_summary,
         simulations::commands::pause_simulation,
         simulations::commands::resume_simulation,
-        simulations::commands::stop_simulation,
         simulations::commands::cancel_simulation,
     ])
 }
@@ -105,7 +104,6 @@ fn commands_builder() -> BuilderOfSpecta {
             simulations::commands::get_simulation_summary,
             simulations::commands::pause_simulation,
             simulations::commands::resume_simulation,
-            simulations::commands::stop_simulation,
             simulations::commands::cancel_simulation,
         ])
         .error_handling(ErrorHandlingMode::Result)
@@ -360,7 +358,6 @@ mod tests {
             "getSimulationSummary:",
             "pauseSimulation:",
             "resumeSimulation:",
-            "stopSimulation:",
             "cancelSimulation:",
         ] {
             assert!(

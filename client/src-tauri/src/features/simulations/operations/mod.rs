@@ -934,7 +934,7 @@ mod persistence_tests {
     }
 
     #[tokio::test]
-    async fn stop_finishes_the_active_trial_and_preserves_completed_trials() {
+    async fn pause_persists_in_flight_results_and_cancel_skips_only_pending_trials() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
         let simulation = create_simulation(
             &database,
@@ -969,11 +969,10 @@ mod persistence_tests {
         start_trial(&database, id_of_simulation, 2, None)
             .await
             .unwrap();
-
         transition_simulation(
             &database,
             id_of_simulation,
-            EventOfSimulationLifecycle::RequestStop,
+            EventOfSimulationLifecycle::RequestPause,
             None,
         )
         .await
@@ -988,101 +987,94 @@ mod persistence_tests {
         )
         .await
         .unwrap();
-        let stopped = transition_simulation(
+        let paused = transition_simulation(
             &database,
             id_of_simulation,
-            EventOfSimulationLifecycle::FinishStop,
+            EventOfSimulationLifecycle::AcknowledgePause,
             None,
         )
         .await
         .unwrap();
 
+        assert_eq!(
+            paused.status(),
+            super::super::model::StatusOfSimulation::Paused
+        );
         let trials = list_trials_of_simulation(&database, id_of_simulation)
             .await
             .unwrap();
-        assert_eq!(
-            stopped.status(),
-            super::super::model::StatusOfSimulation::Stopped
-        );
         assert_eq!(trials[0].status(), StatusOfTrial::Completed);
         assert_eq!(trials[1].status(), StatusOfTrial::Completed);
-        assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
-    }
+        assert!(
+            trials[2..]
+                .iter()
+                .all(|trial| trial.status() == StatusOfTrial::Pending)
+        );
 
-    #[tokio::test]
-    async fn forceful_cancel_preserves_completed_trials_and_records_active_trial_without_result() {
-        let (_directory, database, id_of_variant) = database_with_variant().await;
-        let simulation = create_simulation(
-            &database,
-            request(id_of_variant, "ControlledAgent"),
-            assessment(SeedabilityOfRandomSource::NotGuaranteed),
-        )
-        .await
-        .unwrap();
-        let id_of_simulation = *simulation.id();
-        transition_simulation(
-            &database,
-            id_of_simulation,
-            EventOfSimulationLifecycle::Start,
-            None,
-        )
-        .await
-        .unwrap();
-
-        start_trial(&database, id_of_simulation, 1, None)
-            .await
-            .unwrap();
-        finish_trial(
-            &database,
-            id_of_simulation,
-            1,
-            StatusOfTrial::Completed,
-            Some(completed_result()),
-            None,
-        )
-        .await
-        .unwrap();
-        start_trial(&database, id_of_simulation, 2, None)
-            .await
-            .unwrap();
-        transition_simulation(
-            &database,
-            id_of_simulation,
-            EventOfSimulationLifecycle::RequestCancel,
-            None,
-        )
-        .await
-        .unwrap();
-        finish_trial(
-            &database,
-            id_of_simulation,
-            2,
-            StatusOfTrial::Cancelled,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
         let cancelled = transition_simulation(
             &database,
             id_of_simulation,
-            EventOfSimulationLifecycle::FinishCancel,
+            EventOfSimulationLifecycle::Cancel,
             None,
         )
         .await
         .unwrap();
-
-        let trials = list_trials_of_simulation(&database, id_of_simulation)
-            .await
-            .unwrap();
         assert_eq!(
             cancelled.status(),
             super::super::model::StatusOfSimulation::Cancelled
         );
+        let trials = list_trials_of_simulation(&database, id_of_simulation)
+            .await
+            .unwrap();
         assert_eq!(trials[0].status(), StatusOfTrial::Completed);
-        assert_eq!(trials[1].status(), StatusOfTrial::Cancelled);
-        assert!(trials[1].result().is_none());
-        assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
+        assert_eq!(trials[1].status(), StatusOfTrial::Completed);
+        assert!(trials[2..].iter().all(|trial| {
+            trial.status() == StatusOfTrial::Skipped
+                && trial.termination_reason() == Some(TerminationReasonOfTrial::SimulationCancelled)
+        }));
+    }
+
+    #[tokio::test]
+    async fn cancellation_is_rejected_while_simulation_is_queued_or_running() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let simulation = create_simulation(
+            &database,
+            request(id_of_variant, "ControlledAgent"),
+            assessment(SeedabilityOfRandomSource::NotGuaranteed),
+        )
+        .await
+        .unwrap();
+        let id_of_simulation = *simulation.id();
+
+        assert!(
+            transition_simulation(
+                &database,
+                id_of_simulation,
+                EventOfSimulationLifecycle::Cancel,
+                None,
+            )
+            .await
+            .is_err()
+        );
+
+        transition_simulation(
+            &database,
+            id_of_simulation,
+            EventOfSimulationLifecycle::Start,
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(
+            transition_simulation(
+                &database,
+                id_of_simulation,
+                EventOfSimulationLifecycle::Cancel,
+                None,
+            )
+            .await
+            .is_err()
+        );
     }
 
     #[tokio::test]

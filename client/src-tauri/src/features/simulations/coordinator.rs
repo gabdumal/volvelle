@@ -38,19 +38,17 @@ use super::{
 enum DirectiveOfSimulationWorker {
     Continue,
     Pause,
-    Stop,
-    Cancel,
 }
 
 struct ControlOfSimulationWorker {
     sender: watch::Sender<DirectiveOfSimulationWorker>,
-    workers: HashMap<String, Arc<dyn WorkerOfLudiiTrialExecution>>,
 }
 
 struct ControlOfSimulationScheduler {
     notification_of_work: Notify,
     notification_of_shutdown: Notify,
     notification_of_simulation_control_change: Notify,
+    activation_lock: Mutex<()>,
     is_started: AtomicBool,
     is_shutting_down: AtomicBool,
     task_of_scheduler: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
@@ -62,6 +60,7 @@ impl ControlOfSimulationScheduler {
             notification_of_work: Notify::new(),
             notification_of_shutdown: Notify::new(),
             notification_of_simulation_control_change: Notify::new(),
+            activation_lock: Mutex::new(()),
             is_started: AtomicBool::new(false),
             is_shutting_down: AtomicBool::new(false),
             task_of_scheduler: std::sync::Mutex::new(None),

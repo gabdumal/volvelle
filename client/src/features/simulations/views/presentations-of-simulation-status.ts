@@ -8,7 +8,6 @@ import {
   IconClock,
   IconLoader,
   IconPlayerPause,
-  IconPlayerStop,
 } from "@tabler/icons-react";
 
 import type { StatusOfSimulation } from "@/features/simulations/model/status-of-simulation";
@@ -30,13 +29,6 @@ const PRESENTATIONS_OF_SIMULATION_STATUS = {
     icon: IconBan,
     isAnimated: false,
     label: "Cancelled",
-    variant: "destructive",
-  },
-  cancelling: {
-    description: "Cancellation is in progress.",
-    icon: IconLoader,
-    isAnimated: true,
-    label: "Cancelling",
     variant: "destructive",
   },
   completed: {
@@ -80,20 +72,6 @@ const PRESENTATIONS_OF_SIMULATION_STATUS = {
     isAnimated: false,
     label: "Running",
     variant: "default",
-  },
-  stopped: {
-    description: "The simulation was stopped before all requested trials finished.",
-    icon: IconPlayerStop,
-    isAnimated: false,
-    label: "Stopped",
-    variant: "outline",
-  },
-  stopping: {
-    description: "The simulation is stopping after active work finishes.",
-    icon: IconLoader,
-    isAnimated: true,
-    label: "Stopping",
-    variant: "secondary",
   },
 } satisfies Record<StatusOfSimulation, PresentationOfSimulationStatus>;
 

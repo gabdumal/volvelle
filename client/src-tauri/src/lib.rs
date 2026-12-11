@@ -199,7 +199,6 @@ mod binding_tests {
             "getSimulationSummary",
             "pauseSimulation",
             "resumeSimulation",
-            "stopSimulation",
             "cancelSimulation",
         ] {
             assert!(
@@ -221,10 +220,7 @@ mod binding_tests {
             r#""running""#,
             r#""pausing""#,
             r#""paused""#,
-            r#""stopping""#,
-            r#""cancelling""#,
             r#""completed""#,
-            r#""stopped""#,
             r#""cancelled""#,
             r#""failed""#,
         ] {
@@ -233,6 +229,10 @@ mod binding_tests {
                 "missing generated simulation status {status}"
             );
         }
+        assert!(!simulation_commands.contains("stopSimulation"));
+        assert!(!simulation_commands.contains("stopping"));
+        assert!(!simulation_commands.contains("stopped"));
+        assert!(!simulation_commands.contains("cancelling"));
         assert!(simulation_commands.contains("status: StatusOfSimulation"));
         assert!(simulation_commands.contains("TrialInSimulationList"));
         assert!(simulation_commands.contains("ResponseOfSimulationSummary"));

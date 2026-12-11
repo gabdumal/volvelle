@@ -140,27 +140,14 @@ pub async fn finish_trial(
             .await?
             .ok_or(ErrorOfSimulationPersistence::SimulationNotFound)?;
 
-    if !matches!(
-        status_of_simulation.as_str(),
-        "running" | "pausing" | "stopping" | "cancelling"
-    ) {
+    if !matches!(status_of_simulation.as_str(), "running" | "pausing") {
         return Err(ErrorOfSimulationPersistence::ConcurrentModification);
     }
 
-    // Cancellation is forceful: once its lifecycle transition commits, every
-    // still-running trial is cancelled even if its worker returns a success or
-    // failure response at almost the same time. The transaction serializes this
-    // decision against RequestCancel in update_lifecycle_status.
-    let status = if status_of_simulation == "cancelling" {
-        StatusOfTrial::Cancelled
-    } else {
-        requested_status
-    };
-    let result_of_trial = if status == StatusOfTrial::Cancelled {
-        None
-    } else {
-        result_of_trial.cloned()
-    };
+    // Pause is cooperative: already-running RPCs are allowed to return naturally
+    // while the simulation is `pausing`, and their complete results are persisted.
+    let status = requested_status;
+    let result_of_trial = result_of_trial.cloned();
 
     if let Some(result) = result_of_trial.as_ref() {
         super::super::model::validate_result_for_configuration(
@@ -241,9 +228,7 @@ pub async fn skip_pending_trials(
 ) -> Result<u64, ErrorOfSimulationPersistence> {
     if !matches!(
         reason,
-        TerminationReasonOfTrial::SimulationStopped
-            | TerminationReasonOfTrial::SimulationCancelled
-            | TerminationReasonOfTrial::SimulationFailed
+        TerminationReasonOfTrial::SimulationCancelled | TerminationReasonOfTrial::SimulationFailed
     ) {
         return Err(ErrorOfSimulationPersistence::Domain(
             super::super::model::ErrorOfSimulation::InvalidTrialTransition,

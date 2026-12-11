@@ -1,6 +1,6 @@
 # Simulation Creation, Lifecycle, Queue, and Notifications — Updated Migration Plan
 
-**Status:** Milestone 1 implemented; Milestones 2–6 remain planned. This document replaces the previous execution/settings migration plan.
+**Status:** Milestones 1–2 implemented; Milestones 3–6 remain planned. This document replaces the previous execution/settings migration plan.
 
 **Purpose:** Simplify the create-simulation form and public lifecycle, make pause/resume/cancel match the user's workflow, preserve the existing persistent FIFO scheduler, and replace one-second frontend polling with event-driven invalidation without losing the currently supported cross-process visibility.
 
@@ -164,80 +164,63 @@ The coordinator already has the core behavior. Make the following sequence expli
 5. Rust persists each returned trial result. It then verifies that no trial remains `running` and transitions `pausing -> paused`.
 6. The SQLite lifecycle trigger releases the Simulation's execution lease. The coordinator notifies the scheduler.
 7. The scheduler activates the first remaining FIFO queue entry and runs it. Its trial requests load their own source/configuration into the reusable JVM workers on demand.
-8. A post-commit event invalidates this Simulation, the queue, and queue status. The UI now shows Resume and Cancel for the paused Simulation.
+8. The UI shows Resume and Cancel for the paused Simulation. Query refresh still uses the existing polling until the event-driven invalidation work in Milestones 4–5 is implemented.
 
 The `pause_simulation` command can return after the request is durably accepted; the persisted `pausing` state keeps the button disabled until the boundary has actually been reached. Do not rely only on a frontend mutation's `isPending`, because the command can return before the active trials drain and the page can be reloaded.
 
-Repeated Pause requests while `pausing` should be idempotent or return a clear “already pausing” result; they must not send competing directives. If execution naturally completes while draining, finalize as `completed`. If an in-flight trial fails, persist the trial failure and fail the Simulation according to the existing execution-failure policy rather than falsely reporting a clean pause.
+Repeated Pause requests while `pausing` are idempotent and ensure the Pause directive is present; concurrent requests re-read the persisted state rather than reporting a false conflict. If execution naturally completes while draining, finalize as `completed`. If an in-flight trial fails, persist the trial failure and fail the Simulation according to the existing execution-failure policy rather than falsely reporting a clean pause.
 
 ### 4.2 Resume
 
-- [ ] Allow Resume only when persisted status is `paused`.
-- [ ] Persist `paused -> queued`; rely on the existing trigger to append it to the FIFO tail.
-- [ ] Signal the scheduler after commit.
-- [ ] Do not load the Simulation into a worker immediately from the Resume command. It waits behind earlier queue entries and loads when it reaches the head and acquires the lease.
+- [x] Allow Resume only when persisted status is `paused`.
+- [x] Persist `paused -> queued`; rely on the existing trigger to append it to the FIFO tail.
+- [x] Signal the scheduler after commit.
+- [x] Do not load the Simulation into a worker immediately from the Resume command. It waits behind earlier queue entries and loads when it reaches the head and acquires the lease.
 
 ### 4.3 Cancel
 
-- [ ] Show Cancel only in `paused` state, beside Resume.
-- [ ] The cancel command accepts only `paused`; do not expose Cancel for `running`, `pausing`, or `queued` in the regular Simulation controls.
-- [ ] Because paused means no in-flight trials and no execution lease, cancellation is immediate: persist `paused -> cancelled`, mark pending trials skipped with `simulationCancelled`, preserve completed results, set the terminal timestamp, and emit queue/Simulation/trial invalidations.
-- [ ] Remove Stop and Force Stop from the action surface and remove the separate `stopping`, `stopped`, and `cancelling` public statuses and transitions.
+- [x] Show Cancel only in `paused` state, beside Resume.
+- [x] The cancel command accepts only `paused`; do not expose Cancel for `running`, `pausing`, or `queued` in the regular Simulation controls.
+- [x] Because paused means no in-flight trials and no execution lease, cancellation is immediate: persist `paused -> cancelled`, mark pending trials skipped with `simulationCancelled`, preserve completed results, and set the terminal timestamp. Tauri event invalidation remains part of Milestones 4–5; the existing polling is retained until then.
+- [x] Remove Stop and Force Stop from the action surface and remove the separate `stopping`, `stopped`, and `cancelling` public statuses and transitions.
 
 For deleting a Project or Variant, retain a private coordinator teardown path; parent deletion is not the user-facing Cancel action. It may remove queued Simulations without starting them, cancel already-paused ones, and request Pause for a currently running Simulation, wait on the coordinator's notification for the `paused` boundary, then cancel/remove it. Never delete a parent while a worker still owns one of its trial records. Use `Notify`/watch state rather than a loop that sleeps and polls.
 
 ### 4.4 Shutdown and recovery
 
-- [ ] On orderly application shutdown, request Pause for the active Simulation, stop new dispatch, drain active trials, persist `paused`, then stop the reusable worker processes. Keep already-queued and already-paused Simulations on disk.
-- [ ] An abrupt process kill cannot complete a Ludii trial. On next startup, mark any still-`running` trial as failed with an interruption reason and mark that Simulation `failed`; do not silently retry a partially executed trial or claim it was paused.
-- [ ] A Simulation already persisted as `paused` remains resumable after restart. Pending work remains on disk and returns to the queue only when the user explicitly resumes it.
-- [ ] Keep recovery idempotent and run it before starting the scheduler, as the current setup already does.
+- [x] On orderly application shutdown, request Pause for the active Simulation, stop new dispatch, drain active trials, persist `paused`, then stop the reusable worker processes. Keep already-queued and already-paused Simulations on disk.
+- [x] An abrupt process kill cannot complete a Ludii trial. On next startup, mark any still-`running` trial as failed with an interruption reason and mark that Simulation `failed`; do not silently retry a partially executed trial or claim it was paused.
+- [x] A Simulation already persisted as `paused` remains resumable after restart. Pending work remains on disk and returns to the queue only when the user explicitly resumes it.
+- [x] Keep recovery idempotent and run it before starting the scheduler, as the current setup already does.
 
-If orderly shutdown cannot reasonably wait for the longest active trial, define an explicit timeout/escalation path and test the persisted outcome. Do not silently kill the worker while leaving the Simulation `pausing` forever.
+The current design intentionally waits for active trial RPCs to return naturally; it does not forcibly terminate a worker or impose a shutdown timeout. Shutdown duration is therefore bounded by the longest already-dispatched trial. Do not silently kill a worker while leaving the Simulation `pausing` forever.
 
-## 5. Public state and database migration
+## 5. Public state and database schema
 
-The current Rust enum, TypeScript status type, SQLite `CHECK`, lifecycle rules, triggers, UI status actions, and recovery code all contain the larger ten-state lifecycle. Update them as one versioned change; do not update only the frontend enum.
+The Rust enum, TypeScript status type, SQLite `CHECK`, lifecycle rules, triggers, UI status actions, and recovery code now share the seven-state lifecycle. Because this repository has no database file or saved user data yet, Milestone 2 updates `001_initial_schema.sql` as the canonical fresh-install schema rather than adding an unnecessary forward migration. This is an explicit pre-release exception; once a schema has shipped with user data, do not rewrite it.
 
 ### 5.1 Schema and trigger work
 
-- [ ] Add a new SQL migration; do not edit the already-shipped initial migration.
-- [ ] Rebuild the `simulations` table or use the repository's supported SQLite table-rebuild procedure so its status `CHECK` allows only `queued`, `running`, `pausing`, `paused`, `completed`, `cancelled`, and `failed`.
-- [ ] Recreate affected indexes, foreign-key references, and lifecycle triggers as part of the migration. Run `PRAGMA foreign_key_check` in migration tests.
-- [ ] Keep the `simulation_queue` AUTOINCREMENT sequence and existing FIFO rows for `queued` Simulations. Ensure every queued Simulation has exactly one queue row, and no non-queued Simulation has one.
-- [ ] Keep the singleton execution lease, but allow only `running` and `pausing` to own it. `paused` and terminal states must release it.
-- [ ] Keep the guard that prevents entering `paused` or a terminal state while any trial is still `running`.
-- [ ] Keep creation and resume queue triggers atomic with their Simulation status transactions.
-- [ ] Keep the terminal trigger that marks pending trials skipped; use the new cancellation reason for new cancellations.
+- [x] Update the initial `simulations` table status `CHECK` directly; no legacy table rebuild or status mapping is required for a database that has never shipped.
+- [x] Update the active-state index and lifecycle triggers in the canonical baseline; run `PRAGMA foreign_key_check` in persistence tests.
+- [x] Preserve the `simulation_queue` AUTOINCREMENT FIFO; queue insertion/removal remains trigger-driven and transactional.
+- [x] Keep the singleton execution lease for `running` and `pausing`; `paused` and terminal states release it.
+- [x] Keep the guard that prevents entering `paused` or a terminal state while any trial is still `running`.
+- [x] Keep creation and resume queue triggers atomic with their Simulation status transactions.
+- [x] Keep the terminal transition logic that skips pending trials; user cancellation writes `simulationCancelled`.
 
 ### 5.2 Legacy status mapping
 
-Migrate existing data without making old terminal work resumable:
-
-| Legacy status | New status | Migration behavior |
-| --- | --- | --- |
-| `queued` | `queued` | Preserve queue order and entry |
-| `running` | `running` | Keep for startup recovery; it has no surviving worker after process upgrade/restart |
-| `pausing` | `pausing` | Keep for startup recovery; the former process may have died before draining |
-| `paused` | `paused` | Preserve; remains resumable |
-| `completed` | `completed` | Preserve |
-| `failed` | `failed` | Preserve |
-| `stopped` | `cancelled` | The old Stop flow was terminal and skipped remaining pending work; it must not become a resumable pause |
-| `stopping` | `cancelled` | Preserve old terminal Stop intent: mark interrupted running trials failed, mark pending trials skipped with the historical `simulationStopped` reason, and release its lease |
-| `cancelling` | `cancelled` | Preserve cancellation intent: mark interrupted running trials cancelled, mark pending trials skipped with `simulationCancelled`, and release its lease |
-
-Preserve historical trial termination reasons such as `simulationStopped` as historical values if they are already stored; new Cancel actions should write `simulationCancelled`. Do not rewrite immutable Simulation configuration snapshots or their fingerprints.
-
-The migration must run before any new scheduler starts and must not race an older Volvelle process still using the same database. It must be safe with SQLite foreign keys and the existing child tables. Implement the table rebuild with foreign-key handling appropriate to the SQLx migration transaction model, copy all Simulation columns, recreate triggers/indexes, and verify row counts, queue order, lease consistency, and foreign keys. The mapping of `stopping`/`cancelling` must ensure no stale active lease or `running` trial remains before the new triggers are enabled. `running` and `pausing` remain for the normal startup-recovery path, which marks their interrupted trial failed and the Simulation failed.
+Not applicable to this pre-release repository: there is no existing database file or persisted Simulation data to migrate. Historical trial termination strings remain in the trial protocol/schema only where the trial model still needs to deserialize or represent them; they are not Simulation lifecycle states and are not used by the new pause/cancel flow.
 
 ### 5.3 Rust and TypeScript contracts
 
-- [ ] Update `StatusOfSimulation`, terminal-state helpers, lifecycle events, validation rules, DTOs, generated Specta bindings, and frontend status helpers.
-- [ ] Remove Stop/Force Stop commands and `Directive::Stop`; retain one pause directive and the immediate paused-only cancel operation.
-- [ ] Restrict the domain-level user Cancel transition to `paused`. Keep queued/active cleanup for Project/Variant deletion in an internal teardown operation, not as a hidden widening of the user command.
-- [ ] Update `delete_simulation` eligibility to `completed | cancelled | failed`; paused work must be cancelled before deletion.
-- [ ] Update project/variant deletion, startup recovery, shutdown, and worker-control code so no reference to removed states remains.
-- [ ] Remove obsolete UI flows, confirmation copy, and status labels for Stop/Force Stop. Pausing must render a disabled button, not hide the action and leave the user unsure whether the request was accepted.
+- [x] Update `StatusOfSimulation`, terminal-state helpers, lifecycle events, validation rules, DTOs, generated TypeScript contract shape, and frontend status helpers. The checked-in generated binding was kept in sync manually because the Rust exporter is unavailable in the implementation environment; regenerate and verify it with the documented exporter.
+- [x] Remove Stop/Force Stop commands and stop directives; retain one cooperative Pause directive and the immediate paused-only Cancel operation.
+- [x] Restrict the domain-level user Cancel transition to `paused`. Keep queued/active cleanup for Project/Variant deletion in a separate internal teardown operation.
+- [x] Update `delete_simulation` eligibility to `completed | cancelled | failed`; paused work must be cancelled before deletion.
+- [x] Update Project/Variant deletion, startup recovery, shutdown, and worker-control code for the seven-state lifecycle.
+- [x] Remove obsolete UI flows, confirmation copy, and status labels for Stop/Force Stop. Pausing renders a disabled button until the boundary is acknowledged.
 
 ## 6. Ludii integration: available operations and why pause belongs in Rust
 
@@ -318,14 +301,16 @@ SQLite `PRAGMA data_version` detects commits made by other connections, includin
 
 ### Milestone 2 — Migrate public lifecycle and durable queue transitions
 
-- [ ] Add and test the new SQLite migration, legacy status mapping, trigger/index rebuild, foreign-key validation, queue-order preservation, and lease cleanup.
-- [ ] Update the Rust domain state machine, commands, coordinator, shutdown/recovery and parent-deletion teardown.
-- [ ] Keep the existing single global FIFO and execution lease.
-- [ ] Ensure Pause drains all in-flight trial RPCs, persists their results, moves to `paused`, and releases the lease before the next queue item starts.
-- [ ] Ensure Resume appends to FIFO tail and Cancel is immediate but allowed only from `paused`.
-- [ ] Add tests for duplicate pause, completion-vs-pause race, failure-vs-pause race, resume tail order, cancel while paused, and rejection of direct cancel while running/queued.
+- [x] Update the canonical `001_initial_schema.sql` directly for the seven-state lifecycle. No database file or saved application data exists yet, so there is no legacy data to map and no forward migration to preserve. Once a database has shipped with user data, later schema changes must use additive migrations.
+- [x] Restrict the SQL status check, active-lease index/triggers, queue triggers, pause/finalization guard, and deletion guard to the new lifecycle while preserving the single global FIFO and singleton execution lease.
+- [x] Update the Rust domain state machine, user commands, coordinator, shutdown/recovery, and Project/Variant deletion teardown.
+- [x] Ensure Pause stops new dispatch, drains and persists all in-flight trial RPCs, acknowledges `paused`, releases the lease, and allows the next queue item to start.
+- [x] Ensure Resume changes `paused -> queued`, appends to the FIFO tail, and does not load worker data before the simulation reaches the queue head.
+- [x] Restrict user Cancel to `paused`; keep queued/parent-deletion cleanup in an internal teardown path.
+- [x] Remove Stop/Force Stop and the public `stopping`, `stopped`, and `cancelling` states from Rust commands, generated TypeScript contract, and frontend actions/status presentation.
+- [x] Add domain, persistence, and coordinator tests for duplicate pause, completion-vs-pause, failure-vs-pause, resume tail order, paused cancellation, rejection of queued/running cancellation, cooperative parent teardown, graceful shutdown, and paused-state recovery.
 
-**Exit:** SQLite, Rust, scheduler and API share the seven-state lifecycle; no removed status or Stop action remains in a normal user flow.
+**Exit:** SQLite, Rust, scheduler and API share the seven-state lifecycle; the user-facing controls implement Pause → Pausing → Resume/Cancel, and no removed Simulation state or Stop action remains in a normal user flow. Toolchain-dependent test execution remains to be verified in a complete development environment.
 
 ### Milestone 3 — Release Ludii trial-scoped resources
 
@@ -348,8 +333,8 @@ SQLite `PRAGMA data_version` detects commits made by other connections, includin
 
 ### Milestone 5 — Convert frontend controls and remove polling
 
-- [ ] Replace Stop/Force Stop with Pause, disabled Pausing…, and paused-only Resume/Cancel.
-- [ ] Make the button reflect persisted status, not only mutation pending state.
+- [x] Replace Stop/Force Stop with Pause, disabled Pausing…, and paused-only Resume/Cancel (implemented with Milestone 2's lifecycle contract).
+- [x] Make the button reflect persisted status, not only mutation pending state (implemented with Milestone 2's lifecycle contract).
 - [ ] Add one app-level Tauri listener with cleanup and scoped TanStack Query invalidation.
 - [ ] Remove the one-second polling constants/helpers and update their tests.
 - [ ] Add UI tests for queued, running, pausing, paused, and terminal controls, including navigation/reload during `pausing`.

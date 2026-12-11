@@ -153,7 +153,7 @@ async fn deletes_nested_terminal_simulations_and_their_trial_history_atomically(
     let result = delete_project(&database, *project.id()).await;
     assert!(matches!(
         result,
-        Err(ErrorOfProject::SimulationsRequireCancellation)
+        Err(ErrorOfProject::SimulationsRequireTeardown)
     ));
 
     let count_of_simulations =

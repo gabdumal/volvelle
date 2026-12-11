@@ -77,13 +77,13 @@ pub async fn delete_project(
 
     for _ in 0..MAXIMUM_ATTEMPTS_TO_DELETE_PROJECT {
         coordinator
-            .cancel_and_wait_for_simulations_of_project(id_of_project)
+            .teardown_simulations_of_project(id_of_project)
             .await
             .map_err(CommandErrorOfProject::simulation_coordinator_failure)?;
 
         match operations::delete_project(&state.database, id_of_project).await {
             Ok(()) => return Ok(()),
-            Err(ErrorOfProject::SimulationsRequireCancellation) => continue,
+            Err(ErrorOfProject::SimulationsRequireTeardown) => continue,
             Err(error) => return Err(error.into()),
         }
     }

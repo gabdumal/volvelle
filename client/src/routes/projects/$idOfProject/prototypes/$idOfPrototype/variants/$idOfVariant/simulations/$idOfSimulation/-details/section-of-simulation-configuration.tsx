@@ -96,20 +96,24 @@ const SectionOfSimulationConfiguration = ({
       <EntryOfDescriptionList term="Trials">
         <span className="tabular-nums">{countOfTrialsRequested.toLocaleString()}</span>
       </EntryOfDescriptionList>
+
       <EntryOfDescriptionList term="Max. turns per player">
         {configuration === null
           ? "Unavailable"
           : (configuration.maxTurnsPerPlayer?.toLocaleString() ?? "No limit")}
       </EntryOfDescriptionList>
-      <EntryOfDescriptionList term="Option–Item snapshot">
+
+      <EntryOfDescriptionList term="Options">
         <OptionSelectionSnapshot
           isAvailable={typeof configuration?.variant !== "undefined"}
           selections={configuration?.variant?.selections ?? []}
         />
       </EntryOfDescriptionList>
+
       <EntryOfDescriptionList term="Ludii version">
         {configuration?.versionOfLudii ?? "Unavailable"}
       </EntryOfDescriptionList>
+
       <EntryOfDescriptionList term="Java version">
         {configuration?.versionOfJava ?? "Unavailable"}
       </EntryOfDescriptionList>

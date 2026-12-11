@@ -53,8 +53,8 @@ pub enum ErrorOfVariantPersistence {
     FingerprintCollision,
     #[error("The same variant appears more than once in an activation update.")]
     DuplicateUpdateOfActivation,
-    #[error("The variant has simulations that must be cancelled before deletion.")]
-    SimulationsRequireCancellation,
+    #[error("The variant has simulations that must be torn down before deletion.")]
+    SimulationsRequireTeardown,
     #[error("Stored variant data uses unsupported fingerprint version {0}.")]
     UnsupportedVersionOfFingerprint(i64),
     #[error("Variant annotations are invalid: {0}")]
@@ -755,21 +755,21 @@ pub async fn delete_variant(
         return Err(ErrorOfVariantPersistence::VariantNotFound);
     }
 
-    // The command first cancels every simulation and waits for worker-control
-    // release. Recheck under the write lock so a concurrently created simulation
-    // cannot leave an active worker or a restrictive foreign key behind.
+    // The command first tears down every simulation and waits for worker-control
+    // release. Recheck under the write lock so a concurrent create cannot leave an
+    // active or paused simulation behind and cause a partial cascade.
     let has_non_terminal_simulations = sqlx::query_scalar::<_, i64>(
         "SELECT EXISTS( \
             SELECT 1 FROM simulations \
             WHERE id_of_variant = ? \
-              AND status NOT IN ('completed', 'stopped', 'cancelled', 'failed') \
+              AND status NOT IN ('completed', 'cancelled', 'failed') \
         )",
     )
     .bind(id_of_variant.to_string())
     .fetch_one(&mut *transaction)
     .await?;
     if has_non_terminal_simulations != 0 {
-        return Err(ErrorOfVariantPersistence::SimulationsRequireCancellation);
+        return Err(ErrorOfVariantPersistence::SimulationsRequireTeardown);
     }
 
     // Simulation rows reference variants with ON DELETE RESTRICT. Remove their

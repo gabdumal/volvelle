@@ -17,7 +17,7 @@ const StatusOfSimulation = ({ simulation }: PropsOfStatusOfSimulation) => {
     <div
       aria-atomic="true"
       aria-live="polite"
-      className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2"
+      className="flex w-full min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2"
       role="status"
     >
       <BadgeForSimulationStatus size="large" status={simulation.status} />
@@ -27,38 +27,35 @@ const StatusOfSimulation = ({ simulation }: PropsOfStatusOfSimulation) => {
 };
 
 interface ErrorOfLifecycleAction {
-  action: "Force stop" | "Pause" | "Resume" | "Stop";
+  action: "Cancel" | "Pause" | "Resume";
   error: Error;
 }
 
 interface PropsOfSectionOfSimulationStatus extends PropsOfStatusOfSimulation {
   errorOfLifecycleAction?: ErrorOfLifecycleAction | null;
   isPending: boolean;
-  onForceStop: () => void;
+  onCancel: () => void;
   onPause: () => void;
   onResume: () => void;
-  onStop: () => void;
 }
 
 const SectionOfSimulationStatus = ({
   errorOfLifecycleAction = null,
   isPending,
-  onForceStop,
+  onCancel,
   onPause,
   onResume,
-  onStop,
   simulation,
 }: PropsOfSectionOfSimulationStatus) => (
   <Section title="Status">
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+    <div className="flex min-w-0 flex-1 flex-col flex-wrap items-center justify-between gap-3">
       <StatusOfSimulation simulation={simulation} />
 
       <ActionsOfSimulationLifecycle
         isPending={isPending}
-        onForceStop={onForceStop}
+        onCancel={onCancel}
         onPause={onPause}
         onResume={onResume}
-        onStop={onStop}
         simulation={simulation}
       />
     </div>

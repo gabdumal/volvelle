@@ -121,7 +121,7 @@ async fn refuses_variant_deletion_while_a_simulation_is_non_terminal() {
 
     assert!(matches!(
         result,
-        Err(ErrorOfVariantPersistence::SimulationsRequireCancellation)
+        Err(ErrorOfVariantPersistence::SimulationsRequireTeardown)
     ));
     let variant_count =
         sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM variants_of_prototype WHERE id = ?")

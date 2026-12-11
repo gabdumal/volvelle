@@ -108,7 +108,7 @@ const useDeleteMutationOfSimulation = () => {
 };
 
 const useLifecycleMutationOfSimulation = (
-  operation: "pause" | "resume" | "stop" | "cancel",
+  operation: "pause" | "resume" | "cancel",
   idOfSimulation: string,
   onError: (error: Error) => void,
 ) => {

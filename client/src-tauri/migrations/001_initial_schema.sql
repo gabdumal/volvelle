@@ -155,8 +155,8 @@ CREATE TABLE simulations (
     id_of_variant                    TEXT NOT NULL,
     master_seed                      INTEGER NOT NULL,
     status                           TEXT NOT NULL CHECK (status IN (
-        'queued', 'running', 'pausing', 'paused', 'stopping', 'cancelling',
-        'completed', 'stopped', 'cancelled', 'failed'
+        'queued', 'running', 'pausing', 'paused',
+        'completed', 'cancelled', 'failed'
     )),
     fingerprint_of_configuration    TEXT NOT NULL,
     version_of_fingerprint_algorithm INTEGER NOT NULL CHECK (version_of_fingerprint_algorithm > 0),
@@ -263,7 +263,7 @@ CREATE INDEX ix_origins_of_variant_id_of_origin_definition
 
 CREATE UNIQUE INDEX ux_single_active_simulation
     ON simulations ((1))
-    WHERE status IN ('running', 'pausing', 'stopping', 'cancelling');
+    WHERE status IN ('running', 'pausing');
 
 CREATE INDEX ix_simulations_id_of_variant_created_at
     ON simulations (id_of_variant, created_at DESC, id);
@@ -595,7 +595,7 @@ END;
 CREATE TRIGGER prevent_insert_of_execution_lease_for_inactive_simulation
 BEFORE INSERT ON simulation_execution_lease
 WHEN (SELECT status FROM simulations WHERE id = NEW.id_of_simulation)
-    NOT IN ('running', 'pausing', 'stopping', 'cancelling')
+    NOT IN ('running', 'pausing')
 BEGIN
     SELECT RAISE(ABORT, 'Only an active simulation can own the execution lease');
 END;
@@ -610,14 +610,14 @@ END;
 CREATE TRIGGER prevent_release_of_active_simulation_lease
 BEFORE DELETE ON simulation_execution_lease
 WHEN (SELECT status FROM simulations WHERE id = OLD.id_of_simulation)
-    IN ('running', 'pausing', 'stopping', 'cancelling')
+    IN ('running', 'pausing')
 BEGIN
     SELECT RAISE(ABORT, 'An active simulation cannot release its execution lease');
 END;
 
 CREATE TRIGGER prevent_simulation_activation_when_execution_lease_is_occupied
 BEFORE UPDATE OF status ON simulations
-WHEN NEW.status IN ('running', 'pausing', 'stopping', 'cancelling')
+WHEN NEW.status IN ('running', 'pausing')
     AND EXISTS (
         SELECT 1 FROM simulation_execution_lease
         WHERE id_of_simulation <> NEW.id
@@ -628,7 +628,7 @@ END;
 
 CREATE TRIGGER acquire_or_retain_execution_lease_for_active_simulation
 AFTER UPDATE OF status ON simulations
-WHEN NEW.status IN ('running', 'pausing', 'stopping', 'cancelling')
+WHEN NEW.status IN ('running', 'pausing')
 BEGIN
     INSERT INTO simulation_execution_lease (singleton, id_of_simulation)
     VALUES (1, NEW.id)
@@ -637,7 +637,7 @@ END;
 
 CREATE TRIGGER release_execution_lease_when_simulation_becomes_inactive
 AFTER UPDATE OF status ON simulations
-WHEN NEW.status NOT IN ('running', 'pausing', 'stopping', 'cancelling')
+WHEN NEW.status NOT IN ('running', 'pausing')
 BEGIN
     DELETE FROM simulation_execution_lease WHERE id_of_simulation = NEW.id;
 END;
@@ -700,7 +700,7 @@ END;
 
 CREATE TRIGGER prevent_pause_or_finalization_with_running_trial
 BEFORE UPDATE OF status ON simulations
-WHEN NEW.status IN ('paused', 'completed', 'stopped', 'cancelled', 'failed')
+WHEN NEW.status IN ('paused', 'completed', 'cancelled', 'failed')
     AND EXISTS (
         SELECT 1 FROM trials_of_simulation
         WHERE id_of_simulation = NEW.id AND status = 'running'
@@ -722,7 +722,7 @@ END;
 
 CREATE TRIGGER prevent_deletion_of_nonterminal_simulation
 BEFORE DELETE ON simulations
-WHEN OLD.status NOT IN ('completed', 'stopped', 'cancelled', 'failed')
+WHEN OLD.status NOT IN ('completed', 'cancelled', 'failed')
 BEGIN
     SELECT RAISE(ABORT, 'A simulation must be inactive and terminal before it can be deleted');
 END;

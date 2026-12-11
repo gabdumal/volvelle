@@ -1,17 +1,54 @@
 use super::*;
 
 impl CoordinatorOfSimulations {
+    /// Requests a cooperative pause. Repeated requests while pausing/paused are
+    /// harmless; no running Ludii trial is interrupted.
     pub async fn pause(&self, id: IdOfSimulation) -> Result<(), String> {
-        operations::transition_simulation(
-            &self.database,
-            id,
-            EventOfSimulationLifecycle::RequestPause,
-            None,
-        )
-        .await
-        .map_err(message_of_operation)?;
-        self.signal_if_present(id, DirectiveOfSimulationWorker::Pause, false)
+        let simulation = operations::get_simulation(&self.database, id)
             .await
+            .map_err(message_of_operation)?;
+
+        match simulation.status() {
+            StatusOfSimulation::Running => {
+                match operations::transition_simulation(
+                    &self.database,
+                    id,
+                    EventOfSimulationLifecycle::RequestPause,
+                    None,
+                )
+                .await
+                {
+                    Ok(_) => {}
+                    Err(error) => {
+                        // Another caller or the scheduler may have advanced the
+                        // lifecycle after the initial read. Re-read before deciding
+                        // whether this request failed or was already satisfied.
+                        let latest = operations::get_simulation(&self.database, id)
+                            .await
+                            .map_err(message_of_operation)?;
+                        match latest.status() {
+                            StatusOfSimulation::Pausing | StatusOfSimulation::Paused => {}
+                            StatusOfSimulation::Completed
+                            | StatusOfSimulation::Cancelled
+                            | StatusOfSimulation::Failed => return Ok(()),
+                            _ => return Err(message_of_operation(error)),
+                        }
+                    }
+                }
+                self.signal_if_present(id, DirectiveOfSimulationWorker::Pause)
+                    .await;
+            }
+            StatusOfSimulation::Pausing => {
+                // Idempotent even if the first caller persisted the transition but
+                // was interrupted before publishing the worker directive.
+                self.signal_if_present(id, DirectiveOfSimulationWorker::Pause)
+                    .await;
+            }
+            StatusOfSimulation::Paused => {}
+            _ => return Err("Only a running simulation can be paused.".to_owned()),
+        }
+
+        Ok(())
     }
 
     pub async fn resume(&self, id: IdOfSimulation) -> Result<(), String> {
@@ -36,99 +73,31 @@ impl CoordinatorOfSimulations {
         Ok(())
     }
 
-    pub async fn stop(&self, id: IdOfSimulation) -> Result<(), String> {
-        operations::transition_simulation(
-            &self.database,
-            id,
-            EventOfSimulationLifecycle::RequestStop,
-            None,
-        )
-        .await
-        .map_err(message_of_operation)?;
-
-        self.signal_if_present(id, DirectiveOfSimulationWorker::Stop, false)
-            .await?;
-        self.notify_queue_changed();
-        Ok(())
-    }
-
+    /// User cancellation is deliberately available only after a simulation has
+    /// paused and released its execution lease. It never terminates a live worker.
     pub async fn cancel(&self, id: IdOfSimulation) -> Result<(), String> {
-        operations::transition_simulation(
-            &self.database,
-            id,
-            EventOfSimulationLifecycle::RequestCancel,
-            None,
-        )
-        .await
-        .map_err(message_of_operation)?;
-
-        self.signal_if_present(id, DirectiveOfSimulationWorker::Cancel, true)
-            .await?;
-        self.notify_queue_changed();
-        Ok(())
-    }
-
-    /// Cancels a simulation when necessary and waits until its workers have
-    /// released their control entry. Deletion must never race a live trial worker.
-    pub async fn cancel_and_wait_for_completion(&self, id: IdOfSimulation) -> Result<(), String> {
-        loop {
-            let simulation = match operations::get_simulation(&self.database, id).await {
-                Ok(simulation) => simulation,
-                Err(ErrorOfSimulationOperation::Persistence(
-                    ErrorOfSimulationPersistence::SimulationNotFound,
-                )) => {
-                    self.signal_if_present(id, DirectiveOfSimulationWorker::Cancel, true)
-                        .await?;
-                    self.notify_queue_changed();
-                    break;
-                }
-                Err(error) => return Err(message_of_operation(error)),
-            };
-
-            match simulation.status() {
-                StatusOfSimulation::Queued
-                | StatusOfSimulation::Running
-                | StatusOfSimulation::Pausing
-                | StatusOfSimulation::Paused
-                | StatusOfSimulation::Stopping => {
-                    let status_before_transition = simulation.status();
-                    if let Err(message) = self.cancel(id).await {
-                        let latest = match operations::get_simulation(&self.database, id).await {
-                            Ok(simulation) => simulation,
-                            Err(ErrorOfSimulationOperation::Persistence(
-                                ErrorOfSimulationPersistence::SimulationNotFound,
-                            )) => {
-                                self.signal_if_present(
-                                    id,
-                                    DirectiveOfSimulationWorker::Cancel,
-                                    true,
-                                )
-                                .await?;
-                                self.notify_queue_changed();
-                                break;
-                            }
-                            Err(error) => return Err(message_of_operation(error)),
-                        };
-                        if latest.status() == status_before_transition {
-                            return Err(message);
-                        }
-                    } else {
-                        break;
-                    }
-                }
-                StatusOfSimulation::Cancelling => {
-                    self.signal_if_present(id, DirectiveOfSimulationWorker::Cancel, true)
-                        .await?;
-                    self.notify_queue_changed();
-                    break;
-                }
-                StatusOfSimulation::Completed
-                | StatusOfSimulation::Stopped
-                | StatusOfSimulation::Cancelled
-                | StatusOfSimulation::Failed => break,
-            }
+        let simulation = operations::get_simulation(&self.database, id)
+            .await
+            .map_err(message_of_operation)?;
+        if simulation.status() != StatusOfSimulation::Paused {
+            return Err("Only a paused simulation can be cancelled.".to_owned());
         }
 
+        operations::transition_simulation(
+            &self.database,
+            id,
+            EventOfSimulationLifecycle::Cancel,
+            None,
+        )
+        .await
+        .map_err(message_of_operation)?;
+        Ok(())
+    }
+
+    /// Internal teardown for project/variant deletion. Queued work is cancelled
+    /// transactionally; active work is paused at a trial boundary, then cancelled.
+    /// This is intentionally separate from the user-facing paused-only Cancel.
+    pub async fn teardown_and_wait_for_completion(&self, id: IdOfSimulation) -> Result<(), String> {
         loop {
             let notification = self
                 .scheduler
@@ -138,19 +107,81 @@ impl CoordinatorOfSimulations {
             notification.as_mut().enable();
 
             let simulation = match operations::get_simulation(&self.database, id).await {
-                Ok(simulation) => Some(simulation),
+                Ok(simulation) => simulation,
                 Err(ErrorOfSimulationOperation::Persistence(
                     ErrorOfSimulationPersistence::SimulationNotFound,
-                )) => None,
+                )) => {
+                    if !self.controls.lock().await.contains_key(&id.to_string()) {
+                        return Ok(());
+                    }
+                    notification.await;
+                    continue;
+                }
                 Err(error) => return Err(message_of_operation(error)),
             };
-            let has_control = self.controls.lock().await.contains_key(&id.to_string());
-            let is_ready_for_deletion = match simulation.as_ref() {
-                Some(simulation) => simulation.status().is_terminal() && !has_control,
-                None => !has_control,
-            };
 
-            if is_ready_for_deletion {
+            match simulation.status() {
+                StatusOfSimulation::Queued => {
+                    if let Err(error) = operations::transition_simulation(
+                        &self.database,
+                        id,
+                        EventOfSimulationLifecycle::CancelForTeardown,
+                        None,
+                    )
+                    .await
+                    {
+                        match operations::get_simulation(&self.database, id).await {
+                            Ok(latest) if latest.status() == StatusOfSimulation::Queued => {
+                                return Err(message_of_operation(error));
+                            }
+                            Ok(_)
+                            | Err(ErrorOfSimulationOperation::Persistence(
+                                ErrorOfSimulationPersistence::SimulationNotFound,
+                            )) => continue,
+                            Err(latest_error) => return Err(message_of_operation(latest_error)),
+                        }
+                    }
+                    self.notify_queue_changed();
+                }
+                StatusOfSimulation::Running => {
+                    self.pause(id).await?;
+                }
+                StatusOfSimulation::Pausing => {}
+                StatusOfSimulation::Paused => {
+                    if let Err(error) = operations::transition_simulation(
+                        &self.database,
+                        id,
+                        EventOfSimulationLifecycle::Cancel,
+                        None,
+                    )
+                    .await
+                    {
+                        match operations::get_simulation(&self.database, id).await {
+                            Ok(latest) if latest.status() == StatusOfSimulation::Paused => {
+                                return Err(message_of_operation(error));
+                            }
+                            Ok(_)
+                            | Err(ErrorOfSimulationOperation::Persistence(
+                                ErrorOfSimulationPersistence::SimulationNotFound,
+                            )) => continue,
+                            Err(latest_error) => return Err(message_of_operation(latest_error)),
+                        }
+                    }
+                }
+                StatusOfSimulation::Completed
+                | StatusOfSimulation::Cancelled
+                | StatusOfSimulation::Failed => {
+                    if !self.controls.lock().await.contains_key(&id.to_string()) {
+                        return Ok(());
+                    }
+                }
+            }
+
+            let is_terminal = operations::get_simulation(&self.database, id)
+                .await
+                .is_ok_and(|simulation| simulation.status().is_terminal());
+            let has_control = self.controls.lock().await.contains_key(&id.to_string());
+            if is_terminal && !has_control {
                 return Ok(());
             }
 
@@ -158,54 +189,63 @@ impl CoordinatorOfSimulations {
         }
     }
 
-    /// Cancels every simulation belonging to a project and waits until all
-    /// associated worker controls have been released before project persistence
-    /// removes the simulations and their parent resources.
-    pub async fn cancel_and_wait_for_simulations_of_project(
+    /// Gracefully tears down every simulation belonging to a project before its
+    /// parent rows are removed. No live trial worker is forcibly terminated.
+    pub async fn teardown_simulations_of_project(
         &self,
         id_of_project: IdOfProject,
     ) -> Result<(), String> {
+        // Keep the scheduler from activating the next FIFO item between queued
+        // descendant cancellations. It may still finish the currently active run.
+        let activation_guard = self.scheduler.activation_lock.lock().await;
         let ids = operations::list_ids_of_simulations_of_project(&self.database, id_of_project)
             .await
             .map_err(message_of_operation)?;
 
         for id_of_simulation in ids {
-            self.cancel_and_wait_for_completion(id_of_simulation)
+            self.teardown_and_wait_for_completion(id_of_simulation)
                 .await?;
         }
 
+        drop(activation_guard);
+        self.notify_queue_changed();
         Ok(())
     }
 
-    /// Cancels every simulation belonging to a variant and waits until all
-    /// associated worker controls have been released before variant deletion.
-    pub async fn cancel_and_wait_for_simulations_of_variant(
+    /// Gracefully tears down every simulation belonging to a variant before its
+    /// parent rows are removed.
+    pub async fn teardown_simulations_of_variant(
         &self,
         id_of_variant: IdOfVariant,
     ) -> Result<(), String> {
+        // Serialize activation with the full teardown so a queued sibling cannot
+        // start after an earlier sibling leaves the queue.
+        let activation_guard = self.scheduler.activation_lock.lock().await;
         let ids = operations::list_ids_of_simulations_of_variant(&self.database, id_of_variant)
             .await
             .map_err(message_of_operation)?;
 
         for id_of_simulation in ids {
-            self.cancel_and_wait_for_completion(id_of_simulation)
+            self.teardown_and_wait_for_completion(id_of_simulation)
                 .await?;
         }
 
+        drop(activation_guard);
+        self.notify_queue_changed();
         Ok(())
     }
 
     /// A JVM worker cannot survive application restart. Recover interrupted active
-    /// Trials explicitly instead of leaving a simulation permanently Running.
+    /// trials explicitly; queued and paused work remains available as persisted.
     pub async fn recover_interrupted(&self) -> Result<(), String> {
         let rows = sqlx::query_as::<_, (String, String)>(
-            "SELECT id, status FROM simulations WHERE status IN ('running', 'pausing', 'stopping', 'cancelling')",
+            "SELECT id, status FROM simulations WHERE status IN ('running', 'pausing')",
         )
         .fetch_all(&self.database)
         .await
         .map_err(|error| error.to_string())?;
 
-        for (id_text, stored_status) in rows {
+        for (id_text, _stored_status) in rows {
             let id = id_text
                 .parse::<IdOfSimulation>()
                 .map_err(|error| error.to_string())?;
@@ -216,18 +256,11 @@ impl CoordinatorOfSimulations {
                 .into_iter()
                 .filter(|trial| trial.status() == StatusOfTrial::Running)
             {
-                // A force-cancel is an intentional terminal outcome. Other active
-                // trials were interrupted by process loss and must not be retried.
-                let status_of_trial = if stored_status == "cancelling" {
-                    StatusOfTrial::Cancelled
-                } else {
-                    StatusOfTrial::Failed
-                };
                 operations::finish_trial(
                     &self.database,
                     id,
                     trial.number(),
-                    status_of_trial,
+                    StatusOfTrial::Failed,
                     None,
                     Some("Volvelle closed before the active trial finished.".to_owned()),
                 )
@@ -235,18 +268,10 @@ impl CoordinatorOfSimulations {
                 .map_err(message_of_operation)?;
             }
 
-            // Honor an already-persisted stop request across an application crash.
-            // An interrupted run/pause is a failed experiment; an interrupted stop
-            // completes as stopped, and an interrupted cancel completes as cancelled.
-            let event = match stored_status.as_str() {
-                "stopping" => EventOfSimulationLifecycle::FinishStop,
-                "cancelling" => EventOfSimulationLifecycle::FinishCancel,
-                _ => EventOfSimulationLifecycle::Fail,
-            };
             operations::transition_simulation(
                 &self.database,
                 id,
-                event,
+                EventOfSimulationLifecycle::Fail,
                 Some("Execution was interrupted because Volvelle closed.".to_owned()),
             )
             .await
@@ -262,51 +287,34 @@ impl CoordinatorOfSimulations {
         self.scheduler.notification_of_shutdown.notify_one();
         self.scheduler.notification_of_work.notify_waiters();
 
-        // Persist cancellation intent before killing child processes. If the app exits
-        // before the coordinator can record the interrupted trial, startup recovery
-        // can still distinguish an intentional force-cancel from an unexpected crash.
-        let active = {
-            let controls = self.controls.lock().await;
-            controls
-                .iter()
-                .filter_map(|(id, control)| {
-                    Some((
-                        id.parse::<IdOfSimulation>().ok()?,
-                        control.sender.clone(),
-                        control.workers.values().cloned().collect::<Vec<_>>(),
-                    ))
-                })
-                .collect::<Vec<_>>()
-        };
+        // Prevent the scheduler from activating another queued simulation, then ask
+        // the current one to finish all in-flight trial RPCs and persist `paused`.
+        let active_ids = self
+            .controls
+            .lock()
+            .await
+            .keys()
+            .filter_map(|id| id.parse::<IdOfSimulation>().ok())
+            .collect::<Vec<_>>();
 
-        for (id, sender, workers) in active {
-            if let Ok(simulation) = operations::get_simulation(&self.database, id).await
-                && matches!(
-                    simulation.status(),
-                    StatusOfSimulation::Running
-                        | StatusOfSimulation::Pausing
-                        | StatusOfSimulation::Stopping
-                )
-            {
-                // Application exit is a forceful cancellation of the active
-                // simulation. Persist the intent before terminating JVM processes
-                // so startup recovery can distinguish this from an unexpected crash.
-                let _ = operations::transition_simulation(
-                    &self.database,
-                    id,
-                    EventOfSimulationLifecycle::RequestCancel,
-                    None,
-                )
-                .await;
-            }
-            let _ = sender.send(DirectiveOfSimulationWorker::Cancel);
-            for worker in workers {
-                worker.shutdown();
+        for id in active_ids {
+            match operations::get_simulation(&self.database, id).await {
+                Ok(simulation)
+                    if matches!(
+                        simulation.status(),
+                        StatusOfSimulation::Running | StatusOfSimulation::Pausing
+                    ) =>
+                {
+                    if let Err(error) = self.pause(id).await {
+                        tracing::error!(simulation_id = %id, %error, "Could not request a graceful shutdown pause");
+                    }
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    tracing::error!(simulation_id = %id, %error, "Could not inspect active simulation during shutdown")
+                }
             }
         }
-        // Close idle workers too. Leased tasks will observe their process exit,
-        // persist cancellation for their trials, and release their leases.
-        self.worker_pool.shutdown_all();
 
         let task_of_scheduler = self
             .scheduler
@@ -314,65 +322,24 @@ impl CoordinatorOfSimulations {
             .lock()
             .ok()
             .and_then(|mut handle| handle.take());
-        if let Some(mut task) = task_of_scheduler {
-            match tokio::time::timeout(Duration::from_secs(15), &mut task).await {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => {
-                    tracing::error!(%error, "The simulation scheduler task failed during shutdown");
-                }
-                Err(_) => {
-                    tracing::error!(
-                        "Simulation scheduler shutdown timed out; aborting and relying on startup recovery"
-                    );
-                    task.abort();
-                    let _ = task.await;
-                }
-            }
+        if let Some(task) = task_of_scheduler
+            && let Err(error) = task.await
+        {
+            tracing::error!(%error, "The simulation scheduler task failed during graceful shutdown");
         }
+
+        // At this point every active RPC has returned and the coordinator has
+        // persisted `paused` or a terminal state. Only now close reusable workers.
+        self.worker_pool.shutdown_all();
     }
 
     pub(super) async fn signal_if_present(
         &self,
         id: IdOfSimulation,
         directive: DirectiveOfSimulationWorker,
-        terminate_workers: bool,
-    ) -> Result<(), String> {
-        let workers = {
-            let controls = self.controls.lock().await;
-            controls.get(&id.to_string()).map(|control| {
-                let _ = control.sender.send(directive);
-                if terminate_workers {
-                    control.workers.values().cloned().collect::<Vec<_>>()
-                } else {
-                    Vec::new()
-                }
-            })
-        };
-        if let Some(workers) = workers {
-            for worker in workers {
-                worker.shutdown();
-            }
-        }
-        Ok(())
-    }
-
-    pub(super) async fn add_worker(
-        &self,
-        id: IdOfSimulation,
-        id_of_worker: &str,
-        worker: Arc<dyn WorkerOfLudiiTrialExecution>,
     ) {
-        let key = id.to_string();
-        if let Some(control) = self.controls.lock().await.get_mut(&key) {
-            control.workers.insert(id_of_worker.to_owned(), worker);
-        } else {
-            worker.shutdown();
-        }
-    }
-
-    pub(super) async fn remove_worker(&self, id: IdOfSimulation, id_of_worker: &str) {
-        if let Some(control) = self.controls.lock().await.get_mut(&id.to_string()) {
-            control.workers.remove(id_of_worker);
+        if let Some(control) = self.controls.lock().await.get(&id.to_string()) {
+            let _ = control.sender.send(directive);
         }
     }
 

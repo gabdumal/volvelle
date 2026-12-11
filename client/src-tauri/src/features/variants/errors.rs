@@ -118,10 +118,10 @@ impl CommandErrorOfVariant {
     }
 
     pub fn simulation_coordinator_failure(reason: impl std::fmt::Display) -> Self {
-        tracing::error!(%reason, "Could not stop simulations before deleting variant");
+        tracing::error!(%reason, "Could not tear down simulations before deleting variant");
         Self::new(
             ERROR_CODES_OF_VARIANT.simulation_coordinator_error,
-            "One or more simulations could not be stopped. The variant was not deleted.",
+            "One or more simulations could not be torn down. The variant was not deleted.",
             None,
         )
     }
@@ -168,9 +168,9 @@ impl From<super::persistence::ErrorOfVariantPersistence> for CommandErrorOfVaria
                 "An activation update contains the same variant more than once.",
                 None,
             ),
-            ErrorOfVariantPersistence::SimulationsRequireCancellation => Self::new(
+            ErrorOfVariantPersistence::SimulationsRequireTeardown => Self::new(
                 ERROR_CODES_OF_VARIANT.simulation_coordinator_error,
-                "One or more simulations must be cancelled before deleting this variant.",
+                "One or more simulations must finish teardown before deleting this variant.",
                 None,
             ),
             ErrorOfVariantPersistence::InvalidAnnotations(error) => match error {

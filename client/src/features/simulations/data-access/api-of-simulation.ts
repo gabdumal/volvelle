@@ -151,14 +151,6 @@ const apiOfSimulation = {
       nameOfResource: "simulation lifecycle",
       schema: SCHEMA_OF_SIMULATION_LIFECYCLE,
     }),
-  stop: async (idOfSimulation: string) =>
-    await executeSimulationCommand({
-      command: async () => await commands.stopSimulation(idOfSimulation),
-      commandIdentifier: "stop_simulation",
-      commandName: "stop simulation",
-      nameOfResource: "simulation lifecycle",
-      schema: SCHEMA_OF_SIMULATION_LIFECYCLE,
-    }),
   updateAnnotations: async (
     request: RequestToUpdateSimulationAnnotations,
   ): Promise<ResponseOfSimulationUpdate_Serialize> =>

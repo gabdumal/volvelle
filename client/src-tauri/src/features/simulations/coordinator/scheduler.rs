@@ -26,7 +26,7 @@ impl CoordinatorOfSimulations {
     }
 
     /// Wakes the scheduler after a queue-changing operation, such as creation,
-    /// resume, stop or cancellation. Notifications are coalesced safely because
+    /// resume, or internal teardown. Notifications are coalesced safely because
     /// the scheduler always re-reads the persistent queue before waiting.
     pub fn notify_queue_changed(&self) {
         self.scheduler.notification_of_work.notify_one();
@@ -52,46 +52,33 @@ impl CoordinatorOfSimulations {
                 return;
             }
 
-            match operations::activate_next_queued_simulation(&self.database).await {
-                Ok(Some(id)) => {
-                    if self.scheduler.is_shutting_down.load(Ordering::Acquire) {
-                        let _ = operations::transition_simulation(
-                            &self.database,
-                            id,
-                            EventOfSimulationLifecycle::RequestCancel,
-                            None,
-                        )
-                        .await;
-                        let _ = operations::transition_simulation(
-                            &self.database,
-                            id,
-                            EventOfSimulationLifecycle::FinishCancel,
-                            None,
-                        )
-                        .await;
-                        return;
-                    }
+            let result_of_activation = {
+                // Parent teardown holds this lock while it removes all queued
+                // descendants. The scheduler must not activate one between those
+                // cancellations, or it could start work whose parent is being deleted.
+                let _activation_guard = self.scheduler.activation_lock.lock().await;
+                if self.scheduler.is_shutting_down.load(Ordering::Acquire) {
+                    return;
+                }
+                operations::activate_next_queued_simulation(&self.database).await
+            };
 
+            match result_of_activation {
+                Ok(Some(id)) => {
                     let (sender, receiver) = watch::channel(DirectiveOfSimulationWorker::Continue);
                     self.controls.lock().await.insert(
                         id.to_string(),
                         ControlOfSimulationWorker {
                             sender: sender.clone(),
-                            workers: HashMap::new(),
                         },
                     );
                     // Shutdown may race with activation/control registration. Check
                     // again after publishing the control so shutdown_all either sees
-                    // this simulation or this scheduler cancels it before execution.
-                    if self.scheduler.is_shutting_down.load(Ordering::Acquire) {
-                        let _ = operations::transition_simulation(
-                            &self.database,
-                            id,
-                            EventOfSimulationLifecycle::RequestCancel,
-                            None,
-                        )
-                        .await;
-                        let _ = sender.send(DirectiveOfSimulationWorker::Cancel);
+                    // this simulation or the scheduler requests its cooperative pause.
+                    if self.scheduler.is_shutting_down.load(Ordering::Acquire)
+                        && let Err(error) = self.pause(id).await
+                    {
+                        tracing::error!(simulation_id = %id, %error, "Could not pause a simulation activated during shutdown");
                     }
                     self.run(id, receiver).await;
                 }

@@ -156,10 +156,7 @@ pub(super) fn database_status_of_simulation(status: StatusOfSimulation) -> &'sta
         StatusOfSimulation::Running => "running",
         StatusOfSimulation::Pausing => "pausing",
         StatusOfSimulation::Paused => "paused",
-        StatusOfSimulation::Stopping => "stopping",
-        StatusOfSimulation::Cancelling => "cancelling",
         StatusOfSimulation::Completed => "completed",
-        StatusOfSimulation::Stopped => "stopped",
         StatusOfSimulation::Cancelled => "cancelled",
         StatusOfSimulation::Failed => "failed",
     }

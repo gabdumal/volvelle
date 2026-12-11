@@ -22,7 +22,6 @@ export const commands = {
 	getSimulationSummary: (idOfSimulation: string, options?: InvokeOptions) => typedError<ResponseOfSimulationSummary_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_summary", { idOfSimulation }, options)),
 	pauseSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationLifecycle_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("pause_simulation", { id }, options)),
 	resumeSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationLifecycle_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("resume_simulation", { id }, options)),
-	stopSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationLifecycle_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("stop_simulation", { id }, options)),
 	cancelSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationLifecycle_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("cancel_simulation", { id }, options)),
 };
 
@@ -363,7 +362,7 @@ export type SimulationInVariantList_Serialize = {
 	finishedAt: string | null,
 };
 
-export type StatusOfSimulation = "queued" | "running" | "pausing" | "paused" | "stopping" | "cancelling" | "completed" | "stopped" | "cancelled" | "failed";
+export type StatusOfSimulation = "queued" | "running" | "pausing" | "paused" | "completed" | "cancelled" | "failed";
 
 export type TrialInSimulationList = TrialInSimulationList_Serialize | TrialInSimulationList_Deserialize;
 

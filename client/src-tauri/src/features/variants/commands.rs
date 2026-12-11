@@ -88,13 +88,13 @@ pub async fn delete_variant_in_prototype(
 
     for _ in 0..MAXIMUM_ATTEMPTS_TO_DELETE_VARIANT {
         coordinator
-            .cancel_and_wait_for_simulations_of_variant(id_of_variant)
+            .teardown_simulations_of_variant(id_of_variant)
             .await
             .map_err(CommandErrorOfVariant::simulation_coordinator_failure)?;
 
         match operations::delete_variant(&state.database, id_of_prototype, id_of_variant).await {
             Ok(()) => return Ok(()),
-            Err(ErrorOfVariantPersistence::SimulationsRequireCancellation) => continue,
+            Err(ErrorOfVariantPersistence::SimulationsRequireTeardown) => continue,
             Err(error) => return Err(error.into()),
         }
     }
