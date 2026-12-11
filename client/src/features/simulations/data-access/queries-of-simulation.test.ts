@@ -1,47 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
-
 import {
-  MILLISECONDS_OF_QUEUE_REFRESH,
-  getRefetchIntervalOfQueue,
+  keysOfSimulation,
   queriesOfSimulation,
-  shouldPollSimulation,
 } from "@/features/simulations/data-access/queries-of-simulation";
-import {
-  STATUS_OF_SIMULATION,
-  type StatusOfSimulation,
-} from "@/features/simulations/model/status-of-simulation";
-import { MILLISECONDS_PER_SECOND } from "@/shared/lib/time";
 
-const createSimulationWithStatus = (status: StatusOfSimulation): ResponseOfSimulationDetails =>
-  ({
-    configurationJson: "{}",
-    countOfTrialsRequested: 10,
-    createdAt: "2026-12-02T00:00:00Z",
-    fingerprintOfConfiguration: "fingerprint",
-    finishedAt: null,
-    id: "simulation-1",
-    idOfVariant: "variant-1",
-    messageOfFailure: null,
-    name: "Test simulation",
-    notes: "",
-    startedAt: null,
-    status,
-    updatedAt: "2026-12-02T00:00:00Z",
-  }) satisfies ResponseOfSimulationDetails;
-
-const STATUSES_THAT_REQUIRE_POLLING = [
-  STATUS_OF_SIMULATION.queued,
-  STATUS_OF_SIMULATION.running,
-  STATUS_OF_SIMULATION.pausing,
-] as const;
-
-const STATUSES_THAT_DO_NOT_REQUIRE_POLLING = [
-  STATUS_OF_SIMULATION.paused,
-  STATUS_OF_SIMULATION.completed,
-  STATUS_OF_SIMULATION.cancelled,
-  STATUS_OF_SIMULATION.failed,
+const QUERIES_WITH_RUNTIME_REFRESH = [
+  queriesOfSimulation.detail("simulation-1"),
+  queriesOfSimulation.list("variant-1"),
+  queriesOfSimulation.queue(),
+  queriesOfSimulation.queueStatus(),
+  queriesOfSimulation.summary("simulation-1"),
+  queriesOfSimulation.trials("simulation-1"),
 ] as const;
 
 describe("Simulation query keys", () => {
@@ -62,6 +32,7 @@ describe("Simulation query keys", () => {
       "list",
       "variant-77",
     ]);
+    expect(keysOfSimulation.lists()).toEqual(["simulations", "list"]);
   });
 
   it("scopes detail, summary, and trials by simulation", () => {
@@ -83,24 +54,17 @@ describe("Simulation query keys", () => {
   });
 });
 
-describe("Simulation query polling", () => {
-  it("polls simulations while queued or in a transitional/execution state", () => {
-    for (const status of STATUSES_THAT_REQUIRE_POLLING) {
-      expect(shouldPollSimulation(createSimulationWithStatus(status))).toBe(true);
+describe("Simulation query reconciliation", () => {
+  it("does not configure recurring refetch intervals", () => {
+    for (const query of QUERIES_WITH_RUNTIME_REFRESH) {
+      expect(query).not.toHaveProperty("refetchInterval");
     }
   });
 
-  it("keeps queue polling responsive while idle to detect work from other processes", () => {
-    expect(queriesOfSimulation.queue().refetchInterval).toBeTypeOf("function");
-    expect(getRefetchIntervalOfQueue(null)).toBe(MILLISECONDS_OF_QUEUE_REFRESH);
-    expect(queriesOfSimulation.queueStatus().refetchInterval).toBe(MILLISECONDS_OF_QUEUE_REFRESH);
-    expect(MILLISECONDS_OF_QUEUE_REFRESH).toBe(MILLISECONDS_PER_SECOND);
-  });
-
-  it("stops polling paused and terminal simulations", () => {
-    for (const status of STATUSES_THAT_DO_NOT_REQUIRE_POLLING) {
-      expect(shouldPollSimulation(createSimulationWithStatus(status))).toBe(false);
+  it("reconciles runtime queries whenever the window regains focus or connectivity", () => {
+    for (const query of QUERIES_WITH_RUNTIME_REFRESH) {
+      expect(query.refetchOnWindowFocus).toBe("always");
+      expect(query.refetchOnReconnect).toBe("always");
     }
-    expect(shouldPollSimulation(null)).toBe(false);
   });
 });

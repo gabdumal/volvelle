@@ -4,7 +4,12 @@ import { ErrorFromCommandApi } from "@/shared/api/error-from-command-api";
 import { ErrorFromCommandTransport } from "@/shared/api/error-from-command-transport";
 import { describeUnknownValue } from "@/shared/lib/describe-unknown-value";
 
-type BoundaryOfErrorReport = "api-response-validation" | "feedback" | "route" | "tauri-command";
+type BoundaryOfErrorReport =
+  | "api-response-validation"
+  | "feedback"
+  | "route"
+  | "tauri-command"
+  | "tauri-event";
 
 interface ContextOfErrorReport {
   boundary: BoundaryOfErrorReport;

@@ -1,9 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import {
-  queriesOfSimulation,
-  shouldPollSimulation,
-} from "@/features/simulations/data-access/queries-of-simulation";
+import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { percentageOfTotal } from "@/features/simulations/model/utilities-of-simulation";
 import { EMPTY } from "@/shared/lib/utils";
 import { type StateOfQuery, stateOfQuery } from "@/shared/query/state-of-query";
@@ -82,10 +79,7 @@ const useSimulationQueueViewModel = () => {
   const viewOfActiveSimulation = viewOfQueryState(stateOfActiveSimulation);
   const activeSimulation = viewOfActiveSimulation.data;
   const activeSimulationSummaryQuery = useQuery({
-    ...queriesOfSimulation.summary(
-      idOfActiveSimulation ?? "",
-      shouldPollSimulation(activeSimulation),
-    ),
+    ...queriesOfSimulation.summary(idOfActiveSimulation ?? ""),
     enabled: idOfActiveSimulation !== null && activeSimulation !== null,
   });
   const stateOfActiveSimulationSummary = stateOfQuery(activeSimulationSummaryQuery);

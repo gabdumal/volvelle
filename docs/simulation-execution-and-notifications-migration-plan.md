@@ -164,7 +164,7 @@ The coordinator already has the core behavior. Make the following sequence expli
 5. Rust persists each returned trial result. It then verifies that no trial remains `running` and transitions `pausing -> paused`.
 6. The SQLite lifecycle trigger releases the Simulation's execution lease. The coordinator notifies the scheduler.
 7. The scheduler activates the first remaining FIFO queue entry and runs it. Its trial requests load their own source/configuration into the reusable JVM workers on demand.
-8. The UI shows Resume and Cancel for the paused Simulation. Query refresh still uses the existing polling until the event-driven invalidation work in Milestones 4–5 is implemented.
+8. The UI shows Resume and Cancel for the paused Simulation. The post-commit `simulation-data-changed` event invalidates its detail, Variant list, queue, summary, and trial projections as appropriate; focus/reconnect reconciliation covers missed notifications.
 
 The `pause_simulation` command can return after the request is durably accepted; the persisted `pausing` state keeps the button disabled until the boundary has actually been reached. Do not rely only on a frontend mutation's `isPending`, because the command can return before the active trials drain and the page can be reloaded.
 
@@ -181,7 +181,7 @@ Repeated Pause requests while `pausing` are idempotent and ensure the Pause dire
 
 - [x] Show Cancel only in `paused` state, beside Resume.
 - [x] The cancel command accepts only `paused`; do not expose Cancel for `running`, `pausing`, or `queued` in the regular Simulation controls.
-- [x] Because paused means no in-flight trials and no execution lease, cancellation is immediate: persist `paused -> cancelled`, mark pending trials skipped with `simulationCancelled`, preserve completed results, and set the terminal timestamp. Tauri event invalidation remains part of Milestones 4–5; the existing polling is retained until then.
+- [x] Because paused means no in-flight trials and no execution lease, cancellation is immediate: persist `paused -> cancelled`, mark pending trials skipped with `simulationCancelled`, preserve completed results, and set the terminal timestamp. The post-commit event invalidates the Simulation detail, Variant list, summary, and trial projections.
 - [x] Remove Stop and Force Stop from the action surface and remove the separate `stopping`, `stopped`, and `cancelling` public statuses and transitions.
 
 For deleting a Project or Variant, retain a private coordinator teardown path; parent deletion is not the user-facing Cancel action. It may remove queued Simulations without starting them, cancel already-paused ones, and request Pause for a currently running Simulation, wait on the coordinator's notification for the `paused` boundary, then cancel/remove it. Never delete a parent while a worker still owns one of its trial records. Use `Notify`/watch state rather than a loop that sleeps and polls.
@@ -262,7 +262,7 @@ One `simulation-data-changed` event is sufficient unless testing shows a concret
 - [x] Retain an `AppHandle` in the small event publisher owned by the coordinator.
 - [x] Emit after create, scheduler activation, pause request, pause acknowledgement, resume, cancel, completed/failed transition, trial claim/result commit, deletion, and startup recovery.
 - [x] Include queue scope whenever queue order or lease availability changes. Include `trials` and `summary` when a trial result is committed. Do not emit for individual Ludii moves or per-turn progress.
-- [x] Emit compact invalidations per committed transaction; TanStack Query invalidation in the next milestone can coalesce same-turn refetches. Query results remain authoritative.
+- [x] Emit compact invalidations per committed transaction; the app-level TanStack Query listener in Milestone 5 batches same-turn events into scoped invalidations. Query results remain authoritative.
 - [x] Keep local scheduler wakeups on Tokio `Notify`; they are already event-driven and should not be replaced by a polling loop.
 
 ### 7.2 Cross-process invalidation
@@ -271,7 +271,7 @@ One `simulation-data-changed` event is sufficient unless testing shows a concret
 - [x] Watch the containing directory non-recursively and directly watch the SQLite database file plus any existing `-wal`, `-shm`, and journal files. Directory events detect sidecar creation/replacement; direct file watches detect writes to an already-existing WAL on backends that do not report child data changes through a directory watch. Re-arm file watches after create/remove/rename/rescan events because some backends end a file watch when its path is replaced.
 - [x] Coalesce file events for 75 ms and then query SQLite / emit the same broad local Tauri invalidation. Do not pass filesystem paths or database contents into the frontend.
 - [x] Wake the local scheduler and teardown waiters when a foreign process commits. The scheduler always re-reads the persistent FIFO and acquires the singleton lease transactionally before starting anything.
-- [x] Ignore irrelevant directory events and log watcher errors. A lost watcher does not trigger a polling loop; query-on-window-focus/reconnect remains the frontend reconciliation path in Milestone 5.
+- [x] Ignore irrelevant directory events and log watcher errors. A lost watcher does not trigger a polling loop; query-on-window-focus/reconnect remains the frontend reconciliation path.
 - [x] Test two independent SQLite pools against the same local database: an independently committed write changes the pinned observer's `data_version`, and concurrent queue activation acquires only one lease.
 - [ ] Run the full two-desktop-process UI acceptance test against one supported local database.
 
@@ -279,13 +279,13 @@ SQLite `PRAGMA data_version` detects commits made by other connections, includin
 
 ### 7.3 Frontend listeners and query invalidation
 
-- [ ] Register one app-level `listen` subscription for `simulation-data-changed`, not one listener per row/card.
-- [ ] Await the `listen` Promise and always call the returned unlisten function when the owning React effect/provider unmounts; the app uses an SPA router, so listener cleanup must be explicit.
-- [ ] Invalidate only the affected TanStack Query keys: queue and queue status for queue changes; Simulation detail/list for lifecycle or annotation changes; summary/trials for trial-result changes. Invalidate the relevant Variant list as needed.
-- [ ] Refetch the authoritative DTOs through existing Tauri commands after invalidation. Do not mutate caches from partial event payloads.
-- [ ] Remove the one-second `refetchInterval` from queue, queue status, active detail/list, summary, and trials queries once their change paths emit events.
-- [ ] Retain initial query loads and refetch on focus/reconnect; these are lifecycle/reconciliation triggers, not periodic polling.
-- [ ] Ensure paused and terminal Simulations do not subscribe to any recurring refresh, because there is no recurring refresh.
+- [x] Register one app-level `listen` subscription for `simulation-data-changed`, not one listener per row/card.
+- [x] Await the `listen` Promise and always call the returned unlisten function when the owning React effect/provider unmounts; if registration resolves after unmount, immediately release the returned listener.
+- [x] Invalidate only the affected TanStack Query prefixes: queue and queue status for queue changes; Simulation detail and its Variant list for lifecycle/annotation changes; summary/trials for result and terminal changes. Trial-scope events also invalidate queue status because trial claims/results change leased-worker occupancy. Missing identifiers fall back to the appropriate broad prefix. Duplicate prefixes in same-turn events are deduplicated.
+- [x] Refetch authoritative DTOs through existing Tauri commands after invalidation. Do not mutate caches from partial event payloads. Same-process mutation handlers retain only direct response synchronization/cache removal and rely on the event for shared invalidation, avoiding duplicate refetch paths.
+- [x] Remove all `refetchInterval` settings and the one-second polling constants/helpers from queue, queue status, detail/list, summary, and trials queries.
+- [x] Retain initial query loads and configure runtime Simulation queries to refetch on focus/reconnect, even with the app's infinite default stale time; these are reconciliation triggers, not periodic polling.
+- [x] Ensure paused and terminal Simulations have no recurring refresh; focus/reconnect is the only automatic reconciliation path.
 
 ## 8. Ordered implementation milestones
 
@@ -332,21 +332,21 @@ SQLite `PRAGMA data_version` detects commits made by other connections, includin
 - [x] Verify independent SQLite pools racing to acquire the execution lease cannot activate more than one simulation.
 - [ ] Run the full two-desktop-process UI acceptance check manually.
 
-The publisher emits `simulation-data-changed` with optional `idOfSimulation` / `idOfVariant` and `queue`, `simulation`, `trials`, and `summary` scopes. It emits the payload-free general `database-changed` event as well, for existing non-simulation data flows. Trial claims invalidate Simulation, trial, and summary projections because pending/running counts change; committed trial results also invalidate those scopes. Lifecycle transitions include queue scope whenever queue order or lease availability changes. The event is a small invalidation hint; SQLite-backed query commands remain authoritative. Several same-turn commits may emit multiple compact events; the frontend query invalidation layer in Milestone 5 is responsible for coalescing refetches. Because the observer's `data_version` changes for commits from any other SQLite connection, the watcher may also emit a broad invalidation after this process's own pooled write; this is intentionally harmless and avoids trying to infer the writer process from filesystem events.
+The publisher emits `simulation-data-changed` with optional `idOfSimulation` / `idOfVariant` and `queue`, `simulation`, `trials`, and `summary` scopes. It emits the payload-free general `database-changed` event as well, for existing non-simulation data flows. Trial claims invalidate Simulation, trial, and summary projections because pending/running counts change; committed trial results also invalidate those scopes. Lifecycle transitions include queue scope whenever queue order or lease availability changes. The event is a small invalidation hint; SQLite-backed query commands remain authoritative. Several same-turn commits may emit multiple compact events; the app-level frontend listener in Milestone 5 batches them into one scoped TanStack Query invalidation. Because the observer's `data_version` changes for commits from any other SQLite connection, the watcher may also emit a broad invalidation after this process's own pooled write; this is intentionally harmless and avoids trying to infer the writer process from filesystem events.
 
-A native `notify::RecommendedWatcher` watches the database directory (non-recursively) and directly watches the database plus existing WAL/SHM/journal files. The directory watch detects sidecar creation/replacement; direct file watches detect writes to already-existing files on backends where directory watches do not report child data changes. File watches are re-armed after create/remove/rename/rescan events because some backends end a watch when a file is replaced. The watcher filters to these paths and compares `PRAGMA data_version` on one dedicated long-lived SQLite connection. A 75 ms quiet window coalesces filesystem bursts; SQLite decides whether a commit occurred. Foreign commits publish a broad local invalidation, wake the scheduler to re-read the persistent queue, and wake local lifecycle teardown waiters to re-read persisted status. Watcher activity alone is not treated as a committed change. The frontend still polls until Milestone 5 adds the listener and removes those timers.
+A native `notify::RecommendedWatcher` watches the database directory (non-recursively) and directly watches the database plus existing WAL/SHM/journal files. The directory watch detects sidecar creation/replacement; direct file watches detect writes to already-existing files on backends where directory watches do not report child data changes. File watches are re-armed after create/remove/rename/rescan events because some backends end a watch when a file is replaced. The watcher filters to these paths and compares `PRAGMA data_version` on one dedicated long-lived SQLite connection. A 75 ms quiet window coalesces filesystem bursts; SQLite decides whether a commit occurred. Foreign commits publish a broad local invalidation, wake the scheduler to re-read the persistent queue, and wake local lifecycle teardown waiters to re-read persisted status. Watcher activity alone is not treated as a committed change. The frontend listener and scoped invalidation are implemented in Milestone 5; runtime Simulation queries no longer use recurring refetch intervals.
 
-**Exit:** backend mutation paths publish scoped post-commit events, foreign-process commits are detected without recurring database polling, and the local scheduler wakes to re-read SQLite. Frontend event subscription and removal of its current polling remain Milestone 5.
+**Exit:** backend mutation paths publish scoped post-commit events, foreign-process commits are detected without recurring database polling, and the local scheduler wakes to re-read SQLite. Frontend subscription and polling removal are implemented in Milestone 5.
 
 ### Milestone 5 — Convert frontend controls and remove polling
 
 - [x] Replace Stop/Force Stop with Pause, disabled Pausing…, and paused-only Resume/Cancel (implemented with Milestone 2's lifecycle contract).
 - [x] Make the button reflect persisted status, not only mutation pending state (implemented with Milestone 2's lifecycle contract).
-- [ ] Add one app-level Tauri listener with cleanup and scoped TanStack Query invalidation.
-- [ ] Remove the one-second polling constants/helpers and update their tests.
-- [ ] Add UI tests for queued, running, pausing, paused, and terminal controls, including navigation/reload during `pausing`.
+- [x] Add one app-level Tauri listener with cleanup and scoped TanStack Query invalidation.
+- [x] Remove the one-second polling constants/helpers and update their tests.
+- [x] Add UI tests for queued, running, pausing, paused, and terminal controls, including a persisted `pausing` render with no pending mutation (the navigation/reload case).
 
-**Exit:** all simulation views stay current through events; there are no one-second queue or active-simulation timers.
+**Exit:** all simulation views stay current through scoped events and focus/reconnect reconciliation; there are no recurring queue or active-simulation timers.
 
 ### Milestone 6 — Integrated verification and documentation closure
 

@@ -106,11 +106,7 @@ const useDeleteMutationOfVariant = () => {
     ...mutationsOfVariant.delete(),
     onSuccess: async (_data, { idOfPrototype, idOfVariant }) => {
       removeSimulationQueriesOfVariant(queryClient, idOfVariant);
-      await invalidateQueriesInQueryCache(queryClient, [
-        keysOfVariant.list(idOfPrototype),
-        keysOfSimulation.queue(),
-        keysOfSimulation.queueStatus(),
-      ]);
+      await invalidateQueriesInQueryCache(queryClient, [keysOfVariant.list(idOfPrototype)]);
     },
   });
 };

@@ -5,6 +5,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { type ReactNode, StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 
+import { ProviderForSimulationDataChanges } from "@/app/composition/provider-for-simulation-data-changes";
 import { queryClient } from "@/app/query/query-client";
 import { router } from "@/app/router/router";
 import { Toaster } from "@/shared/components/ui/toast";
@@ -67,15 +68,17 @@ const mountApplication = async () => {
   ReactDOM.createRoot(rootElement).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <ProviderForTheme>
-          <TooltipProvider>
-            <QueryErrorResetBoundary>
-              <RouterProvider router={router} />
-            </QueryErrorResetBoundary>
-            <Toaster />
-            {developmentTools}
-          </TooltipProvider>
-        </ProviderForTheme>
+        <ProviderForSimulationDataChanges>
+          <ProviderForTheme>
+            <TooltipProvider>
+              <QueryErrorResetBoundary>
+                <RouterProvider router={router} />
+              </QueryErrorResetBoundary>
+              <Toaster />
+              {developmentTools}
+            </TooltipProvider>
+          </ProviderForTheme>
+        </ProviderForSimulationDataChanges>
       </QueryClientProvider>
     </StrictMode>,
   );

@@ -48,7 +48,7 @@ const ActionsOfSimulationLifecycle = ({
 
   return (
     <ContainerOfPills className="w-full">
-      {canPause ? (
+      {canPause || isPausing ? (
         <Button disabled={isPending || isPausing} onClick={onPause} size="sm" variant="outline">
           {isPausing ? "Pausing…" : "Pause"}
         </Button>
