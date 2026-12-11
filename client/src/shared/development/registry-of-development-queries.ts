@@ -54,7 +54,7 @@ const REGISTRY_OF_DEVELOPMENT_QUERIES = {
   "projects:list": "Project list",
   "prototypes:detail": "Prototype detail",
   "prototypes:list": "Prototype list",
-  "simulations:agent-configurations": "Configurations of selected agents",
+  "simulations:agent-configurations": "Configuration details of compatible agents",
   "simulations:agents": "Agents compatible with a variant",
   "simulations:detail": "Simulation detail",
   "simulations:list": "Simulation list",

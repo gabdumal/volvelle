@@ -1,4 +1,4 @@
-import { IconUsers } from "@tabler/icons-react";
+import { IconRobotOff } from "@tabler/icons-react";
 import {
   type ErrorComponentProps,
   Link,
@@ -39,15 +39,17 @@ import { EMPTY } from "@/shared/lib/utils";
 import { loadQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
 
 const StateOfUnavailableAgents = () => (
-  <Feedback
-    assertive={false}
-    border="simple"
-    description="Ludii did not report any compatible agents for this game."
-    headingLevel="h2"
-    icon={<IconUsers />}
-    title="No compatible agents"
-    tone="muted"
-  />
+  <div>
+    <Feedback
+      assertive={false}
+      border="simple"
+      description="Ludii did not report any compatible agents for this variant."
+      headingLevel="h2"
+      icon={<IconRobotOff aria-hidden="true" />}
+      title="No compatible agents"
+      tone="destructive"
+    />
+  </div>
 );
 
 interface PropsOfPageToCreateSimulation {

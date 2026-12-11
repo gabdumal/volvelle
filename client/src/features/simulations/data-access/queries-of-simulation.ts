@@ -46,6 +46,7 @@ const queriesOfSimulation = {
         async () => await apiOfSimulation.inspectAgents(idOfVariant, uniqueRegisteredNames),
       ),
       queryKey: keysOfSimulation.agentConfigurations(idOfVariant, uniqueRegisteredNames),
+      retry: false,
       staleTime:
         MINUTES_OF_AGENT_DISCOVERY_STALE_TIME * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND,
     });

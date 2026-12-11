@@ -40,43 +40,29 @@ import {
   FieldSet,
 } from "@/shared/components/ui/field";
 import { Separator } from "@/shared/components/ui/separator";
+import { Spinner } from "@/shared/components/ui/spinner";
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { withForm } from "@/shared/forms/hooks-of-app-form";
 import { getMessagesOfFieldErrors } from "@/shared/forms/messages-of-field-errors";
 import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
 import { EMPTY } from "@/shared/lib/utils";
 
-const handleAgentSelectedByDefault: (
-  numberOfPlayer: number,
-  registeredName: string,
-) => void = () => {
-  // The field groups can render without selection tracking in isolation.
-};
-
 interface PropsOfFieldForSimulationPlayerAgent {
   idOfPlayerAssignments: string;
   index: number;
-  onAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
   optionsOfRegisteredAgents: readonly OptionOfSelectWithLabel[];
 }
 
 const DEFAULT_PROPS_OF_FIELD_FOR_SIMULATION_PLAYER_AGENT: PropsOfFieldForSimulationPlayerAgent = {
   idOfPlayerAssignments: "player-assignments",
   index: EMPTY,
-  onAgentSelected: handleAgentSelectedByDefault,
   optionsOfRegisteredAgents: [],
 };
 
 const FieldForSimulationPlayerAgent = withForm({
   defaultValues: DEFAULT_VALUES_OF_FORM_OF_SIMULATION,
   props: DEFAULT_PROPS_OF_FIELD_FOR_SIMULATION_PLAYER_AGENT,
-  render: function render({
-    form,
-    idOfPlayerAssignments,
-    index,
-    onAgentSelected,
-    optionsOfRegisteredAgents,
-  }) {
+  render: function render({ form, idOfPlayerAssignments, index, optionsOfRegisteredAgents }) {
     const numberOfPlayer = index + PLAYER_NUMBER_OFFSET;
     const nameOfAgent = `assignments[${index}].registeredAgentName` as const;
     const idOfAgentSelect = `${idOfPlayerAssignments}-player-${numberOfPlayer}`;
@@ -93,6 +79,7 @@ const FieldForSimulationPlayerAgent = withForm({
               <FieldContent>
                 <FieldLabel htmlFor={idOfAgentSelect}>Agent</FieldLabel>
               </FieldContent>
+
               <SelectWithLabel
                 {...(hasErrors ? { "aria-describedby": idOfError } : {})}
                 aria-invalid={hasErrors}
@@ -103,12 +90,12 @@ const FieldForSimulationPlayerAgent = withForm({
                 onValueChange={(value) => {
                   const registeredName = value ?? "";
                   field.handleChange(registeredName);
-                  onAgentSelected(numberOfPlayer, registeredName);
                 }}
                 options={optionsOfRegisteredAgents}
                 placeholder="Choose an agent"
                 value={field.state.value}
               />
+
               <FieldError errors={errors.map((message) => ({ message }))} id={idOfError} />
             </Field>
           );
@@ -120,50 +107,77 @@ const FieldForSimulationPlayerAgent = withForm({
 
 interface PropsOfFieldsOfSimulationAgentLimits {
   countOfCustomLimits: number;
+  disabled: boolean;
+  hasSelectedAgent: boolean;
   index: number;
+  isLoadingAgentConfigurations: boolean;
   selectedAgent: LudiiRegisteredAgent_Serialize | null;
 }
 
 const DEFAULT_PROPS_OF_FIELDS_OF_SIMULATION_AGENT_LIMITS: PropsOfFieldsOfSimulationAgentLimits = {
   countOfCustomLimits: EMPTY,
+  disabled: true,
+  hasSelectedAgent: false,
   index: EMPTY,
+  isLoadingAgentConfigurations: false,
   selectedAgent: null,
 };
 
 const FieldsOfSimulationAgentLimits = withForm({
   defaultValues: DEFAULT_VALUES_OF_FORM_OF_SIMULATION,
   props: DEFAULT_PROPS_OF_FIELDS_OF_SIMULATION_AGENT_LIMITS,
-  render: function render({ countOfCustomLimits, form, index, selectedAgent }) {
+  render: function render({
+    countOfCustomLimits,
+    disabled,
+    form,
+    hasSelectedAgent,
+    index,
+    isLoadingAgentConfigurations,
+    selectedAgent,
+  }) {
     const nameOfLeniency = `assignments[${index}].leniency` as const;
     const nameOfMaxIterations = `assignments[${index}].maxIterationsPerMove` as const;
     const nameOfMaxSearchDepth = `assignments[${index}].maxSearchDepthPerMove` as const;
     const nameOfMaxSeconds = `assignments[${index}].maxSecondsPerMove` as const;
-    const labelOfCustomLimits =
-      countOfCustomLimits === EMPTY
+    const labelOfCustomLimits = (() => {
+      if (disabled) {
+        if (!hasSelectedAgent) {
+          return "Choose an agent";
+        }
+
+        return isLoadingAgentConfigurations ? "Loading…" : "Unavailable";
+      }
+
+      return countOfCustomLimits === EMPTY
         ? "Use defaults"
         : `${countOfCustomLimits} custom ${
             countOfCustomLimits === MINIMUM_POSITIVE_VALUE ? "limit" : "limits"
           }`;
+    })();
+    const descriptionOfCustomLimits = disabled
+      ? "Agent configuration details must be available before custom limits can be set."
+      : "Leave a field empty to use the agent or Ludii default.";
 
     return (
       <Collapsible className="text-sm">
         <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left font-medium">
-          <span>Agent limits (optional)</span>
+          <span>Agent limits</span>
           <span className="ml-auto text-xs font-normal text-muted-foreground">
             {labelOfCustomLimits}
           </span>
           <IconChevronDown
             aria-hidden="true"
-            className="size-4 shrink-0 transition-transform group-data-[open]:rotate-180"
+            className="size-4 shrink-0 transition-transform group-data-open:rotate-180"
           />
         </CollapsibleTrigger>
+
         <CollapsibleContent className="mt-3 grid gap-3 sm:grid-cols-2">
-          <p className="text-xs text-muted-foreground sm:col-span-2">
-            Leave a field empty to use the agent or Ludii default.
-          </p>
+          <p className="text-xs text-muted-foreground sm:col-span-2">{descriptionOfCustomLimits}</p>
+
           <form.AppField name={nameOfMaxSeconds}>
             {(field) => (
               <field.FieldForNumber
+                disabled={disabled}
                 label="Maximum seconds per move"
                 placeholder={
                   selectedAgent?.defaultMaxSecondsPerMove?.toString() ?? "Use Ludii default"
@@ -172,9 +186,11 @@ const FieldsOfSimulationAgentLimits = withForm({
               />
             )}
           </form.AppField>
+
           <form.AppField name={nameOfMaxIterations}>
             {(field) => (
               <field.FieldForNumber
+                disabled={disabled}
                 label="Maximum iterations per move"
                 max={MAXIMUM_VALUE_OF_U32}
                 min={MINIMUM_POSITIVE_VALUE}
@@ -185,9 +201,11 @@ const FieldsOfSimulationAgentLimits = withForm({
               />
             )}
           </form.AppField>
+
           <form.AppField name={nameOfMaxSearchDepth}>
             {(field) => (
               <field.FieldForNumber
+                disabled={disabled}
                 label="Maximum search depth per move"
                 max={MAXIMUM_VALUE_OF_U32}
                 min={MINIMUM_POSITIVE_VALUE}
@@ -198,9 +216,11 @@ const FieldsOfSimulationAgentLimits = withForm({
               />
             )}
           </form.AppField>
+
           <form.AppField name={nameOfLeniency}>
             {(field) => (
               <field.FieldForNumber
+                disabled={disabled}
                 label="Leniency"
                 placeholder={selectedAgent?.defaultLeniency?.toString() ?? "Use Ludii default"}
                 step="any"
@@ -217,11 +237,11 @@ type AssignmentOfSimulation = ValuesOfFormOfSimulation["assignments"][number];
 
 interface PropsOfFieldSetOfSimulationPlayerAssignment {
   assignment: AssignmentOfSimulation;
+  canEditCustomAgentLimits: boolean;
   idOfPlayerAssignments: string;
   index: number;
-  onAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
+  isLoadingAgentConfigurations: boolean;
   optionsOfRegisteredAgents: readonly OptionOfSelectWithLabel[];
-  registeredNamesOfAgentsBeingInspected: readonly string[];
   selectedAgent: LudiiRegisteredAgent_Serialize | null;
 }
 
@@ -262,11 +282,11 @@ const DEFAULT_ASSIGNMENT_OF_SIMULATION: AssignmentOfSimulation = {
 const DEFAULT_PROPS_OF_FIELD_SET_OF_SIMULATION_PLAYER_ASSIGNMENT: PropsOfFieldSetOfSimulationPlayerAssignment =
   {
     assignment: DEFAULT_ASSIGNMENT_OF_SIMULATION,
+    canEditCustomAgentLimits: false,
     idOfPlayerAssignments: "player-assignments",
     index: EMPTY,
-    onAgentSelected: handleAgentSelectedByDefault,
+    isLoadingAgentConfigurations: false,
     optionsOfRegisteredAgents: [],
-    registeredNamesOfAgentsBeingInspected: [],
     selectedAgent: null,
   };
 
@@ -275,12 +295,12 @@ const FieldSetOfSimulationPlayerAssignment = withForm({
   props: DEFAULT_PROPS_OF_FIELD_SET_OF_SIMULATION_PLAYER_ASSIGNMENT,
   render: function render({
     assignment,
+    canEditCustomAgentLimits,
     form,
     idOfPlayerAssignments,
     index,
-    onAgentSelected,
+    isLoadingAgentConfigurations,
     optionsOfRegisteredAgents,
-    registeredNamesOfAgentsBeingInspected,
     selectedAgent,
   }) {
     const numberOfPlayer = index + PLAYER_NUMBER_OFFSET;
@@ -290,12 +310,9 @@ const FieldSetOfSimulationPlayerAssignment = withForm({
       assignment.maxSearchDepthPerMove,
       assignment.maxSecondsPerMove,
     ].filter((value) => value.trim().length > EMPTY).length;
-    const isInspecting = registeredNamesOfAgentsBeingInspected.includes(
-      assignment.registeredAgentName,
-    );
     const messageOfConfiguration = getMessageOfAgentConfiguration({
       assignment,
-      isInspecting,
+      isInspecting: isLoadingAgentConfigurations,
       selectedAgent,
     });
 
@@ -309,7 +326,6 @@ const FieldSetOfSimulationPlayerAssignment = withForm({
             form={form}
             idOfPlayerAssignments={idOfPlayerAssignments}
             index={index}
-            onAgentSelected={onAgentSelected}
             optionsOfRegisteredAgents={optionsOfRegisteredAgents}
           />
           {messageOfConfiguration === null ? null : (
@@ -317,8 +333,15 @@ const FieldSetOfSimulationPlayerAssignment = withForm({
           )}
           <FieldsOfSimulationAgentLimits
             countOfCustomLimits={countOfCustomLimits}
+            disabled={
+              !canEditCustomAgentLimits ||
+              selectedAgent === null ||
+              (selectedAgent.error?.length ?? EMPTY) > EMPTY
+            }
             form={form}
+            hasSelectedAgent={assignment.registeredAgentName.length > EMPTY}
             index={index}
+            isLoadingAgentConfigurations={isLoadingAgentConfigurations}
             selectedAgent={selectedAgent}
           />
         </div>
@@ -335,13 +358,14 @@ const FieldsOfSimulationDefinitions = withForm({
         <form.AppField name="name">
           {(field) => (
             <field.FieldForText
-              label="Simulation name"
+              label="Name"
               maxGraphemes={RULES_OF_SIMULATION.name.maxGraphemes}
               placeholder="Baseline matchup"
               required
             />
           )}
         </form.AppField>
+
         <form.AppField name="notes">
           {(field) => (
             <field.FieldForTextarea
@@ -351,6 +375,7 @@ const FieldsOfSimulationDefinitions = withForm({
             />
           )}
         </form.AppField>
+
         <div className="flex flex-col items-start gap-[inherit] @md/page:flex-row">
           <form.AppField name="countOfTrialsRequested">
             {(field) => (
@@ -363,6 +388,7 @@ const FieldsOfSimulationDefinitions = withForm({
               />
             )}
           </form.AppField>
+
           <form.AppField name="maxTurnsPerPlayer">
             {(field) => (
               <field.FieldForNumber
@@ -382,19 +408,19 @@ const FieldsOfSimulationDefinitions = withForm({
 
 interface PropsOfFieldsOfSimulationPlayerAssignments {
   agentConfigurations: readonly LudiiRegisteredAgent_Serialize[];
+  canEditCustomAgentLimits: boolean;
   idOfPlayerAssignments: string;
-  onAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
+  isLoadingAgentConfigurations: boolean;
   registeredAgentNames: readonly string[];
-  registeredNamesOfAgentsBeingInspected: readonly string[];
 }
 
 const DEFAULT_PROPS_OF_FIELDS_OF_SIMULATION_PLAYER_ASSIGNMENTS: PropsOfFieldsOfSimulationPlayerAssignments =
   {
     agentConfigurations: [],
+    canEditCustomAgentLimits: false,
     idOfPlayerAssignments: "player-assignments",
-    onAgentSelected: handleAgentSelectedByDefault,
+    isLoadingAgentConfigurations: false,
     registeredAgentNames: [],
-    registeredNamesOfAgentsBeingInspected: [],
   };
 
 const FieldsOfSimulationPlayerAssignments = withForm({
@@ -402,18 +428,25 @@ const FieldsOfSimulationPlayerAssignments = withForm({
   props: DEFAULT_PROPS_OF_FIELDS_OF_SIMULATION_PLAYER_ASSIGNMENTS,
   render: function render({
     agentConfigurations,
+    canEditCustomAgentLimits,
     form,
     idOfPlayerAssignments,
-    onAgentSelected,
+    isLoadingAgentConfigurations,
     registeredAgentNames,
-    registeredNamesOfAgentsBeingInspected,
   }) {
     const optionsOfRegisteredAgents: readonly OptionOfSelectWithLabel[] = registeredAgentNames.map(
       (registeredName) => ({ label: registeredName, value: registeredName }),
     );
 
     return (
-      <FieldSetOfForm title="Player assignments">
+      <FieldSetOfForm className="gap-3" title="Player assignments">
+        {isLoadingAgentConfigurations ? (
+          <div aria-live="polite" className="text-sm text-muted-foreground" role="status">
+            <Spinner aria-hidden="true" className="mb-0.5 inline" />
+            <span className="ms-2 inline">Loading configurations for compatible agents…</span>
+          </div>
+        ) : null}
+
         <form.AppField mode="array" name="assignments">
           {(assignmentsField) => (
             <div className="flex flex-col gap-4">
@@ -428,12 +461,12 @@ const FieldsOfSimulationPlayerAssignments = withForm({
                   <div className="flex flex-col gap-3" key={numberOfPlayer}>
                     <FieldSetOfSimulationPlayerAssignment
                       assignment={assignment}
+                      canEditCustomAgentLimits={canEditCustomAgentLimits}
                       form={form}
                       idOfPlayerAssignments={idOfPlayerAssignments}
                       index={index}
-                      onAgentSelected={onAgentSelected}
+                      isLoadingAgentConfigurations={isLoadingAgentConfigurations}
                       optionsOfRegisteredAgents={optionsOfRegisteredAgents}
-                      registeredNamesOfAgentsBeingInspected={registeredNamesOfAgentsBeingInspected}
                       selectedAgent={selectedAgent}
                     />
                     <Separator />
@@ -450,18 +483,18 @@ const FieldsOfSimulationPlayerAssignments = withForm({
 
 interface PropsOfFieldsOfFormOfSimulation {
   agentConfigurations: readonly LudiiRegisteredAgent_Serialize[];
+  canEditCustomAgentLimits: boolean;
   idOfPlayerAssignments: string;
-  onAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
+  isLoadingAgentConfigurations: boolean;
   registeredAgentNames: readonly string[];
-  registeredNamesOfAgentsBeingInspected: readonly string[];
 }
 
 const DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION: PropsOfFieldsOfFormOfSimulation = {
   agentConfigurations: [],
+  canEditCustomAgentLimits: false,
   idOfPlayerAssignments: "player-assignments",
-  onAgentSelected: handleAgentSelectedByDefault,
+  isLoadingAgentConfigurations: false,
   registeredAgentNames: [],
-  registeredNamesOfAgentsBeingInspected: [],
 };
 
 const FIELDS_OF_FORM_OF_SIMULATION = [
@@ -477,22 +510,23 @@ const FieldsOfFormOfSimulation = withForm({
   props: DEFAULT_PROPS_OF_FIELDS_OF_FORM_OF_SIMULATION,
   render: function render({
     agentConfigurations,
+    canEditCustomAgentLimits,
     form,
     idOfPlayerAssignments,
-    onAgentSelected,
+    isLoadingAgentConfigurations,
     registeredAgentNames,
-    registeredNamesOfAgentsBeingInspected,
   }) {
     return (
       <>
         <FieldsOfSimulationDefinitions form={form} />
+
         <FieldsOfSimulationPlayerAssignments
           agentConfigurations={agentConfigurations}
+          canEditCustomAgentLimits={canEditCustomAgentLimits}
           form={form}
           idOfPlayerAssignments={idOfPlayerAssignments}
-          onAgentSelected={onAgentSelected}
+          isLoadingAgentConfigurations={isLoadingAgentConfigurations}
           registeredAgentNames={registeredAgentNames}
-          registeredNamesOfAgentsBeingInspected={registeredNamesOfAgentsBeingInspected}
         />
       </>
     );
@@ -527,12 +561,12 @@ const FormOfSimulation = ({
   const idOfPlayerAssignments = useId();
   const {
     agentConfigurations,
+    canEditCustomAgentLimits,
     errorOfAgentConfigurations,
-    handleAgentSelected,
+    isLoadingAgentConfigurations,
     refreshErrorOfAgentConfigurations,
-    registeredNamesOfAgentsBeingInspected,
     retryAgentConfigurations,
-  } = useAgentConfigurationsForAssignments(idOfVariant);
+  } = useAgentConfigurationsForAssignments(idOfVariant, registeredAgentNames);
   const form = useFormOfEntity<
     ValuesOfFormOfSimulation,
     ResponseOfSimulationCreation,
@@ -557,7 +591,7 @@ const FormOfSimulation = ({
       >
         {errorOfAgentConfigurations === null ? null : (
           <StateOfDataLoadingError
-            description="Agent configuration details could not be loaded. Player assignments remain editable, but custom agent limits cannot be inspected."
+            description="Agent configuration details could not be loaded. Player assignments remain editable, but custom agent limits are disabled until the configurations can be loaded."
             error={errorOfAgentConfigurations}
             headingLevel="h2"
             onRetry={retryAgentConfigurations}
@@ -567,7 +601,7 @@ const FormOfSimulation = ({
 
         {refreshErrorOfAgentConfigurations === null ? null : (
           <DataRefreshWarning
-            description="The latest agent configuration could not be loaded. Previously loaded configuration details remain available and may be out of date."
+            description="The latest agent configuration could not be loaded. Previously loaded details may be out of date, so custom agent limits are disabled until a successful refresh."
             error={refreshErrorOfAgentConfigurations}
             headingLevel="h2"
             onRetry={retryAgentConfigurations}
@@ -576,11 +610,11 @@ const FormOfSimulation = ({
 
         <FieldsOfFormOfSimulation
           agentConfigurations={agentConfigurations}
+          canEditCustomAgentLimits={canEditCustomAgentLimits}
           form={form}
           idOfPlayerAssignments={idOfPlayerAssignments}
-          onAgentSelected={handleAgentSelected}
+          isLoadingAgentConfigurations={isLoadingAgentConfigurations}
           registeredAgentNames={registeredAgentNames}
-          registeredNamesOfAgentsBeingInspected={registeredNamesOfAgentsBeingInspected}
         />
 
         <InformationAboutSimulationQueue />

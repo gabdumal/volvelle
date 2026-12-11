@@ -222,7 +222,7 @@ The reference catalogue is grouped by the UI surface to inspect:
 - Prototype Details: Variant-list `empty`, `populated`, `loading`, `error`, and `refresh-error` scenarios; configuration `loading`, `error`, `idle`, and `refresh-error` scenarios.
 - Variant Details: Option-label states `available`, `loading`, `error`, `idle`, and `refresh-error`; simulation history states `empty`, `populated`, `loading`, `error`, and `refresh-error`.
 - Variant creation: `variant-creation:ready`, `variant-creation:requirements-loading`, and `variant-creation:requirements-error`.
-- Simulation creation: `simulation-creation:agents-available` and `simulation-creation:agents-unavailable`; the selected-agent configuration panel has loading, error, and refresh-error scenarios. Select an agent in the form to trigger that query.
+- Simulation creation: `simulation-creation:agents-available` and `simulation-creation:agents-unavailable`; compatible-agent configuration details have loading, error, and refresh-error scenarios. These states load as soon as the Create simulation form opens; no agent selection or form submission is required.
 - Simulation queue: `simulation-queue:idle`, `simulation-queue:waiting`, `simulation-queue:active`, `simulation-queue:active-with-waiting`, focused loading/error scenarios, and refresh-error scenarios for queue status, waiting queue, active simulation, and active summary.
 - Simulation Details: `simulation-details:completed`, `simulation-details:queued-before-dispatch`, loading/error scenarios, and refresh-error scenarios for the summary and trial history.
 - Shared navigation and forms: `navigation:all-routes-pending`, `navigation:all-routes-error`, `navigation:all-routes-not-found`, `navigation:all-routes-not-loaded`, `settings:route-pending`, and `forms:submission-errors`.
@@ -254,6 +254,8 @@ Query states are:
 - `refresh-error`: place the supplied fixture data into that query's cache during the overridden fetch, then reject the request. The observer receives data together with an error, so the component renders its retained-data refresh warning instead of a cold-load error.
 
 Optional `delayMs` values apply to `success`, `error`, and `refresh-error` overrides and are abort-aware. `idle` is currently wired only for `variants:prototype-configuration`; validation rejects idle overrides for other query families until their query options participate in the enablement switch. Successful and refresh-error fixture data is validated against the Zod schema registered for its query family before the application mounts.
+
+The `simulations:agents` query discovers the agents compatible with the Variant and supplies the names shown in Player assignments. Once the Create simulation form opens, `simulations:agent-configurations` inspects those compatible agents and loads their metadata, including class/friendly names, seedability information, inspection errors, and default values for the built-in agent limits. The numeric custom-limit controls are defined by the frontend; this query does not load a dynamic list of custom-option definitions. The loading, error, and refresh-error scenarios for this query therefore affect the form immediately on entry. Custom-limit inputs remain disabled while details are loading, unavailable, individually uninspectable, or stale after a refresh error; they become editable only when current details for the selected agent are available.
 
 #### Form submission scenarios
 

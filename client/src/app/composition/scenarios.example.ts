@@ -631,7 +631,7 @@ const SCENARIOS = {
 } satisfies Record<string, ScenarioOfDevelopment>;
 
 const CONFIGURATION_OF_DEVELOPMENT_SCENARIOS = {
-  activeScenario: "navigation:all-routes-not-loaded",
+  activeScenario: "normal",
   scenarios: SCENARIOS,
 } satisfies ConfigurationOfDevelopmentScenarios<typeof SCENARIOS>;
 

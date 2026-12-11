@@ -19,6 +19,7 @@ interface PropsOfFieldForString {
   autoComplete?: string;
   control: "input" | "number" | "textarea";
   description?: string;
+  disabled?: boolean;
   label: string;
   max?: number;
   maxGraphemes?: number;
@@ -34,6 +35,7 @@ const FieldForString = ({
   autoComplete = "off",
   control,
   description,
+  disabled = false,
   label,
   max,
   maxGraphemes,
@@ -67,6 +69,7 @@ const FieldForString = ({
   const commonProps = {
     "aria-invalid": invalid,
     ...(describedBy.length > EMPTY ? { "aria-describedby": describedBy } : {}),
+    disabled,
     id,
     name: field.name,
     onBlur: field.handleBlur,

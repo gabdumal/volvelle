@@ -97,14 +97,13 @@ const FieldsOfFormOfVariant = withForm({
     idOfIncludedDescription,
     idOfIncludedLabel,
     idOfIncludedOption,
-    mode,
   }) {
     return (
       <FieldSetOfForm title="Definitions">
         <form.AppField name="name">
           {(field) => (
             <field.FieldForText
-              label={mode === "create" ? "Name" : "Name (optional)"}
+              label="Name"
               maxGraphemes={RULES_OF_VARIANT.name.maxGraphemes}
               placeholder="Add a name"
             />

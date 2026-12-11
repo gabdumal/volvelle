@@ -93,6 +93,7 @@ const PageToEditVariant = ({
           onRetry={onRetryContext}
         />
       )}
+
       <FormOfVariant
         defaultValues={getValuesOfFormOfVariant(variant)}
         key={variant.id}

@@ -12,9 +12,11 @@ interface PropsOfFieldSetOfForm extends PropsWithChildren {
 const FieldSetOfForm = ({ children, className, description, title }: PropsOfFieldSetOfForm) => (
   <FieldSet className={className}>
     <FieldLegend>{title}</FieldLegend>
+
     {(description?.length ?? EMPTY) > EMPTY ? (
       <FieldDescription>{description}</FieldDescription>
     ) : null}
+
     {children}
   </FieldSet>
 );

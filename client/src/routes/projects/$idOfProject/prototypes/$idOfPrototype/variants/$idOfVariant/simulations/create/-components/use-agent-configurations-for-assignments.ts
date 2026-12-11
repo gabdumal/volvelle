@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 
 import type { LudiiRegisteredAgent_Serialize } from "@/shared/api/generated/simulations/commands";
 
@@ -9,29 +8,21 @@ import { stateOfQuery } from "@/shared/query/state-of-query";
 
 interface ModelOfAgentConfigurationsForAssignments {
   agentConfigurations: readonly LudiiRegisteredAgent_Serialize[];
+  canEditCustomAgentLimits: boolean;
   errorOfAgentConfigurations: Error | null;
-  handleAgentSelected: (numberOfPlayer: number, registeredName: string) => void;
+  isLoadingAgentConfigurations: boolean;
   refreshErrorOfAgentConfigurations: Error | null;
-  registeredNamesOfAgentsBeingInspected: readonly string[];
   retryAgentConfigurations: () => Promise<void>;
 }
 
 const useAgentConfigurationsForAssignments = (
   idOfVariant: string,
+  registeredAgentNames: readonly string[],
 ): ModelOfAgentConfigurationsForAssignments => {
-  const [registeredNamesByPlayer, setRegisteredNamesByPlayer] = useState<Record<number, string>>(
-    {},
-  );
-  const registeredNamesOfSelectedAgents = [
-    ...new Set(
-      Object.values(registeredNamesByPlayer).filter(
-        (registeredName) => registeredName.length > EMPTY,
-      ),
-    ),
-  ].sort();
+  const uniqueRegisteredAgentNames = [...new Set(registeredAgentNames)].sort();
   const agentConfigurationsQuery = useQuery({
-    ...queriesOfSimulation.agentConfigurations(idOfVariant, registeredNamesOfSelectedAgents),
-    enabled: registeredNamesOfSelectedAgents.length > EMPTY,
+    ...queriesOfSimulation.agentConfigurations(idOfVariant, uniqueRegisteredAgentNames),
+    enabled: uniqueRegisteredAgentNames.length > EMPTY,
   });
   const stateOfAgentConfigurations = stateOfQuery(agentConfigurationsQuery);
   const agentConfigurationsView = (() => {
@@ -39,33 +30,37 @@ const useAgentConfigurationsForAssignments = (
       case "data":
         return {
           agentConfigurations: stateOfAgentConfigurations.data,
+          canEditCustomAgentLimits: typeof stateOfAgentConfigurations.refreshError === "undefined",
           errorOfAgentConfigurations: null,
+          isLoadingAgentConfigurations: false,
           refreshErrorOfAgentConfigurations: stateOfAgentConfigurations.refreshError ?? null,
-          registeredNamesOfAgentsBeingInspected: [],
         };
 
       case "error":
         return {
           agentConfigurations: [],
+          canEditCustomAgentLimits: false,
           errorOfAgentConfigurations: stateOfAgentConfigurations.error,
+          isLoadingAgentConfigurations: false,
           refreshErrorOfAgentConfigurations: null,
-          registeredNamesOfAgentsBeingInspected: [],
         };
 
       case "loading":
         return {
           agentConfigurations: [],
+          canEditCustomAgentLimits: false,
           errorOfAgentConfigurations: null,
+          isLoadingAgentConfigurations: true,
           refreshErrorOfAgentConfigurations: null,
-          registeredNamesOfAgentsBeingInspected: registeredNamesOfSelectedAgents,
         };
 
       case "idle":
         return {
           agentConfigurations: [],
+          canEditCustomAgentLimits: false,
           errorOfAgentConfigurations: null,
+          isLoadingAgentConfigurations: false,
           refreshErrorOfAgentConfigurations: null,
-          registeredNamesOfAgentsBeingInspected: [],
         };
 
       default: {
@@ -75,17 +70,12 @@ const useAgentConfigurationsForAssignments = (
     }
   })();
 
-  const handleAgentSelected = (numberOfPlayer: number, registeredName: string): void => {
-    setRegisteredNamesByPlayer((current) => ({ ...current, [numberOfPlayer]: registeredName }));
-  };
-
   const retryAgentConfigurations = async (): Promise<void> => {
     await agentConfigurationsQuery.refetch({ throwOnError: true });
   };
 
   return {
     ...agentConfigurationsView,
-    handleAgentSelected,
     retryAgentConfigurations,
   };
 };
