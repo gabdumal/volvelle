@@ -10,13 +10,13 @@ impl CoordinatorOfSimulations {
 
         match simulation.status() {
             StatusOfSimulation::Running => {
-                match operations::transition_simulation(
-                    &self.database,
-                    id,
-                    EventOfSimulationLifecycle::RequestPause,
-                    None,
-                )
-                .await
+                match self
+                    .transition_simulation_and_publish(
+                        id,
+                        EventOfSimulationLifecycle::RequestPause,
+                        None,
+                    )
+                    .await
                 {
                     Ok(_) => {}
                     Err(error) => {
@@ -61,14 +61,9 @@ impl CoordinatorOfSimulations {
 
         // Resume is a new queue entry, not a continuation holding the active slot.
         // The lifecycle trigger appends it to the FIFO tail.
-        operations::transition_simulation(
-            &self.database,
-            id,
-            EventOfSimulationLifecycle::Resume,
-            None,
-        )
-        .await
-        .map_err(message_of_operation)?;
+        self.transition_simulation_and_publish(id, EventOfSimulationLifecycle::Resume, None)
+            .await
+            .map_err(message_of_operation)?;
         self.notify_queue_changed();
         Ok(())
     }
@@ -83,14 +78,9 @@ impl CoordinatorOfSimulations {
             return Err("Only a paused simulation can be cancelled.".to_owned());
         }
 
-        operations::transition_simulation(
-            &self.database,
-            id,
-            EventOfSimulationLifecycle::Cancel,
-            None,
-        )
-        .await
-        .map_err(message_of_operation)?;
+        self.transition_simulation_and_publish(id, EventOfSimulationLifecycle::Cancel, None)
+            .await
+            .map_err(message_of_operation)?;
         Ok(())
     }
 
@@ -122,13 +112,13 @@ impl CoordinatorOfSimulations {
 
             match simulation.status() {
                 StatusOfSimulation::Queued => {
-                    if let Err(error) = operations::transition_simulation(
-                        &self.database,
-                        id,
-                        EventOfSimulationLifecycle::CancelForTeardown,
-                        None,
-                    )
-                    .await
+                    if let Err(error) = self
+                        .transition_simulation_and_publish(
+                            id,
+                            EventOfSimulationLifecycle::CancelForTeardown,
+                            None,
+                        )
+                        .await
                     {
                         match operations::get_simulation(&self.database, id).await {
                             Ok(latest) if latest.status() == StatusOfSimulation::Queued => {
@@ -148,13 +138,13 @@ impl CoordinatorOfSimulations {
                 }
                 StatusOfSimulation::Pausing => {}
                 StatusOfSimulation::Paused => {
-                    if let Err(error) = operations::transition_simulation(
-                        &self.database,
-                        id,
-                        EventOfSimulationLifecycle::Cancel,
-                        None,
-                    )
-                    .await
+                    if let Err(error) = self
+                        .transition_simulation_and_publish(
+                            id,
+                            EventOfSimulationLifecycle::Cancel,
+                            None,
+                        )
+                        .await
                     {
                         match operations::get_simulation(&self.database, id).await {
                             Ok(latest) if latest.status() == StatusOfSimulation::Paused => {
@@ -249,6 +239,10 @@ impl CoordinatorOfSimulations {
             let id = id_text
                 .parse::<IdOfSimulation>()
                 .map_err(|error| error.to_string())?;
+            let simulation = operations::get_simulation(&self.database, id)
+                .await
+                .map_err(message_of_operation)?;
+            let id_of_variant = simulation.configuration().variant.id;
             let trials = operations::list_trials_of_simulation(&self.database, id)
                 .await
                 .map_err(message_of_operation)?;
@@ -256,9 +250,9 @@ impl CoordinatorOfSimulations {
                 .into_iter()
                 .filter(|trial| trial.status() == StatusOfTrial::Running)
             {
-                operations::finish_trial(
-                    &self.database,
+                self.finish_trial_and_publish(
                     id,
+                    Some(id_of_variant),
                     trial.number(),
                     StatusOfTrial::Failed,
                     None,
@@ -268,8 +262,7 @@ impl CoordinatorOfSimulations {
                 .map_err(message_of_operation)?;
             }
 
-            operations::transition_simulation(
-                &self.database,
+            self.transition_simulation_and_publish(
                 id,
                 EventOfSimulationLifecycle::Fail,
                 Some("Execution was interrupted because Volvelle closed.".to_owned()),

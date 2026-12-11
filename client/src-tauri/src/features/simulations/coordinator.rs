@@ -12,6 +12,9 @@ use tauri::AppHandle;
 use tokio::sync::{Mutex, Notify, watch};
 
 use crate::{
+    infrastructure::database_changes::{
+        EventOfSimulationDataChanged, PublisherOfDatabaseChanges, ScopeOfSimulationDataChange,
+    },
     integrations::{
         ludii::RuntimeOfLudii,
         ludii_simulation::{
@@ -25,7 +28,8 @@ use crate::{
 use super::{
     model::{
         ConfigurationOfSimulation, EventOfSimulationLifecycle, MappingOfPlayerToAgent,
-        PurposeOfTrialSeed, StatusOfSimulation, StatusOfTrial, Trial, derive_seed_of_trial,
+        PurposeOfTrialSeed, ResultOfTrial, StatusOfSimulation, StatusOfTrial, Trial,
+        derive_seed_of_trial,
     },
     operations::{self, ErrorOfSimulationOperation},
     persistence::ErrorOfSimulationPersistence,
@@ -74,6 +78,7 @@ impl ControlOfSimulationScheduler {
 #[derive(Clone)]
 pub struct CoordinatorOfSimulations {
     database: SqlitePool,
+    database_changes: PublisherOfDatabaseChanges,
     worker_pool: PoolOfLudiiSimulationWorkers,
     controls: Arc<Mutex<HashMap<String, ControlOfSimulationWorker>>>,
     scheduler: Arc<ControlOfSimulationScheduler>,
@@ -84,12 +89,22 @@ fn message_of_operation(error: ErrorOfSimulationOperation) -> String {
 }
 
 impl CoordinatorOfSimulations {
-    pub fn new(application: AppHandle, database: SqlitePool) -> Self {
+    pub fn new(
+        application: AppHandle,
+        database: SqlitePool,
+        database_changes: PublisherOfDatabaseChanges,
+    ) -> Self {
+        let application_for_worker = application.clone();
         let worker_factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
-            RuntimeOfLudii::start_simulation_worker(&application)
+            RuntimeOfLudii::start_simulation_worker(&application_for_worker)
                 .map(|worker| Arc::new(worker) as Arc<dyn WorkerOfLudiiTrialExecution>)
         });
-        Self::with_worker_pool_capacity(database, worker_factory, worker_count_from_environment())
+        Self::with_worker_pool_capacity(
+            database,
+            worker_factory,
+            worker_count_from_environment(),
+            database_changes,
+        )
     }
 
     #[cfg(test)]
@@ -99,19 +114,152 @@ impl CoordinatorOfSimulations {
     ) -> Self {
         // Keep lifecycle-focused fixtures deterministic and sequential. The dedicated
         // parallel-dispatch test opts into a multi-worker pool explicitly.
-        Self::with_worker_pool_capacity(database, worker_factory, 1)
+        Self::with_worker_pool_capacity(
+            database,
+            worker_factory,
+            1,
+            PublisherOfDatabaseChanges::without_application(),
+        )
     }
     fn with_worker_pool_capacity(
         database: SqlitePool,
         worker_factory: Arc<FactoryOfLudiiTrialWorker>,
         worker_capacity: usize,
+        database_changes: PublisherOfDatabaseChanges,
     ) -> Self {
         Self {
             database,
+            database_changes,
             worker_pool: PoolOfLudiiSimulationWorkers::new(worker_factory, worker_capacity),
             controls: Arc::new(Mutex::new(HashMap::new())),
             scheduler: Arc::new(ControlOfSimulationScheduler::new()),
         }
+    }
+
+    pub(super) async fn transition_simulation_and_publish(
+        &self,
+        id: IdOfSimulation,
+        event: EventOfSimulationLifecycle,
+        failure_message: Option<String>,
+    ) -> Result<super::model::Simulation, ErrorOfSimulationOperation> {
+        let result =
+            operations::transition_simulation(&self.database, id, event, failure_message).await;
+        if let Ok(simulation) = &result {
+            let scopes = match event {
+                EventOfSimulationLifecycle::Start
+                | EventOfSimulationLifecycle::RequestPause
+                | EventOfSimulationLifecycle::AcknowledgePause
+                | EventOfSimulationLifecycle::Resume => vec![
+                    ScopeOfSimulationDataChange::Queue,
+                    ScopeOfSimulationDataChange::Simulation,
+                ],
+                EventOfSimulationLifecycle::Cancel => vec![
+                    ScopeOfSimulationDataChange::Simulation,
+                    ScopeOfSimulationDataChange::Trials,
+                    ScopeOfSimulationDataChange::Summary,
+                ],
+                EventOfSimulationLifecycle::CancelForTeardown
+                | EventOfSimulationLifecycle::Complete
+                | EventOfSimulationLifecycle::Fail => vec![
+                    ScopeOfSimulationDataChange::Queue,
+                    ScopeOfSimulationDataChange::Simulation,
+                    ScopeOfSimulationDataChange::Trials,
+                    ScopeOfSimulationDataChange::Summary,
+                ],
+            };
+            self.database_changes.publish_after_commit();
+            self.database_changes.publish_simulation_data_after_commit(
+                EventOfSimulationDataChanged::new(
+                    Some(simulation.id().to_string()),
+                    Some(simulation.configuration().variant.id.to_string()),
+                    scopes,
+                ),
+            );
+        }
+        result
+    }
+
+    pub(super) async fn claim_next_pending_trial_and_publish(
+        &self,
+        id: IdOfSimulation,
+        id_of_variant: IdOfVariant,
+        worker_id: &str,
+    ) -> Result<Option<Trial>, ErrorOfSimulationOperation> {
+        let result = operations::claim_next_pending_trial(&self.database, id, worker_id).await;
+        if result.as_ref().is_ok_and(Option::is_some) {
+            self.database_changes.publish_after_commit();
+            self.database_changes.publish_simulation_data_after_commit(
+                EventOfSimulationDataChanged::new(
+                    Some(id.to_string()),
+                    Some(id_of_variant.to_string()),
+                    [
+                        ScopeOfSimulationDataChange::Simulation,
+                        ScopeOfSimulationDataChange::Trials,
+                        ScopeOfSimulationDataChange::Summary,
+                    ],
+                ),
+            );
+        }
+        result
+    }
+
+    pub(super) async fn finish_trial_and_publish(
+        &self,
+        id: IdOfSimulation,
+        id_of_variant: Option<IdOfVariant>,
+        number_of_trial: u32,
+        status: StatusOfTrial,
+        result_of_trial: Option<ResultOfTrial>,
+        message_of_failure: Option<String>,
+    ) -> Result<(), ErrorOfSimulationOperation> {
+        let result = operations::finish_trial(
+            &self.database,
+            id,
+            number_of_trial,
+            status,
+            result_of_trial,
+            message_of_failure,
+        )
+        .await;
+        if result.is_ok() {
+            self.database_changes.publish_after_commit();
+            self.database_changes.publish_simulation_data_after_commit(
+                EventOfSimulationDataChanged::new(
+                    Some(id.to_string()),
+                    id_of_variant.map(|id| id.to_string()),
+                    [
+                        ScopeOfSimulationDataChange::Simulation,
+                        ScopeOfSimulationDataChange::Trials,
+                        ScopeOfSimulationDataChange::Summary,
+                    ],
+                ),
+            );
+        }
+        result
+    }
+
+    pub(super) async fn activate_next_queued_simulation_and_publish(
+        &self,
+    ) -> Result<Option<IdOfSimulation>, ErrorOfSimulationOperation> {
+        let result = operations::activate_next_queued_simulation(&self.database).await;
+        if let Ok(Some(id_of_simulation)) = &result {
+            let id_of_variant = operations::get_simulation(&self.database, *id_of_simulation)
+                .await
+                .ok()
+                .map(|simulation| simulation.configuration().variant.id.to_string());
+            self.database_changes.publish_after_commit();
+            self.database_changes.publish_simulation_data_after_commit(
+                EventOfSimulationDataChanged::new(
+                    Some(id_of_simulation.to_string()),
+                    id_of_variant,
+                    [
+                        ScopeOfSimulationDataChange::Queue,
+                        ScopeOfSimulationDataChange::Simulation,
+                    ],
+                ),
+            );
+        }
+        result
     }
 }
 

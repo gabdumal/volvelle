@@ -23,7 +23,7 @@ pub async fn create_prototype_in_project(
     request: RequestToCreatePrototype,
 ) -> Result<ResponseOfPrototypeCreation, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&request.id_of_project)?;
-    operations::create_prototype_for_project(
+    let prototype = operations::create_prototype_for_project(
         &state.database,
         ludii_service.inner().clone(),
         id_of_project,
@@ -33,8 +33,9 @@ pub async fn create_prototype_in_project(
         request.content,
     )
     .await
-    .map(|prototype| ResponseOfPrototypeCreation::from(&prototype))
-    .map_err(Into::into)
+    .map_err(CommandErrorOfPrototype::from)?;
+    state.database_changes.publish_after_commit();
+    Ok(ResponseOfPrototypeCreation::from(&prototype))
 }
 
 #[tauri::command]
@@ -78,7 +79,7 @@ pub async fn update_prototype_in_project(
 ) -> Result<PrototypeInProjectList, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&request.id_of_project)?;
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
-    operations::update_prototype(
+    let prototype = operations::update_prototype(
         &state.database,
         id_of_project,
         id_of_prototype,
@@ -87,8 +88,9 @@ pub async fn update_prototype_in_project(
         request.name_of_source_file,
     )
     .await
-    .map(PrototypeInProjectList::from)
-    .map_err(Into::into)
+    .map_err(CommandErrorOfPrototype::from)?;
+    state.database_changes.publish_after_commit();
+    Ok(PrototypeInProjectList::from(prototype))
 }
 
 #[tauri::command]
@@ -102,7 +104,9 @@ pub async fn delete_prototype_in_project(
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
     operations::delete_prototype(&state.database, id_of_project, id_of_prototype)
         .await
-        .map_err(Into::into)
+        .map_err(CommandErrorOfPrototype::from)?;
+    state.database_changes.publish_after_commit();
+    Ok(())
 }
 
 fn parse_id_of_project(id: &str) -> Result<IdOfProject, CommandErrorOfPrototype> {

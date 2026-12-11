@@ -4,6 +4,7 @@ use tauri::State;
 
 use crate::{
     app::state::StateOfApp,
+    infrastructure::database_changes::{EventOfSimulationDataChanged, ScopeOfSimulationDataChange},
     integrations::ludii::{DiscoveryOfLudiiAgentsForGame, LudiiRegisteredAgent, RuntimeOfLudii},
     shared::domain::ids::{IdOfSimulation, IdOfVariant, parse_typed_id},
 };
@@ -219,6 +220,17 @@ pub async fn create_simulation(
     let simulation = result.map_err(|error| {
         CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
     })?;
+    state.database_changes.publish_after_commit();
+    state
+        .database_changes
+        .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(
+            Some(simulation.id().to_string()),
+            Some(simulation.configuration().variant.id.to_string()),
+            [
+                ScopeOfSimulationDataChange::Queue,
+                ScopeOfSimulationDataChange::Simulation,
+            ],
+        ));
     ResponseOfSimulationCreation::try_from(simulation).map_err(|error| {
         CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
     })
@@ -270,6 +282,14 @@ pub async fn update_annotations_of_simulation(
     )
     .await
     .map_err(ErrorOfSimulationCommand::Operation)?;
+    state.database_changes.publish_after_commit();
+    state
+        .database_changes
+        .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(
+            Some(simulation.id().to_string()),
+            Some(simulation.configuration().variant.id.to_string()),
+            [ScopeOfSimulationDataChange::Simulation],
+        ));
     ResponseOfSimulationUpdate::try_from(simulation)
         .map_err(ErrorOfSimulationCommand::Serialization)
         .map_err(Into::into)
@@ -282,11 +302,29 @@ pub async fn delete_simulation(
     id: String,
 ) -> Result<(), CommandErrorOfSimulation> {
     let id = parse_id_of_simulation(&id)?;
+    let simulation = operations::get_simulation(&state.database, id)
+        .await
+        .map_err(ErrorOfSimulationCommand::Operation)
+        .map_err(CommandErrorOfSimulation::from)?;
+    let id_of_variant = simulation.configuration().variant.id;
 
     operations::delete_simulation(&state.database, id)
         .await
         .map_err(ErrorOfSimulationCommand::Operation)
-        .map_err(CommandErrorOfSimulation::from)
+        .map_err(CommandErrorOfSimulation::from)?;
+    state.database_changes.publish_after_commit();
+    state
+        .database_changes
+        .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(
+            Some(id.to_string()),
+            Some(id_of_variant.to_string()),
+            [
+                ScopeOfSimulationDataChange::Simulation,
+                ScopeOfSimulationDataChange::Trials,
+                ScopeOfSimulationDataChange::Summary,
+            ],
+        ));
+    Ok(())
 }
 
 #[tauri::command]

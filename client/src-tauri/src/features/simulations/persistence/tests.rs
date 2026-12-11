@@ -332,6 +332,58 @@ async fn database_enforces_a_single_active_simulation_lease() {
 }
 
 #[tokio::test]
+async fn independent_process_pools_racing_to_activate_the_queue_acquire_only_one_lease() {
+    let (directory, database_of_first_process, id_of_variant) = database_with_variant().await;
+    let database_of_second_process = crate::infrastructure::database::connect_database(
+        directory.path().join("volvelle.sqlite3"),
+    )
+    .await
+    .expect("a second process should open the same local database");
+
+    let insert = "INSERT INTO simulations \
+        (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+         version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
+        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', 5, '{}', 1)";
+    let first = IdOfSimulation::new_v4();
+    let second = IdOfSimulation::new_v4();
+    for id in [first, second] {
+        sqlx::query(insert)
+            .bind(id.to_string())
+            .bind(id_of_variant.to_string())
+            .execute(&database_of_first_process)
+            .await
+            .unwrap();
+    }
+
+    let (first_activation, second_activation) = tokio::join!(
+        activate_next_queued_simulation(&database_of_first_process),
+        activate_next_queued_simulation(&database_of_second_process),
+    );
+    let activated = [first_activation.unwrap(), second_activation.unwrap()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+    assert_eq!(activated.len(), 1);
+
+    let lease_owner = sqlx::query_scalar::<_, String>(
+        "SELECT id_of_simulation FROM simulation_execution_lease WHERE singleton = 1",
+    )
+    .fetch_one(&database_of_first_process)
+    .await
+    .unwrap();
+    assert_eq!(lease_owner, activated[0].to_string());
+
+    let remaining_queue = sqlx::query_scalar::<_, String>(
+        "SELECT id_of_simulation FROM simulation_queue ORDER BY queue_sequence",
+    )
+    .fetch_all(&database_of_first_process)
+    .await
+    .unwrap();
+    assert_eq!(remaining_queue.len(), 1);
+    assert_ne!(remaining_queue[0], lease_owner);
+}
+
+#[tokio::test]
 async fn database_allows_parallel_trials_but_only_one_running_trial_per_worker() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \

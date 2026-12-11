@@ -67,25 +67,29 @@ impl CoordinatorOfSimulations {
                     break;
                 }
 
-                let trial =
-                    match operations::claim_next_pending_trial(&self.database, id, &id_of_worker)
-                        .await
-                    {
-                        Ok(Some(trial)) => trial,
-                        Ok(None) => {
-                            drop(lease);
-                            dispatch_enabled = false;
-                            break;
+                let trial = match self
+                    .claim_next_pending_trial_and_publish(
+                        id,
+                        configuration.variant.id,
+                        &id_of_worker,
+                    )
+                    .await
+                {
+                    Ok(Some(trial)) => trial,
+                    Ok(None) => {
+                        drop(lease);
+                        dispatch_enabled = false;
+                        break;
+                    }
+                    Err(error) => {
+                        drop(lease);
+                        if self.is_dispatch_allowed(id, &receiver).await {
+                            failure_message = Some(message_of_operation(error));
                         }
-                        Err(error) => {
-                            drop(lease);
-                            if self.is_dispatch_allowed(id, &receiver).await {
-                                failure_message = Some(message_of_operation(error));
-                            }
-                            dispatch_enabled = false;
-                            break;
-                        }
-                    };
+                        dispatch_enabled = false;
+                        break;
+                    }
+                };
 
                 let request = request_of_trial(id, &configuration, &trial);
                 executions.spawn(async move {
@@ -106,9 +110,9 @@ impl CoordinatorOfSimulations {
                             match response {
                                 Ok(response) => match response.outcome {
                                     OutcomeOfLudiiTrialExecution::Completed { result } => {
-                                        if let Err(error) = operations::finish_trial(
-                                            &self.database,
+                                        if let Err(error) = self.finish_trial_and_publish(
                                             id,
+                                            Some(configuration.variant.id),
                                             number_of_trial,
                                             StatusOfTrial::Completed,
                                             Some(result),
@@ -119,9 +123,9 @@ impl CoordinatorOfSimulations {
                                         }
                                     }
                                     OutcomeOfLudiiTrialExecution::Truncated { result } => {
-                                        if let Err(error) = operations::finish_trial(
-                                            &self.database,
+                                        if let Err(error) = self.finish_trial_and_publish(
                                             id,
+                                            Some(configuration.variant.id),
                                             number_of_trial,
                                             StatusOfTrial::Truncated,
                                             Some(result),
@@ -132,9 +136,9 @@ impl CoordinatorOfSimulations {
                                         }
                                     }
                                     OutcomeOfLudiiTrialExecution::Failed { message_of_failure } => {
-                                        if let Err(error) = operations::finish_trial(
-                                            &self.database,
+                                        if let Err(error) = self.finish_trial_and_publish(
                                             id,
+                                            Some(configuration.variant.id),
                                             number_of_trial,
                                             StatusOfTrial::Failed,
                                             None,
@@ -150,9 +154,9 @@ impl CoordinatorOfSimulations {
                                 Err(error) => {
                                     lease.retire();
                                     let message = error.to_string();
-                                    if let Err(persistence_error) = operations::finish_trial(
-                                        &self.database,
+                                    if let Err(persistence_error) = self.finish_trial_and_publish(
                                         id,
+                                        Some(configuration.variant.id),
                                         number_of_trial,
                                         StatusOfTrial::Failed,
                                         None,
@@ -198,8 +202,13 @@ impl CoordinatorOfSimulations {
         // A task panic or persistence failure can leave a running row without a
         // returned result. Resolve such rows before finalizing the parent.
         if let Some(message) = failure_message {
-            self.finish_running_trials(id, StatusOfTrial::Failed, &message)
-                .await;
+            self.finish_running_trials(
+                id,
+                configuration.variant.id,
+                StatusOfTrial::Failed,
+                &message,
+            )
+            .await;
             self.fail_simulation(id, message).await;
         } else {
             // Completion wins a race with Pause once every trial has been resolved.
@@ -207,13 +216,13 @@ impl CoordinatorOfSimulations {
             // trial RPCs have returned and their results have committed.
             match operations::has_pending_trial(&self.database, id).await {
                 Ok(false) => {
-                    if let Err(error) = operations::transition_simulation(
-                        &self.database,
-                        id,
-                        EventOfSimulationLifecycle::Complete,
-                        None,
-                    )
-                    .await
+                    if let Err(error) = self
+                        .transition_simulation_and_publish(
+                            id,
+                            EventOfSimulationLifecycle::Complete,
+                            None,
+                        )
+                        .await
                     {
                         self.fail_simulation(id, message_of_operation(error)).await;
                     }
@@ -267,13 +276,13 @@ impl CoordinatorOfSimulations {
 
         match status {
             StatusOfSimulation::Pausing => {
-                if let Err(error) = operations::transition_simulation(
-                    &self.database,
-                    id,
-                    EventOfSimulationLifecycle::AcknowledgePause,
-                    None,
-                )
-                .await
+                if let Err(error) = self
+                    .transition_simulation_and_publish(
+                        id,
+                        EventOfSimulationLifecycle::AcknowledgePause,
+                        None,
+                    )
+                    .await
                 {
                     self.fail_simulation(
                         id,
@@ -301,6 +310,7 @@ impl CoordinatorOfSimulations {
     pub(super) async fn finish_running_trials(
         &self,
         id: IdOfSimulation,
+        id_of_variant: IdOfVariant,
         status: StatusOfTrial,
         message: &str,
     ) {
@@ -310,15 +320,16 @@ impl CoordinatorOfSimulations {
                     .into_iter()
                     .filter(|trial| trial.status() == StatusOfTrial::Running)
                 {
-                    if let Err(error) = operations::finish_trial(
-                        &self.database,
-                        id,
-                        trial.number(),
-                        status,
-                        None,
-                        Some(message.to_owned()),
-                    )
-                    .await
+                    if let Err(error) = self
+                        .finish_trial_and_publish(
+                            id,
+                            Some(id_of_variant),
+                            trial.number(),
+                            status,
+                            None,
+                            Some(message.to_owned()),
+                        )
+                        .await
                     {
                         tracing::error!(
                             simulation_id = %id,
@@ -354,13 +365,13 @@ impl CoordinatorOfSimulations {
             if simulation.status().is_terminal() {
                 return;
             }
-            match operations::transition_simulation(
-                &self.database,
-                id,
-                EventOfSimulationLifecycle::Fail,
-                Some(message.clone()),
-            )
-            .await
+            match self
+                .transition_simulation_and_publish(
+                    id,
+                    EventOfSimulationLifecycle::Fail,
+                    Some(message.clone()),
+                )
+                .await
             {
                 Ok(_) => return,
                 Err(error) => {

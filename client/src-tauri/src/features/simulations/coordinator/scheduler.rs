@@ -32,6 +32,16 @@ impl CoordinatorOfSimulations {
         self.scheduler.notification_of_work.notify_one();
     }
 
+    /// Reconcile local waiters after another process commits a database change.
+    /// Queue activation and parent teardown both re-read persisted state instead
+    /// of assuming that the process which issued a lifecycle command owns the worker.
+    pub fn notify_database_changed(&self) {
+        self.notify_queue_changed();
+        self.scheduler
+            .notification_of_simulation_control_change
+            .notify_waiters();
+    }
+
     /// Returns worker-pool occupancy for live queue monitoring. Occupied slots
     /// include worker startup and local process-liveness checks as well as active trial leases.
     pub fn worker_pool_occupancy(&self) -> (u32, u32) {
@@ -47,6 +57,7 @@ impl CoordinatorOfSimulations {
             // the query cannot be lost between the empty result and the wait.
             let notification = self.scheduler.notification_of_work.notified();
             tokio::pin!(notification);
+            notification.as_mut().enable();
 
             if self.scheduler.is_shutting_down.load(Ordering::Acquire) {
                 return;
@@ -60,7 +71,7 @@ impl CoordinatorOfSimulations {
                 if self.scheduler.is_shutting_down.load(Ordering::Acquire) {
                     return;
                 }
-                operations::activate_next_queued_simulation(&self.database).await
+                self.activate_next_queued_simulation_and_publish().await
             };
 
             match result_of_activation {

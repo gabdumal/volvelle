@@ -9,9 +9,12 @@ use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
 use crate::features::simulations::coordinator::CoordinatorOfSimulations;
 use crate::{
-    app::state::StateOfApp,
+    app::{database_watcher::WatcherOfDatabase, state::StateOfApp},
     features::{projects, prototypes, simulations, variants},
-    infrastructure::{database::connect_database, logging::initialize_logging},
+    infrastructure::{
+        database::connect_database, database_changes::PublisherOfDatabaseChanges,
+        logging::initialize_logging,
+    },
     integrations::ludii::RuntimeOfLudii,
 };
 
@@ -273,7 +276,12 @@ pub fn run() {
             let path_of_database = directory_of_application_data.join("volvelle.sqlite3");
 
             let database = tauri::async_runtime::block_on(connect_database(&path_of_database))?;
-            application.manage(StateOfApp { database });
+            let publisher_of_database_changes =
+                PublisherOfDatabaseChanges::new(application.handle().clone());
+            application.manage(StateOfApp {
+                database: database.clone(),
+                database_changes: publisher_of_database_changes.clone(),
+            });
 
             // The prototype creation workflow uses this persistent sidecar to inspect
             // Ludii sources and compile the candidate configurations for its variant materialization.
@@ -283,10 +291,21 @@ pub fn run() {
 
             let coordinator = CoordinatorOfSimulations::new(
                 application.handle().clone(),
-                application.state::<StateOfApp>().database.clone(),
+                database.clone(),
+                publisher_of_database_changes.clone(),
             );
             tauri::async_runtime::block_on(coordinator.recover_interrupted())?;
             application.manage(coordinator.clone());
+
+            // Watch the containing directory, not just the main file: SQLite uses
+            // WAL and may create, rename, checkpoint, or remove sidecar files.
+            let watcher_of_database = tauri::async_runtime::block_on(WatcherOfDatabase::start(
+                &path_of_database,
+                database,
+                publisher_of_database_changes,
+                coordinator.clone(),
+            ))?;
+            application.manage(watcher_of_database);
             coordinator.start_scheduler();
 
             Ok(())
@@ -300,6 +319,9 @@ pub fn run() {
             if let Some(coordinator) = application_handle.try_state::<CoordinatorOfSimulations>() {
                 let coordinator = coordinator.inner().clone();
                 tauri::async_runtime::block_on(coordinator.shutdown_all());
+            }
+            if let Some(watcher_of_database) = application_handle.try_state::<WatcherOfDatabase>() {
+                tauri::async_runtime::block_on(watcher_of_database.shutdown());
             }
             if let Some(ludii_runtime) = application_handle.try_state::<RuntimeOfLudii>() {
                 ludii_runtime.shutdown();

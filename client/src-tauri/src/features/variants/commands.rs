@@ -3,6 +3,7 @@ use tauri::State;
 use crate::{
     app::state::StateOfApp,
     features::simulations::coordinator::CoordinatorOfSimulations,
+    infrastructure::database_changes::{EventOfSimulationDataChanged, ScopeOfSimulationDataChange},
     integrations::ludii::RuntimeOfLudii,
     shared::domain::ids::{IdOfPrototype, IdOfVariant, parse_typed_id},
 };
@@ -30,7 +31,7 @@ pub async fn create_variant_in_prototype(
     request: RequestToCreateVariant,
 ) -> Result<ResponseOfVariantCreation, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
-    operations::create_variant(
+    let result = operations::create_variant(
         &state.database,
         ludii_service.inner().clone(),
         id_of_prototype,
@@ -40,11 +41,14 @@ pub async fn create_variant_in_prototype(
         request.is_active,
     )
     .await
-    .map(|result| ResponseOfVariantCreation {
+    .map_err(CommandErrorOfVariant::from)?;
+    if !result.already_existed {
+        state.database_changes.publish_after_commit();
+    }
+    Ok(ResponseOfVariantCreation {
         variant: VariantInPrototypeList::from(&result.variant),
         already_existed: result.already_existed,
     })
-    .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -93,7 +97,22 @@ pub async fn delete_variant_in_prototype(
             .map_err(CommandErrorOfVariant::simulation_coordinator_failure)?;
 
         match operations::delete_variant(&state.database, id_of_prototype, id_of_variant).await {
-            Ok(()) => return Ok(()),
+            Ok(()) => {
+                state.database_changes.publish_after_commit();
+                state.database_changes.publish_simulation_data_after_commit(
+                    EventOfSimulationDataChanged::new(
+                        None,
+                        Some(id_of_variant.to_string()),
+                        [
+                            ScopeOfSimulationDataChange::Queue,
+                            ScopeOfSimulationDataChange::Simulation,
+                            ScopeOfSimulationDataChange::Trials,
+                            ScopeOfSimulationDataChange::Summary,
+                        ],
+                    ),
+                );
+                return Ok(());
+            }
             Err(ErrorOfVariantPersistence::SimulationsRequireTeardown) => continue,
             Err(error) => return Err(error.into()),
         }
@@ -137,9 +156,14 @@ pub async fn update_activation_of_variants(
         })
         .collect::<Result<Vec<_>, CommandErrorOfVariant>>()?;
 
+    if updates.is_empty() {
+        return Ok(());
+    }
     operations::update_activation_of_variants(&state.database, id_of_prototype, updates)
         .await
-        .map_err(Into::into)
+        .map_err(CommandErrorOfVariant::from)?;
+    state.database_changes.publish_after_commit();
+    Ok(())
 }
 
 #[tauri::command]
@@ -151,7 +175,7 @@ pub async fn update_annotations_of_variant(
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     let id_of_variant = parse_id_of_variant(&request.id_of_variant)?;
 
-    operations::update_annotations_of_variant(
+    let variant = operations::update_annotations_of_variant(
         &state.database,
         id_of_prototype,
         id_of_variant,
@@ -161,8 +185,9 @@ pub async fn update_annotations_of_variant(
         },
     )
     .await
-    .map(|variant| ResponseOfVariantUpdate::from(&variant))
-    .map_err(Into::into)
+    .map_err(CommandErrorOfVariant::from)?;
+    state.database_changes.publish_after_commit();
+    Ok(ResponseOfVariantUpdate::from(&variant))
 }
 
 fn parse_id_of_prototype(id: &str) -> Result<IdOfPrototype, CommandErrorOfVariant> {

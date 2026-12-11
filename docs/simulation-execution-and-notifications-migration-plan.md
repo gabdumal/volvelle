@@ -1,6 +1,6 @@
 # Simulation Creation, Lifecycle, Queue, and Notifications — Updated Migration Plan
 
-**Status:** Milestones 1–2 implemented; Milestones 3–6 remain planned. This document replaces the previous execution/settings migration plan.
+**Status:** Milestones 1–4 implemented; Milestones 5–6 remain planned. This document replaces the previous execution/settings migration plan.
 
 **Purpose:** Simplify the create-simulation form and public lifecycle, make pause/resume/cancel match the user's workflow, preserve the existing persistent FIFO scheduler, and replace one-second frontend polling with event-driven invalidation without losing the currently supported cross-process visibility.
 
@@ -257,22 +257,23 @@ The repository uses Tauri 2 (`tauri` 2.12.x, `@tauri-apps/api` 2.13.x, and `taur
 }
 ```
 
-One `simulation-data-changed` event is sufficient unless testing shows a concrete need to split it. Emit only after the SQLite transaction commits. Never emit a success event for a rolled-back transaction. Do not send the full Simulation or trial list over the event channel.
+One `simulation-data-changed` event is sufficient unless testing shows a concrete need to split it. Keep the manually maintained TypeScript payload type in `client/src/shared/api/events.ts`; Tauri event payloads are not generated with the Specta command bindings. Emit only after the SQLite transaction commits. Never emit a success event for a rolled-back transaction. Do not send the full Simulation or trial list over the event channel.
 
-- [ ] Retain an `AppHandle` in `CoordinatorOfSimulations` (the constructor already receives one) or pass it to the small event publisher owned by the coordinator.
-- [ ] Emit after create, scheduler activation, pause request, pause acknowledgement, resume, cancel, completed/failed transition, trial-result commit, deletion, and startup recovery.
-- [ ] Include queue scope whenever queue order or lease availability changes. Include `trials` and `summary` when a trial result is committed. Do not emit for individual Ludii moves or per-turn progress.
-- [ ] Coalesce several same-turn trial completions into one invalidation where practical; query results remain authoritative.
-- [ ] Keep local scheduler wakeups on Tokio `Notify`; they are already event-driven and should not be replaced by a polling loop.
+- [x] Retain an `AppHandle` in the small event publisher owned by the coordinator.
+- [x] Emit after create, scheduler activation, pause request, pause acknowledgement, resume, cancel, completed/failed transition, trial claim/result commit, deletion, and startup recovery.
+- [x] Include queue scope whenever queue order or lease availability changes. Include `trials` and `summary` when a trial result is committed. Do not emit for individual Ludii moves or per-turn progress.
+- [x] Emit compact invalidations per committed transaction; TanStack Query invalidation in the next milestone can coalesce same-turn refetches. Query results remain authoritative.
+- [x] Keep local scheduler wakeups on Tokio `Notify`; they are already event-driven and should not be replaced by a polling loop.
 
 ### 7.2 Cross-process invalidation
 
-- [ ] Add a small database-directory watcher around `notify::recommended_watcher` and keep its watcher handle alive for the app lifetime.
-- [ ] Watch the containing directory (non-recursively) and filter for the SQLite database file and its related `-wal`, `-shm`, and journal files. Verify the actual configured journal mode and database path in `setup.rs` before implementation.
-- [ ] Coalesce file events and then query SQLite / emit the same local Tauri invalidation. Do not pass filesystem paths or database contents into the frontend.
-- [ ] Wake the local scheduler when a foreign process may have committed queue-changing work. The scheduler must always re-read the persistent FIFO and acquire the singleton lease transactionally before starting anything.
-- [ ] Ignore irrelevant directory events and handle watcher errors with a visible diagnostic. A lost watcher should not trigger a silent permanent polling loop; use query-on-window-focus/reconnect as reconciliation and report the limitation.
-- [ ] Test at least two Volvelle processes pointed at the same supported local database. Verify queue display updates, only one process can own the lease, and a foreign-process queue commit wakes an idle scheduler.
+- [x] Add a small database watcher around `notify::recommended_watcher` and keep its watcher handle alive for the app lifetime.
+- [x] Watch the containing directory non-recursively and directly watch the SQLite database file plus any existing `-wal`, `-shm`, and journal files. Directory events detect sidecar creation/replacement; direct file watches detect writes to an already-existing WAL on backends that do not report child data changes through a directory watch. Re-arm file watches after create/remove/rename/rescan events because some backends end a file watch when its path is replaced.
+- [x] Coalesce file events for 75 ms and then query SQLite / emit the same broad local Tauri invalidation. Do not pass filesystem paths or database contents into the frontend.
+- [x] Wake the local scheduler and teardown waiters when a foreign process commits. The scheduler always re-reads the persistent FIFO and acquires the singleton lease transactionally before starting anything.
+- [x] Ignore irrelevant directory events and log watcher errors. A lost watcher does not trigger a polling loop; query-on-window-focus/reconnect remains the frontend reconciliation path in Milestone 5.
+- [x] Test two independent SQLite pools against the same local database: an independently committed write changes the pinned observer's `data_version`, and concurrent queue activation acquires only one lease.
+- [ ] Run the full two-desktop-process UI acceptance test against one supported local database.
 
 SQLite `PRAGMA data_version` detects commits made by other connections, including connections in other processes, but it only helps when the same connection is sampled at two different times. Using it without polling would not detect a change. Do not add a pinned-connection one-second poll to a feature whose explicit goal is to eliminate polling.
 
@@ -324,12 +325,18 @@ SQLite `PRAGMA data_version` detects commits made by other connections, includin
 
 ### Milestone 4 — Publish committed changes and observe foreign-process changes
 
-- [ ] Add the small post-commit Rust event and the database-directory watcher.
-- [ ] Verify that rollback paths publish no event and that bursts are coalesced.
-- [ ] Verify foreign-process changes invalidate UI data and wake queue scheduling without a timer.
-- [ ] Verify only one active lease can be acquired when multiple processes race.
+- [x] Add the scoped post-commit `simulation-data-changed` event, retain the general `database-changed` event for non-simulation features, and add the database-directory watcher.
+- [x] Publish identifiers and invalidation scopes for Simulation lifecycle/annotation changes, queue changes, trial claims/results, and parent deletion. Emit only after successful database operations.
+- [x] Verify that rollback paths do not advance SQLite `data_version`, and coalesce native filesystem event bursts before checking the database.
+- [x] Detect commits from another SQLite connection through a persistent observer connection, publish a broad `simulation-data-changed` invalidation, and wake the local FIFO scheduler and teardown waiters without a timer.
+- [x] Verify independent SQLite pools racing to acquire the execution lease cannot activate more than one simulation.
+- [ ] Run the full two-desktop-process UI acceptance check manually.
 
-**Exit:** every displayed lifecycle/queue/trial mutation has an event or explicit focus/reconnect reconciliation path; no periodic polling is needed.
+The publisher emits `simulation-data-changed` with optional `idOfSimulation` / `idOfVariant` and `queue`, `simulation`, `trials`, and `summary` scopes. It emits the payload-free general `database-changed` event as well, for existing non-simulation data flows. Trial claims invalidate Simulation, trial, and summary projections because pending/running counts change; committed trial results also invalidate those scopes. Lifecycle transitions include queue scope whenever queue order or lease availability changes. The event is a small invalidation hint; SQLite-backed query commands remain authoritative. Several same-turn commits may emit multiple compact events; the frontend query invalidation layer in Milestone 5 is responsible for coalescing refetches. Because the observer's `data_version` changes for commits from any other SQLite connection, the watcher may also emit a broad invalidation after this process's own pooled write; this is intentionally harmless and avoids trying to infer the writer process from filesystem events.
+
+A native `notify::RecommendedWatcher` watches the database directory (non-recursively) and directly watches the database plus existing WAL/SHM/journal files. The directory watch detects sidecar creation/replacement; direct file watches detect writes to already-existing files on backends where directory watches do not report child data changes. File watches are re-armed after create/remove/rename/rescan events because some backends end a watch when a file is replaced. The watcher filters to these paths and compares `PRAGMA data_version` on one dedicated long-lived SQLite connection. A 75 ms quiet window coalesces filesystem bursts; SQLite decides whether a commit occurred. Foreign commits publish a broad local invalidation, wake the scheduler to re-read the persistent queue, and wake local lifecycle teardown waiters to re-read persisted status. Watcher activity alone is not treated as a committed change. The frontend still polls until Milestone 5 adds the listener and removes those timers.
+
+**Exit:** backend mutation paths publish scoped post-commit events, foreign-process commits are detected without recurring database polling, and the local scheduler wakes to re-read SQLite. Frontend event subscription and removal of its current polling remain Milestone 5.
 
 ### Milestone 5 — Convert frontend controls and remove polling
 

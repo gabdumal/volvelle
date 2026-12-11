@@ -754,8 +754,12 @@ async fn dispatcher_runs_trials_on_distinct_workers_and_replenishes_freed_capaci
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator =
-        CoordinatorOfSimulations::with_worker_pool_capacity(database.clone(), factory, 2);
+    let coordinator = CoordinatorOfSimulations::with_worker_pool_capacity(
+        database.clone(),
+        factory,
+        2,
+        crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
+    );
 
     coordinator.start_scheduler();
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -862,8 +866,12 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator =
-        CoordinatorOfSimulations::with_worker_pool_capacity(database.clone(), factory, 2);
+    let coordinator = CoordinatorOfSimulations::with_worker_pool_capacity(
+        database.clone(),
+        factory,
+        2,
+        crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
+    );
 
     coordinator.start_scheduler();
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -957,8 +965,12 @@ async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_res
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator =
-        CoordinatorOfSimulations::with_worker_pool_capacity(database.clone(), factory, 2);
+    let coordinator = CoordinatorOfSimulations::with_worker_pool_capacity(
+        database.clone(),
+        factory,
+        2,
+        crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
+    );
 
     coordinator.start_scheduler();
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -1042,6 +1054,7 @@ async fn cancelling_a_paused_simulation_does_not_terminate_pool_workers() {
         database.clone(),
         factory,
         COUNT_OF_WORKERS_IN_POOL,
+        crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
     );
 
     // Prewarm the full pool, then occupy each worker with one gated trial. The
@@ -1459,8 +1472,12 @@ async fn application_shutdown_pauses_active_simulation_and_preserves_queue() {
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator =
-        CoordinatorOfSimulations::with_worker_pool_capacity(database.clone(), factory, 2);
+    let coordinator = CoordinatorOfSimulations::with_worker_pool_capacity(
+        database.clone(),
+        factory,
+        2,
+        crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
+    );
 
     coordinator.start_scheduler();
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -1878,4 +1895,32 @@ async fn startup_recovery_fails_an_interrupted_pause_without_retrying_active_tri
     assert_eq!(trials[0].status(), StatusOfTrial::Failed);
     assert_eq!(trials[1].status(), StatusOfTrial::Failed);
     assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
+}
+
+#[tokio::test]
+async fn external_database_change_wakes_queue_and_lifecycle_waiters() {
+    let (_directory, database, _) = database_with_variant().await;
+    let factory: Arc<FactoryOfLudiiTrialWorker> =
+        Arc::new(|| Err("the test does not start workers".to_owned()));
+    let coordinator = CoordinatorOfSimulations::with_worker_factory(database, factory);
+
+    let notification_of_work = coordinator.scheduler.notification_of_work.notified();
+    tokio::pin!(notification_of_work);
+    notification_of_work.as_mut().enable();
+
+    let notification_of_control_change = coordinator
+        .scheduler
+        .notification_of_simulation_control_change
+        .notified();
+    tokio::pin!(notification_of_control_change);
+    notification_of_control_change.as_mut().enable();
+
+    coordinator.notify_database_changed();
+
+    tokio::time::timeout(Duration::from_secs(1), &mut notification_of_work)
+        .await
+        .expect("foreign database changes should wake the queue scheduler");
+    tokio::time::timeout(Duration::from_secs(1), &mut notification_of_control_change)
+        .await
+        .expect("foreign lifecycle transitions should wake teardown waiters");
 }
