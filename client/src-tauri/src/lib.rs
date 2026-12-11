@@ -209,6 +209,21 @@ mod binding_tests {
         assert!(simulation_commands.contains("RequestToUpdateSimulationAnnotations"));
         assert!(simulation_commands.contains("ResponseOfSimulationQueueStatus"));
         assert!(simulation_commands.contains("ResponseOfSimulationDetails"));
+        let simulation_details = simulation_commands
+            .split("export type ResponseOfSimulationDetails_Serialize = {")
+            .nth(1)
+            .and_then(|response| response.split("};").next())
+            .expect("missing simulation-details response shape");
+        for field in [
+            "idOfProject: string",
+            "idOfPrototype: string",
+            "idOfVariant: string",
+        ] {
+            assert!(
+                simulation_details.contains(field),
+                "missing simulation-details route field {field}"
+            );
+        }
         assert!(simulation_commands.contains("ResponseOfSimulationCreation"));
         assert!(simulation_commands.contains("ResponseOfSimulationUpdate"));
         assert!(simulation_commands.contains("ResponseOfSimulationLifecycle"));

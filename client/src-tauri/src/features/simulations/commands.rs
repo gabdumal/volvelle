@@ -11,7 +11,6 @@ use crate::{
 
 use super::{
     coordinator::CoordinatorOfSimulations,
-    model::DefaultsOfAgent,
     dto::{
         LudiiAgentsForGame, RequestToCreateSimulation, RequestToUpdateSimulationAnnotations,
         ResponseOfSimulationCreation, ResponseOfSimulationDetails, ResponseOfSimulationLifecycle,
@@ -19,6 +18,7 @@ use super::{
         SimulationInQueue, SimulationInVariantList, TrialInSimulationList,
     },
     errors::{CommandErrorOfSimulation, ErrorOfSimulationCommand},
+    model::DefaultsOfAgent,
     operations::{self, AssessmentOfExecutionEnvironment, ErrorOfSimulationOperation},
     persistence,
 };
@@ -353,7 +353,7 @@ pub async fn get_simulation(
     id: String,
 ) -> Result<ResponseOfSimulationDetails, CommandErrorOfSimulation> {
     let id = parse_id_of_simulation(&id)?;
-    let simulation = operations::get_simulation(&state.database, id)
+    let simulation = operations::get_simulation_details(&state.database, id)
         .await
         .map_err(|error| {
             CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))

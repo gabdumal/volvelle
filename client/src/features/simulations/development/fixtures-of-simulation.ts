@@ -51,7 +51,7 @@ const createConfigurationJsonOfSimulation = (countOfTrialsRequested: number): st
     versionOfLudii: VERSION_OF_LUDII,
   });
 
-const SIMULATION = {
+const SIMULATION_SNAPSHOT = {
   configurationJson: createConfigurationJsonOfSimulation(COUNT_OF_TRIALS_OF_RUNNING_SIMULATION),
   countOfTrialsRequested: COUNT_OF_TRIALS_OF_RUNNING_SIMULATION,
   createdAt: DATE_OF_FIXTURE,
@@ -65,10 +65,15 @@ const SIMULATION = {
   startedAt: DATE_OF_FIXTURE,
   status: "running",
   updatedAt: DATE_OF_FIXTURE,
+} satisfies SimulationInVariantList_Serialize;
+
+const SIMULATION = {
+  ...SIMULATION_SNAPSHOT,
+  idOfProject: IDS_OF_DEVELOPMENT_FIXTURES.project,
+  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
 } satisfies ResponseOfSimulationDetails_Serialize;
 
-const COMPLETED_SIMULATION = {
-  ...SIMULATION,
+const COMPLETED_SIMULATION_OVERRIDES = {
   configurationJson: createConfigurationJsonOfSimulation(COUNT_OF_TRIALS_OF_COMPLETED_SIMULATION),
   countOfTrialsRequested: COUNT_OF_TRIALS_OF_COMPLETED_SIMULATION,
   fingerprintOfConfiguration: "development:simulation-completed",
@@ -77,23 +82,44 @@ const COMPLETED_SIMULATION = {
   name: "Adugo — completed baseline",
   notes: "A completed simulation fixture.",
   status: "completed",
+} as const;
+
+const COMPLETED_SIMULATION = {
+  ...SIMULATION,
+  ...COMPLETED_SIMULATION_OVERRIDES,
 } satisfies ResponseOfSimulationDetails_Serialize;
 
-const QUEUED_SIMULATION = {
-  ...SIMULATION,
+const COMPLETED_SIMULATION_IN_VARIANT_LIST = {
+  ...SIMULATION_SNAPSHOT,
+  ...COMPLETED_SIMULATION_OVERRIDES,
+} satisfies SimulationInVariantList_Serialize;
+
+const QUEUED_SIMULATION_OVERRIDES = {
   fingerprintOfConfiguration: "development:simulation-queued",
   id: IDS_OF_DEVELOPMENT_FIXTURES.simulationQueued,
   name: "Adugo — queued baseline",
   notes: "A queued simulation fixture.",
   startedAt: null,
   status: "queued",
+} as const;
+
+const QUEUED_SIMULATION = {
+  ...SIMULATION,
+  ...QUEUED_SIMULATION_OVERRIDES,
 } satisfies ResponseOfSimulationDetails_Serialize;
 
-const SIMULATIONS = [SIMULATION] satisfies SimulationInVariantList_Serialize[];
+const QUEUED_SIMULATION_IN_VARIANT_LIST = {
+  ...SIMULATION_SNAPSHOT,
+  ...QUEUED_SIMULATION_OVERRIDES,
+} satisfies SimulationInVariantList_Serialize;
+
+const SIMULATIONS = [SIMULATION_SNAPSHOT] satisfies SimulationInVariantList_Serialize[];
 const SIMULATIONS_WITH_COMPLETED = [
-  COMPLETED_SIMULATION,
+  COMPLETED_SIMULATION_IN_VARIANT_LIST,
 ] satisfies SimulationInVariantList_Serialize[];
-const SIMULATIONS_WITH_QUEUED = [QUEUED_SIMULATION] satisfies SimulationInVariantList_Serialize[];
+const SIMULATIONS_WITH_QUEUED = [
+  QUEUED_SIMULATION_IN_VARIANT_LIST,
+] satisfies SimulationInVariantList_Serialize[];
 const EMPTY_SIMULATIONS: SimulationInVariantList_Serialize[] = [];
 
 const QUEUED_SIMULATIONS = [

@@ -5,6 +5,8 @@ use thiserror::Error;
 
 use crate::shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfVariant};
 
+pub use super::persistence::SimulationWithAncestry;
+
 use super::{
     model::{
         AssessmentOfRandomSource, AssignmentOfAgentToPlayer, AttributesOfSimulation,
@@ -180,6 +182,13 @@ pub async fn get_simulation(
     Ok(persistence::get_simulation(database, id_of_simulation).await?)
 }
 
+pub async fn get_simulation_details(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+) -> Result<SimulationWithAncestry, ErrorOfSimulationOperation> {
+    Ok(persistence::get_simulation_with_ancestry(database, id_of_simulation).await?)
+}
+
 pub async fn list_simulations_of_variant(
     database: &SqlitePool,
     id_of_variant: IdOfVariant,
@@ -204,7 +213,7 @@ pub async fn list_ids_of_simulations_of_variant(
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueuedSimulation {
     pub queue_position: u32,
-    pub simulation: Simulation,
+    pub simulation: SimulationWithAncestry,
 }
 
 pub async fn list_queued_simulations(
@@ -590,7 +599,8 @@ mod persistence_tests {
         );
         assert_eq!(
             simulation.configuration().assignments[0]
-                .configuration.max_seconds_per_move,
+                .configuration
+                .max_seconds_per_move,
             None,
             "capturing defaults must not convert them into explicit execution overrides",
         );
@@ -619,7 +629,11 @@ mod persistence_tests {
 
         assert_eq!(assignment.configuration.max_seconds_per_move, Some(1.25));
         assert_eq!(
-            assignment.defaults_of_agent.as_ref().unwrap().max_seconds_per_move,
+            assignment
+                .defaults_of_agent
+                .as_ref()
+                .unwrap()
+                .max_seconds_per_move,
             Some(3.5),
         );
     }
@@ -1268,9 +1282,62 @@ mod persistence_tests {
         let queue = list_queued_simulations(&database).await.unwrap();
         assert_eq!(queue.len(), 2);
         assert_eq!(queue[0].queue_position, 1);
-        assert_eq!(*queue[0].simulation.id(), *first.id());
+        assert_eq!(*queue[0].simulation.simulation.id(), *first.id());
         assert_eq!(queue[1].queue_position, 2);
-        assert_eq!(*queue[1].simulation.id(), *second.id());
+        assert_eq!(*queue[1].simulation.simulation.id(), *second.id());
+
+        let (id_of_project, id_of_prototype) = sqlx::query_as::<_, (String, String)>(
+            "SELECT prototypes.id_of_project, prototypes.id \
+             FROM variants_of_prototype AS variants \
+             INNER JOIN prototypes ON prototypes.id = variants.id_of_prototype \
+             WHERE variants.id = ?",
+        )
+        .bind(id_of_variant.to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+        for queued in &queue {
+            assert_eq!(queued.simulation.id_of_project.to_string(), id_of_project);
+            assert_eq!(
+                queued.simulation.id_of_prototype.to_string(),
+                id_of_prototype
+            );
+            assert_eq!(
+                queued.simulation.simulation.configuration().variant.id,
+                id_of_variant
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn loads_simulation_details_with_owning_project_and_prototype_ids() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let simulation = create_simulation(
+            &database,
+            request(id_of_variant, "ControlledAgent"),
+            assessment(SeedabilityOfRandomSource::NotGuaranteed),
+        )
+        .await
+        .unwrap();
+
+        let details = get_simulation_details(&database, *simulation.id())
+            .await
+            .unwrap();
+        let (id_of_project, id_of_prototype) = sqlx::query_as::<_, (String, String)>(
+            "SELECT prototypes.id_of_project, prototypes.id \
+             FROM variants_of_prototype AS variants \
+             INNER JOIN prototypes ON prototypes.id = variants.id_of_prototype \
+             WHERE variants.id = ?",
+        )
+        .bind(id_of_variant.to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+
+        assert_eq!(*details.simulation.id(), *simulation.id());
+        assert_eq!(details.simulation.configuration().variant.id, id_of_variant);
+        assert_eq!(details.id_of_project.to_string(), id_of_project);
+        assert_eq!(details.id_of_prototype.to_string(), id_of_prototype);
     }
 
     #[tokio::test]

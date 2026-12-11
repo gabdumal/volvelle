@@ -60,6 +60,7 @@ The Tauri `beforeBuildCommand` stages the Kotlin distributions, regenerates API 
 ## Tauri API contracts and generated bindings
 
 Treat Tauri request/response types as operation contracts, not copies of domain entities. Prefer `RequestTo<Action><Subject>` for requests, `ResponseOf<Subject><Purpose>` for operation responses, and contextual nouns such as `PrototypeInProjectList` for distinct list projections. Do not introduce entity-mirror DTOs or collection wrappers. Reuse a contract only when operations have the same meaning and wire shape. Keep prototype details, variant listing, variant creation requirements, and read-only prototype configuration as independent reads. Automatic base-variant generation is part of prototype creation, not a separate query or workspace summary. Rust command declarations are authoritative; Specta generates TypeScript transport bindings.
+`ResponseOfSimulationDetails` is the route-capable simulation read contract: it includes the simulation ID, owning Project and Prototype IDs, and Variant ID. The Tauri details command and FIFO queue records obtain those ancestry fields through a joined persistence projection. Keep these navigation fields out of creation, update, lifecycle, and Variant-list responses; those operations have different responsibilities and do not own the complete nested detail route context.
 
 The Tauri Specta exporter is authoritative for generated TypeScript bindings. Change Rust command/DTO source first, then run the exporter from `client/`:
 

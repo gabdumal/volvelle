@@ -439,7 +439,10 @@ fn historical_agent_assignments_without_captured_defaults_remain_deserializable(
         SeedabilityOfRandomSource::Guaranteed,
     );
     let mut assignment = serde_json::to_value(attributes.assignments[0].clone()).unwrap();
-    assignment.as_object_mut().unwrap().remove("defaultsOfAgent");
+    assignment
+        .as_object_mut()
+        .unwrap()
+        .remove("defaultsOfAgent");
 
     let restored = serde_json::from_value::<AssignmentOfAgentToPlayer>(assignment).unwrap();
 

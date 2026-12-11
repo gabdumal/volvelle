@@ -263,10 +263,16 @@ fn validate_assignments(
         {
             return Err(ErrorOfSimulation::AgentParametersNotSupported);
         }
-        if assignment.defaults_of_agent.as_ref().is_some_and(|defaults| {
-            defaults.max_seconds_per_move.is_some_and(|value| !value.is_finite())
-                || defaults.leniency.is_some_and(|value| !value.is_finite())
-        }) {
+        if assignment
+            .defaults_of_agent
+            .as_ref()
+            .is_some_and(|defaults| {
+                defaults
+                    .max_seconds_per_move
+                    .is_some_and(|value| !value.is_finite())
+                    || defaults.leniency.is_some_and(|value| !value.is_finite())
+            })
+        {
             return Err(ErrorOfSimulation::InvalidAgentLimit);
         }
         if assignment

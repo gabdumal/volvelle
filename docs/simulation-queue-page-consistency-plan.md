@@ -1,6 +1,6 @@
 # Simulation queue page consistency plan
 
-**Status:** Proposed
+**Status:** Phase 1 source implementation complete; generated bindings and validation pending. Phases 2–5 not started.
 
 **Scope:** Frontend presentation, simulation-detail navigation contract, queue read path, tests, and supporting documentation.
 
@@ -136,6 +136,10 @@ The waiting-queue and worker-pool sections should continue to define their `Sect
 ## 4. Implementation sequence
 
 ### Phase 1 — Define a route-capable simulation details response
+
+**Implementation state:** The Rust details DTO, joined persistence projection, Tauri details command, FIFO queue join, Zod schema, fixtures, and regression-test source are present. The checked-in Specta TypeScript bindings still need to be regenerated from the Rust source, and the phase is not considered validated until the Rust and frontend checks below pass.
+
+The latest Clippy run exposed two stale coordinator-test assertions that treated `QueuedSimulation.simulation` as the domain `Simulation`. It is a `SimulationWithAncestry` wrapper, so the assertions now access the underlying aggregate through `queued[index].simulation.simulation.id()`.
 
 1. Split the Rust `ResponseOfSimulationDetails` DTO from the common snapshot macro if necessary; add `id_of_project` and `id_of_prototype` while retaining the existing `id`, `id_of_variant`, and detail fields.
 2. Add a persistence/operation read projection that loads the simulation and its Project/Prototype/Variant ancestry with one joined query. Keep the core `Simulation` model and coordinator reads unchanged.

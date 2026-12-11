@@ -9,12 +9,11 @@ mod trial;
 pub(crate) use configuration::fingerprint_of_configuration;
 pub use configuration::{
     AssessmentOfRandomSource, AssignmentOfAgentToPlayer, AttributesOfSimulation,
-    ConfigurationOfAgent, ConfigurationOfSimulation, DefaultsOfAgent,
-    DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT,
+    ConfigurationOfAgent, ConfigurationOfSimulation, DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT,
     DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT, DOMAIN_SEPARATOR_OF_TRIAL_SEED,
-    FingerprintOfSimulationConfiguration, SeedabilityOfRandomSource, SnapshotOfVariant,
-    VERSION_OF_LUDII_TRIAL_SERIALIZATION, VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT,
-    VERSION_OF_TRIAL_SEED_DERIVATION,
+    DefaultsOfAgent, FingerprintOfSimulationConfiguration, SeedabilityOfRandomSource,
+    SnapshotOfVariant, VERSION_OF_LUDII_TRIAL_SERIALIZATION,
+    VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT, VERSION_OF_TRIAL_SEED_DERIVATION,
 };
 use configuration::{validate_attributes, validate_configuration};
 

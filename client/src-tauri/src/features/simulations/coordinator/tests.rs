@@ -1298,9 +1298,15 @@ async fn resuming_a_paused_simulation_places_it_at_the_fifo_tail() {
         .await
         .unwrap();
     assert_eq!(queued.len(), 2);
-    assert_eq!(queued[0].simulation.id(), &id_of_third_simulation);
+    assert_eq!(
+        queued[0].simulation.simulation.id(),
+        &id_of_third_simulation
+    );
     assert_eq!(queued[0].queue_position, 1);
-    assert_eq!(queued[1].simulation.id(), &id_of_first_simulation);
+    assert_eq!(
+        queued[1].simulation.simulation.id(),
+        &id_of_first_simulation
+    );
     assert_eq!(queued[1].queue_position, 2);
 
     worker.release();

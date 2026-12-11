@@ -100,6 +100,7 @@ Prototype and variant data have independent read responsibilities:
 - `update_activation_of_variants` returns no payload; the frontend invalidates and reloads the variant list.
 
 These operations have independent response contracts, query keys, loading/error states, and cache lifecycles. Do not reintroduce a combined variant workspace response or a collection-wrapper API contract. Parent IDs scope operations and query keys; query identifiers name the resource operation (for example, `variants:list`, not `variants:ofPrototype`).
+The simulation detail read is deliberately richer than creation, update, lifecycle, and Variant-list snapshots: `ResponseOfSimulationDetails` includes the owning Project, Prototype, and Variant IDs required to open the existing nested detail route from the global queue. The `get_simulation` command and ordered queue listing load this ancestry with joined persistence projections; the coordinator's core Simulation read remains unchanged. Queue listing returns each FIFO row and its ancestry from one ordered join, while queue status remains a separate lightweight read so worker occupancy and the fallback queued count remain available if loading the full list fails.
 
 ## 3. Persistence and database invariants
 

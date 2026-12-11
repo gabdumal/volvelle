@@ -5,6 +5,7 @@ use super::{
     model::{ConfigurationOfSimulation, Simulation, StatusOfSimulation, Trial},
     operations::{
         AssignmentRequestedByUser, RequestToCreateSimulation as RequestToCreateSimulationDomain,
+        SimulationWithAncestry,
     },
 };
 
@@ -139,10 +140,54 @@ macro_rules! define_response_of_simulation_snapshot {
 
 // The same snapshot shape is intentionally named for each operation/context that owns it.
 define_response_of_simulation_snapshot!(ResponseOfSimulationCreation);
-define_response_of_simulation_snapshot!(ResponseOfSimulationDetails);
 define_response_of_simulation_snapshot!(ResponseOfSimulationUpdate);
 define_response_of_simulation_snapshot!(ResponseOfSimulationLifecycle);
 define_response_of_simulation_snapshot!(SimulationInVariantList);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ResponseOfSimulationDetails {
+    pub id: String,
+    pub id_of_project: String,
+    pub id_of_prototype: String,
+    pub id_of_variant: String,
+    pub name: String,
+    pub notes: String,
+    pub status: StatusOfSimulation,
+    pub fingerprint_of_configuration: String,
+    pub count_of_trials_requested: u32,
+    pub configuration_json: String,
+    pub message_of_failure: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+}
+
+impl TryFrom<SimulationWithAncestry> for ResponseOfSimulationDetails {
+    type Error = serde_json::Error;
+
+    fn try_from(details: SimulationWithAncestry) -> Result<Self, Self::Error> {
+        let snapshot = ResponseOfSimulationCreation::try_from(details.simulation)?;
+        Ok(Self {
+            id: snapshot.id,
+            id_of_project: details.id_of_project.to_string(),
+            id_of_prototype: details.id_of_prototype.to_string(),
+            id_of_variant: snapshot.id_of_variant,
+            name: snapshot.name,
+            notes: snapshot.notes,
+            status: snapshot.status,
+            fingerprint_of_configuration: snapshot.fingerprint_of_configuration,
+            count_of_trials_requested: snapshot.count_of_trials_requested,
+            configuration_json: snapshot.configuration_json,
+            message_of_failure: snapshot.message_of_failure,
+            created_at: snapshot.created_at,
+            updated_at: snapshot.updated_at,
+            started_at: snapshot.started_at,
+            finished_at: snapshot.finished_at,
+        })
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]

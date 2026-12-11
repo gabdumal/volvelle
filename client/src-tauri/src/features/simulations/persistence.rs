@@ -3,7 +3,9 @@
 use sqlx::SqlitePool;
 use thiserror::Error;
 
-use crate::shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfTrial, IdOfVariant};
+use crate::shared::domain::ids::{
+    IdOfProject, IdOfPrototype, IdOfSimulation, IdOfTrial, IdOfVariant,
+};
 
 use super::model::{
     AttributesOfReconstitutedSimulation, AttributesOfReconstitutedTrial, ConfigurationOfSimulation,
@@ -23,6 +25,13 @@ pub struct SnapshotOfVariantFromDatabase {
     pub fingerprint_of_source_content: String,
     pub fingerprint: String,
     pub selections: Vec<crate::features::variants::materialization::SelectionOfOption>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SimulationWithAncestry {
+    pub simulation: Simulation,
+    pub id_of_project: IdOfProject,
+    pub id_of_prototype: IdOfPrototype,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,8 +75,8 @@ pub use queue::{
     activate_next_queued_simulation, get_simulation_queue_status, list_queued_simulations,
 };
 pub use simulations::{
-    delete_simulation, get_simulation, get_variant_snapshot, insert_simulation,
-    list_ids_of_simulations_of_project, list_ids_of_simulations_of_variant,
+    delete_simulation, get_simulation, get_simulation_with_ancestry, get_variant_snapshot,
+    insert_simulation, list_ids_of_simulations_of_project, list_ids_of_simulations_of_variant,
     list_simulations_of_variant, update_annotations_of_simulation, update_lifecycle_status,
 };
 pub use trials::{

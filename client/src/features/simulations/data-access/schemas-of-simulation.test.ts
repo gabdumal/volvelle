@@ -57,7 +57,7 @@ const COUNT_OF_ONE = 1;
 const NUMBER_OF_PLAYER_ONE = 1;
 
 describe("Simulation API response schemas", () => {
-  const simulation = {
+  const simulationSnapshot = {
     configurationJson: JSON.stringify({
       assignments: [
         {
@@ -101,6 +101,11 @@ describe("Simulation API response schemas", () => {
     status: "queued",
     updatedAt: "2026-12-02T00:00:00Z",
   } as const;
+  const simulation = {
+    ...simulationSnapshot,
+    idOfProject: "project-1",
+    idOfPrototype: "prototype-1",
+  } as const;
 
   it("validates queued simulation entries and positions", () => {
     expect(SCHEMA_OF_SIMULATION_IN_QUEUE.safeParse({ queuePosition: 1, simulation }).success).toBe(
@@ -132,15 +137,23 @@ describe("Simulation API response schemas", () => {
   });
 
   it("validates separate operation response schemas with the same snapshot fields", () => {
-    expect(SCHEMA_OF_SIMULATION_CREATION.safeParse(simulation).success).toBe(true);
-    expect(SCHEMA_OF_SIMULATION_UPDATE.safeParse(simulation).success).toBe(true);
-    expect(SCHEMA_OF_SIMULATION_LIFECYCLE.safeParse(simulation).success).toBe(true);
-    expect(SCHEMA_OF_SIMULATION_IN_VARIANT_LIST.safeParse(simulation).success).toBe(true);
+    expect(SCHEMA_OF_SIMULATION_CREATION.safeParse(simulationSnapshot).success).toBe(true);
+    expect(SCHEMA_OF_SIMULATION_UPDATE.safeParse(simulationSnapshot).success).toBe(true);
+    expect(SCHEMA_OF_SIMULATION_LIFECYCLE.safeParse(simulationSnapshot).success).toBe(true);
+    expect(SCHEMA_OF_SIMULATION_IN_VARIANT_LIST.safeParse(simulationSnapshot).success).toBe(true);
   });
 
   it("requires serialized nullable fields to be present", () => {
     const { finishedAt: _finishedAt, ...simulationWithoutFinishedAt } = simulation;
     expect(SCHEMA_OF_SIMULATION_DETAILS.safeParse(simulationWithoutFinishedAt).success).toBe(false);
+  });
+
+  it("requires owning project and prototype identifiers for simulation details", () => {
+    const { idOfProject: _idOfProject, ...simulationWithoutProject } = simulation;
+    const { idOfPrototype: _idOfPrototype, ...simulationWithoutPrototype } = simulation;
+
+    expect(SCHEMA_OF_SIMULATION_DETAILS.safeParse(simulationWithoutProject).success).toBe(false);
+    expect(SCHEMA_OF_SIMULATION_DETAILS.safeParse(simulationWithoutPrototype).success).toBe(false);
   });
 
   it("rejects simulation statuses that are not part of the backend lifecycle enum", () => {

@@ -57,8 +57,10 @@ const createSchemaOfSimulationRecord = () =>
 // Each operation has its own schema and generated response type, even where the wire fields match.
 const SCHEMA_OF_SIMULATION_CREATION =
   createSchemaOfSimulationRecord() satisfies z.ZodType<ResponseOfSimulationCreation_Serialize>;
-const SCHEMA_OF_SIMULATION_DETAILS =
-  createSchemaOfSimulationRecord() satisfies z.ZodType<ResponseOfSimulationDetails_Serialize>;
+const SCHEMA_OF_SIMULATION_DETAILS = createSchemaOfSimulationRecord().extend({
+  idOfProject: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
+  idOfPrototype: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
+}) satisfies z.ZodType<ResponseOfSimulationDetails_Serialize>;
 const SCHEMA_OF_SIMULATION_UPDATE =
   createSchemaOfSimulationRecord() satisfies z.ZodType<ResponseOfSimulationUpdate_Serialize>;
 const SCHEMA_OF_SIMULATION_LIFECYCLE =

@@ -170,6 +170,8 @@ export type ResponseOfSimulationDetails = ResponseOfSimulationDetails_Serialize 
 
 export type ResponseOfSimulationDetails_Deserialize = {
 	id: string,
+	idOfProject: string,
+	idOfPrototype: string,
 	idOfVariant: string,
 	name: string,
 	notes: string,
@@ -186,6 +188,8 @@ export type ResponseOfSimulationDetails_Deserialize = {
 
 export type ResponseOfSimulationDetails_Serialize = {
 	id: string,
+	idOfProject: string,
+	idOfPrototype: string,
 	idOfVariant: string,
 	name: string,
 	notes: string,
