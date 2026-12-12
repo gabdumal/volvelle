@@ -161,62 +161,70 @@ const FieldsOfSimulationAgentLimits = withForm({
           />
         </CollapsibleTrigger>
 
-        <CollapsibleContent className="mt-3 grid gap-3 sm:grid-cols-2">
-          <p className="text-xs text-muted-foreground sm:col-span-2">{descriptionOfCustomLimits}</p>
+        <CollapsibleContent className="mt-3 flex flex-wrap gap-3">
+          <p className="w-full text-xs text-muted-foreground">{descriptionOfCustomLimits}</p>
 
-          <form.AppField name={nameOfMaxSeconds}>
-            {(field) => (
-              <field.FieldForNumber
-                disabled={disabled}
-                label="Maximum seconds per move"
-                placeholder={
-                  selectedAgent?.defaultMaxSecondsPerMove?.toString() ?? "Use Ludii default"
-                }
-                step="any"
-              />
-            )}
-          </form.AppField>
+          <div className="min-w-0 flex-1 basis-92">
+            <form.AppField name={nameOfMaxSeconds}>
+              {(field) => (
+                <field.FieldForNumber
+                  disabled={disabled}
+                  label="Maximum seconds per move"
+                  placeholder={
+                    selectedAgent?.defaultMaxSecondsPerMove?.toString() ?? "Use Ludii default"
+                  }
+                  step="any"
+                />
+              )}
+            </form.AppField>
+          </div>
 
-          <form.AppField name={nameOfMaxIterations}>
-            {(field) => (
-              <field.FieldForNumber
-                disabled={disabled}
-                label="Maximum iterations per move"
-                max={MAXIMUM_VALUE_OF_U32}
-                min={MINIMUM_POSITIVE_VALUE}
-                placeholder={
-                  selectedAgent?.defaultMaxIterationsPerMove?.toString() ?? "Use Ludii default"
-                }
-                step={MINIMUM_POSITIVE_VALUE}
-              />
-            )}
-          </form.AppField>
+          <div className="min-w-0 flex-1 basis-92">
+            <form.AppField name={nameOfMaxIterations}>
+              {(field) => (
+                <field.FieldForNumber
+                  disabled={disabled}
+                  label="Maximum iterations per move"
+                  max={MAXIMUM_VALUE_OF_U32}
+                  min={MINIMUM_POSITIVE_VALUE}
+                  placeholder={
+                    selectedAgent?.defaultMaxIterationsPerMove?.toString() ?? "Use Ludii default"
+                  }
+                  step={MINIMUM_POSITIVE_VALUE}
+                />
+              )}
+            </form.AppField>
+          </div>
 
-          <form.AppField name={nameOfMaxSearchDepth}>
-            {(field) => (
-              <field.FieldForNumber
-                disabled={disabled}
-                label="Maximum search depth per move"
-                max={MAXIMUM_VALUE_OF_U32}
-                min={MINIMUM_POSITIVE_VALUE}
-                placeholder={
-                  selectedAgent?.defaultMaxSearchDepthPerMove?.toString() ?? "Use Ludii default"
-                }
-                step={MINIMUM_POSITIVE_VALUE}
-              />
-            )}
-          </form.AppField>
+          <div className="min-w-0 flex-1 basis-92">
+            <form.AppField name={nameOfMaxSearchDepth}>
+              {(field) => (
+                <field.FieldForNumber
+                  disabled={disabled}
+                  label="Maximum search depth per move"
+                  max={MAXIMUM_VALUE_OF_U32}
+                  min={MINIMUM_POSITIVE_VALUE}
+                  placeholder={
+                    selectedAgent?.defaultMaxSearchDepthPerMove?.toString() ?? "Use Ludii default"
+                  }
+                  step={MINIMUM_POSITIVE_VALUE}
+                />
+              )}
+            </form.AppField>
+          </div>
 
-          <form.AppField name={nameOfLeniency}>
-            {(field) => (
-              <field.FieldForNumber
-                disabled={disabled}
-                label="Leniency"
-                placeholder={selectedAgent?.defaultLeniency?.toString() ?? "Use Ludii default"}
-                step="any"
-              />
-            )}
-          </form.AppField>
+          <div className="min-w-0 flex-1 basis-92">
+            <form.AppField name={nameOfLeniency}>
+              {(field) => (
+                <field.FieldForNumber
+                  disabled={disabled}
+                  label="Leniency"
+                  placeholder={selectedAgent?.defaultLeniency?.toString() ?? "Use Ludii default"}
+                  step="any"
+                />
+              )}
+            </form.AppField>
+          </div>
         </CollapsibleContent>
       </Collapsible>
     );
@@ -307,12 +315,12 @@ export const FieldSetOfSimulationPlayerAssignment = withForm({
     });
 
     return (
-      <FieldSet className="@md/page:flex-row">
+      <FieldSet className="flex-row flex-wrap items-start">
         <FieldLegend variant="label">
           Player <span className="tabular-nums">{numberOfPlayer}</span>
         </FieldLegend>
 
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex min-w-0 flex-1 basis-92 flex-col gap-3">
           <FieldForSimulationPlayerAgent
             form={form}
             idOfPlayerAssignments={idOfPlayerAssignments}

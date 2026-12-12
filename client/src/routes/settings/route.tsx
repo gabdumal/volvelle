@@ -26,7 +26,7 @@ const OptionForTheme = ({
   nameOfOption: string;
   valueOfOption: Theme;
 }) => (
-  <FieldLabel htmlFor={`theme-${valueOfOption}`}>
+  <FieldLabel className="min-w-0 flex-1 basis-92" htmlFor={`theme-${valueOfOption}`}>
     <Field orientation="horizontal">
       <FieldContent>
         <FieldTitle>{nameOfOption}</FieldTitle>
@@ -53,7 +53,7 @@ const SectionForAppearance = () => {
         <FieldDescription>Customize how Volvelle looks on your device.</FieldDescription>
         <RadioGroup
           aria-label="Theme"
-          className="grid grid-cols-1 @md/page:grid-cols-2 @2xl/page:grid-cols-3"
+          className="flex flex-wrap gap-3"
           onValueChange={handleThemeChange}
           value={theme}
         >

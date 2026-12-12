@@ -23,9 +23,9 @@ const SectionOfOptions = ({ options }: { options: readonly OptionOfPrototype_Ser
     {options.length === EMPTY ? (
       <p className="text-sm text-muted-foreground">No options are defined.</p>
     ) : (
-      <ul className="grid min-w-0 gap-3 @2xl/page:grid-cols-2">
+      <ul className="flex min-w-0 flex-wrap gap-3">
         {options.map((option) => (
-          <li className="min-w-0 rounded-2xl border p-3" key={option.id}>
+          <li className="min-w-0 flex-1 basis-92 rounded-2xl border p-3" key={option.id}>
             <Section
               display="grid"
               displayOfPills="flex"
@@ -84,9 +84,9 @@ const SectionOfOriginDefinitions = ({
     {origins.length === EMPTY ? (
       <p className="text-sm text-muted-foreground">No origins are declared.</p>
     ) : (
-      <ul className="grid min-w-0 gap-3 @2xl/page:grid-cols-2">
+      <ul className="flex min-w-0 flex-wrap gap-3">
         {origins.map((origin) => (
-          <li className="min-w-0 rounded-2xl border p-3" key={origin.id}>
+          <li className="min-w-0 flex-1 basis-92 rounded-2xl border p-3" key={origin.id}>
             <Section
               display="grid"
               displayOfPills="flex"
@@ -162,16 +162,16 @@ const SectionOfPrototypeConfiguration = ({
             <div className="flex flex-col gap-6">
               <div className="flex flex-col gap-3">
                 <Skeleton className="h-6.75 w-[152.11px]" />
-                <div className="grid gap-3 @2xl/page:grid-cols-2">
-                  <Skeleton className="h-30 w-full" />
-                  <Skeleton className="h-30 w-full" />
+                <div className="flex flex-wrap gap-3">
+                  <Skeleton className="h-30 w-full min-w-0 flex-1 basis-92" />
+                  <Skeleton className="h-30 w-full min-w-0 flex-1 basis-92" />
                 </div>
               </div>
               <div className="flex flex-col gap-3">
                 <Skeleton className="h-6.75 w-[208.72px]" />
-                <div className="grid gap-3 @2xl/page:grid-cols-2">
-                  <Skeleton className="h-30 w-full" />
-                  <Skeleton className="h-30 w-full" />
+                <div className="flex flex-wrap gap-3">
+                  <Skeleton className="h-30 w-full min-w-0 flex-1 basis-92" />
+                  <Skeleton className="h-30 w-full min-w-0 flex-1 basis-92" />
                 </div>
               </div>
             </div>

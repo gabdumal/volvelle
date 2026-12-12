@@ -134,7 +134,7 @@ const FieldsOfFormOfVariant = withForm({
                 <RadioGroup
                   aria-label="Workspace inclusion"
                   aria-required
-                  className="grid grid-cols-1 @2xl/page:grid-cols-2"
+                  className="flex flex-wrap gap-3"
                   onValueChange={(value) => {
                     if (isActivationOfVariant(value)) {
                       field.handleChange(value);
@@ -142,7 +142,7 @@ const FieldsOfFormOfVariant = withForm({
                   }}
                   value={field.state.value}
                 >
-                  <FieldLabel htmlFor={idOfIncludedOption}>
+                  <FieldLabel className="min-w-0 flex-1 basis-92" htmlFor={idOfIncludedOption}>
                     <Field orientation="horizontal">
                       <FieldContent>
                         <FieldTitle id={idOfIncludedLabel}>Included</FieldTitle>
@@ -158,7 +158,7 @@ const FieldsOfFormOfVariant = withForm({
                       />
                     </Field>
                   </FieldLabel>
-                  <FieldLabel htmlFor={idOfHiddenOption}>
+                  <FieldLabel className="min-w-0 flex-1 basis-92" htmlFor={idOfHiddenOption}>
                     <Field orientation="horizontal">
                       <FieldContent>
                         <FieldTitle id={idOfHiddenLabel}>Hidden</FieldTitle>

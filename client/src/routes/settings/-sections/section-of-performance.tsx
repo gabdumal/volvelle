@@ -8,6 +8,7 @@ import { keysOfMachine, queriesOfMachine } from "@/features/machine/data-access/
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Section } from "@/shared/components/layout/section";
 import {
   EntryOfDescriptionList,
@@ -142,6 +143,7 @@ const SectionOfPerformance = () => {
           onRetry={retryMachineSettings}
         />
       )}
+
       <FieldSet>
         <FieldLegend>Simulation execution</FieldLegend>
         <FieldDescription>
@@ -150,11 +152,14 @@ const SectionOfPerformance = () => {
         </FieldDescription>
         <RadioGroup
           aria-label="Simulation worker allocation"
-          className="grid grid-cols-1 @md/page:grid-cols-2"
+          className="flex flex-wrap gap-3"
           onValueChange={handleModeOfWorkersChange}
           value={modeOfWorkers}
         >
-          <FieldLabel htmlFor="simulation-workers-all-available">
+          <FieldLabel
+            className="min-w-0 flex-1 basis-92"
+            htmlFor="simulation-workers-all-available"
+          >
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldTitle>All available workers</FieldTitle>
@@ -165,7 +170,7 @@ const SectionOfPerformance = () => {
               <RadioGroupItem id="simulation-workers-all-available" value="all_available" />
             </Field>
           </FieldLabel>
-          <FieldLabel htmlFor="simulation-workers-limited">
+          <FieldLabel className="min-w-0 flex-1 basis-92" htmlFor="simulation-workers-limited">
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldTitle>Custom limit</FieldTitle>
@@ -207,8 +212,10 @@ const SectionOfPerformance = () => {
         {mutationOfWorkerPreference.error === null ? null : (
           <FieldError>{mutationOfWorkerPreference.error.message}</FieldError>
         )}
-        <ListOfDescriptionEntries className="grid-cols-1 gap-x-8 gap-y-2 @md/page:grid-cols-2">
+
+        <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-2">
           <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">
@@ -220,6 +227,7 @@ const SectionOfPerformance = () => {
             {settings.activeWorkerCapacity} workers
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">
@@ -231,19 +239,21 @@ const SectionOfPerformance = () => {
             {settings.workerCapacityAfterRestart} workers
           </EntryOfDescriptionList>
         </ListOfDescriptionEntries>
+
         {mutationOfWorkerPreference.isSuccess ? (
           <p className="text-sm text-muted-foreground" role="status">
             Saved locally. Restart Volvelle for the saved worker capacity to take effect.
           </p>
         ) : null}
-        <div>
+
+        <ContainerOfPills>
           <Button
             disabled={!hasUnsavedChanges || mutationOfWorkerPreference.isPending}
             onClick={saveWorkerPreference}
           >
             {mutationOfWorkerPreference.isPending ? "Saving…" : "Save changes"}
           </Button>
-        </div>
+        </ContainerOfPills>
       </FieldSet>
 
       <FieldSet>
@@ -252,8 +262,9 @@ const SectionOfPerformance = () => {
           Hardware and operating-system information detected on this computer. These values are
           informational and are not application resource limits.
         </FieldDescription>
-        <ListOfDescriptionEntries className="grid-cols-1 gap-x-8 gap-y-4 @md/page:grid-cols-2">
+        <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-4">
           <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={<span className="text-sm font-normal text-muted-foreground">Processor</span>}
             valueClassName="font-medium wrap-anywhere"
@@ -261,6 +272,7 @@ const SectionOfPerformance = () => {
             {capabilities.cpuModel}
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={<span className="text-sm font-normal text-muted-foreground">Architecture</span>}
             valueClassName="font-medium wrap-anywhere"
@@ -268,6 +280,7 @@ const SectionOfPerformance = () => {
             {capabilities.architecture}
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={<span className="text-sm font-normal text-muted-foreground">Physical cores</span>}
             valueClassName="font-medium wrap-anywhere"
@@ -275,6 +288,7 @@ const SectionOfPerformance = () => {
             {capabilities.physicalCoreCount?.toString() ?? "Unavailable"}
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">Logical processors</span>
@@ -284,6 +298,7 @@ const SectionOfPerformance = () => {
             {capabilities.logicalProcessorCount.toString()}
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">
@@ -295,6 +310,7 @@ const SectionOfPerformance = () => {
             {capabilities.availableParallelism.toString()}
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={<span className="text-sm font-normal text-muted-foreground">Total memory</span>}
             valueClassName="font-medium wrap-anywhere"
@@ -302,6 +318,7 @@ const SectionOfPerformance = () => {
             {formatMemoryInGibibytes(capabilities.totalMemoryBytes)}
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">Available memory</span>
@@ -311,6 +328,7 @@ const SectionOfPerformance = () => {
             {formatMemoryInGibibytes(capabilities.availableMemoryBytes)}
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">Operating system</span>

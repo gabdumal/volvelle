@@ -33,30 +33,34 @@ export const FieldsOfSimulationDefinitions = withForm({
           )}
         </form.AppField>
 
-        <div className="flex flex-col items-start gap-[inherit] @md/page:flex-row">
-          <form.AppField name="countOfTrialsRequested">
-            {(field) => (
-              <field.FieldForNumber
-                label="Number of trials"
-                max={MAXIMUM_VALUE_OF_U32}
-                min={MINIMUM_POSITIVE_VALUE}
-                required
-                step={MINIMUM_POSITIVE_VALUE}
-              />
-            )}
-          </form.AppField>
+        <div className="flex flex-wrap items-start gap-[inherit]">
+          <div className="min-w-0 flex-1 basis-92">
+            <form.AppField name="countOfTrialsRequested">
+              {(field) => (
+                <field.FieldForNumber
+                  label="Number of trials"
+                  max={MAXIMUM_VALUE_OF_U32}
+                  min={MINIMUM_POSITIVE_VALUE}
+                  required
+                  step={MINIMUM_POSITIVE_VALUE}
+                />
+              )}
+            </form.AppField>
+          </div>
 
-          <form.AppField name="maxTurnsPerPlayer">
-            {(field) => (
-              <field.FieldForNumber
-                label="Maximum turns per player"
-                max={MAXIMUM_VALUE_OF_U32}
-                min={MINIMUM_POSITIVE_VALUE}
-                placeholder="No limit"
-                step={MINIMUM_POSITIVE_VALUE}
-              />
-            )}
-          </form.AppField>
+          <div className="min-w-0 flex-1 basis-92">
+            <form.AppField name="maxTurnsPerPlayer">
+              {(field) => (
+                <field.FieldForNumber
+                  label="Maximum turns per player"
+                  max={MAXIMUM_VALUE_OF_U32}
+                  min={MINIMUM_POSITIVE_VALUE}
+                  placeholder="No limit"
+                  step={MINIMUM_POSITIVE_VALUE}
+                />
+              )}
+            </form.AppField>
+          </div>
         </div>
       </FieldSetOfForm>
     );

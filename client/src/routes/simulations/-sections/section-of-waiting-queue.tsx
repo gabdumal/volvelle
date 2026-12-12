@@ -41,8 +41,8 @@ export const SectionOfWaitingQueue = ({
                   key={placeholder}
                 >
                   <Skeleton className="size-8 rounded-full" />
-                  <div className="flex w-full flex-col gap-2 @sm/page:flex-row">
-                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <div className="flex min-w-0 w-full flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
                       <Skeleton className="h-4 w-40" />
                       <Skeleton className="h-3 w-22.5" />
                     </div>
@@ -97,8 +97,8 @@ export const SectionOfWaitingQueue = ({
                             {queuePosition.toLocaleString()}
                           </span>
 
-                          <div className="flex w-full flex-col gap-1 @sm/page:flex-row">
-                            <div className="flex min-w-0 flex-1 flex-col">
+                          <div className="flex min-w-0 w-full flex-wrap items-center gap-1">
+                            <div className="flex min-w-0 flex-1 basis-40 flex-col">
                               <ButtonForEntityName
                                 nativeButton={false}
                                 render={
