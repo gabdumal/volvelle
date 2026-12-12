@@ -18,21 +18,29 @@ vi.mock("@tauri-apps/api/event", () => ({
 type HandlerOfMachineResourceUsage = (event: { payload: unknown }) => void;
 
 const BYTES_PER_GIBIBYTE = 1_073_741_824;
+const COUNT_OF_LEASED_WORKERS = 6;
+const COUNT_OF_QUEUED_SIMULATIONS = 0;
+const COUNT_OF_WORKER_POOL_CAPACITY = 16;
+const CPU_USAGE_PERCENT = 42;
 const COUNT_OF_EXPECTED_LISTENERS = 1;
+const COUNT_OF_EXPECTED_RETRY_LISTENERS = 2;
+const LABEL_OF_PENDING_SYSTEM_RESOURCE_USAGE = "Collecting system resource usage…";
+const ONE_BYTE = 1;
+const INVALID_CPU_USAGE_PERCENT = 101;
 const GIBIBYTES_OF_AVAILABLE_MEMORY = 14;
 const GIBIBYTES_OF_TOTAL_MEMORY = 32;
 const GIBIBYTES_OF_USED_MEMORY = 18;
 const USAGE_OF_MACHINE_RESOURCES = {
   availableMemoryBytes: GIBIBYTES_OF_AVAILABLE_MEMORY * BYTES_PER_GIBIBYTE,
-  cpuUsagePercent: 42,
+  cpuUsagePercent: CPU_USAGE_PERCENT,
   totalMemoryBytes: GIBIBYTES_OF_TOTAL_MEMORY * BYTES_PER_GIBIBYTE,
   usedMemoryBytes: GIBIBYTES_OF_USED_MEMORY * BYTES_PER_GIBIBYTE,
 };
 const STATUS_OF_SIMULATION_QUEUE: ResponseOfSimulationQueueStatus_Serialize = {
-  countOfLeasedWorkers: 6,
-  countOfQueuedSimulations: 0,
+  countOfLeasedWorkers: COUNT_OF_LEASED_WORKERS,
+  countOfQueuedSimulations: COUNT_OF_QUEUED_SIMULATIONS,
   idOfActiveSimulation: "simulation-1",
-  workerPoolCapacity: 16,
+  workerPoolCapacity: COUNT_OF_WORKER_POOL_CAPACITY,
 };
 
 const renderSection = () =>
@@ -61,6 +69,12 @@ describe("SectionOfUsage", () => {
     );
 
     renderSection();
+    expect(screen.getByRole("status")).toHaveTextContent(LABEL_OF_PENDING_SYSTEM_RESOURCE_USAGE);
+    expect(
+      screen.getByText(LABEL_OF_PENDING_SYSTEM_RESOURCE_USAGE, {
+        selector: 'span[aria-hidden="true"]',
+      }),
+    ).toBeVisible();
 
     await waitFor(() => {
       expect(listenMock).toHaveBeenCalledTimes(COUNT_OF_EXPECTED_LISTENERS);
@@ -81,6 +95,119 @@ describe("SectionOfUsage", () => {
     expect(screen.getByText("18.0 / 32.0 GiB")).toBeInTheDocument();
     expect(screen.getByText("Simulation workers")).toBeInTheDocument();
     expect(screen.getByText("6 / 16")).toBeInTheDocument();
+  });
+
+  it("shows a retryable error when the resource event listener cannot be registered", async () => {
+    const handlerOfMachineResourceUsage = {
+      current: null as HandlerOfMachineResourceUsage | null,
+    };
+    const unlisten = vi.fn<() => void>();
+    listenMock
+      .mockRejectedValueOnce(new Error("The event listener could not be registered."))
+      .mockImplementationOnce(async (_event: string, handler: HandlerOfMachineResourceUsage) => {
+        handlerOfMachineResourceUsage.current = handler;
+        return await Promise.resolve(unlisten);
+      });
+
+    renderSection();
+
+    expect(
+      await screen.findByRole("heading", { name: "System resource usage unavailable" }),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Try again" }).click();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(listenMock).toHaveBeenCalledTimes(COUNT_OF_EXPECTED_RETRY_LISTENERS);
+      expect(handlerOfMachineResourceUsage.current).not.toBeNull();
+    });
+
+    act(() => {
+      const handler = handlerOfMachineResourceUsage.current;
+      if (handler !== null) {
+        handler({ payload: USAGE_OF_MACHINE_RESOURCES });
+      }
+    });
+
+    expect(await screen.findByText("System CPU")).toBeInTheDocument();
+  });
+
+  it("shows an initial retryable error when the first resource event is invalid", async () => {
+    const handlerOfMachineResourceUsage = {
+      current: null as HandlerOfMachineResourceUsage | null,
+    };
+    listenMock.mockImplementation(
+      async (_event: string, handler: HandlerOfMachineResourceUsage) => {
+        handlerOfMachineResourceUsage.current = handler;
+        return await Promise.resolve(vi.fn<() => void>());
+      },
+    );
+
+    renderSection();
+    await waitFor(() => {
+      expect(handlerOfMachineResourceUsage.current).not.toBeNull();
+    });
+
+    act(() => {
+      const handler = handlerOfMachineResourceUsage.current;
+      if (handler !== null) {
+        handler({
+          payload: {
+            ...USAGE_OF_MACHINE_RESOURCES,
+            cpuUsagePercent: INVALID_CPU_USAGE_PERCENT,
+          },
+        });
+      }
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "System resource usage unavailable" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("keeps the last resource sample visible and warns when a later event is invalid", async () => {
+    const handlerOfMachineResourceUsage = {
+      current: null as HandlerOfMachineResourceUsage | null,
+    };
+    listenMock.mockImplementation(
+      async (_event: string, handler: HandlerOfMachineResourceUsage) => {
+        handlerOfMachineResourceUsage.current = handler;
+        return await Promise.resolve(vi.fn<() => void>());
+      },
+    );
+
+    renderSection();
+
+    await waitFor(() => {
+      expect(handlerOfMachineResourceUsage.current).not.toBeNull();
+    });
+
+    act(() => {
+      const handler = handlerOfMachineResourceUsage.current;
+      if (handler !== null) {
+        handler({ payload: USAGE_OF_MACHINE_RESOURCES });
+      }
+    });
+    expect(await screen.findByText("42%")).toBeInTheDocument();
+
+    act(() => {
+      const handler = handlerOfMachineResourceUsage.current;
+      if (handler !== null) {
+        handler({
+          payload: {
+            ...USAGE_OF_MACHINE_RESOURCES,
+            availableMemoryBytes: USAGE_OF_MACHINE_RESOURCES.availableMemoryBytes - ONE_BYTE,
+          },
+        });
+      }
+    });
+
+    expect(screen.getByText("Showing previously loaded information")).toBeInTheDocument();
+    expect(screen.getByText("42%")).toBeInTheDocument();
   });
 
   it("releases the listener when registration resolves after unmount", async () => {

@@ -55,7 +55,9 @@ describe("useRetryWithFailureTracking", () => {
     const onRetry = vi
       .fn<() => Promise<void>>()
       .mockRejectedValueOnce(new Error("retry failed"))
-      .mockImplementationOnce(async () => Promise.resolve());
+      .mockImplementationOnce(async () => {
+        await Promise.resolve();
+      });
 
     render(<RetryHarness error={sourceError} onRetry={onRetry} />);
 

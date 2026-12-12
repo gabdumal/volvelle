@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { SchemasOfDevelopmentQueries } from "@/shared/development/types-of-development-scenarios";
 
+import { SCHEMA_OF_MACHINE_SETTINGS } from "@/features/machine/data-access/schemas-of-machine-settings";
 import {
   SCHEMA_OF_PROJECT_DETAILS,
   SCHEMA_OF_PROJECT_LIST,
@@ -27,6 +28,7 @@ import {
 } from "@/features/variants/data-access/schemas-of-variant";
 
 const SCHEMAS_OF_DEVELOPMENT_QUERIES = {
+  "machine:settings": SCHEMA_OF_MACHINE_SETTINGS,
   "projects:detail": SCHEMA_OF_PROJECT_DETAILS,
   "projects:list": SCHEMA_OF_PROJECT_LIST,
   "prototypes:detail": SCHEMA_OF_PROTOTYPE_DETAILS,

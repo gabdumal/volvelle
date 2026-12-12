@@ -17,6 +17,7 @@ import {
   successfulQuery,
 } from "./helpers";
 import {
+  OVERRIDES_OF_PROJECT_DETAILS,
   OVERRIDES_OF_PROTOTYPE_WORKSPACE,
   OVERRIDES_OF_VARIANT_CREATION,
   OVERRIDE_OF_CONFIGURATION_REFRESH_ERROR,
@@ -45,6 +46,18 @@ const SCENARIOS_OF_PROTOTYPE_DETAILS = {
     queries: {
       ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
       "variants:prototype-configuration": OVERRIDE_OF_CONFIGURATION_REFRESH_ERROR,
+    },
+  },
+  "prototype-details:prototype-error": {
+    queries: {
+      ...OVERRIDES_OF_PROJECT_DETAILS,
+      "prototypes:detail": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "prototype-details:prototype-loading": {
+    queries: {
+      ...OVERRIDES_OF_PROJECT_DETAILS,
+      "prototypes:detail": OVERRIDE_OF_PENDING_QUERY,
     },
   },
   "prototype-details:variants-empty": {

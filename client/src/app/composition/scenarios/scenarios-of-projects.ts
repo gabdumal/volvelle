@@ -35,6 +35,12 @@ const SCENARIOS_OF_PROJECTS_LIST = {
 } satisfies Record<string, ScenarioOfDevelopment>;
 
 const SCENARIOS_OF_PROJECT_DETAILS = {
+  "project-details:project-error": {
+    queries: { "projects:detail": OVERRIDE_OF_ERROR_QUERY },
+  },
+  "project-details:project-loading": {
+    queries: { "projects:detail": OVERRIDE_OF_PENDING_QUERY },
+  },
   "project-details:prototypes-empty": {
     queries: {
       ...OVERRIDES_OF_PROJECT_DETAILS,

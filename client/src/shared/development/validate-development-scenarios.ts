@@ -6,6 +6,7 @@ import type {
   SchemasOfDevelopmentQueries,
 } from "@/shared/development/types-of-development-scenarios";
 
+import { SCHEMA_OF_MACHINE_RESOURCE_USAGE } from "@/shared/api/schemas-of-events";
 import { isIdOfDevelopmentMutation } from "@/shared/development/registry-of-development-mutations";
 import {
   type IdOfDevelopmentQuery,
@@ -34,6 +35,29 @@ const SCHEMA_OF_DEVELOPMENT_ERROR = z
       .refine((message) => message.trim().length > EMPTY_LENGTH),
   })
   .strict();
+
+const SCHEMA_OF_DEVELOPMENT_MACHINE_RESOURCE_USAGE_OVERRIDE = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("pending") }).strict(),
+  z
+    .object({
+      error: SCHEMA_OF_DEVELOPMENT_ERROR,
+      state: z.literal("error"),
+    })
+    .strict(),
+  z
+    .object({
+      data: SCHEMA_OF_MACHINE_RESOURCE_USAGE,
+      state: z.literal("success"),
+    })
+    .strict(),
+  z
+    .object({
+      data: SCHEMA_OF_MACHINE_RESOURCE_USAGE,
+      error: SCHEMA_OF_DEVELOPMENT_ERROR,
+      state: z.literal("refresh-error"),
+    })
+    .strict(),
+]);
 
 const SCHEMA_OF_DEVELOPMENT_MUTATION_OVERRIDE = z
   .object({
@@ -77,6 +101,7 @@ const SCHEMA_OF_NON_EMPTY_NAME = z
 
 const SCHEMA_OF_DEVELOPMENT_SCENARIO = z
   .object({
+    machineResourceUsage: z.unknown().optional(),
     mutations: z.record(z.string(), z.unknown()).optional(),
     queries: z.record(z.string(), z.unknown()).optional(),
     routes: z.record(z.string(), z.unknown()).optional(),
@@ -212,6 +237,17 @@ const validateScenario = (
   scenario: z.output<typeof SCHEMA_OF_DEVELOPMENT_SCENARIO>,
   schemasOfQueries: SchemasOfDevelopmentQueries,
 ): void => {
+  if (
+    typeof scenario.machineResourceUsage !== "undefined" &&
+    scenario.machineResourceUsage !== null
+  ) {
+    parseWithDevelopmentError(
+      SCHEMA_OF_DEVELOPMENT_MACHINE_RESOURCE_USAGE_OVERRIDE,
+      scenario.machineResourceUsage,
+      `scenarios.${idOfScenario}.machineResourceUsage`,
+    );
+  }
+
   for (const [idOfMutation, override] of Object.entries(scenario.mutations ?? {})) {
     validateMutationOverride(
       `scenarios.${idOfScenario}.mutations.${idOfMutation}`,

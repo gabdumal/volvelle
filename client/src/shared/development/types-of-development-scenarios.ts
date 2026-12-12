@@ -1,5 +1,6 @@
 import type { ZodType } from "zod";
 
+import type { EventOfMachineResourceUsage } from "@/shared/api/events";
 import type { IdOfDevelopmentMutation } from "@/shared/development/registry-of-development-mutations";
 import type {
   DataOfDevelopmentQuery,
@@ -58,6 +59,24 @@ type OverridesOfEveryDevelopmentQuery = {
   >;
 };
 
+type OverrideOfDevelopmentMachineResourceUsage =
+  | {
+      state: "pending";
+    }
+  | {
+      state: "error";
+      error: ConfigurationOfDevelopmentQueryError;
+    }
+  | {
+      state: "success";
+      data: EventOfMachineResourceUsage;
+    }
+  | {
+      state: "refresh-error";
+      data: EventOfMachineResourceUsage;
+      error: ConfigurationOfDevelopmentQueryError;
+    };
+
 interface OverrideOfDevelopmentMutationError {
   message: string;
 }
@@ -78,6 +97,7 @@ type OverridesOfEveryDevelopmentMutation = Record<
 >;
 
 interface ScenarioOfDevelopment {
+  machineResourceUsage?: OverrideOfDevelopmentMachineResourceUsage | null;
   mutations?: OverridesOfDevelopmentMutations;
   queries?: OverridesOfDevelopmentQueries;
   routes?: OverridesOfDevelopmentRoutes;
@@ -99,6 +119,7 @@ export type {
   ConfigurationOfDevelopmentScenarios,
   IdOfDevelopmentQuery,
   IdOfDevelopmentRoute,
+  OverrideOfDevelopmentMachineResourceUsage,
   OverrideOfDevelopmentMutation,
   OverrideOfDevelopmentQuery,
   OverrideOfDevelopmentRoute,

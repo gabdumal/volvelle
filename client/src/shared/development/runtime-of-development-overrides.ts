@@ -1,6 +1,7 @@
 import type { IdOfDevelopmentMutation } from "@/shared/development/registry-of-development-mutations";
 import type { IdOfDevelopmentRoute } from "@/shared/development/registry-of-development-routes";
 import type {
+  OverrideOfDevelopmentMachineResourceUsage,
   OverrideOfDevelopmentMutation,
   OverrideOfDevelopmentQuery,
   OverrideOfDevelopmentRoute,
@@ -17,6 +18,7 @@ import { validateDevelopmentScenarios } from "@/shared/development/validate-deve
 import { setIdsOfDisabledQueries } from "@/shared/query/query-enablement";
 
 interface RuntimeOfDevelopmentOverrides {
+  getOverrideOfMachineResourceUsage: () => OverrideOfDevelopmentMachineResourceUsage | null;
   getOverrideOfMutation: (
     idOfMutation: IdOfDevelopmentMutation,
   ) => OverrideOfDevelopmentMutation | null;
@@ -36,6 +38,7 @@ interface ParametersOfCreatingRuntimeOfDevelopmentOverrides {
 }
 
 const RUNTIME_WITHOUT_OVERRIDES: RuntimeOfDevelopmentOverrides = {
+  getOverrideOfMachineResourceUsage: () => null,
   getOverrideOfMutation: () => null,
   getOverrideOfQuery: () => null,
   getOverrideOfRoute: () => null,
@@ -61,6 +64,7 @@ const createRuntimeOfDevelopmentOverrides = ({
   );
 
   return {
+    getOverrideOfMachineResourceUsage: () => scenario.machineResourceUsage ?? null,
     getOverrideOfMutation: (idOfMutation: IdOfDevelopmentMutation) =>
       scenario.mutations?.[idOfMutation] ?? null,
     getOverrideOfQuery: <TIdOfQuery extends IdOfDevelopmentQuery>(idOfQuery: TIdOfQuery) =>

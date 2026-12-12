@@ -4,6 +4,7 @@ import type {
 } from "@/shared/development/types-of-development-scenarios";
 
 import { OVERRIDES_OF_ALL_FORM_SUBMISSIONS_ERROR } from "./scenarios/helpers";
+import { SCENARIOS_OF_MACHINE_SETTINGS } from "./scenarios/scenarios-of-machine";
 import { SCENARIOS_OF_NAVIGATION } from "./scenarios/scenarios-of-navigation";
 import {
   SCENARIOS_OF_PROJECTS_LIST,
@@ -25,6 +26,7 @@ const SCENARIOS = {
   ...SCENARIOS_OF_PROTOTYPE_DETAILS,
   ...SCENARIOS_OF_VARIANT_DETAILS,
   ...SCENARIOS_OF_VARIANT_CREATION,
+  ...SCENARIOS_OF_MACHINE_SETTINGS,
   ...SCENARIOS_OF_SIMULATION_CREATION,
   ...SCENARIOS_OF_SIMULATION_QUEUE,
   ...SCENARIOS_OF_SIMULATION_DETAILS,

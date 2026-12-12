@@ -5,6 +5,7 @@ import type { SimulationWorkerPreference } from "@/features/machine/data-access/
 
 import { apiOfMachine } from "@/features/machine/data-access/api-of-machine";
 import { keysOfMachine, queriesOfMachine } from "@/features/machine/data-access/queries-of-machine";
+import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
 import { Section } from "@/shared/components/layout/section";
@@ -25,6 +26,7 @@ import {
 } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
+import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 
 const BYTES_PER_GIBIBYTE = 1_073_741_824;
 const DECIMAL_PLACES_OF_MEMORY = 1;
@@ -42,7 +44,10 @@ const SectionOfPerformance = () => {
   const queryClient = useQueryClient();
   const queryOfMachineSettings = useQuery(queriesOfMachine.settings());
   const mutationOfWorkerPreference = useMutation({
-    mutationFn: apiOfMachine.updateSimulationWorkerPreference,
+    mutationFn: mutationFunctionWithDevelopmentState(
+      "machine:update-worker-preference",
+      apiOfMachine.updateSimulationWorkerPreference,
+    ),
     onSuccess: (settings) => {
       queryClient.setQueryData(keysOfMachine.settings(), settings);
     },
@@ -129,6 +134,14 @@ const SectionOfPerformance = () => {
 
   return (
     <Section title="Performance">
+      {queryOfMachineSettings.error === null ? null : (
+        <DataRefreshWarning
+          description="The latest machine information could not be loaded. Previously loaded settings remain available and may be out of date."
+          error={queryOfMachineSettings.error}
+          headingLevel="h3"
+          onRetry={retryMachineSettings}
+        />
+      )}
       <FieldSet>
         <FieldLegend>Simulation execution</FieldLegend>
         <FieldDescription>

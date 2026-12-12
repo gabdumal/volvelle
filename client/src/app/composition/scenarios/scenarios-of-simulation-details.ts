@@ -30,6 +30,18 @@ export const SCENARIOS_OF_SIMULATION_DETAILS = {
       "simulations:trials": successfulQuery(COMPLETED_TRIALS),
     },
   },
+  "simulation-details:metadata-error": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:detail": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "simulation-details:metadata-loading": {
+    queries: {
+      ...OVERRIDES_OF_COMPLETED_SIMULATION_DETAILS,
+      "simulations:detail": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
   "simulation-details:queued-before-dispatch": {
     queries: {
       ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,

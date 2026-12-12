@@ -1,7 +1,8 @@
 import { type UnlistenFn, listen } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ResponseOfSimulationQueueStatus_Serialize } from "@/shared/api/generated/simulations/commands";
+import type { OverrideOfDevelopmentMachineResourceUsage } from "@/shared/development/types-of-development-scenarios";
 import type { StateOfQuery } from "@/shared/query/state-of-query";
 
 import {
@@ -28,6 +29,9 @@ interface PropsOfUsageIndicator {
   value: string;
 }
 
+const INITIAL_COUNT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS = 0;
+const INCREMENT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS = 1;
+
 const BYTES_PER_GIBIBYTE = 1_073_741_824;
 const DECIMAL_PLACES_OF_MEMORY = 1;
 const formatMemoryInGibibytes = (bytes: number): string =>
@@ -40,58 +44,154 @@ const UsageIndicator = ({ label, percentage, value }: PropsOfUsageIndicator) => 
   </Progress>
 );
 
+const getOverrideOfMachineResourceUsage =
+  async (): Promise<OverrideOfDevelopmentMachineResourceUsage | null> => {
+    if (!import.meta.env.DEV) {
+      return null;
+    }
+
+    const { getRuntimeOfDevelopmentOverrides } =
+      await import("@/shared/development/runtime-of-development-overrides");
+
+    return getRuntimeOfDevelopmentOverrides().getOverrideOfMachineResourceUsage();
+  };
+
+const stateOfMachineResourceUsageForOverride = (
+  override: OverrideOfDevelopmentMachineResourceUsage,
+): StateOfQuery<UsageOfMachineResources> => {
+  switch (override.state) {
+    case "pending":
+      return { kind: "loading" };
+
+    case "error":
+      return { error: new Error(override.error.message), kind: "error" };
+
+    case "success":
+      return { data: override.data, kind: "data" };
+
+    case "refresh-error":
+      return {
+        data: override.data,
+        kind: "data",
+        refreshError: new Error(override.error.message),
+      };
+
+    default: {
+      const unhandledOverride: never = override;
+      throw new Error("Unsupported machine resource usage scenario.", {
+        cause: unhandledOverride,
+      });
+    }
+  }
+};
+
+const stateOfMachineResourceUsageAfterError = (
+  current: StateOfQuery<UsageOfMachineResources>,
+  error: Error,
+): StateOfQuery<UsageOfMachineResources> =>
+  current.kind === "data"
+    ? { data: current.data, kind: "data", refreshError: error }
+    : { error, kind: "error" };
+
 export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOfUsage) => {
-  const [usageOfMachineResources, setUsageOfMachineResources] =
-    useState<UsageOfMachineResources | null>(null);
+  const [stateOfMachineResourceUsage, setStateOfMachineResourceUsage] = useState<
+    StateOfQuery<UsageOfMachineResources>
+  >({ kind: "loading" });
+  const [attemptOfResourceUsageSubscription, setAttemptOfResourceUsageSubscription] = useState(
+    INITIAL_COUNT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS,
+  );
+  const latestAttemptOfResourceUsageSubscription = useRef(
+    INITIAL_COUNT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS,
+  );
 
   useEffect(() => {
-    let isUnmounted = false;
+    const lifecycle = { isUnmounted: false };
     let unlisten: UnlistenFn | null = null;
 
+    const isCurrentSubscription = (): boolean =>
+      !lifecycle.isUnmounted &&
+      latestAttemptOfResourceUsageSubscription.current === attemptOfResourceUsageSubscription;
+
+    const reportResourceUsageError = (error: unknown, operation: "listen" | "validate"): void => {
+      reportError(error, {
+        boundary: operation === "validate" ? "api-response-validation" : "tauri-event",
+        component: "SectionOfUsage",
+        feature: "machine",
+        operation,
+        resource: EVENT_OF_MACHINE_RESOURCE_USAGE,
+      });
+    };
+
     const subscribe = async (): Promise<void> => {
+      const override = await getOverrideOfMachineResourceUsage();
+      if (!isCurrentSubscription()) {
+        return;
+      }
+
+      if (override !== null) {
+        setStateOfMachineResourceUsage(stateOfMachineResourceUsageForOverride(override));
+        return;
+      }
+
       const stopListening = await listen<unknown>(EVENT_OF_MACHINE_RESOURCE_USAGE, (event) => {
+        if (!isCurrentSubscription()) {
+          return;
+        }
+
         const result = SCHEMA_OF_MACHINE_RESOURCE_USAGE.safeParse(event.payload);
         if (!result.success) {
-          reportError(
-            new Error("The machine resource usage event was invalid.", {
-              cause: result.error,
-            }),
-            {
-              boundary: "api-response-validation",
-              component: "SectionOfUsage",
-              resource: EVENT_OF_MACHINE_RESOURCE_USAGE,
-            },
+          const error = new Error("System resource usage data could not be validated.", {
+            cause: result.error,
+          });
+          reportResourceUsageError(error, "validate");
+          setStateOfMachineResourceUsage((current) =>
+            stateOfMachineResourceUsageAfterError(current, error),
           );
           return;
         }
 
-        setUsageOfMachineResources(result.data);
+        setStateOfMachineResourceUsage({ data: result.data, kind: "data" });
       });
 
-      if (isUnmounted) {
-        stopListening();
-      } else {
+      if (isCurrentSubscription()) {
         unlisten = stopListening;
+      } else {
+        stopListening();
       }
     };
 
     subscribe().catch((error: unknown) => {
-      if (!isUnmounted) {
-        reportError(error, {
-          boundary: "tauri-event",
-          component: "SectionOfUsage",
-          feature: "machine",
-          operation: "listen",
-          resource: EVENT_OF_MACHINE_RESOURCE_USAGE,
-        });
+      if (!isCurrentSubscription()) {
+        return;
       }
+
+      reportResourceUsageError(error, "listen");
+      const errorOfResourceUsage =
+        error instanceof Error
+          ? error
+          : new Error("System resource usage could not be collected.", { cause: error });
+      setStateOfMachineResourceUsage((current) =>
+        stateOfMachineResourceUsageAfterError(current, errorOfResourceUsage),
+      );
     });
 
     return () => {
-      isUnmounted = true;
+      lifecycle.isUnmounted = true;
       unlisten?.();
     };
-  }, []);
+  }, [attemptOfResourceUsageSubscription]);
+
+  const retryMachineResourceUsage = async (): Promise<void> => {
+    setStateOfMachineResourceUsage((current) =>
+      current.kind === "data" ? current : { kind: "loading" },
+    );
+    const nextAttemptOfResourceUsageSubscription =
+      latestAttemptOfResourceUsageSubscription.current +
+      INCREMENT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS;
+    latestAttemptOfResourceUsageSubscription.current = nextAttemptOfResourceUsageSubscription;
+    setAttemptOfResourceUsageSubscription(nextAttemptOfResourceUsageSubscription);
+    await Promise.resolve();
+  };
 
   const contentOfWorkerPool = (() => {
     switch (stateOfQueueStatus.kind) {
@@ -121,6 +221,7 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
                 onRetry={onRetry}
               />
             )}
+
             <UsageIndicator
               label="Simulation workers"
               percentage={percentageOfTotal(
@@ -141,36 +242,65 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
   })();
 
   const indicatorsOfMachineResources = (() => {
-    if (usageOfMachineResources === null) {
-      return (
-        <StateOfPendingContent label="Collecting system resource usage…" size="sm" tone="muted" />
-      );
+    switch (stateOfMachineResourceUsage.kind) {
+      case "loading":
+        return (
+          <StateOfPendingContent label="Collecting system resource usage…" size="sm" tone="muted" />
+        );
+
+      case "error":
+        return (
+          <StateOfDataLoadingError
+            description="System CPU and memory usage could not be collected. Check the application status and try again."
+            error={stateOfMachineResourceUsage.error}
+            headingLevel="h3"
+            onRetry={retryMachineResourceUsage}
+            title="System resource usage unavailable"
+          />
+        );
+
+      case "data": {
+        const percentageOfMemoryUsed = percentageOfTotal(
+          stateOfMachineResourceUsage.data.usedMemoryBytes,
+          stateOfMachineResourceUsage.data.totalMemoryBytes,
+        );
+
+        return (
+          <>
+            {typeof stateOfMachineResourceUsage.refreshError === "undefined" ? null : (
+              <DataRefreshWarning
+                error={stateOfMachineResourceUsage.refreshError}
+                headingLevel="h3"
+                onRetry={retryMachineResourceUsage}
+              />
+            )}
+
+            <UsageIndicator
+              label="System CPU"
+              percentage={stateOfMachineResourceUsage.data.cpuUsagePercent}
+              value={`${formatPercentage(stateOfMachineResourceUsage.data.cpuUsagePercent)}%`}
+            />
+
+            <UsageIndicator
+              label="System memory"
+              percentage={percentageOfMemoryUsed}
+              value={`${formatMemoryInGibibytes(stateOfMachineResourceUsage.data.usedMemoryBytes)} / ${formatMemoryInGibibytes(stateOfMachineResourceUsage.data.totalMemoryBytes)} GiB`}
+            />
+          </>
+        );
+      }
+
+      case "idle":
+      default:
+        throw new Error("Unexpected machine resource usage state.", {
+          cause: stateOfMachineResourceUsage,
+        });
     }
-
-    const percentageOfMemoryUsed = percentageOfTotal(
-      usageOfMachineResources.usedMemoryBytes,
-      usageOfMachineResources.totalMemoryBytes,
-    );
-
-    return (
-      <>
-        <UsageIndicator
-          label="System CPU"
-          percentage={usageOfMachineResources.cpuUsagePercent}
-          value={`${formatPercentage(usageOfMachineResources.cpuUsagePercent)}%`}
-        />
-        <UsageIndicator
-          label="System memory"
-          percentage={percentageOfMemoryUsed}
-          value={`${formatMemoryInGibibytes(usageOfMachineResources.usedMemoryBytes)} / ${formatMemoryInGibibytes(usageOfMachineResources.totalMemoryBytes)} GiB`}
-        />
-      </>
-    );
   })();
 
   return (
     <Section title="Usage">
-      <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="flex flex-col gap-x-6 gap-y-3">
         {indicatorsOfMachineResources}
         {contentOfWorkerPool}
       </div>

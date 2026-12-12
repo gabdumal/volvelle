@@ -1,4 +1,5 @@
 import { IconAlertTriangle, IconRefresh } from "@tabler/icons-react";
+import { cn } from "cn";
 
 import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 
@@ -11,6 +12,7 @@ import { useRetryWithFailureTracking } from "@/shared/hooks/use-retry-with-failu
 const ERROR_REPORT_CONTEXT = { boundary: "feedback", component: "DataRefreshWarning" } as const;
 
 interface PropsOfDataRefreshWarning {
+  className?: string;
   description?: string;
   error?: unknown;
   headingLevel: HeadingLevelOfSection;
@@ -21,6 +23,7 @@ const DEFAULT_DESCRIPTION =
   "The latest information could not be loaded. The last successful information remains available and may be out of date.";
 
 const DataRefreshWarning = ({
+  className,
   description = DEFAULT_DESCRIPTION,
   error,
   headingLevel,
@@ -53,7 +56,7 @@ const DataRefreshWarning = ({
   );
 
   return (
-    <div className="flex w-full">
+    <div className={cn("flex w-full", className)}>
       <ScreenReaderAnnouncement>
         Showing previously loaded information. {descriptionOfStatus}
       </ScreenReaderAnnouncement>

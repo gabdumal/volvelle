@@ -1,3 +1,4 @@
+import type { ResponseOfMachineSettings_Serialize } from "@/shared/api/generated/machine/commands";
 import type {
   ProjectInListOfProjects,
   ResponseOfProjectDetails,
@@ -24,6 +25,7 @@ import type {
 
 /** The response data type associated with every query that can be overridden. */
 interface DataByIdOfDevelopmentQuery {
+  "machine:settings": ResponseOfMachineSettings_Serialize;
   "projects:detail": ResponseOfProjectDetails;
   "projects:list": ProjectInListOfProjects[];
   "prototypes:detail": ResponseOfPrototypeDetails;
@@ -53,6 +55,7 @@ type DataOfDevelopmentQuery<TIdOfQuery extends IdOfDevelopmentQuery> =
  * The Record constraint makes adding a query data type without registering its ID a type error.
  */
 const REGISTRY_OF_DEVELOPMENT_QUERIES = {
+  "machine:settings": "Machine capabilities and worker settings",
   "projects:detail": "Project detail",
   "projects:list": "Project list",
   "prototypes:detail": "Prototype detail",

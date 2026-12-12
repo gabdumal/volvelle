@@ -1,0 +1,47 @@
+import type { ScenarioOfDevelopment } from "@/shared/development/types-of-development-scenarios";
+
+import {
+  MACHINE_SETTINGS,
+  MILLISECONDS_OF_WORKER_PREFERENCE_SAVE_ERROR_DELAY,
+} from "@/features/machine/development/fixtures-of-machine";
+
+import {
+  OVERRIDE_OF_ERROR_QUERY,
+  OVERRIDE_OF_PENDING_QUERY,
+  queryWithRefreshError,
+  successfulQuery,
+} from "./helpers";
+
+const OVERRIDES_OF_MACHINE_SETTINGS = {
+  "machine:settings": successfulQuery(MACHINE_SETTINGS),
+};
+
+export const SCENARIOS_OF_MACHINE_SETTINGS = {
+  "settings:performance-information-error": {
+    queries: { "machine:settings": OVERRIDE_OF_ERROR_QUERY },
+  },
+  "settings:performance-information-loading": {
+    queries: { "machine:settings": OVERRIDE_OF_PENDING_QUERY },
+  },
+  "settings:performance-information-populated": {
+    queries: OVERRIDES_OF_MACHINE_SETTINGS,
+  },
+  "settings:performance-information-refresh-error": {
+    queries: {
+      "machine:settings": queryWithRefreshError(
+        MACHINE_SETTINGS,
+        "Machine information could not be refreshed.",
+      ),
+    },
+  },
+  "settings:worker-preference-save-error": {
+    mutations: {
+      "machine:update-worker-preference": {
+        delayMs: MILLISECONDS_OF_WORKER_PREFERENCE_SAVE_ERROR_DELAY,
+        error: { message: "The worker preference could not be saved." },
+        state: "error",
+      },
+    },
+    queries: OVERRIDES_OF_MACHINE_SETTINGS,
+  },
+} satisfies Record<string, ScenarioOfDevelopment>;

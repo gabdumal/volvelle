@@ -19,6 +19,7 @@ const ERROR_REPORT_CONTEXT = {
 } as const;
 
 interface PropsOfStateOfDataLoadingError {
+  className?: string;
   description: string;
   error: unknown;
   headingLevel?: HeadingLevelOfSection;
@@ -28,6 +29,7 @@ interface PropsOfStateOfDataLoadingError {
 }
 
 const StateOfDataLoadingError = ({
+  className,
   description,
   error,
   headingLevel = "h2",
@@ -50,7 +52,7 @@ const StateOfDataLoadingError = ({
     : `${title}. ${descriptionOfError}`;
 
   return (
-    <div className="flex w-full">
+    <div className={cn("flex w-full", className)}>
       <ScreenReaderAnnouncement>{announcementOfError}</ScreenReaderAnnouncement>
 
       <Feedback

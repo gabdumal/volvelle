@@ -1,0 +1,41 @@
+import type { EventOfMachineResourceUsage } from "@/shared/api/events";
+import type { ResponseOfMachineSettings_Serialize } from "@/shared/api/generated/machine/commands";
+
+const BYTES_PER_GIBIBYTE = 1_073_741_824;
+const CPU_USAGE_PERCENT = 42;
+const COUNT_OF_AVAILABLE_PARALLELISM = 16;
+const COUNT_OF_LOGICAL_PROCESSORS = 16;
+const COUNT_OF_PHYSICAL_CORES = 8;
+const GIBIBYTES_OF_AVAILABLE_MEMORY = 14;
+const GIBIBYTES_OF_TOTAL_MEMORY = 32;
+const GIBIBYTES_OF_USED_MEMORY = 18;
+const MILLISECONDS_OF_WORKER_PREFERENCE_SAVE_ERROR_DELAY = 500;
+
+const MACHINE_RESOURCE_USAGE: EventOfMachineResourceUsage = {
+  availableMemoryBytes: GIBIBYTES_OF_AVAILABLE_MEMORY * BYTES_PER_GIBIBYTE,
+  cpuUsagePercent: CPU_USAGE_PERCENT,
+  totalMemoryBytes: GIBIBYTES_OF_TOTAL_MEMORY * BYTES_PER_GIBIBYTE,
+  usedMemoryBytes: GIBIBYTES_OF_USED_MEMORY * BYTES_PER_GIBIBYTE,
+};
+
+const MACHINE_SETTINGS: ResponseOfMachineSettings_Serialize = {
+  activeWorkerCapacity: COUNT_OF_AVAILABLE_PARALLELISM,
+  capabilities: {
+    architecture: "x86_64",
+    availableMemoryBytes: String(GIBIBYTES_OF_AVAILABLE_MEMORY * BYTES_PER_GIBIBYTE),
+    availableParallelism: COUNT_OF_AVAILABLE_PARALLELISM,
+    cpuModel: "Development CPU",
+    logicalProcessorCount: COUNT_OF_LOGICAL_PROCESSORS,
+    operatingSystem: "Linux",
+    physicalCoreCount: COUNT_OF_PHYSICAL_CORES,
+    totalMemoryBytes: String(GIBIBYTES_OF_TOTAL_MEMORY * BYTES_PER_GIBIBYTE),
+  },
+  preference: { mode: "all_available" },
+  workerCapacityAfterRestart: COUNT_OF_AVAILABLE_PARALLELISM,
+};
+
+export {
+  MACHINE_RESOURCE_USAGE,
+  MACHINE_SETTINGS,
+  MILLISECONDS_OF_WORKER_PREFERENCE_SAVE_ERROR_DELAY,
+};

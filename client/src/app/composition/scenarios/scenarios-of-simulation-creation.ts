@@ -56,4 +56,16 @@ export const SCENARIOS_OF_SIMULATION_CREATION = {
       ),
     },
   },
+  "simulation-creation:requirements-error": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:creation-requirements": OVERRIDE_OF_ERROR_QUERY,
+    },
+  },
+  "simulation-creation:requirements-loading": {
+    queries: {
+      ...OVERRIDES_OF_PROTOTYPE_WORKSPACE,
+      "simulations:creation-requirements": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
 } satisfies Record<string, ScenarioOfDevelopment>;
