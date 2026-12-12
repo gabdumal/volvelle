@@ -349,7 +349,22 @@ const SectionOfWaitingQueue = ({
                             {queuePosition.toLocaleString()}
                           </span>
                           <div className="flex min-w-0 flex-1 flex-col gap-1">
-                            <span className="truncate font-medium">{simulation.name}</span>
+                            <ButtonForEntityName
+                              nativeButton={false}
+                              render={
+                                <Link
+                                  params={{
+                                    idOfProject: simulation.idOfProject,
+                                    idOfPrototype: simulation.idOfPrototype,
+                                    idOfSimulation: simulation.id,
+                                    idOfVariant: simulation.idOfVariant,
+                                  }}
+                                  to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation"
+                                />
+                              }
+                            >
+                              {simulation.name}
+                            </ButtonForEntityName>
                             <span className="text-xs text-muted-foreground">
                               {simulation.countOfTrialsRequested.toLocaleString()} trials requested
                             </span>

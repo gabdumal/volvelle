@@ -1,6 +1,6 @@
 # Simulation queue page consistency plan
 
-**Status:** Phases 1–3 source implementation complete. Full validation for Phases 1–3 remains pending. Phases 4–5 not started.
+**Status:** Phases 1–4 source implementation complete. Full validation for Phases 1–4 remains pending. Phase 5 not started.
 
 **Scope:** Frontend presentation, simulation-detail navigation contract, queue read path, tests, and supporting documentation.
 
@@ -176,6 +176,8 @@ This is a breaking Tauri response-contract change; update every affected consume
 8. Keep the active status badge in the outer section's `pills`; do not create a new section just for status or progress.
 
 ### Phase 4 — Make waiting-queue names navigable and preserve independent sections
+
+**Implementation state:** Waiting-queue names now use `ButtonForEntityName` + `Link` with Project, Prototype, Variant, and Simulation IDs from each enriched queue record. Queue position, requested-trial count, status badge, independent worker-pool/waiting-queue query states and retries, and the ordered-list-length/status-count fallback are preserved. Frontend checks remain pending.
 
 1. Use `ButtonForEntityName` + `Link` for each waiting simulation name, using the same route identifiers returned by the queue records.
 2. Keep the queue position, requested-trial count, and status badge.
