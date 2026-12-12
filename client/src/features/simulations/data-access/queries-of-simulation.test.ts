@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES,
   keysOfSimulation,
   queriesOfSimulation,
 } from "@/features/simulations/data-access/queries-of-simulation";
@@ -9,7 +10,6 @@ const QUERIES_WITH_RUNTIME_REFRESH = [
   queriesOfSimulation.detail("simulation-1"),
   queriesOfSimulation.list("variant-1"),
   queriesOfSimulation.queue(),
-  queriesOfSimulation.queueStatus(),
   queriesOfSimulation.summary("simulation-1"),
   queriesOfSimulation.trials("simulation-1"),
 ] as const;
@@ -55,10 +55,16 @@ describe("Simulation query keys", () => {
 });
 
 describe("Simulation query reconciliation", () => {
-  it("does not configure recurring refetch intervals", () => {
+  it("does not configure recurring refetch intervals for non-usage queries", () => {
     for (const query of QUERIES_WITH_RUNTIME_REFRESH) {
       expect(query).not.toHaveProperty("refetchInterval");
     }
+  });
+
+  it("refreshes queue status periodically for live worker utilization", () => {
+    expect(queriesOfSimulation.queueStatus().refetchInterval).toBe(
+      MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES,
+    );
   });
 
   it("reconciles runtime queries whenever the window regains focus or connectivity", () => {

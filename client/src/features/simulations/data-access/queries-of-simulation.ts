@@ -9,6 +9,7 @@ import { queryFunctionWithDevelopmentState } from "@/shared/query/query-function
 const MINUTES_OF_SIMULATION_CREATION_DATA_STALE_TIME = 5;
 const MILLISECONDS_OF_SIMULATION_CREATION_DATA_STALE_TIME =
   MINUTES_OF_SIMULATION_CREATION_DATA_STALE_TIME * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND;
+const MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES = 2_000;
 
 const OPTIONS_OF_SIMULATION_QUERY_RECONCILIATION = {
   refetchOnReconnect: "always",
@@ -90,6 +91,7 @@ const queriesOfSimulation = {
         async () => await apiOfSimulation.getQueueStatus(),
       ),
       queryKey: keysOfSimulation.queueStatus(),
+      refetchInterval: MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES,
     }),
   summary: (idOfSimulation: string) =>
     queryOptions<DataOfDevelopmentQuery<"simulations:summary">>({
@@ -111,4 +113,4 @@ const queriesOfSimulation = {
     }),
 };
 
-export { keysOfSimulation, queriesOfSimulation };
+export { keysOfSimulation, MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES, queriesOfSimulation };

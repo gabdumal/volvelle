@@ -9,6 +9,9 @@ use std::sync::Mutex;
 use serde::Serialize;
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 
+pub const EVENT_OF_MACHINE_RESOURCE_USAGE: &str = "machine-resource-usage";
+pub const INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS: u64 = 2;
+
 /// Returns the parallelism available to this process, never less than one.
 pub fn available_parallelism_of_process() -> usize {
     std::thread::available_parallelism()

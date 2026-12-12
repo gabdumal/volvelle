@@ -1,6 +1,6 @@
 # Volvelle Machine Resources and Performance Settings
 
-**Status:** Approved plan; Phases 1–4 implemented in the current source revision (validation pending)
+**Status:** Approved plan; Phases 1–5 implemented in the current source revision (toolchain validation pending)
 **Scope:** Hardware capability detection, machine-local performance preferences, simulation worker allocation, and resource-usage presentation.
 
 ## Implementation tracking
@@ -11,9 +11,9 @@
 | 2 — Hardware detection and monitoring | Implemented | `infrastructure::machine_resources` detects processor, memory, OS, architecture, and process-available parallelism, and provides system-wide CPU/memory samples. Physical core count is queried from the initialized `System` instance, as required by `sysinfo` 0.33. |
 | 3 — Local machine preferences | Implemented | `tauri-plugin-store` persists a versioned `machine-settings.json` outside SQLite. Rust loads, validates, and saves the all-available/custom worker mode. |
 | 4 — Worker allocation integration | Implemented | Startup resolves the saved preference against current available parallelism and passes the effective capacity to the coordinator before scheduler startup. |
-| 5 — Usage interface | Pending | Compact live resource and worker indicators remain to be implemented. |
+| 5 — Usage interface | Implemented | Renamed Worker-pool to Usage; Rust publishes system CPU/RAM measurements every two seconds, and the queue-status query refreshes worker occupancy at the same cadence. The compact Usage section validates event payloads and displays three progress indicators. |
 | 6 — Settings interface | Pending | Performance UI, machine information presentation, and typed frontend data access remain to be implemented. |
-| 7 — Tests and documentation | In progress | Backend preference/capacity tests and architecture/development docs are included with Phases 3–4. Rust formatting, compilation, tests, and `Cargo.lock` regeneration remain pending because the Rust toolchain is unavailable in this environment. |
+| 7 — Tests and documentation | In progress | Added machine-resource event schema tests and queue-status refresh-interval coverage; updated the README, architecture guide, development guide, and this plan for Phase 5. Rust formatting, compilation, Clippy, and tests plus frontend checks remain pending because Cargo, rustc, and pnpm are unavailable in this environment. |
 
 ## 1. Objective
 
@@ -331,10 +331,17 @@ Adapt the exact paths to the current repository structure and established module
 
 ### Phase 5 — Usage interface
 
-- Rename Worker-pool to Usage.
-- Add compact CPU, system-memory, and simulation-worker progress indicators.
-- Display numerical values and unambiguous labels.
-- Keep resource readings informational and avoid implying that Volvelle controls CPU or RAM utilization.
+- [x] Rename Worker-pool to Usage.
+- [x] Publish system CPU and memory measurements through a periodic Tauri event.
+- [x] Add compact CPU, system-memory, and simulation-worker progress indicators.
+- [x] Display numerical values and unambiguous labels.
+- [x] Validate incoming resource-event payloads before rendering.
+- [x] Keep resource readings informational and avoid implying that Volvelle controls CPU or RAM utilization.
+- [x] Refresh queue status every two seconds so active worker occupancy remains current.
+
+**Implementation notes:** `MonitorOfMachineResources` is initialized during Tauri setup and sampled every two seconds. The first sample establishes the CPU baseline; subsequent samples are emitted as `machine-resource-usage`. The Usage section subscribes while mounted, validates payloads with Zod, formats system memory in GiB, and displays active workers against the worker-pool capacity from queue status. Queue-status recurring refresh is limited to this query; other simulation queries retain their focus/reconnect reconciliation behavior.
+
+**Frontend lint/type-check follow-up:** The worker-usage refresh test now references the named refresh-interval constant; the resource schema uses Zod 4 number validation without the deprecated `finite()` method and names the CPU percentage bounds; the Usage fixture names its memory-size constants; and the custom progress value uses Base UI's render-function contract. These changes address the lint and TypeScript diagnostics reported while running `pnpm check:fix`.
 
 ### Phase 6 — Settings interface
 
@@ -347,11 +354,15 @@ Adapt the exact paths to the current repository structure and established module
 
 ### Phase 7 — Tests and documentation
 
-- Add tests for capability detection and fallback behavior.
-- Add tests for preference serialization, validation, and persistence.
-- Add tests for effective worker-capacity calculations.
-- Add tests for Usage measurements and worker activity reporting.
-- Update architecture and development documentation.
+- [x] Add/retain tests for capability detection and resource measurements.
+- [x] Add tests for preference serialization, validation, and persistence.
+- [x] Add tests for effective worker-capacity calculations.
+- [x] Add frontend schema tests for resource-event payloads.
+- [x] Test Usage event subscription, rendering, and listener cleanup.
+- [x] Test the recurring queue-status refresh interval for worker activity.
+- [x] Update architecture, development, and README documentation for Phase 5.
+- [ ] Run Rust formatting, compilation, Clippy, and tests in a Rust-enabled environment.
+- [ ] Run frontend formatting, linting, type-checking, tests, and build in a pnpm-enabled environment.
 
 ## 11. Acceptance criteria
 
@@ -366,9 +377,9 @@ The feature is complete when all of the following are true:
 - [ ] Worker preferences persist across restarts in a local Tauri Store file.
 - [ ] Machine preferences are not saved to SQLite and require no SQLite migration.
 - [ ] Worker settings changes are clearly identified as requiring a restart.
-- [ ] The existing Worker-pool area is renamed Usage.
-- [ ] Usage displays system CPU utilization, system memory usage, and active workers versus effective worker capacity.
-- [ ] Usage does not expose CPU or RAM limit controls or imply that Volvelle can enforce such limits.
+- [x] The existing Worker-pool area is renamed Usage.
+- [x] Usage displays system CPU utilization, system memory usage, and active workers versus effective worker capacity.
+- [x] Usage does not expose CPU or RAM limit controls or imply that Volvelle can enforce such limits.
 - [ ] Settings contains Appearance and Performance sections.
 - [ ] Performance displays detailed, read-only hardware information and the worker configuration control.
 - [ ] Hardware detection and resource monitoring operate locally without transmitting identifying machine information.

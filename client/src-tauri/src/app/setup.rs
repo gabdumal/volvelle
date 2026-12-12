@@ -1,10 +1,11 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use specta_typescript::{Layout, Typescript};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_store::StoreExt;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
@@ -16,7 +17,10 @@ use crate::{
         database::connect_database,
         database_changes::PublisherOfDatabaseChanges,
         logging::initialize_logging,
-        machine_resources::CapabilitiesOfMachine,
+        machine_resources::{
+            CapabilitiesOfMachine, EVENT_OF_MACHINE_RESOURCE_USAGE,
+            INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS, MonitorOfMachineResources,
+        },
         machine_settings::{FILE_NAME_OF_MACHINE_SETTINGS, StateOfMachineSettings},
     },
     integrations::ludii::RuntimeOfLudii,
@@ -324,6 +328,30 @@ pub fn run() {
             );
             tauri::async_runtime::block_on(coordinator.recover_interrupted())?;
             application.manage(coordinator.clone());
+
+            // Prime sysinfo's CPU counters before the first published measurement.
+            // System CPU utilization is derived from two successive samples.
+            let monitor_of_machine_resources = MonitorOfMachineResources::new();
+            monitor_of_machine_resources.sample();
+            let handle_of_application = application.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let mut interval = tokio::time::interval(Duration::from_secs(
+                    INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS,
+                ));
+                // The first interval tick is immediate; consume it so the first
+                // event is emitted only after a complete sampling window.
+                interval.tick().await;
+
+                loop {
+                    interval.tick().await;
+                    let usage = monitor_of_machine_resources.sample();
+                    if let Err(error) =
+                        handle_of_application.emit(EVENT_OF_MACHINE_RESOURCE_USAGE, usage)
+                    {
+                        tracing::debug!(%error, "Could not publish machine resource usage");
+                    }
+                }
+            });
 
             // Watch the containing directory, not just the main file: SQLite uses
             // WAL and may create, rename, checkpoint, or remove sidecar files.

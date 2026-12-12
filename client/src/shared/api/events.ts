@@ -12,5 +12,8 @@ interface EventOfSimulationDataChanged {
 
 const EVENT_OF_SIMULATION_DATA_CHANGED = "simulation-data-changed" as const;
 
-export { EVENT_OF_SIMULATION_DATA_CHANGED };
+/** Periodic system-wide CPU and memory measurements used by the Usage section. */
+const EVENT_OF_MACHINE_RESOURCE_USAGE = "machine-resource-usage" as const;
+
+export { EVENT_OF_MACHINE_RESOURCE_USAGE, EVENT_OF_SIMULATION_DATA_CHANGED };
 export type { EventOfSimulationDataChanged, ScopeOfSimulationDataChange };

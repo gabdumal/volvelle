@@ -6,8 +6,8 @@ import { Page } from "@/shared/components/layout/page";
 import { stateOfQuery } from "@/shared/query/state-of-query";
 
 import { SectionOfActiveSimulation } from "./-sections/section-of-active-simulation";
+import { SectionOfUsage } from "./-sections/section-of-usage";
 import { SectionOfWaitingQueue } from "./-sections/section-of-waiting-queue";
-import { SectionOfWorkerPoolUtilization } from "./-sections/section-of-worker-pool-utilization";
 
 const OverviewOfSimulationQueue = () => {
   const queryOfQueueStatus = useQuery(queriesOfSimulation.queueStatus());
@@ -50,10 +50,7 @@ const OverviewOfSimulationQueue = () => {
 
   return (
     <>
-      <SectionOfWorkerPoolUtilization
-        onRetry={retryQueueStatus}
-        stateOfQueueStatus={stateOfQueueStatus}
-      />
+      <SectionOfUsage onRetry={retryQueueStatus} stateOfQueueStatus={stateOfQueueStatus} />
 
       <SectionOfActiveSimulation
         onRetryQueueStatus={retryQueueStatus}

@@ -26,9 +26,10 @@ const KEY_OF_SIMULATION_WORKER_PREFERENCE: &str = "simulationWorkers";
 pub enum PreferenceOfSimulationWorkers {
     #[default]
     AllAvailable,
-    Limited { limit: usize },
+    Limited {
+        limit: usize,
+    },
 }
-
 
 impl PreferenceOfSimulationWorkers {
     /// Resolve the preference against the parallelism currently available to the process.

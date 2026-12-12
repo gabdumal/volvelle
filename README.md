@@ -6,7 +6,7 @@ The desktop application uses React, TypeScript, TanStack Router/Query/Form, Taur
 
 ## Product overview
 
-The root route (`/`) is a lightweight Overview page with links to the main workspace areas. The global simulation queue is available at `/simulations/`; it shows the active simulation, the FIFO waiting queue, queue positions, and worker-pool utilization. Only one simulation executes at a time; trials belonging to that simulation can execute concurrently in separate reusable JVM workers.
+The root route (`/`) is a lightweight Overview page with links to the main workspace areas. The global simulation queue is available at `/simulations/`; its Usage section shows system CPU and memory consumption and active simulation workers, alongside the active simulation, FIFO waiting queue, and queue positions. Only one simulation executes at a time; trials belonging to that simulation can execute concurrently in separate reusable JVM workers.
 
 The application supports project, prototype, and variant workflows; simulation creation with player-to-agent assignments; simulation details, results, and trial history; lifecycle actions; and editing simulation name and notes. Successful project, prototype, variant, and simulation creation opens the created resource's details page (equivalent variant reuse opens the existing variant). A simulation's execution configuration is immutable after creation. The application does not expose a seed or promise deterministic replay.
 
