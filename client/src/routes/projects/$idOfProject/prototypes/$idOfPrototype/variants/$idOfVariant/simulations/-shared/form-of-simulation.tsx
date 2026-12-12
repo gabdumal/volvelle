@@ -156,11 +156,14 @@ const FieldsOfSimulationAgentLimits = withForm({
         return isLoadingAgentConfigurations ? "Loading…" : "Unavailable";
       }
 
-      return countOfCustomLimits === EMPTY
-        ? "Use defaults"
-        : `${countOfCustomLimits} custom ${
-            countOfCustomLimits === MINIMUM_POSITIVE_VALUE ? "limit" : "limits"
-          }`;
+      return countOfCustomLimits === EMPTY ? (
+        "Use defaults"
+      ) : (
+        <>
+          <span className="tabular-nums">{countOfCustomLimits}</span> custom{" "}
+          {countOfCustomLimits === MINIMUM_POSITIVE_VALUE ? "limit" : "limits"}
+        </>
+      );
     })();
     const descriptionOfCustomLimits = disabled
       ? "Agent configuration details must be available before custom limits can be set."
@@ -170,9 +173,11 @@ const FieldsOfSimulationAgentLimits = withForm({
       <Collapsible className="text-sm">
         <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left font-medium">
           <span>Agent limits</span>
+
           <span className="ml-auto text-xs font-normal text-muted-foreground">
             {labelOfCustomLimits}
           </span>
+
           <IconChevronDown
             aria-hidden="true"
             className="size-4 shrink-0 transition-transform group-data-open:rotate-180"
@@ -326,9 +331,10 @@ const FieldSetOfSimulationPlayerAssignment = withForm({
 
     return (
       <FieldSet className="@md/page:flex-row">
-        <FieldLegend className="" variant="label">
-          Player {numberOfPlayer}
+        <FieldLegend variant="label">
+          Player <span className="tabular-nums">{numberOfPlayer}</span>
         </FieldLegend>
+
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <FieldForSimulationPlayerAgent
             form={form}
@@ -336,9 +342,11 @@ const FieldSetOfSimulationPlayerAssignment = withForm({
             index={index}
             optionsOfRegisteredAgents={optionsOfRegisteredAgents}
           />
+
           {messageOfConfiguration === null ? null : (
             <p className="text-xs text-muted-foreground">{messageOfConfiguration}</p>
           )}
+
           <FieldsOfSimulationAgentLimits
             countOfCustomLimits={countOfCustomLimits}
             disabled={

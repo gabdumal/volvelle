@@ -107,6 +107,7 @@ const FieldForString = ({
           {...commonProps}
           autoComplete={autoComplete}
           {...(control === "number" ? { max, min, step } : {})}
+          className={control === "number" ? "tabular-nums" : ""}
           onChange={(event: ChangeEvent<HTMLInputElement>) => {
             field.handleChange(event.currentTarget.value);
           }}
@@ -117,7 +118,10 @@ const FieldForString = ({
       <div>
         {countOfGraphemes === null || typeof maxGraphemes !== "number" ? null : (
           <FieldDescription className={isOverLimit ? "text-destructive" : ""} id={idOfCounter}>
-            {countOfGraphemes}/{maxGraphemes} graphemes
+            <span className="tabular-nums">
+              {countOfGraphemes}/{maxGraphemes}
+            </span>{" "}
+            graphemes
           </FieldDescription>
         )}
         {hasErrors ? (

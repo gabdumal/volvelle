@@ -156,12 +156,8 @@ const CollectionOfPrototypesOfProject = ({
         );
 
       case "idle":
-        return null;
-
-      default: {
-        const unhandledState: never = stateOfPrototypes;
-        throw new Error("Unsupported query state.", { cause: unhandledState });
-      }
+      default:
+        throw new Error("Unexpected query state.", { cause: stateOfPrototypes });
     }
   })();
 

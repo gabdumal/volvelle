@@ -39,12 +39,6 @@ const SectionOfSimulationSummary = ({
           sectionOfResults: null,
         };
 
-      case "idle":
-        return {
-          content: <p className="text-sm text-muted-foreground">Trial progress is unavailable.</p>,
-          sectionOfResults: null,
-        };
-
       case "data":
         return {
           content: (
@@ -64,12 +58,9 @@ const SectionOfSimulationSummary = ({
           sectionOfResults: <SectionOfSimulationResults summary={stateOfSummary.data} />,
         };
 
-      default: {
-        const unhandledState: never = stateOfSummary;
-        throw new Error("Unsupported query state.", {
-          cause: unhandledState,
-        });
-      }
+      case "idle":
+      default:
+        throw new Error("Unexpected query state.", { cause: stateOfSummary });
     }
   })();
 

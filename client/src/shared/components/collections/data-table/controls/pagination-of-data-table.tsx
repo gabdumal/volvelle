@@ -39,10 +39,11 @@ const PaginationOfDataTable = <TData extends RowData>({
       <p
         aria-atomic="true"
         aria-live="polite"
-        className="text-xs text-muted-foreground tabular-nums"
+        className="text-xs text-muted-foreground"
         role="status"
       >
-        Page {pagination.pageIndex + AT_LEAST_ONE} of {countOfPages}
+        Page <span className="tabular-nums">{pagination.pageIndex + AT_LEAST_ONE}</span> of{" "}
+        <span className="tabular-nums">{countOfPages}</span>
       </p>
 
       <div className="flex items-center gap-1">

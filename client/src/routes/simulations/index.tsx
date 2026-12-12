@@ -82,7 +82,7 @@ const SectionOfWorkerPoolUtilization = ({
     }
   })();
 
-  return <Section title="Worker-pool utilization">{content}</Section>;
+  return <Section title="Worker-pool">{content}</Section>;
 };
 
 interface PropsOfSectionOfActiveSimulation {
@@ -170,7 +170,7 @@ const SectionOfActiveSimulation = ({
           case "error":
             return (
               <StateOfDataLoadingError
-                description="The active simulation details could not be loaded. Worker-pool status and the waiting queue remain available."
+                description="The active simulation details could not be loaded."
                 error={stateOfActiveSimulation.error}
                 headingLevel="h3"
                 onRetry={retryActiveSimulation}
@@ -180,7 +180,7 @@ const SectionOfActiveSimulation = ({
 
           case "data":
             return (
-              <>
+              <div className="flex flex-col gap-3">
                 {typeof stateOfActiveSimulation.refreshError !== "undefined" && (
                   <DataRefreshWarning
                     description="The latest active simulation details could not be loaded. Previously loaded information remains visible and may be out of date."
@@ -209,56 +209,55 @@ const SectionOfActiveSimulation = ({
                       {stateOfActiveSimulation.data.name}
                     </ButtonForEntityName>
                   </EntryOfDescriptionList>
-
-                  <EntryOfDescriptionList term="Trial progress">
-                    {(() => {
-                      switch (stateOfActiveSimulationSummary.kind) {
-                        case "loading":
-                          return (
-                            <StateOfPendingContent
-                              label="Loading active simulation trial progress…"
-                              size="sm"
-                              tone="muted"
-                            />
-                          );
-
-                        case "error":
-                          return (
-                            <StateOfDataLoadingError
-                              description="Trial progress for the active simulation could not be loaded."
-                              error={stateOfActiveSimulationSummary.error}
-                              headingLevel="h3"
-                              onRetry={retryActiveSimulationSummary}
-                              title="Trial progress unavailable"
-                            />
-                          );
-
-                        case "data":
-                          return (
-                            <>
-                              {typeof stateOfActiveSimulationSummary.refreshError !==
-                                "undefined" && (
-                                <DataRefreshWarning
-                                  error={stateOfActiveSimulationSummary.refreshError}
-                                  headingLevel="h3"
-                                  onRetry={retryActiveSimulationSummary}
-                                />
-                              )}
-
-                              <ProgressOfSimulation summary={stateOfActiveSimulationSummary.data} />
-                            </>
-                          );
-
-                        case "idle":
-                        default:
-                          throw new Error("Unexpected active-simulation summary query state.", {
-                            cause: stateOfActiveSimulationSummary,
-                          });
-                      }
-                    })()}
-                  </EntryOfDescriptionList>
                 </ListOfDescriptionEntries>
-              </>
+
+                <Section headingLevel="h3" title="Trial progress">
+                  {(() => {
+                    switch (stateOfActiveSimulationSummary.kind) {
+                      case "idle":
+                      case "loading":
+                        return (
+                          <StateOfPendingContent
+                            label="Loading active simulation trial progress…"
+                            size="sm"
+                            tone="muted"
+                          />
+                        );
+
+                      case "error":
+                        return (
+                          <StateOfDataLoadingError
+                            description="Trial progress for the active simulation could not be loaded."
+                            error={stateOfActiveSimulationSummary.error}
+                            headingLevel="h4"
+                            onRetry={retryActiveSimulationSummary}
+                            title="Trial progress unavailable"
+                          />
+                        );
+
+                      case "data":
+                        return (
+                          <div className="flex flex-col gap-3">
+                            {typeof stateOfActiveSimulationSummary.refreshError !== "undefined" && (
+                              <DataRefreshWarning
+                                error={stateOfActiveSimulationSummary.refreshError}
+                                headingLevel="h4"
+                                onRetry={retryActiveSimulationSummary}
+                              />
+                            )}
+
+                            <ProgressOfSimulation summary={stateOfActiveSimulationSummary.data} />
+                          </div>
+                        );
+
+                      default:
+                        throw new Error("Unexpected active-simulation summary query state.", {
+                          cause: stateOfActiveSimulationSummary,
+                        });
+                    }
+                  })()}
+                </Section>
+              </div>
             );
 
           case "idle":
@@ -316,8 +315,8 @@ const SectionOfWaitingQueue = ({
                   <Skeleton className="size-8 rounded-full" />
                   <div className="flex w-full flex-col gap-2 @sm/page:flex-row">
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
-                      <Skeleton className="h-4 w-2/3" />
-                      <Skeleton className="h-3 w-1/3" />
+                      <Skeleton className="h-4 w-40" />
+                      <Skeleton className="h-3 w-22.5" />
                     </div>
                     <Skeleton className="h-5 w-20 rounded-full" />
                   </div>
@@ -390,8 +389,10 @@ const SectionOfWaitingQueue = ({
                               </ButtonForEntityName>
 
                               <span className="text-xs text-muted-foreground">
-                                {simulation.countOfTrialsRequested.toLocaleString()} trials
-                                requested
+                                <span className="tabular-nums">
+                                  {simulation.countOfTrialsRequested.toLocaleString()}
+                                </span>{" "}
+                                trials requested
                               </span>
                             </div>
 
@@ -414,7 +415,9 @@ const SectionOfWaitingQueue = ({
 
   const badgeOfQueuedCount =
     countOfQueuedSimulations === null ? null : (
-      <Badge variant="secondary">{countOfQueuedSimulations.toLocaleString()} queued</Badge>
+      <Badge variant="secondary">
+        <span className="tabular-nums">{countOfQueuedSimulations.toLocaleString()}</span> queued
+      </Badge>
     );
 
   return (

@@ -65,7 +65,9 @@ const OptionSelectionSnapshot = ({ isAvailable, selections }: PropsOfOptionSelec
           <CollapsibleTrigger
             render={
               <Button className="group px-0" size="sm" variant="ghost">
-                Show {remainingSelections.length.toLocaleString()} more selections
+                Show{" "}
+                <span className="tabular-nums">{remainingSelections.length.toLocaleString()}</span>{" "}
+                more selections
                 <IconChevronDown
                   aria-hidden="true"
                   className="transition-transform group-data-open:rotate-180"
@@ -98,9 +100,21 @@ const SectionOfSimulationConfiguration = ({
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList term="Max. turns per player">
-        {configuration === null
-          ? "Unavailable"
-          : (configuration.maxTurnsPerPlayer?.toLocaleString() ?? "No limit")}
+        {(() => {
+          if (configuration === null) {
+            return "Unavailable";
+          }
+
+          if (typeof configuration.maxTurnsPerPlayer === "number") {
+            return (
+              <span className="tabular-nums">
+                {configuration.maxTurnsPerPlayer.toLocaleString()}
+              </span>
+            );
+          }
+
+          return "No limit";
+        })()}
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList term="Options">

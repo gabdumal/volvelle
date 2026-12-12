@@ -56,19 +56,16 @@ const hasVariantsForWorkspace = (
 interface PropsOfSectionOfWorkspaceOfVariants {
   idOfProject: string;
   idOfPrototype: string;
-  isActive: boolean;
   options: OptionOfPrototype_Serialize[];
 }
 
 const SectionOfWorkspaceOfVariants = ({
   idOfProject,
   idOfPrototype,
-  isActive,
   options,
 }: PropsOfSectionOfWorkspaceOfVariants) => {
   const queryOfVariants = useQuery({
     ...queriesOfVariant.list(idOfPrototype),
-    enabled: isActive,
     retry: false,
   });
 
@@ -96,7 +93,7 @@ const SectionOfWorkspaceOfVariants = ({
           Create variant
         </Button>
       }
-      subtitle="Browse generated variants, included them, and create new ones."
+      subtitle="Browse generated variants, include the ones you recommend, and create new ones."
       title="Variants"
     >
       {(() => {
@@ -140,12 +137,8 @@ const SectionOfWorkspaceOfVariants = ({
             );
 
           case "idle":
-            return null;
-
-          default: {
-            const unhandledState: never = stateOfVariants;
-            throw new Error("Unsupported query state.", { cause: unhandledState });
-          }
+          default:
+            throw new Error("Unexpected query state.", { cause: stateOfVariants });
         }
       })()}
     </Section>
@@ -153,4 +146,3 @@ const SectionOfWorkspaceOfVariants = ({
 };
 
 export { SectionOfWorkspaceOfVariants };
-export type { PropsOfSectionOfWorkspaceOfVariants };

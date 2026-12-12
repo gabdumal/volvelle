@@ -79,10 +79,15 @@ const SectionOfIncludedVariants = ({
         <div className="flex flex-wrap items-center gap-2">
           <ResultsOfDataTable
             countOfItems={countOfFilteredVariants}
-            label={`of ${variants.length} included`}
+            label={
+              <>
+                of <span className="tabular-nums">{variants.length}</span> included
+              </>
+            }
           />
-          <span className="text-xs text-muted-foreground tabular-nums">
-            · {countOfHiddenVariants} hidden · {countOfTotalVariants} generated
+          <span className="text-xs text-muted-foreground">
+            · <span className="tabular-nums">{countOfHiddenVariants}</span> hidden ·{" "}
+            <span className="tabular-nums">{countOfTotalVariants}</span> generated
           </span>
         </div>
       )}
@@ -135,11 +140,15 @@ const SectionOfVariantManagement = ({
   return (
     <SectionOfTableOfVariants
       actions={
-        <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge variant="secondary">
-            {draft.countsOfActivation.countOfIncludedVariants} included
+            <span className="tabular-nums">{draft.countsOfActivation.countOfIncludedVariants}</span>{" "}
+            included
           </Badge>
-          <Badge variant="secondary">{draft.countsOfActivation.countOfHiddenVariants} hidden</Badge>
+          <Badge variant="secondary">
+            <span className="tabular-nums">{draft.countsOfActivation.countOfHiddenVariants}</span>{" "}
+            hidden
+          </Badge>
         </div>
       }
       description="Choose which variants are rec&shy;om&shy;mended."
@@ -161,10 +170,10 @@ const SectionOfVariantManagement = ({
             <p
               aria-atomic="true"
               aria-live="polite"
-              className="text-xs text-muted-foreground tabular-nums"
+              className="text-xs text-muted-foreground"
               role="status"
             >
-              {draft.updatesOfActivation.length} unsaved{" "}
+              <span className="tabular-nums">{draft.updatesOfActivation.length}</span> unsaved{" "}
               {draft.updatesOfActivation.length === COUNT_FOR_SINGULAR_CHANGE_LABEL
                 ? "change"
                 : "changes"}

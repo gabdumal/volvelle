@@ -23,7 +23,10 @@ const StatusOfProgress = ({
       value={percentageOfConcluded}
     >
       <ProgressLabel>
-        {countOfConcluded.toLocaleString()} / {countOfAll.toLocaleString()} {concludedTerm}
+        <span className="tabular-nums">
+          {countOfConcluded.toLocaleString()} / {countOfAll.toLocaleString()}
+        </span>{" "}
+        {concludedTerm}
       </ProgressLabel>
       <ProgressValue />
     </Progress>

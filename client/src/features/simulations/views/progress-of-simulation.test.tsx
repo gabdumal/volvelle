@@ -15,7 +15,6 @@ const COUNT_OF_SKIPPED_TRIALS = 1;
 const COUNT_OF_TRUNCATED_TRIALS = 1;
 const COUNT_OF_TRIALS_REQUESTED = 12;
 const EXPECTED_COUNT_OF_RESOLVED_TRIALS = 6;
-const EXPECTED_PROGRESS_LABEL = `${EXPECTED_COUNT_OF_RESOLVED_TRIALS} / ${COUNT_OF_TRIALS_REQUESTED} resolved`;
 
 const SUMMARY_OF_PROGRESS = {
   ...SUMMARY_OF_SIMULATION,
@@ -43,10 +42,33 @@ describe("ProgressOfSimulation", () => {
   it("uses the requested total and trial-status counts from the summary", () => {
     render(<ProgressOfSimulation summary={SUMMARY_OF_PROGRESS} />);
 
-    expect(screen.getByText(EXPECTED_PROGRESS_LABEL)).toBeInTheDocument();
+    const progressCount = screen
+      .getByRole("progressbar")
+      .querySelector('[data-slot="progress-label"] .tabular-nums');
+
+    expect(progressCount).not.toBeNull();
+
+    if (progressCount === null) {
+      throw new Error("Missing numeric progress label.");
+    }
+
+    expect(progressCount).toHaveTextContent(
+      `${EXPECTED_COUNT_OF_RESOLVED_TRIALS} / ${COUNT_OF_TRIALS_REQUESTED}`,
+    );
+    expect(progressCount).toHaveClass("tabular-nums");
 
     for (const { label, value } of STATUSES_OF_PROGRESS) {
-      expect(screen.getByText(label).nextElementSibling).toHaveTextContent(value);
+      const statusCount = screen
+        .getByText(label)
+        .nextElementSibling?.querySelector(".tabular-nums");
+      expect(statusCount).not.toBeNull();
+
+      if (statusCount === null) {
+        throw new Error(`Missing numeric value for ${label}.`);
+      }
+
+      expect(statusCount).toHaveTextContent(value);
+      expect(statusCount).toHaveClass("tabular-nums");
     }
   });
 });

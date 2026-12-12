@@ -3,12 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
 import { SectionOfPrototypeConfiguration } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/section-of-prototype-configuration";
 
-import {
-  type PropsOfSectionOfWorkspaceOfVariants,
-  SectionOfWorkspaceOfVariants,
-} from "./section-of-workspace-of-variants";
+import { SectionOfWorkspaceOfVariants } from "./section-of-workspace-of-variants";
 
-type PropsOfSectionsOfVariants = Omit<PropsOfSectionOfWorkspaceOfVariants, "options">;
+interface PropsOfSectionsOfVariants {
+  idOfProject: string;
+  idOfPrototype: string;
+  isActive: boolean;
+}
 
 const SectionsOfVariants = ({
   idOfProject,
@@ -35,7 +36,6 @@ const SectionsOfVariants = ({
       <SectionOfWorkspaceOfVariants
         idOfProject={idOfProject}
         idOfPrototype={idOfPrototype}
-        isActive={isActive}
         options={queryOfConfiguration.data?.options ?? []}
       />
 

@@ -20,6 +20,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/shared/components/ui/sidebar";
+import { isPathWithinRoute } from "@/shared/router/is-path-within-route";
 
 const STROKE_WIDTH_OF_LOGOTYPE = 1.75;
 
@@ -54,8 +55,8 @@ const SidebarOfApp = () => {
     }
   };
   const isOverviewActive = pathname === "/";
-  const isProjectsActive = pathname === "/projects" || pathname.startsWith("/projects/");
-  const isSimulationQueueActive = pathname === "/simulations/";
+  const isProjectsActive = isPathWithinRoute(pathname, "/projects");
+  const isSimulationQueueActive = isPathWithinRoute(pathname, "/simulations");
 
   return (
     <Sidebar collapsible="icon" variant="sidebar">

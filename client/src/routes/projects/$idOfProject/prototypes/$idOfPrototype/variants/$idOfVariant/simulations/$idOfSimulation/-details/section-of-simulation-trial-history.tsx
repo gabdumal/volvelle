@@ -17,7 +17,7 @@ import { DataRefreshWarning } from "@/shared/components/feedback/states/data-ref
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
 import { Badge } from "@/shared/components/ui/badge";
-import { formatDurationInSeconds } from "@/shared/lib/time";
+import { formatDurationValueInSeconds } from "@/shared/lib/time";
 import { EMPTY } from "@/shared/lib/utils";
 
 const LABELS_OF_TRIAL_STATUS: Partial<Record<string, string>> = {
@@ -85,7 +85,13 @@ const columnForWinner = helperOfTrialColumns.accessor(
       const numberOfWinningPlayer = parseResultOfTrial(
         row.original.resultJson ?? null,
       )?.numberOfWinningPlayer;
-      return typeof numberOfWinningPlayer === "number" ? `Player ${numberOfWinningPlayer}` : "—";
+      return typeof numberOfWinningPlayer === "number" ? (
+        <span>
+          Player <span className="tabular-nums">{numberOfWinningPlayer}</span>
+        </span>
+      ) : (
+        "—"
+      );
     },
     header: "Winner",
     id: "winner",
@@ -97,10 +103,15 @@ const columnForDuration = helperOfTrialColumns.accessor(
   {
     cell: ({ row }) => {
       const result = parseResultOfTrial(row.original.resultJson ?? null);
-      return (
-        <span className="tabular-nums">
-          {result ? formatDurationInSeconds(result.durationInMilliseconds) : "—"}
-        </span>
+      return result ? (
+        <>
+          <span className="tabular-nums">
+            {formatDurationValueInSeconds(result.durationInMilliseconds)}
+          </span>{" "}
+          s
+        </>
+      ) : (
+        "—"
       );
     },
     header: "Duration",
@@ -230,19 +241,6 @@ const SectionOfSimulationTrialHistory = ({
           />
         );
 
-      case "idle":
-        return (
-          <Feedback
-            assertive={false}
-            border="dashed"
-            description="Trial records will appear here as the simulation progresses."
-            headingLevel="h3"
-            icon={<IconHistory />}
-            title="No trials available"
-            tone="muted"
-          />
-        );
-
       case "data":
         return (
           <div className="flex min-w-0 flex-col gap-3">
@@ -328,12 +326,9 @@ const SectionOfSimulationTrialHistory = ({
           </div>
         );
 
-      default: {
-        const unhandledState: never = stateOfTrials;
-        throw new Error("Unsupported query state.", {
-          cause: unhandledState,
-        });
-      }
+      case "idle":
+      default:
+        throw new Error("Unexpected query state.", { cause: stateOfTrials });
     }
   })();
 

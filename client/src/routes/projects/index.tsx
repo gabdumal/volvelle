@@ -127,12 +127,8 @@ const PageToListProjects = ({ onSearchChange, queryOfSearch }: PropsOfPageToList
         );
 
       case "idle":
-        return null;
-
-      default: {
-        const unhandledState: never = stateOfProjects;
-        throw new Error("Unsupported query state.", { cause: unhandledState });
-      }
+      default:
+        throw new Error("Unexpected query state.", { cause: stateOfProjects });
     }
   })();
 

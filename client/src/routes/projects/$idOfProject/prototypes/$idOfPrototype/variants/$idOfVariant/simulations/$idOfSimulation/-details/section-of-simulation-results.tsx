@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/components/ui/table";
-import { formatDurationInSeconds } from "@/shared/lib/time";
+import { formatDurationValueInSeconds } from "@/shared/lib/time";
 
 const DECIMAL_PLACES_FOR_AVERAGE_MOVES = 1;
 const DECIMAL_PLACES_FOR_AVERAGE_RANK = 2;
@@ -27,11 +27,16 @@ const SectionOfSimulationResults = ({ summary }: PropsOfSectionOfSimulationResul
     <div className="flex min-w-0 flex-col gap-4">
       <ListOfDescriptionEntries className="grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
         <EntryOfDescriptionList orientation="vertical" term="Average duration">
-          <span className="tabular-nums">
-            {typeof summary.averageDurationInMilliseconds === "number"
-              ? formatDurationInSeconds(summary.averageDurationInMilliseconds)
-              : "—"}
-          </span>
+          {typeof summary.averageDurationInMilliseconds === "number" ? (
+            <>
+              <span className="tabular-nums">
+                {formatDurationValueInSeconds(summary.averageDurationInMilliseconds)}
+              </span>{" "}
+              s
+            </>
+          ) : (
+            "—"
+          )}
         </EntryOfDescriptionList>
         <EntryOfDescriptionList orientation="vertical" term="Average moves">
           <span className="tabular-nums">
@@ -57,7 +62,9 @@ const SectionOfSimulationResults = ({ summary }: PropsOfSectionOfSimulationResul
           <TableBody>
             {summary.players.map((player) => (
               <TableRow key={player.numberOfPlayer}>
-                <TableCell>Player {player.numberOfPlayer}</TableCell>
+                <TableCell>
+                  Player <span className="tabular-nums">{player.numberOfPlayer}</span>
+                </TableCell>
                 <TableCell className="tabular-nums">
                   {player.countOfWins.toLocaleString()}
                 </TableCell>

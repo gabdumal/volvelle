@@ -7,6 +7,7 @@ import type {
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
+import { Alert } from "@/shared/components/ui/alert";
 import { Badge } from "@/shared/components/ui/badge";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
@@ -24,7 +25,11 @@ const SectionOfOptions = ({ options }: { options: readonly OptionOfPrototype_Ser
               display="grid"
               displayOfPills="flex"
               headingLevel="h4"
-              pills={<Badge variant="outline">{option.items.length} Items</Badge>}
+              pills={
+                <Badge variant="outline">
+                  <span className="tabular-nums">{option.items.length}</span> items
+                </Badge>
+              }
               title={option.name}
             >
               {option.items.length === EMPTY ? (
@@ -175,7 +180,11 @@ const SectionOfPrototypeConfiguration = ({
         );
 
       case "idle":
-        return null;
+        return (
+          <Alert className="text-muted-foreground" role="note">
+            Prototype configuration was not loaded for this view.
+          </Alert>
+        );
 
       case "data":
         return (

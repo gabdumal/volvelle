@@ -58,6 +58,7 @@ const useAgentConfigurationsForAssignments = (
         };
 
       case "idle":
+        // No agent-configuration request is needed until at least one agent is selected.
         return {
           agentConfigurations: [],
           canEditCustomAgentLimits: false,

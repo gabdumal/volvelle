@@ -43,7 +43,8 @@ const InputForSearch = ({
           <IconSearch />
         </InputGroupAddon>
         <InputGroupAddon align="inline-end">
-          {amountOfResults} {getLabelOfSearchResults(amountOfResults)}
+          <span className="tabular-nums">{amountOfResults}</span>{" "}
+          {getLabelOfSearchResults(amountOfResults)}
         </InputGroupAddon>
       </InputGroup>
     </Field>

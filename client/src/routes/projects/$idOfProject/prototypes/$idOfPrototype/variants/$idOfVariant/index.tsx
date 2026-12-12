@@ -31,6 +31,7 @@ import {
   ListOfDescriptionEntries,
 } from "@/shared/components/resources/list-of-description-entries";
 import { SectionOfDetailsOfResource } from "@/shared/components/resources/section-of-details-of-resource";
+import { Alert } from "@/shared/components/ui/alert";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
 import { stateOfQuery } from "@/shared/query/state-of-query";
@@ -86,7 +87,15 @@ const SectionOfVariantConfiguration = ({
         };
 
       case "idle":
-        return { error: null, options: null, refreshError: null };
+        return {
+          error: null,
+          options: (
+            <Alert className="text-muted-foreground" role="note">
+              Prototype configuration was not loaded for this view.
+            </Alert>
+          ),
+          refreshError: null,
+        };
 
       default: {
         const unhandledState: never = stateOfConfiguration;

@@ -1,7 +1,9 @@
+import type { ReactNode } from "react";
+
 interface PropsOfResultsOfDataTable {
   countOfItems: number;
   countOfTotalItems?: number;
-  label: string;
+  label: ReactNode;
 }
 
 const ResultsOfDataTable = ({
@@ -9,15 +11,15 @@ const ResultsOfDataTable = ({
   countOfTotalItems,
   label,
 }: PropsOfResultsOfDataTable) => (
-  <p
-    aria-atomic="true"
-    aria-live="polite"
-    className="text-xs text-muted-foreground tabular-nums"
-    role="status"
-  >
-    {typeof countOfTotalItems === "number"
-      ? `${countOfItems} of ${countOfTotalItems} ${label}`
-      : `${countOfItems} ${label}`}
+  <p aria-atomic="true" aria-live="polite" className="text-xs text-muted-foreground" role="status">
+    <span className="tabular-nums">{countOfItems}</span>
+    {typeof countOfTotalItems === "number" ? (
+      <>
+        {" of "}
+        <span className="tabular-nums">{countOfTotalItems}</span>
+      </>
+    ) : null}{" "}
+    {label}
   </p>
 );
 

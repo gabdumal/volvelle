@@ -298,12 +298,8 @@ const SectionOfSimulationsForVariant = ({
         );
 
       case "idle":
-        return null;
-
-      default: {
-        const unhandledState: never = stateOfSimulations;
-        throw new Error("Unsupported query state.", { cause: unhandledState });
-      }
+      default:
+        throw new Error("Unexpected query state.", { cause: stateOfSimulations });
     }
   })();
 
