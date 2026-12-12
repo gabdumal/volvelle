@@ -1,6 +1,6 @@
 # Codebase Improvement Roadmap
 
-**Status:** Approved; Milestones 0–2 complete, Milestone 3 implementation complete and awaiting Kotlin verification
+**Status:** Approved; Milestones 0–3 complete, Milestone 4 implementation complete and awaiting focused Rust/Kotlin verification
 
 **Scope:** Rust/Tauri backend, SQLite/SQLx persistence, Kotlin Ludii service, the Rust–Kotlin transport boundary, and the previously approved frontend source-organization improvements.  
 **Testing policy:** Rust backend and Kotlin tests are in scope. Frontend tests are explicitly out of scope.
@@ -172,7 +172,7 @@ Keep helpers private to the persistence feature where possible. Avoid creating a
 
 ## Milestone 3 — Refine Kotlin trial execution boundaries
 
-**Status:** Implementation complete; focused Kotlin tests, the Ludii integration suite, ktlint, and Detekt remain to be run in a JDK 25 environment with the project-owned Ludii JAR.
+**Status:** Complete; the maintainer confirmed all Kotlin checks passed.
 **Depends on:** Milestone 0
 
 ### Work
@@ -222,21 +222,17 @@ Focused unit coverage now verifies runtime-version/request validation and result
 
 ## Milestone 4 — Strengthen Rust–Kotlin transport contract verification
 
-**Status:** Not started  
+**Status:** Implementation complete; focused Rust/Kotlin verification remains to be run in a toolchain-enabled environment.
 **Depends on:** Milestones 1 and 3
 
-### Work
+### Work completed
 
-1. Review the JSON-RPC contract tests in the Kotlin transport module and the Rust RPC/binding tests.
-2. For each finite enum crossing the boundary, verify its explicit serialized string spelling in both directions using the production LSP4J/Gson adapter configuration.
-3. Verify required fields reject missing values, and nullable fields remain nullable only when the domain models a real optional value.
-4. Verify structured Option–Item selections, agent assignments, trial termination reasons, and execution outcomes retain matching field names and types.
-5. Verify numeric boundaries explicitly:
-   - Kotlin `Long` can represent the full Rust `u32` range where required;
-   - Rust validates newly created values against Ludii `Int` limits;
-   - Kotlin validates before conversion to Ludii `Int`;
-   - reconstitution does not silently narrow older persisted values.
-6. When Rust Tauri DTOs or commands change, regenerate Specta bindings with the documented exporter. Do not hand-edit generated bindings.
+- Kotlin transport DTOs identify non-null JSON fields with `@RequiredJsonFields`. The production LSP4J Gson builder installs `RequiredJsonFieldsTypeAdapterFactory`, which rejects absent or explicit-null required fields before Gson can populate Kotlin non-null properties reflectively. The custom trial-outcome adapter reuses the production JSON-RPC Gson configuration, so nested result payloads receive both required-field checks and strict string-enum decoding.
+- The production LSP4J enum adapter is tested in both directions for every protocol enum value: `defaultGame`/`ruleset`, `fixed`/`variation`, and all seven trial termination reasons. Numeric ordinals and unknown strings are rejected.
+- Rust Serde tests pin the same enum strings in both directions. Rust and Kotlin tests cover structured Option–Item pairs, agent assignments, trial results, and all three outcome discriminator variants.
+- Required and nullable fields are checked on both sides. Rust now requires `diagnostics` in `ResponseOfLudiiGameCompilation`, matching Kotlin's non-null response field; real optional fields continue to accept missing/null values.
+- Numeric tests cover the full Rust `u32` range through Kotlin `Long`, signed Ludii `Int` validation, and preservation of legacy full-range values during Rust reconstitution. No narrowing conversion was introduced.
+- No Tauri command/DTO or generated Specta binding changed in this milestone.
 
 ### Existing contract-test locations to retain and extend
 
@@ -247,10 +243,23 @@ Focused unit coverage now verifies runtime-version/request validation and result
 
 ### Verification
 
-- Run focused Kotlin transport contract tests.
-- Run focused Rust RPC/Specta contract tests.
-- Run the full Rust and Kotlin test suites.
-- Inspect generated Specta diffs when source contracts change.
+From `client/`:
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --lib features::variants::materialization::dto::tests
+cargo test --manifest-path src-tauri/Cargo.toml --lib integrations::ludii_simulation::tests
+cargo test --manifest-path src-tauri/Cargo.toml --all-features
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+```
+
+From `ludii-service/`:
+
+```sh
+./gradlew :transport:test
+./gradlew test ktlintCheck detekt
+```
+
+Run focused Kotlin transport contract tests and focused Rust RPC/inspection contract tests before the full suites. Inspect generated Specta diffs when source contracts change; this milestone does not change Tauri command or DTO sources.
 
 ### Exit criteria
 

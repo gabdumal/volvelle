@@ -19,6 +19,7 @@ import io.kotest.core.spec.style.FunSpec
 class TestOfSimulationTrialContract :
     FunSpec({
         test("trial request serializes the Rust noun-first field names") {
+            val gson = gsonConfiguredForJsonRpc()
             val request =
                 RequestToExecuteLudiiTrial(
                     idOfSimulation = "simulation-1",
@@ -50,7 +51,7 @@ class TestOfSimulationTrialContract :
                             ),
                         ),
                 )
-            val json = gsonConfiguredForJsonRpc().toJson(request)
+            val json = gson.toJson(request)
 
             check(json.contains("\"numberOfPlayer\""))
             check(json.contains("\"slotOfAgent\""))
@@ -75,6 +76,9 @@ class TestOfSimulationTrialContract :
                         "assignments",
                     ),
             )
+            val decoded = gson.fromJson(json, RequestToExecuteLudiiTrial::class.java)
+            check(decoded.maxTurnsPerPlayer == null)
+            check(decoded.selections.single() == SelectionOfOption("Board Size", "5x5"))
         }
 
         test("trial result serializes the Rust noun-first field names") {
@@ -116,6 +120,44 @@ class TestOfSimulationTrialContract :
             val decoded = gson.fromJson(json, ResponseOfLudiiTrialExecution::class.java)
             check(decoded.outcome is OutcomeOfLudiiTrialExecution.Completed)
 
+            val nullableResult = result.copy(numberOfWinningPlayer = null, endType = null)
+            val nullableJson =
+                gson.toJson(
+                    ResponseOfLudiiTrialExecution(
+                        outcome = OutcomeOfLudiiTrialExecution.Completed(nullableResult),
+                    ),
+                )
+            val decodedNullable =
+                gson
+                    .fromJson(nullableJson, ResponseOfLudiiTrialExecution::class.java)
+                    .outcome as OutcomeOfLudiiTrialExecution.Completed
+            check(decodedNullable.result.numberOfWinningPlayer == null)
+            check(decodedNullable.result.endType == null)
+
+            val missingRequiredResultField =
+                JsonParser.parseString(json).asJsonObject.apply {
+                    getAsJsonObject("outcome")
+                        .getAsJsonObject("result")
+                        .remove("countOfSetupMoves")
+                }
+            check(
+                runCatching {
+                    gson.fromJson(missingRequiredResultField, ResponseOfLudiiTrialExecution::class.java)
+                }.isFailure,
+            )
+
+            val numericTerminationReason =
+                JsonParser.parseString(json).asJsonObject.apply {
+                    getAsJsonObject("outcome")
+                        .getAsJsonObject("result")
+                        .addProperty("terminationReason", 0)
+                }
+            check(
+                runCatching {
+                    gson.fromJson(numericTerminationReason, ResponseOfLudiiTrialExecution::class.java)
+                }.isFailure,
+            )
+
             val truncatedJson =
                 gson.toJson(
                     ResponseOfLudiiTrialExecution(
@@ -125,6 +167,170 @@ class TestOfSimulationTrialContract :
             check(truncatedJson.contains("\"status\":\"truncated\""))
             val decodedTruncated = gson.fromJson(truncatedJson, ResponseOfLudiiTrialExecution::class.java)
             check(decodedTruncated.outcome is OutcomeOfLudiiTrialExecution.Truncated)
+        }
+
+        test("full Rust unsigned values survive Kotlin Long transport without narrowing") {
+            val maximumOfU32 = 4_294_967_295L
+            val request =
+                RequestToExecuteLudiiTrial(
+                    idOfSimulation = "simulation-1",
+                    idOfTrial = "trial-1",
+                    numberOfTrial = maximumOfU32,
+                    expectedLudiiVersion = "1.3.14",
+                    expectedJavaVersion = "25",
+                    contentOfSource = "(game \"Chess\")",
+                    selections = listOf(SelectionOfOption("Board Size", "5x5")),
+                    seedOfGame = Long.MIN_VALUE,
+                    seedOfPlayout = Long.MAX_VALUE,
+                    maxTurnsPerPlayer = maximumOfU32,
+                    mappingsOfPlayersToAgentsAtInitialization =
+                        listOf(MappingOfPlayerToAgent(maximumOfU32, maximumOfU32)),
+                    assignments =
+                        listOf(
+                            AgentForTrial(
+                                numberOfPlayer = maximumOfU32,
+                                slotOfAgent = maximumOfU32,
+                                registeredAgentName = "Random",
+                                configuration =
+                                    ConfigurationOfAgentForTrial(
+                                        maxSecondsPerMove = null,
+                                        maxIterationsPerMove = maximumOfU32,
+                                        maxSearchDepthPerMove = maximumOfU32,
+                                        leniency = null,
+                                        parameters = JsonObject(),
+                                    ),
+                                seed = Long.MIN_VALUE,
+                            ),
+                        ),
+                )
+            val gson = gsonConfiguredForJsonRpc()
+            val decoded = gson.fromJson(gson.toJson(request), RequestToExecuteLudiiTrial::class.java)
+            val decodedAssignment = decoded.assignments.single()
+            val decodedMapping = decoded.mappingsOfPlayersToAgentsAtInitialization.single()
+
+            check(decoded.numberOfTrial == maximumOfU32)
+            check(decoded.maxTurnsPerPlayer == maximumOfU32)
+            check(decodedMapping.numberOfPlayer == maximumOfU32)
+            check(decodedMapping.slotOfAgent == maximumOfU32)
+            check(decodedAssignment.numberOfPlayer == maximumOfU32)
+            check(decodedAssignment.slotOfAgent == maximumOfU32)
+            check(decodedAssignment.configuration.maxIterationsPerMove == maximumOfU32)
+            check(decodedAssignment.configuration.maxSearchDepthPerMove == maximumOfU32)
+            check(decodedAssignment.seed == Long.MIN_VALUE)
+            check(decoded.seedOfGame == Long.MIN_VALUE)
+            check(decoded.seedOfPlayout == Long.MAX_VALUE)
+
+            val result =
+                ResultOfLudiiTrial(
+                    terminationReason = TerminationReasonOfTrial.GAME_ENDED,
+                    numberOfWinningPlayer = maximumOfU32,
+                    ranking = listOf(RankOfPlayer(maximumOfU32, 1.0)),
+                    endType = null,
+                    countOfSetupMoves = maximumOfU32,
+                    countOfPlayoutMoves = maximumOfU32,
+                    mappingsOfPlayersToAgentsAtInitialization =
+                        listOf(MappingOfPlayerToAgent(maximumOfU32, maximumOfU32)),
+                    mappingsOfPlayersToAgentsAtCompletion =
+                        listOf(MappingOfPlayerToAgent(maximumOfU32, maximumOfU32)),
+                    timingsOfAgents = listOf(TimingOfAgent(maximumOfU32, maximumOfU32, Long.MAX_VALUE)),
+                    turnsOfPlayers = listOf(TurnsOfPlayer(maximumOfU32, maximumOfU32)),
+                    durationInMilliseconds = Long.MAX_VALUE,
+                    versionOfMoveSerialization = maximumOfU32,
+                    serializedMoves = emptyList(),
+                )
+            val resultResponse =
+                ResponseOfLudiiTrialExecution(
+                    outcome = OutcomeOfLudiiTrialExecution.Completed(result),
+                )
+            val decodedResultResponse =
+                gson.fromJson(gson.toJson(resultResponse), ResponseOfLudiiTrialExecution::class.java)
+            val decodedResult = (decodedResultResponse.outcome as OutcomeOfLudiiTrialExecution.Completed).result
+
+            check(decodedResult == result)
+            check(decodedResult.numberOfWinningPlayer == maximumOfU32)
+            check(decodedResult.ranking.single().numberOfPlayer == maximumOfU32)
+            check(decodedResult.countOfSetupMoves == maximumOfU32)
+            check(decodedResult.countOfPlayoutMoves == maximumOfU32)
+            check(decodedResult.mappingsOfPlayersToAgentsAtInitialization.single().slotOfAgent == maximumOfU32)
+            check(decodedResult.timingsOfAgents.single().slotOfAgent == maximumOfU32)
+            check(decodedResult.timingsOfAgents.single().countOfDecisions == maximumOfU32)
+            check(decodedResult.turnsOfPlayers.single().numberOfPlayer == maximumOfU32)
+            check(decodedResult.turnsOfPlayers.single().countOfTurns == maximumOfU32)
+            check(decodedResult.versionOfMoveSerialization == maximumOfU32)
+            check(decodedResult.durationInMilliseconds == Long.MAX_VALUE)
+            check(decodedResult.timingsOfAgents.single().totalThinkingTimeInMilliseconds == Long.MAX_VALUE)
+        }
+
+        test("required trial request fields reject omission while nullable values remain optional") {
+            val gson = gsonConfiguredForJsonRpc()
+            val request =
+                RequestToExecuteLudiiTrial(
+                    idOfSimulation = "simulation-1",
+                    idOfTrial = "trial-1",
+                    numberOfTrial = 1L,
+                    expectedLudiiVersion = "1.3.14",
+                    expectedJavaVersion = "25",
+                    contentOfSource = "(game \"Chess\")",
+                    selections = listOf(SelectionOfOption("Board Size", "5x5")),
+                    seedOfGame = 1L,
+                    seedOfPlayout = 2L,
+                    maxTurnsPerPlayer = null,
+                    mappingsOfPlayersToAgentsAtInitialization = listOf(MappingOfPlayerToAgent(1L, 1L)),
+                    assignments =
+                        listOf(
+                            AgentForTrial(
+                                numberOfPlayer = 1L,
+                                slotOfAgent = 1L,
+                                registeredAgentName = "Random",
+                                configuration =
+                                    ConfigurationOfAgentForTrial(null, null, null, null, JsonObject()),
+                                seed = 13L,
+                            ),
+                        ),
+                )
+            val requestJson = JsonParser.parseString(gson.toJson(request)).asJsonObject
+
+            val missingTrialId = requestJson.deepCopy().apply { remove("idOfTrial") }
+            check(
+                runCatching {
+                    gson.fromJson(missingTrialId, RequestToExecuteLudiiTrial::class.java)
+                }.isFailure,
+            )
+
+            val missingSelectionItem =
+                requestJson.deepCopy().apply {
+                    getAsJsonArray("selections").single().asJsonObject.remove("nameOfItem")
+                }
+            check(
+                runCatching {
+                    gson.fromJson(missingSelectionItem, RequestToExecuteLudiiTrial::class.java)
+                }.isFailure,
+            )
+
+            val missingAgentSeed =
+                requestJson.deepCopy().apply {
+                    getAsJsonArray("assignments").single().asJsonObject.remove("seed")
+                }
+            check(
+                runCatching {
+                    gson.fromJson(missingAgentSeed, RequestToExecuteLudiiTrial::class.java)
+                }.isFailure,
+            )
+
+            val missingParameters =
+                requestJson.deepCopy().apply {
+                    getAsJsonArray("assignments")
+                        .single()
+                        .asJsonObject
+                        .getAsJsonObject("configuration")
+                        .remove("parameters")
+                }
+            check(
+                runCatching {
+                    gson.fromJson(missingParameters, RequestToExecuteLudiiTrial::class.java)
+                }.isFailure,
+            )
+            check(gson.fromJson(requestJson, RequestToExecuteLudiiTrial::class.java).maxTurnsPerPlayer == null)
         }
 
         test("failed trial outcomes serialize without a result and reject invalid shapes") {

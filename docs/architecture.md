@@ -468,6 +468,10 @@ Both Kotlin applications use LSP4J JSON-RPC with Content-Length framing. Each wo
 
 LSP4J's default Gson configuration serializes Kotlin enums as integer ordinals. The shared launcher must override that adapter for protocol enums and emit the explicit string values expected by Rust Serde (for example, `defaultGame`, `ruleset`, `fixed`, and `variation`). Test this through LSP4J's `MessageJsonHandler` Gson builder, not a standalone `Gson`, because standalone Gson does not reproduce LSP4J's enum adapter.
 
+Kotlin transport DTOs declare required, non-null JSON fields with `@RequiredJsonFields`; the production launcher installs `RequiredJsonFieldsTypeAdapterFactory` on the `MessageJsonHandler` Gson builder before decoding RPC payloads. Nullable fields are left outside the required-field declaration only when the corresponding Rust contract uses an `Option`. The custom trial-outcome adapter reuses the same configured Gson instance for nested result values, retaining required-field validation and strict string-enum decoding. Keep these annotations aligned with the actual Kotlin and Rust DTO types, and test omissions through the production Gson configuration.
+
+The finite cross-language enums are Origin kind, Origin selection mode, and trial termination reason. Pin every serialized string spelling in bidirectional tests on both sides. Trial outcome statuses (`completed`, `truncated`, and `failed`) are a separate tagged union and retain their `status` discriminator and status-specific required fields.
+
 Each JVM entry point captures stdout for JSON-RPC and redirects `System.out` to stderr before constructing any Ludii-backed services. Preserve this ordering: a library initialized before redirection could retain the original stdout stream and corrupt Content-Length response frames with diagnostic output.
 
 The launcher requires Java 25 or newer and packages the Ludii 1.3.14 JAR with each independent runtime distribution. The JAR itself is an external local dependency and must not be edited.

@@ -44,6 +44,7 @@ object ServerOfRpc {
      * so register the explicit wire representations after LSP4J's default adapters.
      */
     internal fun configureJsonRpcGson(gsonBuilder: GsonBuilder) {
+        gsonBuilder.registerTypeAdapterFactory(RequiredJsonFieldsTypeAdapterFactory())
         gsonBuilder.registerTypeAdapter(
             KindOfOriginDefinitionInLudiiInspection::class.java,
             StringEnumTypeAdapter(

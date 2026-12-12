@@ -1,7 +1,9 @@
 package com.gabdumal.volvelle.transport.simulations.dto
 
+import com.gabdumal.volvelle.transport.RequiredJsonFields
+import com.gabdumal.volvelle.transport.ServerOfRpc
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
-import com.google.gson.Gson
+import com.google.gson.GsonBuilder
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
@@ -12,6 +14,7 @@ import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonWriter
 
 /** One-Trial JSON contract. Long represents every Rust u32 value and the supported non-negative i64 range. */
+@RequiredJsonFields("parameters")
 data class ConfigurationOfAgentForTrial(
     val maxSecondsPerMove: Double?,
     val maxIterationsPerMove: Long?,
@@ -20,6 +23,7 @@ data class ConfigurationOfAgentForTrial(
     val parameters: JsonElement,
 )
 
+@RequiredJsonFields("numberOfPlayer", "slotOfAgent", "registeredAgentName", "configuration", "seed")
 data class AgentForTrial(
     val numberOfPlayer: Long,
     val slotOfAgent: Long,
@@ -29,11 +33,25 @@ data class AgentForTrial(
     val seed: Long,
 )
 
+@RequiredJsonFields("numberOfPlayer", "slotOfAgent")
 data class MappingOfPlayerToAgent(
     val numberOfPlayer: Long,
     val slotOfAgent: Long,
 )
 
+@RequiredJsonFields(
+    "idOfSimulation",
+    "idOfTrial",
+    "numberOfTrial",
+    "expectedLudiiVersion",
+    "expectedJavaVersion",
+    "contentOfSource",
+    "selections",
+    "seedOfGame",
+    "seedOfPlayout",
+    "mappingsOfPlayersToAgentsAtInitialization",
+    "assignments",
+)
 data class RequestToExecuteLudiiTrial(
     val idOfSimulation: String,
     val idOfTrial: String,
@@ -72,22 +90,38 @@ enum class TerminationReasonOfTrial {
     SIMULATION_FAILED,
 }
 
+@RequiredJsonFields("numberOfPlayer", "rank")
 data class RankOfPlayer(
     val numberOfPlayer: Long,
     val rank: Double,
 )
 
+@RequiredJsonFields("slotOfAgent", "countOfDecisions", "totalThinkingTimeInMilliseconds")
 data class TimingOfAgent(
     val slotOfAgent: Long,
     val countOfDecisions: Long,
     val totalThinkingTimeInMilliseconds: Long,
 )
 
+@RequiredJsonFields("numberOfPlayer", "countOfTurns")
 data class TurnsOfPlayer(
     val numberOfPlayer: Long,
     val countOfTurns: Long,
 )
 
+@RequiredJsonFields(
+    "terminationReason",
+    "ranking",
+    "countOfSetupMoves",
+    "countOfPlayoutMoves",
+    "mappingsOfPlayersToAgentsAtInitialization",
+    "mappingsOfPlayersToAgentsAtCompletion",
+    "timingsOfAgents",
+    "turnsOfPlayers",
+    "durationInMilliseconds",
+    "versionOfMoveSerialization",
+    "serializedMoves",
+)
 data class ResultOfLudiiTrial(
     val terminationReason: TerminationReasonOfTrial,
     val numberOfWinningPlayer: Long?,
@@ -120,7 +154,10 @@ sealed interface OutcomeOfLudiiTrialExecution {
     ) : OutcomeOfLudiiTrialExecution
 
     class Adapter : TypeAdapter<OutcomeOfLudiiTrialExecution>() {
-        private val gson = Gson()
+        private val gson =
+            GsonBuilder()
+                .apply { ServerOfRpc.configureJsonRpcGson(this) }
+                .create()
 
         override fun write(
             output: JsonWriter,
@@ -177,6 +214,7 @@ sealed interface OutcomeOfLudiiTrialExecution {
     }
 }
 
+@RequiredJsonFields("outcome")
 data class ResponseOfLudiiTrialExecution(
     val outcome: OutcomeOfLudiiTrialExecution,
 )

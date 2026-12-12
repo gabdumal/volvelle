@@ -163,9 +163,43 @@ mod tests {
 
     use super::{
         AgentForTrial, ConfigurationOfAgentForTrial, OutcomeOfLudiiTrialExecution,
-        RequestToExecuteLudiiTrial, ResponseOfLudiiTrialExecution, ServiceForLudiiTrialExecution,
-        execute_ludii_trial_on_blocking_pool,
+        RequestToExecuteLudiiTrial, ResponseOfLudiiTrialExecution, SelectionOfOption,
+        ServiceForLudiiTrialExecution, execute_ludii_trial_on_blocking_pool,
     };
+
+    fn result_for_contract_test() -> ResultOfTrial {
+        ResultOfTrial {
+            termination_reason: TerminationReasonOfTrial::GameEnded,
+            number_of_winning_player: Some(1),
+            ranking: vec![RankOfPlayer {
+                number_of_player: 1,
+                rank: 1.0,
+            }],
+            end_type: Some("normal".to_owned()),
+            count_of_setup_moves: 0,
+            count_of_playout_moves: 1,
+            mappings_of_players_to_agents_at_initialization: vec![MappingOfPlayerToAgent {
+                number_of_player: 1,
+                slot_of_agent: 1,
+            }],
+            mappings_of_players_to_agents_at_completion: vec![MappingOfPlayerToAgent {
+                number_of_player: 1,
+                slot_of_agent: 1,
+            }],
+            timings_of_agents: vec![TimingOfAgent {
+                slot_of_agent: 1,
+                count_of_decisions: 1,
+                total_thinking_time_in_milliseconds: 2,
+            }],
+            turns_of_players: vec![TurnsOfPlayer {
+                number_of_player: 1,
+                count_of_turns: 1,
+            }],
+            duration_in_milliseconds: 2,
+            version_of_move_serialization: 1,
+            serialized_moves: vec!["move".to_owned()],
+        }
+    }
 
     fn request() -> RequestToExecuteLudiiTrial {
         RequestToExecuteLudiiTrial {
@@ -175,7 +209,10 @@ mod tests {
             expected_ludii_version: "1.3.14".to_owned(),
             expected_java_version: "25".to_owned(),
             content_of_source: "(game \"Example\")".to_owned(),
-            selections: vec![],
+            selections: vec![SelectionOfOption {
+                name_of_option: "Board Size".to_owned(),
+                name_of_item: "5x5".to_owned(),
+            }],
             seed_of_game: i64::MIN,
             seed_of_playout: i64::MAX,
             max_turns_per_player: Some(100),
@@ -205,6 +242,8 @@ mod tests {
         assert!(serialized.get("id_of_simulation").is_none());
         assert_eq!(serialized["seedOfGame"], i64::MIN);
         assert_eq!(serialized["seedOfPlayout"], i64::MAX);
+        assert_eq!(serialized["selections"][0]["nameOfOption"], "Board Size");
+        assert_eq!(serialized["selections"][0]["nameOfItem"], "5x5");
         assert_eq!(
             serialized["assignments"][0]["registeredAgentName"],
             "Random"
@@ -236,38 +275,130 @@ mod tests {
     }
 
     #[test]
+    fn full_unsigned_32_bit_values_are_preserved_by_the_trial_transport() {
+        let mut request = request();
+        request.number_of_trial = u32::MAX;
+        request.max_turns_per_player = Some(u32::MAX);
+        request.seed_of_game = i64::MIN;
+        request.seed_of_playout = i64::MAX;
+        request.assignments[0].number_of_player = u32::MAX;
+        request.assignments[0].slot_of_agent = u32::MAX;
+        request.assignments[0].seed = i64::MIN;
+        request.mappings_of_players_to_agents_at_initialization[0].number_of_player = u32::MAX;
+        request.mappings_of_players_to_agents_at_initialization[0].slot_of_agent = u32::MAX;
+        request.assignments[0].configuration.max_iterations_per_move = Some(u32::MAX);
+        request.assignments[0]
+            .configuration
+            .max_search_depth_per_move = Some(u32::MAX);
+
+        let serialized = serde_json::to_value(&request).unwrap();
+        assert_eq!(serialized["numberOfTrial"], u32::MAX);
+        assert_eq!(serialized["maxTurnsPerPlayer"], u32::MAX);
+        assert_eq!(serialized["seedOfGame"], i64::MIN);
+        assert_eq!(serialized["seedOfPlayout"], i64::MAX);
+        assert_eq!(serialized["assignments"][0]["numberOfPlayer"], u32::MAX);
+        assert_eq!(serialized["assignments"][0]["slotOfAgent"], u32::MAX);
+        assert_eq!(serialized["assignments"][0]["seed"], i64::MIN);
+        assert_eq!(
+            serialized["mappingsOfPlayersToAgentsAtInitialization"][0]["numberOfPlayer"],
+            u32::MAX
+        );
+        assert_eq!(
+            serialized["mappingsOfPlayersToAgentsAtInitialization"][0]["slotOfAgent"],
+            u32::MAX
+        );
+        assert_eq!(
+            serialized["assignments"][0]["configuration"]["maxIterationsPerMove"],
+            u32::MAX
+        );
+        assert_eq!(
+            serialized["assignments"][0]["configuration"]["maxSearchDepthPerMove"],
+            u32::MAX
+        );
+
+        let decoded: RequestToExecuteLudiiTrial = serde_json::from_value(serialized).unwrap();
+        assert_eq!(decoded, request);
+    }
+
+    #[test]
+    fn trial_result_preserves_unsigned_32_bit_fields_and_signed_64_bit_durations() {
+        let mut result = result_for_contract_test();
+        result.number_of_winning_player = Some(u32::MAX);
+        result.ranking[0].number_of_player = u32::MAX;
+        result.count_of_setup_moves = u32::MAX;
+        result.count_of_playout_moves = u32::MAX;
+        result.mappings_of_players_to_agents_at_initialization[0].number_of_player = u32::MAX;
+        result.mappings_of_players_to_agents_at_initialization[0].slot_of_agent = u32::MAX;
+        result.mappings_of_players_to_agents_at_completion[0].number_of_player = u32::MAX;
+        result.mappings_of_players_to_agents_at_completion[0].slot_of_agent = u32::MAX;
+        result.timings_of_agents[0].slot_of_agent = u32::MAX;
+        result.timings_of_agents[0].count_of_decisions = u32::MAX;
+        result.timings_of_agents[0].total_thinking_time_in_milliseconds = i64::MAX as u64;
+        result.turns_of_players[0].number_of_player = u32::MAX;
+        result.turns_of_players[0].count_of_turns = u32::MAX;
+        result.duration_in_milliseconds = i64::MAX as u64;
+        result.version_of_move_serialization = u32::MAX;
+
+        let serialized = serde_json::to_value(&result).unwrap();
+        assert_eq!(serialized["numberOfWinningPlayer"], u32::MAX);
+        assert_eq!(serialized["ranking"][0]["numberOfPlayer"], u32::MAX);
+        assert_eq!(serialized["countOfSetupMoves"], u32::MAX);
+        assert_eq!(serialized["countOfPlayoutMoves"], u32::MAX);
+        assert_eq!(
+            serialized["timingsOfAgents"][0]["totalThinkingTimeInMilliseconds"],
+            i64::MAX
+        );
+        assert_eq!(serialized["durationInMilliseconds"], i64::MAX);
+
+        let decoded: ResultOfTrial = serde_json::from_value(serialized).unwrap();
+        assert_eq!(decoded, result);
+    }
+
+    #[test]
+    fn trial_request_requires_non_nullable_fields_and_keeps_options_nullable() {
+        let request = request();
+        let mut serialized = serde_json::to_value(&request).unwrap();
+        serialized.as_object_mut().unwrap().remove("idOfTrial");
+        assert!(serde_json::from_value::<RequestToExecuteLudiiTrial>(serialized).is_err());
+
+        let mut missing_selection_item = serde_json::to_value(&request).unwrap();
+        missing_selection_item["selections"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("nameOfItem");
+        assert!(
+            serde_json::from_value::<RequestToExecuteLudiiTrial>(missing_selection_item).is_err()
+        );
+
+        let mut missing_agent_parameters = serde_json::to_value(&request).unwrap();
+        missing_agent_parameters["assignments"][0]["configuration"]
+            .as_object_mut()
+            .unwrap()
+            .remove("parameters");
+        assert!(
+            serde_json::from_value::<RequestToExecuteLudiiTrial>(missing_agent_parameters).is_err()
+        );
+
+        let mut serialized = serde_json::to_value(&request).unwrap();
+        serialized
+            .as_object_mut()
+            .unwrap()
+            .remove("maxTurnsPerPlayer");
+        serialized["assignments"][0]["configuration"]
+            .as_object_mut()
+            .unwrap()
+            .remove("maxIterationsPerMove");
+        let decoded: RequestToExecuteLudiiTrial = serde_json::from_value(serialized).unwrap();
+        assert_eq!(decoded.max_turns_per_player, None);
+        assert_eq!(
+            decoded.assignments[0].configuration.max_iterations_per_move,
+            None
+        );
+    }
+
+    #[test]
     fn trial_result_uses_the_noun_first_wire_contract() {
-        let result = ResultOfTrial {
-            termination_reason: TerminationReasonOfTrial::GameEnded,
-            number_of_winning_player: Some(1),
-            ranking: vec![RankOfPlayer {
-                number_of_player: 1,
-                rank: 1.0,
-            }],
-            end_type: Some("normal".to_owned()),
-            count_of_setup_moves: 0,
-            count_of_playout_moves: 1,
-            mappings_of_players_to_agents_at_initialization: vec![MappingOfPlayerToAgent {
-                number_of_player: 1,
-                slot_of_agent: 1,
-            }],
-            mappings_of_players_to_agents_at_completion: vec![MappingOfPlayerToAgent {
-                number_of_player: 1,
-                slot_of_agent: 1,
-            }],
-            timings_of_agents: vec![TimingOfAgent {
-                slot_of_agent: 1,
-                count_of_decisions: 1,
-                total_thinking_time_in_milliseconds: 2,
-            }],
-            turns_of_players: vec![TurnsOfPlayer {
-                number_of_player: 1,
-                count_of_turns: 1,
-            }],
-            duration_in_milliseconds: 2,
-            version_of_move_serialization: 1,
-            serialized_moves: vec!["move".to_owned()],
-        };
+        let result = result_for_contract_test();
 
         let serialized = serde_json::to_value(&result).unwrap();
 
@@ -299,7 +430,7 @@ mod tests {
                 .is_none()
         );
 
-        let mut previous_contract = serialized;
+        let mut previous_contract = serialized.clone();
         let result = previous_contract.as_object_mut().unwrap();
         let number_of_winning_player = result.remove("numberOfWinningPlayer").unwrap();
         result.insert("winnerPlayerNumber".to_owned(), number_of_winning_player);
@@ -309,6 +440,92 @@ mod tests {
         let number_of_player = ranking.remove("numberOfPlayer").unwrap();
         ranking.insert("playerNumber".to_owned(), number_of_player);
         assert!(serde_json::from_value::<ResultOfTrial>(previous_contract).is_err());
+
+        let mut nullable_values = serialized.clone();
+        nullable_values
+            .as_object_mut()
+            .unwrap()
+            .remove("numberOfWinningPlayer");
+        nullable_values.as_object_mut().unwrap().remove("endType");
+        let decoded_nullable: ResultOfTrial = serde_json::from_value(nullable_values).unwrap();
+        assert_eq!(decoded_nullable.number_of_winning_player, None);
+        assert_eq!(decoded_nullable.end_type, None);
+
+        let mut missing_required = serialized;
+        missing_required
+            .as_object_mut()
+            .unwrap()
+            .remove("countOfSetupMoves");
+        assert!(serde_json::from_value::<ResultOfTrial>(missing_required).is_err());
+    }
+
+    #[test]
+    fn trial_termination_reasons_use_explicit_camel_case_wire_values() {
+        for (value, wire_value) in [
+            (TerminationReasonOfTrial::GameEnded, "gameEnded"),
+            (
+                TerminationReasonOfTrial::MaxTurnLimitReached,
+                "maxTurnLimitReached",
+            ),
+            (TerminationReasonOfTrial::ForceCancelled, "forceCancelled"),
+            (
+                TerminationReasonOfTrial::ExecutionFailure,
+                "executionFailure",
+            ),
+            (
+                TerminationReasonOfTrial::SimulationStopped,
+                "simulationStopped",
+            ),
+            (
+                TerminationReasonOfTrial::SimulationCancelled,
+                "simulationCancelled",
+            ),
+            (
+                TerminationReasonOfTrial::SimulationFailed,
+                "simulationFailed",
+            ),
+        ] {
+            let serialized = serde_json::to_string(&value).unwrap();
+            assert_eq!(serialized, format!("\"{wire_value}\""));
+            let decoded: TerminationReasonOfTrial = serde_json::from_str(&serialized).unwrap();
+            assert_eq!(decoded, value);
+        }
+        assert!(serde_json::from_str::<TerminationReasonOfTrial>("0").is_err());
+        assert!(serde_json::from_str::<TerminationReasonOfTrial>("\"unknown\"").is_err());
+    }
+
+    #[test]
+    fn every_trial_outcome_variant_uses_the_shared_status_discriminator() {
+        let result = result_for_contract_test();
+        let outcomes = [
+            (
+                OutcomeOfLudiiTrialExecution::Completed {
+                    result: result.clone(),
+                },
+                "completed",
+            ),
+            (
+                OutcomeOfLudiiTrialExecution::Truncated { result },
+                "truncated",
+            ),
+            (
+                OutcomeOfLudiiTrialExecution::Failed {
+                    message_of_failure: "agent failed".to_owned(),
+                },
+                "failed",
+            ),
+        ];
+
+        for (outcome, wire_status) in outcomes {
+            let response = ResponseOfLudiiTrialExecution {
+                outcome: outcome.clone(),
+            };
+            let serialized = serde_json::to_value(&response).unwrap();
+            assert_eq!(serialized["outcome"]["status"], wire_status);
+            let decoded: ResponseOfLudiiTrialExecution =
+                serde_json::from_value(serialized).unwrap();
+            assert_eq!(decoded, response);
+        }
     }
 
     #[test]

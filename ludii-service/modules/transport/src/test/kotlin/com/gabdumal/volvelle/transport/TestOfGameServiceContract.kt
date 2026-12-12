@@ -12,6 +12,9 @@ import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameInspection
 import com.gabdumal.volvelle.transport.games.dto.SelectionModeOfOriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
+import com.gabdumal.volvelle.transport.ludii.dto.LudiiAgentsForGame
+import com.gabdumal.volvelle.transport.ludii.dto.LudiiRegisteredAgent
+import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgentConfigurations
 import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
 import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
 import com.google.gson.JsonParser
@@ -179,27 +182,193 @@ class TestOfGameServiceContract :
             check(compilationObject.keySet() == setOf("successOfCompilation", "diagnostics"))
         }
 
-        test("LSP4J protocol enums use explicit string values instead of ordinal values") {
+        test("LSP4J protocol enums use every explicit string value in both directions") {
             val gson = gsonConfiguredForJsonRpc()
+            val originKinds =
+                listOf(
+                    KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME to "defaultGame",
+                    KindOfOriginDefinitionInLudiiInspection.RULESET to "ruleset",
+                )
+            val selectionModes =
+                listOf(
+                    SelectionModeOfOriginDefinitionInLudiiInspection.FIXED to "fixed",
+                    SelectionModeOfOriginDefinitionInLudiiInspection.VARIATION to "variation",
+                )
+            val terminationReasons =
+                listOf(
+                    TerminationReasonOfTrial.GAME_ENDED to "gameEnded",
+                    TerminationReasonOfTrial.MAX_TURN_LIMIT_REACHED to "maxTurnLimitReached",
+                    TerminationReasonOfTrial.FORCE_CANCELLED to "forceCancelled",
+                    TerminationReasonOfTrial.EXECUTION_FAILURE to "executionFailure",
+                    TerminationReasonOfTrial.SIMULATION_STOPPED to "simulationStopped",
+                    TerminationReasonOfTrial.SIMULATION_CANCELLED to "simulationCancelled",
+                    TerminationReasonOfTrial.SIMULATION_FAILED to "simulationFailed",
+                )
 
-            check(gson.toJson(KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME) == "\"defaultGame\"")
-            check(gson.toJson(KindOfOriginDefinitionInLudiiInspection.RULESET) == "\"ruleset\"")
-            check(gson.toJson(SelectionModeOfOriginDefinitionInLudiiInspection.FIXED) == "\"fixed\"")
-            check(gson.toJson(SelectionModeOfOriginDefinitionInLudiiInspection.VARIATION) == "\"variation\"")
-            check(gson.toJson(TerminationReasonOfTrial.GAME_ENDED) == "\"gameEnded\"")
+            originKinds.forEach { (value, wireValue) ->
+                check(gson.toJson(value) == "\"$wireValue\"")
+                check(gson.fromJson("\"$wireValue\"", KindOfOriginDefinitionInLudiiInspection::class.java) == value)
+            }
+            selectionModes.forEach { (value, wireValue) ->
+                check(gson.toJson(value) == "\"$wireValue\"")
+                check(
+                    gson.fromJson(
+                        "\"$wireValue\"",
+                        SelectionModeOfOriginDefinitionInLudiiInspection::class.java,
+                    ) == value,
+                )
+            }
+            terminationReasons.forEach { (value, wireValue) ->
+                check(gson.toJson(value) == "\"$wireValue\"")
+                check(gson.fromJson("\"$wireValue\"", TerminationReasonOfTrial::class.java) == value)
+            }
 
-            check(
-                gson.fromJson("\"defaultGame\"", KindOfOriginDefinitionInLudiiInspection::class.java) ==
-                    KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME,
-            )
-            check(
-                gson.fromJson("\"variation\"", SelectionModeOfOriginDefinitionInLudiiInspection::class.java) ==
-                    SelectionModeOfOriginDefinitionInLudiiInspection.VARIATION,
-            )
             check(
                 runCatching {
                     gson.fromJson("0", KindOfOriginDefinitionInLudiiInspection::class.java)
                 }.isFailure,
             )
+            check(
+                runCatching {
+                    gson.fromJson("\"unknown\"", KindOfOriginDefinitionInLudiiInspection::class.java)
+                }.isFailure,
+            )
+            check(
+                runCatching {
+                    gson.fromJson("1", SelectionModeOfOriginDefinitionInLudiiInspection::class.java)
+                }.isFailure,
+            )
+            check(
+                runCatching {
+                    gson.fromJson("\"unknown\"", SelectionModeOfOriginDefinitionInLudiiInspection::class.java)
+                }.isFailure,
+            )
+            check(
+                runCatching {
+                    gson.fromJson("2", TerminationReasonOfTrial::class.java)
+                }.isFailure,
+            )
+            check(
+                runCatching {
+                    gson.fromJson("\"game_ended\"", TerminationReasonOfTrial::class.java)
+                }.isFailure,
+            )
+        }
+
+        test("agent-discovery requests and responses enforce required and nullable fields") {
+            val gson = gsonConfiguredForJsonRpc()
+            val agentRequest =
+                RequestToInspectLudiiAgents(
+                    contentOfSource = "(game \"Chess\")",
+                    selections = listOf(SelectionOfOption("Board Size", "5x5")),
+                )
+            val decodedAgentRequest =
+                gson.fromJson(gson.toJson(agentRequest), RequestToInspectLudiiAgents::class.java)
+            check(decodedAgentRequest == agentRequest)
+
+            val configurationRequest = RequestToInspectLudiiAgentConfigurations(listOf("Random", "UCT"))
+            val decodedConfigurationRequest =
+                gson.fromJson(
+                    gson.toJson(configurationRequest),
+                    RequestToInspectLudiiAgentConfigurations::class.java,
+                )
+            check(decodedConfigurationRequest == configurationRequest)
+            check(
+                runCatching {
+                    gson.fromJson("{}", RequestToInspectLudiiAgentConfigurations::class.java)
+                }.isFailure,
+            )
+
+            val gameMetadata =
+                LudiiAgentsForGame(
+                    version = "1.3.14",
+                    javaVersion = "25",
+                    nameOfGame = "Chess",
+                    countOfPlayers = 2,
+                    isAlternating = true,
+                    isSimultaneous = false,
+                    isStochastic = false,
+                    gameRandomnessSeedability = "GUARANTEED",
+                    gameRandomnessSeedabilityDetails = "Game random sources are seeded.",
+                    registeredAgentNames = listOf("Random", "UCT"),
+                    notes = emptyList(),
+                )
+            val gameJson = JsonParser.parseString(gson.toJson(gameMetadata)).asJsonObject
+            val decodedGameMetadata = gson.fromJson(gameJson, LudiiAgentsForGame::class.java)
+            check(decodedGameMetadata == gameMetadata)
+            val missingNotes = gameJson.deepCopy().apply { remove("notes") }
+            check(
+                runCatching {
+                    gson.fromJson(missingNotes, LudiiAgentsForGame::class.java)
+                }.isFailure,
+            )
+
+            val agentJson =
+                """
+                {
+                    "registeredName":"Random",
+                    "seedability":"GUARANTEED",
+                    "seedabilityDetails":"The agent supports deterministic seeding."
+                }
+                """.trimIndent()
+            val decodedAgent = gson.fromJson(agentJson, LudiiRegisteredAgent::class.java)
+            check(decodedAgent.registeredName == "Random")
+            check(decodedAgent.className == null)
+            check(decodedAgent.defaultMaxIterationsPerMove == null)
+            check(decodedAgent.error == null)
+            check(
+                runCatching {
+                    gson.fromJson(
+                        """{"registeredName":"Random","seedability":"GUARANTEED"}""",
+                        LudiiRegisteredAgent::class.java,
+                    )
+                }.isFailure,
+            )
+        }
+
+        test("required JSON fields reject omission while real optional fields remain nullable") {
+            val gson = gsonConfiguredForJsonRpc()
+
+            check(runCatching { gson.fromJson("{}", RequestToInspectGame::class.java) }.isFailure)
+            check(
+                runCatching {
+                    gson.fromJson("{\"options\":[]}", ResponseOfLudiiGameInspection::class.java)
+                }.isFailure,
+            )
+            check(
+                runCatching {
+                    gson.fromJson(
+                        "{\"successOfCompilation\":true}",
+                        ResponseOfLudiiGameCompilation::class.java,
+                    )
+                }.isFailure,
+            )
+            check(
+                runCatching {
+                    gson.fromJson(
+                        "{\"successOfCompilation\":true,\"diagnostics\":null}",
+                        ResponseOfLudiiGameCompilation::class.java,
+                    )
+                }.isFailure,
+            )
+            check(
+                runCatching {
+                    gson.fromJson("{\"contentOfSource\":null}", RequestToInspectGame::class.java)
+                }.isFailure,
+            )
+            check(
+                runCatching {
+                    gson.fromJson("{\"nameOfOption\":\"Board Size\"}", SelectionOfOption::class.java)
+                }.isFailure,
+            )
+
+            val item = gson.fromJson("{\"name\":\"5x5\"}", ItemOfLudiiOption::class.java)
+            check(item.description == null)
+            val diagnostic =
+                gson.fromJson(
+                    "{\"code\":\"GAME_COMPILATION_FAILED\",\"message\":\"Invalid game\"}",
+                    GameDiagnostic::class.java,
+                )
+            check(diagnostic.details == null)
         }
     })

@@ -90,6 +90,42 @@ class TestOfLudiiTrialRequestValidator :
             }
         }
 
+        test("rejects every Ludii Int limit before any narrowing conversion") {
+            val invalidTurnLimit = createRequest(maxTurnsPerPlayer = Int.MAX_VALUE.toLong() + 1L)
+            val invalidIterations =
+                createRequest(
+                    configuration =
+                        ConfigurationOfAgentForTrial(
+                            maxSecondsPerMove = null,
+                            maxIterationsPerMove = Int.MAX_VALUE.toLong() + 1L,
+                            maxSearchDepthPerMove = null,
+                            leniency = null,
+                            parameters = JsonObject(),
+                        ),
+                )
+            val invalidSearchDepth =
+                createRequest(
+                    configuration =
+                        ConfigurationOfAgentForTrial(
+                            maxSecondsPerMove = null,
+                            maxIterationsPerMove = null,
+                            maxSearchDepthPerMove = Int.MAX_VALUE.toLong() + 1L,
+                            leniency = null,
+                            parameters = JsonObject(),
+                        ),
+                )
+
+            shouldThrow<IllegalArgumentException> {
+                validator.validateRequest(invalidTurnLimit, countOfPlayers = 2)
+            }
+            shouldThrow<IllegalArgumentException> {
+                validator.validateRequest(invalidIterations, countOfPlayers = 2)
+            }
+            shouldThrow<IllegalArgumentException> {
+                validator.validateRequest(invalidSearchDepth, countOfPlayers = 2)
+            }
+        }
+
         test("requires one configured initial mapping per player") {
             val request = createRequest().copy(mappingsOfPlayersToAgentsAtInitialization = emptyList())
 

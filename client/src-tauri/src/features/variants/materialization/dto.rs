@@ -82,7 +82,6 @@ pub struct ItemOfLudiiOption {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResponseOfLudiiGameCompilation {
     pub success_of_compilation: bool,
-    #[serde(default)]
     pub diagnostics: Vec<GameDiagnostic>,
 }
 
@@ -97,8 +96,9 @@ pub struct GameDiagnostic {
 #[cfg(test)]
 mod tests {
     use super::{
-        KindOfOriginDefinitionInLudiiInspection, RequestToCompileGame, RequestToInspectGame,
-        ResponseOfLudiiGameCompilation, ResponseOfLudiiGameInspection, SelectionOfOption,
+        ItemOfLudiiOption, KindOfOriginDefinitionInLudiiInspection, RequestToCompileGame,
+        RequestToInspectGame, ResponseOfLudiiGameCompilation, ResponseOfLudiiGameInspection,
+        SelectionModeOfOriginDefinitionInLudiiInspection, SelectionOfOption,
     };
 
     #[test]
@@ -148,14 +148,137 @@ mod tests {
     }
 
     #[test]
+    fn finite_inspection_enums_use_explicit_wire_strings_in_both_directions() {
+        for (value, wire_value) in [
+            (
+                KindOfOriginDefinitionInLudiiInspection::DefaultGame,
+                "defaultGame",
+            ),
+            (KindOfOriginDefinitionInLudiiInspection::Ruleset, "ruleset"),
+        ] {
+            let serialized = serde_json::to_string(&value).unwrap();
+            assert_eq!(serialized, format!("\"{wire_value}\""));
+            let decoded: KindOfOriginDefinitionInLudiiInspection =
+                serde_json::from_str(&serialized).unwrap();
+            assert_eq!(decoded, value);
+        }
+
+        for (value, wire_value) in [
+            (
+                SelectionModeOfOriginDefinitionInLudiiInspection::Fixed,
+                "fixed",
+            ),
+            (
+                SelectionModeOfOriginDefinitionInLudiiInspection::Variation,
+                "variation",
+            ),
+        ] {
+            let serialized = serde_json::to_string(&value).unwrap();
+            assert_eq!(serialized, format!("\"{wire_value}\""));
+            let decoded: SelectionModeOfOriginDefinitionInLudiiInspection =
+                serde_json::from_str(&serialized).unwrap();
+            assert_eq!(decoded, value);
+        }
+
+        assert!(serde_json::from_str::<KindOfOriginDefinitionInLudiiInspection>("0").is_err());
+        assert!(
+            serde_json::from_str::<KindOfOriginDefinitionInLudiiInspection>("\"unknown\"").is_err()
+        );
+        assert!(
+            serde_json::from_str::<SelectionModeOfOriginDefinitionInLudiiInspection>("1").is_err()
+        );
+        assert!(
+            serde_json::from_str::<SelectionModeOfOriginDefinitionInLudiiInspection>("\"unknown\"")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn option_item_selections_are_required_structured_pairs() {
+        let selection = SelectionOfOption {
+            name_of_option: "Board Size".to_owned(),
+            name_of_item: "5x5".to_owned(),
+        };
+        let serialized = serde_json::to_value(&selection).unwrap();
+        assert_eq!(
+            serialized,
+            serde_json::json!({
+                "nameOfOption": "Board Size",
+                "nameOfItem": "5x5"
+            })
+        );
+        assert_eq!(
+            serde_json::from_value::<SelectionOfOption>(serialized.clone()).unwrap(),
+            selection
+        );
+
+        let mut missing_item = serialized;
+        missing_item.as_object_mut().unwrap().remove("nameOfItem");
+        assert!(serde_json::from_value::<SelectionOfOption>(missing_item).is_err());
+    }
+
+    #[test]
+    fn nullable_inspection_fields_accept_null_or_absence_but_required_fields_do_not() {
+        let item: ItemOfLudiiOption =
+            serde_json::from_value(serde_json::json!({ "name": "5x5" })).unwrap();
+        assert_eq!(item.description, None);
+
+        let item_with_null_description: ItemOfLudiiOption =
+            serde_json::from_value(serde_json::json!({
+                "name": "5x5",
+                "description": null
+            }))
+            .unwrap();
+        assert_eq!(item_with_null_description.description, None);
+        assert!(serde_json::from_value::<ItemOfLudiiOption>(serde_json::json!({})).is_err());
+
+        let inspection_without_selection_mode = serde_json::json!({
+            "options": [],
+            "originDefinitions": [{
+                "kind": "ruleset",
+                "displayName": "Tournament",
+                "indexOfDeclaration": 0,
+                "options": [{
+                    "nameOfOption": "Board Size",
+                    "nameOfBaseItem": "5x5",
+                    "namesOfAllowedItems": ["5x5"]
+                }]
+            }]
+        });
+        assert!(
+            serde_json::from_value::<ResponseOfLudiiGameInspection>(
+                inspection_without_selection_mode
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn compilation_response_contains_only_success_and_diagnostics() {
         let response = serde_json::json!({
             "successOfCompilation": false,
-            "diagnostics": [{"code":"GAME_COMPILATION_FAILED","message":"Invalid configuration","details":null}]
+            "diagnostics": [{
+                "code":"GAME_COMPILATION_FAILED",
+                "message":"Invalid configuration",
+                "details":null
+            }]
         });
         let compilation: ResponseOfLudiiGameCompilation = serde_json::from_value(response).unwrap();
         assert!(!compilation.success_of_compilation);
         assert_eq!(compilation.diagnostics[0].code, "GAME_COMPILATION_FAILED");
+        assert!(
+            serde_json::from_value::<ResponseOfLudiiGameCompilation>(serde_json::json!({
+                "successOfCompilation": true
+            }))
+            .is_err()
+        );
+        assert!(
+            serde_json::from_value::<ResponseOfLudiiGameCompilation>(serde_json::json!({
+                "successOfCompilation": true,
+                "diagnostics": null
+            }))
+            .is_err()
+        );
     }
 
     #[test]

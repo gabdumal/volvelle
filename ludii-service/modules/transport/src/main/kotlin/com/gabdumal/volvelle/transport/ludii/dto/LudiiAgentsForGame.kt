@@ -1,12 +1,15 @@
 package com.gabdumal.volvelle.transport.ludii.dto
 
+import com.gabdumal.volvelle.transport.RequiredJsonFields
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 
+@RequiredJsonFields("contentOfSource", "selections")
 data class RequestToInspectLudiiAgents(
     val contentOfSource: String,
     val selections: List<SelectionOfOption>,
 )
 
+@RequiredJsonFields("registeredName", "seedability", "seedabilityDetails")
 data class LudiiRegisteredAgent(
     val registeredName: String,
     val className: String?,
@@ -20,6 +23,19 @@ data class LudiiRegisteredAgent(
     val error: String? = null,
 )
 
+@RequiredJsonFields(
+    "version",
+    "javaVersion",
+    "nameOfGame",
+    "countOfPlayers",
+    "isAlternating",
+    "isSimultaneous",
+    "isStochastic",
+    "gameRandomnessSeedability",
+    "gameRandomnessSeedabilityDetails",
+    "registeredAgentNames",
+    "notes",
+)
 data class LudiiAgentsForGame(
     val version: String,
     val javaVersion: String,
@@ -34,6 +50,7 @@ data class LudiiAgentsForGame(
     val notes: List<String>,
 )
 
+@RequiredJsonFields("registeredNames")
 data class RequestToInspectLudiiAgentConfigurations(
     val registeredNames: List<String>,
 )
