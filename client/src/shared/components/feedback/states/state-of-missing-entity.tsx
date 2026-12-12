@@ -8,6 +8,7 @@ import {
   ReturnToParentAction,
 } from "@/shared/components/feedback/states/return-to-parent-action";
 import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
+import { ScreenReaderAnnouncement } from "@/shared/components/screen-reader-announcement";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
 interface PropsOfStateOfMissingEntity extends Pick<PropsOfFeedback, "headingLevel"> {
@@ -25,9 +26,9 @@ const StateOfMissingEntity = ({
 
   return (
     <div className="flex w-full">
-      <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
+      <ScreenReaderAnnouncement>
         {title}. {description}
-      </span>
+      </ScreenReaderAnnouncement>
 
       <Feedback
         assertive={false}

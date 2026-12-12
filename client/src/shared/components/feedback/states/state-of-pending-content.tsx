@@ -1,6 +1,9 @@
+import type { PropsWithChildren } from "react";
+
 import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
 
+import { ScreenReaderAnnouncement } from "@/shared/components/screen-reader-announcement";
 import { Spinner } from "@/shared/components/ui/spinner";
 
 const variantsOfStateOfPendingContent = cva("flex", {
@@ -43,6 +46,7 @@ const variantsOfLabelOfStateOfPendingContent = cva("inline", {
 
 interface PropsOfStateOfPendingContent
   extends
+    PropsWithChildren,
     VariantProps<typeof variantsOfSpinnerOfStateOfPendingContent>,
     VariantProps<typeof variantsOfStateOfPendingContent> {
   className?: string;
@@ -50,27 +54,33 @@ interface PropsOfStateOfPendingContent
 }
 
 const StateOfPendingContent = ({
+  children = null,
   className,
   label = null,
   size,
   tone,
-}: PropsOfStateOfPendingContent) => (
-  <div className={cn(variantsOfStateOfPendingContent({ tone }), className)}>
-    <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
-      {label === null ? "Loading…" : label}
-    </span>
-
-    <div aria-busy="true">
+}: PropsOfStateOfPendingContent) => {
+  const content = children ?? (
+    <>
       <Spinner aria-hidden="true" className={variantsOfSpinnerOfStateOfPendingContent({ size })} />
-
       {label === null ? null : (
         <span aria-hidden="true" className={variantsOfLabelOfStateOfPendingContent({ size })}>
           {label}
         </span>
       )}
+    </>
+  );
+
+  return (
+    <div className={cn(variantsOfStateOfPendingContent({ tone }), className)}>
+      <ScreenReaderAnnouncement>{label === null ? "Loading…" : label}</ScreenReaderAnnouncement>
+
+      <div aria-busy="true" className={children === null ? "" : "w-full"}>
+        <div aria-hidden="true">{content}</div>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 export { StateOfPendingContent };
 export type { PropsOfStateOfPendingContent };

@@ -1,11 +1,12 @@
 import { IconAlertTriangle, IconRefresh } from "@tabler/icons-react";
-import { useState, useTransition } from "react";
 
 import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 
 import { Feedback } from "@/shared/components/feedback/feedback";
 import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
+import { ScreenReaderAnnouncement } from "@/shared/components/screen-reader-announcement";
 import { Button } from "@/shared/components/ui/button";
+import { useRetryWithFailureTracking } from "@/shared/hooks/use-retry-with-failure-tracking";
 
 const ERROR_REPORT_CONTEXT = { boundary: "feedback", component: "DataRefreshWarning" } as const;
 
@@ -25,14 +26,13 @@ const DataRefreshWarning = ({
   headingLevel,
   onRetry,
 }: PropsOfDataRefreshWarning) => {
-  const [isPending, startTransition] = useTransition();
-  const [retryFailure, setRetryFailure] = useState<{
-    error: unknown;
-    sourceError: unknown;
-  } | null>(null);
-  const retryFailureIsCurrent = retryFailure !== null && Object.is(retryFailure.sourceError, error);
-  const errorToDisplay = retryFailureIsCurrent ? retryFailure.error : error;
-  const hasRetryFailed = retryFailureIsCurrent;
+  const {
+    error: errorToDisplay,
+    hasFailed: hasRetryFailed,
+    isPending,
+    retry,
+  } = useRetryWithFailureTracking({ error, onRetry });
+  const handleRetry = retry;
 
   let descriptionOfStatus = description;
 
@@ -42,17 +42,6 @@ const DataRefreshWarning = ({
     descriptionOfStatus =
       "The refresh failed again. The previously loaded information is still displayed and may be out of date.";
   }
-
-  const handleRetry = (): void => {
-    setRetryFailure(null);
-    startTransition(async () => {
-      try {
-        await onRetry();
-      } catch (retryError: unknown) {
-        setRetryFailure({ error: retryError, sourceError: error });
-      }
-    });
-  };
 
   const actions = (
     <ContainerOfPills>
@@ -65,9 +54,9 @@ const DataRefreshWarning = ({
 
   return (
     <div className="flex w-full">
-      <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
+      <ScreenReaderAnnouncement>
         Showing previously loaded information. {descriptionOfStatus}
-      </span>
+      </ScreenReaderAnnouncement>
 
       <Feedback
         assertive={false}

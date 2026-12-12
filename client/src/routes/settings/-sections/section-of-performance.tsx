@@ -8,6 +8,10 @@ import { keysOfMachine, queriesOfMachine } from "@/features/machine/data-access/
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
 import { Section } from "@/shared/components/layout/section";
+import {
+  EntryOfDescriptionList,
+  ListOfDescriptionEntries,
+} from "@/shared/components/resources/list-of-description-entries";
 import { Button } from "@/shared/components/ui/button";
 import {
   Field,
@@ -33,13 +37,6 @@ const isModeOfSimulationWorkers = (value: unknown): value is ModeOfSimulationWor
 
 const formatMemoryInGibibytes = (bytes: string): string =>
   `${(Number(bytes) / BYTES_PER_GIBIBYTE).toFixed(DECIMAL_PLACES_OF_MEMORY)} GiB`;
-
-const MachineInformation = ({ label, value }: { label: string; value: string }) => (
-  <div className="flex min-w-0 flex-col gap-1">
-    <dt className="text-sm text-muted-foreground">{label}</dt>
-    <dd className="text-sm font-medium wrap-anywhere">{value}</dd>
-  </div>
-);
 
 const SectionOfPerformance = () => {
   const queryClient = useQueryClient();
@@ -197,16 +194,30 @@ const SectionOfPerformance = () => {
         {mutationOfWorkerPreference.error === null ? null : (
           <FieldError>{mutationOfWorkerPreference.error.message}</FieldError>
         )}
-        <dl className="grid grid-cols-1 gap-x-8 gap-y-2 @md/page:grid-cols-2">
-          <MachineInformation
-            label="Current pool capacity"
-            value={`${settings.activeWorkerCapacity} workers`}
-          />
-          <MachineInformation
-            label="Saved capacity after restart"
-            value={`${settings.workerCapacityAfterRestart} workers`}
-          />
-        </dl>
+        <ListOfDescriptionEntries className="grid-cols-1 gap-x-8 gap-y-2 @md/page:grid-cols-2">
+          <EntryOfDescriptionList
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">
+                Current pool capacity
+              </span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {settings.activeWorkerCapacity} workers
+          </EntryOfDescriptionList>
+          <EntryOfDescriptionList
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">
+                Saved capacity after restart
+              </span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {settings.workerCapacityAfterRestart} workers
+          </EntryOfDescriptionList>
+        </ListOfDescriptionEntries>
         {mutationOfWorkerPreference.isSuccess ? (
           <p className="text-sm text-muted-foreground" role="status">
             Saved locally. Restart Volvelle for the saved worker capacity to take effect.
@@ -228,31 +239,74 @@ const SectionOfPerformance = () => {
           Hardware and operating-system information detected on this computer. These values are
           informational and are not application resource limits.
         </FieldDescription>
-        <dl className="grid grid-cols-1 gap-x-8 gap-y-4 @md/page:grid-cols-2">
-          <MachineInformation label="Processor" value={capabilities.cpuModel} />
-          <MachineInformation label="Architecture" value={capabilities.architecture} />
-          <MachineInformation
-            label="Physical cores"
-            value={capabilities.physicalCoreCount?.toString() ?? "Unavailable"}
-          />
-          <MachineInformation
-            label="Logical processors"
-            value={capabilities.logicalProcessorCount.toString()}
-          />
-          <MachineInformation
-            label="Available parallelism"
-            value={capabilities.availableParallelism.toString()}
-          />
-          <MachineInformation
-            label="Total memory"
-            value={formatMemoryInGibibytes(capabilities.totalMemoryBytes)}
-          />
-          <MachineInformation
-            label="Available memory"
-            value={formatMemoryInGibibytes(capabilities.availableMemoryBytes)}
-          />
-          <MachineInformation label="Operating system" value={capabilities.operatingSystem} />
-        </dl>
+        <ListOfDescriptionEntries className="grid-cols-1 gap-x-8 gap-y-4 @md/page:grid-cols-2">
+          <EntryOfDescriptionList
+            orientation="vertical"
+            term={<span className="text-sm font-normal text-muted-foreground">Processor</span>}
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {capabilities.cpuModel}
+          </EntryOfDescriptionList>
+          <EntryOfDescriptionList
+            orientation="vertical"
+            term={<span className="text-sm font-normal text-muted-foreground">Architecture</span>}
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {capabilities.architecture}
+          </EntryOfDescriptionList>
+          <EntryOfDescriptionList
+            orientation="vertical"
+            term={<span className="text-sm font-normal text-muted-foreground">Physical cores</span>}
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {capabilities.physicalCoreCount?.toString() ?? "Unavailable"}
+          </EntryOfDescriptionList>
+          <EntryOfDescriptionList
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">Logical processors</span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {capabilities.logicalProcessorCount.toString()}
+          </EntryOfDescriptionList>
+          <EntryOfDescriptionList
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">
+                Available parallelism
+              </span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {capabilities.availableParallelism.toString()}
+          </EntryOfDescriptionList>
+          <EntryOfDescriptionList
+            orientation="vertical"
+            term={<span className="text-sm font-normal text-muted-foreground">Total memory</span>}
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {formatMemoryInGibibytes(capabilities.totalMemoryBytes)}
+          </EntryOfDescriptionList>
+          <EntryOfDescriptionList
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">Available memory</span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {formatMemoryInGibibytes(capabilities.availableMemoryBytes)}
+          </EntryOfDescriptionList>
+          <EntryOfDescriptionList
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">Operating system</span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {capabilities.operatingSystem}
+          </EntryOfDescriptionList>
+        </ListOfDescriptionEntries>
       </FieldSet>
     </Section>
   );

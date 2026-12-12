@@ -1,6 +1,5 @@
 import { IconProgressAlert, IconRefresh } from "@tabler/icons-react";
 import { cn } from "cn";
-import { useState, useTransition } from "react";
 
 import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 
@@ -10,7 +9,9 @@ import {
   ReturnToParentAction,
 } from "@/shared/components/feedback/states/return-to-parent-action";
 import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
+import { ScreenReaderAnnouncement } from "@/shared/components/screen-reader-announcement";
 import { Button } from "@/shared/components/ui/button";
+import { useRetryWithFailureTracking } from "@/shared/hooks/use-retry-with-failure-tracking";
 
 const ERROR_REPORT_CONTEXT = {
   boundary: "feedback",
@@ -34,14 +35,13 @@ const StateOfDataLoadingError = ({
   returnToParent,
   title,
 }: PropsOfStateOfDataLoadingError) => {
-  const [isPending, startTransition] = useTransition();
-  const [retryFailure, setRetryFailure] = useState<{
-    error: unknown;
-    sourceError: unknown;
-  } | null>(null);
-  const retryFailureIsCurrent = retryFailure !== null && Object.is(retryFailure.sourceError, error);
-  const errorToDisplay = retryFailureIsCurrent ? retryFailure.error : error;
-  const hasRetryFailed = retryFailureIsCurrent;
+  const {
+    error: errorToDisplay,
+    hasFailed: hasRetryFailed,
+    isPending,
+    retry,
+  } = useRetryWithFailureTracking({ error, onRetry });
+  const handleRetry = retry;
   const descriptionOfError = hasRetryFailed
     ? `${description} The retry failed; this content is still unavailable.`
     : description;
@@ -49,22 +49,9 @@ const StateOfDataLoadingError = ({
     ? `${title}. Retrying now.`
     : `${title}. ${descriptionOfError}`;
 
-  const handleRetry = (): void => {
-    setRetryFailure(null);
-    startTransition(async () => {
-      try {
-        await onRetry();
-      } catch (retryError: unknown) {
-        setRetryFailure({ error: retryError, sourceError: error });
-      }
-    });
-  };
-
   return (
     <div className="flex w-full">
-      <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
-        {announcementOfError}
-      </span>
+      <ScreenReaderAnnouncement>{announcementOfError}</ScreenReaderAnnouncement>
 
       <Feedback
         assertive={false}

@@ -1,5 +1,5 @@
 import type { RowData, SortingState } from "@tanstack/react-table";
-import type { ReactNode } from "react";
+import type { PropsWithChildren } from "react";
 
 import type { InstanceOfDataTable } from "@/shared/components/collections/data-table/core/types-of-data-table";
 
@@ -17,8 +17,7 @@ interface OptionForMobileSort {
   label: string;
 }
 
-interface PropsOfToolbarOfDataTable<TData extends RowData> {
-  children?: ReactNode;
+interface PropsOfToolbarOfDataTable<TData extends RowData> extends PropsWithChildren {
   labelForSearch: string;
   mobileSort?: OptionForMobileSort;
   table: InstanceOfDataTable<TData>;

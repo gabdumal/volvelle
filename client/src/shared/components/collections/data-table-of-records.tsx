@@ -20,6 +20,7 @@ import { DataTable } from "@/shared/components/collections/data-table/core/data-
 import { FrameOfDataTable } from "@/shared/components/collections/data-table/layout/frame-of-data-table";
 import { ViewOfDataTable } from "@/shared/components/collections/data-table/views/view-of-data-table";
 import { SkeletonOfMobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
+import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import {
   Table,
@@ -85,12 +86,8 @@ const SkeletonOfDataTable = ({
   responsiveMode = "mobile-cards",
   sizeOfFilters = "default",
 }: PropsOfSkeletonOfDataTable) => (
-  <>
-    <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
-      {label}
-    </span>
-
-    <div aria-busy="true" aria-hidden="true" className="flex w-full min-w-0 flex-col gap-3">
+  <StateOfPendingContent className="w-full" label={label}>
+    <div className="flex w-full min-w-0 flex-col gap-3">
       <SkeletonOfToolbarOfDataTable
         countOfFilters={countOfFilters}
         isMobileSortVisible={responsiveMode === "mobile-cards"}
@@ -139,7 +136,7 @@ const SkeletonOfDataTable = ({
 
       <SkeletonOfPaginationOfDataTable />
     </div>
-  </>
+  </StateOfPendingContent>
 );
 
 const DataTableOfRecords = <TData extends RowData>({

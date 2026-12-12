@@ -19,6 +19,7 @@ import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototyp
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
+import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
 import { ActionsOfDetailsOfResource } from "@/shared/components/resources/actions-of-details-of-resource";
@@ -82,7 +83,11 @@ const SectionOfVariantConfiguration = ({
       case "loading":
         return {
           error: null,
-          options: <Skeleton aria-label="Loading options" className="h-[23.98px] w-40" />,
+          options: (
+            <StateOfPendingContent label="Loading options…">
+              <Skeleton className="h-[23.98px] w-40" />
+            </StateOfPendingContent>
+          ),
           refreshError: null,
         };
 

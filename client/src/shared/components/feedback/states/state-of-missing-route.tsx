@@ -2,6 +2,7 @@ import { IconCompass, IconHome } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
 import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
+import { HeadingBlock } from "@/shared/components/layout/heading-block";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 
@@ -22,7 +23,7 @@ const Message = () => (
     <p className="text-sm font-medium tracking-widest text-muted-foreground uppercase">
       Page not found
     </p>
-    <h1 className="heading-1">We couldn&apos;t find that page</h1>
+    <HeadingBlock title="We couldn't find that page" />
     <p className="mx-auto max-w-md text-muted-foreground">
       The address may be incorrect, or the page you&apos;re looking for may have moved.
     </p>
@@ -31,10 +32,6 @@ const Message = () => (
 
 const StateOfMissingRoute = () => (
   <>
-    <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
-      Page not found. We couldn&apos;t find that page. The address may be incorrect, or the page
-      you&apos;re looking for may have moved.
-    </span>
     <Illustration />
     <Message />
 

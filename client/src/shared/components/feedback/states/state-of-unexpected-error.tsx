@@ -6,6 +6,7 @@ import {
   ReturnToParentAction,
 } from "@/shared/components/feedback/states/return-to-parent-action";
 import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
+import { ScreenReaderAnnouncement } from "@/shared/components/screen-reader-announcement";
 
 const ERROR_REPORT_CONTEXT = {
   boundary: "route",
@@ -19,9 +20,9 @@ interface PropsOfStateOfUnexpectedError {
 
 const StateOfUnexpectedError = ({ error, returnToParent }: PropsOfStateOfUnexpectedError) => (
   <div className="flex w-full">
-    <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
+    <ScreenReaderAnnouncement>
       Something went wrong. An unexpected error prevented this content from being displayed.
-    </span>
+    </ScreenReaderAnnouncement>
 
     <Feedback
       assertive={false}

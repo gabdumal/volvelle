@@ -6,7 +6,12 @@ import type {
 
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
+import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
 import { Section } from "@/shared/components/layout/section";
+import {
+  EntryOfDescriptionList,
+  ListOfDescriptionEntries,
+} from "@/shared/components/resources/list-of-description-entries";
 import { Alert } from "@/shared/components/ui/alert";
 import { Badge } from "@/shared/components/ui/badge";
 import { Skeleton } from "@/shared/components/ui/skeleton";
@@ -96,33 +101,32 @@ const SectionOfOriginDefinitions = ({
               {origin.options.length === EMPTY ? (
                 <p className="text-sm text-muted-foreground">No option definitions.</p>
               ) : (
-                <div className="flex min-w-0 flex-col gap-2">
+                <ListOfDescriptionEntries className="gap-y-2 text-sm">
                   {origin.options.map((optionDefinition) => (
-                    <dl className="flex min-w-0 text-sm" key={optionDefinition.idOfOption}>
-                      <div className="flex min-w-0 flex-col gap-1">
-                        <dt className="font-medium text-foreground">
-                          {labelOfOption(options, optionDefinition.idOfOption)}
-                        </dt>
-                        <dd className="flex flex-wrap gap-1">
-                          {optionDefinition.idsOfAllowedItems.map((idOfItem) => {
-                            const isBaseItem = idOfItem === optionDefinition.idOfBaseItem;
-                            return (
-                              <Badge
-                                aria-label={isBaseItem ? "Base item" : ""}
-                                className="gap-1"
-                                key={idOfItem}
-                                title={isBaseItem ? "Base item" : ""}
-                                variant={isBaseItem ? "default" : "secondary"}
-                              >
-                                {labelOfItem(options, optionDefinition.idOfOption, idOfItem)}
-                              </Badge>
-                            );
-                          })}
-                        </dd>
+                    <EntryOfDescriptionList
+                      key={optionDefinition.idOfOption}
+                      orientation="vertical"
+                      term={labelOfOption(options, optionDefinition.idOfOption)}
+                    >
+                      <div className="flex flex-wrap gap-1">
+                        {optionDefinition.idsOfAllowedItems.map((idOfItem) => {
+                          const isBaseItem = idOfItem === optionDefinition.idOfBaseItem;
+                          return (
+                            <Badge
+                              aria-label={isBaseItem ? "Base item" : ""}
+                              className="gap-1"
+                              key={idOfItem}
+                              title={isBaseItem ? "Base item" : ""}
+                              variant={isBaseItem ? "default" : "secondary"}
+                            >
+                              {labelOfItem(options, optionDefinition.idOfOption, idOfItem)}
+                            </Badge>
+                          );
+                        })}
                       </div>
-                    </dl>
+                    </EntryOfDescriptionList>
                   ))}
-                </div>
+                </ListOfDescriptionEntries>
               )}
             </Section>
           </li>
@@ -151,22 +155,27 @@ const SectionOfPrototypeConfiguration = ({
     switch (stateOfPrototypeConfiguration.kind) {
       case "loading":
         return (
-          <div aria-label="Loading prototype configuration" className="flex flex-col gap-6">
-            <div className="flex flex-col gap-3">
-              <Skeleton className="h-6.75 w-[152.11px]" />
-              <div className="grid gap-3 @2xl/page:grid-cols-2">
-                <Skeleton className="h-30 w-full" />
-                <Skeleton className="h-30 w-full" />
+          <StateOfPendingContent
+            className="flex-col gap-6"
+            label="Loading prototype configuration…"
+          >
+            <div className="flex flex-col gap-6">
+              <div className="flex flex-col gap-3">
+                <Skeleton className="h-6.75 w-[152.11px]" />
+                <div className="grid gap-3 @2xl/page:grid-cols-2">
+                  <Skeleton className="h-30 w-full" />
+                  <Skeleton className="h-30 w-full" />
+                </div>
+              </div>
+              <div className="flex flex-col gap-3">
+                <Skeleton className="h-6.75 w-[208.72px]" />
+                <div className="grid gap-3 @2xl/page:grid-cols-2">
+                  <Skeleton className="h-30 w-full" />
+                  <Skeleton className="h-30 w-full" />
+                </div>
               </div>
             </div>
-            <div className="flex flex-col gap-3">
-              <Skeleton className="h-6.75 w-[208.72px]" />
-              <div className="grid gap-3 @2xl/page:grid-cols-2">
-                <Skeleton className="h-30 w-full" />
-                <Skeleton className="h-30 w-full" />
-              </div>
-            </div>
-          </div>
+          </StateOfPendingContent>
         );
 
       case "error":

@@ -1,6 +1,6 @@
 import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
-import { type ComponentProps, type ReactNode, useMemo } from "react";
+import { type ComponentProps, type PropsWithChildren, type ReactNode, useMemo } from "react";
 
 import { Label } from "@/shared/components/ui/label";
 import { Separator } from "@/shared/components/ui/separator";
@@ -143,9 +143,7 @@ const FieldSeparator = ({
   children,
   className,
   ...props
-}: ComponentProps<"div"> & {
-  children?: ReactNode;
-}) => {
+}: ComponentProps<"div"> & PropsWithChildren) => {
   const childrenAreRenderable = hasRenderableContent(children);
 
   return (

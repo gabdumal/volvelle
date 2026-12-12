@@ -7,6 +7,7 @@ import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for
 import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
+import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
 import { Section } from "@/shared/components/layout/section";
 import { Alert } from "@/shared/components/ui/alert";
 import { Badge } from "@/shared/components/ui/badge";
@@ -32,14 +33,10 @@ export const SectionOfWaitingQueue = ({
     switch (stateOfQueue.kind) {
       case "loading":
         return (
-          <>
-            <span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
-              Loading waiting queue…
-            </span>
-            <div aria-busy="true" aria-hidden="true" className="grid gap-2">
+          <StateOfPendingContent className="flex-col" label="Loading waiting queue…">
+            <div className="grid gap-2">
               {PLACEHOLDERS_OF_SIMULATION_QUEUE.map((placeholder) => (
                 <div
-                  aria-hidden="true"
                   className="grid grid-cols-[auto_1fr] items-center gap-3 rounded-2xl border p-3"
                   key={placeholder}
                 >
@@ -54,7 +51,7 @@ export const SectionOfWaitingQueue = ({
                 </div>
               ))}
             </div>
-          </>
+          </StateOfPendingContent>
         );
 
       case "error":

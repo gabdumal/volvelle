@@ -107,13 +107,13 @@ const ViewOfDataTable = <TData extends RowData>({
       </div>
 
       {MobileRow && responsiveMode === "mobile-cards" ? (
-        <div className="grid min-w-0 gap-2 @2xl/page:hidden" role="list">
+        <ul className="grid min-w-0 gap-2 @2xl/page:hidden">
           {visibleRows.map((row) => (
-            <div key={row.id} role="listitem">
+            <li key={row.id}>
               <MobileRow record={row.original} />
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       ) : null}
     </>
   );

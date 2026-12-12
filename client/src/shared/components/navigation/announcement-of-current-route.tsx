@@ -1,6 +1,8 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import { ScreenReaderAnnouncement } from "@/shared/components/screen-reader-announcement";
+
 const AnnouncementOfCurrentRoute = () => {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const previousPathname = useRef<string | null>(null);
@@ -60,11 +62,7 @@ const AnnouncementOfCurrentRoute = () => {
     };
   }, [pathname]);
 
-  return (
-    <div aria-atomic="true" aria-live="polite" className="sr-only" role="status">
-      {announcement}
-    </div>
-  );
+  return <ScreenReaderAnnouncement>{announcement}</ScreenReaderAnnouncement>;
 };
 
 export { AnnouncementOfCurrentRoute };

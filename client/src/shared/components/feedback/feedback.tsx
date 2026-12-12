@@ -7,6 +7,7 @@ import type { HeadingLevelOfSection } from "@/shared/components/layout/section";
 import type { ContextOfErrorReport } from "@/shared/diagnostics/report-error";
 
 import { ErrorDetails } from "@/shared/components/feedback/error-details";
+import { ScreenReaderAnnouncement } from "@/shared/components/screen-reader-announcement";
 import {
   Empty,
   EmptyContent,
@@ -113,9 +114,9 @@ const Feedback = ({
   return (
     <Empty className={cn(variantsOfFeedback({ border, tone }), className)}>
       {assertive ? (
-        <span aria-atomic="true" className="sr-only" role="alert">
+        <ScreenReaderAnnouncement priority="assertive">
           {title}. {description}
-        </span>
+        </ScreenReaderAnnouncement>
       ) : null}
 
       <EmptyHeader>
