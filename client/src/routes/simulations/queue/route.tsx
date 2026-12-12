@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 
 import type {
   ResponseOfSimulationQueueStatus_Serialize,
@@ -9,6 +9,7 @@ import type {
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for-simulation-status";
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
+import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
@@ -96,14 +97,10 @@ const SectionOfWorkerPoolUtilization = ({
 };
 
 interface PropsOfSectionOfActiveSimulation {
-  hasQueueStatusData: boolean;
   idOfActiveSimulation: string | null;
 }
 
-const SectionOfActiveSimulation = ({
-  hasQueueStatusData,
-  idOfActiveSimulation,
-}: PropsOfSectionOfActiveSimulation) => {
+const SectionOfActiveSimulation = ({ idOfActiveSimulation }: PropsOfSectionOfActiveSimulation) => {
   const queryOfActiveSimulation = useQuery({
     ...queriesOfSimulation.detail(idOfActiveSimulation ?? ""),
     enabled: idOfActiveSimulation !== null,
@@ -139,7 +136,7 @@ const SectionOfActiveSimulation = ({
     }
   })();
 
-  const simulationDetails = (() => {
+  const content = (() => {
     switch (stateOfActiveSimulation.kind) {
       case "loading":
         return <StateOfPendingContent label="Loading active simulation…" />;
@@ -169,72 +166,91 @@ const SectionOfActiveSimulation = ({
 
             <ListOfDescriptionEntries>
               <EntryOfDescriptionList term="Name">
-                {stateOfActiveSimulation.data.name}
+                <ButtonForEntityName
+                  nativeButton={false}
+                  render={
+                    <Link
+                      params={{
+                        idOfProject: stateOfActiveSimulation.data.idOfProject,
+                        idOfPrototype: stateOfActiveSimulation.data.idOfPrototype,
+                        idOfSimulation: stateOfActiveSimulation.data.id,
+                        idOfVariant: stateOfActiveSimulation.data.idOfVariant,
+                      }}
+                      to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation"
+                    />
+                  }
+                >
+                  {stateOfActiveSimulation.data.name}
+                </ButtonForEntityName>
               </EntryOfDescriptionList>
-              <EntryOfDescriptionList term="Trials requested">
-                <span className="tabular-nums">
-                  {stateOfActiveSimulation.data.countOfTrialsRequested.toLocaleString()}
-                </span>
+              <EntryOfDescriptionList term="Trial progress">
+                {(() => {
+                  switch (stateOfActiveSimulationSummary.kind) {
+                    case "loading":
+                      return (
+                        <StateOfPendingContent label="Loading active simulation trial progress…" />
+                      );
+
+                    case "error":
+                      return (
+                        <StateOfDataLoadingError
+                          description="Trial progress for the active simulation could not be loaded."
+                          error={stateOfActiveSimulationSummary.error}
+                          headingLevel="h3"
+                          onRetry={retryActiveSimulationSummary}
+                          title="Trial progress unavailable"
+                        />
+                      );
+
+                    case "data":
+                      return (
+                        <>
+                          {typeof stateOfActiveSimulationSummary.refreshError !== "undefined" && (
+                            <DataRefreshWarning
+                              error={stateOfActiveSimulationSummary.refreshError}
+                              headingLevel="h3"
+                              onRetry={retryActiveSimulationSummary}
+                            />
+                          )}
+
+                          <ProgressOfSimulation summary={stateOfActiveSimulationSummary.data} />
+                        </>
+                      );
+
+                    case "idle":
+                      return (
+                        <StateOfPendingContent label="Loading active simulation trial progress…" />
+                      );
+
+                    default: {
+                      const unhandledState: never = stateOfActiveSimulationSummary;
+                      throw new Error("Unsupported active-simulation summary query state.", {
+                        cause: unhandledState,
+                      });
+                    }
+                  }
+                })()}
               </EntryOfDescriptionList>
             </ListOfDescriptionEntries>
           </>
         );
 
       case "idle":
-        return null;
+        switch (idOfActiveSimulation) {
+          case null:
+            return (
+              <Alert className="text-muted-foreground" role="note">
+                The execution slot is available. A queued simulation will start when one is waiting.
+              </Alert>
+            );
+
+          default:
+            return <StateOfPendingContent label="Loading active simulation…" />;
+        }
 
       default: {
         const unhandledState: never = stateOfActiveSimulation;
         throw new Error("Unsupported active-simulation query state.", { cause: unhandledState });
-      }
-    }
-  })();
-
-  const trialProgress = (() => {
-    switch (stateOfActiveSimulationSummary.kind) {
-      case "loading":
-        return (
-          <Section headingLevel="h3" title="Trial progress">
-            <StateOfPendingContent label="Loading active simulation trial progress…" />
-          </Section>
-        );
-
-      case "error":
-        return (
-          <Section headingLevel="h3" title="Trial progress">
-            <StateOfDataLoadingError
-              description="Trial progress for the active simulation could not be loaded."
-              error={stateOfActiveSimulationSummary.error}
-              headingLevel="h3"
-              onRetry={retryActiveSimulationSummary}
-              title="Trial progress unavailable"
-            />
-          </Section>
-        );
-
-      case "data":
-        return (
-          <Section headingLevel="h3" title="Trial progress">
-            {typeof stateOfActiveSimulationSummary.refreshError !== "undefined" && (
-              <DataRefreshWarning
-                error={stateOfActiveSimulationSummary.refreshError}
-                headingLevel="h3"
-                onRetry={retryActiveSimulationSummary}
-              />
-            )}
-
-            <ProgressOfSimulation summary={stateOfActiveSimulationSummary.data} />
-          </Section>
-        );
-
-      case "idle":
-        return null;
-
-      default: {
-        const unhandledState: never = stateOfActiveSimulationSummary;
-        throw new Error("Unsupported active-simulation summary query state.", {
-          cause: unhandledState,
-        });
       }
     }
   })();
@@ -247,14 +263,7 @@ const SectionOfActiveSimulation = ({
       pills={statusBadge}
       title="Active simulation"
     >
-      {simulationDetails}
-      {trialProgress}
-
-      {hasQueueStatusData && idOfActiveSimulation === null && (
-        <Alert className="text-muted-foreground" role="note">
-          The execution slot is available. A queued simulation will start when one is waiting.
-        </Alert>
-      )}
+      {content}
     </Section>
   );
 };
@@ -385,23 +394,6 @@ const OverviewOfSimulationQueue = () => {
     await queryOfQueue.refetch({ throwOnError: true });
   };
 
-  const idOfActiveSimulation = (() => {
-    switch (stateOfQueueStatus.kind) {
-      case "data":
-        return stateOfQueueStatus.data.idOfActiveSimulation;
-
-      case "error":
-      case "loading":
-      case "idle":
-        return null;
-
-      default: {
-        const unhandledState: never = stateOfQueueStatus;
-        throw new Error("Unsupported queue-status query state.", { cause: unhandledState });
-      }
-    }
-  })();
-
   const countOfQueuedSimulations = (() => {
     switch (stateOfQueue.kind) {
       case "data":
@@ -432,16 +424,34 @@ const OverviewOfSimulationQueue = () => {
     }
   })();
 
+  const sectionOfActiveSimulation = (() => {
+    switch (stateOfQueueStatus.kind) {
+      case "data":
+        return (
+          <SectionOfActiveSimulation
+            idOfActiveSimulation={stateOfQueueStatus.data.idOfActiveSimulation}
+          />
+        );
+
+      case "error":
+      case "loading":
+      case "idle":
+        return null;
+
+      default: {
+        const unhandledState: never = stateOfQueueStatus;
+        throw new Error("Unsupported queue-status query state.", { cause: unhandledState });
+      }
+    }
+  })();
+
   return (
     <>
       <SectionOfWorkerPoolUtilization
         onRetry={retryQueueStatus}
         stateOfQueueStatus={stateOfQueueStatus}
       />
-      <SectionOfActiveSimulation
-        hasQueueStatusData={stateOfQueueStatus.kind === "data"}
-        idOfActiveSimulation={idOfActiveSimulation}
-      />
+      {sectionOfActiveSimulation}
       <SectionOfWaitingQueue
         countOfQueuedSimulations={countOfQueuedSimulations}
         onRetry={retryQueue}

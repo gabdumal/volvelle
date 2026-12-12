@@ -1,6 +1,6 @@
 # Simulation queue page consistency plan
 
-**Status:** Phases 1 and 2 source implementation complete; generated bindings and validation for Phase 1, plus frontend validation for Phase 2, remain pending. Phases 3–5 not started.
+**Status:** Phases 1–3 source implementation complete. Full validation for Phases 1–3 remains pending. Phases 4–5 not started.
 
 **Scope:** Frontend presentation, simulation-detail navigation contract, queue read path, tests, and supporting documentation.
 
@@ -26,6 +26,8 @@ Preserve the current nested detail URL:
 It deliberately carries parent context used by detail breadcrumbs, route ownership validation, edit navigation, and return-to-parent errors. Do not introduce a parallel `/simulations/$idOfSimulation` detail route for this change. Instead, make the detail response provide the missing route identifiers so the global queue can construct the established URL safely.
 
 ## 2. Findings in the current implementation
+
+The findings below describe the baseline that motivated this plan; the implementation state of each phase is tracked in Section 4.
 
 ### 2.1 Active simulation combines two different section structures
 
@@ -137,7 +139,7 @@ The waiting-queue and worker-pool sections should continue to define their `Sect
 
 ### Phase 1 — Define a route-capable simulation details response
 
-**Implementation state:** The Rust details DTO, joined persistence projection, Tauri details command, FIFO queue join, Zod schema, fixtures, and regression-test source are present. The checked-in Specta TypeScript bindings still need to be regenerated from the Rust source, and the phase is not considered validated until the Rust and frontend checks below pass.
+**Implementation state:** The Rust details DTO, joined persistence projection, Tauri details command, FIFO queue join, Zod schema, fixtures, regression-test source, and corresponding route-capable fields in the checked-in Specta TypeScript bindings are present. The phase is not considered validated until the Rust and frontend checks below pass.
 
 The latest Clippy run exposed two stale coordinator-test assertions that treated `QueuedSimulation.simulation` as the domain `Simulation`. It is a `SimulationWithAncestry` wrapper, so the assertions now access the underlying aggregate through `queued[index].simulation.simulation.id()`.
 
@@ -161,6 +163,8 @@ This is a breaking Tauri response-contract change; update every affected consume
 4. `progress-of-simulation.test.tsx` verifies that the progress denominator and all per-status counts are rendered from the same summary response.
 
 ### Phase 3 — Recompose the queue active-simulation section
+
+**Implementation state:** Source changes are implemented in `client/src/routes/simulations/queue/route.tsx`. Queue-status loading/error no longer renders an empty active section; active details and summary now render through one outer section and a nested Trial progress entry. Frontend tests and full type/lint/format checks remain pending.
 
 1. Make `OverviewOfSimulationQueue` render the active section only for successful queue-status data; distinguish an absent active simulation from queue-status loading/error.
 2. Remove `hasQueueStatusData` and its redundant null-state coordination.
@@ -219,7 +223,7 @@ Update the documentation to reflect the implementation that already exists and t
 Run from `client/`:
 
 ```sh
-pnpm check
+pnpm check:fix
 pnpm test
 pnpm build
 ```
