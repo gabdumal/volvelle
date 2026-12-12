@@ -91,18 +91,14 @@ impl CoordinatorOfSimulations {
         application: AppHandle,
         database: SqlitePool,
         database_changes: PublisherOfDatabaseChanges,
+        worker_capacity: usize,
     ) -> Self {
         let application_for_worker = application.clone();
         let worker_factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
             RuntimeOfLudii::start_simulation_worker(&application_for_worker)
                 .map(|worker| Arc::new(worker) as Arc<dyn WorkerOfLudiiTrialExecution>)
         });
-        Self::with_worker_pool_capacity(
-            database,
-            worker_factory,
-            crate::infrastructure::machine_resources::available_parallelism_of_process(),
-            database_changes,
-        )
+        Self::with_worker_pool_capacity(database, worker_factory, worker_capacity, database_changes)
     }
 
     #[cfg(test)]
@@ -132,6 +128,11 @@ impl CoordinatorOfSimulations {
             controls: Arc::new(Mutex::new(HashMap::new())),
             scheduler: Arc::new(ControlOfSimulationScheduler::new()),
         }
+    }
+
+    /// Effective capacity configured for the current application session.
+    pub fn worker_capacity(&self) -> usize {
+        self.worker_pool.capacity()
     }
 
     pub(super) async fn transition_simulation_and_publish(

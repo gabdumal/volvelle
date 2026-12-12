@@ -45,7 +45,7 @@ impl CapabilitiesOfMachine {
                 .map(|cpu| cpu.brand().trim().to_owned())
                 .filter(|brand| !brand.is_empty())
                 .unwrap_or_else(|| "Unknown processor".to_owned()),
-            physical_core_count: System::physical_core_count(),
+            physical_core_count: system.physical_core_count(),
             logical_processor_count: system.cpus().len().max(1),
             available_parallelism: available_parallelism_of_process(),
             total_memory_bytes: system.total_memory(),

@@ -5,6 +5,7 @@ use std::{
 
 use specta_typescript::{Layout, Typescript};
 use tauri::Manager;
+use tauri_plugin_store::StoreExt;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
 use crate::features::simulations::coordinator::CoordinatorOfSimulations;
@@ -12,8 +13,11 @@ use crate::{
     app::{database_watcher::WatcherOfDatabase, state::StateOfApp},
     features::{projects, prototypes, simulations, variants},
     infrastructure::{
-        database::connect_database, database_changes::PublisherOfDatabaseChanges,
+        database::connect_database,
+        database_changes::PublisherOfDatabaseChanges,
         logging::initialize_logging,
+        machine_resources::CapabilitiesOfMachine,
+        machine_settings::{FILE_NAME_OF_MACHINE_SETTINGS, StateOfMachineSettings},
     },
     integrations::ludii::RuntimeOfLudii,
 };
@@ -263,7 +267,9 @@ pub fn run() {
 
     let builder_of_commands = commands_builder();
 
-    let builder_of_application = tauri::Builder::default().plugin(tauri_plugin_shell::init());
+    let builder_of_application = tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_store::Builder::default().build());
 
     // Dev Invoke is intentionally restricted to debug builds.
     #[cfg(debug_assertions)]
@@ -274,6 +280,27 @@ pub fn run() {
             let directory_of_application_data = application.path().app_data_dir()?;
             fs::create_dir_all(&directory_of_application_data)?;
             let path_of_database = directory_of_application_data.join("volvelle.sqlite3");
+
+            let store_of_machine_settings = match application.store(FILE_NAME_OF_MACHINE_SETTINGS) {
+                Ok(store) => Some(store),
+                Err(error) => {
+                    tracing::warn!(%error, "Could not open machine settings store; automatic simulation worker allocation will be used");
+                    None
+                }
+            };
+            let capabilities_of_machine = CapabilitiesOfMachine::detect();
+            let state_of_machine_settings =
+                StateOfMachineSettings::load(store_of_machine_settings);
+            let worker_capacity = state_of_machine_settings
+                .preference()
+                .effective_capacity(capabilities_of_machine.available_parallelism);
+            tracing::info!(
+                available_parallelism = capabilities_of_machine.available_parallelism,
+                worker_capacity,
+                "Configured the Ludii simulation worker pool"
+            );
+            application.manage(capabilities_of_machine);
+            application.manage(state_of_machine_settings);
 
             let database = tauri::async_runtime::block_on(connect_database(&path_of_database))?;
             let publisher_of_database_changes =
@@ -293,6 +320,7 @@ pub fn run() {
                 application.handle().clone(),
                 database.clone(),
                 publisher_of_database_changes.clone(),
+                worker_capacity,
             );
             tauri::async_runtime::block_on(coordinator.recover_interrupted())?;
             application.manage(coordinator.clone());

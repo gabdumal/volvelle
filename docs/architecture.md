@@ -366,20 +366,20 @@ A fake-worker concurrency test proves overlap and coordinator behavior; it does 
 
 ### 5.3 Reusable JVM worker pool
 
-Rust owns one application-wide, bounded-by-capacity worker pool. Its capacity is initialized from `std::thread::available_parallelism()` (falling back to one when the platform cannot report it); there is no arbitrary application-level maximum or fixed default. Workers start lazily when the scheduler has an active simulation and pending trials. Healthy workers are reused for subsequent trials and may be reused by later simulations.
+Rust owns one application-wide, bounded-by-capacity worker pool. At startup, Volvelle detects process-available parallelism with `std::thread::available_parallelism()` (falling back to one when the platform cannot report it), loads the machine-local worker preference from Tauri Store, and passes the resolved capacity into the simulation coordinator. The default `all_available` mode uses all detected parallelism; `limited` mode uses the saved positive limit clamped to currently available parallelism. There is no arbitrary application-level maximum or fixed default. Workers start lazily when the scheduler has an active simulation and pending trials. Healthy workers are reused for subsequent trials and may be reused by later simulations.
 
 | Property | Behavior |
 | --- | --- |
-| Initial worker capacity | All parallelism available to the Volvelle process |
+| Initial worker capacity | Saved preference resolved against process-available parallelism (defaults to all available) |
 | Minimum capacity | 1 |
 | Maximum capacity | No application-imposed maximum |
 | Trials per worker at a time | 1 |
 | Worker startup | Lazy |
 | Worker lifetime | Reused until unhealthy, retired, or application shutdown |
 
-Available parallelism is an operating-system/runtime estimate and is not necessarily the physical core count. The worker count controls concurrent JVM worker processes; it does not cap CPU utilization, JVM-internal threads, memory use, or CPU affinity. The JVM and operating system control those resources. Future user-facing configuration may allow a lower worker-count limit, but should not expose CPU or RAM limits that Volvelle cannot enforce.
+Available parallelism is an operating-system/runtime estimate and is not necessarily the physical core count. Worker preferences are stored in `machine-settings.json` through the Tauri Store plugin under the application data directory; they are not stored in SQLite. The versioned store contains the `simulationWorkers` preference (`all_available` or `limited` with a positive `limit`). Changes are persisted immediately but affect the worker pool after application restart. If the store cannot be opened or its version/value is invalid, startup falls back to `all_available` rather than failing. The worker count controls concurrent JVM worker processes; it does not cap CPU utilization, JVM-internal threads, memory use, or CPU affinity. The JVM and operating system control those resources.
 
-The `infrastructure::machine_resources` module provides read-only machine capability detection and system-wide resource sampling. Hardware facts include CPU model, physical and logical processor counts, available parallelism, memory capacity/availability, OS version, and architecture. Live measurements report system-wide CPU utilization and memory usage. These measurements are observational and are not persisted in SQLite or treated as resource controls. CPU utilization is derived from successive samples, so consumers should poll periodically (at least the `sysinfo` CPU update interval); the first sample can be inaccurate.
+The `infrastructure::machine_resources` module provides read-only machine capability detection and system-wide resource sampling. Hardware facts include CPU model, physical and logical processor counts, available parallelism, memory capacity/availability, OS version, and architecture. The detected capability snapshot is managed in Tauri state for later Settings reads; it is not persisted. Live measurements report system-wide CPU utilization and memory usage. These measurements are observational and are not persisted in SQLite or treated as resource controls. CPU utilization is derived from successive samples, so consumers should poll periodically (at least the `sysinfo` CPU update interval); the first sample can be inaccurate.
 
 Each worker is a dedicated JVM process with its own JSON-RPC connection. Every trial request creates fresh Ludii game/context/trial/agent state. Do not share mutable Ludii `Game`, `Context`, `Model`, or AI instances between trials, players, or worker processes. A worker crash or transport failure retires that process without corrupting other workers' trials.
 
@@ -540,7 +540,7 @@ The following are not current product guarantees or implemented features:
 7. **Performance baselines:** representative benchmarks across worker counts and games/agents are still needed to characterize throughput and memory costs at different machine capacities. The automatic capacity is based on process-available parallelism, not a benchmark-derived optimum. End-to-end stage instrumentation and a focused Kotlin–Ludii adapter are planned in the migration plan.
 8. **Simulation notifications:** Rust publishes scoped `simulation-data-changed` invalidations after commits and watches SQLite sidecar activity to detect commits made through other SQLite connections. Each frontend WebView subscribes once at app level, invalidates scoped query prefixes, and reconciles Simulation queries on focus/reconnect; the simulation query source contains no recurring refetch intervals. Automated tests cover listener cleanup, scoped invalidation, filesystem-event coalescing, and `data_version` change detection. Packaged multi-window/two-process acceptance and an idle IPC/database activity measurement remain outstanding; see the migration plan and development guide. Native watcher behavior is intended for supported local filesystems, not arbitrary network filesystems.
 9. **Kotlin execution adapter:** agent default-limit reflection still occurs during action selection, and the Ludii `startNewStep(...)` call remains a direct positional invocation. Both are planned simplifications.
-10. **Execution settings:** worker capacity is configured through an environment variable. A user-facing application-level execution-settings workflow is planned; per-simulation worker settings are not.
+10. **Performance settings UI and API:** machine-local worker preference persistence and startup application are implemented in Rust. The Settings UI, typed commands/data-access integration, and compact Usage presentation remain future work; per-simulation worker settings are not planned.
 
 ## 12. Code map
 

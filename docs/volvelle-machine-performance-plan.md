@@ -1,7 +1,19 @@
 # Volvelle Machine Resources and Performance Settings
 
-**Status:** Approved planning document  
+**Status:** Approved plan; Phases 1–4 implemented in the current source revision (validation pending)
 **Scope:** Hardware capability detection, machine-local performance preferences, simulation worker allocation, and resource-usage presentation.
+
+## Implementation tracking
+
+| Phase | Status | Implementation notes |
+| --- | --- | --- |
+| 1 — Remove fixed worker limits | Implemented | The coordinator no longer reads a fixed default, maximum, or environment-variable override. Worker capacity is supplied by application startup; the pool retains only its safety floor of one worker. |
+| 2 — Hardware detection and monitoring | Implemented | `infrastructure::machine_resources` detects processor, memory, OS, architecture, and process-available parallelism, and provides system-wide CPU/memory samples. Physical core count is queried from the initialized `System` instance, as required by `sysinfo` 0.33. |
+| 3 — Local machine preferences | Implemented | `tauri-plugin-store` persists a versioned `machine-settings.json` outside SQLite. Rust loads, validates, and saves the all-available/custom worker mode. |
+| 4 — Worker allocation integration | Implemented | Startup resolves the saved preference against current available parallelism and passes the effective capacity to the coordinator before scheduler startup. |
+| 5 — Usage interface | Pending | Compact live resource and worker indicators remain to be implemented. |
+| 6 — Settings interface | Pending | Performance UI, machine information presentation, and typed frontend data access remain to be implemented. |
+| 7 — Tests and documentation | In progress | Backend preference/capacity tests and architecture/development docs are included with Phases 3–4. Rust formatting, compilation, tests, and `Cargo.lock` regeneration remain pending because the Rust toolchain is unavailable in this environment. |
 
 ## 1. Objective
 
@@ -36,7 +48,7 @@ Hardware and execution-environment information should be collected in Rust, rath
 The machine-capabilities snapshot should include:
 
 | Property | Purpose | Presentation |
-|---|---|---|
+| --- | --- | --- |
 | CPU model | Identify the installed processor | Settings |
 | CPU architecture | Identify the execution architecture, such as `x86_64` or ARM64 | Settings |
 | Physical core count | Describe the processor hardware | Settings |
@@ -154,7 +166,7 @@ The Rust application layer should own access to the Store. The frontend should u
 Suggested separation:
 
 | Data | Storage |
-|---|---|
+| --- | --- |
 | Projects, prototypes, variants, simulations, and other application records | Existing SQLite database |
 | Appearance/theme preference | Existing appearance preference mechanism |
 | Machine hardware information | Detected at runtime; not persisted as a preference |
@@ -242,7 +254,7 @@ The implementation should follow the project's existing Tauri command, feature-m
 Suggested command responsibilities:
 
 | Command | Responsibility |
-|---|---|
+| --- | --- |
 | `get_machine_capabilities` | Return a fresh hardware-capabilities snapshot |
 | `get_performance_settings` | Return the saved worker mode and custom limit, plus the effective capacity |
 | `update_performance_settings` | Validate and persist the requested worker preference |
@@ -271,9 +283,10 @@ This ordering ensures that the worker pool receives its capacity before simulati
 Adapt the exact paths to the current repository structure and established module boundaries.
 
 | Project area | Responsibility |
-|---|---|
+| --- | --- |
 | `client/src-tauri/Cargo.toml` | Add `tauri-plugin-store` and `sysinfo` dependencies |
 | `client/src-tauri/src/app/setup.rs` | Initialize Store, detect capabilities, and configure startup |
+| `client/src-tauri/src/infrastructure/machine_settings.rs` | Versioned local worker preference model, persistence, validation, and effective-capacity calculation |
 | `client/src-tauri/src/features/` | Add or extend a machine/performance feature and typed commands |
 | `client/src-tauri/src/features/simulations/worker_pool.rs` | Accept configured worker capacity; remove fixed defaults and maximums |
 | `client/src-tauri/src/features/simulations/coordinator.rs` | Use the configured pool capacity and expose worker activity |
@@ -295,24 +308,26 @@ Adapt the exact paths to the current repository structure and established module
 ### Phase 2 — Hardware detection and monitoring
 
 - Add `sysinfo` and implement a Rust machine-capabilities provider.
+- Query physical core count from the initialized `System` instance (`sysinfo` 0.33 API).
 - Use `std::thread::available_parallelism()` for process-available parallelism.
 - Implement system CPU and memory sampling for Usage.
 - Keep hardware specifications separate from live usage measurements.
 
 ### Phase 3 — Local machine preferences
 
-- Add and initialize `tauri-plugin-store`.
-- Implement the versioned machine-settings schema.
-- Implement loading, validation, and saving of automatic/custom worker mode.
-- Keep the Store out of the SQLite data model.
+- [x] Add and initialize `tauri-plugin-store`.
+- [x] Implement the versioned `machine-settings.json` schema.
+- [x] Implement Rust loading, validation, and saving of automatic/custom worker mode.
+- [x] Keep the Store out of the SQLite data model.
+- [ ] Add typed Tauri command and frontend data-access integration when implementing the Settings interface (Phase 6).
 
 ### Phase 4 — Worker allocation integration
 
-- Calculate effective worker capacity during startup.
-- Initialize the worker pool before the coordinator dispatches simulations.
-- Ensure automatic mode uses all available parallelism.
-- Ensure custom mode uses the lower of the saved limit and currently available parallelism.
-- Ensure a preference-loading failure falls back to automatic mode.
+- [x] Calculate effective worker capacity during startup.
+- [x] Initialize the worker pool before the coordinator dispatches simulations.
+- [x] Ensure automatic mode uses all available parallelism.
+- [x] Ensure custom mode uses the lower of the saved limit and currently available parallelism.
+- [x] Ensure a preference-loading failure falls back to automatic mode.
 
 ### Phase 5 — Usage interface
 
