@@ -12,7 +12,7 @@ use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 use crate::features::simulations::coordinator::CoordinatorOfSimulations;
 use crate::{
     app::{database_watcher::WatcherOfDatabase, state::StateOfApp},
-    features::{projects, prototypes, simulations, variants},
+    features::{machine, projects, prototypes, simulations, variants},
     infrastructure::{
         database::connect_database,
         database_changes::PublisherOfDatabaseChanges,
@@ -57,6 +57,13 @@ fn builder_with_variant_commands() -> BuilderOfSpecta {
         variants::commands::get_requirements_for_variant_creation,
         variants::commands::update_activation_of_variants,
         variants::commands::update_annotations_of_variant,
+    ])
+}
+
+fn builder_with_machine_commands() -> BuilderOfSpecta {
+    Builder::<tauri::Wry>::new().commands(collect_commands![
+        machine::commands::get_machine_settings,
+        machine::commands::update_simulation_worker_preference,
     ])
 }
 
@@ -116,6 +123,8 @@ fn commands_builder() -> BuilderOfSpecta {
             simulations::commands::pause_simulation,
             simulations::commands::resume_simulation,
             simulations::commands::cancel_simulation,
+            machine::commands::get_machine_settings,
+            machine::commands::update_simulation_worker_preference,
         ])
         .error_handling(ErrorHandlingMode::Result)
 }
@@ -161,6 +170,7 @@ pub(crate) fn export_feature_bindings(directory_of_generated_bindings: &Path) {
     let directory_of_prototype_bindings = directory_of_generated_bindings.join("prototypes");
     let directory_of_variant_bindings = directory_of_generated_bindings.join("variants");
     let directory_of_simulation_bindings = directory_of_generated_bindings.join("simulations");
+    let directory_of_machine_bindings = directory_of_generated_bindings.join("machine");
 
     export_builder_file(
         projects_commands_builder(),
@@ -230,6 +240,17 @@ pub(crate) fn export_feature_bindings(directory_of_generated_bindings: &Path) {
     export_builder_file(
         simulations_commands_builder(),
         &directory_of_simulation_bindings.join("commands.ts"),
+    );
+    export_builder_file(
+        builder_with_machine_commands().error_handling(ErrorHandlingMode::Result),
+        &directory_of_machine_bindings.join("commands.ts"),
+    );
+    export_builder_file(
+        Builder::<tauri::Wry>::new().constant(
+            "ERROR_CODES_OF_MACHINE_SETTINGS",
+            machine::errors::ERROR_CODES_OF_MACHINE_SETTINGS,
+        ),
+        &directory_of_machine_bindings.join("errors.ts"),
     );
     export_builder_file(
         Builder::<tauri::Wry>::new().constant(

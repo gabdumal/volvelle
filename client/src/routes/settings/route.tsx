@@ -15,6 +15,8 @@ import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
 import { type Theme, isTheme, useTheme } from "@/shared/providers/provider-for-theme";
 import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
+import { SectionOfPerformance } from "./-sections/section-of-performance";
+
 const OptionForTheme = ({
   descriptionOfOption,
   nameOfOption,
@@ -79,6 +81,7 @@ const SectionForAppearance = () => {
 const ViewOfSettings = () => (
   <Page title="Settings" width="limited">
     <SectionForAppearance />
+    <SectionOfPerformance />
   </Page>
 );
 

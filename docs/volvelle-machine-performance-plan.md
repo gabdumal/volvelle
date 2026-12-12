@@ -1,6 +1,6 @@
 # Volvelle Machine Resources and Performance Settings
 
-**Status:** Approved plan; Phases 1–5 implemented in the current source revision (toolchain validation pending)
+**Status:** Approved plan; Phases 1–6 implemented in the current source revision (toolchain validation pending)
 **Scope:** Hardware capability detection, machine-local performance preferences, simulation worker allocation, and resource-usage presentation.
 
 ## Implementation tracking
@@ -12,8 +12,8 @@
 | 3 — Local machine preferences | Implemented | `tauri-plugin-store` persists a versioned `machine-settings.json` outside SQLite. Rust loads, validates, and saves the all-available/custom worker mode. |
 | 4 — Worker allocation integration | Implemented | Startup resolves the saved preference against current available parallelism and passes the effective capacity to the coordinator before scheduler startup. |
 | 5 — Usage interface | Implemented | Renamed Worker-pool to Usage; Rust publishes system CPU/RAM measurements every two seconds, and the queue-status query refreshes worker occupancy at the same cadence. The compact Usage section validates event payloads and displays three progress indicators. |
-| 6 — Settings interface | Pending | Performance UI, machine information presentation, and typed frontend data access remain to be implemented. |
-| 7 — Tests and documentation | In progress | Added machine-resource event schema tests and queue-status refresh-interval coverage; updated the README, architecture guide, development guide, and this plan for Phase 5. Rust formatting, compilation, Clippy, and tests plus frontend checks remain pending because Cargo, rustc, and pnpm are unavailable in this environment. |
+| 6 — Settings interface | Implemented | Added the Performance section beside Appearance, with local worker-mode configuration, a validated custom worker count, and read-only processor, memory, OS, and architecture details. Rust commands expose the combined machine-settings projection and persist changes through the existing Tauri Store state. The page always distinguishes the active pool capacity from the saved capacity for the next launch. The Specta response projection uses fixed-width `u32` counts and decimal-string byte quantities instead of platform-sized or 64-bit integers. |
+| 7 — Tests and documentation | In progress | Added Rust response-projection tests, Specta binding-export assertions, frontend machine-settings schema tests, and Settings-section interaction tests. Updated architecture, development, and this plan for Phase 6. Fixed the Specta BigInt export failure by keeping platform-sized runtime counts internal, projecting API counts as `u32`, projecting 64-bit memory byte values as decimal strings, and changing the persisted custom worker limit contract to `u32`. Addressed the next `pnpm check:fix` report by replacing string-length magic numbers with a named constant, adding Unicode regex flags, naming the expected capacity count, removing an unnecessary async test mock, and replacing a nested conditional expression with explicit branches. Most importantly, the machine API now uses Specta-generated `commands` and contract types instead of raw string-based `invoke<unknown>` calls; generated command return types flow through the validated executor so the Settings query has a concrete, non-null machine-settings type. Rust formatting, compilation, Clippy, and tests plus frontend checks remain pending until run in the project toolchain environment. |
 
 ## 1. Objective
 
@@ -110,9 +110,9 @@ Where:
 - `W_configured` is the user-selected worker limit;
 - `W_effective` is the capacity passed to the worker pool.
 
-The custom value must be a positive integer. The UI should not allow a value greater than the currently detected available parallelism. The backend must validate the value independently and clamp the effective capacity if available parallelism has changed since the preference was saved.
+The custom value must be a positive integer. The UI should not allow a value greater than the currently detected available parallelism. The backend must validate the value independently and clamp the effective capacity if available parallelism has changed since the preference was saved. The Specta command contract represents worker counts as `u32`; this is a fixed-width transport representation, not a product-defined worker cap. The runtime still resolves capacity using `usize` and current process-available parallelism.
 
-There is no application-defined upper bound. The available parallelism is the upper bound for the effective worker capacity.
+No product-defined upper bound is imposed. Available parallelism is the operational upper bound; `u32` is only the fixed-width representation used at the Tauri boundary.
 
 ### 4.4 Persistence model
 
@@ -161,7 +161,7 @@ Use the official Tauri `tauri-plugin-store` for machine-specific preferences.
 
 The settings should be stored in a local JSON file in the application's Tauri-managed local data/configuration area. The exact filename may be `machine-settings.json`.
 
-The Rust application layer should own access to the Store. The frontend should use typed Tauri commands rather than directly manipulating the file or depending on its filesystem path.
+The Rust application layer owns Store access. The frontend calls the machine feature commands and validates their response schemas; it never manipulates the file directly or depends on its filesystem path.
 
 Suggested separation:
 
@@ -251,17 +251,14 @@ Do not duplicate the full hardware information table in Usage. Do not turn Usage
 
 The implementation should follow the project's existing Tauri command, feature-module, and typed frontend data-access conventions.
 
-Suggested command responsibilities:
+Implemented machine command responsibilities:
 
 | Command | Responsibility |
 | --- | --- |
-| `get_machine_capabilities` | Return a fresh hardware-capabilities snapshot |
-| `get_performance_settings` | Return the saved worker mode and custom limit, plus the effective capacity |
-| `update_performance_settings` | Validate and persist the requested worker preference |
-| Resource-monitoring API/command | Return current CPU and memory measurements for Usage |
-| Simulation status API/command | Expose active and effective worker counts from the simulation subsystem |
+| `get_machine_settings` | Return a fresh hardware-capabilities snapshot, the saved worker preference, the active worker-pool capacity, and the capacity that would apply after restart. |
+| `update_simulation_worker_preference` | Validate and persist the requested worker preference in the local Tauri Store; do not resize the running pool. |
 
-The names are proposed; adapt them to the project's established naming conventions.
+The Usage section continues to receive live CPU/RAM measurements through the `machine-resource-usage` Tauri event and active/maximum worker counts through the simulation queue-status projection.
 
 The simulation coordinator and worker pool remain responsible for executing and reporting worker activity. The Settings UI must not become the source of truth for runtime worker capacity.
 
@@ -319,7 +316,7 @@ Adapt the exact paths to the current repository structure and established module
 - [x] Implement the versioned `machine-settings.json` schema.
 - [x] Implement Rust loading, validation, and saving of automatic/custom worker mode.
 - [x] Keep the Store out of the SQLite data model.
-- [ ] Add typed Tauri command and frontend data-access integration when implementing the Settings interface (Phase 6).
+- [x] Add typed Rust Tauri machine command contracts and frontend data-access integration with response-schema validation.
 
 ### Phase 4 — Worker allocation integration
 
@@ -343,14 +340,22 @@ Adapt the exact paths to the current repository structure and established module
 
 **Frontend lint/type-check follow-up:** The worker-usage refresh test now references the named refresh-interval constant; the resource schema uses Zod 4 number validation without the deprecated `finite()` method and names the CPU percentage bounds; the Usage fixture names its memory-size constants; and the custom progress value uses Base UI's render-function contract. These changes address the lint and TypeScript diagnostics reported while running `pnpm check:fix`.
 
+**Specta BigInt export follow-up:** Specta rejects Rust `usize`/`u64` fields in exported contracts. `CapabilitiesOfMachine` is now an internal runtime type without `specta::Type`; `CapabilitiesOfMachineForSettings` is the TypeScript-safe settings projection. Counts cross the command boundary as `u32`, worker capacities and the custom limit are `u32`, and memory byte totals cross as decimal strings to preserve all `u64` precision. The frontend schema validates decimal strings and converts them to numbers only when formatting human-readable GiB values.
+
+**Settings mutation test follow-up:** The worker-preference save test asserts the preference passed as the first mutation-function argument and does not compare React Query’s second `MutationFunctionContext` argument. TanStack Query supplies that context when invoking a mutation function; it is execution metadata, not part of the machine-preference API payload.
+
+**Settings frontend type/lint follow-up:** The `machine` API adapter now calls the generated `getMachineSettings` and `updateSimulationWorkerPreference` bindings. The read command's direct response is wrapped in the validated executor's standard success result, while the update command preserves its generated typed-error result. Settings and worker-preference model aliases now reference generated Specta types, and the Zod schemas use `satisfies z.ZodType<...>` to check the wire contract without redeclaring it. This resolves the untyped `{}`/nullable inference cascade in `SectionOfPerformance`. Machine text minimum lengths and test expectation counts use named constants, decimal-string regular expressions are Unicode-aware, the test mutation mock is synchronous, and preference construction uses explicit conditional branches rather than a nested ternary.
+
 ### Phase 6 — Settings interface
 
-- Keep Appearance unchanged.
-- Add Performance.
-- Add the automatic/custom worker mode control.
-- Add the custom worker limit input, bounded by currently available parallelism.
-- Display detailed, read-only machine information.
-- Explain that worker configuration changes require an application restart.
+- [x] Keep the existing Appearance section unchanged.
+- [x] Add the Performance section.
+- [x] Add the all-available/custom worker mode control.
+- [x] Add the custom worker count input, bounded by currently available parallelism.
+- [x] Persist changes through a Rust Tauri command and the existing local Store state.
+- [x] Display processor model, physical/logical processor counts, available parallelism, RAM, OS, and architecture as read-only information.
+- [x] Show active worker capacity separately from the capacity that will apply after restart.
+- [x] Explain that worker configuration changes require an application restart.
 
 ### Phase 7 — Tests and documentation
 
@@ -360,7 +365,7 @@ Adapt the exact paths to the current repository structure and established module
 - [x] Add frontend schema tests for resource-event payloads.
 - [x] Test Usage event subscription, rendering, and listener cleanup.
 - [x] Test the recurring queue-status refresh interval for worker activity.
-- [x] Update architecture, development, and README documentation for Phase 5.
+- [x] Update architecture, development, and this plan for Phases 5–6.
 - [ ] Run Rust formatting, compilation, Clippy, and tests in a Rust-enabled environment.
 - [ ] Run frontend formatting, linting, type-checking, tests, and build in a pnpm-enabled environment.
 
@@ -376,12 +381,12 @@ The feature is complete when all of the following are true:
 - [ ] Automatic mode adapts to available parallelism detected on subsequent launches.
 - [ ] Worker preferences persist across restarts in a local Tauri Store file.
 - [ ] Machine preferences are not saved to SQLite and require no SQLite migration.
-- [ ] Worker settings changes are clearly identified as requiring a restart.
+- [x] Worker settings changes are clearly identified as requiring a restart.
 - [x] The existing Worker-pool area is renamed Usage.
 - [x] Usage displays system CPU utilization, system memory usage, and active workers versus effective worker capacity.
 - [x] Usage does not expose CPU or RAM limit controls or imply that Volvelle can enforce such limits.
-- [ ] Settings contains Appearance and Performance sections.
-- [ ] Performance displays detailed, read-only hardware information and the worker configuration control.
+- [x] Settings contains Appearance and Performance sections.
+- [x] Performance displays detailed, read-only hardware information and the worker configuration control.
 - [ ] Hardware detection and resource monitoring operate locally without transmitting identifying machine information.
 - [ ] Failure to load machine preferences does not prevent Volvelle from starting.
 - [ ] Tests cover normal operation, invalid preferences, changed machine capacity, and capability-detection failure.

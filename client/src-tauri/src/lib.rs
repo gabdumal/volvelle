@@ -39,6 +39,8 @@ mod binding_tests {
             "simulations/rules.ts",
             "simulations/names.ts",
             "simulations/errors.ts",
+            "machine/commands.ts",
+            "machine/errors.ts",
         ] {
             assert!(
                 directory.path().join(path).is_file(),
@@ -272,6 +274,17 @@ mod binding_tests {
                 && !simulation_commands.contains("DtoOfLudiiRegisteredAgent"),
             "transport DTO prefixes must not appear in the generated public contract"
         );
+
+        let machine_commands =
+            fs::read_to_string(directory.path().join("machine/commands.ts")).unwrap();
+        assert!(machine_commands.contains("getMachineSettings"));
+        assert!(machine_commands.contains("updateSimulationWorkerPreference"));
+        assert!(machine_commands.contains("ResponseOfMachineSettings"));
+        assert!(machine_commands.contains("RequestToUpdateSimulationWorkerPreference"));
+        let machine_errors =
+            fs::read_to_string(directory.path().join("machine/errors.ts")).unwrap();
+        assert!(machine_errors.contains("ERROR_CODES_OF_MACHINE_SETTINGS"));
+        assert!(machine_errors.contains("invalidSimulationWorkerPreference"));
 
         let project_rules = fs::read_to_string(directory.path().join("projects/rules.ts")).unwrap();
         let prototype_rules =

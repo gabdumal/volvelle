@@ -1,0 +1,261 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+
+import type { SimulationWorkerPreference } from "@/features/machine/data-access/schemas-of-machine-settings";
+
+import { apiOfMachine } from "@/features/machine/data-access/api-of-machine";
+import { keysOfMachine, queriesOfMachine } from "@/features/machine/data-access/queries-of-machine";
+import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
+import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
+import { Section } from "@/shared/components/layout/section";
+import { Button } from "@/shared/components/ui/button";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+} from "@/shared/components/ui/field";
+import { Input } from "@/shared/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
+
+const BYTES_PER_GIBIBYTE = 1_073_741_824;
+const DECIMAL_PLACES_OF_MEMORY = 1;
+const MINIMUM_COUNT_OF_SIMULATION_WORKERS = 1;
+
+type ModeOfSimulationWorkers = SimulationWorkerPreference["mode"];
+
+const isModeOfSimulationWorkers = (value: unknown): value is ModeOfSimulationWorkers =>
+  value === "all_available" || value === "limited";
+
+const formatMemoryInGibibytes = (bytes: string): string =>
+  `${(Number(bytes) / BYTES_PER_GIBIBYTE).toFixed(DECIMAL_PLACES_OF_MEMORY)} GiB`;
+
+const MachineInformation = ({ label, value }: { label: string; value: string }) => (
+  <div className="flex min-w-0 flex-col gap-1">
+    <dt className="text-sm text-muted-foreground">{label}</dt>
+    <dd className="text-sm font-medium wrap-anywhere">{value}</dd>
+  </div>
+);
+
+const SectionOfPerformance = () => {
+  const queryClient = useQueryClient();
+  const queryOfMachineSettings = useQuery(queriesOfMachine.settings());
+  const mutationOfWorkerPreference = useMutation({
+    mutationFn: apiOfMachine.updateSimulationWorkerPreference,
+    onSuccess: (settings) => {
+      queryClient.setQueryData(keysOfMachine.settings(), settings);
+    },
+  });
+
+  const [modeOfWorkers, setModeOfWorkers] = useState<ModeOfSimulationWorkers>("all_available");
+  const [limitOfWorkers, setLimitOfWorkers] = useState("1");
+  const hasInitializedWorkerForm = useRef(false);
+
+  useEffect(() => {
+    const settings = queryOfMachineSettings.data;
+    if (typeof settings === "undefined" || hasInitializedWorkerForm.current) {
+      return;
+    }
+
+    hasInitializedWorkerForm.current = true;
+    setModeOfWorkers(settings.preference.mode);
+    setLimitOfWorkers(
+      settings.preference.mode === "limited"
+        ? String(settings.preference.limit)
+        : String(settings.capabilities.availableParallelism),
+    );
+  }, [queryOfMachineSettings.data]);
+
+  const retryMachineSettings = async (): Promise<void> => {
+    await queryOfMachineSettings.refetch({ throwOnError: true });
+  };
+
+  if (typeof queryOfMachineSettings.data === "undefined") {
+    if (queryOfMachineSettings.isLoading) {
+      return (
+        <Section title="Performance">
+          <StateOfPendingContent label="Loading machine information…" />
+        </Section>
+      );
+    }
+
+    return (
+      <Section title="Performance">
+        <StateOfDataLoadingError
+          description="Machine information and performance settings could not be loaded."
+          error={queryOfMachineSettings.error ?? new Error("Machine settings are unavailable.")}
+          onRetry={retryMachineSettings}
+          title="Unable to load performance settings"
+        />
+      </Section>
+    );
+  }
+
+  const settings = queryOfMachineSettings.data;
+  const { capabilities } = settings;
+  const numericLimitOfWorkers = Number(limitOfWorkers);
+  const isValidLimitOfWorkers =
+    Number.isInteger(numericLimitOfWorkers) &&
+    numericLimitOfWorkers >= MINIMUM_COUNT_OF_SIMULATION_WORKERS &&
+    numericLimitOfWorkers <= capabilities.availableParallelism;
+
+  let preferenceToSave: SimulationWorkerPreference | null = null;
+  if (modeOfWorkers === "all_available") {
+    preferenceToSave = { mode: "all_available" };
+  } else if (isValidLimitOfWorkers) {
+    preferenceToSave = { limit: numericLimitOfWorkers, mode: "limited" };
+  }
+
+  const hasUnsavedChanges =
+    preferenceToSave !== null &&
+    (preferenceToSave.mode !== settings.preference.mode ||
+      (preferenceToSave.mode === "limited" &&
+        settings.preference.mode === "limited" &&
+        preferenceToSave.limit !== settings.preference.limit));
+
+  const saveWorkerPreference = (): void => {
+    if (preferenceToSave !== null) {
+      mutationOfWorkerPreference.mutate(preferenceToSave);
+    }
+  };
+
+  const handleModeOfWorkersChange = (value: unknown): void => {
+    if (isModeOfSimulationWorkers(value)) {
+      setModeOfWorkers(value);
+      mutationOfWorkerPreference.reset();
+    }
+  };
+
+  return (
+    <Section title="Performance">
+      <FieldSet>
+        <FieldLegend>Simulation execution</FieldLegend>
+        <FieldDescription>
+          Choose the maximum number of simulation workers Volvelle can run concurrently. Preferences
+          are stored locally on this computer.
+        </FieldDescription>
+        <RadioGroup
+          aria-label="Simulation worker allocation"
+          className="grid grid-cols-1 @md/page:grid-cols-2"
+          onValueChange={handleModeOfWorkersChange}
+          value={modeOfWorkers}
+        >
+          <FieldLabel htmlFor="simulation-workers-all-available">
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldTitle>All available workers</FieldTitle>
+                <FieldDescription>
+                  Use all {capabilities.availableParallelism} workers available to Volvelle.
+                </FieldDescription>
+              </FieldContent>
+              <RadioGroupItem id="simulation-workers-all-available" value="all_available" />
+            </Field>
+          </FieldLabel>
+          <FieldLabel htmlFor="simulation-workers-limited">
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldTitle>Custom limit</FieldTitle>
+                <FieldDescription>Choose a lower maximum worker count.</FieldDescription>
+              </FieldContent>
+              <RadioGroupItem id="simulation-workers-limited" value="limited" />
+            </Field>
+          </FieldLabel>
+        </RadioGroup>
+
+        {modeOfWorkers === "limited" ? (
+          <Field>
+            <FieldLabel htmlFor="simulation-worker-limit">Maximum simulation workers</FieldLabel>
+            <Input
+              id="simulation-worker-limit"
+              max={capabilities.availableParallelism}
+              min={MINIMUM_COUNT_OF_SIMULATION_WORKERS}
+              onChange={(event) => {
+                setLimitOfWorkers(event.currentTarget.value);
+                mutationOfWorkerPreference.reset();
+              }}
+              type="number"
+              value={limitOfWorkers}
+            />
+            <FieldDescription>
+              Choose between {MINIMUM_COUNT_OF_SIMULATION_WORKERS} and{" "}
+              {capabilities.availableParallelism}.
+            </FieldDescription>
+            {settings.preference.mode === "limited" &&
+            settings.preference.limit > capabilities.availableParallelism ? (
+              <FieldError>
+                The saved limit exceeds the parallelism currently available. Choose a lower limit or
+                switch to all available workers.
+              </FieldError>
+            ) : null}
+          </Field>
+        ) : null}
+
+        {mutationOfWorkerPreference.error === null ? null : (
+          <FieldError>{mutationOfWorkerPreference.error.message}</FieldError>
+        )}
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-2 @md/page:grid-cols-2">
+          <MachineInformation
+            label="Current pool capacity"
+            value={`${settings.activeWorkerCapacity} workers`}
+          />
+          <MachineInformation
+            label="Saved capacity after restart"
+            value={`${settings.workerCapacityAfterRestart} workers`}
+          />
+        </dl>
+        {mutationOfWorkerPreference.isSuccess ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            Saved locally. Restart Volvelle for the saved worker capacity to take effect.
+          </p>
+        ) : null}
+        <div>
+          <Button
+            disabled={!hasUnsavedChanges || mutationOfWorkerPreference.isPending}
+            onClick={saveWorkerPreference}
+          >
+            {mutationOfWorkerPreference.isPending ? "Saving…" : "Save changes"}
+          </Button>
+        </div>
+      </FieldSet>
+
+      <FieldSet>
+        <FieldLegend>Machine information</FieldLegend>
+        <FieldDescription>
+          Hardware and operating-system information detected on this computer. These values are
+          informational and are not application resource limits.
+        </FieldDescription>
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-4 @md/page:grid-cols-2">
+          <MachineInformation label="Processor" value={capabilities.cpuModel} />
+          <MachineInformation label="Architecture" value={capabilities.architecture} />
+          <MachineInformation
+            label="Physical cores"
+            value={capabilities.physicalCoreCount?.toString() ?? "Unavailable"}
+          />
+          <MachineInformation
+            label="Logical processors"
+            value={capabilities.logicalProcessorCount.toString()}
+          />
+          <MachineInformation
+            label="Available parallelism"
+            value={capabilities.availableParallelism.toString()}
+          />
+          <MachineInformation
+            label="Total memory"
+            value={formatMemoryInGibibytes(capabilities.totalMemoryBytes)}
+          />
+          <MachineInformation
+            label="Available memory"
+            value={formatMemoryInGibibytes(capabilities.availableMemoryBytes)}
+          />
+          <MachineInformation label="Operating system" value={capabilities.operatingSystem} />
+        </dl>
+      </FieldSet>
+    </Section>
+  );
+};
+
+export { SectionOfPerformance };

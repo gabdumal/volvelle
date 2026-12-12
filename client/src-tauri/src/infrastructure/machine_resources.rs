@@ -20,8 +20,7 @@ pub fn available_parallelism_of_process() -> usize {
 }
 
 /// Hardware facts used to describe the machine and choose an automatic worker count.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapabilitiesOfMachine {
     pub cpu_model: String,
     pub physical_core_count: Option<usize>,

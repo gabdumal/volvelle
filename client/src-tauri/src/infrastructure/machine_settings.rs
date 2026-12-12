@@ -8,6 +8,7 @@ use std::sync::{Arc, RwLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use specta::Type;
 use tauri::Wry;
 use tauri_plugin_store::Store;
 
@@ -20,14 +21,14 @@ const KEY_OF_SIMULATION_WORKER_PREFERENCE: &str = "simulationWorkers";
 ///
 /// Worker count is the only resource-related setting Volvelle controls. It is not
 /// a CPU-thread, CPU-utilization, or memory-allocation limit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 #[derive(Default)]
 pub enum PreferenceOfSimulationWorkers {
     #[default]
     AllAvailable,
     Limited {
-        limit: usize,
+        limit: u32,
     },
 }
 
@@ -41,7 +42,10 @@ impl PreferenceOfSimulationWorkers {
         let available_parallelism = available_parallelism.max(1);
         match self {
             Self::AllAvailable => available_parallelism,
-            Self::Limited { limit } => limit.max(1).min(available_parallelism),
+            Self::Limited { limit } => usize::try_from(limit)
+                .unwrap_or(usize::MAX)
+                .max(1)
+                .min(available_parallelism),
         }
     }
 
@@ -56,10 +60,16 @@ impl PreferenceOfSimulationWorkers {
             Self::Limited { limit: 0 } => {
                 Err("The simulation worker limit must be at least one.".to_owned())
             }
-            Self::Limited { limit } if limit > available_parallelism => Err(format!(
-                "The simulation worker limit cannot exceed the {available_parallelism} workers currently available."
-            )),
-            Self::Limited { .. } => Ok(()),
+            Self::Limited { limit } => {
+                let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+                if limit > available_parallelism {
+                    Err(format!(
+                        "The simulation worker limit cannot exceed the {available_parallelism} workers currently available."
+                    ))
+                } else {
+                    Ok(())
+                }
+            }
         }
     }
 
