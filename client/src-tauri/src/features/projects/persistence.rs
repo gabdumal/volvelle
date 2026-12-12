@@ -187,12 +187,21 @@ fn build_project_from_row(row: RowOfProject) -> Result<Project, ErrorOfProject> 
 }
 
 fn map_write_error(error: sqlx::Error) -> ErrorOfProject {
-    if error
-        .as_database_error()
-        .is_some_and(|database_error| database_error.is_unique_violation())
-    {
+    // A primary-key collision is a storage error, not a duplicate project name.
+    const UNIQUE_CONSTRAINT_OF_PROJECT_NAME: &str =
+        "UNIQUE constraint failed: projects.key_of_name";
+
+    let is_duplicate_name = error.as_database_error().is_some_and(|database_error| {
+        database_error.is_unique_violation()
+            && database_error.message() == UNIQUE_CONSTRAINT_OF_PROJECT_NAME
+    });
+
+    if is_duplicate_name {
         ErrorOfProject::DuplicateName
     } else {
         ErrorOfProject::StorageFailure(error)
     }
 }
+
+#[cfg(test)]
+mod tests;

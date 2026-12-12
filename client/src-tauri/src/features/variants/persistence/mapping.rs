@@ -204,9 +204,17 @@ where
 }
 
 pub(super) fn map_write_error(error: sqlx::Error) -> ErrorOfVariantPersistence {
+    const UNIQUE_CONSTRAINT_OF_VARIANT_NAME: &str = "UNIQUE constraint failed: variants_of_prototype.id_of_prototype, variants_of_prototype.key_of_name";
+    const UNIQUE_CONSTRAINT_OF_VARIANT_FINGERPRINT: &str = "UNIQUE constraint failed: variants_of_prototype.id_of_prototype, variants_of_prototype.fingerprint";
+
     if let Some(database_error) = error.as_database_error() {
         if database_error.is_unique_violation() {
-            return ErrorOfVariantPersistence::DuplicateNameOfVariant;
+            if database_error.message() == UNIQUE_CONSTRAINT_OF_VARIANT_NAME {
+                return ErrorOfVariantPersistence::DuplicateNameOfVariant;
+            }
+            if database_error.message() == UNIQUE_CONSTRAINT_OF_VARIANT_FINGERPRINT {
+                return ErrorOfVariantPersistence::FingerprintCollision;
+            }
         }
         if database_error.is_foreign_key_violation() {
             return ErrorOfVariantPersistence::InvalidRelationshipOfPrototype;

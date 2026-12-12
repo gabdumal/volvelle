@@ -3,7 +3,7 @@ use crate::{
     shared::domain::ids::{IdOfPrototype, IdOfSimulation, IdOfTrial, IdOfVariant},
 };
 
-use super::{ErrorOfVariantPersistence, delete_variant};
+use super::{ErrorOfVariantPersistence, delete_variant, mapping::map_write_error};
 
 async fn id_of_prototype_for_variant(
     database: &sqlx::SqlitePool,
@@ -137,4 +137,71 @@ async fn refuses_variant_deletion_while_a_simulation_is_non_terminal() {
             .unwrap();
     assert_eq!(variant_count, 1);
     assert_eq!(simulation_count, 1);
+}
+
+#[tokio::test]
+async fn classifies_variant_name_fingerprint_and_identifier_conflicts_separately() {
+    let (_directory, database, id_of_variant) = database_with_variant().await;
+    let id_of_prototype = id_of_prototype_for_variant(&database, id_of_variant).await;
+    let original_fingerprint = sqlx::query_scalar::<_, String>(
+        "SELECT fingerprint FROM variants_of_prototype WHERE id = ?",
+    )
+    .bind(id_of_variant.to_string())
+    .fetch_one(&database)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "UPDATE variants_of_prototype SET name = 'Chess', key_of_name = 'chess' WHERE id = ?",
+    )
+    .bind(id_of_variant.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let duplicate_name_error = sqlx::query(
+        "INSERT INTO variants_of_prototype \
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) \
+         VALUES (?, ?, 'CHESS', 'chess', '', 'fingerprint-for-name-conflict', 2)",
+    )
+    .bind(IdOfVariant::new_v4().to_string())
+    .bind(id_of_prototype.to_string())
+    .execute(&database)
+    .await
+    .expect_err("Variant names must be unique within a Prototype");
+    assert!(matches!(
+        map_write_error(duplicate_name_error),
+        ErrorOfVariantPersistence::DuplicateNameOfVariant
+    ));
+
+    let duplicate_fingerprint_error = sqlx::query(
+        "INSERT INTO variants_of_prototype \
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) \
+         VALUES (?, ?, NULL, NULL, '', ?, 2)",
+    )
+    .bind(IdOfVariant::new_v4().to_string())
+    .bind(id_of_prototype.to_string())
+    .bind(&original_fingerprint)
+    .execute(&database)
+    .await
+    .expect_err("A Prototype cannot store the same configuration fingerprint twice");
+    assert!(matches!(
+        map_write_error(duplicate_fingerprint_error),
+        ErrorOfVariantPersistence::FingerprintCollision
+    ));
+
+    let duplicate_identifier_error = sqlx::query(
+        "INSERT INTO variants_of_prototype \
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) \
+         VALUES (?, ?, NULL, NULL, '', 'different-fingerprint', 2)",
+    )
+    .bind(id_of_variant.to_string())
+    .bind(id_of_prototype.to_string())
+    .execute(&database)
+    .await
+    .expect_err("Variant identifiers must be unique");
+    assert!(matches!(
+        map_write_error(duplicate_identifier_error),
+        ErrorOfVariantPersistence::Storage(_)
+    ));
 }

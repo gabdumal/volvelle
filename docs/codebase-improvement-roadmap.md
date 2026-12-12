@@ -1,13 +1,13 @@
 # Codebase Improvement Roadmap
 
-**Status:** Approved; Milestones 0–3 complete, Milestone 4 implementation complete and awaiting focused Rust/Kotlin verification
+**Status:** Approved; Milestones 0–4 complete, Milestone 5 runtime persistence hardening implemented and awaiting Rust verification
 
 **Scope:** Rust/Tauri backend, SQLite/SQLx persistence, Kotlin Ludii service, the Rust–Kotlin transport boundary, and the previously approved frontend source-organization improvements.  
 **Testing policy:** Rust backend and Kotlin tests are in scope. Frontend tests are explicitly out of scope.
 
 ## Purpose
 
-This roadmap turns the remaining codebase-review opportunities into sequenced, reviewable milestones. The aim is to reduce oversized modules, make responsibilities easier to locate, strengthen the Kotlin execution boundary, establish reproducible database-query verification, and complete the previously identified frontend source-organization work without expanding frontend testing.
+This roadmap turns the remaining codebase-review opportunities into sequenced, reviewable milestones. The aim is to reduce oversized modules, make responsibilities easier to locate, strengthen the Kotlin execution boundary and runtime persistence guarantees, and complete the previously identified frontend source-organization work without expanding frontend testing.
 
 The work is primarily structural. Each refactor should preserve public command contracts, persisted invariants, scheduling semantics, JSON-RPC wire shapes, and runtime behavior unless a milestone explicitly identifies a contract change.
 
@@ -19,7 +19,7 @@ The work is primarily structural. Each refactor should preserve public command c
 - Rust tests for backend behavior, database invariants, and command/DTO contracts.
 - Kotlin service decomposition and Kotlin unit/integration tests.
 - Rust–Kotlin JSON-RPC contract verification.
-- SQLx compile-time query verification and reproducible offline metadata.
+- Runtime SQLx persistence hardening and migration-backed integration tests.
 - Documentation updates that describe the resulting backend and Kotlin architecture.
 
 ### Excluded
@@ -42,7 +42,7 @@ The roadmap is based on the repository snapshot reviewed for this plan:
 | Kotlin trial execution | `ExecutorOfLudiiTrial.kt` originally combined runtime validation, source loading, setup/playback, agent lifecycle, metrics, and result mapping in 516 lines. Milestone 3 now delegates validation, agent ownership, playback, and result mapping to four focused service collaborators. | Keep the executor as the orchestration entry point and keep Ludii-specific types inside the service boundary. |
 | Kotlin execution tests | `IntegrationTestOfLudiiTrialExecutor.kt` is 479 lines and exercises real Ludii integration. Other service, transport, diagnostics, and worker tests already exist. | Preserve meaningful Ludii integration coverage and add focused unit tests for pure validation/mapping behavior rather than replacing integration tests with mocks. |
 | JSON-RPC boundary | Kotlin transport contract tests and Rust binding/contract tests already exist. Enum serialization is explicitly configured for LSP4J/Gson. | Extend these tests when wire contracts change; do not duplicate DTO definitions or weaken required-field semantics. |
-| SQLx | SQLx macro support is enabled, but compile-time query verification and checked-in `.sqlx` metadata are not configured. The canonical schema is `client/src-tauri/migrations/001_initial_schema.sql`. | Introduce compile-time verification only after a reproducible database/metadata workflow exists. |
+| SQLx | Persistence uses the runtime `query`, `query_as`, and `query_scalar` APIs against SQLite. The canonical schema is `client/src-tauri/migrations/001_initial_schema.sql`; Project persistence had less direct integration coverage than the Variant and Simulation areas. | Keep runtime SQL and strengthen migration-backed integration coverage for result mapping, uniqueness/error classification, foreign keys, invalid stored data, and transaction atomicity. |
 
 The simulation operations file size should not be treated as 1,392 lines of production logic: its inline test module accounts for much of that size. The first step is to relocate those tests without changing their assertions, then assess the remaining production module before splitting it.
 
@@ -268,35 +268,45 @@ Run focused Kotlin transport contract tests and focused Rust RPC/inspection cont
 - Required/nullable semantics and numeric bounds are covered.
 - Generated TypeScript contracts match the Rust source of truth.
 
-## Milestone 5 — Introduce reproducible SQLx compile-time verification
+## Milestone 5 — Strengthen runtime SQLite persistence verification
 
-**Status:** Not started  
+**Status:** Implementation added; Rust verification pending in a toolchain-enabled environment
 **Depends on:** Milestones 1 and 2
+
+This milestone deliberately retains ordinary SQLx runtime query APIs. It does not introduce `query!`/`query_as!`, checked-in `.sqlx` metadata, SQLx CLI setup, custom preparation scripts, or CI workflows. The quality gate remains the repository's normal Rust formatting, Clippy, and test commands.
 
 ### Work
 
-1. Establish a reproducible SQLite database for query preparation from the canonical `001_initial_schema.sql` migration.
-2. Add the SQLx CLI/tooling version to the documented development prerequisites or project toolchain configuration.
-3. Generate `.sqlx` offline metadata from the real schema and current Rust queries; do not hand-author metadata.
-4. Convert stable, static persistence queries incrementally to `query!`/`query_as!` where compile-time verification adds value.
-5. Retain runtime query APIs for genuinely dynamic SQL or cases where macro conversion would make the code less clear.
-6. Add a CI verification step that fails when checked-in SQLx metadata is stale.
-7. Document how developers regenerate metadata after changing migrations or SQL statements.
+1. Keep SQL values parameter-bound with SQLx `.bind()` calls and keep database statements close to the persistence operation that owns their invariants.
+2. Classify SQLite uniqueness errors by the specific canonical-name unique index, rather than treating every unique violation (including a primary-key collision) as a duplicate-name error.
+3. Add migration-backed Project persistence integration tests for CRUD, canonical Unicode/case-folded uniqueness, update conflicts, missing records, and corrupted stored name keys.
+4. Add regression coverage for Project deletion refusing a queued descendant Simulation without partially deleting the Project, Simulation, or queue row.
+5. Add Prototype persistence tests for canonical-name constraint mapping, primary-key and foreign-key error classification, invalid persisted name keys, and rollback when automatic Variant materialization fails after the Prototype row has been inserted in the same transaction.
+6. Distinguish Variant name, fingerprint, and primary-key uniqueness failures using their actual SQLite constraints.
+7. Continue using the canonical migration through `connect_database` in tests; do not create a parallel hand-maintained test schema.
 
 ### Verification
 
-- Generate metadata from a clean database created from the canonical migrations.
-- Run the SQLx offline check with the committed metadata.
-- Run the complete Rust test suite and Clippy.
-- Verify that the metadata can be regenerated deterministically from documented commands.
+From `client/src-tauri/`:
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --all-features
+```
+
+The persistence tests must create temporary databases through `infrastructure::database::connect_database`, so every tested SQL statement executes against the real canonical migrations, indexes, foreign keys, and triggers.
 
 ### Exit criteria
 
-- SQLx metadata is reproducible and checked in.
-- CI verifies metadata freshness without requiring developers to hand-edit generated files.
-- Static query/schema mismatches fail during compilation.
-- Dynamic queries remain explicit and tested.
-- All database-backed Rust tests pass.
+- Project, Prototype, and Variant persistence operations have focused migration-backed integration coverage.
+- Canonical-name conflicts map to duplicate-name errors, Variant fingerprint collisions map to their dedicated domain error, and primary-key conflicts remain storage errors.
+- Foreign-key failures map to missing-parent errors where the public operation promises that behavior.
+- Invalid persisted domain data is rejected during row reconstitution.
+- Prototype creation remains atomic when materialization validation fails.
+- Project deletion remains atomic when a non-terminal descendant Simulation exists.
+- Rust formatting, Clippy, and all Rust tests pass.
+- No SQLx CLI, offline metadata, custom shell script, or CI workflow is introduced.
 
 ---
 
@@ -337,7 +347,7 @@ The roadmap is complete when:
 - [ ] Variant persistence is decomposed without weakening database invariants.
 - [ ] Kotlin trial execution has cohesive boundaries and focused Kotlin tests.
 - [ ] Rust–Kotlin JSON-RPC contracts are verified on both sides.
-- [ ] SQLx offline metadata is reproducible and checked in.
+- [ ] Project and Prototype persistence behavior is covered by migration-backed runtime integration tests.
 - [ ] Rust formatting, Clippy, and all Rust tests pass.
 - [ ] Kotlin tests, ktlint, and Detekt pass.
 - [ ] Architecture/development documentation reflects the final module boundaries and commands.
@@ -347,6 +357,6 @@ The roadmap is complete when:
 - Prefer behavior-preserving refactors; separate functional/contract changes into explicit, independently reviewable work.
 - Keep Rust domain, persistence, Tauri DTO, Kotlin transport, and Kotlin Ludii adapter layers distinct.
 - Do not add frontend tests or include frontend test coverage as a completion criterion. Frontend source refactors are validated with static checks and builds only.
-- Do not hand-edit Specta or SQLx generated artifacts.
+- Do not hand-edit Specta generated artifacts. Keep the SQLx runtime query API; do not add offline SQLx metadata, SQLx CLI setup, custom preparation scripts, or CI workflows without a separate decision.
 - Do not weaken lint rules, compiler checks, schema constraints, or contract tests to make a milestone pass.
 - Keep each milestone reviewable and avoid combining unrelated cleanup with database or wire-contract changes.

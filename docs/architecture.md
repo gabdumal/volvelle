@@ -138,7 +138,9 @@ Important database guarantees:
 - Project deletion cannot bypass simulation lifecycle coordination: descendant simulations must be terminal and have released worker controls before their rows are deleted.
 - Project deletion rechecks descendant simulation states under an immediate SQLite write transaction before removing terminal simulation history and the project hierarchy.
 
-Use short, atomic write transactions for lease changes, trial claims, finalization, and deletion. Never hold a SQLite transaction while a Kotlin worker executes a trial.
+Project, Prototype, and Variant persistence use SQLx runtime query APIs with parameter binding. Their query behavior is verified by integration tests against temporary databases initialized through the canonical migration path in `connect_database`; this exercises the actual SQLite columns, unique indexes, foreign keys, and triggers rather than a parallel test schema. Row reconstitution rejects malformed identifiers, non-normalized names/source filenames, and canonical-name keys that do not match the stored name. Duplicate-name errors are reserved for the relevant canonical-name unique indexes; Variant fingerprint collisions use their dedicated domain error, and unrelated unique violations, such as primary-key collisions, remain storage failures.
+
+Use short, atomic write transactions for lease changes, trial claims, finalization, prototype-plus-materialization insertion, and deletion. Never hold a SQLite transaction while a Kotlin worker executes a trial.
 
 ## 4. Application routes and frontend composition
 

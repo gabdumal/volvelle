@@ -288,8 +288,14 @@ fn build_summary_of_prototype_from_row(
 }
 
 fn map_write_error(error: sqlx::Error) -> ErrorOfPrototype {
+    // Only this composite index represents a duplicate name within one project.
+    const UNIQUE_CONSTRAINT_OF_PROTOTYPE_NAME: &str =
+        "UNIQUE constraint failed: prototypes.id_of_project, prototypes.key_of_name";
+
     if let Some(database_error) = error.as_database_error() {
-        if database_error.is_unique_violation() {
+        if database_error.is_unique_violation()
+            && database_error.message() == UNIQUE_CONSTRAINT_OF_PROTOTYPE_NAME
+        {
             return ErrorOfPrototype::DuplicateName;
         }
         if database_error.is_foreign_key_violation() {
@@ -299,3 +305,6 @@ fn map_write_error(error: sqlx::Error) -> ErrorOfPrototype {
 
     ErrorOfPrototype::StorageFailure(error)
 }
+
+#[cfg(test)]
+mod tests;
