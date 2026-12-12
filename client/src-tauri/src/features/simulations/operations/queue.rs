@@ -1,9 +1,6 @@
 use sqlx::SqlitePool;
 
-use crate::{
-    features::simulations::persistence,
-    shared::domain::ids::IdOfSimulation,
-};
+use crate::{features::simulations::persistence, shared::domain::ids::IdOfSimulation};
 
 use super::{ErrorOfSimulationOperation, SimulationWithAncestry, StatusOfSimulationQueue};
 

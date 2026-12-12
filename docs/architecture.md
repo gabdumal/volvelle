@@ -67,6 +67,19 @@ Deleting a variant removes its option item selections and origin definition asso
 
 A Variant configuration fingerprint is a versioned SHA-256 digest of canonical, sorted, length-prefixed Option–Item selection pairs. Configuration identity within one Prototype is the complete selected Option–Item pair for every Option; it is not a simulation run. A simulation may retain a configuration fingerprint for diagnostics or grouping, but it is not unique: repeated experiments with identical settings must remain possible.
 
+#### Rust Variant persistence boundaries
+
+The Rust persistence entry points remain available through `client/src-tauri/src/features/variants/persistence.rs`, which is a small façade over private responsibility modules:
+
+- `materialization.rs` persists immutable Option/Item and Origin-definition data together with automatically generated base Variants.
+- `variants.rs` owns Variant insertion, exact-configuration reuse and attribution reconciliation, source reads, and deletion with terminal simulation history.
+- `inspection.rs` reconstructs and validates the normalized immutable prototype inspection.
+- `listing.rs` loads Variants and their normalized selections and Origin attributions.
+- `updates.rs` owns annotation and activation updates.
+- `mapping.rs` defines SQLx row projections and converts persisted identifiers, enum values, and Variant rows into domain values.
+
+Keep SQL and transaction boundaries with the operation that owns the invariant. Mapping helpers and row projections stay private to the persistence feature; this is not a generic repository/DAO layer. SQLite constraints and triggers remain authoritative, and this module split does not change the schema or public Tauri contracts.
+
 ### Simulation annotations and deletion
 
 Simulation editing changes only `name` and `notes`. Assignments, variant snapshot, agent settings, trial count, turn cap, master seed, fingerprints, and trial history cannot be changed through the edit form.

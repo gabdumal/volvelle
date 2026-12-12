@@ -1,6 +1,6 @@
 # Codebase Improvement Roadmap
 
-**Status:** Approved; Milestone 0 closed, Milestone 1 implementation complete and awaiting validation
+**Status:** Approved; Milestones 0–1 complete, Milestone 2 implementation complete and awaiting Rust verification
 
 **Scope:** Rust/Tauri backend, SQLite/SQLx persistence, Kotlin Ludii service, the Rust–Kotlin transport boundary, and the previously approved frontend source-organization improvements.  
 **Testing policy:** Rust backend and Kotlin tests are in scope. Frontend tests are explicitly out of scope.
@@ -38,7 +38,7 @@ The roadmap is based on the repository snapshot reviewed for this plan:
 | Area | Current observation | Implication |
 |---|---|---|
 | Simulation operations | `client/src-tauri/src/features/simulations/operations/mod.rs` is 1,392 lines. The production operations occupy roughly the first 430 lines; a large portion of the remainder is inline tests. | Separate tests from production code first, then split production operations only along genuine responsibility boundaries. |
-| Variant persistence | `client/src-tauri/src/features/variants/persistence.rs` is 1,063 lines and currently combines materialization, variant writes/reads, inspection loading/validation, activation/annotation updates, and row/value mapping. | Decompose by persistence responsibility while retaining a small module façade. |
+| Variant persistence | The original 1,063-line `client/src-tauri/src/features/variants/persistence.rs` combined materialization, Variant writes/reads, inspection loading/validation, activation/annotation updates, and row/value mapping. Milestone 2 now separates those responsibilities behind the same façade. | Keep SQL and transaction ownership in the responsibility module that enforces each invariant; keep row conversion private to the persistence feature. |
 | Kotlin trial execution | `ludii-service/modules/service/src/main/kotlin/com/gabdumal/volvelle/service/simulations/ExecutorOfLudiiTrial.kt` is 516 lines. It coordinates runtime compatibility checks, source loading, trial setup/playback, agent lifecycle, metrics, and outcome mapping. | Keep the executor as the orchestration entry point, but consider extracting cohesive collaborators with independently testable responsibilities. |
 | Kotlin execution tests | `IntegrationTestOfLudiiTrialExecutor.kt` is 479 lines and exercises real Ludii integration. Other service, transport, diagnostics, and worker tests already exist. | Preserve meaningful Ludii integration coverage and add focused unit tests for pure validation/mapping behavior rather than replacing integration tests with mocks. |
 | JSON-RPC boundary | Kotlin transport contract tests and Rust binding/contract tests already exist. Enum serialization is explicitly configured for LSP4J/Gson. | Extend these tests when wire contracts change; do not duplicate DTO definitions or weaken required-field semantics. |
@@ -92,7 +92,7 @@ The Kotlin build requires JDK 25 or newer and the project-owned `Ludii-1.3.14.ja
 
 ## Milestone 1 — Decompose Rust simulation operations
 
-**Status:** Implementation complete; Rust formatting, tests, and Clippy remain unverified here because `cargo` and `rustfmt` are unavailable
+**Status:** Complete; the maintainer confirmed all Rust checks passed after the import-path fixes.
 
 **Depends on:** Milestone 0
 
@@ -133,7 +133,7 @@ The Kotlin build requires JDK 25 or newer and the project-owned `Ludii-1.3.14.ja
 
 ## Milestone 2 — Decompose Rust Variant persistence
 
-**Status:** Not started  
+**Status:** Implementation complete; formatting, Variant tests, the full Rust suite, and Clippy remain to be run in a Rust toolchain-enabled environment
 **Depends on:** Milestone 0
 
 ### Work
@@ -161,7 +161,7 @@ Keep helpers private to the persistence feature where possible. Avoid creating a
 - Run Variant persistence and materialization tests, including database-backed integration tests.
 - Run schema/invariant tests against the canonical migration.
 - Run the complete Rust test suite, formatting, and Clippy.
-- Compare SQL statements and transaction boundaries before and after the refactor.
+- Compare SQL statements and transaction boundaries before and after the refactor. The implementation comparison confirms all 31 SQL query strings and the transaction begin/commit call counts are unchanged.
 
 ### Exit criteria
 
