@@ -349,13 +349,10 @@ The automated Rust tests for SQLite pools, FIFO, lease acquisition, coordinator 
 
 ## Simulation execution configuration
 
-The Rust worker pool is lazy, reusable, and bounded. Its default capacity is two processes. Configure it with:
+The Rust worker pool is lazy and reusable. Its initial capacity is the parallelism available to the Volvelle process, as reported by `std::thread::available_parallelism()`, with a fallback of one. There is no fixed default, arbitrary maximum, or `VOLVELLE_SIMULATION_WORKER_COUNT` environment-variable override. Each worker is an independent JVM process and executes at most one trial at a time. Multiple trials from the single active simulation can execute concurrently up to the pool capacity.
 
-```sh
-VOLVELLE_SIMULATION_WORKER_COUNT=4 pnpm tauri dev
-```
+The `infrastructure::machine_resources` module provides read-only hardware capability detection and system-wide CPU/memory sampling. CPU and memory measurements are informational: Volvelle does not claim to limit CPU utilization, JVM memory allocation, JVM-internal threads, or operating-system scheduling. Worker count is the application-level concurrency control because it is the execution behavior Volvelle directly owns.
 
-The accepted range is 1–8; invalid values are logged and fall back to the default of 2. The setting applies to the application-wide pool, not to an individual simulation. Each trial uses one worker process, and multiple trials from the one active simulation can be dispatched concurrently up to pool capacity. This environment-variable interface is the current configuration surface; a user-facing execution-settings workflow is planned in the [migration plan](simulation-execution-and-notifications-migration-plan.md).
 
 The application has two separate JVM process roles:
 

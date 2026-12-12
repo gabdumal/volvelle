@@ -12,7 +12,7 @@ The application supports project, prototype, and variant workflows; simulation c
 
 ## Documentation
 
-- [Architecture](docs/architecture.md) — system ownership, domain and persistence invariants, frontend composition and loading policy, simulation scheduling, lifecycle, and known limitations.
+- [Architecture](docs/architecture.md) — system ownership, domain and persistence invariants, frontend composition and loading policy, simulation scheduling, lifecycle, machine capability detection, resource monitoring, and known limitations.
 - [Development guide](docs/development.md) — prerequisites, setup, run/build commands, development scenarios, checks, tests, generated artifacts, migrations, and local data.
 - [Domain redesign plan](docs/volvelle-domain-redesign-plan.md) — the completed Kotlin, SQLite, Tauri, and frontend migration from category-based settings to structured Option–Item selections.
 - [Simulation execution and notifications migration plan](docs/simulation-execution-and-notifications-migration-plan.md) — planned, incremental work spanning Kotlin–Ludii integration, simulation lifecycle, event-driven state updates, and execution settings.

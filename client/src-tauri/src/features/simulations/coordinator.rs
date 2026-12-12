@@ -33,9 +33,7 @@ use super::{
     },
     operations::{self, ErrorOfSimulationOperation},
     persistence::ErrorOfSimulationPersistence,
-    worker_pool::{
-        FactoryOfLudiiTrialWorker, PoolOfLudiiSimulationWorkers, worker_count_from_environment,
-    },
+    worker_pool::{FactoryOfLudiiTrialWorker, PoolOfLudiiSimulationWorkers},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,7 +100,7 @@ impl CoordinatorOfSimulations {
         Self::with_worker_pool_capacity(
             database,
             worker_factory,
-            worker_count_from_environment(),
+            crate::infrastructure::machine_resources::available_parallelism_of_process(),
             database_changes,
         )
     }

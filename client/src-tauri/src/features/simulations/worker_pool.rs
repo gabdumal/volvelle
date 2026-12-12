@@ -5,18 +5,12 @@
 
 use std::{
     collections::HashMap,
-    env,
     sync::{Arc, Mutex},
 };
 
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::integrations::ludii_simulation::WorkerOfLudiiTrialExecution;
-
-pub const NAME_OF_WORKER_COUNT_ENVIRONMENT_VARIABLE: &str = "VOLVELLE_SIMULATION_WORKER_COUNT";
-pub const DEFAULT_COUNT_OF_WORKERS: usize = 2;
-pub const MINIMUM_COUNT_OF_WORKERS: usize = 1;
-pub const MAXIMUM_COUNT_OF_WORKERS: usize = 8;
 
 type Worker = Arc<dyn WorkerOfLudiiTrialExecution>;
 pub type FactoryOfLudiiTrialWorker =
@@ -59,7 +53,7 @@ pub struct LeaseOfLudiiSimulationWorker {
 
 impl PoolOfLudiiSimulationWorkers {
     pub fn new(factory: Arc<FactoryOfLudiiTrialWorker>, capacity: usize) -> Self {
-        let capacity = capacity.clamp(MINIMUM_COUNT_OF_WORKERS, MAXIMUM_COUNT_OF_WORKERS);
+        let capacity = capacity.max(1);
         Self {
             inner: Arc::new(InnerOfWorkerPool {
                 factory,
@@ -290,38 +284,6 @@ impl Drop for LeaseOfLudiiSimulationWorker {
         }
         self.permit.take();
     }
-}
-
-pub fn worker_count_from_environment() -> usize {
-    match env::var(NAME_OF_WORKER_COUNT_ENVIRONMENT_VARIABLE) {
-        Ok(value) => match parse_worker_count(Some(&value)) {
-            Ok(count) => count,
-            Err(()) => {
-                tracing::warn!(
-                    variable = NAME_OF_WORKER_COUNT_ENVIRONMENT_VARIABLE,
-                    value,
-                    default = DEFAULT_COUNT_OF_WORKERS,
-                    minimum = MINIMUM_COUNT_OF_WORKERS,
-                    maximum = MAXIMUM_COUNT_OF_WORKERS,
-                    "Invalid simulation worker count; using the default"
-                );
-                DEFAULT_COUNT_OF_WORKERS
-            }
-        },
-        Err(env::VarError::NotPresent) => DEFAULT_COUNT_OF_WORKERS,
-        Err(error) => {
-            tracing::warn!(%error, "Could not read simulation worker count; using the default");
-            DEFAULT_COUNT_OF_WORKERS
-        }
-    }
-}
-
-fn parse_worker_count(value: Option<&str>) -> Result<usize, ()> {
-    let count = value.ok_or(())?.parse::<usize>().map_err(|_| ())?;
-    (MINIMUM_COUNT_OF_WORKERS..=MAXIMUM_COUNT_OF_WORKERS)
-        .contains(&count)
-        .then_some(count)
-        .ok_or(())
 }
 
 #[cfg(test)]
@@ -582,7 +544,7 @@ mod tests {
     }
 
     #[test]
-    fn pool_capacity_is_clamped_to_the_supported_range() {
+    fn pool_capacity_has_a_minimum_but_no_application_level_maximum() {
         let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(|| {
             let worker: Worker = Arc::new(WorkerForPoolTest::new());
             Ok(worker)
@@ -593,20 +555,9 @@ mod tests {
             1
         );
         assert_eq!(
-            PoolOfLudiiSimulationWorkers::new(factory, usize::MAX).capacity(),
-            8
+            PoolOfLudiiSimulationWorkers::new(factory, 16).capacity(),
+            16
         );
-    }
-
-    #[test]
-    fn worker_count_configuration_rejects_values_outside_the_supported_range() {
-        assert_eq!(parse_worker_count(None), Err(()));
-        assert_eq!(parse_worker_count(Some("not-a-number")), Err(()));
-        assert_eq!(parse_worker_count(Some("0")), Err(()));
-        assert_eq!(parse_worker_count(Some("9")), Err(()));
-        assert_eq!(parse_worker_count(Some("1")), Ok(1));
-        assert_eq!(parse_worker_count(Some("4")), Ok(4));
-        assert_eq!(parse_worker_count(Some("8")), Ok(8));
     }
 
     #[tokio::test]
