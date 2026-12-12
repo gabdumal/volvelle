@@ -9,13 +9,11 @@ import { StateOfPendingContent } from "@/shared/components/feedback/states/state
 import { Section } from "@/shared/components/layout/section";
 
 interface PropsOfSectionOfSimulationSummary {
-  countOfTrialsRequested: number;
   onRetry: () => Promise<void>;
   stateOfSummary: StateOfQuery<ResponseOfSimulationSummary>;
 }
 
 const SectionOfSimulationSummary = ({
-  countOfTrialsRequested,
   onRetry,
   stateOfSummary,
 }: PropsOfSectionOfSimulationSummary) => {
@@ -60,10 +58,7 @@ const SectionOfSimulationSummary = ({
                 />
               )}
 
-              <ProgressOfSimulation
-                countOfTrialsRequested={countOfTrialsRequested}
-                summary={stateOfSummary.data}
-              />
+              <ProgressOfSimulation summary={stateOfSummary.data} />
             </>
           ),
           sectionOfResults: <SectionOfSimulationResults summary={stateOfSummary.data} />,

@@ -223,10 +223,7 @@ const SectionOfActiveSimulation = ({
               />
             )}
 
-            <ProgressOfSimulation
-              countOfTrialsRequested={stateOfActiveSimulationSummary.data.countOfTrialsRequested}
-              summary={stateOfActiveSimulationSummary.data}
-            />
+            <ProgressOfSimulation summary={stateOfActiveSimulationSummary.data} />
           </Section>
         );
 

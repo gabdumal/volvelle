@@ -152,11 +152,7 @@ const PageToViewSimulationDetails = ({
         </EntryOfDescriptionList>
       </SectionOfDetailsOfResource>
 
-      <SectionOfSimulationSummary
-        countOfTrialsRequested={simulation.countOfTrialsRequested}
-        onRetry={retrySummary}
-        stateOfSummary={stateOfSummary}
-      />
+      <SectionOfSimulationSummary onRetry={retrySummary} stateOfSummary={stateOfSummary} />
 
       <SectionOfSimulationConfiguration
         configuration={configuration}

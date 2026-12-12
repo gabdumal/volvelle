@@ -8,11 +8,10 @@ import {
 import { StatusOfProgress } from "@/shared/components/status-of-progress";
 
 interface PropsOfProgressOfSimulation {
-  countOfTrialsRequested: number;
   summary: ResponseOfSimulationSummary;
 }
 
-const ProgressOfSimulation = ({ countOfTrialsRequested, summary }: PropsOfProgressOfSimulation) => {
+const ProgressOfSimulation = ({ summary }: PropsOfProgressOfSimulation) => {
   const countOfResolved = countOfResolvedTrials(summary);
 
   const statuses = [
@@ -29,7 +28,7 @@ const ProgressOfSimulation = ({ countOfTrialsRequested, summary }: PropsOfProgre
     <div className="flex min-w-0 flex-col gap-3">
       <StatusOfProgress
         concludedTerm="resolved"
-        countOfAll={countOfTrialsRequested}
+        countOfAll={summary.countOfTrialsRequested}
         countOfConcluded={countOfResolved}
         nameOfResource="trials"
       />

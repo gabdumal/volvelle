@@ -1,6 +1,6 @@
 # Simulation queue page consistency plan
 
-**Status:** Phase 1 source implementation complete; generated bindings and validation pending. Phases 2–5 not started.
+**Status:** Phases 1 and 2 source implementation complete; generated bindings and validation for Phase 1, plus frontend validation for Phase 2, remain pending. Phases 3–5 not started.
 
 **Scope:** Frontend presentation, simulation-detail navigation contract, queue read path, tests, and supporting documentation.
 
@@ -153,10 +153,12 @@ This is a breaking Tauri response-contract change; update every affected consume
 
 ### Phase 2 — Simplify progress ownership and inputs
 
-1. Change `ProgressOfSimulation` to read the requested count from `summary.countOfTrialsRequested`.
-2. Remove its separate count prop and remove the corresponding prop from `SectionOfSimulationSummary` and its call site.
-3. Keep the detail page's actual `Section title="Trial progress"`: there, trial progress is a genuine major section alongside results. Only the compact queue presentation should represent progress as an `EntryOfDescriptionList`.
-4. Add a focused test for `ProgressOfSimulation` to verify that its denominator comes from the summary response and that status counts remain consistent with that same response.
+**Implementation state:** Source changes and a focused component regression test are present. Frontend checks remain pending.
+
+1. `ProgressOfSimulation` reads the requested count from `summary.countOfTrialsRequested`.
+2. Its separate count prop has been removed from the component, the queue call site, `SectionOfSimulationSummary`, and the simulation detail page call site.
+3. The detail page retains its actual `Section title="Trial progress"`: there, trial progress is a genuine major section alongside results. Only the compact queue presentation will represent progress as an `EntryOfDescriptionList` in Phase 3.
+4. `progress-of-simulation.test.tsx` verifies that the progress denominator and all per-status counts are rendered from the same summary response.
 
 ### Phase 3 — Recompose the queue active-simulation section
 
