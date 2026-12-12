@@ -35,7 +35,7 @@ const SectionOfSimulationSummary = ({
 
       case "loading":
         return {
-          content: <StateOfPendingContent label="Loading trial progress…" />,
+          content: <StateOfPendingContent label="Loading trial progress…" tone="muted" />,
           sectionOfResults: null,
         };
 

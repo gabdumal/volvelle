@@ -36,7 +36,7 @@ const REGISTRY_OF_DEVELOPMENT_ROUTES = {
   "/projects/$idOfProject/prototypes/create": "Create prototype",
   "/projects/create": "Create project",
   "/settings": "Settings",
-  "/simulations/queue": "Simulation queue",
+  "/simulations": "Simulation queue",
 } satisfies Record<IdOfDevelopmentRoute, string>;
 
 const isIdOfDevelopmentRoute = (idOfRoute: string): idOfRoute is IdOfDevelopmentRoute =>

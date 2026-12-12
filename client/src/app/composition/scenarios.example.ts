@@ -35,10 +35,10 @@ import {
   SIMULATIONS_WITH_QUEUED,
   SIMULATION_CREATION_REQUIREMENTS,
   SIMULATION_CREATION_REQUIREMENTS_WITHOUT_AGENTS,
-  SIMULATION_QUEUE_STATUS,
   SIMULATION_QUEUE_STATUS_ACTIVE,
-  SIMULATION_QUEUE_STATUS_IDLE,
-  SIMULATION_QUEUE_STATUS_WITH_WAITING,
+  SIMULATION_QUEUE_STATUS_EMPTY,
+  SIMULATION_QUEUE_STATUS_WITH_ACTIVE_AND_WAITING,
+  SIMULATION_QUEUE_STATUS_WITH_WAITING_SIMULATIONS,
   SUMMARY_OF_COMPLETED_SIMULATION,
   SUMMARY_OF_QUEUED_SIMULATION,
   SUMMARY_OF_SIMULATION,
@@ -143,7 +143,7 @@ const createOverridesOfEveryRoute = (
   "/projects/$idOfProject/prototypes/create": { state },
   "/projects/create": { state },
   "/settings": { state },
-  "/simulations/queue": { state },
+  "/simulations": { state },
 });
 
 const SCENARIOS_OF_PROJECTS_LIST = {
@@ -383,106 +383,117 @@ const SCENARIOS_OF_SIMULATION_CREATION = {
   },
 } satisfies Record<string, ScenarioOfDevelopment>;
 
+const QUERIES_OF_EMPTY_SIMULATION_QUEUE = {
+  "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
+  "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_EMPTY),
+} satisfies OverridesOfDevelopmentQueries;
+
+const QUERIES_OF_RUNNING_SIMULATION = {
+  "simulations:detail": successfulQuery(SIMULATION),
+  "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
+  "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
+  "simulations:summary": successfulQuery(SUMMARY_OF_SIMULATION),
+} satisfies OverridesOfDevelopmentQueries;
+
+const QUERIES_OF_RUNNING_SIMULATION_WITH_WAITING_QUEUE = {
+  ...QUERIES_OF_RUNNING_SIMULATION,
+  "simulations:queue": successfulQuery(QUEUED_SIMULATIONS),
+  "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_WITH_ACTIVE_AND_WAITING),
+} satisfies OverridesOfDevelopmentQueries;
+
+const QUERIES_OF_WAITING_QUEUE_WITHOUT_ACTIVE_SIMULATION = {
+  "simulations:queue": successfulQuery(QUEUED_SIMULATIONS),
+  "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_WITH_WAITING_SIMULATIONS),
+} satisfies OverridesOfDevelopmentQueries;
+
 const SCENARIOS_OF_SIMULATION_QUEUE = {
-  "simulation-queue:active": {
+  "simulation-queue:active-simulation-details-error": {
     queries: {
-      "simulations:detail": successfulQuery(SIMULATION),
-      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
-      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
-      "simulations:summary": successfulQuery(SUMMARY_OF_SIMULATION),
-    },
-  },
-  "simulation-queue:active-simulation-error": {
-    queries: {
+      ...QUERIES_OF_EMPTY_SIMULATION_QUEUE,
       "simulations:detail": {
-        error: { message: "The active simulation is unavailable in this development scenario." },
+        error: { message: "The active simulation details are unavailable." },
         state: "error",
       },
-      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
       "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
     },
   },
-  "simulation-queue:active-simulation-loading": {
+  "simulation-queue:active-simulation-details-loading": {
     queries: {
+      ...QUERIES_OF_EMPTY_SIMULATION_QUEUE,
       "simulations:detail": OVERRIDE_OF_PENDING_QUERY,
-      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
       "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
     },
   },
-  "simulation-queue:active-simulation-refresh-error": {
+  "simulation-queue:active-simulation-details-refresh-error": {
     queries: {
+      ...QUERIES_OF_RUNNING_SIMULATION,
       "simulations:detail": queryWithRefreshError(
         SIMULATION,
-        "The active simulation could not be refreshed.",
+        "The active simulation details could not be refreshed.",
       ),
-      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
-      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
-      "simulations:summary": successfulQuery(SUMMARY_OF_SIMULATION),
     },
   },
-  "simulation-queue:active-summary-error": {
+  "simulation-queue:active-simulation-pausing": {
     queries: {
-      "simulations:detail": successfulQuery(SIMULATION),
-      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
-      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
+      ...QUERIES_OF_RUNNING_SIMULATION,
+      "simulations:detail": successfulQuery({
+        ...SIMULATION,
+        status: "pausing",
+      }),
+    },
+  },
+  "simulation-queue:active-simulation-running": {
+    queries: QUERIES_OF_RUNNING_SIMULATION,
+  },
+  "simulation-queue:active-simulation-running-with-waiting-queue": {
+    queries: QUERIES_OF_RUNNING_SIMULATION_WITH_WAITING_QUEUE,
+  },
+  "simulation-queue:active-simulation-trial-progress-error": {
+    queries: {
+      ...QUERIES_OF_RUNNING_SIMULATION,
       "simulations:summary": {
-        error: { message: "Trial progress is unavailable in this development scenario." },
+        error: { message: "Trial progress for the active simulation is unavailable." },
         state: "error",
       },
     },
   },
-  "simulation-queue:active-summary-loading": {
+  "simulation-queue:active-simulation-trial-progress-loading": {
     queries: {
-      "simulations:detail": successfulQuery(SIMULATION),
-      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
-      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
+      ...QUERIES_OF_RUNNING_SIMULATION,
       "simulations:summary": OVERRIDE_OF_PENDING_QUERY,
     },
   },
-  "simulation-queue:active-summary-refresh-error": {
+  "simulation-queue:active-simulation-trial-progress-refresh-error": {
     queries: {
-      "simulations:detail": successfulQuery(SIMULATION),
-      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
-      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_ACTIVE),
+      ...QUERIES_OF_RUNNING_SIMULATION,
       "simulations:summary": queryWithRefreshError(
         SUMMARY_OF_SIMULATION,
-        "The active simulation summary could not be refreshed.",
+        "Trial progress for the active simulation could not be refreshed.",
       ),
     },
   },
-  "simulation-queue:active-with-waiting": {
-    queries: {
-      "simulations:detail": successfulQuery(SIMULATION),
-      "simulations:queue": successfulQuery(QUEUED_SIMULATIONS),
-      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS),
-      "simulations:summary": successfulQuery(SUMMARY_OF_SIMULATION),
-    },
-  },
-  "simulation-queue:both-sections-error": {
-    queries: {
-      "simulations:queue": {
-        error: { message: "The waiting queue is unavailable in this development scenario." },
-        state: "error",
-      },
-      "simulations:queue-status": {
-        error: { message: "The queue status is unavailable in this development scenario." },
-        state: "error",
-      },
-    },
-  },
-  "simulation-queue:idle": {
-    queries: {
-      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
-      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_IDLE),
-    },
-  },
-  "simulation-queue:initial-loading": {
+  "simulation-queue:all-data-loading": {
     queries: {
       "simulations:queue": OVERRIDE_OF_PENDING_QUERY,
       "simulations:queue-status": OVERRIDE_OF_PENDING_QUERY,
     },
   },
-  "simulation-queue:status-error": {
+  "simulation-queue:empty": {
+    queries: QUERIES_OF_EMPTY_SIMULATION_QUEUE,
+  },
+  "simulation-queue:queue-status-and-waiting-queue-error": {
+    queries: {
+      "simulations:queue": {
+        error: { message: "The waiting queue is unavailable." },
+        state: "error",
+      },
+      "simulations:queue-status": {
+        error: { message: "The simulation queue status is unavailable." },
+        state: "error",
+      },
+    },
+  },
+  "simulation-queue:queue-status-error": {
     queries: {
       "simulations:queue": successfulQuery(QUEUED_SIMULATIONS),
       "simulations:queue-status": {
@@ -491,42 +502,47 @@ const SCENARIOS_OF_SIMULATION_QUEUE = {
       },
     },
   },
-  "simulation-queue:status-refresh-error": {
+  "simulation-queue:queue-status-loading": {
     queries: {
-      "simulations:detail": successfulQuery(SIMULATION),
-      "simulations:queue": successfulQuery(EMPTY_QUEUED_SIMULATIONS),
+      "simulations:queue": successfulQuery(QUEUED_SIMULATIONS),
+      "simulations:queue-status": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "simulation-queue:queue-status-refresh-error": {
+    queries: {
+      ...QUERIES_OF_RUNNING_SIMULATION,
       "simulations:queue-status": queryWithRefreshError(
         SIMULATION_QUEUE_STATUS_ACTIVE,
         "The queue status could not be refreshed.",
       ),
-      "simulations:summary": successfulQuery(SUMMARY_OF_SIMULATION),
     },
   },
-  "simulation-queue:waiting": {
+  "simulation-queue:waiting-queue-error": {
     queries: {
-      "simulations:detail": successfulQuery(SIMULATION),
-      "simulations:queue": successfulQuery(QUEUED_SIMULATIONS),
-      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_WITH_WAITING),
-      "simulations:summary": successfulQuery(SUMMARY_OF_SIMULATION),
-    },
-  },
-  "simulation-queue:waiting-error": {
-    queries: {
+      ...QUERIES_OF_WAITING_QUEUE_WITHOUT_ACTIVE_SIMULATION,
       "simulations:queue": {
-        error: { message: "The waiting queue is unavailable in this development scenario." },
+        error: { message: "The waiting simulations could not be loaded." },
         state: "error",
       },
-      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_WITH_WAITING),
     },
   },
-  "simulation-queue:waiting-refresh-error": {
+  "simulation-queue:waiting-queue-loading": {
     queries: {
+      ...QUERIES_OF_WAITING_QUEUE_WITHOUT_ACTIVE_SIMULATION,
+      "simulations:queue": OVERRIDE_OF_PENDING_QUERY,
+    },
+  },
+  "simulation-queue:waiting-queue-refresh-error": {
+    queries: {
+      ...QUERIES_OF_WAITING_QUEUE_WITHOUT_ACTIVE_SIMULATION,
       "simulations:queue": queryWithRefreshError(
         QUEUED_SIMULATIONS,
-        "The waiting queue could not be refreshed.",
+        "The waiting simulations could not be refreshed.",
       ),
-      "simulations:queue-status": successfulQuery(SIMULATION_QUEUE_STATUS_WITH_WAITING),
     },
+  },
+  "simulation-queue:waiting-queue-without-active-simulation": {
+    queries: QUERIES_OF_WAITING_QUEUE_WITHOUT_ACTIVE_SIMULATION,
   },
 } satisfies Record<string, ScenarioOfDevelopment>;
 
@@ -633,7 +649,7 @@ const SCENARIOS = {
 } satisfies Record<string, ScenarioOfDevelopment>;
 
 const CONFIGURATION_OF_DEVELOPMENT_SCENARIOS = {
-  activeScenario: "simulation-queue:active",
+  activeScenario: "normal",
   scenarios: SCENARIOS,
 } satisfies ConfigurationOfDevelopmentScenarios<typeof SCENARIOS>;
 

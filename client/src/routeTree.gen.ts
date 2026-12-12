@@ -12,10 +12,11 @@ import { Route as rootRouteImport } from "./routes/__root";
 import { Route as IndexRouteImport } from "./routes/index";
 import { Route as ProjectsRouteRouteImport } from "./routes/projects/route";
 import { Route as SettingsRouteRouteImport } from "./routes/settings/route";
+import { Route as SimulationsRouteRouteImport } from "./routes/simulations/route";
 import { Route as ProjectsIndexRouteImport } from "./routes/projects/index";
 import { Route as ProjectsIdOfProjectRouteRouteImport } from "./routes/projects/$idOfProject/route";
 import { Route as ProjectsCreateRouteRouteImport } from "./routes/projects/create/route";
-import { Route as SimulationsQueueRouteRouteImport } from "./routes/simulations/queue/route";
+import { Route as SimulationsIndexRouteImport } from "./routes/simulations/index";
 import { Route as ProjectsIdOfProjectIndexRouteImport } from "./routes/projects/$idOfProject/index";
 import { Route as ProjectsIdOfProjectEditRouteRouteImport } from "./routes/projects/$idOfProject/edit/route";
 import { Route as ProjectsIdOfProjectPrototypesIndexRouteImport } from "./routes/projects/$idOfProject/prototypes/index";
@@ -50,6 +51,11 @@ const SettingsRouteRoute = SettingsRouteRouteImport.update({
   path: "/settings",
   getParentRoute: () => rootRouteImport,
 } as any);
+const SimulationsRouteRoute = SimulationsRouteRouteImport.update({
+  id: "/simulations",
+  path: "/simulations",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   id: "/",
   path: "/",
@@ -66,10 +72,10 @@ const ProjectsCreateRouteRoute = ProjectsCreateRouteRouteImport.update({
   path: "/create",
   getParentRoute: () => ProjectsRouteRoute,
 } as any);
-const SimulationsQueueRouteRoute = SimulationsQueueRouteRouteImport.update({
-  id: "/simulations/queue",
-  path: "/simulations/queue",
-  getParentRoute: () => rootRouteImport,
+const SimulationsIndexRoute = SimulationsIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => SimulationsRouteRoute,
 } as any);
 const ProjectsIdOfProjectIndexRoute =
   ProjectsIdOfProjectIndexRouteImport.update({
@@ -214,10 +220,11 @@ export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
   "/projects": typeof ProjectsRouteRouteWithChildren;
   "/settings": typeof SettingsRouteRoute;
+  "/simulations": typeof SimulationsRouteRouteWithChildren;
   "/projects/$idOfProject": typeof ProjectsIdOfProjectRouteRouteWithChildren;
   "/projects/create": typeof ProjectsCreateRouteRoute;
-  "/simulations/queue": typeof SimulationsQueueRouteRoute;
   "/projects/": typeof ProjectsIndexRoute;
+  "/simulations/": typeof SimulationsIndexRoute;
   "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRouteRoute;
   "/projects/$idOfProject/": typeof ProjectsIdOfProjectIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren;
@@ -241,8 +248,8 @@ export interface FileRoutesByTo {
   "/": typeof IndexRoute;
   "/settings": typeof SettingsRouteRoute;
   "/projects/create": typeof ProjectsCreateRouteRoute;
-  "/simulations/queue": typeof SimulationsQueueRouteRoute;
   "/projects": typeof ProjectsIndexRoute;
+  "/simulations": typeof SimulationsIndexRoute;
   "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRouteRoute;
   "/projects/$idOfProject": typeof ProjectsIdOfProjectIndexRoute;
   "/projects/$idOfProject/prototypes/create": typeof ProjectsIdOfProjectPrototypesCreateRouteRoute;
@@ -263,10 +270,11 @@ export interface FileRoutesById {
   "/": typeof IndexRoute;
   "/projects": typeof ProjectsRouteRouteWithChildren;
   "/settings": typeof SettingsRouteRoute;
+  "/simulations": typeof SimulationsRouteRouteWithChildren;
   "/projects/$idOfProject": typeof ProjectsIdOfProjectRouteRouteWithChildren;
   "/projects/create": typeof ProjectsCreateRouteRoute;
-  "/simulations/queue": typeof SimulationsQueueRouteRoute;
   "/projects/": typeof ProjectsIndexRoute;
+  "/simulations/": typeof SimulationsIndexRoute;
   "/projects/$idOfProject/edit": typeof ProjectsIdOfProjectEditRouteRoute;
   "/projects/$idOfProject/": typeof ProjectsIdOfProjectIndexRoute;
   "/projects/$idOfProject/prototypes/$idOfPrototype": typeof ProjectsIdOfProjectPrototypesIdOfPrototypeRouteRouteWithChildren;
@@ -292,10 +300,11 @@ export interface FileRouteTypes {
     | "/"
     | "/projects"
     | "/settings"
+    | "/simulations"
     | "/projects/$idOfProject"
     | "/projects/create"
-    | "/simulations/queue"
     | "/projects/"
+    | "/simulations/"
     | "/projects/$idOfProject/edit"
     | "/projects/$idOfProject/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype"
@@ -319,8 +328,8 @@ export interface FileRouteTypes {
     | "/"
     | "/settings"
     | "/projects/create"
-    | "/simulations/queue"
     | "/projects"
+    | "/simulations"
     | "/projects/$idOfProject/edit"
     | "/projects/$idOfProject"
     | "/projects/$idOfProject/prototypes/create"
@@ -340,10 +349,11 @@ export interface FileRouteTypes {
     | "/"
     | "/projects"
     | "/settings"
+    | "/simulations"
     | "/projects/$idOfProject"
     | "/projects/create"
-    | "/simulations/queue"
     | "/projects/"
+    | "/simulations/"
     | "/projects/$idOfProject/edit"
     | "/projects/$idOfProject/"
     | "/projects/$idOfProject/prototypes/$idOfPrototype"
@@ -368,7 +378,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   ProjectsRouteRoute: typeof ProjectsRouteRouteWithChildren;
   SettingsRouteRoute: typeof SettingsRouteRoute;
-  SimulationsQueueRouteRoute: typeof SimulationsQueueRouteRoute;
+  SimulationsRouteRoute: typeof SimulationsRouteRouteWithChildren;
 }
 
 declare module "@tanstack/react-router" {
@@ -394,6 +404,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsRouteRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/simulations": {
+      id: "/simulations";
+      path: "/simulations";
+      fullPath: "/simulations";
+      preLoaderRoute: typeof SimulationsRouteRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/projects/": {
       id: "/projects/";
       path: "/";
@@ -415,12 +432,12 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ProjectsCreateRouteRouteImport;
       parentRoute: typeof ProjectsRouteRoute;
     };
-    "/simulations/queue": {
-      id: "/simulations/queue";
-      path: "/simulations/queue";
-      fullPath: "/simulations/queue";
-      preLoaderRoute: typeof SimulationsQueueRouteRouteImport;
-      parentRoute: typeof rootRouteImport;
+    "/simulations/": {
+      id: "/simulations/";
+      path: "/";
+      fullPath: "/simulations/";
+      preLoaderRoute: typeof SimulationsIndexRouteImport;
+      parentRoute: typeof SimulationsRouteRoute;
     };
     "/projects/$idOfProject/": {
       id: "/projects/$idOfProject/";
@@ -679,11 +696,22 @@ const ProjectsRouteRouteWithChildren = ProjectsRouteRoute._addFileChildren(
   ProjectsRouteRouteChildren,
 );
 
+interface SimulationsRouteRouteChildren {
+  SimulationsIndexRoute: typeof SimulationsIndexRoute;
+}
+
+const SimulationsRouteRouteChildren: SimulationsRouteRouteChildren = {
+  SimulationsIndexRoute: SimulationsIndexRoute,
+};
+
+const SimulationsRouteRouteWithChildren =
+  SimulationsRouteRoute._addFileChildren(SimulationsRouteRouteChildren);
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ProjectsRouteRoute: ProjectsRouteRouteWithChildren,
   SettingsRouteRoute: SettingsRouteRoute,
-  SimulationsQueueRouteRoute: SimulationsQueueRouteRoute,
+  SimulationsRouteRoute: SimulationsRouteRouteWithChildren,
 };
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

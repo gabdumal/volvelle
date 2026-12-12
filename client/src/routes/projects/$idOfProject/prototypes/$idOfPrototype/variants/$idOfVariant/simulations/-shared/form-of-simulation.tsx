@@ -33,6 +33,7 @@ import {
 } from "@/shared/components/collections/select-with-label";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
+import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
 import { Alert, AlertDescription } from "@/shared/components/ui/alert";
 import {
   Collapsible,
@@ -48,7 +49,6 @@ import {
   FieldSet,
 } from "@/shared/components/ui/field";
 import { Separator } from "@/shared/components/ui/separator";
-import { Spinner } from "@/shared/components/ui/spinner";
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { withForm } from "@/shared/forms/hooks-of-app-form";
 import { getMessagesOfFieldErrors } from "@/shared/forms/messages-of-field-errors";
@@ -457,10 +457,11 @@ const FieldsOfSimulationPlayerAssignments = withForm({
     return (
       <FieldSetOfForm className="gap-3" title="Player assignments">
         {isLoadingAgentConfigurations ? (
-          <div aria-live="polite" className="text-sm text-muted-foreground" role="status">
-            <Spinner aria-hidden="true" className="mb-0.5 inline" />
-            <span className="ms-2 inline">Loading configurations for selected agents…</span>
-          </div>
+          <StateOfPendingContent
+            label="Loading configurations for selected agents…"
+            size="sm"
+            tone="muted"
+          />
         ) : null}
 
         <form.AppField mode="array" name="assignments">

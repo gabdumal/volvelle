@@ -31,7 +31,7 @@ The findings below describe the baseline that motivated this plan; the implement
 
 ### 2.1 Active simulation combines two different section structures
 
-`client/src/routes/simulations/queue/route.tsx` currently builds `simulationDetails` and `trialProgress` as separate switch-derived values. The `trialProgress` switch creates a `Section headingLevel="h3" title="Trial progress"` in its loading, error, and data cases, then inserts that section inside the outer `Active simulation` section.
+`client/src/routes/simulations/index.tsx` currently builds `simulationDetails` and `trialProgress` as separate switch-derived values. The `trialProgress` switch creates a `Section headingLevel="h3" title="Trial progress"` in its loading, error, and data cases, then inserts that section inside the outer `Active simulation` section.
 
 This causes several inconsistencies:
 
@@ -50,7 +50,7 @@ The summary query may continue loading in parallel with the detail query to avoi
 
 ### 2.2 The global queue does not currently have enough identifiers to build the detail URL
 
-The simulation detail route requires `idOfProject`, `idOfPrototype`, `idOfVariant`, and `idOfSimulation`. The current `ResponseOfSimulationDetails` projection includes the simulation ID and `idOfVariant`, but not `idOfProject` or `idOfPrototype`. The global `/simulations/queue` route has no parent route context from which to obtain those missing identifiers.
+The simulation detail route requires `idOfProject`, `idOfPrototype`, `idOfVariant`, and `idOfSimulation`. The current `ResponseOfSimulationDetails` projection includes the simulation ID and `idOfVariant`, but not `idOfProject` or `idOfPrototype`. The former global `/simulations/queue` route had no parent route context from which to obtain those missing identifiers.
 
 Do not guess route parameters, fetch unrelated lists to reverse-resolve ancestry in the browser, or create a second details URL. Extend the authoritative details response with the two missing ancestry identifiers:
 
@@ -79,7 +79,7 @@ The worker-pool and waiting-queue sections in the current queue page already fol
 Change `ProgressOfSimulation` to use `summary.countOfTrialsRequested`. Remove the now-unnecessary `countOfTrialsRequested` prop from:
 
 - `client/src/features/simulations/views/progress-of-simulation.tsx`
-- `client/src/routes/simulations/queue/route.tsx`
+- `client/src/routes/simulations/index.tsx`
 - `client/src/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-summary.tsx`
 - the `SectionOfSimulationSummary` call site in the simulation detail page.
 
@@ -164,9 +164,9 @@ This is a breaking Tauri response-contract change; update every affected consume
 
 ### Phase 3 — Recompose the queue active-simulation section
 
-**Implementation state:** Source changes are implemented in `client/src/routes/simulations/queue/route.tsx`. Queue-status loading/error no longer renders an empty active section; active details and summary now render through one outer section and a nested Trial progress entry. Frontend tests and full type/lint/format checks remain pending.
+**Implementation state:** Source changes are implemented in `client/src/routes/simulations/index.tsx`, with queue data loading owned by `client/src/routes/simulations/route.tsx`. Active simulation is always rendered; queue-status loading/error and the no-active-simulation empty state stay inside it, while details and summary render through one outer section and a nested Trial progress entry. Frontend tests and full type/lint/format checks remain pending.
 
-1. Make `OverviewOfSimulationQueue` render the active section only for successful queue-status data; distinguish an absent active simulation from queue-status loading/error.
+1. Render the Active simulation section unconditionally; show queue-status loading/error inside it and distinguish an absent active simulation with an Alert.
 2. Remove `hasQueueStatusData` and its redundant null-state coordination.
 3. Consolidate active details and progress into one content switch. If details are not data, render only the active-details loading/error state; do not render trial progress.
 4. For active details data, render one `ListOfDescriptionEntries` with `Name` and `Trial progress` entries.
@@ -187,19 +187,29 @@ This is a breaking Tauri response-contract change; update every affected consume
 
 ### Phase 5 — Align architecture documentation
 
-Update the documentation to reflect the implementation that already exists and the final state after the refactor:
+**Implementation state:** Completed in `docs/architecture.md` and `docs/development.md`.
 
-- In `docs/architecture.md`, remove the stale statement that the queue has a colocated view model. The same document's Simulation UI section already says the route uses `stateOfQuery` directly rather than a queue view-model hook; keep the descriptions consistent.
-- In `docs/development.md`, remove `useSimulationQueueViewModel` from the naming examples because that hook is not present in the supplied revision. Keep the rule that operations and hooks use verb-first/action-oriented naming.
-- Document the enriched simulation details response as the source of parent route identifiers for queue navigation, and retain the reason queue status and ordered queue records remain separate reads.
-- Do not claim the route is independent of its parent hierarchy: simulation details remain nested and continue to use parent context for breadcrumbs, edit links, and route ownership checks.
+- The architecture guide describes `/simulations/` as route-local composition and no longer says that a colocated queue view model exists. This agrees with the Simulation UI section's description of direct `useQuery` + `stateOfQuery` composition.
+- The development guide's verb-first naming examples use hooks that exist in the supplied revision (`useSimulationDetails` and `useAgentConfigurationsForAssignments`) and retain the action-oriented naming rule.
+- The architecture guide identifies `ResponseOfSimulationDetails` as the authoritative source of Project, Prototype, and Variant IDs for both active and waiting-queue links. It also explains why the joined FIFO listing and compact queue-status read remain separate.
+- The documentation preserves the existing nested simulation details route and its dependency on parent hierarchy for route ownership, breadcrumbs, and edit navigation.
+
+### Follow-up route and presentation alignment
+
+The global queue page now lives at `/simulations/`, with `routes/simulations/route.tsx` as the parent loader route and `routes/simulations/index.tsx` as its page. The navigation links, development route registry, route-state scenario map, README, and architecture/development guides must use this path consistently.
+
+The Active simulation section is always present. Queue-status loading/error is rendered inside that section; a successful status response without an active ID renders an empty-state Alert and no status badge. When an active ID exists, the details response controls the status badge. `Pausing` is a valid active state because the database execution lease is retained for both `running` and `pausing`.
+
+Queue-status and waiting-list queries are always enabled in production, so their `idle` query state is unexpected and should reach the route's unexpected-error boundary rather than silently render nothing. The active detail/summary queries are disabled only when no active simulation ID is available; that expected empty state is handled from queue status before their idle states are inspected.
+
+The Waiting queue section is always present and reports its count in a secondary Badge pill. Its empty result is an Alert. Development scenarios use descriptive names for empty, active-running, active-pausing, waiting-only, loading, error, and refresh-error cases.
 
 ## 5. Verification checklist
 
 ### Frontend
 
-- [ ] A queue-status loading or error state does not leave an empty Active simulation section on screen.
-- [ ] A successful status response with no active ID shows the free-slot message exactly once.
+- [ ] The Active simulation section is always visible and shows queue-status loading/error content when appropriate.
+- [ ] A successful status response with no active ID shows an empty-state Alert exactly once and no status badge.
 - [ ] Active-detail loading and initial error never display a Trial progress entry or summary loading/error state.
 - [ ] Active-detail data renders exactly one Active simulation section, one Name entry, and one Trial progress entry.
 - [ ] The active name link opens the existing nested detail route with the correct Project, Prototype, Variant, and Simulation IDs.
@@ -208,6 +218,9 @@ Update the documentation to reflect the implementation that already exists and t
 - [ ] Summary loading/error/data and background-refresh error states remain local to the Trial progress entry.
 - [ ] Detail refresh errors preserve the last successful name/status and do not hide progress.
 - [ ] The waiting queue's empty, skeleton, initial-error, refresh-warning, and list states remain intact.
+- [ ] The Active simulation status badge reflects the loaded simulation status, including `Pausing`, rather than assuming every leased simulation is `Running`.
+- [ ] The Waiting queue count is shown in a secondary Badge pill, including `0 queued` for an empty queue.
+- [ ] `idle` on always-enabled queue-status and waiting-list queries reaches the unexpected-error boundary rather than returning empty content.
 - [ ] Worker-pool status and waiting-list failures remain independent; either section continues to show usable data when the other query fails.
 - [ ] `ProgressOfSimulation` has a single source for requested count: its summary response.
 

@@ -3,7 +3,7 @@ import { Page } from "@/shared/components/layout/page";
 
 const PendingRoute = () => (
   <Page contentLayout="centered">
-    <StateOfPendingContent />
+    <StateOfPendingContent size="2xl" />
   </Page>
 );
 

@@ -13,7 +13,7 @@ const PageToViewOverview = () => (
           </Button>
         </li>
         <li>
-          <Button nativeButton={false} render={<Link to="/simulations/queue" />} variant="link">
+          <Button nativeButton={false} render={<Link to="/simulations" />} variant="link">
             Simulation queue
           </Button>
         </li>

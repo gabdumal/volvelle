@@ -55,7 +55,7 @@ const SidebarOfApp = () => {
   };
   const isOverviewActive = pathname === "/";
   const isProjectsActive = pathname === "/projects" || pathname.startsWith("/projects/");
-  const isSimulationQueueActive = pathname === "/simulations/queue";
+  const isSimulationQueueActive = pathname === "/simulations/";
 
   return (
     <Sidebar collapsible="icon" variant="sidebar">
@@ -94,7 +94,7 @@ const SidebarOfApp = () => {
                   <SidebarMenuButton
                     aria-current={isSimulationQueueActive ? "page" : false}
                     isActive={isSimulationQueueActive}
-                    render={<Link onClick={closeMobileSidebar} to="/simulations/queue" />}
+                    render={<Link onClick={closeMobileSidebar} to="/simulations" />}
                     tooltip="Simulation queue"
                   >
                     <IconActivity aria-hidden="true" />
