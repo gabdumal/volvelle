@@ -114,6 +114,10 @@ class IntegrationTestOfLudiiTrialExecutor :
 
             result.ranking.size shouldBe 2
             result.serializedMoves.isNotEmpty() shouldBe true
+            result.timingsOfAgents.map { it.slotOfAgent } shouldBe listOf(1L, 2L)
+            result.timingsOfAgents.all { it.countOfDecisions > 0L } shouldBe true
+            result.turnsOfPlayers.map { it.numberOfPlayer } shouldBe listOf(1L, 2L)
+            result.turnsOfPlayers.all { it.countOfTurns > 0L } shouldBe true
             result.mappingsOfPlayersToAgentsAtInitialization shouldBe
                 listOf(
                     MappingOfPlayerToAgent(1L, 1L),
@@ -136,6 +140,20 @@ class IntegrationTestOfLudiiTrialExecutor :
                 agent.countOfCloses.get() shouldBe 1
                 agent.countOfInterruptRequests.get() shouldBe 0
             }
+        }
+
+        test("closes initialized agents in reverse assignment order") {
+            val agents = mutableListOf<TrackingAgent>()
+            val orderOfCleanup = mutableListOf<Int>()
+            val executorOfTest =
+                ExecutorOfLudiiTrial(loader) { _ ->
+                    val slot = agents.size + 1
+                    TrackingAgent(onClose = { orderOfCleanup += slot }).also(agents::add)
+                }
+
+            completedResult(execute("Tic-Tac-Toe.lud", executorOfTest = executorOfTest).outcome)
+
+            orderOfCleanup shouldBe listOf(2, 1)
         }
 
         test("closes every initialized agent after a failed trial") {

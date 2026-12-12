@@ -1,6 +1,6 @@
 # Codebase Improvement Roadmap
 
-**Status:** Approved; Milestones 0–1 complete, Milestone 2 implementation complete and awaiting Rust verification
+**Status:** Approved; Milestones 0–2 complete, Milestone 3 implementation complete and awaiting Kotlin verification
 
 **Scope:** Rust/Tauri backend, SQLite/SQLx persistence, Kotlin Ludii service, the Rust–Kotlin transport boundary, and the previously approved frontend source-organization improvements.  
 **Testing policy:** Rust backend and Kotlin tests are in scope. Frontend tests are explicitly out of scope.
@@ -39,7 +39,7 @@ The roadmap is based on the repository snapshot reviewed for this plan:
 |---|---|---|
 | Simulation operations | `client/src-tauri/src/features/simulations/operations/mod.rs` is 1,392 lines. The production operations occupy roughly the first 430 lines; a large portion of the remainder is inline tests. | Separate tests from production code first, then split production operations only along genuine responsibility boundaries. |
 | Variant persistence | The original 1,063-line `client/src-tauri/src/features/variants/persistence.rs` combined materialization, Variant writes/reads, inspection loading/validation, activation/annotation updates, and row/value mapping. Milestone 2 now separates those responsibilities behind the same façade. | Keep SQL and transaction ownership in the responsibility module that enforces each invariant; keep row conversion private to the persistence feature. |
-| Kotlin trial execution | `ludii-service/modules/service/src/main/kotlin/com/gabdumal/volvelle/service/simulations/ExecutorOfLudiiTrial.kt` is 516 lines. It coordinates runtime compatibility checks, source loading, trial setup/playback, agent lifecycle, metrics, and outcome mapping. | Keep the executor as the orchestration entry point, but consider extracting cohesive collaborators with independently testable responsibilities. |
+| Kotlin trial execution | `ExecutorOfLudiiTrial.kt` originally combined runtime validation, source loading, setup/playback, agent lifecycle, metrics, and result mapping in 516 lines. Milestone 3 now delegates validation, agent ownership, playback, and result mapping to four focused service collaborators. | Keep the executor as the orchestration entry point and keep Ludii-specific types inside the service boundary. |
 | Kotlin execution tests | `IntegrationTestOfLudiiTrialExecutor.kt` is 479 lines and exercises real Ludii integration. Other service, transport, diagnostics, and worker tests already exist. | Preserve meaningful Ludii integration coverage and add focused unit tests for pure validation/mapping behavior rather than replacing integration tests with mocks. |
 | JSON-RPC boundary | Kotlin transport contract tests and Rust binding/contract tests already exist. Enum serialization is explicitly configured for LSP4J/Gson. | Extend these tests when wire contracts change; do not duplicate DTO definitions or weaken required-field semantics. |
 | SQLx | SQLx macro support is enabled, but compile-time query verification and checked-in `.sqlx` metadata are not configured. The canonical schema is `client/src-tauri/migrations/001_initial_schema.sql`. | Introduce compile-time verification only after a reproducible database/metadata workflow exists. |
@@ -133,7 +133,7 @@ The Kotlin build requires JDK 25 or newer and the project-owned `Ludii-1.3.14.ja
 
 ## Milestone 2 — Decompose Rust Variant persistence
 
-**Status:** Implementation complete; formatting, Variant tests, the full Rust suite, and Clippy remain to be run in a Rust toolchain-enabled environment
+**Status:** Complete; the maintainer confirmed all Rust checks passed.
 **Depends on:** Milestone 0
 
 ### Work
@@ -172,19 +172,19 @@ Keep helpers private to the persistence feature where possible. Avoid creating a
 
 ## Milestone 3 — Refine Kotlin trial execution boundaries
 
-**Status:** Not started  
+**Status:** Implementation complete; focused Kotlin tests, the Ludii integration suite, ktlint, and Detekt remain to be run in a JDK 25 environment with the project-owned Ludii JAR.
 **Depends on:** Milestone 0
 
 ### Work
 
-Keep `ExecutorOfLudiiTrial` as the one-trial orchestration entry point. Extract collaborators only where responsibility and testability clearly improve. Candidate boundaries from the current implementation:
+`ExecutorOfLudiiTrial` remains the one-trial orchestration entry point. Its responsibilities are now delegated to four cohesive collaborators:
 
-- runtime-version and request validation;
-- agent adapter construction, delegate configuration, metrics, and cleanup;
-- playback/turn-limit orchestration;
-- trial outcome, ranking, timing, and per-player count mapping.
+- `ValidatorOfLudiiTrialRequest`: runtime-version, source, assignment coverage, turn-limit, and agent-limit validation;
+- `FactoryOfLudiiTrialAgents`: adapter construction, delegate configuration, per-agent metrics, and reverse-order cleanup with suppressed cleanup failures;
+- `ExecutorOfLudiiTrialPlayback`: Ludii model-step execution, simultaneous/alternating active-player selection, per-player turn counts, and max-turn truncation;
+- `MapperOfLudiiTrialResult`: completion/truncation outcome construction, ranking normalization, serialized moves, player-agent mappings, timing metrics, and turn-count mapping.
 
-Do not split every private method into a class. Prefer a small number of cohesive collaborators with explicit inputs and outputs. Keep Ludii-specific types inside the service/Ludii adapter boundary.
+`ExecutorOfLudiiTrial` retains source materialization/loading, initial game/trial setup, collaborator orchestration, and conversion of the established runtime/request exceptions into failed worker responses. Ludii-specific types remain inside the service/Ludii adapter boundary. The extraction preserves the positional Ludii `startNewStep(...)` invocation and existing numeric checks.
 
 ### Behavior and resource guarantees to preserve
 
@@ -208,16 +208,17 @@ From `ludii-service/`:
 
 ```sh
 ./gradlew :service:test ktlintCheck detekt
+./gradlew test
 ```
 
-Also run the full multi-module Gradle test task before merging.
+Focused unit coverage now verifies runtime-version/request validation and result ranking/timing/turn mapping. The existing real-Ludii integration suite continues to cover success/failure cleanup, cleanup exceptions, initialization failures, simultaneous decisions, turn-limit truncation, player swaps, and execution outcomes; its full-result assertion also checks the extracted timing and turn mapping.
 
 ### Exit criteria
 
 - The executor remains a clear orchestration façade.
 - Extracted collaborators each have a specific responsibility and focused tests.
 - Agent/resource cleanup and all existing execution outcomes are covered.
-- Kotlin formatting, static analysis, and tests pass.
+- Kotlin formatting, static analysis, focused tests, and the multi-module test task pass.
 
 ## Milestone 4 — Strengthen Rust–Kotlin transport contract verification
 
