@@ -117,8 +117,8 @@ class ProbeOfLudiiSimulation(
             val agents =
                 if (useSeededAgents) {
                     (0..game.players().count()).map { ProbeAgentOfSeededRandomness(seed) }.also { created ->
-                        for (numberOfPlayer in 1..game.players().count()) {
-                            created[numberOfPlayer].initAI(game, numberOfPlayer)
+                        created.drop(1).forEachIndexed { index, agent ->
+                            agent.initAI(game, index + 1)
                         }
                     }
                 } else {

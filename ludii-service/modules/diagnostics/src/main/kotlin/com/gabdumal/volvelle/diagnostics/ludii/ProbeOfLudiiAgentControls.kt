@@ -70,7 +70,9 @@ class ProbeOfLudiiAgentControls(
                 }
             val timeLimits = DoubleArray(countOfPlayers + 1) { numberOfPlayer -> numberOfPlayer * SECONDS_PER_PLAYER }
 
-            for (numberOfPlayer in 1..countOfPlayers) agents[numberOfPlayer].initAI(game, numberOfPlayer)
+            for (numberOfPlayer in 1..countOfPlayers) {
+                agents[numberOfPlayer].initAI(game, numberOfPlayer)
+            }
 
             context.model().startNewStep(
                 context,
@@ -122,7 +124,9 @@ class ProbeOfLudiiAgentControls(
                     }
                 }
 
-            for (numberOfPlayer in 1..countOfPlayers) agents[numberOfPlayer].initAI(game, numberOfPlayer)
+            for (numberOfPlayer in 1..countOfPlayers) {
+                agents[numberOfPlayer].initAI(game, numberOfPlayer)
+            }
 
             game.playout(context, agents, PLAYOUT_THINKING_TIME, null, 0, 1, java.util.Random(seed))
 

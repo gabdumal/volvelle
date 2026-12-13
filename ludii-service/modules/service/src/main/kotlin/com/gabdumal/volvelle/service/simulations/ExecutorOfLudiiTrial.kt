@@ -17,8 +17,28 @@ import utils.AIRegistry
  * Registered Ludii AIs currently expose no supported seed setter; their child seeds are
  * carried for future adapters but cannot control ThreadLocalRandom-backed strategies.
  */
+enum class PhaseOfLudiiTrialExecution {
+    SOURCE_MATERIALIZATION,
+    GAME_PREPARATION,
+    REQUEST_VALIDATION,
+    TRIAL_INITIALIZATION,
+    AGENT_INITIALIZATION,
+    PLAYBACK,
+    RESULT_MAPPING,
+    AGENT_CLEANUP,
+}
+
+fun interface ObserverOfLudiiTrialExecution {
+    /** Implementations must be non-throwing and must not retain Trial-owned Ludii objects. */
+    fun record(
+        phase: PhaseOfLudiiTrialExecution,
+        durationNanoseconds: Long,
+    )
+}
+
 class ExecutorOfLudiiTrial(
     private val loader: LoaderOfLudiiGame,
+    private val observer: ObserverOfLudiiTrialExecution? = null,
     resolveAgent: (String) -> AI? = { registeredName -> AIRegistry.fromRegistry(registeredName) },
 ) {
     private val validator =
@@ -30,9 +50,12 @@ class ExecutorOfLudiiTrial(
     private val executorOfPlayback = ExecutorOfLudiiTrialPlayback()
     private val mapperOfResult = MapperOfLudiiTrialResult()
 
-    fun execute(request: RequestToExecuteLudiiTrial): ResponseOfLudiiTrialExecution =
+    fun execute(
+        request: RequestToExecuteLudiiTrial,
+        observerForExecution: ObserverOfLudiiTrialExecution? = observer,
+    ): ResponseOfLudiiTrialExecution =
         try {
-            ResponseOfLudiiTrialExecution(executeOne(request))
+            ResponseOfLudiiTrialExecution(executeOne(request, observerForExecution))
         } catch (failure: IllegalArgumentException) {
             failedResponse(failure)
         } catch (failure: IllegalStateException) {
@@ -43,32 +66,81 @@ class ExecutorOfLudiiTrial(
             failedResponse(failure)
         }
 
-    private fun executeOne(request: RequestToExecuteLudiiTrial): OutcomeOfLudiiTrialExecution {
-        validator.validateRuntimeVersions(request)
+    private fun executeOne(
+        request: RequestToExecuteLudiiTrial,
+        observerForExecution: ObserverOfLudiiTrialExecution?,
+    ): OutcomeOfLudiiTrialExecution {
+        measure(PhaseOfLudiiTrialExecution.REQUEST_VALIDATION, observerForExecution) {
+            validator.validateRuntimeVersions(request)
+        }
+        val sourceMaterializationStartedAt = System.nanoTime()
         return loader.withMaterializedSource(request.contentOfSource) { file ->
-            val game = loader.loadConfigured(file, request.selections)
+            recordPhase(
+                observerForExecution,
+                PhaseOfLudiiTrialExecution.SOURCE_MATERIALIZATION,
+                System.nanoTime() - sourceMaterializationStartedAt,
+            )
+            val game =
+                measure(PhaseOfLudiiTrialExecution.GAME_PREPARATION, observerForExecution) {
+                    loader.loadConfigured(file, request.selections)
+                }
             val countOfPlayers = game.players().count()
-            validator.validateRequest(request, countOfPlayers)
-            val initializedTrial = initializeTrial(request, game)
-            val agents = factoryOfAgents.initialize(request, game, countOfPlayers)
+            measure(PhaseOfLudiiTrialExecution.REQUEST_VALIDATION, observerForExecution) {
+                validator.validateRequest(request, countOfPlayers)
+            }
+            val initializedTrial =
+                measure(PhaseOfLudiiTrialExecution.TRIAL_INITIALIZATION, observerForExecution) {
+                    initializeTrial(request, game)
+                }
+            val agents =
+                measure(PhaseOfLudiiTrialExecution.AGENT_INITIALIZATION, observerForExecution) {
+                    factoryOfAgents.initialize(request, game, countOfPlayers)
+                }
             val outcome =
                 runCatching {
                     val playback =
-                        executorOfPlayback.execute(
-                            game = game,
-                            context = initializedTrial.context,
-                            countOfPlayers = countOfPlayers,
-                            agents = agents,
-                            maxTurnsPerPlayer = request.maxTurnsPerPlayer?.toInt(),
-                        )
-                    mapperOfResult.createOutcome(initializedTrial, agents, playback, countOfPlayers)
+                        measure(PhaseOfLudiiTrialExecution.PLAYBACK, observerForExecution) {
+                            executorOfPlayback.execute(
+                                game = game,
+                                context = initializedTrial.context,
+                                countOfPlayers = countOfPlayers,
+                                agents = agents,
+                                maxTurnsPerPlayer = request.maxTurnsPerPlayer?.toInt(),
+                            )
+                        }
+                    measure(PhaseOfLudiiTrialExecution.RESULT_MAPPING, observerForExecution) {
+                        mapperOfResult.createOutcome(initializedTrial, agents, playback, countOfPlayers)
+                    }
                 }
             try {
                 outcome.getOrThrow()
             } finally {
-                factoryOfAgents.close(agents, outcome.exceptionOrNull())
+                measure(PhaseOfLudiiTrialExecution.AGENT_CLEANUP, observerForExecution) {
+                    factoryOfAgents.close(agents, outcome.exceptionOrNull())
+                }
             }
         }
+    }
+
+    private inline fun <T> measure(
+        phase: PhaseOfLudiiTrialExecution,
+        observerForExecution: ObserverOfLudiiTrialExecution?,
+        operation: () -> T,
+    ): T {
+        val startedAt = System.nanoTime()
+        return try {
+            operation()
+        } finally {
+            recordPhase(observerForExecution, phase, System.nanoTime() - startedAt)
+        }
+    }
+
+    private fun recordPhase(
+        observerForExecution: ObserverOfLudiiTrialExecution?,
+        phase: PhaseOfLudiiTrialExecution,
+        durationNanoseconds: Long,
+    ) {
+        observerForExecution?.record(phase, durationNanoseconds)
     }
 
     private fun initializeTrial(

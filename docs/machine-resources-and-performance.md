@@ -3,7 +3,7 @@
 **Status:** Implemented in this source snapshot. Rust and frontend tests are present; this document does not claim that the full toolchain or packaged acceptance procedure has been run.
 **Scope:** Local machine capability detection, simulation-worker preferences, worker-pool startup configuration, and the Settings/Usage interfaces.
 
-This document is an implementation record for the code that exists in the repository, not a list of proposed project areas. The general system boundaries and simulation scheduling rules remain in the [Architecture guide](architecture.md). Toolchain and acceptance commands are in the [Development guide](development.md).
+This document is an implementation record for the code that exists in the repository, not a list of proposed project areas. The general system boundaries and simulation scheduling rules remain in the [Architecture guide](architecture.md). Toolchain and acceptance commands are in the [Development guide](development.md). Measured execution results and the proposed memory-budget work are kept separately in the [backend execution baseline](backend-execution-baseline.md) and [redesign RFC](backend-execution-redesign.md).
 
 ## 1. Current behavior
 
@@ -137,7 +137,7 @@ The source contains focused coverage for the implemented feature:
 
 The existence of these tests does not imply that they have been executed in a particular environment. Use the frontend, Rust, and Kotlin checks in the [Development guide](development.md#checks-and-tests). The [packaged simulation acceptance procedure](development.md#packaged-simulation-acceptance) also covers multi-window and two-process behavior; that procedure is distinct from unit and integration tests.
 
-Representative performance benchmarks across worker counts, games, and agents are still needed to characterize throughput and memory cost. Concurrency tests establish overlap and scheduler correctness; they are not evidence of performance speedup.
+The repeatable baseline harness is implemented in the `:diagnostics` module. A five-repetition saturation campaign has measured nine workloads at 1/2/4 JVMs on one AMD Ryzen 5 5600G host; the [baseline results](backend-execution-baseline.md#9-completed-saturation-campaign-2026-12-13) show workload-dependent throughput, higher p95 latency at four workers, and significant memory pressure for Hex workloads. Fixed-work comparisons, diagnostic profiling, other host profiles, and shared-JVM tests remain outstanding. Concurrency tests establish overlap and scheduler correctness; they are not evidence of performance speedup.
 
 ## 7. Explicit limits of the implementation
 
@@ -153,4 +153,4 @@ The current feature does not provide:
 - process-tree or per-JVM memory accounting;
 - telemetry or remote reporting of machine capabilities and resource measurements.
 
-These limits reflect what the application currently controls: the number of concurrent simulation-worker processes. They should not be described as operating-system resource limits.
+These limits reflect what the application currently controls: the number of concurrent simulation-worker processes. They should not be described as operating-system resource limits. The baseline found that each worker JVM independently reported a 7.66 GiB maximum heap without an explicit heap setting; that is a maximum heap ceiling, not measured heap use or RSS. The current worker preference is CPU-derived and does not prevent aggregate JVM heap ceilings or native memory from exceeding available host headroom. Explicit per-JVM heap settings and Rust-owned machine-wide memory admission are planned prerequisites before production concurrency is increased; they are not implemented in this source snapshot. See [Phase 0.5 of the redesign](backend-execution-redesign.md#phase-05-jvm-and-aggregate-memory-guardrails-required-before-production-concurrency-increases).

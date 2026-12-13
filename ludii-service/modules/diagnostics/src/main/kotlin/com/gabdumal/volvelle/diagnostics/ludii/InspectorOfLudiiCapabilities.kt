@@ -191,13 +191,13 @@ class InspectorOfLudiiCapabilities(
         if (file.isFile && file.extension.equals("jar", ignoreCase = true)) {
             runCatching {
                 JarFile(file).use { jar ->
-                    val entries = jar.entries()
-                    while (entries.hasMoreElements()) {
-                        val entryName = entries.nextElement().name
-                        if (entryName.endsWith(".class") && !entryName.contains('$')) {
-                            names += entryName.removeSuffix(".class").replace('/', '.')
-                        }
-                    }
+                    jar
+                        .entries()
+                        .asSequence()
+                        .map { entry -> entry.name }
+                        .filter { entryName -> entryName.endsWith(".class") && '$' !in entryName }
+                        .map { entryName -> entryName.removeSuffix(".class").replace('/', '.') }
+                        .forEach(names::add)
                 }
             }
         } else if (file.isDirectory) {

@@ -116,6 +116,30 @@ The finite protocol enums crossing this boundary are `KindOfOriginDefinitionInLu
 
 Tauri command inventories must be defined once per feature and reused by runtime registration and Specta export. Rename public Tauri commands and generated DTOs at their Rust source, regenerate bindings with the exporter above, and update frontend consumers to import the new generated names directly. Do not maintain compatibility aliases for a completed breaking contract rename.
 
+## Dependency-upgrade diagnostics
+
+Dependency upgrades can change API signatures and lint expectations even when application behavior is unchanged. Apply the migration at the call site and preserve the existing contract; do not weaken checks or add compatibility wrappers unless multiple call sites genuinely need one.
+
+| Diagnostic | Cause after the dependency update | Preferred resolution |
+| --- | --- | --- |
+| Rust `E0433`: `could not find specta in specta` at `#[specta::specta]` | The current Tauri-Specta integration no longer uses that function attribute, and the old Specta `function` feature is obsolete. | Remove the obsolete command attribute/feature. Keep commands in the Tauri command inventories used for runtime registration and export, then regenerate bindings with the documented exporter. Do not reintroduce the old macro. |
+| Rust `E0277`: SHA-256 digest does not implement `LowerHex` | `sha2` 0.11 exposes the digest bytes through its generic array type; direct `format!("{digest:x}")` is no longer supported. | Encode the bytes explicitly, for example `digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()`, or use an already-approved hex-encoding dependency. Preserve lowercase, two-characters-per-byte output and any fingerprint version prefix. |
+| Rust `E0599`/`E0308` after `sysinfo` constructors or OS queries | Updated `sysinfo` APIs return `Result` where older code expected a concrete `System` or `Option`. | Handle initialization/query failures explicitly with the feature's existing fallback or error policy. Keep the `System` value separate from its `Result`; avoid `unwrap()`/`expect()` for optional machine telemetry that must not prevent application startup. |
+| Kotlin Detekt `StringShouldBeRawString` | Escaped JSON/test literals use ordinary Kotlin strings with repeated backslash escapes. | Use triple-quoted raw strings; add `.trimIndent()` only when indentation is not part of the fixture. Remember that `$` interpolation still applies in raw strings. |
+| Zod `typescript(no-deprecated)` on `{ message: "..." }` | The installed Zod version deprecates the refinement option named `message`. | Change it to `{ error: "..." }`; preserve the predicate and validation message. |
+| TypeScript `consistent-return` in `validateQueryOverride` / `validateMutationOverride`, `eslint(func-style)`, and query-ID `TS2322` | A validation helper returning `never` was returned from a `void` function, while its declaration style conflicted with `func-style`; an arbitrary `string` was also used as a typed query-schema key. | Use a `const` arrow expression that creates an `Error` and `throw createError(...)` directly in each invalid branch. In the query validator, use `isIdOfDevelopmentQuery` before indexing `schemasOfQueries`; this narrows the key without a cast. Keep the corresponding `isIdOfDevelopmentMutation` guard in the mutation validator. |
+| Kotlin JSON contract assertion fails after serialization changes (including `TestOfGameServiceContract` and `TestOfSimulationTrialContract`) | A test compares a JSON string with an exact escaped substring rather than checking its parsed structure; serializer formatting or property whitespace changes break the assertion even when the contract is intact. | Parse the JSON and assert object properties, array elements, and ordering where ordering is part of the contract. Use the production JSON-RPC Gson configuration for protocol tests. |
+
+The frontend dependency review can also report package-manager supply-chain approval, peer, or deprecation warnings. Use the relevant pnpm review commands from `client/`:
+
+```sh
+pnpm approve
+pnpm peers check
+pnpm audit deprecations
+```
+
+Review package names and install scripts with `pnpm approve`; do not blindly approve unknown scripts. Resolve peer warnings against the installed package versions and their documented compatibility rather than forcing a version with an override. A deprecation notice is distinct from a build failure: identify whether the deprecated package is direct or transitive and plan its supported replacement.
+
 ## Checks and tests
 
 ### Frontend
@@ -131,6 +155,7 @@ pnpm build
 
 - `pnpm check` runs Vite Plus checks, then the filename rules in `config/oxlint.filename.config.ts`.
 - `pnpm check:fix` runs Vite Plus with automatic fixes, then checks filenames. Fix any remaining issues reported by the command; automatic fixes do not guarantee that every lint or type error can be resolved.
+- Vite Plus reports Oxlint and TypeScript diagnostics together. A result with zero errors but one or more warnings is not fully clean: resolve warnings such as `eslint(func-style)`. When rules interact (especially `typescript(consistent-return)` and `eslint(func-style)`), use a function-expression factory that returns an `Error`, then `throw` that value directly in the invalid-input branch.
 - `pnpm check:filenames` runs the filename rules separately.
 - Frontend linting treats both `no-empty-function` and `no-undefined` as errors. Do not use empty callbacks, empty mock implementations, or `mockReturnValue(undefined)` as convenient no-ops. For an intentionally inert `void` callback in a test, create a mock with its explicit callback signature (for example, `vi.fn<(value: string) => void>()`); an untyped `vi.fn()` may infer a value-returning mock and fail TypeScript's `strict-void-return` check when passed to a `void` callback.
 - `pnpm test` runs the Vite Plus test runner.
@@ -145,9 +170,11 @@ Expected domain rejections (for example, invalid field values, duplicate names, 
 
 `ErrorDetails` uses `getDiagnosticDetails` to show copyable technical information without stack traces or rejected payload values. Preserve diagnostic causes and schema issues in error classes; do not flatten them to strings or expose complete raw payloads in the UI. Add or update tests when introducing a backend error code so its expected-domain versus operational classification is explicit.
 
-#### Fixing common lint and type-check errors
+#### Fixing common Oxlint and TypeScript errors
 
 Fix the code that causes a diagnostic. **Do not add lint/type suppression directives or weaken lint rules, check scripts, or ignore patterns unless the user directly approves that specific change.** This includes `oxlint-disable`, `eslint-disable`, TypeScript directives such as `@ts-ignore` or `@ts-nocheck`, rule changes to `off`/`warn`, and exclusions from lint/type-check scripts. Existing suppressions in the repository are historical exceptions, not examples to copy. If a rule appears incompatible with the intended implementation, explain the conflict and request approval rather than bypassing the check.
+
+Vite Plus runs Oxlint and TypeScript diagnostics together. Oxlint rule names may be prefixed with `eslint/` or `typescript/`; fix the source pattern shown by the rule instead of suppressing it. A run with zero errors but one or more warnings is not clean and should be resolved before treating the check as passing.
 
 Common diagnostics in this codebase:
 
@@ -160,7 +187,43 @@ Common diagnostics in this codebase:
 | `prefer-nullish-coalescing` | Use `??` when only `null`/`undefined` should trigger a fallback. Use an explicit length/emptiness check when blank strings should also map to a fallback; do not use ` | | ` merely to collapse a nullable string. |
 | Type mismatch between generated `*_Serialize` and `*_Deserialize` contracts | Specta-generated contract aliases are unions. Tauri command results use the `*_Serialize` shape, where nullable fields are present and set to `null`; input/deserialization shapes may allow those fields to be omitted. Type command mocks and backend-shaped fixtures with the concrete `*_Serialize` type. Keep request fixtures aligned with the accepted input shape. |
 | Widened string literal in a fixture (for example, `"ruleset"` inferred as `string`) | Give the fixture a contextual type or use `satisfies` against the relevant domain type. This checks the shape without an unsafe assertion and preserves the literal union. |
+| `typescript(no-deprecated)` for Zod refinement options | With the current Zod 4 release, use `{ error: "..." }` in `.refine()` options instead of the deprecated `{ message: "..." }`. Preserve the existing validation condition and user-facing wording; change the option key rather than suppressing the diagnostic. |
+| `typescript(consistent-return)` in a `void` validation function | Keep every normal branch valueless. For invalid input, use `throw createValidationError(...)`; do not write `return throwNeverReturningHelper(...)`, which Oxlint can treat as a value-returning branch even when the helper returns `never`. Put a type guard directly in the invalid-input condition so the identifier is narrowed afterward. |
+| `typescript(TS2322)` when indexing a record keyed by a union | A plain `string` is wider than `keyof` the record. Validate the identifier with the existing type guard (for example, `if (!isIdOfDevelopmentQuery(id)) throw createValidationError(...);`) before indexing. Use the narrowed identifier after the guard; do not cast an arbitrary string to the key union. |
+| `eslint(func-style)` | Use the repository's function-expression style: `const createValidationError = (message: string): Error => new Error(message);`. Combine this with `consistent-return` by throwing the Error directly (`throw createValidationError(message)`) in the invalid branch, not by returning a `never`-returning helper call. |
 | Frontend filename check failure | Use the client's kebab-case source filename convention and run `pnpm check:filenames` from `client/`. |
+
+For the interaction between `consistent-return`, `func-style`, and `TS2322`, prefer this pattern in a `void` validator. Apply the same Error-factory and direct-throw pattern to `validateMutationOverride`, retaining its `isIdOfDevelopmentMutation` guard:
+
+```ts
+const createValidationError = (message: string): Error => new Error(message);
+
+const validateQueryOverride = (idOfQuery: string): void => {
+  if (!isIdOfDevelopmentQuery(idOfQuery)) {
+    throw createValidationError("Unknown development query.");
+  }
+
+  // idOfQuery is narrowed to the registered query-ID union here.
+  const schema = schemasOfQueries[idOfQuery];
+  // Continue validation with the selected schema.
+};
+```
+
+For Detekt's `StringShouldBeRawString`, use a raw Kotlin literal for JSON or multiline fixtures:
+
+```kotlin
+val json = """
+    { "name": "Tic-Tac-Toe", "options": [] }
+""".trimIndent()
+```
+
+For a fragile JSON contract assertion, parse the serialized value and assert the meaningful fields rather than searching for a whitespace-sensitive substring:
+
+```kotlin
+val json = JsonParser.parseString(serialized).asJsonObject
+json.getAsJsonArray("options").size() shouldBe EXPECTED_OPTION_COUNT
+json.getAsJsonArray("options")[0].asJsonObject.get("name").asString shouldBe EXPECTED_OPTION_NAME
+```
 
 For tests that assert diagnostic output, import and use the shared console spy:
 
@@ -297,7 +360,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-features
 ```
 
-The Rust toolchain is selected by `rust-toolchain.toml`. Rust owns application rules, Tauri commands, SQLite persistence and migrations, the global simulation scheduler, lifecycle coordination, and JVM process supervision.
+The Rust toolchain is selected by `rust-toolchain.toml`. Rust owns application rules, Tauri commands, SQLite persistence and migrations, the global simulation scheduler, lifecycle coordination, and JVM process supervision. The [backend execution baseline guide](backend-execution-baseline.md) documents how to measure the current Kotlin/Ludii worker processes before changing that architecture.
 
 ### Kotlin and Ludii
 
@@ -313,15 +376,41 @@ To apply Kotlin formatting fixes, run:
 ./gradlew ktlintFormat
 ```
 
+#### Kotlin lint and JSON contract failures
+
+- Detekt `StringShouldBeRawString` means a Kotlin string contains escapes that are clearer as a raw literal. For JSON fixtures and protocol examples, prefer triple-quoted strings such as `"""{"status":"completed"}"""`; use `.trimIndent()` when indentation should be removed. Raw strings do not process backslash escapes, but they still process `$` interpolation, so escape a literal dollar sign with `${'$'}` when necessary.
+- If a JSON contract test fails with `IllegalStateException` at a `check(json.contains(...))` assertion, inspect the serialized JSON and prefer parsing it into a `JsonElement`/`JsonObject` and asserting the relevant structure and values. Exact substring assertions are sensitive to whitespace, key order, and serializer formatting. For LSP4J protocol contracts, use the production `MessageJsonHandler`/`ServerOfRpc` Gson configuration rather than a standalone default Gson instance.
+- `ktlintFormat` applies formatting, not semantic fixes. Run `ktlintCheck detekt test` afterward and fix every remaining diagnostic; do not assume a successful formatting task means the Kotlin checks passed.
+- Kotlin compilation errors where a one-argument trailing lambda is reported as incompatible with a two-argument observer usually mean a new function/SAM callback was appended after an existing function-type constructor parameter. Kotlin binds trailing-lambda syntax to the last eligible parameter. Keep the primary customization callback last when that syntax is part of the API, move optional observers before it, or use an explicit named argument such as `resolveAgent = { ... }`. Do not change the lambda's arity merely to silence the error; verify which callback the call site intended.
+- Detekt `TooGenericExceptionCaught` means the catch block handles more exception types than it can meaningfully recover from. Catch the narrow exceptions expected at that boundary (for example, `IOException`, `InterruptedException`, or a domain-specific exception). When the only reason for catching is cleanup followed by rethrowing, use `try/finally` instead; do not catch `Exception` or `Throwable` as a cleanup shortcut.
+- Detekt `CyclomaticComplexMethod` means a function owns too many independent branches or decisions. Extract cohesive steps into privately named functions or small result types (for example, argument validation, worker lifecycle, report construction, and report output). For wide serialization/reporting functions, keep the CSV/JSON schema in one explicit header or field definition, move one-record mapping into a dedicated row/DTO mapper, and extract repeated metric groups (such as phase durations) into focused helpers. Preserve field order and add/retain contract checks for column names and row widths. Keep the coordinator as a readable sequence of those operations; do not suppress the rule or split code into meaningless one-line wrappers. The Phase 0 Trial CSV writer follows this pattern: `createTrialsCsv` iterates workers/Trials, `createTrialCsvRow` maps one Trial, and `createTrialPhaseDurationCells` owns the fixed phase-duration column group. Keep the header, row fields, nullable-cell formatting, and phase order synchronized when extending the report.
+- Detekt `ThrowingExceptionFromFinally` means cleanup code can replace an exception already in flight. Do not throw from `finally`. Make cleanup operations non-throwing where appropriate (for example, complete process shutdown while recording interruptions, then restore the thread's interrupt status after cleanup), or preserve the primary failure and attach cleanup failures as suppressed exceptions when cleanup can genuinely fail.
+- Detekt `ForEachOnRange` means `(start..end).forEach { ... }` adds lambda overhead for a simple primitive-range traversal. Use `for (value in start..end)` instead. This is a deliberate exception to the general preference for collection operators; see the [Kotlin style guide](kotlin-style-guide.md).
+- Kotlin compiler warnings that mention `sun.misc.Unsafe::objectFieldOffset` from `kotlin-compiler-embeddable` originate in the Kotlin compiler's bundled IntelliJ implementation, not in Volvelle's Kotlin source. Do not add application-level Unsafe calls or suppress the warning. Track it with the Kotlin compiler/toolchain upgrade and distinguish it from Detekt or source compilation failures.
+
+The Kotlin implementation must follow the [Kotlin style guide](kotlin-style-guide.md): use Kotlin language and standard-library idioms instead of translating Java patterns line by line. That guide documents the production-code audit and the modernization expectations for all Kotlin modules.
+
 The Gradle build has five modules:
 
 | Module | Responsibility |
 | --- | --- |
 | `:transport` | Production JSON-RPC interfaces and DTO contracts |
 | `:service` | Ludii source loading, inspection, compilation, agent discovery/inspection, and trial execution implementation |
-| `:diagnostics` | Diagnostic probes and tests; not a production application distribution |
+| `:diagnostics` | Ludii diagnostic probes, the repeatable Phase 0 baseline benchmark runner, and tests; not a production application distribution |
 | `:sidecar` | Long-lived production process for game inspection/compilation and agent discovery |
 | `:simulation-worker` | Independent one-trial worker executable, launched as reusable JVM processes by Rust |
+
+The `:diagnostics` module provides the process-per-worker baseline benchmark. From `ludii-service/`, run `./gradlew :diagnostics:run --args="--help"` for available options. The full matrix is launched from the repository root with `python3 scripts/benchmark_ludii.py`; the runner checkpoints and resumes completed points. Analyze saved reports without rerunning Gradle with `python3 scripts/benchmark_ludii.py analyze`. To enforce the completed campaign's sample threshold when re-analyzing its JSON reports, set `REPORT_DIR` to the directory containing the `baseline-*.json` files and run:
+
+```sh
+REPORT_DIR=/path/to/ludii-baseline
+python3 scripts/benchmark_ludii.py analyze \
+  --require-repetitions 5 --require-trials 50 \
+  --output /tmp/ludii-baseline-summary.csv \
+  "$REPORT_DIR"/baseline-*.json
+```
+
+The 2026-12-13 campaign is saturation-only and uses one Trial per JVM; it does not test fixed-work speedup or shared-JVM concurrency. See [Backend execution baseline](backend-execution-baseline.md) for the validated findings and the remaining gates.
 
 Build the two production distributions with:
 
@@ -353,7 +442,7 @@ The automated Rust tests for SQLite pools, FIFO, lease acquisition, coordinator 
 
 ## Simulation execution configuration
 
-The Rust worker pool is lazy and reusable. During Tauri startup, Volvelle opens `machine-settings.json` through `tauri-plugin-store`, detects process-available parallelism with `std::thread::available_parallelism()` (falling back to one), loads the saved worker preference, resolves the effective capacity, and passes it into `CoordinatorOfSimulations`. The default is `all_available`; `limited` mode uses the saved positive worker limit, clamped to current available parallelism. There is no fixed default, arbitrary maximum, or `VOLVELLE_SIMULATION_WORKER_COUNT` environment-variable override. Each worker is an independent JVM process and executes at most one trial at a time. Multiple trials from the single active simulation can execute concurrently up to the pool capacity.
+The Rust worker pool is lazy and reusable. During Tauri startup, Volvelle opens `machine-settings.json` through `tauri-plugin-store`, detects process-available parallelism with `std::thread::available_parallelism()` (falling back to one), loads the saved worker preference, resolves the effective capacity, and passes it into `CoordinatorOfSimulations`. The default is `all_available`; `limited` mode uses the saved positive worker limit, clamped to current available parallelism. There is no fixed default, arbitrary maximum, or `VOLVELLE_SIMULATION_WORKER_COUNT` environment-variable override. Each worker is an independent JVM process and executes at most one trial at a time. Multiple trials from the single active simulation can execute concurrently up to the pool capacity. This is a CPU-derived process-count policy only: no explicit JVM heap cap or Rust-owned aggregate memory admission is implemented. The baseline measured a 7.66 GiB maximum heap per JVM, so do not interpret the worker preference as a safe host-memory limit; see the [redesign's memory guardrail phase](backend-execution-redesign.md#phase-05-jvm-and-aggregate-memory-guardrails-required-before-production-concurrency-increases).
 
 Machine preferences are versioned and persisted locally in Tauri Store, outside the SQLite database. The store currently contains a `version` and `simulationWorkers` key. The preference has either `{ "mode": "all_available" }` or `{ "mode": "limited", "limit": N }` shape. A missing or invalid store preference falls back to automatic mode; inability to open the Store does not prevent startup. The Rust persistence API validates a user-selected custom limit against current process-available parallelism. A stored custom value is clamped during startup if available parallelism has subsequently decreased. Saving a preference does not resize the running pool; it is applied after restarting Volvelle. The Settings route now contains Appearance and Performance sections. The machine feature registers `get_machine_settings` and `update_simulation_worker_preference` through Tauri Specta. The response includes the machine-capabilities snapshot captured at application startup, saved worker preference, active worker capacity, and the capacity that will apply after restart. Saving validates the requested limit against that same process-available parallelism snapshot and updates only the local Store; it does not resize the running coordinator. The frontend machine data-access layer validates command results with Zod and does not access the Store file directly. The Usage section consumes the `machine-resource-usage` event for system CPU/RAM and the periodically refreshed queue-status projection for worker occupancy.
 
@@ -373,7 +462,7 @@ The global scheduler allows exactly one simulation to own the SQLite execution l
 
 ## Generated routes and build resources
 
-TanStack Router generates `client/src/routeTree.gen.ts` from `client/src/routes/`. Do not edit the generated route tree by hand. Use a directory for each URL segment, `route.tsx` for directory route definitions, and `index.tsx` for index child routes. The static root Overview page is `routes/index.tsx`; the simulation queue parent loader is `routes/simulations/route.tsx` and its page is `routes/simulations/index.tsx`. Parenthesized folders are pathless organizational groups; `-`-prefixed files and folders are excluded from route generation and are used for colocated implementation and tests. Add or change route files, then allow the router plugin to regenerate the tree during development/build. For Specta API binding generation and verification, follow [API contracts and generated bindings](#api-contracts-and-generated-bindings).
+TanStack Router generates `client/src/routeTree.gen.ts` from `client/src/routes/`. Do not edit the generated route tree by hand. Use a directory for each URL segment, `route.tsx` for directory route definitions, and `index.tsx` for index child routes. The static root Overview page is `routes/index.tsx`; the simulation queue parent loader is `routes/simulations/route.tsx` and its page is `routes/simulations/index.tsx`. Parenthesized folders are pathless organizational groups; `-`-prefixed files and folders are excluded from route generation and are used for colocated implementation and tests. Add or change route files, then allow the router plugin to regenerate the tree during development/build. For Specta API binding generation and verification, follow [API contracts and generated bindings](#tauri-api-contracts-and-generated-bindings).
 
 `prepare-ludii-service.sh` stages the separately built production distributions under:
 
@@ -403,6 +492,8 @@ Variant deletion follows the same lifecycle boundary at a narrower scope. The Ru
 The [Architecture guide](architecture.md#4-application-routes-and-frontend-composition) is the source of truth for module ownership, import direction, route composition, query/loading boundaries, and collection/detail presentation. Keep route-specific UI beside its route, domain behavior inside its feature, and shared code limited to stable cross-feature infrastructure.
 
 ### Naming and code style
+
+The [Kotlin style guide](kotlin-style-guide.md) is mandatory for Kotlin transport, service, sidecar, simulation-worker, and diagnostics code. In particular, prefer immutable Kotlin values and collection operations, use Java interop only at library boundaries, and retain imperative loops only for genuine state-driven work.
 
 - Use sentence case for all prose and user-facing or diagnostic copy, including headings, buttons, labels, helper text, accessibility names, API operation/resource descriptions, validation messages, and backend errors. Capitalize only the first word and proper names; write domain terms such as project, prototype, variant, simulation, option, item, origin definition, and ruleset as ordinary lowercase nouns elsewhere. Preserve exact casing for proper names and display labels supplied by Ludii. The designated default origin display name is `Default game`.
 - Use PascalCase for Rust/Kotlin types and TypeScript components/types; use `snake_case` for Rust fields/functions and `camelCase` for Kotlin/TypeScript fields/functions. Use `snake_case` for Rust source filenames, `PascalCase` for Kotlin source filenames, and kebab-case for frontend source filenames. A Kotlin file containing a single top-level class should be named after that class; files containing multiple declarations should use a descriptive PascalCase filename.

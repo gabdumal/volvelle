@@ -6,7 +6,7 @@ The desktop application uses React, TypeScript, TanStack Router/Query/Form, Taur
 
 ## Application overview
 
-The root route (`/`) is a lightweight Overview page. The global simulation queue is at `/simulations/`; its Usage section shows system CPU and memory measurements and current simulation-worker occupancy. Exactly one Simulation runs at a time. Its Trials may execute concurrently in separate, reusable JVM worker processes.
+The root route (`/`) is a lightweight Overview page. The global simulation queue is at `/simulations/`; its Usage section shows system CPU and memory measurements and current simulation-worker occupancy. Exactly one Simulation runs at a time. Its Trials currently execute concurrently in separate, reusable JVM worker processes; the backend redesign proposes bounded coroutine-managed Trial slots within supervised JVM shards, subject to Ludii concurrency certification.
 
 The workspace includes project, prototype, and variant workflows; simulation creation with player-to-agent assignments; simulation details, results, and trial history; lifecycle actions; and editable simulation names and notes. Simulation execution configuration is immutable after creation. The application records internal seed metadata but does not expose a seed or promise deterministic replay.
 
@@ -14,10 +14,12 @@ The workspace includes project, prototype, and variant workflows; simulation cre
 
 - [Architecture](docs/architecture.md) — current system boundaries, domain and persistence invariants, frontend composition and loading, simulation scheduling and lifecycle, Ludii integration, and known limitations.
 - [Development guide](docs/development.md) — toolchain prerequisites, setup, run/build commands, generated bindings, development scenarios, checks, tests, database migrations, and packaged acceptance.
+- [Kotlin style guide](docs/kotlin-style-guide.md) — Kotlin-first conventions, coroutines, Java interoperability boundaries, resource ownership, and modernization rules.
 - [Machine resources and performance settings](docs/machine-resources-and-performance.md) — implementation record for machine capability detection, local worker preferences, resource monitoring, and the Settings/Usage UI.
-- [Backend execution redesign](docs/backend-execution-redesign.md) — proposed memory-efficient JVM topology, Trial concurrency, seed isolation, Ludii compatibility constraints, and migration plan.
+- [Backend execution baseline](docs/backend-execution-baseline.md) — authoritative benchmark protocol and measured 2026-12-13 saturation campaign; fixed-work comparisons and diagnostic profiles still outstanding.
+- [Backend execution redesign](docs/backend-execution-redesign.md) — architecture decisions, measured implications, memory guardrails, Ludii compatibility gates, and phased migration plan.
 
-The documentation directory contains the architecture guide, development guide, machine resources/performance implementation record, and proposed backend execution redesign.
+The baseline document is the source of truth for benchmark methodology, artifacts, and measured results. The redesign RFC is the source of truth for architecture decisions, safety/resource gates, and implementation sequencing; the architecture and machine-resource guides describe the current shipped behavior and its limits.
 
 ## Repository layout
 
@@ -25,7 +27,8 @@ The documentation directory contains the architecture guide, development guide, 
 client/src/          React/TypeScript application, routes, features, and shared UI/infrastructure
 client/src-tauri/    Tauri shell, Rust domain/application code, SQLite schema, and Rust tests
 ludii-service/       Kotlin/JVM transport, Ludii service, sidecar, worker, and diagnostics modules
-docs/                Architecture, development, machine-resource, and backend redesign documentation
+docs/                Architecture, development, machine-resource, baseline, and backend redesign documentation
+scripts/             Reproducible developer scripts, including the Ludii baseline benchmark matrix
 AGENTS.md            Repository-specific coding-agent workflow and validation rules
 ```
 

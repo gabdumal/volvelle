@@ -109,6 +109,23 @@ class IntegrationTestOfLudiiTrialExecutor :
             )
         }
 
+        test("records execution phase durations through the named observer parameter") {
+            val recordedDurations = mutableMapOf<PhaseOfLudiiTrialExecution, Long>()
+            val executorOfTest =
+                ExecutorOfLudiiTrial(
+                    loader = loader,
+                    observer =
+                        ObserverOfLudiiTrialExecution { phase, durationNanoseconds ->
+                            recordedDurations[phase] = durationNanoseconds
+                        },
+                )
+
+            completedResult(execute("Tic-Tac-Toe.lud", executorOfTest = executorOfTest).outcome)
+
+            recordedDurations.keys shouldBe PhaseOfLudiiTrialExecution.values().toSet()
+            recordedDurations.values.all { duration -> duration >= 0L } shouldBe true
+        }
+
         test("executes an alternating deterministic game and preserves its full trial result") {
             val result = completedResult(execute("Tic-Tac-Toe.lud").outcome)
 
