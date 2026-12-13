@@ -3,6 +3,7 @@ use tauri::State;
 use crate::{
     features::simulations::coordinator::CoordinatorOfSimulations,
     infrastructure::{
+        jvm_memory::AdmissionOfJvmProcesses,
         machine_resources::CapabilitiesOfMachine,
         machine_settings::{PreferenceOfSimulationWorkers, StateOfMachineSettings},
     },
@@ -19,11 +20,13 @@ pub fn get_machine_settings(
     capabilities: State<'_, CapabilitiesOfMachine>,
     coordinator: State<'_, CoordinatorOfSimulations>,
     settings: State<'_, StateOfMachineSettings>,
+    memory_admission: State<'_, AdmissionOfJvmProcesses>,
 ) -> ResponseOfMachineSettings {
     response_of_machine_settings(
         capabilities.inner().clone(),
         coordinator.worker_capacity(),
         settings.preference(),
+        memory_admission.maximum_simulation_worker_process_count(),
     )
 }
 
@@ -35,6 +38,7 @@ pub fn update_simulation_worker_preference(
     capabilities: State<'_, CapabilitiesOfMachine>,
     coordinator: State<'_, CoordinatorOfSimulations>,
     settings: State<'_, StateOfMachineSettings>,
+    memory_admission: State<'_, AdmissionOfJvmProcesses>,
 ) -> Result<ResponseOfMachineSettings, CommandErrorOfMachineSettings> {
     request
         .preference
@@ -49,6 +53,7 @@ pub fn update_simulation_worker_preference(
         capabilities.inner().clone(),
         coordinator.worker_capacity(),
         request.preference,
+        memory_admission.maximum_simulation_worker_process_count(),
     ))
 }
 
@@ -56,6 +61,12 @@ fn response_of_machine_settings(
     capabilities: CapabilitiesOfMachine,
     active_worker_capacity: usize,
     preference: PreferenceOfSimulationWorkers,
+    maximum_worker_process_count: usize,
 ) -> ResponseOfMachineSettings {
-    ResponseOfMachineSettings::new(capabilities, preference, active_worker_capacity)
+    ResponseOfMachineSettings::new(
+        capabilities,
+        preference,
+        active_worker_capacity,
+        maximum_worker_process_count,
+    )
 }

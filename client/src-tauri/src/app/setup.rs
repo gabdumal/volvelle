@@ -16,6 +16,7 @@ use crate::{
     infrastructure::{
         database::connect_database,
         database_changes::PublisherOfDatabaseChanges,
+        jvm_memory::AdmissionOfJvmProcesses,
         logging::initialize_logging,
         machine_resources::{
             CapabilitiesOfMachine, EVENT_OF_MACHINE_RESOURCE_USAGE,
@@ -315,17 +316,34 @@ pub fn run() {
             };
             let capabilities_of_machine = CapabilitiesOfMachine::detect();
             let total_memory_bytes = capabilities_of_machine.total_memory_bytes;
+            let admission_of_jvm_processes =
+                AdmissionOfJvmProcesses::detect(&capabilities_of_machine);
             let state_of_machine_settings =
                 StateOfMachineSettings::load(store_of_machine_settings);
-            let worker_capacity = state_of_machine_settings
+            let worker_capacity_requested = state_of_machine_settings
                 .preference()
                 .effective_capacity(capabilities_of_machine.available_parallelism);
+            let maximum_simulation_worker_process_count =
+                admission_of_jvm_processes.maximum_simulation_worker_process_count();
+            let worker_capacity =
+                worker_capacity_requested.min(maximum_simulation_worker_process_count);
             tracing::info!(
                 available_parallelism = capabilities_of_machine.available_parallelism,
+                worker_capacity_requested,
                 worker_capacity,
-                "Configured the Ludii simulation worker pool"
+                maximum_jvm_process_count = admission_of_jvm_processes.maximum_process_count(),
+                maximum_simulation_worker_process_count,
+                "Configured the memory-guarded Ludii simulation worker pool"
             );
+            if worker_capacity < worker_capacity_requested {
+                tracing::warn!(
+                    worker_capacity_requested,
+                    worker_capacity,
+                    "The global JVM memory budget reduced the requested simulation process count"
+                );
+            }
             application.manage(capabilities_of_machine);
+            application.manage(admission_of_jvm_processes.clone());
             application.manage(state_of_machine_settings);
 
             let database = tauri::async_runtime::block_on(connect_database(&path_of_database))?;
@@ -340,13 +358,17 @@ pub fn run() {
             // Ludii sources and compile the candidate configurations for its variant materialization.
             // Construct the sidecar runtime without starting Java. The process is started
             // only when inspection, compilation, or agent discovery is first requested.
-            application.manage(RuntimeOfLudii::start(application.handle()));
+            application.manage(RuntimeOfLudii::start(
+                application.handle(),
+                admission_of_jvm_processes.clone(),
+            ));
 
             let coordinator = CoordinatorOfSimulations::new(
                 application.handle().clone(),
                 database.clone(),
                 publisher_of_database_changes.clone(),
                 worker_capacity,
+                admission_of_jvm_processes,
             );
             tauri::async_runtime::block_on(coordinator.recover_interrupted())?;
             application.manage(coordinator.clone());

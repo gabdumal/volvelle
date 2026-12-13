@@ -1,8 +1,8 @@
 //! Read-only hardware capabilities and live system resource measurements.
 //!
-//! These measurements are informational. Volvelle configures simulation concurrency
-//! through its worker count; CPU scheduling and JVM memory consumption remain under
-//! JVM and operating-system control.
+//! CPU measurements are informational. Volvelle configures simulation process count
+//! through its worker preference and separately applies a Rust-owned estimated JVM
+//! memory-admission budget; CPU scheduling and actual RSS remain under OS control.
 
 use std::sync::Mutex;
 

@@ -22,8 +22,14 @@ impl CoordinatorOfSimulations {
         };
         let configuration = simulation.configuration().clone();
         let mut executions = tokio::task::JoinSet::new();
-        let mut dispatch_enabled = true;
-        let mut failure_message: Option<String> = None;
+        let failure_message = (self.worker_pool.capacity() == 0).then(|| {
+            self.memory_admission.as_ref().map_or_else(
+                || "No simulation worker process slots are configured.".to_owned(),
+                |admission| admission.message_when_no_simulation_worker_is_admissible(),
+            )
+        });
+        let mut dispatch_enabled = failure_message.is_none();
+        let mut failure_message = failure_message;
 
         loop {
             // Fill every free worker slot before waiting for a result. Each task owns

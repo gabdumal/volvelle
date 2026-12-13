@@ -30,6 +30,7 @@ import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
 import { formatMemoryInGibibytes } from "@/shared/lib/format-memory-in-gibibytes";
 import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 
+const NO_ACTIVE_WORKER_CAPACITY = 0;
 const MINIMUM_COUNT_OF_SIMULATION_WORKERS = 1;
 
 type ModeOfSimulationWorkers = SimulationWorkerPreference["mode"];
@@ -143,9 +144,11 @@ const SectionOfPerformance = () => {
       <FieldSet>
         <FieldLegend>Simulation execution</FieldLegend>
         <FieldDescription>
-          Choose the maximum number of simulation workers Volvelle can run concurrently. Preferences
-          are stored locally on this computer.
+          Choose the maximum number of separate JVM worker processes Volvelle may use concurrently.
+          This is a process-count preference, not a CPU-thread or memory limit. The global JVM
+          memory budget can reduce the effective capacity below this preference.
         </FieldDescription>
+
         <RadioGroup
           aria-label="Simulation worker allocation"
           className="flex flex-wrap gap-3"
@@ -160,12 +163,14 @@ const SectionOfPerformance = () => {
               <FieldContent>
                 <FieldTitle>All available workers</FieldTitle>
                 <FieldDescription>
-                  Use all {capabilities.availableParallelism} workers available to Volvelle.
+                  Request up to {capabilities.availableParallelism} worker processes, subject to the
+                  JVM memory budget.
                 </FieldDescription>
               </FieldContent>
               <RadioGroupItem id="simulation-workers-all-available" value="all_available" />
             </Field>
           </FieldLabel>
+
           <FieldLabel className="min-w-0 flex-1 basis-92" htmlFor="simulation-workers-limited">
             <Field orientation="horizontal">
               <FieldContent>
@@ -179,7 +184,14 @@ const SectionOfPerformance = () => {
 
         {modeOfWorkers === "limited" ? (
           <Field>
-            <FieldLabel htmlFor="simulation-worker-limit">Maximum simulation workers</FieldLabel>
+            <FieldContent>
+                <FieldLabel htmlFor="simulation-worker-limit">Maximum simulation workers</FieldLabel>
+                <FieldDescription>
+                Choose between {MINIMUM_COUNT_OF_SIMULATION_WORKERS} and{" "}
+                {capabilities.availableParallelism}.
+                </FieldDescription>
+            </FieldContent>
+
             <Input
               id="simulation-worker-limit"
               max={capabilities.availableParallelism}
@@ -191,10 +203,7 @@ const SectionOfPerformance = () => {
               type="number"
               value={limitOfWorkers}
             />
-            <FieldDescription>
-              Choose between {MINIMUM_COUNT_OF_SIMULATION_WORKERS} and{" "}
-              {capabilities.availableParallelism}.
-            </FieldDescription>
+
             {settings.preference.mode === "limited" &&
             settings.preference.limit > capabilities.availableParallelism ? (
               <FieldError>
@@ -236,6 +245,15 @@ const SectionOfPerformance = () => {
           </EntryOfDescriptionList>
         </ListOfDescriptionEntries>
 
+        {settings.activeWorkerCapacity === NO_ACTIVE_WORKER_CAPACITY ? (
+          <FieldError>
+            The current JVM memory budget leaves no simulation-worker process slot after reserving
+            one JVM for game inspection and compilation. Reduce the configured heap with
+            VOLVELLE_JVM_MAX_HEAP_MIB or free system memory, then restart Volvelle. The backend log
+            records the effective memory assumptions.
+          </FieldError>
+        ) : null}
+
         {mutationOfWorkerPreference.isSuccess ? (
           <p className="text-sm text-muted-foreground" role="status">
             Saved locally. Restart Volvelle for the saved worker capacity to take effect.
@@ -258,6 +276,7 @@ const SectionOfPerformance = () => {
           Hardware and operating-system information captured when Volvelle starts. These values are
           informational, not application limits.
         </FieldDescription>
+
         <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-4">
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
@@ -267,6 +286,7 @@ const SectionOfPerformance = () => {
           >
             {capabilities.cpuModel}
           </EntryOfDescriptionList>
+
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
             orientation="vertical"
@@ -275,6 +295,7 @@ const SectionOfPerformance = () => {
           >
             {capabilities.architecture}
           </EntryOfDescriptionList>
+
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
             orientation="vertical"
@@ -283,6 +304,7 @@ const SectionOfPerformance = () => {
           >
             {capabilities.physicalCoreCount?.toString() ?? "Unavailable"}
           </EntryOfDescriptionList>
+
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
             orientation="vertical"
@@ -293,6 +315,7 @@ const SectionOfPerformance = () => {
           >
             {capabilities.logicalProcessorCount.toString()}
           </EntryOfDescriptionList>
+
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
             orientation="vertical"
@@ -305,6 +328,7 @@ const SectionOfPerformance = () => {
           >
             {capabilities.availableParallelism.toString()}
           </EntryOfDescriptionList>
+
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
             orientation="vertical"
@@ -313,6 +337,7 @@ const SectionOfPerformance = () => {
           >
             {formatMemoryInGibibytes(capabilities.totalMemoryBytes)} GiB
           </EntryOfDescriptionList>
+
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
             orientation="vertical"
@@ -325,6 +350,7 @@ const SectionOfPerformance = () => {
           >
             {formatMemoryInGibibytes(capabilities.availableMemoryBytes)} GiB
           </EntryOfDescriptionList>
+
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
             orientation="vertical"

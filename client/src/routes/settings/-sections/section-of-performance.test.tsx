@@ -77,6 +77,25 @@ describe("SectionOfPerformance", () => {
     expect(screen.getByRole("radio", { name: /All available workers/u })).toBeChecked();
   });
 
+  it("explains when memory admission prevents starting worker processes", async () => {
+    apiMocks.getSettings.mockResolvedValue({
+      ...SETTINGS_OF_MACHINE,
+      activeWorkerCapacity: 0,
+      workerCapacityAfterRestart: 0,
+    });
+
+    renderSectionOfPerformance();
+
+    await screen.findByText("Test CPU");
+    expect(screen.getAllByText("0 workers")).toHaveLength(COUNT_OF_EXPECTED_CAPACITY_LABELS);
+    expect(
+      screen.getByText(/The current JVM memory budget leaves no simulation-worker process slot/u),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/VOLVELLE_JVM_MAX_HEAP_MIB or free system memory/u),
+    ).toBeInTheDocument();
+  });
+
   it("saves a lower custom worker preference without implying a live pool resize", async () => {
     apiMocks.getSettings.mockResolvedValue(SETTINGS_OF_MACHINE);
     apiMocks.updateSimulationWorkerPreference.mockImplementation(

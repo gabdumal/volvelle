@@ -53,7 +53,6 @@ pub struct LeaseOfLudiiSimulationWorker {
 
 impl PoolOfLudiiSimulationWorkers {
     pub fn new(factory: Arc<FactoryOfLudiiTrialWorker>, capacity: usize) -> Self {
-        let capacity = capacity.max(1);
         Self {
             inner: Arc::new(InnerOfWorkerPool {
                 factory,
@@ -68,6 +67,12 @@ impl PoolOfLudiiSimulationWorkers {
     /// A worker whose process has exited is retired and replaced before the
     /// lease is returned. Liveness is read locally; no liveness RPC is sent.
     pub async fn acquire(&self) -> Result<LeaseOfLudiiSimulationWorker, String> {
+        if self.inner.capacity == 0 {
+            return Err(
+                "The Ludii simulation worker pool has no admitted process slots.".to_owned(),
+            );
+        }
+
         let permit = Arc::clone(&self.inner.permits)
             .acquire_owned()
             .await
@@ -543,17 +548,29 @@ mod tests {
         assert_eq!(pool.count_of_leased_slots(), 0);
     }
 
+    #[tokio::test]
+    async fn a_zero_capacity_pool_rejects_acquisition_without_starting_a_worker() {
+        let count_of_creations = Arc::new(AtomicUsize::new(0));
+        let count_for_factory = Arc::clone(&count_of_creations);
+        let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+            count_for_factory.fetch_add(1, Ordering::SeqCst);
+            let worker: Worker = Arc::new(WorkerForPoolTest::new());
+            Ok(worker)
+        });
+        let pool = PoolOfLudiiSimulationWorkers::new(factory, 0);
+
+        assert_eq!(pool.capacity(), 0);
+        assert!(pool.acquire().await.is_err());
+        assert_eq!(count_of_creations.load(Ordering::SeqCst), 0);
+    }
+
     #[test]
-    fn pool_capacity_has_a_minimum_but_no_application_level_maximum() {
+    fn pool_capacity_has_no_application_level_maximum() {
         let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(|| {
             let worker: Worker = Arc::new(WorkerForPoolTest::new());
             Ok(worker)
         });
 
-        assert_eq!(
-            PoolOfLudiiSimulationWorkers::new(Arc::clone(&factory), 0).capacity(),
-            1
-        );
         assert_eq!(
             PoolOfLudiiSimulationWorkers::new(factory, 16).capacity(),
             16

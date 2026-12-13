@@ -1,6 +1,6 @@
 # Volvelle Backend Execution Redesign RFC
 
-- **Status:** Proposed — architecture and measurement plan formalized; Phase 1 has not started
+- **Status:** Proposed — Phase 0.5 heap and admission guardrails are implemented in source; capped-heap benchmark/stress exit criteria remain outstanding; Phase 1 has not started
 - **Priority:** Concurrent Trial execution and parallel throughput first; memory efficiency and fault isolation are co-equal constraints
 - **Compatibility baseline:** Current Volvelle source snapshot and unmodified Ludii 1.3.14
 - **Hard licensing boundary:** Volvelle must not modify Ludii source, bytecode, or distributed artifacts, and must not maintain a derivative Ludii build
@@ -77,7 +77,7 @@ The main decision-relevant observations are:
 - Hex UCT at four workers reached a median minimum host free-memory level of about 0.57 GiB (0.22 GiB minimum across repetitions); Hex Random reached 0.94 GiB median (0.24 GiB minimum). This occurred on a 30.62 GiB host with no cgroup limits reported.
 - Every worker JVM reported a maximum heap of 7.66 GiB, with no explicit heap arguments. This is consistent with the HotSpot 25% `MaxRAMPercentage` default, not actual heap use. Four such independent heap ceilings sum to the host's entire 30.62 GiB physical RAM before accounting for native memory, the OS, or other applications.
 
-**Decision:** preserve process-per-worker as the reference topology, do not raise production worker defaults or enable shared-JVM parallelism on the strength of this campaign, and add explicit per-JVM heap plus Rust-owned machine-wide memory admission before increasing production concurrency. A one-slot coroutine execution foundation may proceed; topology selection still needs fixed-work evidence and Ludii/RPC concurrency certification.
+**Decision:** preserve process-per-worker as the reference topology and do not raise production worker defaults or enable shared-JVM parallelism on the strength of this campaign. Phase 0.5 has since added explicit per-JVM heap settings and Rust-owned machine-wide admission in source; capped-heap benchmark and stress evidence is still required before increasing production concurrency. A one-slot coroutine execution foundation may proceed; topology selection still needs fixed-work evidence and Ludii/RPC concurrency certification.
 
 The report bundle was supplied separately from the source archive. Its metadata records the campaign commit as dirty; the four key execution/benchmark source hashes match this source snapshot. Treat this as a reproducible evidence bundle tied to those file hashes, not as proof that every file in the dirty working tree is represented by this archive.
 
@@ -85,9 +85,10 @@ The report bundle was supplied separately from the source archive. Its metadata 
 
 The current implementation has these boundaries:
 
-- Rust owns the durable Simulation FIFO, lifecycle, Trial assignment, result persistence, and worker process pool.
-- `client/src-tauri/src/features/simulations/worker_pool.rs` leases reusable worker processes; the configured worker capacity is currently also the number of JVM processes.
-- `client/src-tauri/src/integrations/ludii.rs` launches each worker JVM and manages its JSON-RPC connection.
+- Rust owns the durable Simulation FIFO, lifecycle, Trial assignment, result persistence, worker process pool, and one global JVM memory-admission controller shared by the sidecar and worker processes.
+- `client/src-tauri/src/features/simulations/worker_pool.rs` leases reusable worker processes; the configured worker capacity is the maximum number of simulation-worker JVMs before a process start is checked against the shared admission controller.
+- `client/src-tauri/src/infrastructure/jvm_memory.rs` derives the startup heap and aggregate memory budget, accounts for native/JVM and OS/application headroom, and atomically reserves a process slot before launch.
+- `client/src-tauri/src/integrations/ludii.rs` launches both sidecar and worker JVMs with the same explicit `-Xmx` and memory reservation, then manages their JSON-RPC connections.
 - `ApplicationOfSimulationWorker` creates a single-thread executor. Each process handles one Trial at a time and can be reused for later requests.
 - Kotlin's `ImplementationOfLudiiSimulationService` exposes a `CompletableFuture` by scheduling the synchronous `ExecutorOfLudiiTrial.execute()` on a Java `Executor`.
 - `ExecutorOfLudiiTrial` loads a configured Ludii Game, creates Context/Trial and fresh agents, applies the game seed to the Context RNG, performs playback, maps the outcome, and closes the agents.
@@ -473,14 +474,21 @@ The acceptance decision must consider throughput, memory, GC/tail latency, corre
 
 ### Phase 0.5: JVM and aggregate memory guardrails (required before production concurrency increases)
 
-- Add an explicit, configurable per-JVM maximum heap to the Rust process launcher. Do not rely on host-relative JVM ergonomics independently in every worker.
-- Define a Rust-owned global memory budget and admission model that accounts for the configured per-process heap ceiling **plus** native/JVM overhead and operating-system/application headroom. A sum of `-Xmx` values alone is not a safe RSS bound.
-- Derive the usable budget from a well-defined source (cgroup limit when present, otherwise host-available/physical memory with a conservative reserve). When the effective limit cannot be determined reliably, use a conservative process/slot cap rather than assuming all physical RAM is available.
-- Admit or start JVM shards only while the predicted aggregate budget permits; make degradation/denial explicit and observable. Keep Rust authoritative across all shards.
-- Benchmark the selected heap cap with GC, RSS, failure, and tail-latency measurements. Do not choose a numeric default from the 7.66 GiB ergonomic maximum or the bounded Hex UCT fixture alone.
-- Expose the effective heap and memory-budget assumptions in diagnostics. Keep the current worker-count UI documented as a process-count preference until it is replaced by an explicit resource-aware model.
+**Implemented in source:**
 
-**Exit:** no worker process is launched beyond the global memory admission budget; heap settings are explicit and reportable; unknown limits produce a documented conservative fallback; stress tests demonstrate safe rejection/degradation rather than host exhaustion.
+- The Rust launcher passes an explicit `-Xmx` to both the inspection sidecar and every simulation-worker JVM. `VOLVELLE_JVM_MAX_HEAP_MIB` configures the value in whole MiB (512–65,536); the current default is 1,536 MiB. Invalid values are logged and fall back to the default.
+- `AdmissionOfJvmProcesses` is shared by the sidecar and worker factory. It atomically reserves before spawn and holds the reservation for the lifetime of the process state. A reservation estimates each process as `Xmx + max(512 MiB, 50% of Xmx)`.
+- Linux memory detection uses finite cgroup v2/v1 limits and current usage when readable. Otherwise, the plan uses host-available memory against physical memory. The OS/application reserve is `max(1,536 MiB, 5% of the effective memory limit)`. If no trustworthy memory source is available, the fallback admits at most one JVM process.
+- The startup process-count plan clamps the worker pool capacity and keeps one admitted process slot available for the lazy inspection/compilation sidecar. Every process launch still passes through the same atomic admission check, so sidecar and worker shards cannot exceed the predicted aggregate reservation count. Zero worker capacity is represented explicitly and surfaced in Settings; admission and startup denials include diagnostic context.
+- Startup diagnostics record the heap value and source, memory-limit source, effective limit, available memory snapshot, system/application reserve, native/JVM overhead, per-process reservation, usable budget, and maximum process count. The Settings worker preference remains documented as a process-count preference.
+
+**Outstanding before Phase 0.5 exit:**
+
+- Benchmark the default and at least one alternate capped heap across representative workloads with GC, heap used/committed/max, per-process and aggregate RSS, failure/OOM behavior, and p95/p99 Trial latency. The supplied campaign used no explicit heap arguments and therefore does not validate the 1,536 MiB default.
+- Add controlled stress validation for cgroup and host-memory admission, including the unknown-limit fallback and safe denial/degradation paths. The estimate is not an OS-enforced RSS limit and does not dynamically recompute after startup.
+- Validate that the process reservation lifetime tracks the actual child-process lifetime in packaged shutdown/restart acceptance.
+
+**Exit:** no worker process is launched beyond the global memory admission budget; heap settings are explicit and reportable; unknown limits produce a documented conservative fallback; capped-heap benchmark evidence and stress tests demonstrate safe rejection/degradation rather than host exhaustion.
 
 ### Phase 1 — Coroutine execution foundation (one slot only)
 
@@ -568,4 +576,4 @@ The acceptance decision must consider throughput, memory, GC/tail latency, corre
 
 ## Recommendation
 
-Keep process-per-worker as the measured reference. The repeated saturation matrix is complete, so implement the coroutine-managed Kotlin service at one slot with structured concurrency, `SupervisorJob`, bounded admission, a dedicated CPU dispatcher, and `CompletableFuture` interoperability. In parallel, complete fixed-work measurements and build explicit per-JVM heap and Rust-owned aggregate-memory admission. Only after those gates pass should selected workloads enter same-JVM concurrency certification (two slots first) using the unmodified Ludii artifact and supported APIs. Compare single-JVM and sharded topologies using equivalent fixed-work and saturation experiments. Optimize useful parallel Trial throughput under a global memory budget while preserving seed/state isolation and process-level fault containment.
+Keep process-per-worker as the measured reference. The repeated saturation matrix is complete, so implement the coroutine-managed Kotlin service at one slot with structured concurrency, `SupervisorJob`, bounded admission, a dedicated CPU dispatcher, and `CompletableFuture` interoperability. In parallel, complete fixed-work measurements and the remaining Phase 0.5 capped-heap benchmark and memory-admission stress gates. Only after those gates pass should selected workloads enter same-JVM concurrency certification (two slots first) using the unmodified Ludii artifact and supported APIs. Compare single-JVM and sharded topologies using equivalent fixed-work and saturation experiments. Optimize useful parallel Trial throughput under a global memory budget while preserving seed/state isolation and process-level fault containment.

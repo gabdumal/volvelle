@@ -18,6 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::infrastructure::jvm_memory::{AdmissionOfJvmProcesses, ReservationOfJvmProcess};
 use crate::integrations::ludii_simulation::{
     METHOD_OF_EXECUTE_LUDII_TRIAL, RequestToExecuteLudiiTrial, ResponseOfLudiiTrialExecution,
     ServiceForLudiiTrialExecution, WorkerOfLudiiTrialExecution,
@@ -89,6 +90,7 @@ pub enum RuntimeOfLudii {
     /// discovery request. Merely launching the desktop application does not start a JVM.
     Lazy {
         application_handle: AppHandle,
+        admission_of_jvm_processes: AdmissionOfJvmProcesses,
         state: Arc<Mutex<Option<Result<StateOfLudiiService, String>>>>,
     },
     /// Dedicated, eagerly-created process leased from the reusable simulation pool.
@@ -96,9 +98,13 @@ pub enum RuntimeOfLudii {
 }
 
 impl RuntimeOfLudii {
-    pub fn start(application_handle: &AppHandle) -> Self {
+    pub fn start(
+        application_handle: &AppHandle,
+        admission_of_jvm_processes: AdmissionOfJvmProcesses,
+    ) -> Self {
         Self::Lazy {
             application_handle: application_handle.clone(),
+            admission_of_jvm_processes,
             state: Arc::new(Mutex::new(None)),
         }
     }
@@ -106,12 +112,17 @@ impl RuntimeOfLudii {
     /// Starts one isolated worker process. The application-wide pool may reuse it for
     /// subsequent trials and simulations. Killing it cannot affect other workers or the
     /// shared prototype inspection/compilation sidecar.
-    pub fn start_simulation_worker(application_handle: &AppHandle) -> Result<Self, String> {
+    pub fn start_simulation_worker(
+        application_handle: &AppHandle,
+        admission_of_jvm_processes: AdmissionOfJvmProcesses,
+    ) -> Result<Self, String> {
         StateOfLudiiService::start_with_main_class(
             application_handle,
             TIMEOUT_OF_SIMULATION_WORKER_REQUEST,
             MAIN_CLASS_OF_SIMULATION_WORKER,
             LIBRARY_OF_SIMULATION_WORKER_RESOURCES,
+            admission_of_jvm_processes,
+            "simulation_worker",
         )
         .map(Self::Running)
     }
@@ -121,6 +132,7 @@ impl RuntimeOfLudii {
             Self::Running(running_state) => Ok(running_state.clone()),
             Self::Lazy {
                 application_handle,
+                admission_of_jvm_processes,
                 state,
             } => {
                 let mut state = state
@@ -130,6 +142,7 @@ impl RuntimeOfLudii {
                     *state = Some(StateOfLudiiService::start(
                         application_handle,
                         TIMEOUT_OF_RPC_REQUEST,
+                        admission_of_jvm_processes.clone(),
                     ));
                 }
 
@@ -296,17 +309,24 @@ pub struct StateOfLudiiService {
     peer_of_rpc: Peer,
     process_of_ludii_service: SharedProcessOfLudiiService,
     is_process_alive: Arc<AtomicBool>,
+    _memory_reservation: ReservationOfJvmProcess,
 }
 
 type SharedProcessOfLudiiService = Arc<Mutex<Option<CommandChild>>>;
 
 impl StateOfLudiiService {
-    fn start(application_handle: &AppHandle, request_timeout: Duration) -> Result<Self, String> {
+    fn start(
+        application_handle: &AppHandle,
+        request_timeout: Duration,
+        admission_of_jvm_processes: AdmissionOfJvmProcesses,
+    ) -> Result<Self, String> {
         Self::start_with_main_class(
             application_handle,
             request_timeout,
             MAIN_CLASS_OF_SERVICE,
             LIBRARY_OF_SIDECAR_RESOURCES,
+            admission_of_jvm_processes,
+            "shared_sidecar",
         )
     }
 
@@ -315,10 +335,14 @@ impl StateOfLudiiService {
         request_timeout: Duration,
         main_class: &str,
         library_resource_path: &str,
+        admission_of_jvm_processes: AdmissionOfJvmProcesses,
+        process_kind: &'static str,
     ) -> Result<Self, String> {
         let directory_of_ludii_service_library =
             resolve_ludii_service_library_directory(application_handle, library_resource_path)?;
         let executable_of_java = resolve_java_executable()?;
+        let memory_reservation = admission_of_jvm_processes.try_reserve(process_kind)?;
+        let maximum_heap_argument = admission_of_jvm_processes.plan().maximum_heap_argument();
 
         let working_directory_of_ludii_service =
             application_handle.path().app_data_dir().map_err(|error| {
@@ -337,6 +361,7 @@ impl StateOfLudiiService {
         let (mut events_of_ludii_service_process, process_of_ludii_service) = application_handle
             .shell()
             .command(executable_of_java.as_os_str())
+            .arg(maximum_heap_argument)
             .arg("-cp")
             .arg(jar_classpath_of_ludii_service.as_os_str())
             .arg(main_class)
@@ -413,10 +438,19 @@ impl StateOfLudiiService {
             }
         });
 
+        tracing::info!(
+            process_kind,
+            maximum_heap_bytes = admission_of_jvm_processes.plan().maximum_heap_bytes,
+            native_overhead_reservation_bytes =
+                admission_of_jvm_processes.plan().native_overhead_bytes,
+            "Started a Ludii JVM with an explicit maximum heap"
+        );
+
         Ok(Self {
             peer_of_rpc,
             process_of_ludii_service: shared_process_of_ludii_service,
             is_process_alive,
+            _memory_reservation: memory_reservation,
         })
     }
 

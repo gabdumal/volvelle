@@ -12,8 +12,11 @@ use tauri::AppHandle;
 use tokio::sync::{Mutex, Notify, watch};
 
 use crate::{
-    infrastructure::database_changes::{
-        EventOfSimulationDataChanged, PublisherOfDatabaseChanges, ScopeOfSimulationDataChange,
+    infrastructure::{
+        database_changes::{
+            EventOfSimulationDataChanged, PublisherOfDatabaseChanges, ScopeOfSimulationDataChange,
+        },
+        jvm_memory::AdmissionOfJvmProcesses,
     },
     integrations::{
         ludii::RuntimeOfLudii,
@@ -80,6 +83,7 @@ pub struct CoordinatorOfSimulations {
     worker_pool: PoolOfLudiiSimulationWorkers,
     controls: Arc<Mutex<HashMap<String, ControlOfSimulationWorker>>>,
     scheduler: Arc<ControlOfSimulationScheduler>,
+    memory_admission: Option<AdmissionOfJvmProcesses>,
 }
 
 fn message_of_operation(error: ErrorOfSimulationOperation) -> String {
@@ -92,13 +96,24 @@ impl CoordinatorOfSimulations {
         database: SqlitePool,
         database_changes: PublisherOfDatabaseChanges,
         worker_capacity: usize,
+        admission_of_jvm_processes: AdmissionOfJvmProcesses,
     ) -> Self {
         let application_for_worker = application.clone();
+        let admission_for_worker = admission_of_jvm_processes.clone();
         let worker_factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
-            RuntimeOfLudii::start_simulation_worker(&application_for_worker)
-                .map(|worker| Arc::new(worker) as Arc<dyn WorkerOfLudiiTrialExecution>)
+            RuntimeOfLudii::start_simulation_worker(
+                &application_for_worker,
+                admission_for_worker.clone(),
+            )
+            .map(|worker| Arc::new(worker) as Arc<dyn WorkerOfLudiiTrialExecution>)
         });
-        Self::with_worker_pool_capacity(database, worker_factory, worker_capacity, database_changes)
+        Self::with_worker_pool_capacity(
+            database,
+            worker_factory,
+            worker_capacity,
+            database_changes,
+            Some(admission_of_jvm_processes),
+        )
     }
 
     #[cfg(test)]
@@ -113,6 +128,7 @@ impl CoordinatorOfSimulations {
             worker_factory,
             1,
             PublisherOfDatabaseChanges::without_application(),
+            None,
         )
     }
     fn with_worker_pool_capacity(
@@ -120,6 +136,7 @@ impl CoordinatorOfSimulations {
         worker_factory: Arc<FactoryOfLudiiTrialWorker>,
         worker_capacity: usize,
         database_changes: PublisherOfDatabaseChanges,
+        memory_admission: Option<AdmissionOfJvmProcesses>,
     ) -> Self {
         Self {
             database,
@@ -127,6 +144,7 @@ impl CoordinatorOfSimulations {
             worker_pool: PoolOfLudiiSimulationWorkers::new(worker_factory, worker_capacity),
             controls: Arc::new(Mutex::new(HashMap::new())),
             scheduler: Arc::new(ControlOfSimulationScheduler::new()),
+            memory_admission,
         }
     }
 

@@ -768,6 +768,7 @@ async fn dispatcher_runs_trials_on_distinct_workers_and_replenishes_freed_capaci
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
+        None,
     );
 
     coordinator.start_scheduler();
@@ -880,6 +881,7 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
+        None,
     );
 
     coordinator.start_scheduler();
@@ -979,6 +981,7 @@ async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_res
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
+        None,
     );
 
     coordinator.start_scheduler();
@@ -1064,6 +1067,7 @@ async fn cancelling_a_paused_simulation_does_not_terminate_pool_workers() {
         factory,
         COUNT_OF_WORKERS_IN_POOL,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
+        None,
     );
 
     // Prewarm the full pool, then occupy each worker with one gated trial. The
@@ -1492,6 +1496,7 @@ async fn application_shutdown_pauses_active_simulation_and_preserves_queue() {
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
+        None,
     );
 
     coordinator.start_scheduler();

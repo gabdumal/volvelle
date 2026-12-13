@@ -39,10 +39,10 @@ const SCHEMA_OF_MACHINE_CAPABILITIES = z
   );
 
 const SCHEMA_OF_MACHINE_SETTINGS = z.object({
-  activeWorkerCapacity: z.number().int().positive(),
+  activeWorkerCapacity: z.number().int().nonnegative(),
   capabilities: SCHEMA_OF_MACHINE_CAPABILITIES,
   preference: SCHEMA_OF_SIMULATION_WORKER_PREFERENCE,
-  workerCapacityAfterRestart: z.number().int().positive(),
+  workerCapacityAfterRestart: z.number().int().nonnegative(),
 }) satisfies z.ZodType<ResponseOfMachineSettings_Serialize>;
 
 type SimulationWorkerPreference = PreferenceOfSimulationWorkers;

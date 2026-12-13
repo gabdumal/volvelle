@@ -111,11 +111,21 @@ describe("machine settings schemas", () => {
     ).toBe(false);
   });
 
-  it("rejects a machine settings response with an invalid worker capacity", () => {
+  it("accepts zero worker capacity when memory admission rejects JVM processes", () => {
     expect(
       SCHEMA_OF_MACHINE_SETTINGS.safeParse({
         ...MACHINE_SETTINGS,
+        activeWorkerCapacity: 0,
         workerCapacityAfterRestart: 0,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a negative worker capacity", () => {
+    expect(
+      SCHEMA_OF_MACHINE_SETTINGS.safeParse({
+        ...MACHINE_SETTINGS,
+        workerCapacityAfterRestart: -1,
       }).success,
     ).toBe(false);
   });

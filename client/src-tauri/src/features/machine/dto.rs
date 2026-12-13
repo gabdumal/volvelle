@@ -65,9 +65,11 @@ impl ResponseOfMachineSettings {
         capabilities: CapabilitiesOfMachine,
         preference: PreferenceOfSimulationWorkers,
         active_worker_capacity: usize,
+        maximum_worker_process_count: usize,
     ) -> Self {
-        let worker_capacity_after_restart =
-            preference.effective_capacity(capabilities.available_parallelism);
+        let worker_capacity_after_restart = preference
+            .effective_capacity(capabilities.available_parallelism)
+            .min(maximum_worker_process_count);
 
         Self {
             capabilities: capabilities.into(),
@@ -101,6 +103,7 @@ mod tests {
             capabilities(16),
             PreferenceOfSimulationWorkers::Limited { limit: 4 },
             16,
+            16,
         );
 
         assert_eq!(response.active_worker_capacity, 16);
@@ -113,9 +116,36 @@ mod tests {
             capabilities(2),
             PreferenceOfSimulationWorkers::Limited { limit: 4 },
             4,
+            4,
         );
 
         assert_eq!(response.worker_capacity_after_restart, 2);
+    }
+
+    #[test]
+    fn response_clamps_the_next_session_capacity_to_the_memory_process_budget() {
+        let response = ResponseOfMachineSettings::new(
+            capabilities(16),
+            PreferenceOfSimulationWorkers::AllAvailable,
+            3,
+            2,
+        );
+
+        assert_eq!(response.active_worker_capacity, 3);
+        assert_eq!(response.worker_capacity_after_restart, 2);
+    }
+
+    #[test]
+    fn response_can_report_zero_workers_when_memory_admission_denies_jvms() {
+        let response = ResponseOfMachineSettings::new(
+            capabilities(16),
+            PreferenceOfSimulationWorkers::AllAvailable,
+            0,
+            0,
+        );
+
+        assert_eq!(response.active_worker_capacity, 0);
+        assert_eq!(response.worker_capacity_after_restart, 0);
     }
 
     #[test]
