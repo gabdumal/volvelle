@@ -96,6 +96,13 @@ class TestOfLudiiSameJvmConcurrency :
                 val distinctAgents = Collections.newSetFromMap(IdentityHashMap<BlockingAgent, Boolean>())
                 distinctAgents.addAll(agents)
                 distinctAgents.size shouldBe 4
+
+                // Requests outside the allowlist remain valid but run exclusively in this JVM.
+                val fallbackResponse =
+                    service.executeLudiiTrial(request(source + "\n", "exclusive-fallback", 44L))
+                val isFallbackCompleted =
+                    fallbackResponse.get(30, TimeUnit.SECONDS).outcome is OutcomeOfLudiiTrialExecution.Completed
+                isFallbackCompleted shouldBe true
             } finally {
                 releaseTrials.countDown()
                 service.shutdown()
@@ -110,37 +117,36 @@ class TestOfLudiiSameJvmConcurrency :
             }
         }
 
-        test("rejects modified source even when it retains the allowlisted game name") {
+        test("routes modified source through ordinary exclusive execution") {
             val source =
                 requireNotNull(javaClass.getResourceAsStream("/games/Tic-Tac-Toe.lud")) {
                     "Missing Ludii trial fixture: Tic-Tac-Toe.lud"
                 }.bufferedReader().use { it.readText() }
             val executor = ExecutorOfLudiiTrial(LoaderOfLudiiGame(), allowExperimentalConcurrentWorkloads = true)
 
-            val response = executor.execute(request(source + "\n", "modified-source", 43L))
+            val modifiedSourceRequest = request(source + "\n", "modified-source", 43L)
 
-            (response.outcome is OutcomeOfLudiiTrialExecution.Failed) shouldBe true
+            executor.isEligibleForSameJvmConcurrency(modifiedSourceRequest) shouldBe false
+            (executor.execute(modifiedSourceRequest).outcome is OutcomeOfLudiiTrialExecution.Completed) shouldBe true
         }
 
-        test("rejects search agents from the experimental two-slot workload allowlist") {
+        test("keeps search agents outside the same-JVM sharing allowlist") {
             val source =
                 requireNotNull(javaClass.getResourceAsStream("/games/Tic-Tac-Toe.lud")) {
                     "Missing Ludii trial fixture: Tic-Tac-Toe.lud"
                 }.bufferedReader().use { it.readText() }
             val executor = ExecutorOfLudiiTrial(LoaderOfLudiiGame(), allowExperimentalConcurrentWorkloads = true)
 
-            val uctRequest = request(source, "uct-trial", 43L)
-            val response =
-                executor.execute(
-                    uctRequest.copy(
-                        assignments =
-                            uctRequest.assignments.map { assignment ->
-                                assignment.copy(registeredAgentName = "UCT")
-                            },
-                    ),
+            val randomRequest = request(source, "uct-trial", 43L)
+            val uctRequest =
+                randomRequest.copy(
+                    assignments =
+                        randomRequest.assignments.map { assignment ->
+                            assignment.copy(registeredAgentName = "UCT")
+                        },
                 )
 
-            (response.outcome is OutcomeOfLudiiTrialExecution.Failed) shouldBe true
+            executor.isEligibleForSameJvmConcurrency(uctRequest) shouldBe false
         }
     })
 

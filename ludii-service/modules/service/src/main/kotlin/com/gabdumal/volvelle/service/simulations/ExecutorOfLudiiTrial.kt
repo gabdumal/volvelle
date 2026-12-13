@@ -51,10 +51,7 @@ class ExecutorOfLudiiTrial(
             actualJavaVersion = { System.getProperty("java.version") },
         )
     private val factoryOfAgents =
-        FactoryOfLudiiTrialAgents(
-            resolveAgent = resolveAgent,
-            useSeededContextCopies = allowExperimentalConcurrentWorkloads,
-        )
+        FactoryOfLudiiTrialAgents(resolveAgent = resolveAgent)
     private val executorOfPlayback = ExecutorOfLudiiTrialPlayback()
     private val mapperOfResult = MapperOfLudiiTrialResult()
 
@@ -89,6 +86,7 @@ class ExecutorOfLudiiTrial(
         }
         checkpoint()
         val sourceMaterializationStartedAt = System.nanoTime()
+        val isEligibleForSameJvmConcurrency = isEligibleForSameJvmConcurrency(request)
         return loader.withMaterializedSource(request.contentOfSource) { file ->
             checkpoint()
             recordPhase(
@@ -96,15 +94,12 @@ class ExecutorOfLudiiTrial(
                 PhaseOfLudiiTrialExecution.SOURCE_MATERIALIZATION,
                 System.nanoTime() - sourceMaterializationStartedAt,
             )
-            if (allowExperimentalConcurrentWorkloads) {
-                validateExperimentalConcurrentRequest(request)
-            }
             val game =
                 measure(PhaseOfLudiiTrialExecution.GAME_PREPARATION, observerForExecution) {
                     checkpoint()
                     loader.loadConfigured(file, request.selections).also { checkpoint() }
                 }
-            if (allowExperimentalConcurrentWorkloads) {
+            if (isEligibleForSameJvmConcurrency) {
                 validateExperimentalConcurrentGame(game)
             }
             checkpoint()
@@ -122,7 +117,13 @@ class ExecutorOfLudiiTrial(
             val agents =
                 measure(PhaseOfLudiiTrialExecution.AGENT_INITIALIZATION, observerForExecution) {
                     checkpoint()
-                    factoryOfAgents.initialize(request, game, countOfPlayers, checkpoint)
+                    factoryOfAgents.initialize(
+                        request,
+                        game,
+                        countOfPlayers,
+                        checkpoint,
+                        useSeededContextCopies = isEligibleForSameJvmConcurrency,
+                    )
                 }
             val outcome =
                 runCatching {
@@ -196,14 +197,13 @@ class ExecutorOfLudiiTrial(
     }
 
     /**
-     * Phase 2 is intentionally limited to one exact, source-audited same-JVM workload.
-     *
-     * Matching the game name alone is not an allowlist: callers can submit arbitrary Ludii source
-     * with an arbitrary name. Require the SHA-256 of Volvelle's reviewed fixture before compiling
-     * it. Search agents such as MCTS create Context copies backed by Ludii's static shared RNG and
-     * may own nested thread pools, so they are not eligible for concurrent execution.
+     * Returns whether a request may overlap another Trial in this JVM. All other requests
+     * remain valid but must acquire an isolated process lease and execute alone in their shard.
      */
-    private fun validateExperimentalConcurrentRequest(request: RequestToExecuteLudiiTrial) {
+    internal fun isEligibleForSameJvmConcurrency(request: RequestToExecuteLudiiTrial): Boolean {
+        if (!allowExperimentalConcurrentWorkloads || request.selections.isNotEmpty()) {
+            return false
+        }
         val sourceFingerprint =
             MessageDigest
                 .getInstance("SHA-256")
@@ -213,21 +213,13 @@ class ExecutorOfLudiiTrial(
                         .replace('\r', '\n')
                         .toByteArray(StandardCharsets.UTF_8),
                 ).joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
-        require(sourceFingerprint == EXPERIMENTAL_CONCURRENT_SOURCE_SHA256) {
-            "Experimental same-JVM concurrency currently supports only the reviewed Tic-Tac-Toe source."
-        }
-        require(request.selections.isEmpty()) {
-            "Experimental same-JVM concurrency does not support Option–Item selections."
-        }
-        require(
+        return sourceFingerprint == EXPERIMENTAL_CONCURRENT_SOURCE_SHA256 &&
             request.assignments.size == 2 &&
-                request.assignments.all { assignment ->
-                    assignment.registeredAgentName == EXPERIMENTAL_CONCURRENT_AGENT_NAME
-                },
-        ) {
-            "Experimental same-JVM concurrency currently supports Random-versus-Random assignments only; " +
-                "search agents and other registered agents must use the one-slot or isolated-process path."
-        }
+            request.assignments.all {
+                it.registeredAgentName == EXPERIMENTAL_CONCURRENT_AGENT_NAME &&
+                    it.slotOfAgent == it.numberOfPlayer
+            } &&
+            request.assignments.map { it.numberOfPlayer }.toSet() == setOf(1L, 2L)
     }
 
     private fun validateExperimentalConcurrentGame(game: game.Game) {

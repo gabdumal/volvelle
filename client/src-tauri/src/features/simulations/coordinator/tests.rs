@@ -1,4 +1,6 @@
-use crate::features::simulations::test_support::database_with_variant;
+use crate::features::simulations::test_support::{
+    database_with_variant, database_with_variant_using_source,
+};
 
 use std::{
     collections::BTreeMap,
@@ -10,7 +12,7 @@ use std::{
 };
 
 use sqlx::SqlitePool;
-use tokio::sync::{Notify, watch};
+use tokio::sync::watch;
 
 use crate::{
     features::simulations::{
@@ -64,7 +66,6 @@ struct WorkerForCoordinatorTest {
     count_of_calls: AtomicUsize,
     gate: Mutex<GateOfTestWorker>,
     condition: Condvar,
-    notification_of_start: Notify,
 }
 
 impl WorkerForCoordinatorTest {
@@ -74,18 +75,25 @@ impl WorkerForCoordinatorTest {
             count_of_calls: AtomicUsize::new(0),
             gate: Mutex::new(GateOfTestWorker::default()),
             condition: Condvar::new(),
-            notification_of_start: Notify::new(),
         }
     }
 
     async fn wait_for_call(&self, expected_count: usize) {
-        tokio::time::timeout(Duration::from_secs(5), async {
+        let result = tokio::time::timeout(Duration::from_secs(5), async {
             while self.count_of_calls.load(Ordering::SeqCst) < expected_count {
-                self.notification_of_start.notified().await;
+                // The counter is monotonic, so polling observes the condition itself
+                // instead of relying on coalesced edge notifications from several
+                // blocking worker threads.
+                tokio::time::sleep(Duration::from_millis(1)).await;
             }
         })
-        .await
-        .expect("the coordinator did not dispatch the expected trial");
+        .await;
+
+        assert!(
+            result.is_ok(),
+            "the coordinator did not dispatch the expected trial count: expected {expected_count}, observed {}",
+            self.count_of_calls.load(Ordering::SeqCst),
+        );
     }
 
     fn release(&self) {
@@ -133,7 +141,6 @@ impl ServiceForLudiiTrialExecution for WorkerForCoordinatorTest {
         _request: &RequestToExecuteLudiiTrial,
     ) -> Result<ResponseOfLudiiTrialExecution, String> {
         let number_of_call = self.count_of_calls.fetch_add(1, Ordering::SeqCst) + 1;
-        self.notification_of_start.notify_one();
 
         if self.behavior == BehaviorOfTestWorker::GateFirstTrial && number_of_call == 1 {
             self.wait_for_release_or_shutdown()?;
@@ -1075,7 +1082,13 @@ async fn cancelling_a_paused_simulation_does_not_terminate_pool_workers() {
     // reusable process alive.
     let mut leases = Vec::new();
     for _ in 0..COUNT_OF_WORKERS_IN_POOL {
-        leases.push(coordinator.worker_pool.acquire().await.unwrap());
+        leases.push(
+            coordinator
+                .worker_pool
+                .acquire(crate::features::simulations::worker_pool::ModeOfLudiiTrialSlot::Shared)
+                .await
+                .unwrap(),
+        );
     }
     assert_eq!(workers.lock().unwrap().len(), COUNT_OF_WORKERS_IN_POOL);
     drop(leases);
@@ -1943,4 +1956,107 @@ async fn external_database_change_wakes_queue_and_lifecycle_waiters() {
     tokio::time::timeout(Duration::from_secs(1), &mut notification_of_control_change)
         .await
         .expect("foreign lifecycle transitions should wake teardown waiters");
+}
+
+#[tokio::test]
+async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_jvm_shard() {
+    let source_of_tic_tac_toe = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../ludii-service/modules/service/src/test/resources/games/Tic-Tac-Toe.lud"
+    ));
+    let (_directory, database, id_of_variant) =
+        database_with_variant_using_source(source_of_tic_tac_toe).await;
+    let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+    let simulation = operations::get_simulation(&database, id_of_simulation)
+        .await
+        .unwrap();
+    assert!(
+        super::dispatch::is_eligible_for_same_jvm_concurrency(simulation.configuration()),
+        "the coordinator fixture must satisfy the same-JVM sharing allowlist",
+    );
+    let worker = Arc::new(WorkerForCoordinatorTest::new(
+        BehaviorOfTestWorker::GateEveryTrial,
+    ));
+    let worker_for_factory: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
+    let factory: Arc<FactoryOfLudiiTrialWorker> =
+        Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
+    let coordinator = CoordinatorOfSimulations::with_worker_pool_topology(
+        database.clone(),
+        factory,
+        1,
+        2,
+        2,
+        crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
+        None,
+    );
+
+    coordinator.start_scheduler();
+    worker.wait_for_call(2).await;
+    let trials_with_two_requests_in_flight = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+                .await
+                .unwrap();
+            let running_trials = trials
+                .iter()
+                .filter(|trial| trial.status() == StatusOfTrial::Running)
+                .collect::<Vec<_>>();
+            if running_trials.len() == 2 {
+                break trials;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("two same-JVM Trial requests were not in flight concurrently");
+
+    let id_of_worker = trials_with_two_requests_in_flight[0]
+        .worker_id()
+        .expect("the first running Trial should have a JVM shard owner");
+    assert_eq!(
+        trials_with_two_requests_in_flight[1].worker_id(),
+        Some(id_of_worker),
+        "both concurrent Trials must be multiplexed through one JVM shard",
+    );
+    assert_eq!(coordinator.count_of_processes(), 1);
+    assert_eq!(coordinator.execution_slot_capacity(), 2);
+    assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 2);
+
+    for expected_completed_trials in 1..=3 {
+        worker.release();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+                    .await
+                    .unwrap();
+                let completed_trials = trials
+                    .iter()
+                    .filter(|trial| trial.status() == StatusOfTrial::Completed)
+                    .count();
+                if completed_trials >= expected_completed_trials {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the released same-JVM Trial did not persist its result");
+    }
+
+    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
+    let completed_trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+        .await
+        .unwrap();
+    assert!(
+        completed_trials
+            .iter()
+            .all(|trial| trial.status() == StatusOfTrial::Completed)
+    );
+    assert!(
+        completed_trials
+            .iter()
+            .all(|trial| trial.worker_id() == Some(id_of_worker))
+    );
+    assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
+    coordinator.shutdown_all().await;
 }

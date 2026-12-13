@@ -43,8 +43,9 @@ fn count_for_typescript(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 
-/// The application-start machine-capability snapshot and the worker configuration
-/// used by this session and the next session.
+/// The application-start machine-capability snapshot and the Trial-slot configuration
+/// used by this session and the next session. The wire field names retain their original
+/// worker-capacity spelling for compatibility with the generated frontend contract.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ResponseOfMachineSettings {
@@ -66,10 +67,13 @@ impl ResponseOfMachineSettings {
         preference: PreferenceOfSimulationWorkers,
         active_worker_capacity: usize,
         maximum_worker_process_count: usize,
+        slots_per_process: usize,
     ) -> Self {
+        let maximum_execution_slot_capacity =
+            maximum_worker_process_count.saturating_mul(slots_per_process);
         let worker_capacity_after_restart = preference
             .effective_capacity(capabilities.available_parallelism)
-            .min(maximum_worker_process_count);
+            .min(maximum_execution_slot_capacity);
 
         Self {
             capabilities: capabilities.into(),
@@ -104,6 +108,7 @@ mod tests {
             PreferenceOfSimulationWorkers::Limited { limit: 4 },
             16,
             16,
+            1,
         );
 
         assert_eq!(response.active_worker_capacity, 16);
@@ -117,6 +122,7 @@ mod tests {
             PreferenceOfSimulationWorkers::Limited { limit: 4 },
             4,
             4,
+            1,
         );
 
         assert_eq!(response.worker_capacity_after_restart, 2);
@@ -129,10 +135,25 @@ mod tests {
             PreferenceOfSimulationWorkers::AllAvailable,
             3,
             2,
+            1,
         );
 
         assert_eq!(response.active_worker_capacity, 3);
         assert_eq!(response.worker_capacity_after_restart, 2);
+    }
+
+    #[test]
+    fn response_calculates_trial_slot_capacity_from_process_budget_and_slots_per_process() {
+        let response = ResponseOfMachineSettings::new(
+            capabilities(16),
+            PreferenceOfSimulationWorkers::Limited { limit: 8 },
+            4,
+            2,
+            2,
+        );
+
+        assert_eq!(response.active_worker_capacity, 4);
+        assert_eq!(response.worker_capacity_after_restart, 4);
     }
 
     #[test]
@@ -142,6 +163,7 @@ mod tests {
             PreferenceOfSimulationWorkers::AllAvailable,
             0,
             0,
+            1,
         );
 
         assert_eq!(response.active_worker_capacity, 0);

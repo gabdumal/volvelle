@@ -67,6 +67,75 @@ class TestOfLudiiSimulationService :
             }
         }
 
+        test("runs non-shareable requests exclusively after shared work drains") {
+            runTest {
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                val service =
+                    service(
+                        parallelism = 2,
+                        dispatcher = dispatcher,
+                        execute = { request, _ ->
+                            delay(1.seconds)
+                            response(request.idOfTrial)
+                        },
+                        isConcurrentExecutionEligible = { request ->
+                            request.idOfTrial.startsWith("shared-")
+                        },
+                    )
+
+                val shared = service.executeLudiiTrial(request("shared-one"))
+                runCurrent()
+                val exclusiveWhileSharedIsActive = service.executeLudiiTrial(request("exclusive-one"))
+                exclusiveWhileSharedIsActive.isCompletedExceptionally shouldBe true
+
+                advanceUntilIdle()
+                shared.get().outcome shouldBe OutcomeOfLudiiTrialExecution.Failed("shared-one")
+
+                val exclusiveAfterDrain = service.executeLudiiTrial(request("exclusive-one"))
+                advanceUntilIdle()
+                exclusiveAfterDrain.get().outcome shouldBe OutcomeOfLudiiTrialExecution.Failed("exclusive-one")
+                service.snapshot().activeSlotCount shouldBe 0
+                service.shutdown() shouldBe true
+            }
+        }
+
+        test("releases exclusive admission before completing the RPC future") {
+            runTest {
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                var exclusiveResponse: CompletableFuture<ResponseOfLudiiTrialExecution>? = null
+                val completionCallbackRan = CompletableDeferred<Unit>()
+                val service =
+                    service(
+                        parallelism = 2,
+                        dispatcher = dispatcher,
+                        execute = { request, _ ->
+                            delay(if (request.idOfTrial == "shared-one") 1.seconds else 2.seconds)
+                            response(request.idOfTrial)
+                        },
+                        isConcurrentExecutionEligible = { request ->
+                            request.idOfTrial.startsWith("shared-")
+                        },
+                    )
+
+                service.executeLudiiTrial(request("shared-one"))
+                val lastSharedResponse = service.executeLudiiTrial(request("shared-two"))
+                lastSharedResponse.whenComplete { _, _ ->
+                    exclusiveResponse = service.executeLudiiTrial(request("exclusive-after-drain"))
+                    completionCallbackRan.complete(Unit)
+                }
+
+                advanceUntilIdle()
+
+                completionCallbackRan.isCompleted shouldBe true
+                val acceptedExclusiveResponse = requireNotNull(exclusiveResponse)
+                acceptedExclusiveResponse.isCompletedExceptionally shouldBe false
+                acceptedExclusiveResponse.get().outcome shouldBe
+                    OutcomeOfLudiiTrialExecution.Failed("exclusive-after-drain")
+                service.snapshot().activeSlotCount shouldBe 0
+                service.shutdown() shouldBe true
+            }
+        }
+
         test("rejects duplicate in-flight Trial identifiers") {
             runTest {
                 val dispatcher = StandardTestDispatcher(testScheduler)
@@ -289,12 +358,14 @@ private fun service(
     parallelism: Int,
     dispatcher: TestDispatcher,
     execute: suspend (RequestToExecuteLudiiTrial, () -> Unit) -> ResponseOfLudiiTrialExecution,
+    isConcurrentExecutionEligible: (RequestToExecuteLudiiTrial) -> Boolean = { parallelism > 1 },
 ): ImplementationOfLudiiSimulationService =
     ImplementationOfLudiiSimulationService(
         executeTrial = execute,
         parallelism = parallelism,
         dispatcherForExecution = dispatcher,
         dispatcherForOrchestration = dispatcher,
+        isConcurrentExecutionEligible = isConcurrentExecutionEligible,
     )
 
 private fun request(id: String): RequestToExecuteLudiiTrial =

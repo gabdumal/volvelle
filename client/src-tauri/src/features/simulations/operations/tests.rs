@@ -416,12 +416,12 @@ mod persistence_tests {
         );
 
         let (first, second) = tokio::join!(
-            claim_next_pending_trial(&database, *simulation.id(), "worker-1"),
-            claim_next_pending_trial(&database, *simulation.id(), "worker-2"),
+            claim_next_pending_trial(&database, *simulation.id(), "worker-shard-1"),
+            claim_next_pending_trial(&database, *simulation.id(), "worker-shard-1"),
         );
         let first = first.unwrap().unwrap();
         let second = second.unwrap().unwrap();
-        let third = claim_next_pending_trial(&database, *simulation.id(), "worker-3")
+        let third = claim_next_pending_trial(&database, *simulation.id(), "worker-shard-2")
             .await
             .unwrap()
             .unwrap();
@@ -436,9 +436,13 @@ mod persistence_tests {
             numbers_of_first_claims,
             std::collections::BTreeSet::from([1_u32, 2_u32])
         );
-        assert_ne!(first.worker_id(), second.worker_id());
+        assert_eq!(
+            first.worker_id(),
+            second.worker_id(),
+            "two concurrent Trial slots in one JVM share its process ID",
+        );
         assert_eq!(third.number(), 3);
-        assert_eq!(third.worker_id(), Some("worker-3"));
+        assert_eq!(third.worker_id(), Some("worker-shard-2"));
         assert!(exhausted.is_none());
         assert!(
             !has_pending_trial(&database, *simulation.id())
@@ -460,7 +464,8 @@ mod persistence_tests {
                 .filter_map(|trial| trial.worker_id())
                 .collect::<std::collections::BTreeSet<_>>()
                 .len(),
-            3,
+            2,
+            "three running Trials are attributed to two JVM process shards",
         );
     }
 

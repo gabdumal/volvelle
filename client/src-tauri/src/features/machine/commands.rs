@@ -14,7 +14,7 @@ use super::{
     errors::CommandErrorOfMachineSettings,
 };
 
-/// Returns the startup machine-capability snapshot and the saved/running worker settings.
+/// Returns the startup machine-capability snapshot and the saved/running Trial-slot settings.
 #[tauri::command]
 pub fn get_machine_settings(
     capabilities: State<'_, CapabilitiesOfMachine>,
@@ -24,13 +24,14 @@ pub fn get_machine_settings(
 ) -> ResponseOfMachineSettings {
     response_of_machine_settings(
         capabilities.inner().clone(),
-        coordinator.worker_capacity(),
+        coordinator.execution_slot_capacity(),
         settings.preference(),
         memory_admission.maximum_simulation_worker_process_count(),
+        coordinator.slots_per_process(),
     )
 }
 
-/// Persists a machine-local simulation worker preference for the next application launch.
+/// Persists a machine-local Trial-slot preference for the next application launch.
 /// The existing worker pool is not resized during the current session.
 #[tauri::command]
 pub fn update_simulation_worker_preference(
@@ -51,9 +52,10 @@ pub fn update_simulation_worker_preference(
 
     Ok(response_of_machine_settings(
         capabilities.inner().clone(),
-        coordinator.worker_capacity(),
+        coordinator.execution_slot_capacity(),
         request.preference,
         memory_admission.maximum_simulation_worker_process_count(),
+        coordinator.slots_per_process(),
     ))
 }
 
@@ -62,11 +64,13 @@ fn response_of_machine_settings(
     active_worker_capacity: usize,
     preference: PreferenceOfSimulationWorkers,
     maximum_worker_process_count: usize,
+    slots_per_process: usize,
 ) -> ResponseOfMachineSettings {
     ResponseOfMachineSettings::new(
         capabilities,
         preference,
         active_worker_capacity,
         maximum_worker_process_count,
+        slots_per_process,
     )
 }

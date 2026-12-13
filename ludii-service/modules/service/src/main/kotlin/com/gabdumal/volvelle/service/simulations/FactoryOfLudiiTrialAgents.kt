@@ -11,13 +11,13 @@ import java.util.concurrent.atomic.AtomicLong
 /** Creates one isolated Ludii agent adapter per assignment and owns its cleanup. */
 internal class FactoryOfLudiiTrialAgents(
     private val resolveAgent: (String) -> AI?,
-    private val useSeededContextCopies: Boolean = false,
 ) {
     fun initialize(
         request: RequestToExecuteLudiiTrial,
         game: game.Game,
         countOfPlayers: Int,
         checkpoint: () -> Unit = {},
+        useSeededContextCopies: Boolean = false,
     ): RuntimeOfAgents {
         val metricsByAgent =
             request.assignments.associate { it.slotOfAgent.toInt() to MetricsOfAgent() }
@@ -33,7 +33,12 @@ internal class FactoryOfLudiiTrialAgents(
                 request.assignments.forEach { assignment ->
                     checkpoint()
                     val slot = assignment.slotOfAgent.toInt()
-                    val adapter = createAgentAdapter(assignment, metricsByAgent.getValue(slot))
+                    val adapter =
+                        createAgentAdapter(
+                            assignment,
+                            metricsByAgent.getValue(slot),
+                            useSeededContextCopies,
+                        )
                     runtime.agents[slot] = adapter
                     runtime.agentsToClose += adapter
                     adapter.configureDelegate()
@@ -82,6 +87,7 @@ internal class FactoryOfLudiiTrialAgents(
     private fun createAgentAdapter(
         assignment: AgentForTrial,
         metrics: MetricsOfAgent,
+        useSeededContextCopies: Boolean,
     ): AgentForExecution {
         val parameters = assignment.configuration.parameters
         require(parameters is JsonObject && parameters.size() == 0) {

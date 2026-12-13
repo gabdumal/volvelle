@@ -384,7 +384,7 @@ async fn independent_process_pools_racing_to_activate_the_queue_acquire_only_one
 }
 
 #[tokio::test]
-async fn database_allows_parallel_trials_but_only_one_running_trial_per_worker() {
+async fn database_allows_multiple_running_trials_on_the_same_worker_process() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \
         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
@@ -441,26 +441,8 @@ async fn database_allows_parallel_trials_but_only_one_running_trial_per_worker()
     assert_eq!(running[0], (1, "worker-1".to_owned()));
     assert_eq!(running[1], (2, "worker-2".to_owned()));
 
-    let duplicate_worker = sqlx::query(
-        "UPDATE trials_of_simulation SET status = 'running', worker_id = 'worker-1' \
-         WHERE id_of_simulation = ? AND number_of_trial = 3",
-    )
-    .bind(id_of_simulation.to_string())
-    .execute(&database)
-    .await;
-    assert!(duplicate_worker.is_err());
-
-    // A worker becomes available again only after its current trial is terminal.
-    sqlx::query(
-        "UPDATE trials_of_simulation SET status = 'completed', \
-         termination_reason = 'gameEnded', json_of_result = '{}', \
-         finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
-         WHERE id_of_simulation = ? AND number_of_trial = 1",
-    )
-    .bind(id_of_simulation.to_string())
-    .execute(&database)
-    .await
-    .unwrap();
+    // A process may own several concurrent logical Trial slots. The worker ID
+    // identifies the JVM shard, so duplicate active worker IDs are expected.
     sqlx::query(
         "UPDATE trials_of_simulation SET status = 'running', worker_id = 'worker-1', \
          started_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
@@ -471,6 +453,27 @@ async fn database_allows_parallel_trials_but_only_one_running_trial_per_worker()
     .await
     .unwrap();
 
+    let running_on_worker_one = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM trials_of_simulation \
+         WHERE id_of_simulation = ? AND status = 'running' AND worker_id = 'worker-1'",
+    )
+    .bind(id_of_simulation.to_string())
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(running_on_worker_one, 2);
+
+    // A worker remains attributable to the process even after a Trial finishes.
+    sqlx::query(
+        "UPDATE trials_of_simulation SET status = 'completed', \
+         termination_reason = 'gameEnded', json_of_result = '{}', \
+         finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+         WHERE id_of_simulation = ? AND number_of_trial = 1",
+    )
+    .bind(id_of_simulation.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
     let reassignment = sqlx::query(
         "UPDATE trials_of_simulation SET worker_id = 'worker-other' \
          WHERE id_of_simulation = ? AND number_of_trial = 2",

@@ -93,7 +93,7 @@ pub enum RuntimeOfLudii {
         admission_of_jvm_processes: AdmissionOfJvmProcesses,
         state: Arc<Mutex<Option<Result<StateOfLudiiService, String>>>>,
     },
-    /// Dedicated, eagerly-created process leased from the reusable simulation pool.
+    /// Dedicated, eagerly-created JVM shard leased from the reusable simulation pool.
     Running(StateOfLudiiService),
 }
 
@@ -109,8 +109,9 @@ impl RuntimeOfLudii {
         }
     }
 
-    /// Starts one isolated worker process. The application-wide pool may reuse it for
-    /// subsequent trials and simulations. Killing it cannot affect other workers or the
+    /// Starts one separately supervised simulation JVM shard. The application-wide pool
+    /// may reuse it for subsequent Trials and Simulations and may multiplex eligible Trial
+    /// requests over its single RPC connection. Killing it cannot affect other shards or the
     /// shared prototype inspection/compilation sidecar.
     pub fn start_simulation_worker(
         application_handle: &AppHandle,

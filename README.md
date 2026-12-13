@@ -6,13 +6,14 @@ The desktop application uses React, TypeScript, TanStack Router/Query/Form, Taur
 
 ## Application overview
 
-The root route (`/`) is a lightweight Overview page. The global simulation queue is at `/simulations/`; its Usage section shows system CPU and memory measurements and current simulation-worker occupancy. Exactly one Simulation runs at a time. Its Trials currently execute concurrently in separate, reusable JVM worker processes; the backend redesign proposes bounded coroutine-managed Trial slots within supervised JVM shards, subject to Ludii concurrency certification.
+The root route (`/`) is a lightweight Overview page. The global simulation queue is at `/simulations/`; its Usage section shows system CPU and memory measurements and current simulation-worker occupancy. Exactly one Simulation runs at a time. Rust dispatches its Trials across reusable, supervised JVM shards with independent process and logical-slot limits. Same-JVM sharing is experimental and restricted to a narrowly reviewed workload; other workloads receive exclusive JVM-shard leases.
 
 The workspace includes project, prototype, and variant workflows; simulation creation with player-to-agent assignments; simulation details, results, and trial history; lifecycle actions; and editable simulation names and notes. Simulation execution configuration is immutable after creation. The application records internal seed metadata but does not expose a seed or promise deterministic replay.
 
 ## Documentation
 
 - [Architecture](docs/architecture.md) — current system boundaries, domain and persistence invariants, frontend composition and loading, simulation scheduling and lifecycle, Ludii integration, and known limitations.
+- [Persistence and artifact storage redesign](docs/persistence-redesign.md) — bottom-up target schema, durable-vs-runtime ownership, file/artifact boundaries, and the coordinated data-preserving migration plan.
 - [Development guide](docs/development.md) — toolchain prerequisites, setup, run/build commands, generated bindings, development scenarios, checks, tests, database migrations, and packaged acceptance.
 - [Kotlin style guide](docs/kotlin-style-guide.md) — Kotlin-first conventions, coroutines, Java interoperability boundaries, resource ownership, and modernization rules.
 - [Machine resources and performance settings](docs/machine-resources-and-performance.md) — implementation record for machine capability detection, local worker preferences, resource monitoring, and the Settings/Usage UI.

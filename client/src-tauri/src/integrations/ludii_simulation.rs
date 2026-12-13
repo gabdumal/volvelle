@@ -128,11 +128,11 @@ pub enum ErrorOfLudiiTrialExecution {
 /// Bridges the blocking JSON-RPC client to Rust's async simulation coordinator.
 ///
 /// Each request runs on Tokio's blocking pool without blocking a runtime thread.
-/// The caller may await multiple independent requests concurrently, while the worker
-/// pool guarantees that a process is leased to at most one trial at a time. The
-/// executor is bound to a dedicated simulation worker process; forceful
-/// Cancel terminates that process, which releases the blocking RPC wait. This helper
-/// does not create, schedule, or supervise workers.
+/// The caller may await multiple independent requests concurrently. Rust leases
+/// logical Trial slots from a process-sharded pool; several requests may share one
+/// process only when the coordinator and Kotlin adapter both allow the workload.
+/// Forceful process retirement releases every blocking RPC wait on that shard. This
+/// helper does not create, schedule, or supervise workers.
 pub async fn execute_ludii_trial_on_blocking_pool<T>(
     service: Arc<T>,
     request: RequestToExecuteLudiiTrial,

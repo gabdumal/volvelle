@@ -11,6 +11,13 @@ use crate::{
 /// Creates the minimal project/prototype/default-origin-definition/variant graph
 /// required by simulation tests.
 pub(crate) async fn database_with_variant() -> (TempDir, SqlitePool, IdOfVariant) {
+    database_with_variant_using_source("(game \"test\")").await
+}
+
+/// Creates the minimal simulation fixture with the supplied immutable Prototype source.
+pub(crate) async fn database_with_variant_using_source(
+    content_of_source: &str,
+) -> (TempDir, SqlitePool, IdOfVariant) {
     let directory = tempdir().unwrap();
     let database = connect_database(directory.path().join("volvelle.sqlite3"))
         .await
@@ -27,8 +34,13 @@ pub(crate) async fn database_with_variant() -> (TempDir, SqlitePool, IdOfVariant
     .execute(&database)
     .await
     .unwrap();
-    sqlx::query("INSERT INTO prototypes (id, id_of_project, name, key_of_name, notes, name_of_source_file, content) VALUES (?, ?, 'Prototype', 'prototype', '', 'game.lud', '(game \"test\")')")
-        .bind(id_of_prototype.to_string()).bind(id_of_project).execute(&database).await.unwrap();
+    sqlx::query("INSERT INTO prototypes (id, id_of_project, name, key_of_name, notes, name_of_source_file, content) VALUES (?, ?, 'Prototype', 'prototype', '', 'game.lud', ?)")
+        .bind(id_of_prototype.to_string())
+        .bind(id_of_project)
+        .bind(content_of_source)
+        .execute(&database)
+        .await
+        .unwrap();
 
     sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order) VALUES (?, ?, 'defaultGame', 'Default game', 0)")
         .bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();

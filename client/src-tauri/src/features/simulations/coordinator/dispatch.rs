@@ -1,5 +1,11 @@
+use sha2::{Digest, Sha256};
+
 use super::*;
+use crate::features::simulations::worker_pool::ModeOfLudiiTrialSlot;
 use crate::integrations::ludii_simulation::ConfigurationOfAgentForTrial;
+
+const FINGERPRINT_OF_CONCURRENT_TIC_TAC_TOE_SOURCE: &str =
+    "1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab";
 
 impl CoordinatorOfSimulations {
     pub(super) async fn run(
@@ -24,7 +30,7 @@ impl CoordinatorOfSimulations {
         let mut executions = tokio::task::JoinSet::new();
         let failure_message = (self.worker_pool.capacity() == 0).then(|| {
             self.memory_admission.as_ref().map_or_else(
-                || "No simulation worker process slots are configured.".to_owned(),
+                || "No simulation execution slots are configured.".to_owned(),
                 |admission| admission.message_when_no_simulation_worker_is_admissible(),
             )
         });
@@ -32,9 +38,10 @@ impl CoordinatorOfSimulations {
         let mut failure_message = failure_message;
 
         loop {
-            // Fill every free worker slot before waiting for a result. Each task owns
-            // its worker lease, so the worker is returned to the pool only after its
-            // trial response has been persisted by this coordinator.
+            // Fill every currently available Trial slot before waiting for a result.
+            // A process shard may expose several logical slots. Non-eligible workloads
+            // acquire an exclusive process lease and may temporarily use fewer slots
+            // than the global ceiling when the process budget is smaller.
             while dispatch_enabled && executions.len() < self.worker_pool.capacity() {
                 if !self.is_dispatch_allowed(id, &receiver).await {
                     dispatch_enabled = false;
@@ -53,8 +60,19 @@ impl CoordinatorOfSimulations {
                     }
                 }
 
-                let lease = match self.worker_pool.acquire().await {
-                    Ok(lease) => lease,
+                let mode_of_slot = if is_eligible_for_same_jvm_concurrency(&configuration) {
+                    ModeOfLudiiTrialSlot::Shared
+                } else {
+                    ModeOfLudiiTrialSlot::Isolated
+                };
+                let lease = match self.worker_pool.try_acquire(mode_of_slot).await {
+                    Ok(Some(lease)) => lease,
+                    Ok(None) => {
+                        // Do not wait for an isolated process lease while completed
+                        // requests are queued in the JoinSet. Persisting those results
+                        // releases process and Trial-slot capacity for the next pass.
+                        break;
+                    }
                     Err(error) => {
                         if self.is_dispatch_allowed(id, &receiver).await {
                             failure_message = Some(error);
@@ -450,5 +468,116 @@ fn request_of_trial(
             })
             .collect(),
         assignments,
+    }
+}
+
+/// Mirrors the Kotlin adapter's deliberately narrow same-JVM allowlist. This Rust-side
+/// classification selects a shared versus isolated logical lease; Kotlin independently
+/// validates the request and the compiled Ludii Game before allowing overlap.
+pub(super) fn is_eligible_for_same_jvm_concurrency(
+    configuration: &ConfigurationOfSimulation,
+) -> bool {
+    if !configuration.variant.selections.is_empty()
+        || configuration.assignments.len() != 2
+        || !configuration.assignments.iter().all(|assignment| {
+            assignment.registered_agent_name == "Random"
+                && assignment.slot_of_agent == assignment.number_of_player
+        })
+        || !configuration
+            .assignments
+            .iter()
+            .any(|assignment| assignment.number_of_player == 1)
+        || !configuration
+            .assignments
+            .iter()
+            .any(|assignment| assignment.number_of_player == 2)
+    {
+        return false;
+    }
+
+    let normalized_source = configuration
+        .variant
+        .content_of_source
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    let fingerprint = Sha256::digest(normalized_source.as_bytes());
+    let fingerprint = fingerprint
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    fingerprint == FINGERPRINT_OF_CONCURRENT_TIC_TAC_TOE_SOURCE
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        features::simulations::model::{
+            AssessmentOfRandomSource, AssignmentOfAgentToPlayer, ConfigurationOfAgent,
+            ConfigurationOfSimulation, SeedabilityOfRandomSource, SnapshotOfVariant,
+            VERSION_OF_TRIAL_SEED_DERIVATION,
+        },
+        shared::domain::ids::IdOfVariant,
+    };
+
+    use super::is_eligible_for_same_jvm_concurrency;
+
+    const SOURCE_OF_REVIEWED_TIC_TAC_TOE: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../ludii-service/modules/service/src/test/resources/games/Tic-Tac-Toe.lud"
+    ));
+
+    fn assignment(number_of_player: u32, slot_of_agent: u32) -> AssignmentOfAgentToPlayer {
+        AssignmentOfAgentToPlayer {
+            number_of_player,
+            slot_of_agent,
+            registered_agent_name: "Random".to_owned(),
+            configuration: ConfigurationOfAgent::default(),
+            defaults_of_agent: None,
+            assessment_of_randomness: AssessmentOfRandomSource {
+                seedability: SeedabilityOfRandomSource::NotGuaranteed,
+                details: Vec::new(),
+            },
+        }
+    }
+
+    fn configuration(assignments: Vec<AssignmentOfAgentToPlayer>) -> ConfigurationOfSimulation {
+        ConfigurationOfSimulation {
+            variant: SnapshotOfVariant {
+                id: IdOfVariant::new_v4(),
+                content_of_source: SOURCE_OF_REVIEWED_TIC_TAC_TOE.to_owned(),
+                fingerprint_of_source_content: String::new(),
+                fingerprint: String::new(),
+                selections: Vec::new(),
+            },
+            count_of_trials_requested: 2,
+            master_seed: 1,
+            max_turns_per_player: None,
+            assignments,
+            assessment_of_game_randomness: AssessmentOfRandomSource {
+                seedability: SeedabilityOfRandomSource::Guaranteed,
+                details: Vec::new(),
+            },
+            version_of_ludii: "1.3.14".to_owned(),
+            version_of_java: "25".to_owned(),
+            version_of_trial_seed_derivation: VERSION_OF_TRIAL_SEED_DERIVATION,
+        }
+    }
+
+    #[test]
+    fn shares_only_the_exact_reviewed_two_player_random_assignment() {
+        let configuration = configuration(vec![assignment(1, 1), assignment(2, 2)]);
+        assert!(is_eligible_for_same_jvm_concurrency(&configuration));
+    }
+
+    #[test]
+    fn rejects_duplicate_or_missing_player_positions_from_the_shared_jvm_allowlist() {
+        let configuration = configuration(vec![assignment(1, 1), assignment(1, 1)]);
+        assert!(!is_eligible_for_same_jvm_concurrency(&configuration));
+    }
+
+    #[test]
+    fn rejects_assignments_that_do_not_match_their_player_slots() {
+        let configuration = configuration(vec![assignment(1, 2), assignment(2, 1)]);
+        assert!(!is_eligible_for_same_jvm_concurrency(&configuration));
     }
 }

@@ -1,8 +1,9 @@
 //! Read-only hardware capabilities and live system resource measurements.
 //!
-//! CPU measurements are informational. Volvelle configures simulation process count
-//! through its worker preference and separately applies a Rust-owned estimated JVM
-//! memory-admission budget; CPU scheduling and actual RSS remain under OS control.
+//! CPU measurements are informational. Volvelle configures global Trial-slot capacity
+//! through its machine preference, derives JVM shard count separately, and applies a
+//! Rust-owned estimated process-memory admission budget; CPU scheduling and actual RSS
+//! remain under OS control.
 
 use std::sync::Mutex;
 
@@ -19,7 +20,7 @@ pub fn available_parallelism_of_process() -> usize {
         .max(1)
 }
 
-/// Hardware facts used to describe the machine and choose an automatic worker count.
+/// Hardware facts used to describe the machine and choose an automatic Trial-slot ceiling.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapabilitiesOfMachine {
     pub cpu_model: String,

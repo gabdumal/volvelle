@@ -1,20 +1,33 @@
-//! Bounded, lazy and reusable pool of isolated Ludii JVM worker processes.
+//! Bounded supervision of reusable Ludii JVM shards and their logical Trial slots.
 //!
-//! Each lease represents exclusive use of one process. A worker executes one trial
-//! at a time; parallel trial dispatch is owned by the simulation dispatcher.
+//! Process permits account for JVM memory/lifecycle. Global and per-process slot permits
+//! account for Trial concurrency. An isolated lease occupies an otherwise-idle process
+//! exclusively; a shared lease may overlap only with other requests classified as safe by
+//! the Rust coordinator and independently validated by the Kotlin adapter.
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 
 use crate::integrations::ludii_simulation::WorkerOfLudiiTrialExecution;
 
 type Worker = Arc<dyn WorkerOfLudiiTrialExecution>;
 pub type FactoryOfLudiiTrialWorker =
     dyn Fn() -> Result<Arc<dyn WorkerOfLudiiTrialExecution>, String> + Send + Sync;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModeOfLudiiTrialSlot {
+    /// The Simulation's configuration passed the adapter-side concurrent-workload gate.
+    Shared,
+    /// The Trial must be the only active request in its JVM process.
+    Isolated,
+}
 
 #[derive(Clone)]
 pub struct PoolOfLudiiSimulationWorkers {
@@ -23,15 +36,18 @@ pub struct PoolOfLudiiSimulationWorkers {
 
 struct InnerOfWorkerPool {
     factory: Arc<FactoryOfLudiiTrialWorker>,
-    permits: Arc<Semaphore>,
+    process_permits: Arc<Semaphore>,
+    execution_slot_permits: Arc<Semaphore>,
     state: Mutex<StateOfWorkerPool>,
-    capacity: usize,
+    notification_of_capacity: Notify,
+    process_capacity: usize,
+    slots_per_process: usize,
+    execution_slot_capacity: usize,
 }
 
 #[derive(Default)]
 struct StateOfWorkerPool {
-    available: Vec<EntryOfWorker>,
-    workers: HashMap<String, Worker>,
+    workers: HashMap<String, Arc<EntryOfWorker>>,
     next_worker_number: u64,
     is_shutting_down: bool,
 }
@@ -39,185 +55,352 @@ struct StateOfWorkerPool {
 struct EntryOfWorker {
     id: String,
     worker: Worker,
+    execution_slots: Arc<Semaphore>,
+    is_exclusive: AtomicBool,
+    is_shutdown: AtomicBool,
+    /// Retained for the full process-state lifetime, including outstanding Trial leases.
+    _process_permit: OwnedSemaphorePermit,
 }
 
-/// Exclusive access to one worker. Dropping a reusable lease returns its worker to
-/// the pool. Retiring a lease shuts down and removes that worker permanently.
+/// A logical Trial-slot lease. The process remains registered after this lease is dropped;
+/// only the per-process and global execution-slot permits are returned.
 pub struct LeaseOfLudiiSimulationWorker {
     pool: Arc<InnerOfWorkerPool>,
-    id: String,
-    worker: Option<Worker>,
-    permit: Option<OwnedSemaphorePermit>,
-    is_reusable: bool,
+    entry: Arc<EntryOfWorker>,
+    execution_slot_permit: Option<OwnedSemaphorePermit>,
+    global_execution_slot_permit: Option<OwnedSemaphorePermit>,
+    mode: ModeOfLudiiTrialSlot,
 }
 
 impl PoolOfLudiiSimulationWorkers {
-    pub fn new(factory: Arc<FactoryOfLudiiTrialWorker>, capacity: usize) -> Self {
+    /// Compatibility constructor for a process-per-Trial pool (one logical slot per JVM).
+    pub fn new(factory: Arc<FactoryOfLudiiTrialWorker>, process_capacity: usize) -> Self {
+        Self::new_with_topology(factory, process_capacity, 1, process_capacity)
+    }
+
+    /// Creates a process-sharded pool. Process count controls JVM lifecycle/memory admission;
+    /// execution-slot capacity controls global Trial concurrency and may be smaller than the
+    /// theoretical `process_capacity * slots_per_process` product.
+    pub fn new_with_topology(
+        factory: Arc<FactoryOfLudiiTrialWorker>,
+        process_capacity: usize,
+        slots_per_process: usize,
+        execution_slot_capacity: usize,
+    ) -> Self {
+        assert!(
+            slots_per_process > 0,
+            "each JVM shard must expose at least one slot"
+        );
+        assert!(
+            execution_slot_capacity <= process_capacity.saturating_mul(slots_per_process),
+            "global execution-slot capacity cannot exceed the configured shard capacity"
+        );
         Self {
             inner: Arc::new(InnerOfWorkerPool {
                 factory,
-                permits: Arc::new(Semaphore::new(capacity)),
+                process_permits: Arc::new(Semaphore::new(process_capacity)),
+                execution_slot_permits: Arc::new(Semaphore::new(execution_slot_capacity)),
                 state: Mutex::new(StateOfWorkerPool::default()),
-                capacity,
+                notification_of_capacity: Notify::new(),
+                process_capacity,
+                slots_per_process,
+                execution_slot_capacity,
             }),
         }
     }
 
-    /// Acquires an existing live worker or lazily creates a new process.
-    /// A worker whose process has exited is retired and replaced before the
-    /// lease is returned. Liveness is read locally; no liveness RPC is sent.
-    pub async fn acquire(&self) -> Result<LeaseOfLudiiSimulationWorker, String> {
-        if self.inner.capacity == 0 {
+    /// Acquires a logical Trial slot, waiting until a healthy shard has capacity.
+    pub async fn acquire(
+        &self,
+        mode: ModeOfLudiiTrialSlot,
+    ) -> Result<LeaseOfLudiiSimulationWorker, String> {
+        self.acquire_inner(mode, true)
+            .await?
+            .ok_or_else(|| "The Ludii worker pool did not return an execution slot.".to_owned())
+    }
+
+    /// Attempts to acquire a logical Trial slot without waiting for a process shard.
+    /// The coordinator uses this while it has completed requests to persist: waiting here
+    /// while holding a process-capacity waiter could otherwise prevent those completions
+    /// from being processed and their leases from being released.
+    pub async fn try_acquire(
+        &self,
+        mode: ModeOfLudiiTrialSlot,
+    ) -> Result<Option<LeaseOfLudiiSimulationWorker>, String> {
+        self.acquire_inner(mode, false).await
+    }
+
+    async fn acquire_inner(
+        &self,
+        mode: ModeOfLudiiTrialSlot,
+        wait_for_capacity: bool,
+    ) -> Result<Option<LeaseOfLudiiSimulationWorker>, String> {
+        if self.inner.execution_slot_capacity == 0 || self.inner.process_capacity == 0 {
             return Err(
-                "The Ludii simulation worker pool has no admitted process slots.".to_owned(),
+                "The Ludii simulation worker pool has no admitted execution slots.".to_owned(),
             );
         }
 
-        let permit = Arc::clone(&self.inner.permits)
-            .acquire_owned()
-            .await
-            .map_err(|_| "The Ludii simulation worker pool is shutting down.".to_owned())?;
+        let global_permit = if wait_for_capacity {
+            Arc::clone(&self.inner.execution_slot_permits)
+                .acquire_owned()
+                .await
+                .map_err(|_| "The Ludii simulation worker pool is shutting down.".to_owned())?
+        } else {
+            match Arc::clone(&self.inner.execution_slot_permits).try_acquire_owned() {
+                Ok(permit) => permit,
+                Err(_) => {
+                    let state =
+                        self.inner.state.lock().map_err(|_| {
+                            "The Ludii worker-pool state lock was poisoned.".to_owned()
+                        })?;
+                    return if state.is_shutting_down {
+                        Err("The Ludii simulation worker pool is shutting down.".to_owned())
+                    } else {
+                        Ok(None)
+                    };
+                }
+            }
+        };
 
         loop {
-            let available_worker = {
+            // Register before inspecting state to avoid losing a release/shutdown notification.
+            let notification = self.inner.notification_of_capacity.notified();
+            tokio::pin!(notification);
+            notification.as_mut().enable();
+
+            let (selected, retired_workers, is_shutting_down) = {
                 let mut state = self
                     .inner
                     .state
                     .lock()
                     .map_err(|_| "The Ludii worker-pool state lock was poisoned.".to_owned())?;
+
                 if state.is_shutting_down {
-                    return Err("The Ludii simulation worker pool is shutting down.".to_owned());
+                    (None, Vec::new(), true)
+                } else {
+                    let dead_worker_ids = state
+                        .workers
+                        .iter()
+                        .filter(|(_, entry)| !entry.worker.is_alive())
+                        .map(|(id, _)| id.clone())
+                        .collect::<Vec<_>>();
+                    let retired_workers = dead_worker_ids
+                        .into_iter()
+                        .filter_map(|id| state.workers.remove(&id))
+                        .collect::<Vec<_>>();
+
+                    let mut selected = None;
+                    for entry in state.workers.values() {
+                        if let Some(slot_permit) =
+                            try_acquire_slot(entry, mode, self.inner.slots_per_process)
+                        {
+                            selected = Some((Arc::clone(entry), slot_permit));
+                            break;
+                        }
+                    }
+
+                    (selected, retired_workers, false)
                 }
-                state.available.pop()
             };
 
-            if let Some(entry) = available_worker {
-                if let Err(error) = check_worker_liveness(&entry.worker) {
-                    tracing::warn!(worker_id = %entry.id, %error, "Retiring a Ludii simulation worker whose process exited");
-                    self.remove_and_shutdown_worker(entry);
-                    // A process that has exited must never be handed out again.
-                    // Continue with a fresh worker while retaining this pool permit.
-                    continue;
+            let did_retire_workers = !retired_workers.is_empty();
+            for entry in &retired_workers {
+                shutdown_worker(entry);
+                tracing::warn!(worker_id = %entry.id, "Retired an exited Ludii JVM shard");
+            }
+            drop(retired_workers);
+            if did_retire_workers {
+                // Dropping the final entry reference returns its process-admission permit.
+                self.inner.notification_of_capacity.notify_waiters();
+            }
+
+            if is_shutting_down {
+                return Err("The Ludii simulation worker pool is shutting down.".to_owned());
+            }
+
+            if let Some((entry, execution_slot_permit)) = selected {
+                return Ok(Some(LeaseOfLudiiSimulationWorker {
+                    pool: Arc::clone(&self.inner),
+                    entry,
+                    execution_slot_permit: Some(execution_slot_permit),
+                    global_execution_slot_permit: Some(global_permit),
+                    mode,
+                }));
+            }
+
+            let process_permit = self.inner.process_permits.clone().try_acquire_owned().ok();
+            if let Some(process_permit) = process_permit {
+                let factory = Arc::clone(&self.inner.factory);
+                let result = tokio::task::spawn_blocking(move || factory()).await;
+                let worker = match result {
+                    Ok(Ok(worker)) => worker,
+                    Ok(Err(error)) => {
+                        drop(process_permit);
+                        self.inner.notification_of_capacity.notify_waiters();
+                        return Err(error);
+                    }
+                    Err(error) => {
+                        drop(process_permit);
+                        self.inner.notification_of_capacity.notify_waiters();
+                        return Err(format!("The Ludii worker startup task failed: {error}"));
+                    }
+                };
+
+                if let Err(error) = check_worker_liveness(&worker) {
+                    worker.shutdown();
+                    drop(process_permit);
+                    self.inner.notification_of_capacity.notify_waiters();
+                    return Err(format!(
+                        "The newly started Ludii worker is not alive: {error}"
+                    ));
                 }
 
-                // Shutdown may race with the liveness check after the worker was
-                // removed from the available list. Do not hand out a process that
-                // shutdown_all() has already removed and terminated.
-                let state = match self.inner.state.lock() {
+                let execution_slots = Arc::new(Semaphore::new(self.inner.slots_per_process));
+                let execution_slot_permit = execution_slots
+                    .clone()
+                    .try_acquire_owned()
+                    .expect("a newly created JVM shard has an available execution slot");
+                let mut entry = EntryOfWorker {
+                    id: String::new(),
+                    worker,
+                    execution_slots,
+                    is_exclusive: AtomicBool::new(mode == ModeOfLudiiTrialSlot::Isolated),
+                    is_shutdown: AtomicBool::new(false),
+                    _process_permit: process_permit,
+                };
+
+                let mut state = match self.inner.state.lock() {
                     Ok(state) => state,
                     Err(_) => {
                         entry.worker.shutdown();
+                        self.inner.notification_of_capacity.notify_waiters();
                         return Err("The Ludii worker-pool state lock was poisoned.".to_owned());
                     }
                 };
                 if state.is_shutting_down {
                     drop(state);
                     entry.worker.shutdown();
+                    self.inner.notification_of_capacity.notify_waiters();
                     return Err("The Ludii simulation worker pool is shutting down.".to_owned());
                 }
-                if !state.workers.contains_key(&entry.id) {
-                    drop(state);
-                    entry.worker.shutdown();
-                    continue;
-                }
-                drop(state);
 
-                return Ok(LeaseOfLudiiSimulationWorker {
+                state.next_worker_number += 1;
+                entry.id = format!("{}-{}", std::process::id(), state.next_worker_number);
+                let entry = Arc::new(entry);
+                let id = entry.id.clone();
+                state.workers.insert(id.clone(), Arc::clone(&entry));
+                drop(state);
+                tracing::info!(
+                    worker_id = %id,
+                    process_capacity = self.inner.process_capacity,
+                    slots_per_process = self.inner.slots_per_process,
+                    execution_slot_capacity = self.inner.execution_slot_capacity,
+                    "Started a Ludii JVM shard"
+                );
+                self.inner.notification_of_capacity.notify_waiters();
+
+                return Ok(Some(LeaseOfLudiiSimulationWorker {
                     pool: Arc::clone(&self.inner),
-                    id: entry.id,
-                    worker: Some(entry.worker),
-                    permit: Some(permit),
-                    is_reusable: true,
-                });
+                    entry,
+                    execution_slot_permit: Some(execution_slot_permit),
+                    global_execution_slot_permit: Some(global_permit),
+                    mode,
+                }));
             }
 
-            let factory = Arc::clone(&self.inner.factory);
-            let worker = tokio::task::spawn_blocking(move || factory())
-                .await
-                .map_err(|error| format!("The Ludii worker startup task failed: {error}"))??;
-            if let Err(error) = check_worker_liveness(&worker) {
-                worker.shutdown();
-                return Err(format!(
-                    "The newly started Ludii worker is not alive: {error}"
-                ));
+            if !wait_for_capacity {
+                drop(global_permit);
+                return Ok(None);
             }
 
-            let mut state = self
-                .inner
-                .state
-                .lock()
-                .map_err(|_| "The Ludii worker-pool state lock was poisoned.".to_owned())?;
-            if state.is_shutting_down {
-                drop(state);
-                worker.shutdown();
-                return Err("The Ludii simulation worker pool is shutting down.".to_owned());
-            }
-
-            state.next_worker_number += 1;
-            let id = format!("{}-{}", std::process::id(), state.next_worker_number);
-            state.workers.insert(id.clone(), Arc::clone(&worker));
-            drop(state);
-            tracing::info!(worker_id = %id, capacity = self.inner.capacity, "Started a Ludii simulation worker");
-
-            return Ok(LeaseOfLudiiSimulationWorker {
-                pool: Arc::clone(&self.inner),
-                id,
-                worker: Some(worker),
-                permit: Some(permit),
-                is_reusable: true,
-            });
+            notification.await;
         }
     }
 
-    /// Terminates every process, including workers currently held by leases.
+    /// Terminates every process, including shards currently held by logical Trial leases.
     /// After shutdown, new acquisitions fail and returned leases are discarded.
     pub fn shutdown_all(&self) {
-        self.inner.permits.close();
+        self.inner.execution_slot_permits.close();
+        self.inner.process_permits.close();
         let workers = {
             let Ok(mut state) = self.inner.state.lock() else {
+                self.inner.notification_of_capacity.notify_waiters();
                 return;
             };
             state.is_shutting_down = true;
-            state.available.clear();
             state
                 .workers
                 .drain()
-                .map(|(_, worker)| worker)
+                .map(|(_, entry)| entry)
                 .collect::<Vec<_>>()
         };
-        for worker in workers {
-            worker.shutdown();
+        for entry in &workers {
+            shutdown_worker(entry);
         }
-        tracing::info!("Shut down all registered Ludii simulation workers");
+        drop(workers);
+        self.inner.notification_of_capacity.notify_waiters();
+        tracing::info!("Shut down all registered Ludii JVM shards");
     }
 
+    /// Maximum number of concurrent Trial leases admitted by the application scheduler.
     pub fn capacity(&self) -> usize {
-        self.inner.capacity
+        self.inner.execution_slot_capacity
     }
 
-    /// Number of pool slots currently reserved by an acquisition or live lease.
-    /// A slot remains occupied while a worker is starting, being checked, or leased.
+    pub fn process_capacity(&self) -> usize {
+        self.inner.process_capacity
+    }
+
+    pub fn slots_per_process(&self) -> usize {
+        self.inner.slots_per_process
+    }
+
+    pub fn count_of_processes(&self) -> usize {
+        self.inner
+            .state
+            .lock()
+            .map_or(0, |state| state.workers.len())
+    }
+
+    /// Counts acquired global execution permits, including startup and acquisitions waiting
+    /// for a free shard slot. The scheduler claims a Trial only after acquisition succeeds.
     pub fn count_of_leased_slots(&self) -> usize {
         self.inner
-            .capacity
-            .saturating_sub(self.inner.permits.available_permits())
+            .execution_slot_capacity
+            .saturating_sub(self.inner.execution_slot_permits.available_permits())
     }
 
     #[cfg(test)]
     fn count_of_workers(&self) -> usize {
-        self.inner.state.lock().unwrap().workers.len()
+        self.count_of_processes()
+    }
+}
+
+fn try_acquire_slot(
+    entry: &Arc<EntryOfWorker>,
+    mode: ModeOfLudiiTrialSlot,
+    slots_per_process: usize,
+) -> Option<OwnedSemaphorePermit> {
+    if entry.is_exclusive.load(Ordering::Acquire) {
+        return None;
     }
 
-    #[cfg(test)]
-    fn count_of_available_workers(&self) -> usize {
-        self.inner.state.lock().unwrap().available.len()
-    }
-
-    fn remove_and_shutdown_worker(&self, entry: EntryOfWorker) {
-        if let Ok(mut state) = self.inner.state.lock() {
-            state.workers.remove(&entry.id);
+    if mode == ModeOfLudiiTrialSlot::Isolated {
+        if entry.execution_slots.available_permits() != slots_per_process {
+            return None;
         }
-        entry.worker.shutdown();
+        entry.is_exclusive.store(true, Ordering::Release);
+    }
+
+    match Arc::clone(&entry.execution_slots).try_acquire_owned() {
+        Ok(permit) => Some(permit),
+        Err(_) => {
+            if mode == ModeOfLudiiTrialSlot::Isolated {
+                entry.is_exclusive.store(false, Ordering::Release);
+            }
+            None
+        }
     }
 }
 
@@ -229,65 +412,52 @@ fn check_worker_liveness(worker: &Worker) -> Result<(), String> {
     }
 }
 
+fn shutdown_worker(entry: &EntryOfWorker) {
+    if !entry.is_shutdown.swap(true, Ordering::AcqRel) {
+        entry.worker.shutdown();
+    }
+}
+
 impl LeaseOfLudiiSimulationWorker {
     pub fn id(&self) -> &str {
-        &self.id
+        &self.entry.id
     }
 
-    pub fn worker(&self) -> Arc<dyn WorkerOfLudiiTrialExecution> {
-        Arc::clone(
-            self.worker
-                .as_ref()
-                .expect("a live worker lease always owns its worker"),
-        )
+    pub fn worker(&self) -> Worker {
+        Arc::clone(&self.entry.worker)
     }
 
-    /// Retires a worker after a transport failure or other evidence that the
-    /// process/connection can no longer be trusted.
+    /// Retires the entire JVM shard after a transport failure. Other Trial leases on the
+    /// same shard observe the closed connection and are independently persisted as failed.
     pub fn retire(&mut self) {
-        self.is_reusable = false;
-        if let Some(worker) = self.worker.take() {
-            if let Ok(mut state) = self.pool.state.lock() {
-                state.workers.remove(&self.id);
-                state.available.retain(|entry| entry.id != self.id);
-            }
-            worker.shutdown();
+        let should_shutdown = if let Ok(mut state) = self.pool.state.lock() {
+            state.workers.remove(&self.entry.id);
+            true
+        } else {
+            true
+        };
+        if should_shutdown {
+            shutdown_worker(&self.entry);
         }
+        self.pool.notification_of_capacity.notify_waiters();
     }
 }
 
 impl Drop for LeaseOfLudiiSimulationWorker {
     fn drop(&mut self) {
-        let Some(worker) = self.worker.take() else {
-            self.permit.take();
-            return;
-        };
-
-        let should_shutdown = match self.pool.state.lock() {
-            Ok(mut state) => {
-                if self.is_reusable
-                    && !state.is_shutting_down
-                    && state.workers.contains_key(&self.id)
-                {
-                    state.available.push(EntryOfWorker {
-                        id: self.id.clone(),
-                        worker: Arc::clone(&worker),
-                    });
-                    tracing::debug!(worker_id = %self.id, "Returned a live Ludii simulation worker to the pool");
-                    false
-                } else {
-                    state.workers.remove(&self.id);
-                    true
-                }
+        // Serialize exclusivity-state changes with acquisitions. A released isolated slot
+        // becomes shareable only after its actual semaphore permit has been returned.
+        if let Ok(_state) = self.pool.state.lock() {
+            self.execution_slot_permit.take();
+            if self.mode == ModeOfLudiiTrialSlot::Isolated {
+                self.entry.is_exclusive.store(false, Ordering::Release);
             }
-            Err(_) => true,
-        };
-
-        if should_shutdown {
-            tracing::debug!(worker_id = %self.id, "Discarding a leased Ludii simulation worker");
-            worker.shutdown();
+            self.global_execution_slot_permit.take();
+        } else {
+            self.execution_slot_permit.take();
+            self.global_execution_slot_permit.take();
         }
-        self.permit.take();
+        self.pool.notification_of_capacity.notify_waiters();
     }
 }
 
@@ -295,7 +465,7 @@ impl Drop for LeaseOfLudiiSimulationWorker {
 mod tests {
     use std::{
         sync::{
-            Arc,
+            Arc, Mutex,
             atomic::{AtomicBool, AtomicUsize, Ordering},
         },
         time::Duration,
@@ -351,6 +521,14 @@ mod tests {
     );
 
     fn pool_with_factory(capacity: usize) -> FixtureOfWorkerPool {
+        pool_with_topology(capacity, 1, capacity)
+    }
+
+    fn pool_with_topology(
+        process_capacity: usize,
+        slots_per_process: usize,
+        execution_slot_capacity: usize,
+    ) -> FixtureOfWorkerPool {
         let count_of_creations = Arc::new(AtomicUsize::new(0));
         let workers = Arc::new(Mutex::new(Vec::new()));
         let count_for_factory = Arc::clone(&count_of_creations);
@@ -366,7 +544,12 @@ mod tests {
             Ok(worker)
         });
         (
-            PoolOfLudiiSimulationWorkers::new(factory, capacity),
+            PoolOfLudiiSimulationWorkers::new_with_topology(
+                factory,
+                process_capacity,
+                slots_per_process,
+                execution_slot_capacity,
+            ),
             count_of_creations,
             workers,
         )
@@ -379,22 +562,20 @@ mod tests {
 
         let first_id;
         {
-            let lease = pool.acquire().await.unwrap();
+            let lease = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
             first_id = lease.id().to_owned();
             assert_eq!(pool.count_of_workers(), 1);
-            assert_eq!(pool.count_of_available_workers(), 0);
         }
-        assert_eq!(pool.count_of_available_workers(), 1);
 
-        let lease = pool.acquire().await.unwrap();
+        let lease = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
         assert_eq!(lease.id(), first_id);
         assert_eq!(count_of_creations.load(Ordering::SeqCst), 1);
         drop(lease);
-        assert_eq!(
+        assert!(
             workers.lock().unwrap()[0]
                 .count_of_liveness_checks
-                .load(Ordering::SeqCst),
-            2
+                .load(Ordering::SeqCst)
+                >= 2
         );
         assert_eq!(
             workers.lock().unwrap()[0]
@@ -405,7 +586,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_factory_error_does_not_leak_a_pool_permit() {
+    async fn a_factory_error_does_not_leak_a_process_or_execution_slot_permit() {
         let count_of_attempts = Arc::new(AtomicUsize::new(0));
         let count_for_factory = Arc::clone(&count_of_attempts);
         let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
@@ -418,8 +599,8 @@ mod tests {
         });
         let pool = PoolOfLudiiSimulationWorkers::new(factory, 1);
 
-        assert!(pool.acquire().await.is_err());
-        let replacement = pool.acquire().await.unwrap();
+        assert!(pool.acquire(ModeOfLudiiTrialSlot::Shared).await.is_err());
+        let replacement = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
 
         assert_eq!(count_of_attempts.load(Ordering::SeqCst), 2);
         assert_eq!(pool.count_of_workers(), 1);
@@ -452,7 +633,11 @@ mod tests {
         });
         let pool = PoolOfLudiiSimulationWorkers::new(factory, 1);
         let pool_for_acquisition = pool.clone();
-        let acquisition = tokio::spawn(async move { pool_for_acquisition.acquire().await });
+        let acquisition = tokio::spawn(async move {
+            pool_for_acquisition
+                .acquire(ModeOfLudiiTrialSlot::Shared)
+                .await
+        });
 
         tokio::task::spawn_blocking(move || startup_started_receiver.recv())
             .await
@@ -474,14 +659,14 @@ mod tests {
     #[tokio::test]
     async fn a_failed_liveness_check_retires_the_process_and_creates_a_replacement() {
         let (pool, count_of_creations, workers) = pool_with_factory(1);
-        let first_lease = pool.acquire().await.unwrap();
+        let first_lease = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
         let first_id = first_lease.id().to_owned();
         drop(first_lease);
         workers.lock().unwrap()[0]
             .is_alive
             .store(false, Ordering::SeqCst);
 
-        let replacement = pool.acquire().await.unwrap();
+        let replacement = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
         assert_ne!(replacement.id(), first_id);
         assert_eq!(count_of_creations.load(Ordering::SeqCst), 2);
         assert_eq!(
@@ -493,57 +678,195 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pool_capacity_limits_leases_and_reuses_the_released_worker() {
+    async fn global_slot_capacity_limits_leases_and_reuses_released_slots() {
         let (pool, count_of_creations, _) = pool_with_factory(1);
-        let first = pool.acquire().await.unwrap();
-        let second_acquisition =
-            tokio::time::timeout(Duration::from_millis(50), pool.acquire()).await;
+        let first = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        let second_acquisition = tokio::time::timeout(
+            Duration::from_millis(50),
+            pool.acquire(ModeOfLudiiTrialSlot::Shared),
+        )
+        .await;
         assert!(second_acquisition.is_err());
 
         let first_id = first.id().to_owned();
         drop(first);
-        let second = pool.acquire().await.unwrap();
+        let second = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
         assert_eq!(second.id(), first_id);
         assert_eq!(count_of_creations.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
-    async fn concurrent_leases_use_distinct_workers_and_never_exceed_capacity() {
-        let (pool, count_of_creations, _) = pool_with_factory(2);
-        let first = pool.acquire().await.unwrap();
-        let second = pool.acquire().await.unwrap();
-        let first_id = first.id().to_owned();
-        let second_id = second.id().to_owned();
+    async fn shared_leases_use_distinct_slots_in_one_jvm_shard() {
+        let (pool, count_of_creations, _) = pool_with_topology(2, 2, 4);
+        let first = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        let second = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
 
-        assert_ne!(first_id, second_id);
-        assert_eq!(pool.count_of_workers(), 2);
-        assert_eq!(count_of_creations.load(Ordering::SeqCst), 2);
+        assert_eq!(first.id(), second.id());
+        assert!(Arc::ptr_eq(&first.worker(), &second.worker()));
+        assert_eq!(pool.count_of_processes(), 1);
+        assert_eq!(pool.count_of_leased_slots(), 2);
+        assert_eq!(count_of_creations.load(Ordering::SeqCst), 1);
 
-        let third_acquisition =
-            tokio::time::timeout(Duration::from_millis(50), pool.acquire()).await;
-        assert!(third_acquisition.is_err());
-
-        drop(first);
-        let third = pool.acquire().await.unwrap();
-        assert_eq!(third.id(), first_id);
-        assert_eq!(pool.count_of_workers(), 2);
-        assert_eq!(count_of_creations.load(Ordering::SeqCst), 2);
+        let third = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        assert_ne!(third.id(), first.id());
+        assert_eq!(pool.count_of_processes(), 2);
+        assert_eq!(pool.capacity(), 4);
     }
 
     #[tokio::test]
-    async fn leased_slot_count_reports_worker_pool_utilization() {
-        let (pool, _, _) = pool_with_factory(2);
-        assert_eq!(pool.count_of_leased_slots(), 0);
+    async fn isolated_leases_exclude_other_trials_from_the_same_jvm_shard() {
+        let (pool, _, _) = pool_with_topology(1, 2, 2);
+        let isolated = pool.acquire(ModeOfLudiiTrialSlot::Isolated).await.unwrap();
+        let concurrent_acquisition = tokio::time::timeout(
+            Duration::from_millis(50),
+            pool.acquire(ModeOfLudiiTrialSlot::Shared),
+        )
+        .await;
+        assert!(concurrent_acquisition.is_err());
 
-        let first = pool.acquire().await.unwrap();
+        drop(isolated);
+        let first_shared = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        let second_shared = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        assert_eq!(first_shared.id(), second_shared.id());
+    }
+
+    #[tokio::test]
+    async fn isolated_lease_never_joins_a_partially_occupied_shared_shard() {
+        let (pool, count_of_creations, _) = pool_with_topology(1, 2, 2);
+        let shared = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        let shared_worker_id = shared.id().to_owned();
+
+        let isolated_while_shared_is_active = pool
+            .try_acquire(ModeOfLudiiTrialSlot::Isolated)
+            .await
+            .unwrap();
+        assert!(isolated_while_shared_is_active.is_none());
+        assert_eq!(pool.count_of_processes(), 1);
+        assert_eq!(count_of_creations.load(Ordering::SeqCst), 1);
+
+        drop(shared);
+        let isolated_after_shared_drains = pool
+            .try_acquire(ModeOfLudiiTrialSlot::Isolated)
+            .await
+            .unwrap()
+            .expect("an idle shard should admit an isolated Trial");
+        assert_eq!(isolated_after_shared_drains.id(), shared_worker_id);
         assert_eq!(pool.count_of_leased_slots(), 1);
+    }
 
-        let second = pool.acquire().await.unwrap();
-        assert_eq!(pool.count_of_leased_slots(), 2);
+    #[tokio::test]
+    async fn isolated_workload_uses_a_separate_shard_when_shared_slots_are_busy() {
+        let (pool, count_of_creations, _) = pool_with_topology(2, 2, 4);
+        let first_shared = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        let second_shared = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        assert_eq!(first_shared.id(), second_shared.id());
+
+        let isolated = pool
+            .try_acquire(ModeOfLudiiTrialSlot::Isolated)
+            .await
+            .unwrap()
+            .expect("the second JVM shard should admit an isolated Trial");
+        assert_ne!(isolated.id(), first_shared.id());
+        assert_eq!(pool.count_of_processes(), 2);
+        assert_eq!(count_of_creations.load(Ordering::SeqCst), 2);
+
+        // Both processes are occupied: one by two shared Trials, the other by an
+        // exclusive Trial. The coordinator must receive `None`, not wait while holding
+        // a global slot that would prevent it from persisting completed work.
+        let unavailable = pool
+            .try_acquire(ModeOfLudiiTrialSlot::Shared)
+            .await
+            .unwrap();
+        assert!(unavailable.is_none());
+        assert_eq!(pool.count_of_leased_slots(), 3);
+
+        let isolated_worker_id = isolated.id().to_owned();
+        drop(isolated);
+        let replacement_shared = pool
+            .try_acquire(ModeOfLudiiTrialSlot::Shared)
+            .await
+            .unwrap()
+            .expect("the released isolated shard should become shareable again");
+        assert_eq!(replacement_shared.id(), isolated_worker_id);
+        assert_eq!(pool.count_of_leased_slots(), 3);
+
+        drop(replacement_shared);
+        drop(first_shared);
+        drop(second_shared);
+    }
+
+    #[tokio::test]
+    async fn failed_process_with_multiple_leases_is_replaced_only_after_all_leases_drop() {
+        let (pool, count_of_creations, workers) = pool_with_topology(1, 2, 2);
+        let mut first = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        let second = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        first.retire();
+
+        assert_eq!(pool.count_of_processes(), 0);
+        assert_eq!(count_of_creations.load(Ordering::SeqCst), 1);
+        assert!(!second.worker().is_alive());
 
         drop(first);
-        assert_eq!(pool.count_of_leased_slots(), 1);
+        // The second lease still owns the process's admission reservation. With only
+        // one process permit, a replacement is not admitted until that lease is gone.
+        let replacement_waits = pool
+            .try_acquire(ModeOfLudiiTrialSlot::Shared)
+            .await
+            .unwrap();
+        assert!(replacement_waits.is_none());
+        drop(second);
 
+        let replacement = pool
+            .try_acquire(ModeOfLudiiTrialSlot::Shared)
+            .await
+            .unwrap()
+            .expect("the retired shard's process reservation should be released");
+        assert_eq!(count_of_creations.load(Ordering::SeqCst), 2);
+        assert_eq!(pool.count_of_processes(), 1);
+        assert!(replacement.worker().is_alive());
+        assert_eq!(
+            workers.lock().unwrap()[0]
+                .count_of_shutdown_calls
+                .load(Ordering::SeqCst),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn one_failed_lease_retires_every_logical_slot_of_its_jvm_process() {
+        let (pool, count_of_creations, workers) = pool_with_topology(1, 2, 2);
+        let mut first = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        let second = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        let worker_of_second = second.worker();
+        first.retire();
+        assert!(!worker_of_second.is_alive());
+        assert_eq!(
+            workers.lock().unwrap()[0]
+                .count_of_shutdown_calls
+                .load(Ordering::SeqCst),
+            1,
+            "retiring one lease must shut down its entire JVM shard exactly once",
+        );
+        drop(first);
+        drop(second);
+
+        let replacement = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        assert_eq!(count_of_creations.load(Ordering::SeqCst), 2);
+        assert_eq!(pool.count_of_processes(), 1);
+        assert!(replacement.worker().is_alive());
+    }
+
+    #[tokio::test]
+    async fn leased_slot_count_reports_global_trial_utilization() {
+        let (pool, _, _) = pool_with_topology(2, 2, 3);
+        assert_eq!(pool.count_of_leased_slots(), 0);
+
+        let first = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        assert_eq!(pool.count_of_leased_slots(), 1);
+        let second = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        assert_eq!(pool.count_of_leased_slots(), 2);
+        drop(first);
+        assert_eq!(pool.count_of_leased_slots(), 1);
         drop(second);
         assert_eq!(pool.count_of_leased_slots(), 0);
     }
@@ -560,31 +883,31 @@ mod tests {
         let pool = PoolOfLudiiSimulationWorkers::new(factory, 0);
 
         assert_eq!(pool.capacity(), 0);
-        assert!(pool.acquire().await.is_err());
+        assert!(pool.acquire(ModeOfLudiiTrialSlot::Shared).await.is_err());
         assert_eq!(count_of_creations.load(Ordering::SeqCst), 0);
     }
 
     #[test]
-    fn pool_capacity_has_no_application_level_maximum() {
+    fn topology_limits_global_capacity_independently_from_process_capacity() {
         let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(|| {
             let worker: Worker = Arc::new(WorkerForPoolTest::new());
             Ok(worker)
         });
+        let pool = PoolOfLudiiSimulationWorkers::new_with_topology(factory, 4, 2, 3);
 
-        assert_eq!(
-            PoolOfLudiiSimulationWorkers::new(factory, 16).capacity(),
-            16
-        );
+        assert_eq!(pool.process_capacity(), 4);
+        assert_eq!(pool.slots_per_process(), 2);
+        assert_eq!(pool.capacity(), 3);
     }
 
     #[tokio::test]
     async fn retiring_a_worker_prevents_reuse_and_the_next_acquisition_replaces_it() {
         let (pool, count_of_creations, workers) = pool_with_factory(1);
-        let mut first = pool.acquire().await.unwrap();
+        let mut first = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
         first.retire();
         drop(first);
 
-        let replacement = pool.acquire().await.unwrap();
+        let replacement = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
         assert_eq!(count_of_creations.load(Ordering::SeqCst), 2);
         assert_eq!(
             workers.lock().unwrap()[0]
@@ -597,24 +920,24 @@ mod tests {
 
     #[tokio::test]
     async fn shutdown_terminates_idle_and_leased_workers_and_rejects_new_acquisitions() {
-        let (pool, count_of_creations, workers) = pool_with_factory(2);
-        let first = pool.acquire().await.unwrap();
+        let (pool, count_of_creations, workers) = pool_with_topology(2, 2, 4);
+        let first = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
         let first_worker = first.worker();
-        let second = pool.acquire().await.unwrap();
+        let second = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
         let second_worker = second.worker();
 
-        assert_ne!(first.id(), second.id());
-        assert_eq!(count_of_creations.load(Ordering::SeqCst), 2);
+        assert_eq!(first.id(), second.id());
+        assert_eq!(count_of_creations.load(Ordering::SeqCst), 1);
         pool.shutdown_all();
         assert!(!first_worker.is_alive());
         assert!(!second_worker.is_alive());
-        assert!(pool.acquire().await.is_err());
+        assert!(pool.acquire(ModeOfLudiiTrialSlot::Shared).await.is_err());
         let workers = workers.lock().unwrap();
-        assert_eq!(workers.len(), 2);
+        assert_eq!(workers.len(), 1);
         assert!(
             workers
                 .iter()
-                .all(|worker| worker.count_of_shutdown_calls.load(Ordering::SeqCst) == 1)
+                .all(|worker| { worker.count_of_shutdown_calls.load(Ordering::SeqCst) == 1 })
         );
     }
 }

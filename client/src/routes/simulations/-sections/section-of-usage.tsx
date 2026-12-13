@@ -193,17 +193,17 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
     switch (stateOfQueueStatus.kind) {
       case "loading":
         return (
-          <StateOfPendingContent label="Loading simulation worker status…" size="sm" tone="muted" />
+          <StateOfPendingContent label="Loading Trial-slot status…" size="sm" tone="muted" />
         );
 
       case "error":
         return (
           <StateOfDataLoadingError
-            description="Simulation worker status could not be loaded. Check the application status and try again."
+            description="Trial-slot status could not be loaded. Check the application status and try again."
             error={stateOfQueueStatus.error}
             headingLevel="h3"
             onRetry={onRetry}
-            title="Simulation worker status unavailable"
+            title="Trial-slot status unavailable"
           />
         );
 
@@ -219,7 +219,7 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
             )}
 
             <UsageIndicator
-              label="Simulation workers"
+              label="Trial execution slots"
               percentage={percentageOfTotal(
                 stateOfQueueStatus.data.countOfLeasedWorkers,
                 stateOfQueueStatus.data.workerPoolCapacity,

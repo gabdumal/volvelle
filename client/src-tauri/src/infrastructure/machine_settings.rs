@@ -1,8 +1,8 @@
 //! Machine-local preferences that affect Volvelle's simulation execution.
 //!
 //! Hardware capabilities are detected at runtime and are deliberately not persisted.
-//! Only application-controlled preferences, currently the simulation worker mode,
-//! are stored in Tauri's local Store.
+//! Only application-controlled preferences, currently the global concurrent Trial-slot
+//! ceiling, are stored in Tauri's local Store.
 
 use std::sync::{Arc, RwLock};
 
@@ -17,10 +17,11 @@ const VERSION_OF_MACHINE_SETTINGS: u64 = 1;
 const KEY_OF_SETTINGS_VERSION: &str = "version";
 const KEY_OF_SIMULATION_WORKER_PREFERENCE: &str = "simulationWorkers";
 
-/// User preference for the maximum number of concurrent simulation workers.
+/// User preference for the maximum number of concurrently executing Trials.
 ///
-/// Worker count is the only resource-related setting Volvelle controls. It is not
-/// a CPU-thread, CPU-utilization, or memory-allocation limit.
+/// Trial slots are a concurrency ceiling, not a JVM process count, CPU-thread,
+/// CPU-utilization, or memory-allocation limit. Rust separately derives shard count
+/// from the admitted process budget and the configured number of slots per JVM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 #[derive(Default)]
@@ -58,13 +59,13 @@ impl PreferenceOfSimulationWorkers {
         match self {
             Self::AllAvailable => Ok(()),
             Self::Limited { limit: 0 } => {
-                Err("The simulation worker limit must be at least one.".to_owned())
+                Err("The concurrent Trial-slot limit must be at least one.".to_owned())
             }
             Self::Limited { limit } => {
                 let limit = usize::try_from(limit).unwrap_or(usize::MAX);
                 if limit > available_parallelism {
                     Err(format!(
-                        "The simulation worker limit cannot exceed the {available_parallelism} workers currently available."
+                        "The concurrent Trial-slot limit cannot exceed the {available_parallelism} execution slots currently available."
                     ))
                 } else {
                     Ok(())
@@ -73,7 +74,7 @@ impl PreferenceOfSimulationWorkers {
         }
     }
 
-    /// A persisted preference must never request zero workers.
+    /// A persisted preference must never request zero Trial slots.
     fn is_valid(self) -> bool {
         match self {
             Self::AllAvailable => true,
@@ -143,7 +144,7 @@ fn load_preference_from_store(store: &Store<Wry>) -> PreferenceOfSimulationWorke
     if version.is_none() && store.is_empty() {
         let preference = PreferenceOfSimulationWorkers::default();
         if let Err(error) = write_preference_to_store(store, preference) {
-            tracing::warn!(%error, "Could not initialize the machine settings store; using automatic simulation worker allocation");
+            tracing::warn!(%error, "Could not initialize the machine settings store; using automatic Trial-slot allocation");
         }
         return preference;
     }
@@ -151,7 +152,7 @@ fn load_preference_from_store(store: &Store<Wry>) -> PreferenceOfSimulationWorke
     match parse_preference(version, store.get(KEY_OF_SIMULATION_WORKER_PREFERENCE)) {
         Ok(preference) => preference,
         Err(error) => {
-            tracing::warn!(%error, "Machine settings are invalid; using automatic simulation worker allocation");
+            tracing::warn!(%error, "Machine settings are invalid; using automatic Trial-slot allocation");
             PreferenceOfSimulationWorkers::default()
         }
     }
@@ -186,7 +187,7 @@ fn parse_preference(
     let preference = serde_json::from_value::<PreferenceOfSimulationWorkers>(value)
         .map_err(|error| format!("Could not parse the simulation worker preference: {error}"))?;
     if !preference.is_valid() {
-        return Err("The saved simulation worker limit must be at least one.".to_owned());
+        return Err("The saved concurrent Trial-slot limit must be at least one.".to_owned());
     }
 
     Ok(preference)

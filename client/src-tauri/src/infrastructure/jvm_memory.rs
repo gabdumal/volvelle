@@ -435,9 +435,10 @@ fn detect_cgroup_memory_snapshot() -> Option<SnapshotOfCgroupMemory> {
             "memory.max",
             "memory.current",
             SourceOfJvmMemoryLimit::CgroupV2,
-        ) {
-            return Some(snapshot);
-        }
+        )
+    {
+        return Some(snapshot);
+    }
 
     let group_path = path_of_cgroup_v1_memory(&contents_of_cgroup)?;
     read_cgroup_memory_snapshot_for_hierarchy(

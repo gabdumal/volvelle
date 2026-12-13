@@ -1,26 +1,29 @@
 # Machine resources and performance settings
 
-**Status:** Implemented in source; capped-heap performance and packaged stress validation remain outstanding. This document does not claim that the full toolchain or packaged acceptance procedure has been run.
-**Scope:** Local machine capability detection, simulation-worker preferences, JVM heap configuration and memory admission, worker-pool startup configuration, and the Settings/Usage interfaces.
+**Status:** Phase 3 process/slot separation is implemented in source; focused Rust and Kotlin validation is pending. Phase 0.5 capped-heap and packaged resource certification remain deferred to Phase 6.
+**Scope:** Local machine capability detection, the global Trial-slot preference, JVM heap configuration and process-memory admission, JVM shard/slot startup configuration, and the Settings/Usage interfaces.
 
-This document records the implementation that exists in the repository and distinguishes admission estimates from operating-system enforcement. The general system boundaries and simulation scheduling rules remain in the [Architecture guide](architecture.md). Toolchain and acceptance commands are in the [Development guide](development.md). Measured execution results and remaining Phase 0.5 evidence are kept separately in the [backend execution baseline](backend-execution-baseline.md) and [redesign RFC](backend-execution-redesign.md).
+This document records the implementation that exists in the repository and distinguishes admission estimates from operating-system enforcement. The general system boundaries and simulation scheduling rules remain in the [Architecture guide](architecture.md). Toolchain and acceptance commands are in the [Development guide](development.md). Historical measurements and remaining Phase 0.5 evidence are kept separately in the [backend execution baseline](backend-execution-baseline.md) and [redesign RFC](backend-execution-redesign.md). The comprehensive replacement test and benchmark system is deferred until Phase 6, after the execution architecture is frozen.
 
 ## 1. Current behavior
 
-Volvelle exposes one machine-wide setting: the maximum number of concurrent simulation-worker processes.
+Volvelle exposes one machine-wide setting: the maximum number of concurrently executing Trials. It is a global Trial-slot ceiling, not a JVM process count.
 
-- **All available workers** is the default for an empty or unreadable settings store.
-- **Custom limit** stores a positive worker count no greater than the process-available parallelism reported for the current application session.
-- A saved custom limit is clamped to current available parallelism and to the Rust-owned JVM process budget when the application starts.
-- The preference is saved immediately, but the current worker pool is not resized. A restart applies the new capacity.
+- **All available Trial slots** is the default for an empty or unreadable settings store.
+- **Custom limit** stores a positive Trial-slot count no greater than the process-available parallelism reported for the current application session.
+- A saved custom limit is clamped to current available parallelism and to the capacity supported by the memory-admitted JVM process budget when the application starts.
+- The preference is saved immediately, but the current scheduler/pool is not resized. A restart applies the new capacity.
+- JVM process count is calculated separately from Trial-slot capacity. A process can expose one slot by default or two slots when the experimental setting is enabled.
+- `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS` defaults to `1`. Setting it to `2` opts into two coroutine slots per JVM. This remains experimental and production-disabled by default pending Phase 6 certification.
+- Two Trials may share a JVM only when both Rust and Kotlin independently accept the request under the same narrow allowlist: the exact reviewed default Tic-Tac-Toe source, no Option–Item selections, and Random agents assigned to players 1 and 2. Every other workload uses an exclusive process lease and remains the only active Trial in its JVM.
 - The JVM maximum heap is configured separately through `VOLVELLE_JVM_MAX_HEAP_MIB`; the default is 1,536 MiB. The variable accepts a whole-number MiB value from 512 through 65,536.
 - CPU and memory measurements remain read-only. Volvelle does not expose CPU-utilization, thread-count, or CPU-affinity controls.
 
-Exactly one Simulation can own the global execution lease at a time. Its Trials can run concurrently in independent, reusable JVM workers up to the configured pool capacity. The worker setting does not change this scheduling model.
+Exactly one Simulation can own the global execution lease at a time. Its Trials are claimed and dispatched by Rust up to the global Trial-slot ceiling. Rust's pool separates the number of JVM processes from the number of logical Trial slots: an allowlisted Simulation may use multiple slots in a JVM, while an unverified Simulation requires a separate otherwise-idle JVM for each active Trial. A Simulation uses one immutable configuration, so all its Trials follow the same classification.
 
-## 2. Worker preference and persistence
+## 2. Trial-slot preference and persistence
 
-The Rust preference type is `PreferenceOfSimulationWorkers`, defined in `client/src-tauri/src/infrastructure/machine_settings.rs`. Its serialized modes are:
+The Rust preference type is `PreferenceOfSimulationWorkers`, defined in `client/src-tauri/src/infrastructure/machine_settings.rs`. Its serialized modes are retained for storage compatibility:
 
 ```json
 {"mode":"all_available"}
@@ -42,21 +45,29 @@ The versioned Tauri Store file is `machine-settings.json`. It stores a top-level
 }
 ```
 
-This is machine-local application configuration, not domain data. It is persisted through `tauri-plugin-store` outside SQLite and does not add a database table or migration.
+This is machine-local application configuration, not domain data. The existing `simulationWorkers` storage key and `PreferenceOfSimulationWorkers` type name are retained to avoid an unnecessary storage migration; their values now mean the maximum number of concurrent Trial slots, not JVM processes. The preference is persisted through `tauri-plugin-store` outside SQLite and does not add a database table or migration.
 
-The requested worker capacity is:
+Let `S_requested` be the requested Trial-slot ceiling, `P_memory` be the maximum number of JVM processes admitted for simulation workers after reserving one process for the lazy inspection/compilation sidecar, and `N` be the configured slots per JVM process (`1` by default, `2` experimentally). The startup capacities are:
 
 \[
-W_{requested} =
+S_{requested} =
 \begin{cases}
-W_{available}, & \text{for all available mode} \\
-\min(W_{configured}, W_{available}), & \text{for custom mode}
+P_{available}, & \text{for all-available mode} \\
+\min(S_{configured}, P_{available}), & \text{for custom mode}
 \end{cases}
 \]
 
-The effective worker-pool capacity is `min(W_requested, max(P_memory - 1, 0))`, where `P_memory` is the maximum total JVM process count admitted by the startup memory plan. One admitted process slot is kept available for the lazy inspection/compilation sidecar. `W_available` is process-available parallelism from `std::thread::available_parallelism()`, with a fallback of one. `W_configured` is the saved positive custom limit. The effective pool capacity may be zero when the detected budget cannot admit a worker JVM; it is no longer forced to one.
+\[
+P_{process} = \min(S_{requested}, P_{memory})
+\]
 
-At startup, Tauri opens the Store, detects machine capabilities, creates one shared `AdmissionOfJvmProcesses`, loads the preference, calculates the worker pool capacity, and passes the shared admission controller to both the lazy inspection sidecar and simulation-worker factory. Every JVM start must reserve against this same atomic admission counter before Java is spawned. The worker-pool capacity leaves one process slot available for the sidecar, whether or not the sidecar has started yet. An unavailable Store, unsupported settings version, malformed preference, or invalid saved limit falls back to all available workers and does not prevent application startup. Saving a new preference validates it against the startup capability snapshot and updates the Store; it does not resize the running coordinator.
+\[
+S_{effective} = \min(S_{requested}, P_{process} \times N)
+\]
+
+`P_available` is process-available parallelism from `std::thread::available_parallelism()`, with a fallback of one. `S_configured` is the saved positive custom limit. `P_process` is the maximum number of concurrently admitted simulation JVM shards; it deliberately can reach one process per requested Trial so a workload that is not eligible for same-JVM sharing can still run exclusively. `S_effective` is the global Trial-slot ceiling enforced by Rust. Both process and slot capacities can be zero when the detected memory budget cannot admit a simulation JVM; the capacity is not forced to one.
+
+At startup, Tauri opens the Store, detects machine capabilities, creates one shared `AdmissionOfJvmProcesses`, loads the preference and `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS`, and calculates the process and Trial-slot capacities. The same atomic admission controller is passed to the lazy inspection sidecar and simulation-worker factory. Every JVM start reserves against this shared process counter before Java is spawned. One admitted process slot is kept available for the sidecar, whether or not the sidecar has started yet. An unavailable Store, unsupported settings version, malformed preference, or invalid saved limit falls back to all available Trial slots and does not prevent application startup. Saving a new preference validates it against the startup capability snapshot and updates the Store; it does not resize the running coordinator.
 
 ## 3. Machine capabilities and live resource usage
 
@@ -67,40 +78,39 @@ At startup, Tauri opens the Store, detects machine capabilities, creates one sha
 | CPU model | `sysinfo` processor information; shown in Settings |
 | Physical core count | `System::physical_core_count()`; shown in Settings |
 | Logical processor count | Number of logical CPUs reported by `sysinfo`; shown in Settings |
-| Available parallelism | `std::thread::available_parallelism()`; shown in Settings and used for worker allocation |
+| Available parallelism | `std::thread::available_parallelism()`; shown in Settings and used for the requested Trial-slot ceiling |
 | Total and available memory | `sysinfo`; shown in Settings |
 | Operating-system version | `sysinfo`, with the platform name as fallback; shown in Settings |
 | Architecture | Rust's compile-time target architecture; shown in Settings |
 
-The capability snapshot is held in Tauri application state for the session and is not persisted. Available parallelism is an estimate of process-available execution capacity; it is not a physical-core count or a guarantee of CPU throughput. The same startup memory snapshot is used to construct the JVM admission plan; it is not refreshed to rebalance worker capacity later in the session.
+The capability snapshot is held in Tauri application state for the session and is not persisted. Available parallelism is an estimate of process-available execution capacity; it is not a physical-core count or a guarantee of CPU throughput. The same startup memory snapshot is used to construct the JVM admission plan; it is not refreshed to rebalance process or slot capacity later in the session.
 
 `MonitorOfMachineResources` maintains the `sysinfo::System` sampling state. Tauri primes the CPU counters during setup and then emits `machine-resource-usage` every two seconds. The first sample establishes the CPU baseline and is not sent as a measurement. Subsequent samples contain system-wide CPU utilization and memory measurements. The monitor reuses the startup total-memory value so the Settings and Usage totals remain consistent during the session.
 
 The event payload uses `cpuUsagePercent` as a number and represents `usedMemoryBytes`, `totalMemoryBytes`, and `availableMemoryBytes` as decimal strings. Settings command responses use the same decimal-string representation for 64-bit memory quantities. This avoids losing byte precision when values cross the Rust/TypeScript boundary. The frontend validates event payloads with Zod and formats memory using integer arithmetic in GiB (1 GiB = 1,073,741,824 bytes).
 
-The Usage section combines the live resource event with queue status. It displays system CPU, system memory, and active simulation workers versus the current pool capacity. Queue status refreshes every two seconds to keep worker occupancy current. Other Simulation queries are reconciled by committed-change invalidation and focus/reconnect behavior rather than a recurring polling interval.
+The Usage section combines the live resource event with queue status. It displays system CPU, system memory, and active Trial-slot leases versus the configured global Trial-slot capacity. Queue status refreshes every two seconds to keep slot occupancy current. Other Simulation queries are reconciled by committed-change invalidation and focus/reconnect behavior rather than a recurring polling interval.
 
 ## 4. Implementation map
 
 | Existing path | Responsibility |
 | --- | --- |
-| `client/src-tauri/src/app/setup.rs` | Opens the local Store, detects capabilities, resolves worker capacity, initializes the coordinator, and publishes resource measurements |
-| `client/src-tauri/src/infrastructure/machine_settings.rs` | Versioned worker preference, Store loading/saving, validation, fallback, and requested-capacity calculation |
+| `client/src-tauri/src/app/setup.rs` | Opens the local Store, detects capabilities, reads the per-JVM slot setting, resolves process/slot capacities, initializes the coordinator, and publishes resource measurements |
+| `client/src-tauri/src/infrastructure/execution_topology.rs` | Parses `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS` and computes the process and global Trial-slot capacities independently |
+| `client/src-tauri/src/infrastructure/machine_settings.rs` | Versioned Trial-slot preference (retaining the historical worker naming), Store loading/saving, validation, fallback, and requested-capacity calculation |
 | `client/src-tauri/src/infrastructure/machine_resources.rs` | Process parallelism, startup capability snapshot, resource sampling, and event payload serialization |
-| `client/src-tauri/src/infrastructure/jvm_memory.rs` | Explicit heap configuration, cgroup/host memory detection, JVM admission budget, reservations, and diagnostics |
+| `client/src-tauri/src/infrastructure/jvm_memory.rs` | Explicit heap configuration, cgroup/host memory detection, JVM process admission budget, reservations, and diagnostics |
 | `client/src-tauri/src/features/machine/commands.rs` | `get_machine_settings` and `update_simulation_worker_preference` Tauri commands |
-| `client/src-tauri/src/features/machine/dto.rs` | TypeScript-safe machine-settings projection and response tests |
+| `client/src-tauri/src/features/machine/dto.rs` | TypeScript-safe machine-settings projection; existing `activeWorkerCapacity` and `workerCapacityAfterRestart` wire names now carry Trial-slot counts |
 | `client/src-tauri/src/features/machine/errors.rs` | Machine-settings command errors |
-| `client/src-tauri/src/features/simulations/coordinator.rs` | Receives the resolved worker capacity and shared admission controller |
-| `client/src-tauri/src/features/simulations/worker_pool.rs` | Owns the reusable JVM worker pool at the supplied capacity, including zero |
-| `client/src/features/machine/data-access/api-of-machine.ts` | Calls generated machine commands through the validated API executor |
-| `client/src/features/machine/data-access/queries-of-machine.ts` | Machine-settings query and worker-preference mutation |
-| `client/src/features/machine/data-access/schemas-of-machine-settings.ts` | Runtime validation for the generated machine-settings contract |
-| `client/src/features/machine/data-access/schemas-of-machine-resources.ts` | Runtime validation for `machine-resource-usage` events |
-| `client/src/shared/api/generated/machine/` | Specta-generated command and contract bindings |
-| `client/src/routes/settings/route.tsx` | Settings route and Appearance/Performance composition |
-| `client/src/routes/settings/-sections/section-of-performance.tsx` | Worker preference controls and read-only capability details |
-| `client/src/routes/simulations/-sections/section-of-usage.tsx` | Resource-event subscription and Usage indicators |
+| `client/src-tauri/src/features/simulations/coordinator.rs` and `coordinator/dispatch.rs` | Global Simulation scheduling, Trial claiming/persistence, workload classification, and dispatch over logical slots |
+| `client/src-tauri/src/features/simulations/worker_pool.rs` | Owns reusable JVM process shards, per-process slot semaphores, global Trial-slot admission, exclusive leases, retirement, and process-permit lifetime |
+| `client/src-tauri/src/integrations/ludii.rs` | Starts and supervises one JSON-RPC peer per JVM process shard |
+| `client/src-tauri/src/integrations/ludii_simulation.rs` | Rust-facing Trial RPC contract and blocking execution bridge |
+| `client/src/features/machine/data-access/` | Generated-command API calls and runtime schemas for machine settings/resources |
+| `client/src/features/simulations/data-access/` | Runtime validation for queue status; historical `countOfLeasedWorkers` and `workerPoolCapacity` wire names carry Trial-slot counts |
+| `client/src/routes/settings/-sections/section-of-performance.tsx` | Trial-slot preference controls and read-only capability details |
+| `client/src/routes/simulations/-sections/section-of-usage.tsx` | Resource-event subscription and Trial-slot usage indicators |
 
 The Rust command/DTO declarations are authoritative. After changing a machine command or exported type, regenerate the bindings with the exporter described in the [Development guide](development.md#tauri-api-contracts-and-generated-bindings); do not hand-edit `client/src/shared/api/generated/machine/`.
 
@@ -108,22 +118,22 @@ The Rust command/DTO declarations are authoritative. After changing a machine co
 
 The machine feature exposes two Tauri commands:
 
-- `get_machine_settings` returns the startup capability snapshot, saved preference, current worker-pool capacity, and capacity that would apply after restart.
-- `update_simulation_worker_preference` validates and saves a new preference, then returns the same settings projection. It does not resize the active worker pool.
+- `get_machine_settings` returns the startup capability snapshot, saved Trial-slot preference, current global Trial-slot capacity, and capacity that would apply after restart.
+- `update_simulation_worker_preference` validates and saves a new preference, then returns the same settings projection. It does not resize the active scheduler or worker pool.
 
 Runtime `CapabilitiesOfMachine` contains platform-sized counts and `u64` byte values and is not a Specta-exported type. `CapabilitiesOfMachineForSettings` is the API-safe projection: counts use `u32`, and memory byte quantities use decimal strings. The frontend aliases the generated serialized contracts and checks its Zod schemas against those types.
 
 The Performance section shows:
 
-- all-available or custom worker mode;
-- a custom worker limit bounded by the session's available parallelism;
-- the current pool capacity after the memory-budget clamp;
-- the capacity that will apply after restart, also clamped to the memory budget after reserving a process for the sidecar;
+- all-available or custom Trial-slot mode;
+- a custom Trial-slot limit bounded by the session's available parallelism;
+- the current global Trial-slot capacity after the memory-budget clamp;
+- the Trial-slot capacity that will apply after restart, also clamped to the memory budget after reserving a process for the sidecar and applying the per-JVM slot setting;
 - CPU model, physical/logical processor counts, process-available parallelism, total/available RAM, operating-system version, and architecture as read-only information.
 
-The detailed memory assumptions are emitted through backend diagnostics at application startup and when a JVM reservation is admitted or rejected. They include the heap value and its source, memory-limit source, effective limit, available memory at startup, system/application reserve, native-overhead estimate, per-process reservation, usable budget, and maximum JVM process count. The settings contract intentionally remains a process-count preference rather than exposing a second, partially editable resource-control surface.
+The detailed memory assumptions are emitted through backend diagnostics at application startup and when a JVM process reservation is admitted or rejected. They include the heap value and its source, memory-limit source, effective limit, available memory at startup, system/application reserve, native-overhead estimate, per-process reservation, usable budget, and maximum JVM process count. The settings contract intentionally exposes one global Trial-slot preference, not a partially editable JVM-process or per-process-resource surface.
 
-The Usage section is intentionally separate. It reports live measurements and worker activity; it is not another settings surface. Both sections avoid implying that Volvelle can enforce CPU or RAM utilization limits.
+The Usage section is intentionally separate. It reports live measurements and Trial-slot activity; it is not another settings surface. Both sections avoid implying that Volvelle can enforce CPU or RAM utilization limits.
 
 ## 6. Test coverage and remaining validation
 
@@ -131,19 +141,22 @@ The source contains focused coverage for the implemented feature:
 
 | Area | Test coverage location |
 | --- | --- |
+| Execution topology parsing and independent process/slot capacity | `client/src-tauri/src/infrastructure/execution_topology.rs` |
 | Parallelism detection and resource measurements | Unit tests in `client/src-tauri/src/infrastructure/machine_resources.rs` |
-| JVM heap parsing, cgroup/host budgeting, ancestor limits, and atomic reservations | Unit tests in `client/src-tauri/src/infrastructure/jvm_memory.rs` |
-| Preference defaults, validation, clamping, persistence fallback, and serialization | Unit tests in `client/src-tauri/src/infrastructure/machine_settings.rs` |
-| Settings response projection and wide-value conversion | Tests in `client/src-tauri/src/features/machine/dto.rs` |
-| Zero-capacity admission and worker-pool acquisition | Tests in `client/src-tauri/src/features/simulations/worker_pool.rs` |
-| Resource-event schema | `client/src/features/machine/data-access/schemas-of-machine-resources.test.ts` |
-| Machine-settings schema | `client/src/features/machine/data-access/schemas-of-machine-settings.test.ts` |
+| JVM heap parsing, cgroup/host budgeting, ancestor limits, and atomic process reservations | Unit tests in `client/src-tauri/src/infrastructure/jvm_memory.rs` |
+| Trial-slot preference defaults, validation, clamping, persistence fallback, and serialization | Unit tests in `client/src-tauri/src/infrastructure/machine_settings.rs` |
+| Settings response projection and Trial-slot capacity after restart | Tests in `client/src-tauri/src/features/machine/dto.rs` |
+| Global/local slot bounds, isolated fallback, process-retirement reservation lifetime, and process reuse | Tests in `client/src-tauri/src/features/simulations/worker_pool.rs` |
+| Strict allowlist classification and assignment validation | Tests in `client/src-tauri/src/features/simulations/coordinator/dispatch.rs` |
+| Two Trial requests sharing one JVM shard, with persistence before slot reuse | Coordinator test in `client/src-tauri/src/features/simulations/coordinator/tests.rs` |
+| Resource-event and machine-settings schemas | Tests under `client/src/features/machine/data-access/` |
 | Performance section interactions | `client/src/routes/settings/-sections/section-of-performance.test.tsx` |
 | Usage subscription, rendering, retry, and cleanup | `client/src/routes/simulations/-sections/section-of-usage.test.tsx` |
+| Local shared/exclusive admission and shutdown | `ludii-service/modules/service/src/test/` |
+| Request-ID correlation for out-of-order responses | `ludii-service/modules/transport/src/test/` |
+| Two concurrent requests through a real worker process/one RPC stream | `ludii-service/modules/simulation-worker/src/test/` |
 
-The existence of these tests does not imply that they have been executed in a particular environment. Use the frontend, Rust, and Kotlin checks in the [Development guide](development.md#checks-and-tests). The [packaged simulation acceptance procedure](development.md#packaged-simulation-acceptance) also covers multi-window and two-process behavior; that procedure is distinct from unit and integration tests.
-
-The repeatable baseline harness is implemented in the `:diagnostics` module. A five-repetition saturation campaign has measured nine workloads at 1/2/4 JVMs on one AMD Ryzen 5 5600G host; the [baseline results](backend-execution-baseline.md#9-completed-saturation-campaign-2026-12-13) show workload-dependent throughput, higher p95 latency at four workers, and significant memory pressure for Hex workloads. The supplied campaign predates the explicit heap arguments and has no capped-heap run. Fixed-work comparisons, capped-heap GC/RSS/failure/tail-latency measurements, diagnostic profiling, other host profiles, and shared-JVM tests remain outstanding. Concurrency tests establish overlap and scheduler correctness; they are not evidence of performance speedup.
+The existence of these tests does not imply that they have been executed in a particular environment. Use the frontend, Rust, and Kotlin checks in the [Development guide](development.md#checks-and-tests). Phase 3 source tests are intended to verify process/slot ownership, strict dual-side eligibility, RPC multiplexing, persistence ordering, and retirement semantics. The full replacement testing and performance campaign—including target-topology throughput, seed contract, event tracing, resource timelines, stress/fault controls, and artifact analysis—is deferred until Phase 6, after the architecture is frozen. Historical process-per-worker results are retained as reference evidence only and do not certify same-JVM sharing or the current Rust/Kotlin process/slot topology.
 
 ## 7. Explicit limits of the implementation
 
@@ -152,12 +165,14 @@ The current feature does not provide:
 - CPU-utilization limits;
 - a kernel-enforced RSS or per-process memory limit;
 - dynamic worker-pool resizing or memory-budget recomputation while Volvelle is running;
-- per-Simulation worker settings;
+- per-Simulation worker/slot settings;
 - per-JVM RSS accounting or prediction of actual future heap/native allocations;
 - CPU affinity or core pinning;
 - control over JVM, Ludii, or operating-system internal thread scheduling;
 - telemetry or remote reporting of machine capabilities and resource measurements.
 
-The JVM admission model is deliberately an estimate, not an operating-system resource limit. The default `-Xmx1536m` applies to both the sidecar and simulation workers unless `VOLVELLE_JVM_MAX_HEAP_MIB` overrides it. The estimated native/JVM allowance is `max(512 MiB, 50% of Xmx)` per process. The system/application reserve is `max(1536 MiB, 5% of the effective memory limit)`. Linux uses a finite cgroup v2/v1 limit and current usage when available; other cases use host available memory and physical memory. If neither source is trustworthy, the plan admits at most one JVM process, which is reserved for the sidecar and leaves no simulation worker slot. One total process slot is always kept out of the worker pool for the sidecar. A successful reservation is released when the last Rust state reference for that JVM is dropped.
+The JVM admission model is deliberately an estimate, not an operating-system resource limit. The default `-Xmx1536m` applies to both the sidecar and simulation-worker JVM processes unless `VOLVELLE_JVM_MAX_HEAP_MIB` overrides it. The estimated native/JVM allowance is `max(512 MiB, 50% of Xmx)` per process. The system/application reserve is `max(1536 MiB, 5% of the effective memory limit)`. Linux uses a finite cgroup v2/v1 limit and current usage when available; other cases use host available memory and physical memory. If neither source is trustworthy, the plan admits at most one JVM process, which is reserved for the sidecar and leaves no simulation process slot. One total process slot is always kept out of the simulation pool for the sidecar. A successful process reservation is released when the last Rust state reference for that JVM shard is dropped, including outstanding Trial leases.
 
-The startup plan does not dynamically account for other applications changing memory use, actual per-process RSS, memory-pressure changes after startup, or allocation bursts beyond the configured heap and estimated native allowance. The OS remains the final containment boundary. The default heap is configurable but has not yet been validated by capped-heap benchmark runs; Phase 0.5's benchmark and stress exit criteria remain open. The baseline's 7.66 GiB maximum heap is a historical observation from before this implementation, not the current launch configuration. See [Phase 0.5 of the redesign](backend-execution-redesign.md#phase-05-jvm-and-aggregate-memory-guardrails-required-before-production-concurrency-increases).
+The startup plan does not dynamically account for other applications changing memory use, actual per-process RSS, memory-pressure changes after startup, or allocation bursts beyond the configured heap and estimated native allowance. The OS remains the final containment boundary. The default heap is configurable but has not yet been validated by capped-heap benchmark runs; Phase 0.5's benchmark and stress exit criteria remain open and are deferred to Phase 6. The historical baseline's 7.66 GiB maximum heap is an observation from before the explicit heap arguments, not the current launch configuration.
+
+The two-slot topology is still experimental. The narrow Tic-Tac-Toe/Random allowlist is not a general certification that Ludii or arbitrary agents are thread-safe. In particular, the audited `RandomAI` uses `ThreadLocalRandom`, so Volvelle's Trial game seed does not guarantee reproducible agent move choices. Unverified workloads must continue to use exclusive JVM leases. Do not raise the per-JVM slot default or expand the allowlist before the Phase 6 correctness, resource, and performance certification passes.

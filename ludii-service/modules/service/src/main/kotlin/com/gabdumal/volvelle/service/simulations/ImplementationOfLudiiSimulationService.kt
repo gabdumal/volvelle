@@ -16,7 +16,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.future.asCompletableFuture
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,19 +26,21 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * Coroutine-managed RPC execution boundary for a reusable JVM worker.
  *
- * Production workers deliberately remain at one execution slot by default. Phase 2 permits
- * an explicit two-slot experimental prototype for its workload allowlist. Rust continues to own
- * the global FIFO and process admission; this service enforces only local slot capacity.
+ * Rust owns process supervision and global Trial admission. This service independently applies
+ * an exclusive-request gate for workloads that are not certified for same-JVM overlap, while
+ * allowing the audited workload to use the configured local shared slots.
  */
 class ImplementationOfLudiiSimulationService private constructor(
     private val executeTrial: suspend (RequestToExecuteLudiiTrial, () -> Unit) -> ResponseOfLudiiTrialExecution,
     private val parallelism: Int,
+    private val isConcurrentExecutionEligible: (RequestToExecuteLudiiTrial) -> Boolean,
     private val executionDispatcher: kotlinx.coroutines.CoroutineDispatcher,
     private val orchestrationDispatcher: kotlinx.coroutines.CoroutineDispatcher,
     private val ownedExecutionDispatcher: ExecutorCoroutineDispatcher?,
@@ -48,14 +49,18 @@ class ImplementationOfLudiiSimulationService private constructor(
     constructor(executorOfTrial: ExecutorOfLudiiTrial) : this(
         executorOfTrial,
         PRODUCTION_EXECUTION_PARALLELISM,
+        executorOfTrial::isEligibleForSameJvmConcurrency,
+        createExecutionDispatcher(
+            parallelism = PRODUCTION_EXECUTION_PARALLELISM,
+            allowExperimentalConcurrentWorkloads = false,
+        ),
     )
 
     /**
      * Creates an explicitly configured experimental worker service.
      *
-     * Production composition must use the one-argument constructor unless the worker has been
-     * deliberately started with the Phase 2 experimental slot setting. The executor enforces
-     * the workload allowlist before a Trial is initialized.
+     * Composition uses the slot count configured for this supervised JVM. The executor marks
+     * only source-audited requests as shareable; all other requests are accepted exclusively.
      */
     constructor(
         executorOfTrial: ExecutorOfLudiiTrial,
@@ -63,6 +68,7 @@ class ImplementationOfLudiiSimulationService private constructor(
     ) : this(
         executorOfTrial,
         experimentalParallelism,
+        executorOfTrial::isEligibleForSameJvmConcurrency,
         createExecutionDispatcher(
             parallelism = experimentalParallelism,
             allowExperimentalConcurrentWorkloads = executorOfTrial.allowExperimentalConcurrentWorkloads,
@@ -72,10 +78,12 @@ class ImplementationOfLudiiSimulationService private constructor(
     private constructor(
         executorOfTrial: ExecutorOfLudiiTrial,
         parallelism: Int,
+        isConcurrentExecutionEligible: (RequestToExecuteLudiiTrial) -> Boolean,
         dispatcher: ExecutorCoroutineDispatcher,
     ) : this(
         executeTrial = { request, checkpoint -> executorOfTrial.execute(request, checkpoint = checkpoint) },
         parallelism = parallelism,
+        isConcurrentExecutionEligible = isConcurrentExecutionEligible,
         executionDispatcher = dispatcher,
         orchestrationDispatcher = Dispatchers.Default,
         ownedExecutionDispatcher = dispatcher,
@@ -87,9 +95,11 @@ class ImplementationOfLudiiSimulationService private constructor(
         parallelism: Int,
         dispatcherForExecution: kotlinx.coroutines.CoroutineDispatcher,
         dispatcherForOrchestration: kotlinx.coroutines.CoroutineDispatcher = dispatcherForExecution,
+        isConcurrentExecutionEligible: (RequestToExecuteLudiiTrial) -> Boolean = { parallelism > 1 },
     ) : this(
         executeTrial,
         parallelism,
+        isConcurrentExecutionEligible,
         dispatcherForExecution,
         dispatcherForOrchestration,
         null,
@@ -103,54 +113,136 @@ class ImplementationOfLudiiSimulationService private constructor(
     private val admission = Semaphore(parallelism)
     private val admissionLock = Any()
     private val inFlight = linkedMapOf<String, Deferred<ResponseOfLudiiTrialExecution>>()
+    private var activeExclusiveRequestId: String? = null
     private val shutdownLock = Mutex()
     private var accepting = true
     private var shutdownCompleted = false
 
     init {
         require(parallelism in PRODUCTION_EXECUTION_PARALLELISM..MAX_EXPERIMENTAL_EXECUTION_PARALLELISM) {
-            "Ludii execution parallelism must be between one and two during Phase 2."
+            "Ludii execution parallelism must be between one and two during Phase 3."
         }
     }
 
     override fun executeLudiiTrial(
         request: RequestToExecuteLudiiTrial,
-    ): CompletableFuture<ResponseOfLudiiTrialExecution> {
-        val requestId = request.idOfTrial
-        val accepted =
-            synchronized(admissionLock) {
-                when {
-                    !accepting -> return rejectedFuture("The Ludii worker is shutting down.")
-                    requestId in inFlight -> return rejectedFuture("The Trial request is already in flight.")
-                    !admission.tryAcquire() -> return rejectedFuture("Ludii execution capacity is unavailable.")
-                }
-
-                val task =
-                    scope.async(
-                        context = CoroutineName("ludii-trial-$requestId"),
-                        start = CoroutineStart.LAZY,
-                    ) {
-                        withContext(executionDispatcher) {
-                            val context = currentCoroutineContext()
-                            executeTrial(request) { context.ensureActive() }
-                        }
-                    }
-                val response = task.asCompletableFuture()
-                inFlight[requestId] = task
-                task.invokeOnCompletion {
-                    synchronized(admissionLock) {
-                        if (inFlight.remove(requestId) === task) {
-                            admission.release()
-                        }
-                    }
-                }
-                AcceptedRequest(task, response)
+    ): CompletableFuture<ResponseOfLudiiTrialExecution> =
+        when (val result = registerRequest(request)) {
+            is RequestAdmission.Rejected -> rejectedFuture(result.reason)
+            is RequestAdmission.Accepted -> {
+                result.request.task.start()
+                result.request.response
             }
+        }
 
-        // Registration and the completion hook are installed before a short Trial can start.
-        // Start outside the lock so no Ludii work can execute while admission is locked.
-        accepted.task.start()
-        return accepted.response
+    /**
+     * Atomically validates admission, reserves a slot, and registers the lazy Trial task.
+     *
+     * Starting the task is intentionally left to [executeLudiiTrial], after this method releases
+     * [admissionLock], so Ludii work never begins while admission state is locked.
+     */
+    private fun registerRequest(request: RequestToExecuteLudiiTrial): RequestAdmission =
+        synchronized(admissionLock) {
+            val mayShareJvm = parallelism > 1 && isConcurrentExecutionEligible(request)
+            val rejection = admissionRejectionReason(request, mayShareJvm)
+            when {
+                rejection != null -> RequestAdmission.Rejected(rejection)
+                !admission.tryAcquire() ->
+                    RequestAdmission.Rejected("Ludii execution capacity is unavailable.")
+                else -> {
+                    val accepted = createAcceptedRequest(request)
+                    registerAcceptedRequest(request, accepted, mayShareJvm)
+                    RequestAdmission.Accepted(accepted)
+                }
+            }
+        }
+
+    private fun admissionRejectionReason(
+        request: RequestToExecuteLudiiTrial,
+        mayShareJvm: Boolean,
+    ): String? =
+        when {
+            !accepting -> "The Ludii worker is shutting down."
+            request.idOfTrial in inFlight -> "The Trial request is already in flight."
+            activeExclusiveRequestId != null ->
+                "An isolated Trial currently occupies this Ludii JVM."
+            !mayShareJvm && inFlight.isNotEmpty() ->
+                "This Trial requires an otherwise-idle Ludii JVM."
+            else -> null
+        }
+
+    private fun createAcceptedRequest(request: RequestToExecuteLudiiTrial): AcceptedRequest {
+        val executionResult = AtomicReference<ResponseOfLudiiTrialExecution?>()
+        val response = CompletableFuture<ResponseOfLudiiTrialExecution>()
+        val task =
+            scope.async(
+                context = CoroutineName("ludii-trial-${request.idOfTrial}"),
+                start = CoroutineStart.LAZY,
+            ) {
+                withContext(executionDispatcher) {
+                    val context = currentCoroutineContext()
+                    executeTrial(request) { context.ensureActive() }
+                }.also(executionResult::set)
+            }
+        return AcceptedRequest(task, response, executionResult)
+    }
+
+    private fun registerAcceptedRequest(
+        request: RequestToExecuteLudiiTrial,
+        accepted: AcceptedRequest,
+        mayShareJvm: Boolean,
+    ) {
+        val requestId = request.idOfTrial
+        inFlight[requestId] = accepted.task
+        if (!mayShareJvm) {
+            activeExclusiveRequestId = requestId
+        }
+
+        accepted.task.invokeOnCompletion { failure ->
+            // Release process-local admission before publishing RPC completion. A caller may
+            // submit its next request from a future completion callback.
+            releaseAdmission(requestId, accepted.task)
+            completeResponse(accepted, failure)
+        }
+        accepted.response.whenComplete { _, _ ->
+            if (accepted.response.isCancelled) {
+                accepted.task.cancel(CancellationException("The Trial RPC request was cancelled."))
+            }
+        }
+    }
+
+    private fun releaseAdmission(
+        requestId: String,
+        task: Deferred<ResponseOfLudiiTrialExecution>,
+    ) {
+        synchronized(admissionLock) {
+            if (inFlight.remove(requestId) === task) {
+                if (activeExclusiveRequestId == requestId) {
+                    activeExclusiveRequestId = null
+                }
+                admission.release()
+            }
+        }
+    }
+
+    private fun completeResponse(
+        accepted: AcceptedRequest,
+        failure: Throwable?,
+    ) {
+        when {
+            failure is CancellationException -> accepted.response.cancel(false)
+            failure != null -> accepted.response.completeExceptionally(failure)
+            else -> {
+                val completedResult = accepted.executionResult.get()
+                if (completedResult == null) {
+                    accepted.response.completeExceptionally(
+                        IllegalStateException("The Ludii Trial completed without an execution result."),
+                    )
+                } else {
+                    accepted.response.complete(completedResult)
+                }
+            }
+        }
     }
 
     /**
@@ -214,9 +306,20 @@ class ImplementationOfLudiiSimulationService private constructor(
     private fun rejectedFuture(message: String): CompletableFuture<ResponseOfLudiiTrialExecution> =
         CompletableFuture.failedFuture(RejectedExecutionException(message))
 
+    private sealed interface RequestAdmission {
+        data class Accepted(
+            val request: AcceptedRequest,
+        ) : RequestAdmission
+
+        data class Rejected(
+            val reason: String,
+        ) : RequestAdmission
+    }
+
     private data class AcceptedRequest(
         val task: Deferred<ResponseOfLudiiTrialExecution>,
         val response: CompletableFuture<ResponseOfLudiiTrialExecution>,
+        val executionResult: AtomicReference<ResponseOfLudiiTrialExecution?>,
     )
 
     private companion object {
@@ -230,7 +333,7 @@ class ImplementationOfLudiiSimulationService private constructor(
             allowExperimentalConcurrentWorkloads: Boolean,
         ): ExecutorCoroutineDispatcher {
             require(parallelism in PRODUCTION_EXECUTION_PARALLELISM..MAX_EXPERIMENTAL_EXECUTION_PARALLELISM) {
-                "Ludii execution parallelism must be between one and two during Phase 2."
+                "Ludii execution parallelism must be between one and two during Phase 3."
             }
             require(parallelism == PRODUCTION_EXECUTION_PARALLELISM || allowExperimentalConcurrentWorkloads) {
                 "Two-slot execution requires the source-audited experimental workload allowlist."

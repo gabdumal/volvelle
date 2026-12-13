@@ -74,8 +74,9 @@ impl ControlOfSimulationScheduler {
 }
 
 /// Rust-owned global scheduler. Exactly one simulation owns the persistent
-/// execution lease. The active simulation fills the reusable worker pool with
-/// independently claimed trials; each worker owns at most one trial at a time.
+/// execution lease. The active simulation fills the reusable JVM shard pool with
+/// independently claimed Trials; a shard may serve several concurrent logical slots
+/// only when both Rust and the Kotlin adapter classify the workload as shareable.
 #[derive(Clone)]
 pub struct CoordinatorOfSimulations {
     database: SqlitePool,
@@ -95,7 +96,9 @@ impl CoordinatorOfSimulations {
         application: AppHandle,
         database: SqlitePool,
         database_changes: PublisherOfDatabaseChanges,
-        worker_capacity: usize,
+        process_capacity: usize,
+        slots_per_process: usize,
+        execution_slot_capacity: usize,
         admission_of_jvm_processes: AdmissionOfJvmProcesses,
     ) -> Self {
         let application_for_worker = application.clone();
@@ -107,10 +110,12 @@ impl CoordinatorOfSimulations {
             )
             .map(|worker| Arc::new(worker) as Arc<dyn WorkerOfLudiiTrialExecution>)
         });
-        Self::with_worker_pool_capacity(
+        Self::with_worker_pool_topology(
             database,
             worker_factory,
-            worker_capacity,
+            process_capacity,
+            slots_per_process,
+            execution_slot_capacity,
             database_changes,
             Some(admission_of_jvm_processes),
         )
@@ -131,6 +136,8 @@ impl CoordinatorOfSimulations {
             None,
         )
     }
+
+    #[cfg(test)]
     fn with_worker_pool_capacity(
         database: SqlitePool,
         worker_factory: Arc<FactoryOfLudiiTrialWorker>,
@@ -138,19 +145,56 @@ impl CoordinatorOfSimulations {
         database_changes: PublisherOfDatabaseChanges,
         memory_admission: Option<AdmissionOfJvmProcesses>,
     ) -> Self {
+        Self::with_worker_pool_topology(
+            database,
+            worker_factory,
+            worker_capacity,
+            1,
+            worker_capacity,
+            database_changes,
+            memory_admission,
+        )
+    }
+
+    fn with_worker_pool_topology(
+        database: SqlitePool,
+        worker_factory: Arc<FactoryOfLudiiTrialWorker>,
+        process_capacity: usize,
+        slots_per_process: usize,
+        execution_slot_capacity: usize,
+        database_changes: PublisherOfDatabaseChanges,
+        memory_admission: Option<AdmissionOfJvmProcesses>,
+    ) -> Self {
         Self {
             database,
             database_changes,
-            worker_pool: PoolOfLudiiSimulationWorkers::new(worker_factory, worker_capacity),
+            worker_pool: PoolOfLudiiSimulationWorkers::new_with_topology(
+                worker_factory,
+                process_capacity,
+                slots_per_process,
+                execution_slot_capacity,
+            ),
             controls: Arc::new(Mutex::new(HashMap::new())),
             scheduler: Arc::new(ControlOfSimulationScheduler::new()),
             memory_admission,
         }
     }
 
-    /// Effective capacity configured for the current application session.
-    pub fn worker_capacity(&self) -> usize {
+    /// Maximum global Trial concurrency configured for the current application session.
+    pub fn execution_slot_capacity(&self) -> usize {
         self.worker_pool.capacity()
+    }
+
+    pub fn process_capacity(&self) -> usize {
+        self.worker_pool.process_capacity()
+    }
+
+    pub fn slots_per_process(&self) -> usize {
+        self.worker_pool.slots_per_process()
+    }
+
+    pub fn count_of_processes(&self) -> usize {
+        self.worker_pool.count_of_processes()
     }
 
     pub(super) async fn transition_simulation_and_publish(

@@ -144,13 +144,14 @@ const SectionOfPerformance = () => {
       <FieldSet>
         <FieldLegend>Simulation execution</FieldLegend>
         <FieldDescription>
-          Choose the maximum number of separate JVM worker processes Volvelle may use concurrently.
-          This is a process-count preference, not a CPU-thread or memory limit. The global JVM
-          memory budget can reduce the effective capacity below this preference.
+          Choose the maximum number of Trials Volvelle may execute at the same time. A Trial slot
+          is scheduled onto a supervised JVM shard; eligible workloads may share a shard, while
+          uncertified workloads occupy a shard exclusively. JVM memory admission can reduce the
+          effective slot capacity below this preference.
         </FieldDescription>
 
         <RadioGroup
-          aria-label="Simulation worker allocation"
+          aria-label="Trial-slot allocation"
           className="flex flex-wrap gap-3"
           onValueChange={handleModeOfWorkersChange}
           value={modeOfWorkers}
@@ -161,10 +162,10 @@ const SectionOfPerformance = () => {
           >
             <Field orientation="horizontal">
               <FieldContent>
-                <FieldTitle>All available workers</FieldTitle>
+                <FieldTitle>All available slots</FieldTitle>
                 <FieldDescription>
-                  Request up to {capabilities.availableParallelism} worker processes, subject to the
-                  JVM memory budget.
+                  Request up to {capabilities.availableParallelism} concurrent Trial slots, subject
+                  to JVM process and memory admission.
                 </FieldDescription>
               </FieldContent>
               <RadioGroupItem id="simulation-workers-all-available" value="all_available" />
@@ -175,7 +176,7 @@ const SectionOfPerformance = () => {
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldTitle>Custom limit</FieldTitle>
-                <FieldDescription>Choose a lower maximum worker count.</FieldDescription>
+                <FieldDescription>Choose a lower maximum concurrent Trial count.</FieldDescription>
               </FieldContent>
               <RadioGroupItem id="simulation-workers-limited" value="limited" />
             </Field>
@@ -185,11 +186,13 @@ const SectionOfPerformance = () => {
         {modeOfWorkers === "limited" ? (
           <Field>
             <FieldContent>
-                <FieldLabel htmlFor="simulation-worker-limit">Maximum simulation workers</FieldLabel>
-                <FieldDescription>
+              <FieldLabel htmlFor="simulation-worker-limit">
+                Maximum concurrent Trial slots
+              </FieldLabel>
+              <FieldDescription>
                 Choose between {MINIMUM_COUNT_OF_SIMULATION_WORKERS} and{" "}
                 {capabilities.availableParallelism}.
-                </FieldDescription>
+              </FieldDescription>
             </FieldContent>
 
             <Input
@@ -208,7 +211,7 @@ const SectionOfPerformance = () => {
             settings.preference.limit > capabilities.availableParallelism ? (
               <FieldError>
                 The saved limit exceeds the parallelism currently available. Choose a lower limit or
-                switch to all available workers.
+                switch to all available Trial slots.
               </FieldError>
             ) : null}
           </Field>
@@ -224,31 +227,31 @@ const SectionOfPerformance = () => {
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">
-                Current pool capacity
+                Current Trial-slot capacity
               </span>
             }
             valueClassName="font-medium wrap-anywhere"
           >
-            {settings.activeWorkerCapacity} workers
+            {settings.activeWorkerCapacity} Trial slots
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">
-                Saved capacity after restart
+                Saved Trial-slot capacity after restart
               </span>
             }
             valueClassName="font-medium wrap-anywhere"
           >
-            {settings.workerCapacityAfterRestart} workers
+            {settings.workerCapacityAfterRestart} Trial slots
           </EntryOfDescriptionList>
         </ListOfDescriptionEntries>
 
         {settings.activeWorkerCapacity === NO_ACTIVE_WORKER_CAPACITY ? (
           <FieldError>
-            The current JVM memory budget leaves no simulation-worker process slot after reserving
-            one JVM for game inspection and compilation. Reduce the configured heap with
+            The current JVM memory budget leaves no Trial execution slots after reserving one JVM
+            for game inspection and compilation. Reduce the configured heap with
             VOLVELLE_JVM_MAX_HEAP_MIB or free system memory, then restart Volvelle. The backend log
             records the effective memory assumptions.
           </FieldError>
@@ -256,7 +259,7 @@ const SectionOfPerformance = () => {
 
         {mutationOfWorkerPreference.isSuccess ? (
           <p className="text-sm text-muted-foreground" role="status">
-            Saved locally. Restart Volvelle for the saved worker capacity to take effect.
+            Saved locally. Restart Volvelle for the saved Trial-slot limit to take effect.
           </p>
         ) : null}
 

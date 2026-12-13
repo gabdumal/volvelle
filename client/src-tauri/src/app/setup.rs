@@ -16,6 +16,7 @@ use crate::{
     infrastructure::{
         database::connect_database,
         database_changes::PublisherOfDatabaseChanges,
+        execution_topology::ConfigurationOfLudiiExecutionTopology,
         jvm_memory::AdmissionOfJvmProcesses,
         logging::initialize_logging,
         machine_resources::{
@@ -320,26 +321,37 @@ pub fn run() {
                 AdmissionOfJvmProcesses::detect(&capabilities_of_machine);
             let state_of_machine_settings =
                 StateOfMachineSettings::load(store_of_machine_settings);
-            let worker_capacity_requested = state_of_machine_settings
-                .preference()
-                .effective_capacity(capabilities_of_machine.available_parallelism);
+            let topology_of_ludii_workers =
+                ConfigurationOfLudiiExecutionTopology::from_environment()
+                    .map_err(std::io::Error::other)?;
             let maximum_simulation_worker_process_count =
                 admission_of_jvm_processes.maximum_simulation_worker_process_count();
-            let worker_capacity =
-                worker_capacity_requested.min(maximum_simulation_worker_process_count);
+            let requested_execution_slot_capacity = state_of_machine_settings
+                .preference()
+                .effective_capacity(capabilities_of_machine.available_parallelism);
+            let capacity_of_ludii_workers = topology_of_ludii_workers.capacity_for(
+                state_of_machine_settings.preference(),
+                capabilities_of_machine.available_parallelism,
+                maximum_simulation_worker_process_count,
+            );
             tracing::info!(
                 available_parallelism = capabilities_of_machine.available_parallelism,
-                worker_capacity_requested,
-                worker_capacity,
+                requested_execution_slot_capacity,
+                process_capacity = capacity_of_ludii_workers.process_capacity,
+                execution_slot_capacity = capacity_of_ludii_workers.execution_slot_capacity,
+                slots_per_process = topology_of_ludii_workers.slots_per_process,
                 maximum_jvm_process_count = admission_of_jvm_processes.maximum_process_count(),
                 maximum_simulation_worker_process_count,
-                "Configured the memory-guarded Ludii simulation worker pool"
+                "Configured the memory-guarded Ludii JVM shard and execution-slot topology"
             );
-            if worker_capacity < worker_capacity_requested {
+            if capacity_of_ludii_workers.execution_slot_capacity
+                < requested_execution_slot_capacity
+            {
                 tracing::warn!(
-                    worker_capacity_requested,
-                    worker_capacity,
-                    "The global JVM memory budget reduced the requested simulation process count"
+                    requested_execution_slot_capacity,
+                    process_capacity = capacity_of_ludii_workers.process_capacity,
+                    execution_slot_capacity = capacity_of_ludii_workers.execution_slot_capacity,
+                    "The global JVM memory budget reduced the requested Trial-slot capacity"
                 );
             }
             application.manage(capabilities_of_machine);
@@ -367,7 +379,9 @@ pub fn run() {
                 application.handle().clone(),
                 database.clone(),
                 publisher_of_database_changes.clone(),
-                worker_capacity,
+                capacity_of_ludii_workers.process_capacity,
+                topology_of_ludii_workers.slots_per_process,
+                capacity_of_ludii_workers.execution_slot_capacity,
                 admission_of_jvm_processes,
             );
             tauri::async_runtime::block_on(coordinator.recover_interrupted())?;

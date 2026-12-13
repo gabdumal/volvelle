@@ -9,10 +9,10 @@ import kotlinx.coroutines.runBlocking
 import java.io.PrintStream
 
 /**
- * Reusable isolated JVM entry point. The service retains its Ludii loader and exposes one
- * admitted Trial slot by default. Two slots require the explicit Phase 2 environment opt-in and
- * are restricted to the executor's source-audited workload allowlist. This entry point does not
- * initialize inspection or probe services.
+ * Reusable supervised JVM shard entry point. The service retains its Ludii loader and exposes one
+ * admitted Trial slot by default. The explicit two-slot setting allows only the executor's
+ * source-audited workload to overlap; all other requests are accepted exclusively. This entry
+ * point does not initialize inspection or probe services.
  */
 class ApplicationOfSimulationWorker {
     fun run(protocolOutput: PrintStream) {
@@ -32,7 +32,7 @@ class ApplicationOfSimulationWorker {
             }
         System.err.println(
             "Ludii simulation worker configured with $experimentalParallelism Trial execution slot(s)" +
-                if (experimentalParallelism > 1) " (experimental allowlist enabled)" else "",
+                if (experimentalParallelism > 1) " (non-allowlisted requests are exclusive)" else "",
         )
         val workerService = ImplementationOfSimulationWorkerService(simulationService)
         try {

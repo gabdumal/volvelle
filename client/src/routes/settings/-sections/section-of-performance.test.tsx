@@ -71,10 +71,10 @@ describe("SectionOfPerformance", () => {
     expect(screen.getByText("Test OS")).toBeInTheDocument();
     expect(screen.getByText("30.6 GiB")).toBeInTheDocument();
     expect(screen.getByText("13.5 GiB")).toBeInTheDocument();
-    expect(screen.getByText("Current pool capacity")).toBeInTheDocument();
-    expect(screen.getByText("Saved capacity after restart")).toBeInTheDocument();
-    expect(screen.getAllByText("16 workers")).toHaveLength(COUNT_OF_EXPECTED_CAPACITY_LABELS);
-    expect(screen.getByRole("radio", { name: /All available workers/u })).toBeChecked();
+    expect(screen.getByText("Current Trial-slot capacity")).toBeInTheDocument();
+    expect(screen.getByText("Saved Trial-slot capacity after restart")).toBeInTheDocument();
+    expect(screen.getAllByText("16 Trial slots")).toHaveLength(COUNT_OF_EXPECTED_CAPACITY_LABELS);
+    expect(screen.getByRole("radio", { name: /All available slots/u })).toBeChecked();
   });
 
   it("explains when memory admission prevents starting worker processes", async () => {
@@ -87,9 +87,9 @@ describe("SectionOfPerformance", () => {
     renderSectionOfPerformance();
 
     await screen.findByText("Test CPU");
-    expect(screen.getAllByText("0 workers")).toHaveLength(COUNT_OF_EXPECTED_CAPACITY_LABELS);
+    expect(screen.getAllByText("0 Trial slots")).toHaveLength(COUNT_OF_EXPECTED_CAPACITY_LABELS);
     expect(
-      screen.getByText(/The current JVM memory budget leaves no simulation-worker process slot/u),
+      screen.getByText(/The current JVM memory budget leaves no Trial execution slots/u),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/VOLVELLE_JVM_MAX_HEAP_MIB or free system memory/u),
@@ -111,7 +111,7 @@ describe("SectionOfPerformance", () => {
 
     await screen.findByText("Test CPU");
     fireEvent.click(screen.getByRole("radio", { name: /Custom limit/u }));
-    fireEvent.change(screen.getByLabelText("Maximum simulation workers"), {
+    fireEvent.change(screen.getByLabelText("Maximum concurrent Trial slots"), {
       target: { value: String(COUNT_OF_CUSTOM_WORKERS) },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -125,10 +125,10 @@ describe("SectionOfPerformance", () => {
     });
     expect(
       await screen.findByText(
-        "Saved locally. Restart Volvelle for the saved worker capacity to take effect.",
+        "Saved locally. Restart Volvelle for the saved Trial-slot limit to take effect.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("16 workers")).toBeInTheDocument();
-    expect(screen.getByText("4 workers")).toBeInTheDocument();
+    expect(screen.getByText("16 Trial slots")).toBeInTheDocument();
+    expect(screen.getByText("4 Trial slots")).toBeInTheDocument();
   });
 });

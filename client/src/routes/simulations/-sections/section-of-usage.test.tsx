@@ -92,7 +92,7 @@ describe("SectionOfUsage", () => {
     expect(screen.getByText("42%")).toBeInTheDocument();
     expect(screen.getByText("System memory")).toBeInTheDocument();
     expect(screen.getByText("17.1 / 30.6 GiB")).toBeInTheDocument();
-    expect(screen.getByText("Simulation workers")).toBeInTheDocument();
+    expect(screen.getByText("Trial execution slots")).toBeInTheDocument();
     expect(screen.getByText("6 / 16")).toBeInTheDocument();
   });
 

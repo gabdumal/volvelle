@@ -208,7 +208,7 @@ async fn associate_variant_with_origin(
 }
 
 #[tokio::test]
-async fn initial_schema_contains_the_option_item_origin_and_variant_model() {
+async fn current_schema_contains_the_option_item_origin_and_variant_model() {
     let (_directory, database) = support::temporary_database().await;
 
     let applied_migrations: Vec<(i64, String)> =
@@ -216,7 +216,13 @@ async fn initial_schema_contains_the_option_item_origin_and_variant_model() {
             .fetch_all(&database)
             .await
             .unwrap();
-    assert_eq!(applied_migrations, vec![(1, "initial schema".to_owned())]);
+    assert_eq!(
+        applied_migrations,
+        vec![
+            (1, "initial schema".to_owned()),
+            (2, "allow multiple running trials per worker".to_owned(),),
+        ]
+    );
 
     let tables = names_of_database_objects(&database, "table").await;
     for table in [
@@ -363,10 +369,21 @@ async fn initial_schema_contains_the_option_item_origin_and_variant_model() {
         "ux_single_default_game_origin_definition",
         "ux_variants_of_prototype_id_of_prototype_key_of_name",
         "ux_single_active_simulation",
-        "ux_running_trial_per_worker",
+        "ix_running_trials_by_worker",
     ] {
         assert!(indexes.contains(index), "missing index {index}");
     }
+    assert!(
+        !indexes.contains("ux_running_trial_per_worker"),
+        "the obsolete one-running-Trial-per-JVM uniqueness index must be removed",
+    );
+    let is_unique_running_worker_index = sqlx::query_scalar::<_, i64>(
+        r#"SELECT "unique" FROM pragma_index_list('trials_of_simulation') WHERE name = 'ix_running_trials_by_worker'"#,
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(is_unique_running_worker_index, 0);
 
     let triggers = names_of_database_objects(&database, "trigger").await;
     for trigger in [
