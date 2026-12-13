@@ -16,7 +16,8 @@ import { StateOfPendingContent } from "@/shared/components/feedback/states/state
 import { Section } from "@/shared/components/layout/section";
 import { Progress, ProgressLabel, ProgressValue } from "@/shared/components/ui/progress";
 import { reportError } from "@/shared/diagnostics/report-error";
-import { formatPercentage, percentageOfTotal } from "@/shared/lib/numbers";
+import { formatMemoryInGibibytes } from "@/shared/lib/format-memory-in-gibibytes";
+import { formatPercentage, percentageOfByteCount, percentageOfTotal } from "@/shared/lib/numbers";
 
 interface PropsOfSectionOfUsage {
   onRetry: () => Promise<void>;
@@ -31,11 +32,6 @@ interface PropsOfUsageIndicator {
 
 const INITIAL_COUNT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS = 0;
 const INCREMENT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS = 1;
-
-const BYTES_PER_GIBIBYTE = 1_073_741_824;
-const DECIMAL_PLACES_OF_MEMORY = 1;
-const formatMemoryInGibibytes = (bytes: number): string =>
-  (bytes / BYTES_PER_GIBIBYTE).toFixed(DECIMAL_PLACES_OF_MEMORY);
 
 const UsageIndicator = ({ label, percentage, value }: PropsOfUsageIndicator) => (
   <Progress aria-label={`${label}: ${value}`} className="w-full gap-1" value={percentage}>
@@ -260,7 +256,7 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
         );
 
       case "data": {
-        const percentageOfMemoryUsed = percentageOfTotal(
+        const percentageOfMemoryUsed = percentageOfByteCount(
           stateOfMachineResourceUsage.data.usedMemoryBytes,
           stateOfMachineResourceUsage.data.totalMemoryBytes,
         );

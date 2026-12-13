@@ -6,7 +6,7 @@
 
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 
 pub const EVENT_OF_MACHINE_RESOURCE_USAGE: &str = "machine-resource-usage";
@@ -40,6 +40,9 @@ impl CapabilitiesOfMachine {
                 .with_memory(MemoryRefreshKind::everything()),
         );
 
+        let total_memory_bytes = system.total_memory();
+        let available_memory_bytes = system.available_memory().min(total_memory_bytes);
+
         Self {
             cpu_model: system
                 .cpus()
@@ -50,8 +53,8 @@ impl CapabilitiesOfMachine {
             physical_core_count: system.physical_core_count(),
             logical_processor_count: system.cpus().len().max(1),
             available_parallelism: available_parallelism_of_process(),
-            total_memory_bytes: system.total_memory(),
-            available_memory_bytes: system.available_memory(),
+            total_memory_bytes,
+            available_memory_bytes,
             operating_system: System::long_os_version()
                 .or_else(System::name)
                 .unwrap_or_else(|| std::env::consts::OS.to_owned()),
@@ -66,24 +69,33 @@ impl CapabilitiesOfMachine {
 pub struct UsageOfMachineResources {
     /// Overall system CPU utilization, from 0.0 to 100.0.
     pub cpu_usage_percent: f32,
+    #[serde(serialize_with = "serialize_memory_bytes_as_decimal_string")]
     pub used_memory_bytes: u64,
+    #[serde(serialize_with = "serialize_memory_bytes_as_decimal_string")]
     pub total_memory_bytes: u64,
+    #[serde(serialize_with = "serialize_memory_bytes_as_decimal_string")]
     pub available_memory_bytes: u64,
 }
 
-/// Maintains sysinfo's sampling state so CPU utilization can be measured over time.
-pub struct MonitorOfMachineResources {
-    system: Mutex<System>,
+fn serialize_memory_bytes_as_decimal_string<S>(
+    bytes: &u64,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    serializer.serialize_str(&bytes.to_string())
 }
 
-impl Default for MonitorOfMachineResources {
-    fn default() -> Self {
-        Self::new()
-    }
+/// Maintains sysinfo's sampling state so CPU utilization can be measured over time.
+/// The total-memory value comes from the app's shared startup capability snapshot.
+pub struct MonitorOfMachineResources {
+    system: Mutex<System>,
+    total_memory_bytes: u64,
 }
 
 impl MonitorOfMachineResources {
-    pub fn new() -> Self {
+    pub fn new(total_memory_bytes: u64) -> Self {
         let system = System::new_with_specifics(
             RefreshKind::nothing()
                 .with_cpu(CpuRefreshKind::everything())
@@ -92,6 +104,7 @@ impl MonitorOfMachineResources {
 
         Self {
             system: Mutex::new(system),
+            total_memory_bytes,
         }
     }
 
@@ -105,12 +118,12 @@ impl MonitorOfMachineResources {
         system.refresh_cpu_usage();
         system.refresh_memory();
 
-        let total_memory_bytes = system.total_memory();
-        let available_memory_bytes = system.available_memory();
+        let total_memory_bytes = self.total_memory_bytes;
+        let available_memory_bytes = system.available_memory().min(total_memory_bytes);
 
         UsageOfMachineResources {
             cpu_usage_percent: system.global_cpu_usage(),
-            used_memory_bytes: total_memory_bytes.saturating_sub(available_memory_bytes),
+            used_memory_bytes: total_memory_bytes - available_memory_bytes,
             total_memory_bytes,
             available_memory_bytes,
         }
@@ -134,7 +147,8 @@ mod tests {
 
     #[test]
     fn resource_monitor_reports_consistent_memory_measurements() {
-        let monitor = MonitorOfMachineResources::new();
+        let capabilities = CapabilitiesOfMachine::detect();
+        let monitor = MonitorOfMachineResources::new(capabilities.total_memory_bytes);
         let usage = monitor.sample();
 
         assert!(usage.cpu_usage_percent.is_finite());
@@ -144,5 +158,22 @@ mod tests {
             usage.used_memory_bytes,
             usage.total_memory_bytes - usage.available_memory_bytes
         );
+        assert_eq!(usage.total_memory_bytes, capabilities.total_memory_bytes);
+    }
+
+    #[test]
+    fn serializes_memory_byte_counts_as_exact_decimal_strings() {
+        let usage = UsageOfMachineResources {
+            cpu_usage_percent: 0.0,
+            used_memory_bytes: u64::MAX,
+            total_memory_bytes: u64::MAX,
+            available_memory_bytes: 0,
+        };
+
+        let serialized = serde_json::to_value(usage).expect("resource usage should serialize");
+
+        assert_eq!(serialized["usedMemoryBytes"], u64::MAX.to_string());
+        assert_eq!(serialized["totalMemoryBytes"], u64::MAX.to_string());
+        assert_eq!(serialized["availableMemoryBytes"], "0");
     }
 }

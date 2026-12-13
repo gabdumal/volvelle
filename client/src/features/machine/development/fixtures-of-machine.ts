@@ -1,21 +1,21 @@
 import type { EventOfMachineResourceUsage } from "@/shared/api/events";
 import type { ResponseOfMachineSettings_Serialize } from "@/shared/api/generated/machine/commands";
 
-const BYTES_PER_GIBIBYTE = 1_073_741_824;
+const BYTES_PER_GIBIBYTE = 1_073_741_824n;
 const CPU_USAGE_PERCENT = 42;
 const COUNT_OF_AVAILABLE_PARALLELISM = 16;
 const COUNT_OF_LOGICAL_PROCESSORS = 16;
 const COUNT_OF_PHYSICAL_CORES = 8;
-const GIBIBYTES_OF_AVAILABLE_MEMORY = 14;
-const GIBIBYTES_OF_TOTAL_MEMORY = 32;
-const GIBIBYTES_OF_USED_MEMORY = 18;
+const GIBIBYTES_OF_AVAILABLE_MEMORY = 14n;
+const GIBIBYTES_OF_TOTAL_MEMORY = 32n;
+const GIBIBYTES_OF_USED_MEMORY = 18n;
 const MILLISECONDS_OF_WORKER_PREFERENCE_SAVE_ERROR_DELAY = 500;
 
 const MACHINE_RESOURCE_USAGE: EventOfMachineResourceUsage = {
-  availableMemoryBytes: GIBIBYTES_OF_AVAILABLE_MEMORY * BYTES_PER_GIBIBYTE,
+  availableMemoryBytes: String(GIBIBYTES_OF_AVAILABLE_MEMORY * BYTES_PER_GIBIBYTE),
   cpuUsagePercent: CPU_USAGE_PERCENT,
-  totalMemoryBytes: GIBIBYTES_OF_TOTAL_MEMORY * BYTES_PER_GIBIBYTE,
-  usedMemoryBytes: GIBIBYTES_OF_USED_MEMORY * BYTES_PER_GIBIBYTE,
+  totalMemoryBytes: String(GIBIBYTES_OF_TOTAL_MEMORY * BYTES_PER_GIBIBYTE),
+  usedMemoryBytes: String(GIBIBYTES_OF_USED_MEMORY * BYTES_PER_GIBIBYTE),
 };
 
 const MACHINE_SETTINGS: ResponseOfMachineSettings_Serialize = {

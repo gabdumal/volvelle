@@ -2,6 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import CONFIGURATION_OF_DEVELOPMENT_SCENARIOS from "@/app/composition/scenarios.example";
 import { SCHEMAS_OF_DEVELOPMENT_QUERIES } from "@/app/composition/schemas-of-development-queries";
+import {
+  MACHINE_RESOURCE_USAGE,
+  MACHINE_SETTINGS,
+} from "@/features/machine/development/fixtures-of-machine";
 import { validateDevelopmentScenarios } from "@/shared/development/validate-development-scenarios";
 
 const IDS_OF_SCENARIOS_WITH_DETERMINISTIC_LOADING_AND_ERROR_STATES = [
@@ -32,6 +36,28 @@ describe("reference development scenarios", () => {
         SCHEMAS_OF_DEVELOPMENT_QUERIES,
       ),
     ).not.toThrow();
+  });
+
+  it("keeps machine settings and queue resource-usage scenarios on the same fixture", () => {
+    const idsOfResourceUsageScenarios = [
+      "simulation-queue:system-resource-usage-error",
+      "simulation-queue:system-resource-usage-loading",
+      "simulation-queue:system-resource-usage-populated",
+      "simulation-queue:system-resource-usage-refresh-error",
+    ] as const;
+
+    expect(MACHINE_RESOURCE_USAGE.totalMemoryBytes).toBe(
+      MACHINE_SETTINGS.capabilities.totalMemoryBytes,
+    );
+    expect(MACHINE_RESOURCE_USAGE.availableMemoryBytes).toBe(
+      MACHINE_SETTINGS.capabilities.availableMemoryBytes,
+    );
+
+    for (const idOfScenario of idsOfResourceUsageScenarios) {
+      expect(
+        CONFIGURATION_OF_DEVELOPMENT_SCENARIOS.scenarios[idOfScenario].queries["machine:settings"],
+      ).toEqual({ data: MACHINE_SETTINGS, state: "success" });
+    }
   });
 
   it("includes focused cold-loading and failure states for page-level resources", () => {

@@ -27,19 +27,15 @@ import {
 } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
+import { formatMemoryInGibibytes } from "@/shared/lib/format-memory-in-gibibytes";
 import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 
-const BYTES_PER_GIBIBYTE = 1_073_741_824;
-const DECIMAL_PLACES_OF_MEMORY = 1;
 const MINIMUM_COUNT_OF_SIMULATION_WORKERS = 1;
 
 type ModeOfSimulationWorkers = SimulationWorkerPreference["mode"];
 
 const isModeOfSimulationWorkers = (value: unknown): value is ModeOfSimulationWorkers =>
   value === "all_available" || value === "limited";
-
-const formatMemoryInGibibytes = (bytes: string): string =>
-  `${(Number(bytes) / BYTES_PER_GIBIBYTE).toFixed(DECIMAL_PLACES_OF_MEMORY)} GiB`;
 
 const SectionOfPerformance = () => {
   const queryClient = useQueryClient();
@@ -259,8 +255,8 @@ const SectionOfPerformance = () => {
       <FieldSet>
         <FieldLegend>Machine information</FieldLegend>
         <FieldDescription>
-          Hardware and operating-system information detected on this computer. These values are
-          informational and are not application resource limits.
+          Hardware and operating-system information captured when Volvelle starts. These values are
+          informational, not application limits.
         </FieldDescription>
         <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-4">
           <EntryOfDescriptionList
@@ -315,17 +311,19 @@ const SectionOfPerformance = () => {
             term={<span className="text-sm font-normal text-muted-foreground">Total memory</span>}
             valueClassName="font-medium wrap-anywhere"
           >
-            {formatMemoryInGibibytes(capabilities.totalMemoryBytes)}
+            {formatMemoryInGibibytes(capabilities.totalMemoryBytes)} GiB
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={
-              <span className="text-sm font-normal text-muted-foreground">Available memory</span>
+              <span className="text-sm font-normal text-muted-foreground">
+                Available memory at startup
+              </span>
             }
             valueClassName="font-medium wrap-anywhere"
           >
-            {formatMemoryInGibibytes(capabilities.availableMemoryBytes)}
+            {formatMemoryInGibibytes(capabilities.availableMemoryBytes)} GiB
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"

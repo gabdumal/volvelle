@@ -11,6 +11,7 @@ const COUNT_OF_CUSTOM_WORKERS = 4;
 const BYTES_OF_TOTAL_MEMORY = "32000";
 const BYTES_OF_AVAILABLE_MEMORY = "12000";
 const NUMERIC_MEMORY_BYTES_FOR_REJECTION = 32_000;
+const MEMORY_BYTE_COUNT_ABOVE_UNSIGNED_64_BIT_MAXIMUM = "18446744073709551616";
 const MACHINE_SETTINGS = {
   activeWorkerCapacity: COUNT_OF_ACTIVE_WORKERS,
   capabilities: {
@@ -45,6 +46,42 @@ describe("machine settings schemas", () => {
         capabilities,
       }).success,
     ).toBe(true);
+  });
+
+  it("rejects memory byte counts outside the unsigned 64-bit range", () => {
+    expect(
+      SCHEMA_OF_MACHINE_SETTINGS.safeParse({
+        ...MACHINE_SETTINGS,
+        capabilities: {
+          ...MACHINE_SETTINGS.capabilities,
+          totalMemoryBytes: MEMORY_BYTE_COUNT_ABOVE_UNSIGNED_64_BIT_MAXIMUM,
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects available memory greater than total memory", () => {
+    expect(
+      SCHEMA_OF_MACHINE_SETTINGS.safeParse({
+        ...MACHINE_SETTINGS,
+        capabilities: {
+          ...MACHINE_SETTINGS.capabilities,
+          availableMemoryBytes: "32001",
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects non-decimal memory byte strings", () => {
+    expect(
+      SCHEMA_OF_MACHINE_SETTINGS.safeParse({
+        ...MACHINE_SETTINGS,
+        capabilities: {
+          ...MACHINE_SETTINGS.capabilities,
+          totalMemoryBytes: "not-a-byte-count",
+        },
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects numeric memory byte values that could lose 64-bit precision", () => {

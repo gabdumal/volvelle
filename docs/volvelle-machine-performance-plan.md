@@ -62,7 +62,7 @@ The machine-capabilities snapshot should include:
 
 Use the Rust `sysinfo` crate for processor details, memory information, and live system resource measurements.
 
-Hardware information is runtime information. It should be detected when the application starts and refreshed when appropriate, rather than persisted as a machine preference.
+Hardware capabilities are detected once when the application starts and remain the Settings snapshot for that session; they are not persisted as machine preferences. Live resource measurements are refreshed independently, while reusing the startup total-memory baseline so the Settings and Usage totals stay aligned.
 
 ### 3.2 Privacy
 
@@ -190,14 +190,14 @@ Display only these primary indicators:
 Use compact progress bars with clear numerical values. For example:
 
 - CPU: `42%`
-- Memory: `18.4 / 32 GB`
+- Memory: `18.4 / 32.0 GiB`
 - Simulation workers: `6 / 16`
 
 These numbers are illustrative only.
 
 ### 6.2 Meaning and labeling
 
-CPU and memory indicators describe system-wide resource usage. They do not represent limits enforced by Volvelle.
+CPU and memory indicators describe system-wide resource usage. They do not represent limits enforced by Volvelle. All memory quantities shown by Volvelle use binary GiB, where 1 GiB is exactly 1,073,741,824 bytes; do not label binary quantities as GB. Settings shows the startup capability snapshot, including its available-memory measurement. Usage derives used memory as total minus currently available memory; this is system-wide memory accounting, not Volvelle's process RSS or a JVM heap measurement. It uses the same total-memory baseline captured at startup, so its total cannot drift from the Settings total during one application session.
 
 The simulation-worker indicator describes Volvelle's own activity and capacity. Its numerator is the number of currently active workers; its denominator is the effective worker capacity.
 
@@ -255,7 +255,7 @@ Implemented machine command responsibilities:
 
 | Command | Responsibility |
 | --- | --- |
-| `get_machine_settings` | Return a fresh hardware-capabilities snapshot, the saved worker preference, the active worker-pool capacity, and the capacity that would apply after restart. |
+| `get_machine_settings` | Return the application-start machine-capabilities snapshot, the saved worker preference, the active worker-pool capacity, and the capacity that would apply after restart. |
 | `update_simulation_worker_preference` | Validate and persist the requested worker preference in the local Tauri Store; do not resize the running pool. |
 
 The Usage section continues to receive live CPU/RAM measurements through the `machine-resource-usage` Tauri event and active/maximum worker counts through the simulation queue-status projection.
@@ -340,7 +340,7 @@ Adapt the exact paths to the current repository structure and established module
 
 **Frontend lint/type-check follow-up:** The worker-usage refresh test now references the named refresh-interval constant; the resource schema uses Zod 4 number validation without the deprecated `finite()` method and names the CPU percentage bounds; the Usage fixture names its memory-size constants; and the custom progress value uses Base UI's render-function contract. These changes address the lint and TypeScript diagnostics reported while running `pnpm check:fix`.
 
-**Specta BigInt export follow-up:** Specta rejects Rust `usize`/`u64` fields in exported contracts. `CapabilitiesOfMachine` is now an internal runtime type without `specta::Type`; `CapabilitiesOfMachineForSettings` is the TypeScript-safe settings projection. Counts cross the command boundary as `u32`, worker capacities and the custom limit are `u32`, and memory byte totals cross as decimal strings to preserve all `u64` precision. The frontend schema validates decimal strings and converts them to numbers only when formatting human-readable GiB values.
+**Specta BigInt export follow-up:** Specta rejects Rust `usize`/`u64` fields in exported contracts. `CapabilitiesOfMachine` is now an internal runtime type without `specta::Type`; `CapabilitiesOfMachineForSettings` is the TypeScript-safe settings projection. Counts cross the command boundary as `u32`, worker capacities and the custom limit are `u32`, and memory byte totals cross both command and event boundaries as decimal strings to preserve all `u64` precision. The frontend schemas validate decimal strings; the shared formatter uses integer arithmetic and never converts memory byte counts to JavaScript numbers.
 
 **Settings mutation test follow-up:** The worker-preference save test asserts the preference passed as the first mutation-function argument and does not compare React Query’s second `MutationFunctionContext` argument. TanStack Query supplies that context when invoking a mutation function; it is execution metadata, not part of the machine-preference API payload.
 

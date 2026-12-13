@@ -13,14 +13,19 @@ use super::{
     errors::CommandErrorOfMachineSettings,
 };
 
-/// Returns current machine capabilities and the saved/running simulation worker settings.
+/// Returns the startup machine-capability snapshot and the saved/running worker settings.
 #[tauri::command]
 #[specta::specta]
 pub fn get_machine_settings(
+    capabilities: State<'_, CapabilitiesOfMachine>,
     coordinator: State<'_, CoordinatorOfSimulations>,
     settings: State<'_, StateOfMachineSettings>,
 ) -> ResponseOfMachineSettings {
-    response_of_machine_settings(coordinator.worker_capacity(), settings.preference())
+    response_of_machine_settings(
+        capabilities.inner().clone(),
+        coordinator.worker_capacity(),
+        settings.preference(),
+    )
 }
 
 /// Persists a machine-local simulation worker preference for the next application launch.
@@ -29,10 +34,10 @@ pub fn get_machine_settings(
 #[specta::specta]
 pub fn update_simulation_worker_preference(
     request: RequestToUpdateSimulationWorkerPreference,
+    capabilities: State<'_, CapabilitiesOfMachine>,
     coordinator: State<'_, CoordinatorOfSimulations>,
     settings: State<'_, StateOfMachineSettings>,
 ) -> Result<ResponseOfMachineSettings, CommandErrorOfMachineSettings> {
-    let capabilities = CapabilitiesOfMachine::detect();
     request
         .preference
         .validate_for_available_parallelism(capabilities.available_parallelism)
@@ -42,20 +47,17 @@ pub fn update_simulation_worker_preference(
         .save_preference(request.preference, capabilities.available_parallelism)
         .map_err(CommandErrorOfMachineSettings::storage)?;
 
-    Ok(ResponseOfMachineSettings::new(
-        capabilities,
-        request.preference,
+    Ok(response_of_machine_settings(
+        capabilities.inner().clone(),
         coordinator.worker_capacity(),
+        request.preference,
     ))
 }
 
 fn response_of_machine_settings(
+    capabilities: CapabilitiesOfMachine,
     active_worker_capacity: usize,
     preference: PreferenceOfSimulationWorkers,
 ) -> ResponseOfMachineSettings {
-    ResponseOfMachineSettings::new(
-        CapabilitiesOfMachine::detect(),
-        preference,
-        active_worker_capacity,
-    )
+    ResponseOfMachineSettings::new(capabilities, preference, active_worker_capacity)
 }

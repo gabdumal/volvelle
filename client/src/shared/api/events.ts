@@ -14,10 +14,10 @@ const EVENT_OF_SIMULATION_DATA_CHANGED = "simulation-data-changed" as const;
 
 /** Periodic system-wide CPU and memory measurements used by the Usage section. */
 interface EventOfMachineResourceUsage {
-  availableMemoryBytes: number;
+  availableMemoryBytes: string;
   cpuUsagePercent: number;
-  totalMemoryBytes: number;
-  usedMemoryBytes: number;
+  totalMemoryBytes: string;
+  usedMemoryBytes: string;
 }
 
 const EVENT_OF_MACHINE_RESOURCE_USAGE = "machine-resource-usage" as const;

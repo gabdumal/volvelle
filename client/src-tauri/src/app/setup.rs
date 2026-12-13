@@ -314,6 +314,7 @@ pub fn run() {
                 }
             };
             let capabilities_of_machine = CapabilitiesOfMachine::detect();
+            let total_memory_bytes = capabilities_of_machine.total_memory_bytes;
             let state_of_machine_settings =
                 StateOfMachineSettings::load(store_of_machine_settings);
             let worker_capacity = state_of_machine_settings
@@ -352,7 +353,7 @@ pub fn run() {
 
             // Prime sysinfo's CPU counters before the first published measurement.
             // System CPU utilization is derived from two successive samples.
-            let monitor_of_machine_resources = MonitorOfMachineResources::new();
+            let monitor_of_machine_resources = MonitorOfMachineResources::new(total_memory_bytes);
             monitor_of_machine_resources.sample();
             let handle_of_application = application.handle().clone();
             tauri::async_runtime::spawn(async move {

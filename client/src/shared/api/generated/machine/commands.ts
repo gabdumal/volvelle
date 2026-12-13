@@ -5,7 +5,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	/**  Returns current machine capabilities and the saved/running simulation worker settings. */
+	/**  Returns the startup machine-capability snapshot and the saved/running worker settings. */
 	getMachineSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ResponseOfMachineSettings_Serialize>("get_machine_settings", undefined, options),
 	/**
 	 *  Persists a machine-local simulation worker preference for the next application launch.
@@ -16,7 +16,8 @@ export const commands = {
 
 /* Types */
 /**
- *  Machine capability values projected into types that are safe for the TypeScript API.
+ *  Machine capability values captured when the application starts and projected into
+ *  types that are safe for the TypeScript API.
  * 
  *  Rust uses platform-sized counts and 64-bit byte measurements internally. The frontend
  *  transport uses fixed-width counts and decimal strings for byte quantities so Specta
@@ -25,7 +26,8 @@ export const commands = {
 export type CapabilitiesOfMachineForSettings = CapabilitiesOfMachineForSettings_Serialize | CapabilitiesOfMachineForSettings_Deserialize;
 
 /**
- *  Machine capability values projected into types that are safe for the TypeScript API.
+ *  Machine capability values captured when the application starts and projected into
+ *  types that are safe for the TypeScript API.
  * 
  *  Rust uses platform-sized counts and 64-bit byte measurements internally. The frontend
  *  transport uses fixed-width counts and decimal strings for byte quantities so Specta
@@ -43,7 +45,8 @@ export type CapabilitiesOfMachineForSettings_Deserialize = {
 };
 
 /**
- *  Machine capability values projected into types that are safe for the TypeScript API.
+ *  Machine capability values captured when the application starts and projected into
+ *  types that are safe for the TypeScript API.
  * 
  *  Rust uses platform-sized counts and 64-bit byte measurements internally. The frontend
  *  transport uses fixed-width counts and decimal strings for byte quantities so Specta
@@ -78,14 +81,14 @@ export type RequestToUpdateSimulationWorkerPreference = {
 };
 
 /**
- *  Current machine capabilities and the worker configuration used by this session
- *  and the next session.
+ *  The application-start machine-capability snapshot and the worker configuration
+ *  used by this session and the next session.
  */
 export type ResponseOfMachineSettings = ResponseOfMachineSettings_Serialize | ResponseOfMachineSettings_Deserialize;
 
 /**
- *  Current machine capabilities and the worker configuration used by this session
- *  and the next session.
+ *  The application-start machine-capability snapshot and the worker configuration
+ *  used by this session and the next session.
  */
 export type ResponseOfMachineSettings_Deserialize = {
 	capabilities: CapabilitiesOfMachineForSettings_Deserialize,
@@ -95,8 +98,8 @@ export type ResponseOfMachineSettings_Deserialize = {
 };
 
 /**
- *  Current machine capabilities and the worker configuration used by this session
- *  and the next session.
+ *  The application-start machine-capability snapshot and the worker configuration
+ *  used by this session and the next session.
  */
 export type ResponseOfMachineSettings_Serialize = {
 	capabilities: CapabilitiesOfMachineForSettings_Serialize,

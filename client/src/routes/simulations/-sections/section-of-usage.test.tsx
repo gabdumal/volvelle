@@ -17,7 +17,6 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 type HandlerOfMachineResourceUsage = (event: { payload: unknown }) => void;
 
-const BYTES_PER_GIBIBYTE = 1_073_741_824;
 const COUNT_OF_LEASED_WORKERS = 6;
 const COUNT_OF_QUEUED_SIMULATIONS = 0;
 const COUNT_OF_WORKER_POOL_CAPACITY = 16;
@@ -25,16 +24,16 @@ const CPU_USAGE_PERCENT = 42;
 const COUNT_OF_EXPECTED_LISTENERS = 1;
 const COUNT_OF_EXPECTED_RETRY_LISTENERS = 2;
 const LABEL_OF_PENDING_SYSTEM_RESOURCE_USAGE = "Collecting system resource usage…";
-const ONE_BYTE = 1;
+const ONE_BYTE = 1n;
 const INVALID_CPU_USAGE_PERCENT = 101;
-const GIBIBYTES_OF_AVAILABLE_MEMORY = 14;
-const GIBIBYTES_OF_TOTAL_MEMORY = 32;
-const GIBIBYTES_OF_USED_MEMORY = 18;
+const AVAILABLE_MEMORY_BYTES = "14500000000";
+const TOTAL_MEMORY_BYTES = "32900000000";
+const USED_MEMORY_BYTES = "18400000000";
 const USAGE_OF_MACHINE_RESOURCES = {
-  availableMemoryBytes: GIBIBYTES_OF_AVAILABLE_MEMORY * BYTES_PER_GIBIBYTE,
+  availableMemoryBytes: AVAILABLE_MEMORY_BYTES,
   cpuUsagePercent: CPU_USAGE_PERCENT,
-  totalMemoryBytes: GIBIBYTES_OF_TOTAL_MEMORY * BYTES_PER_GIBIBYTE,
-  usedMemoryBytes: GIBIBYTES_OF_USED_MEMORY * BYTES_PER_GIBIBYTE,
+  totalMemoryBytes: TOTAL_MEMORY_BYTES,
+  usedMemoryBytes: USED_MEMORY_BYTES,
 };
 const STATUS_OF_SIMULATION_QUEUE: ResponseOfSimulationQueueStatus_Serialize = {
   countOfLeasedWorkers: COUNT_OF_LEASED_WORKERS,
@@ -92,7 +91,7 @@ describe("SectionOfUsage", () => {
     expect(await screen.findByText("System CPU")).toBeInTheDocument();
     expect(screen.getByText("42%")).toBeInTheDocument();
     expect(screen.getByText("System memory")).toBeInTheDocument();
-    expect(screen.getByText("18.0 / 32.0 GiB")).toBeInTheDocument();
+    expect(screen.getByText("17.1 / 30.6 GiB")).toBeInTheDocument();
     expect(screen.getByText("Simulation workers")).toBeInTheDocument();
     expect(screen.getByText("6 / 16")).toBeInTheDocument();
   });
@@ -200,7 +199,9 @@ describe("SectionOfUsage", () => {
         handler({
           payload: {
             ...USAGE_OF_MACHINE_RESOURCES,
-            availableMemoryBytes: USAGE_OF_MACHINE_RESOURCES.availableMemoryBytes - ONE_BYTE,
+            availableMemoryBytes: String(
+              BigInt(USAGE_OF_MACHINE_RESOURCES.availableMemoryBytes) - ONE_BYTE,
+            ),
           },
         });
       }

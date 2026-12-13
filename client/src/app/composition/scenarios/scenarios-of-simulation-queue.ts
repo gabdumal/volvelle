@@ -3,7 +3,10 @@ import type {
   ScenarioOfDevelopment,
 } from "@/shared/development/types-of-development-scenarios";
 
-import { MACHINE_RESOURCE_USAGE } from "@/features/machine/development/fixtures-of-machine";
+import {
+  MACHINE_RESOURCE_USAGE,
+  MACHINE_SETTINGS,
+} from "@/features/machine/development/fixtures-of-machine";
 import {
   EMPTY_QUEUED_SIMULATIONS,
   QUEUED_SIMULATIONS,
@@ -156,15 +159,24 @@ export const SCENARIOS_OF_SIMULATION_QUEUE = {
       error: { message: "System resource usage could not be collected." },
       state: "error",
     },
-    queries: QUERIES_OF_EMPTY_SIMULATION_QUEUE,
+    queries: {
+      ...QUERIES_OF_EMPTY_SIMULATION_QUEUE,
+      "machine:settings": successfulQuery(MACHINE_SETTINGS),
+    },
   },
   "simulation-queue:system-resource-usage-loading": {
     machineResourceUsage: { state: "pending" },
-    queries: QUERIES_OF_EMPTY_SIMULATION_QUEUE,
+    queries: {
+      ...QUERIES_OF_EMPTY_SIMULATION_QUEUE,
+      "machine:settings": successfulQuery(MACHINE_SETTINGS),
+    },
   },
   "simulation-queue:system-resource-usage-populated": {
     machineResourceUsage: { data: MACHINE_RESOURCE_USAGE, state: "success" },
-    queries: QUERIES_OF_EMPTY_SIMULATION_QUEUE,
+    queries: {
+      ...QUERIES_OF_EMPTY_SIMULATION_QUEUE,
+      "machine:settings": successfulQuery(MACHINE_SETTINGS),
+    },
   },
   "simulation-queue:system-resource-usage-refresh-error": {
     machineResourceUsage: {
@@ -172,7 +184,10 @@ export const SCENARIOS_OF_SIMULATION_QUEUE = {
       error: { message: "System resource usage could not be refreshed." },
       state: "refresh-error",
     },
-    queries: QUERIES_OF_EMPTY_SIMULATION_QUEUE,
+    queries: {
+      ...QUERIES_OF_EMPTY_SIMULATION_QUEUE,
+      "machine:settings": successfulQuery(MACHINE_SETTINGS),
+    },
   },
   "simulation-queue:waiting-queue-error": {
     queries: {

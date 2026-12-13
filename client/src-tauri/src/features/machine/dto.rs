@@ -5,7 +5,8 @@ use crate::infrastructure::{
     machine_resources::CapabilitiesOfMachine, machine_settings::PreferenceOfSimulationWorkers,
 };
 
-/// Machine capability values projected into types that are safe for the TypeScript API.
+/// Machine capability values captured when the application starts and projected into
+/// types that are safe for the TypeScript API.
 ///
 /// Rust uses platform-sized counts and 64-bit byte measurements internally. The frontend
 /// transport uses fixed-width counts and decimal strings for byte quantities so Specta
@@ -42,8 +43,8 @@ fn count_for_typescript(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 
-/// Current machine capabilities and the worker configuration used by this session
-/// and the next session.
+/// The application-start machine-capability snapshot and the worker configuration
+/// used by this session and the next session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ResponseOfMachineSettings {

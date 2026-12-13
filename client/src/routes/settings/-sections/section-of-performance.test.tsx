@@ -25,17 +25,19 @@ const COUNT_OF_WORKERS = 16;
 const COUNT_OF_PHYSICAL_CORES = 8;
 const COUNT_OF_CUSTOM_WORKERS = 4;
 const COUNT_OF_EXPECTED_CAPACITY_LABELS = 2;
+const AVAILABLE_MEMORY_BYTES = "14500000000";
+const TOTAL_MEMORY_BYTES = "32900000000";
 const SETTINGS_OF_MACHINE: MachineSettings = {
   activeWorkerCapacity: COUNT_OF_WORKERS,
   capabilities: {
     architecture: "x86_64",
-    availableMemoryBytes: "12000",
+    availableMemoryBytes: AVAILABLE_MEMORY_BYTES,
     availableParallelism: COUNT_OF_WORKERS,
     cpuModel: "Test CPU",
     logicalProcessorCount: COUNT_OF_WORKERS,
     operatingSystem: "Test OS",
     physicalCoreCount: COUNT_OF_PHYSICAL_CORES,
-    totalMemoryBytes: "32000",
+    totalMemoryBytes: TOTAL_MEMORY_BYTES,
   },
   preference: { mode: "all_available" },
   workerCapacityAfterRestart: COUNT_OF_WORKERS,
@@ -65,7 +67,10 @@ describe("SectionOfPerformance", () => {
 
     expect(await screen.findByText("Test CPU")).toBeInTheDocument();
     expect(screen.getByText("Available parallelism")).toBeInTheDocument();
+    expect(screen.getByText("Available memory at startup")).toBeInTheDocument();
     expect(screen.getByText("Test OS")).toBeInTheDocument();
+    expect(screen.getByText("30.6 GiB")).toBeInTheDocument();
+    expect(screen.getByText("13.5 GiB")).toBeInTheDocument();
     expect(screen.getByText("Current pool capacity")).toBeInTheDocument();
     expect(screen.getByText("Saved capacity after restart")).toBeInTheDocument();
     expect(screen.getAllByText("16 workers")).toHaveLength(COUNT_OF_EXPECTED_CAPACITY_LABELS);
