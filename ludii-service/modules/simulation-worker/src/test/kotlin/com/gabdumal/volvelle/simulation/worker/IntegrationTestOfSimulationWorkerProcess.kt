@@ -112,7 +112,7 @@ class IntegrationTestOfSimulationWorkerProcess :
                             """.trimIndent(),
                     )
 
-                trialResponse shouldContain "\"status\":\"completed\""
+                trialResponse shouldContain """"status":"completed""""
                 trialResponse shouldContain "\"mappingsOfPlayersToAgentsAtInitialization\""
                 trialResponse shouldContain "\"mappingsOfPlayersToAgentsAtCompletion\""
                 trialResponse shouldContain "\"timingsOfAgents\""
@@ -138,7 +138,7 @@ class IntegrationTestOfSimulationWorkerProcess :
                         method = "simulation.executeTrial",
                         parameters = trialRequest(fixture, "000000000003"),
                     )
-                subsequentTrialResponse shouldContain "\"status\":\"completed\""
+                subsequentTrialResponse shouldContain """"status":"completed""""
                 subsequentTrialResponse shouldContain "\"serializedMoves\""
             } finally {
                 worker.outputStream.close()
@@ -210,7 +210,7 @@ class IntegrationTestOfSimulationWorkerProcess :
                         }.map { it.get(120, TimeUnit.SECONDS) }
 
                 responses.forEach { response ->
-                    response shouldContain "\"status\":\"completed\""
+                    response shouldContain """"status":"completed""""
                     response shouldContain "\"serializedMoves\""
                 }
             } finally {
@@ -290,7 +290,7 @@ private fun exchangeWithWorkerDirectly(
 ): String {
     val parametersClause = parameters?.let { ",\"params\":$it" }.orEmpty()
     val message =
-        "{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":${method.asJsonString()}$parametersClause}"
+        """{"jsonrpc":"2.0","id":$id,"method":${method.asJsonString()}$parametersClause}"""
     val bytes = message.toByteArray(UTF_8)
     worker.outputStream.apply {
         write("Content-Length: ${bytes.size}\r\n\r\n".toByteArray(UTF_8))
@@ -309,7 +309,7 @@ private fun exchangeWithWorker(
 ): String {
     val parametersClause = parameters?.let { ",\"params\":$it" }.orEmpty()
     val message =
-        "{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":${method.asJsonString()}$parametersClause}"
+        """{"jsonrpc":"2.0","id":$id,"method":${method.asJsonString()}$parametersClause}"""
     val bytes = message.toByteArray(UTF_8)
     worker.outputStream.apply {
         write("Content-Length: ${bytes.size}\r\n\r\n".toByteArray(UTF_8))

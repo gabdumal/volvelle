@@ -37,7 +37,7 @@ const isMemoryUsageConsistent = (
 };
 
 const SCHEMA_OF_MEMORY_BYTE_COUNT = z.string().refine(isMemoryByteCountWithinUnsigned64BitRange, {
-  message: "Memory byte count must be a decimal unsigned 64-bit integer.",
+  error: "Memory byte count must be a decimal unsigned 64-bit integer.",
 });
 
 export { isMemoryByteCountAtMost, isMemoryUsageConsistent, SCHEMA_OF_MEMORY_BYTE_COUNT };

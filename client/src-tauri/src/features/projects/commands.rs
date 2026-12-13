@@ -17,7 +17,6 @@ use super::{
 };
 
 #[tauri::command]
-#[specta::specta]
 pub async fn create_project(
     state: State<'_, StateOfApp>,
     request: RequestToCreateProject,
@@ -30,7 +29,6 @@ pub async fn create_project(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_project(
     state: State<'_, StateOfApp>,
     id: String,
@@ -43,7 +41,6 @@ pub async fn get_project(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_projects(
     state: State<'_, StateOfApp>,
 ) -> Result<Vec<ProjectInListOfProjects>, CommandErrorOfProject> {
@@ -54,7 +51,6 @@ pub async fn list_projects(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn update_project(
     state: State<'_, StateOfApp>,
     request: RequestToUpdateProject,
@@ -69,7 +65,6 @@ pub async fn update_project(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn delete_project(
     state: State<'_, StateOfApp>,
     coordinator: State<'_, CoordinatorOfSimulations>,

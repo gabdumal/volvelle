@@ -24,7 +24,7 @@ const SCHEMA_OF_MACHINE_RESOURCE_USAGE = z
         usage.availableMemoryBytes,
         usage.totalMemoryBytes,
       ),
-    { message: "Used and available memory must add up to total memory." },
+    { error: "Used and available memory must add up to total memory." },
   ) satisfies z.ZodType<EventOfMachineResourceUsage>;
 
 export { SCHEMA_OF_MACHINE_RESOURCE_USAGE };

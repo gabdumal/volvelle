@@ -15,8 +15,9 @@ The workspace includes project, prototype, and variant workflows; simulation cre
 - [Architecture](docs/architecture.md) — current system boundaries, domain and persistence invariants, frontend composition and loading, simulation scheduling and lifecycle, Ludii integration, and known limitations.
 - [Development guide](docs/development.md) — toolchain prerequisites, setup, run/build commands, generated bindings, development scenarios, checks, tests, database migrations, and packaged acceptance.
 - [Machine resources and performance settings](docs/machine-resources-and-performance.md) — implementation record for machine capability detection, local worker preferences, resource monitoring, and the Settings/Usage UI.
+- [Backend execution redesign](docs/backend-execution-redesign.md) — proposed memory-efficient JVM topology, Trial concurrency, seed isolation, Ludii compatibility constraints, and migration plan.
 
-The documentation directory contains the architecture guide, development guide, and machine resources/performance implementation record.
+The documentation directory contains the architecture guide, development guide, machine resources/performance implementation record, and proposed backend execution redesign.
 
 ## Repository layout
 
@@ -24,7 +25,7 @@ The documentation directory contains the architecture guide, development guide, 
 client/src/          React/TypeScript application, routes, features, and shared UI/infrastructure
 client/src-tauri/    Tauri shell, Rust domain/application code, SQLite schema, and Rust tests
 ludii-service/       Kotlin/JVM transport, Ludii service, sidecar, worker, and diagnostics modules
-docs/                Architecture, development, and machine-resource documentation
+docs/                Architecture, development, machine-resource, and backend redesign documentation
 AGENTS.md            Repository-specific coding-agent workflow and validation rules
 ```
 

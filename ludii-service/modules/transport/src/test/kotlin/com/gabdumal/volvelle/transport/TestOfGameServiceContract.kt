@@ -42,8 +42,8 @@ class TestOfGameServiceContract :
                     ),
                 )
             check(compileRequest.contains("\"selections\""))
-            check(compileRequest.contains("\"nameOfOption\":\"Board Size\""))
-            check(compileRequest.contains("\"nameOfItem\":\"5x5\""))
+            check(compileRequest.contains(""""nameOfOption":"Board Size""""))
+            check(compileRequest.contains(""""nameOfItem":"5x5""""))
             val compileRequestObject = JsonParser.parseString(compileRequest).asJsonObject
             check(compileRequestObject.keySet() == setOf("contentOfSource", "selections"))
             check(
@@ -63,8 +63,8 @@ class TestOfGameServiceContract :
                     ),
                 )
             check(agentDiscoveryRequest.contains("\"selections\""))
-            check(agentDiscoveryRequest.contains("\"nameOfOption\":\"Board Size\""))
-            check(agentDiscoveryRequest.contains("\"nameOfItem\":\"5x5\""))
+            check(agentDiscoveryRequest.contains(""""nameOfOption":"Board Size""""))
+            check(agentDiscoveryRequest.contains(""""nameOfItem":"5x5""""))
 
             val inspection =
                 gson.toJson(
@@ -131,10 +131,9 @@ class TestOfGameServiceContract :
                     SelectionModeOfOriginDefinitionInLudiiInspection.VARIATION,
             )
 
-            check(inspection.contains("\"kind\":\"defaultGame\""))
-            check(inspection.contains("\"selectionMode\":\"fixed\""))
-            check(inspection.contains("\"kind\":\"ruleset\""))
-            check(inspection.contains("\"namesOfAllowedItems\":[\"5x5\",\"7x7\"]"))
+            check(inspection.contains(""""kind":"defaultGame""""))
+            check(inspection.contains(""""selectionMode":"fixed""""))
+            check(inspection.contains(""""kind":"ruleset""""))
             val inspectionObject = JsonParser.parseString(inspection).asJsonObject
             check(inspectionObject.keySet() == setOf("options", "originDefinitions"))
             val optionObject = inspectionObject.getAsJsonArray("options").single().asJsonObject
@@ -147,6 +146,18 @@ class TestOfGameServiceContract :
             check(
                 definitionObject.keySet() ==
                     setOf("nameOfOption", "selectionMode", "nameOfBaseItem", "namesOfAllowedItems"),
+            )
+            val rulesetDefinitionObject =
+                inspectionObject
+                    .getAsJsonArray("originDefinitions")[1]
+                    .asJsonObject
+                    .getAsJsonArray("options")
+                    .single()
+                    .asJsonObject
+            check(
+                rulesetDefinitionObject
+                    .getAsJsonArray("namesOfAllowedItems")
+                    .map { item -> item.asString } == listOf("5x5", "7x7"),
             )
 
             listOf(
@@ -346,7 +357,7 @@ class TestOfGameServiceContract :
             check(
                 runCatching {
                     gson.fromJson(
-                        "{\"successOfCompilation\":true,\"diagnostics\":null}",
+                        """{"successOfCompilation":true,"diagnostics":null}""",
                         ResponseOfLudiiGameCompilation::class.java,
                     )
                 }.isFailure,
@@ -358,15 +369,15 @@ class TestOfGameServiceContract :
             )
             check(
                 runCatching {
-                    gson.fromJson("{\"nameOfOption\":\"Board Size\"}", SelectionOfOption::class.java)
+                    gson.fromJson("""{"nameOfOption":"Board Size"}""", SelectionOfOption::class.java)
                 }.isFailure,
             )
 
-            val item = gson.fromJson("{\"name\":\"5x5\"}", ItemOfLudiiOption::class.java)
+            val item = gson.fromJson("""{"name":"5x5"}""", ItemOfLudiiOption::class.java)
             check(item.description == null)
             val diagnostic =
                 gson.fromJson(
-                    "{\"code\":\"GAME_COMPILATION_FAILED\",\"message\":\"Invalid game\"}",
+                    """{"code":"GAME_COMPILATION_FAILED","message":"Invalid game"}""",
                     GameDiagnostic::class.java,
                 )
             check(diagnostic.details == null)

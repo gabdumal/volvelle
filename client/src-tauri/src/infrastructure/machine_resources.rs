@@ -38,26 +38,34 @@ impl CapabilitiesOfMachine {
             RefreshKind::nothing()
                 .with_cpu(CpuRefreshKind::everything())
                 .with_memory(MemoryRefreshKind::everything()),
-        );
-
-        let total_memory_bytes = system.total_memory();
-        let available_memory_bytes = system.available_memory().min(total_memory_bytes);
+        )
+        .ok();
+        let available_parallelism = available_parallelism_of_process();
+        let total_memory_bytes = system.as_ref().map_or(0, System::total_memory);
+        let available_memory_bytes = system
+            .as_ref()
+            .map_or(0, System::available_memory)
+            .min(total_memory_bytes);
 
         Self {
             cpu_model: system
-                .cpus()
-                .first()
+                .as_ref()
+                .and_then(|system| system.cpus().first())
                 .map(|cpu| cpu.brand().trim().to_owned())
                 .filter(|brand| !brand.is_empty())
                 .unwrap_or_else(|| "Unknown processor".to_owned()),
-            physical_core_count: system.physical_core_count(),
-            logical_processor_count: system.cpus().len().max(1),
-            available_parallelism: available_parallelism_of_process(),
+            physical_core_count: System::physical_core_count()
+                .ok()
+                .filter(|count| *count > 0),
+            logical_processor_count: system
+                .as_ref()
+                .map_or(available_parallelism, |system| system.cpus().len().max(1)),
+            available_parallelism,
             total_memory_bytes,
             available_memory_bytes,
             operating_system: System::long_os_version()
-                .or_else(System::name)
-                .unwrap_or_else(|| std::env::consts::OS.to_owned()),
+                .or_else(|_| System::name())
+                .unwrap_or_else(|_| std::env::consts::OS.to_owned()),
             architecture: std::env::consts::ARCH.to_owned(),
         }
     }
@@ -90,7 +98,7 @@ where
 /// Maintains sysinfo's sampling state so CPU utilization can be measured over time.
 /// The total-memory value comes from the app's shared startup capability snapshot.
 pub struct MonitorOfMachineResources {
-    system: Mutex<System>,
+    system: Mutex<Option<System>>,
     total_memory_bytes: u64,
 }
 
@@ -101,6 +109,13 @@ impl MonitorOfMachineResources {
                 .with_cpu(CpuRefreshKind::everything())
                 .with_memory(MemoryRefreshKind::everything()),
         );
+        let system = match system {
+            Ok(system) => Some(system),
+            Err(error) => {
+                tracing::warn!(%error, "System resource monitoring is unavailable");
+                None
+            }
+        };
 
         Self {
             system: Mutex::new(system),
@@ -115,10 +130,19 @@ impl MonitorOfMachineResources {
             .system
             .lock()
             .expect("machine resource monitor lock was poisoned");
+        let total_memory_bytes = self.total_memory_bytes;
+        let Some(system) = system.as_mut() else {
+            return UsageOfMachineResources {
+                cpu_usage_percent: 0.0,
+                used_memory_bytes: 0,
+                total_memory_bytes,
+                available_memory_bytes: total_memory_bytes,
+            };
+        };
+
         system.refresh_cpu_usage();
         system.refresh_memory();
 
-        let total_memory_bytes = self.total_memory_bytes;
         let available_memory_bytes = system.available_memory().min(total_memory_bytes);
 
         UsageOfMachineResources {

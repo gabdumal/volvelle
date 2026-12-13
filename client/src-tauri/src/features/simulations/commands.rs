@@ -73,7 +73,6 @@ where
 /// Returns the player count and compatible agent names required by the create form.
 /// The richer discovery record stays inside Rust for create-time validation and snapshotting.
 #[tauri::command]
-#[specta::specta]
 pub async fn list_ludii_agents_for_variant(
     state: State<'_, StateOfApp>,
     ludii_runtime: State<'_, RuntimeOfLudii>,
@@ -114,7 +113,6 @@ pub async fn list_ludii_agents_for_variant(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn inspect_ludii_agents_for_variant(
     state: State<'_, StateOfApp>,
     ludii_runtime: State<'_, RuntimeOfLudii>,
@@ -145,7 +143,6 @@ pub async fn inspect_ludii_agents_for_variant(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn create_simulation(
     state: State<'_, StateOfApp>,
     ludii_runtime: State<'_, RuntimeOfLudii>,
@@ -286,7 +283,6 @@ fn ensure_agents_are_compatible(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn update_annotations_of_simulation(
     state: State<'_, StateOfApp>,
     request: RequestToUpdateSimulationAnnotations,
@@ -315,7 +311,6 @@ pub async fn update_annotations_of_simulation(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn delete_simulation(
     state: State<'_, StateOfApp>,
     id: String,
@@ -347,7 +342,6 @@ pub async fn delete_simulation(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_simulation(
     state: State<'_, StateOfApp>,
     id: String,
@@ -364,7 +358,6 @@ pub async fn get_simulation(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_simulations_of_variant(
     state: State<'_, StateOfApp>,
     id_of_variant: String,
@@ -385,7 +378,6 @@ pub async fn list_simulations_of_variant(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_queued_simulations(
     state: State<'_, StateOfApp>,
 ) -> Result<Vec<SimulationInQueue>, CommandErrorOfSimulation> {
@@ -408,7 +400,6 @@ pub async fn list_queued_simulations(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_simulation_queue_status(
     state: State<'_, StateOfApp>,
     coordinator: State<'_, CoordinatorOfSimulations>,
@@ -428,7 +419,6 @@ pub async fn get_simulation_queue_status(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_trials_of_simulation(
     state: State<'_, StateOfApp>,
     id_of_simulation: String,
@@ -449,7 +439,6 @@ pub async fn list_trials_of_simulation(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_simulation_summary(
     state: State<'_, StateOfApp>,
     id_of_simulation: String,
@@ -462,7 +451,6 @@ pub async fn get_simulation_summary(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn pause_simulation(
     coordinator: State<'_, CoordinatorOfSimulations>,
     state: State<'_, StateOfApp>,
@@ -485,7 +473,6 @@ pub async fn pause_simulation(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn resume_simulation(
     coordinator: State<'_, CoordinatorOfSimulations>,
     state: State<'_, StateOfApp>,
@@ -508,7 +495,6 @@ pub async fn resume_simulation(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn cancel_simulation(
     coordinator: State<'_, CoordinatorOfSimulations>,
     state: State<'_, StateOfApp>,

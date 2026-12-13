@@ -24,7 +24,6 @@ use super::{
 const MAXIMUM_ATTEMPTS_TO_DELETE_VARIANT: usize = 3;
 
 #[tauri::command]
-#[specta::specta]
 pub async fn create_variant_in_prototype(
     state: State<'_, StateOfApp>,
     ludii_service: State<'_, RuntimeOfLudii>,
@@ -52,7 +51,6 @@ pub async fn create_variant_in_prototype(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_configuration_of_prototype(
     state: State<'_, StateOfApp>,
     id_of_prototype: String,
@@ -67,7 +65,6 @@ pub async fn get_configuration_of_prototype(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_variants_in_prototype(
     state: State<'_, StateOfApp>,
     id_of_prototype: String,
@@ -80,7 +77,6 @@ pub async fn list_variants_in_prototype(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn delete_variant_in_prototype(
     state: State<'_, StateOfApp>,
     coordinator: State<'_, CoordinatorOfSimulations>,
@@ -124,7 +120,6 @@ pub async fn delete_variant_in_prototype(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_requirements_for_variant_creation(
     state: State<'_, StateOfApp>,
     id_of_prototype: String,
@@ -139,7 +134,6 @@ pub async fn get_requirements_for_variant_creation(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn update_activation_of_variants(
     state: State<'_, StateOfApp>,
     request: RequestToUpdateVariantActivations,
@@ -167,7 +161,6 @@ pub async fn update_activation_of_variants(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn update_annotations_of_variant(
     state: State<'_, StateOfApp>,
     request: RequestToUpdateVariantAnnotations,

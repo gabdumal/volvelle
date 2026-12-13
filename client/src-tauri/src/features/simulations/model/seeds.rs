@@ -11,7 +11,12 @@ pub fn fingerprint_of_ludii_source(content: &str) -> String {
     digest.update(DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT);
     digest.update((content.len() as u64).to_be_bytes());
     digest.update(content.as_bytes());
-    format!("sha256:v1:{:x}", digest.finalize())
+    let hexadecimal_digest = digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    format!("sha256:v1:{hexadecimal_digest}")
 }
 
 /// Generate a fresh master seed from the operating system random source.

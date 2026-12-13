@@ -16,7 +16,6 @@ use super::{
 };
 
 #[tauri::command]
-#[specta::specta]
 pub async fn create_prototype_in_project(
     state: State<'_, StateOfApp>,
     ludii_service: State<'_, RuntimeOfLudii>,
@@ -39,7 +38,6 @@ pub async fn create_prototype_in_project(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_prototype_in_project(
     state: State<'_, StateOfApp>,
     id_of_project: String,
@@ -54,7 +52,6 @@ pub async fn get_prototype_in_project(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn list_prototypes_in_project(
     state: State<'_, StateOfApp>,
     id_of_project: String,
@@ -72,7 +69,6 @@ pub async fn list_prototypes_in_project(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn update_prototype_in_project(
     state: State<'_, StateOfApp>,
     request: RequestToUpdatePrototype,
@@ -94,7 +90,6 @@ pub async fn update_prototype_in_project(
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn delete_prototype_in_project(
     state: State<'_, StateOfApp>,
     id_of_project: String,

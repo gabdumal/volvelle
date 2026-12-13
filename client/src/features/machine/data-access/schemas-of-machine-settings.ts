@@ -35,7 +35,7 @@ const SCHEMA_OF_MACHINE_CAPABILITIES = z
   .refine(
     (capabilities) =>
       isMemoryByteCountAtMost(capabilities.availableMemoryBytes, capabilities.totalMemoryBytes),
-    { message: "Available memory cannot exceed total memory." },
+    { error: "Available memory cannot exceed total memory." },
   );
 
 const SCHEMA_OF_MACHINE_SETTINGS = z.object({

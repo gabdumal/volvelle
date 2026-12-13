@@ -15,7 +15,6 @@ use super::{
 
 /// Returns the startup machine-capability snapshot and the saved/running worker settings.
 #[tauri::command]
-#[specta::specta]
 pub fn get_machine_settings(
     capabilities: State<'_, CapabilitiesOfMachine>,
     coordinator: State<'_, CoordinatorOfSimulations>,
@@ -31,7 +30,6 @@ pub fn get_machine_settings(
 /// Persists a machine-local simulation worker preference for the next application launch.
 /// The existing worker pool is not resized during the current session.
 #[tauri::command]
-#[specta::specta]
 pub fn update_simulation_worker_preference(
     request: RequestToUpdateSimulationWorkerPreference,
     capabilities: State<'_, CapabilitiesOfMachine>,

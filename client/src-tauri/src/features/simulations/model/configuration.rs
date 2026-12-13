@@ -329,8 +329,12 @@ pub(crate) fn fingerprint_of_configuration(
     digest.update(DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT);
     digest.update(VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT.to_be_bytes());
     digest.update(bytes);
-    let digest = digest.finalize();
-    Ok(FingerprintOfSimulationConfiguration(format!("{digest:x}")))
+    let hexadecimal_digest = digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    Ok(FingerprintOfSimulationConfiguration(hexadecimal_digest))
 }
 
 fn canonicalize_json(value: Value) -> Value {

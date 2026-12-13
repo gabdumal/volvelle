@@ -58,7 +58,6 @@ class TestOfSimulationTrialContract :
             check(json.contains("\"numberOfTrial\":4294967295"))
             check(json.contains("\"seedOfGame\":-9223372036854775808"))
             check(json.contains("\"seedOfPlayout\":9223372036854775807"))
-            check(json.contains("\"selections\":[{\"nameOfOption\":\"Board Size\",\"nameOfItem\":\"5x5\"}]"))
             val requestObject = JsonParser.parseString(json).asJsonObject
             check(
                 requestObject.keySet() - setOf("maxTurnsPerPlayer") ==
@@ -76,6 +75,10 @@ class TestOfSimulationTrialContract :
                         "assignments",
                     ),
             )
+            val selectionObject = requestObject.getAsJsonArray("selections").single().asJsonObject
+            check(selectionObject.get("nameOfOption").asString == "Board Size")
+            check(selectionObject.get("nameOfItem").asString == "5x5")
+
             val decoded = gson.fromJson(json, RequestToExecuteLudiiTrial::class.java)
             check(decoded.maxTurnsPerPlayer == null)
             check(decoded.selections.single() == SelectionOfOption("Board Size", "5x5"))
@@ -114,7 +117,7 @@ class TestOfSimulationTrialContract :
                 "mappingsOfPlayersToAgentsAtCompletion",
                 "turnsOfPlayers",
             ).forEach { field -> check(json.contains("\"$field\"")) }
-            check(json.contains("\"status\":\"completed\""))
+            check(json.contains(""""status":"completed""""))
             check(!json.contains("messageOfFailure"))
 
             val decoded = gson.fromJson(json, ResponseOfLudiiTrialExecution::class.java)
@@ -164,7 +167,7 @@ class TestOfSimulationTrialContract :
                         outcome = OutcomeOfLudiiTrialExecution.Truncated(result),
                     ),
                 )
-            check(truncatedJson.contains("\"status\":\"truncated\""))
+            check(truncatedJson.contains(""""status":"truncated""""))
             val decodedTruncated = gson.fromJson(truncatedJson, ResponseOfLudiiTrialExecution::class.java)
             check(decodedTruncated.outcome is OutcomeOfLudiiTrialExecution.Truncated)
         }
@@ -340,8 +343,8 @@ class TestOfSimulationTrialContract :
                     OutcomeOfLudiiTrialExecution.Failed("agent failed"),
                 )
             val json = gson.toJson(response)
-            check(json.contains("\"status\":\"failed\""))
-            check(json.contains("\"messageOfFailure\":\"agent failed\""))
+            check(json.contains(""""status":"failed""""))
+            check(json.contains(""""messageOfFailure":"agent failed""""))
             check(!json.contains("\"result\""))
             check(
                 runCatching {

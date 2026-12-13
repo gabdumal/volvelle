@@ -123,9 +123,8 @@ const formatZodError = (error: z.ZodError): string =>
     })
     .join("\n");
 
-const throwInvalidConfiguration = (message: string): never => {
-  throw new Error(`Invalid development scenario configuration:\n${message}`);
-};
+const createInvalidConfiguration = (message: string): Error =>
+  new Error(`Invalid development scenario configuration:\n${message}`);
 
 const parseWithDevelopmentError = <TSchema extends z.ZodType>(
   schema: TSchema,
@@ -140,7 +139,7 @@ const parseWithDevelopmentError = <TSchema extends z.ZodType>(
     }
 
     const detailsOfError = formatZodError(error);
-    return throwInvalidConfiguration(pathOfValue?.concat(`:\n${detailsOfError}`) ?? detailsOfError);
+    throw createInvalidConfiguration(pathOfValue?.concat(`:\n${detailsOfError}`) ?? detailsOfError);
   }
 };
 
@@ -187,7 +186,7 @@ const validateQueryOverride = ({
   schemasOfQueries,
 }: ParametersOfValidatingQueryOverride): void => {
   if (!isIdOfDevelopmentQuery(idOfQuery)) {
-    return throwInvalidConfiguration(`${pathOfOverride}: unknown query identifier.`);
+    throw createInvalidConfiguration(`${pathOfOverride}: unknown query identifier.`);
   }
 
   if (override === null) {
@@ -201,7 +200,7 @@ const validateQueryOverride = ({
   );
 
   if (parsedOverride.state === "idle" && idOfQuery !== "variants:prototype-configuration") {
-    throwInvalidConfiguration(
+    throw createInvalidConfiguration(
       `${pathOfOverride}: idle is currently supported only for "variants:prototype-configuration".`,
     );
   }
@@ -222,7 +221,7 @@ const validateMutationOverride = (
   override: unknown,
 ): void => {
   if (!isIdOfDevelopmentMutation(idOfMutation)) {
-    return throwInvalidConfiguration(`${pathOfOverride}: unknown mutation identifier.`);
+    throw createInvalidConfiguration(`${pathOfOverride}: unknown mutation identifier.`);
   }
 
   if (override === null) {
@@ -260,7 +259,7 @@ const validateScenario = (
     const pathOfOverride = `scenarios.${idOfScenario}.routes.${idOfRoute}`;
 
     if (!isIdOfDevelopmentRoute(idOfRoute)) {
-      throwInvalidConfiguration(`${pathOfOverride}: unknown route identifier.`);
+      throw createInvalidConfiguration(`${pathOfOverride}: unknown route identifier.`);
     }
 
     validateRouteOverride(pathOfOverride, override);
@@ -291,7 +290,9 @@ const assertValidConfiguration: AssertionOfValidDevelopmentConfiguration = (
   const { activeScenario, scenarios } = parsedConfiguration;
 
   if (!Object.hasOwn(scenarios, activeScenario)) {
-    throwInvalidConfiguration(`activeScenario: "${activeScenario}" does not exist in scenarios.`);
+    throw createInvalidConfiguration(
+      `activeScenario: "${activeScenario}" does not exist in scenarios.`,
+    );
   }
 
   for (const [idOfScenario, scenario] of Object.entries(scenarios)) {
