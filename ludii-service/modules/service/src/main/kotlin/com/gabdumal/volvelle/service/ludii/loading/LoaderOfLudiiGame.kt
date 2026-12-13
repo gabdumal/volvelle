@@ -33,23 +33,26 @@ class LoaderOfLudiiGame(
     }
 
     fun loadDefault(file: File) =
-        requireNotNull(GameLoader.loadGameFromFile(file)) {
-            "Ludii returned no game when loading the source without option overrides."
+        synchronized(LOCK_OF_LUDII_GAME_COMPILATION) {
+            requireNotNull(GameLoader.loadGameFromFile(file)) {
+                "Ludii returned no game when loading the source without option overrides."
+            }
         }
 
     fun loadConfigured(
         file: File,
         selections: List<SelectionOfOption>,
-    ): game.Game {
-        val defaultGame = loadDefault(file)
-        val nativeSettings = mapperOfOptionSelections.map(defaultGame, selections)
-        if (nativeSettings.isEmpty()) {
-            return defaultGame
+    ): game.Game =
+        synchronized(LOCK_OF_LUDII_GAME_COMPILATION) {
+            val defaultGame = loadDefault(file)
+            val nativeSettings = mapperOfOptionSelections.map(defaultGame, selections)
+            if (nativeSettings.isEmpty()) {
+                return@synchronized defaultGame
+            }
+            requireNotNull(GameLoader.loadGameFromFile(file, nativeSettings)) {
+                "Ludii returned no game when compiling the requested Option–Item selections."
+            }
         }
-        return requireNotNull(GameLoader.loadGameFromFile(file, nativeSettings)) {
-            "Ludii returned no game when compiling the requested Option–Item selections."
-        }
-    }
 
     private fun requireNonBlankSource(contentOfSource: String) {
         require(contentOfSource.isNotBlank()) {
@@ -105,6 +108,16 @@ class LoaderOfLudiiGame(
         System.err.println(
             "Could not completely remove temporary Ludii source directory '$directory': ${exception.message}",
         )
+    }
+
+    private companion object {
+        /**
+         * Ludii 1.3.14's GameLoader/Compiler entry points are static and their compilation
+         * internals include process-wide registries/class-loader state. Keep compilation
+         * serialized while allowing already-created, Trial-owned Game instances to execute
+         * concurrently on separate service slots.
+         */
+        val LOCK_OF_LUDII_GAME_COMPILATION = Any()
     }
 }
 

@@ -6,7 +6,7 @@ The current domain model uses structured Option–Item selections across Kotlin/
 
 The central execution invariant is **one active simulation at a time, with multiple trials of that simulation dispatched concurrently to a reusable JVM worker pool**. Simulations are serialized by a persistent FIFO queue; trials belonging to the active simulation can overlap across independent worker processes.
 
-The current implementation still uses one Trial at a time per JVM worker process. The worker now uses a coroutine-managed service with one bounded execution slot, structured request tracking, and graceful drain; it does not enable same-JVM Trial parallelism. Memory-efficient alternatives and their safety gates are documented separately in the [backend execution redesign](backend-execution-redesign.md).
+The default production implementation uses one Trial at a time per JVM worker process. The coroutine service has a narrowly allowlisted, opt-in Phase 2 prototype for two concurrent Trials in one JVM, enabled only with `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS=2`; only default Tic-Tac-Toe with Random-vs-Random is accepted. All other workloads and normal launches remain at one slot. Rust still leases one Trial per process, so this prototype does not yet increase application-level concurrency. Memory and concurrency safety gates are documented separately in the [backend execution redesign](backend-execution-redesign.md) and [Ludii 1.3.14 concurrency audit](ludii-1.3.14-concurrency-audit.md).
 
 ## 1. Application architecture and ownership
 

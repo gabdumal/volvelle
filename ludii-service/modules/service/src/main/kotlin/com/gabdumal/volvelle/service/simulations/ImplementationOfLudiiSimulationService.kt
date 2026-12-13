@@ -33,8 +33,9 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Coroutine-managed RPC execution boundary for a reusable JVM worker.
  *
- * Production workers deliberately remain at one execution slot. Rust owns the global FIFO
- * and process admission; this service only enforces its local capacity defensively.
+ * Production workers deliberately remain at one execution slot by default. Phase 2 permits
+ * an explicit two-slot experimental prototype for its workload allowlist. Rust continues to own
+ * the global FIFO and process admission; this service enforces only local slot capacity.
  */
 class ImplementationOfLudiiSimulationService private constructor(
     private val executeTrial: suspend (RequestToExecuteLudiiTrial, () -> Unit) -> ResponseOfLudiiTrialExecution,
@@ -46,15 +47,35 @@ class ImplementationOfLudiiSimulationService private constructor(
     /** Creates the production one-slot worker service with an owned CPU dispatcher. */
     constructor(executorOfTrial: ExecutorOfLudiiTrial) : this(
         executorOfTrial,
-        createExecutionDispatcher(PRODUCTION_EXECUTION_PARALLELISM),
+        PRODUCTION_EXECUTION_PARALLELISM,
+    )
+
+    /**
+     * Creates an explicitly configured experimental worker service.
+     *
+     * Production composition must use the one-argument constructor unless the worker has been
+     * deliberately started with the Phase 2 experimental slot setting. The executor enforces
+     * the workload allowlist before a Trial is initialized.
+     */
+    constructor(
+        executorOfTrial: ExecutorOfLudiiTrial,
+        experimentalParallelism: Int,
+    ) : this(
+        executorOfTrial,
+        experimentalParallelism,
+        createExecutionDispatcher(
+            parallelism = experimentalParallelism,
+            allowExperimentalConcurrentWorkloads = executorOfTrial.allowExperimentalConcurrentWorkloads,
+        ),
     )
 
     private constructor(
         executorOfTrial: ExecutorOfLudiiTrial,
+        parallelism: Int,
         dispatcher: ExecutorCoroutineDispatcher,
     ) : this(
         executeTrial = { request, checkpoint -> executorOfTrial.execute(request, checkpoint = checkpoint) },
-        parallelism = PRODUCTION_EXECUTION_PARALLELISM,
+        parallelism = parallelism,
         executionDispatcher = dispatcher,
         orchestrationDispatcher = Dispatchers.Default,
         ownedExecutionDispatcher = dispatcher,
@@ -87,7 +108,9 @@ class ImplementationOfLudiiSimulationService private constructor(
     private var shutdownCompleted = false
 
     init {
-        require(parallelism > 0) { "Ludii execution parallelism must be positive." }
+        require(parallelism in PRODUCTION_EXECUTION_PARALLELISM..MAX_EXPERIMENTAL_EXECUTION_PARALLELISM) {
+            "Ludii execution parallelism must be between one and two during Phase 2."
+        }
     }
 
     override fun executeLudiiTrial(
@@ -198,11 +221,20 @@ class ImplementationOfLudiiSimulationService private constructor(
 
     private companion object {
         const val PRODUCTION_EXECUTION_PARALLELISM = 1
+        const val MAX_EXPERIMENTAL_EXECUTION_PARALLELISM = 2
         val DEFAULT_DRAIN_TIMEOUT: Duration = 30.seconds
         val DEFAULT_CANCELLATION_GRACE: Duration = 5.seconds
 
-        fun createExecutionDispatcher(parallelism: Int): ExecutorCoroutineDispatcher {
-            require(parallelism > 0) { "Ludii execution parallelism must be positive." }
+        fun createExecutionDispatcher(
+            parallelism: Int,
+            allowExperimentalConcurrentWorkloads: Boolean,
+        ): ExecutorCoroutineDispatcher {
+            require(parallelism in PRODUCTION_EXECUTION_PARALLELISM..MAX_EXPERIMENTAL_EXECUTION_PARALLELISM) {
+                "Ludii execution parallelism must be between one and two during Phase 2."
+            }
+            require(parallelism == PRODUCTION_EXECUTION_PARALLELISM || allowExperimentalConcurrentWorkloads) {
+                "Two-slot execution requires the source-audited experimental workload allowlist."
+            }
             val nextThreadNumber = AtomicInteger(0)
             return Executors
                 .newFixedThreadPool(parallelism) { task ->

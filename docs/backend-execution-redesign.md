@@ -1,6 +1,6 @@
 # Volvelle Backend Execution Redesign RFC
 
-- **Status:** Phase 1 coroutine foundation implemented at one production slot; maintainer reports `./gradlew test` passing on the required JDK 25 toolchain. The 2026-12-13 fixed-work and saturation campaigns are complete historical process-per-worker references. The comprehensive replacement test/benchmark system is deliberately deferred until after Phase 5 architecture freeze (Phase 6).
+- **Status:** Phase 1 is complete at one production slot. Phase 2 has an experimental two-slot same-JVM prototype for one source-audited workload; validation is pending. The 2026-12-13 fixed-work and saturation campaigns are complete historical process-per-worker references. The comprehensive replacement test/benchmark system is deliberately deferred until after Phase 5 architecture freeze (Phase 6).
 - **Priority:** Concurrent Trial execution and parallel throughput first; memory efficiency and fault isolation are co-equal constraints
 - **Compatibility baseline:** Current Volvelle source snapshot and unmodified Ludii 1.3.14
 - **Hard licensing boundary:** Volvelle must not modify Ludii source, bytecode, or distributed artifacts, and must not maintain a derivative Ludii build
@@ -433,16 +433,20 @@ Do not run another capped-heap benchmark against the legacy process-per-worker b
 
 **Exit:** complete. Do not repeat Phase 1 implementation or expand production parallelism as part of this phase.
 
-### Phase 2 — Same-JVM multi-slot execution prototype (experimental; production disabled)
+### Phase 2 — Same-JVM multi-slot execution prototype (implemented experimentally; production disabled)
 
-- Add the ability to configure multiple independent coroutine execution slots within one JVM, starting with two slots.
-- Preserve separate `Game`, `Context`, `Trial`, RNG, agent, search, and result state for each active Trial; never share mutable `Game` instances concurrently.
-- Keep Rust's global Simulation FIFO and aggregate resource authority unchanged until Phase 3.
-- Add focused deterministic tests alongside implementation for state isolation, seed application, failure/cancellation isolation, admission, exact request correlation, and actual two-Trial overlap in one JVM.
-- Audit nested MCTS/agent threads and synchronous calls that do not support interruption. Use only supported APIs from the unmodified Ludii 1.3.14 artifact.
-- Keep multi-slot execution behind an experimental/internal setting. Do not enable production slots above one, choose an optimum, or claim performance improvement in this phase.
+- Added an opt-in `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS=2` worker setting. The absent setting defaults to one slot; Phase 2 rejects values other than one or two.
+- The experimental two-slot executor requires the reviewed `Tic-Tac-Toe.lud` source fingerprint (line endings normalized to LF) (`1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab`), no Option–Item selections, exactly two `Random` assignments, and a compiled deterministic two-player Tic-Tac-Toe game. A matching game name alone is not sufficient because callers can submit arbitrary Ludii source.
+- The public two-slot service constructor refuses an executor unless its experimental workload allowlist is enabled. Unsupported source/assignment combinations are rejected before compilation; compiled-game mismatches are rejected before Trial initialization.
+- Source-audited Ludii 1.3.14 before selecting this narrow allowlist. `Context` has a private static shared RNG used by its copy constructor. The experimental Volvelle agent wrapper enables Ludii's seeded `Context.copyWithSeed()` mode so AI-facing copies receive private RNG objects derived from their Trial's root Context; the normal one-slot path is unchanged. Search agents and other registered agents remain excluded because they may create additional copied contexts, own nested thread pools, or introduce mutable state outside this narrow audit.
+- `RandomAI` creates per-instance player/move state and uses `ThreadLocalRandom`; agent choices are not controlled by Volvelle's per-Trial game seed. The Model normally copies Contexts through the AI wrapper, so the experimental wrapper opts into Ludii's `Context.copyWithSeed()` path to avoid the process-wide shared copy RNG. The prototype verifies private AI-facing Context RNGs, not fully reproducible agent choices.
+- `LoaderOfLudiiGame` serializes GameLoader/Compiler loading and compilation. Every Trial still receives its own newly compiled `Game`, `Context`, `Trial`, root RNG, agents, playback counters, and result mapping; only already-created independent Trials overlap.
+- The Kotlin service supports an owned two-thread execution dispatcher and two non-blockingly admitted coroutine slots. It continues to use the existing `CompletableFuture` JSON-RPC contract and rejects requests beyond capacity.
+- Rust's global Simulation FIFO, worker-process pool, persistence, and aggregate resource authority remain unchanged until Phase 3. The current Rust path still leases a process for one Trial at a time, so this opt-in is a Kotlin/JSON-RPC prototype and does not yet increase application throughput.
+- Added focused tests for configuration validation, actual two-Trial overlap through the real Ludii executor, separate Game/Context/Trial/AI-facing RNG/agent identities, root game-seed application, over-admission rejection, failure/cancellation isolation, mandatory allowlist composition, modified-source rejection, search-agent rejection, and two concurrent RPC requests through one worker process.
+- Production remains at one slot. Do not choose a slot optimum, claim a performance improvement, or enable the experimental setting in normal application launches.
 
-**Exit:** an opt-in prototype can demonstrate and unit/integration-test concurrent execution for explicitly listed workloads. Final workload certification, resource qualification, and performance comparison are deferred to Phase 6. Uncertified workloads must retain a one-slot or isolated-process path.
+**Exit:** implementation of the narrow opt-in prototype is present. Test/build validation must pass on the required JDK 25 toolchain before closing Phase 2. Final workload certification, complete agent/game eligibility, deterministic per-agent seeding, resource qualification, and performance comparison are deferred to Phase 6. Uncertified workloads must retain a one-slot or isolated-process path.
 
 ### Phase 3 — Rust process/slot separation
 

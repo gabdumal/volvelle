@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicLong
 /** Creates one isolated Ludii agent adapter per assignment and owns its cleanup. */
 internal class FactoryOfLudiiTrialAgents(
     private val resolveAgent: (String) -> AI?,
+    private val useSeededContextCopies: Boolean = false,
 ) {
     fun initialize(
         request: RequestToExecuteLudiiTrial,
@@ -91,7 +92,7 @@ internal class FactoryOfLudiiTrialAgents(
             requireNotNull(resolveAgent(assignment.registeredAgentName)) {
                 "Ludii no longer registers agent '${assignment.registeredAgentName}'."
             }
-        return AgentForExecution(assignment, delegate, metrics)
+        return AgentForExecution(assignment, delegate, metrics, useSeededContextCopies)
     }
 }
 
@@ -112,8 +113,18 @@ private class AgentForExecution(
     private val assignment: AgentForTrial,
     private val delegate: AI,
     private val metrics: MetricsOfAgent,
+    useSeededContextCopies: Boolean,
 ) : AI() {
     private val isClosed = AtomicBoolean(false)
+
+    init {
+        if (useSeededContextCopies) {
+            // Ludii's ordinary Context copy constructor uses a process-wide static RNG. The
+            // experimental same-JVM path instead asks Ludii to copy the Trial's RNG state into
+            // a private Context RNG for every AI decision.
+            setWantsCheatRNG(true)
+        }
+    }
 
     val defaultMaxSecondsPerMove: Double
         get() = delegate.maxSecondsPerMove()

@@ -6,8 +6,10 @@ import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTria
 import com.gabdumal.volvelle.transport.simulations.dto.ResponseOfLudiiTrialExecution
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -152,6 +154,48 @@ class TestOfLudiiSimulationService :
 
                 failed.isCompletedExceptionally shouldBe true
                 succeeded.get().outcome shouldBe OutcomeOfLudiiTrialExecution.Failed("succeeded")
+                service.snapshot().activeSlotCount shouldBe 0
+                service.shutdown() shouldBe true
+            }
+        }
+
+        test("cancelling one concurrent Trial leaves its sibling running") {
+            runTest {
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                val cancelledTrialStarted = CompletableDeferred<Unit>()
+                val siblingTrialStarted = CompletableDeferred<Unit>()
+                val releaseSibling = CompletableDeferred<Unit>()
+                val service =
+                    service(
+                        parallelism = 2,
+                        dispatcher = dispatcher,
+                        execute = { request, checkpoint ->
+                            if (request.idOfTrial == "cancelled") {
+                                cancelledTrialStarted.complete(Unit)
+                                awaitCancellation()
+                            } else {
+                                siblingTrialStarted.complete(Unit)
+                                releaseSibling.await()
+                                checkpoint()
+                                response("sibling-completed")
+                            }
+                        },
+                    )
+
+                val cancelled = service.executeLudiiTrial(request("cancelled"))
+                val sibling = service.executeLudiiTrial(request("sibling"))
+                runCurrent()
+
+                cancelledTrialStarted.isCompleted shouldBe true
+                siblingTrialStarted.isCompleted shouldBe true
+                cancelled.cancel(true)
+                runCurrent()
+
+                cancelled.isCancelled shouldBe true
+                service.snapshot().activeRequestIds shouldBe setOf("sibling")
+                releaseSibling.complete(Unit)
+                advanceUntilIdle()
+                sibling.get().outcome shouldBe OutcomeOfLudiiTrialExecution.Failed("sibling-completed")
                 service.snapshot().activeSlotCount shouldBe 0
                 service.shutdown() shouldBe true
             }

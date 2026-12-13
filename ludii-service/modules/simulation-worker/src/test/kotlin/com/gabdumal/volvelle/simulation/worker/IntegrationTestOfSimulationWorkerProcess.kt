@@ -1,6 +1,7 @@
 package com.gabdumal.volvelle.simulation.worker
 
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import java.io.ByteArrayOutputStream
@@ -152,6 +153,88 @@ class IntegrationTestOfSimulationWorkerProcess :
             }
         }
 
+        test("multiplexes two allowlisted Trials through one experimental two-slot JVM") {
+            val libraryDirectory =
+                Path.of(
+                    requireNotNull(System.getProperty("volvelle.simulationWorker.libraryDirectory")) {
+                        "The test must run with the simulation-worker installDist output available."
+                    },
+                )
+            val fixture =
+                Files.readString(
+                    Path.of(
+                        requireNotNull(System.getProperty("volvelle.simulationWorker.fixture")) {
+                            "The Tic-Tac-Toe integration fixture path was not configured."
+                        },
+                    ),
+                )
+            val executableOfJava =
+                Path.of(
+                    System.getProperty("java.home"),
+                    "bin",
+                    if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+                        "java.exe"
+                    } else {
+                        "java"
+                    },
+                )
+            val worker =
+                ProcessBuilder(
+                    executableOfJava.toString(),
+                    "-cp",
+                    libraryDirectory.resolve("*").toString(),
+                    "com.gabdumal.volvelle.simulation.worker.MainKt",
+                ).apply {
+                    environment()[
+                        ConfigurationOfSimulationWorker.ENVIRONMENT_VARIABLE_OF_EXPERIMENTAL_TRIAL_SLOTS,
+                    ] = "2"
+                }.redirectError(ProcessBuilder.Redirect.INHERIT)
+                    .start()
+
+            try {
+                val firstFrame =
+                    rpcRequestFrame(
+                        id = 101,
+                        method = "simulation.executeTrial",
+                        parameters = trialRequest(fixture, "000000000101"),
+                    )
+                val secondFrame =
+                    rpcRequestFrame(
+                        id = 102,
+                        method = "simulation.executeTrial",
+                        parameters = trialRequest(fixture, "000000000102"),
+                    )
+                worker.outputStream.apply {
+                    write(firstFrame.toByteArray(UTF_8))
+                    write(secondFrame.toByteArray(UTF_8))
+                    flush()
+                }
+
+                val responses =
+                    listOf(
+                        readRpcMessage(worker.inputStream),
+                        readRpcMessage(worker.inputStream),
+                    )
+                val responsesById =
+                    responses.associateBy { response ->
+                        Regex(""""id"\s*:\s*(\d+)""")
+                            .find(response)
+                            ?.groupValues
+                            ?.get(1)
+                            ?.toInt()
+                            ?: error("JSON-RPC response omitted its numeric request ID: $response")
+                    }
+
+                responsesById.keys shouldBe setOf(101, 102)
+                responsesById.values.forEach { response ->
+                    response shouldContain """"status":"completed""""
+                    response shouldContain "\"serializedMoves\""
+                }
+            } finally {
+                stopWorker(worker)
+            }
+        }
+
         test("executes trials concurrently in separate isolated worker processes") {
             val libraryDirectory =
                 Path.of(
@@ -280,6 +363,17 @@ private fun stopWorker(worker: Process) {
         worker.destroyForcibly()
         worker.waitFor(5, TimeUnit.SECONDS)
     }
+}
+
+private fun rpcRequestFrame(
+    id: Int,
+    method: String,
+    parameters: String,
+): String {
+    val message =
+        """{"jsonrpc":"2.0","id":$id,"method":${method.asJsonString()},"params":$parameters}"""
+    val bytes = message.toByteArray(UTF_8)
+    return "Content-Length: ${bytes.size}\r\n\r\n$message"
 }
 
 private fun exchangeWithWorkerDirectly(

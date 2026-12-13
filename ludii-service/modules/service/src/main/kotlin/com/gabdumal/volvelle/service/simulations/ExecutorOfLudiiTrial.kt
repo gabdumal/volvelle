@@ -11,6 +11,8 @@ import other.AI
 import other.context.Context
 import other.trial.Trial
 import utils.AIRegistry
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 
 /**
@@ -40,6 +42,7 @@ fun interface ObserverOfLudiiTrialExecution {
 class ExecutorOfLudiiTrial(
     private val loader: LoaderOfLudiiGame,
     private val observer: ObserverOfLudiiTrialExecution? = null,
+    internal val allowExperimentalConcurrentWorkloads: Boolean = false,
     resolveAgent: (String) -> AI? = { registeredName -> AIRegistry.fromRegistry(registeredName) },
 ) {
     private val validator =
@@ -47,7 +50,11 @@ class ExecutorOfLudiiTrial(
             actualLudiiVersion = { main.Constants.LUDEME_VERSION },
             actualJavaVersion = { System.getProperty("java.version") },
         )
-    private val factoryOfAgents = FactoryOfLudiiTrialAgents(resolveAgent)
+    private val factoryOfAgents =
+        FactoryOfLudiiTrialAgents(
+            resolveAgent = resolveAgent,
+            useSeededContextCopies = allowExperimentalConcurrentWorkloads,
+        )
     private val executorOfPlayback = ExecutorOfLudiiTrialPlayback()
     private val mapperOfResult = MapperOfLudiiTrialResult()
 
@@ -89,11 +96,17 @@ class ExecutorOfLudiiTrial(
                 PhaseOfLudiiTrialExecution.SOURCE_MATERIALIZATION,
                 System.nanoTime() - sourceMaterializationStartedAt,
             )
+            if (allowExperimentalConcurrentWorkloads) {
+                validateExperimentalConcurrentRequest(request)
+            }
             val game =
                 measure(PhaseOfLudiiTrialExecution.GAME_PREPARATION, observerForExecution) {
                     checkpoint()
                     loader.loadConfigured(file, request.selections).also { checkpoint() }
                 }
+            if (allowExperimentalConcurrentWorkloads) {
+                validateExperimentalConcurrentGame(game)
+            }
             checkpoint()
             val countOfPlayers = game.players().count()
             measure(PhaseOfLudiiTrialExecution.REQUEST_VALIDATION, observerForExecution) {
@@ -182,10 +195,63 @@ class ExecutorOfLudiiTrial(
         return InitializedTrial(context, countOfSetupMoves, mappingsAtInitialization)
     }
 
+    /**
+     * Phase 2 is intentionally limited to one exact, source-audited same-JVM workload.
+     *
+     * Matching the game name alone is not an allowlist: callers can submit arbitrary Ludii source
+     * with an arbitrary name. Require the SHA-256 of Volvelle's reviewed fixture before compiling
+     * it. Search agents such as MCTS create Context copies backed by Ludii's static shared RNG and
+     * may own nested thread pools, so they are not eligible for concurrent execution.
+     */
+    private fun validateExperimentalConcurrentRequest(request: RequestToExecuteLudiiTrial) {
+        val sourceFingerprint =
+            MessageDigest
+                .getInstance("SHA-256")
+                .digest(
+                    request.contentOfSource
+                        .replace("\r\n", "\n")
+                        .replace('\r', '\n')
+                        .toByteArray(StandardCharsets.UTF_8),
+                ).joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
+        require(sourceFingerprint == EXPERIMENTAL_CONCURRENT_SOURCE_SHA256) {
+            "Experimental same-JVM concurrency currently supports only the reviewed Tic-Tac-Toe source."
+        }
+        require(request.selections.isEmpty()) {
+            "Experimental same-JVM concurrency does not support Option–Item selections."
+        }
+        require(
+            request.assignments.size == 2 &&
+                request.assignments.all { assignment ->
+                    assignment.registeredAgentName == EXPERIMENTAL_CONCURRENT_AGENT_NAME
+                },
+        ) {
+            "Experimental same-JVM concurrency currently supports Random-versus-Random assignments only; " +
+                "search agents and other registered agents must use the one-slot or isolated-process path."
+        }
+    }
+
+    private fun validateExperimentalConcurrentGame(game: game.Game) {
+        require(
+            game.name() == EXPERIMENTAL_CONCURRENT_GAME_NAME &&
+                game.players().count() == 2 &&
+                !game.isStochasticGame(),
+        ) {
+            "Experimental same-JVM concurrency supports only the reviewed default deterministic " +
+                "two-player game."
+        }
+    }
+
     private fun failedResponse(failure: RuntimeException): ResponseOfLudiiTrialExecution =
         ResponseOfLudiiTrialExecution(
             OutcomeOfLudiiTrialExecution.Failed(
                 failure.message ?: failure.javaClass.name,
             ),
         )
+
+    private companion object {
+        const val EXPERIMENTAL_CONCURRENT_GAME_NAME = "Tic-Tac-Toe"
+        const val EXPERIMENTAL_CONCURRENT_AGENT_NAME = "Random"
+        const val EXPERIMENTAL_CONCURRENT_SOURCE_SHA256 =
+            "1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab"
+    }
 }
