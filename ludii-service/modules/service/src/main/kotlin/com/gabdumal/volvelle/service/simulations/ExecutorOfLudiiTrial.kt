@@ -11,6 +11,7 @@ import other.AI
 import other.context.Context
 import other.trial.Trial
 import utils.AIRegistry
+import java.util.concurrent.CancellationException
 
 /**
  * Loads and executes exactly one Ludii trial. It owns no queue, lifecycle, or persistence.
@@ -53,9 +54,13 @@ class ExecutorOfLudiiTrial(
     fun execute(
         request: RequestToExecuteLudiiTrial,
         observerForExecution: ObserverOfLudiiTrialExecution? = observer,
+        checkpoint: () -> Unit = {},
     ): ResponseOfLudiiTrialExecution =
         try {
-            ResponseOfLudiiTrialExecution(executeOne(request, observerForExecution))
+            checkpoint()
+            ResponseOfLudiiTrialExecution(executeOne(request, observerForExecution, checkpoint))
+        } catch (failure: CancellationException) {
+            throw failure
         } catch (failure: IllegalArgumentException) {
             failedResponse(failure)
         } catch (failure: IllegalStateException) {
@@ -69,12 +74,16 @@ class ExecutorOfLudiiTrial(
     private fun executeOne(
         request: RequestToExecuteLudiiTrial,
         observerForExecution: ObserverOfLudiiTrialExecution?,
+        checkpoint: () -> Unit,
     ): OutcomeOfLudiiTrialExecution {
+        checkpoint()
         measure(PhaseOfLudiiTrialExecution.REQUEST_VALIDATION, observerForExecution) {
             validator.validateRuntimeVersions(request)
         }
+        checkpoint()
         val sourceMaterializationStartedAt = System.nanoTime()
         return loader.withMaterializedSource(request.contentOfSource) { file ->
+            checkpoint()
             recordPhase(
                 observerForExecution,
                 PhaseOfLudiiTrialExecution.SOURCE_MATERIALIZATION,
@@ -82,19 +91,25 @@ class ExecutorOfLudiiTrial(
             )
             val game =
                 measure(PhaseOfLudiiTrialExecution.GAME_PREPARATION, observerForExecution) {
-                    loader.loadConfigured(file, request.selections)
+                    checkpoint()
+                    loader.loadConfigured(file, request.selections).also { checkpoint() }
                 }
+            checkpoint()
             val countOfPlayers = game.players().count()
             measure(PhaseOfLudiiTrialExecution.REQUEST_VALIDATION, observerForExecution) {
+                checkpoint()
                 validator.validateRequest(request, countOfPlayers)
             }
             val initializedTrial =
                 measure(PhaseOfLudiiTrialExecution.TRIAL_INITIALIZATION, observerForExecution) {
-                    initializeTrial(request, game)
+                    checkpoint()
+                    initializeTrial(request, game, checkpoint)
                 }
+            checkpoint()
             val agents =
                 measure(PhaseOfLudiiTrialExecution.AGENT_INITIALIZATION, observerForExecution) {
-                    factoryOfAgents.initialize(request, game, countOfPlayers)
+                    checkpoint()
+                    factoryOfAgents.initialize(request, game, countOfPlayers, checkpoint)
                 }
             val outcome =
                 runCatching {
@@ -106,9 +121,11 @@ class ExecutorOfLudiiTrial(
                                 countOfPlayers = countOfPlayers,
                                 agents = agents,
                                 maxTurnsPerPlayer = request.maxTurnsPerPlayer?.toInt(),
+                                checkpoint = checkpoint,
                             )
                         }
                     measure(PhaseOfLudiiTrialExecution.RESULT_MAPPING, observerForExecution) {
+                        checkpoint()
                         mapperOfResult.createOutcome(initializedTrial, agents, playback, countOfPlayers)
                     }
                 }
@@ -146,10 +163,13 @@ class ExecutorOfLudiiTrial(
     private fun initializeTrial(
         request: RequestToExecuteLudiiTrial,
         game: game.Game,
+        checkpoint: () -> Unit,
     ): InitializedTrial {
+        checkpoint()
         val context = Context(game, Trial(game))
         context.rng().restoreState(SplitMix64(request.seedOfGame).saveState())
         game.start(context)
+        checkpoint()
         val countOfSetupMoves = context.trial().numMoves()
         val mappingsAtInitialization = mapperOfResult.mappingsOfPlayersToAgents(context)
         val mappingExpectedAtInitialization =

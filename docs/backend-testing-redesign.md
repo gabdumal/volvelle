@@ -1,0 +1,376 @@
+# Post-Architecture Testing, Benchmark, and Diagnostics Redesign
+
+- **Status:** Planned; deliberately deferred until the backend architecture redesign (Phases 2–5) is complete and frozen
+- **Execution policy:** Do not run the full campaign or build the replacement benchmark scripts against the legacy process-per-worker architecture
+- **Scope:** Replace the current process-per-worker-only benchmark workflow with a correctness, concurrency, resource, lifecycle, and performance validation system for the final Volvelle architecture
+- **Relationship to implementation:** Focused unit, contract, and regression tests remain part of normal development. This plan defers the comprehensive test-system redesign and campaign, not the tests needed to prevent a code change from breaking correctness.
+
+## 1. Why this work is deferred
+
+The current `scripts/benchmark_ludii.py` and Kotlin diagnostics runner measure the historical process-per-worker topology. They do not exercise the final Rust process/slot coordinator, same-JVM concurrent Trial execution, multi-request production RPC path, or final persistence lifecycle. Extending that harness now would optimize and certify an architecture that is being replaced.
+
+The existing saturation and fixed-work report bundles are retained as historical reference evidence. Do not delete them, rerun them, or use them as a gate for the architecture implementation. Do not spend further effort adding target-topology features to the legacy schema-6 runner.
+
+The replacement testing system is designed and implemented only after Phase 5 has completed and the architecture has been frozen at a commit. It then validates the actual target implementation end to end. The target campaign must not begin while its topology, slot scheduler, RPC contract, resource admission, or result lifecycle are still changing.
+
+During Phases 2–5, continue to add and run focused tests alongside the code they protect: unit tests, deterministic concurrency tests, transport tests, Rust coordinator tests, and small real-process integration tests. These are implementation correctness checks, not the deferred full benchmark/diagnostic campaign. Production multi-slot execution remains disabled until the post-architecture acceptance gates in this document pass.
+
+## 2. Goals and non-goals
+
+The replacement system must:
+
+1. Prove that the requested Trials actually overlap in the same JVM when a multi-slot topology is under test.
+2. Prove Trial identity, seed, mutable-state, agent, and result isolation across slots, shards, and process counts.
+3. Exercise the real Rust scheduler, worker supervisor, JSON-RPC transport, Kotlin execution service, and persistence path, while also retaining lower-level Kotlin-only measurements for attribution.
+4. Compare fixed-work completion time and saturation throughput without mixing their meanings.
+5. Attribute latency to admission, dispatch, execution phases, RPC completion, and Rust persistence.
+6. Measure JVM heap/GC, native/process memory, CPU, thread growth, nested AI parallelism, and host/container pressure under the same load.
+7. Validate resource admission, graceful draining, failure containment, recovery, and packaged-process lifetime.
+8. Produce immutable, self-describing artifacts that can be re-analyzed without rerunning a campaign.
+
+The system is not allowed to infer same-JVM concurrency from process count, periodic samples, aggregate throughput, or a configured slot count. Same-JVM overlap must be demonstrated by per-process monotonic execution events.
+
+## 3. Test layers
+
+Implement the following layers in the replacement suite. The order is intentional: cheap deterministic failures should be found before expensive campaigns.
+
+### 3.1 Static and unit checks
+
+Run the repository's configured format, lint, type-check, Rust, Kotlin, and frontend tests. Add focused tests for:
+
+- stable Trial identity and seed derivation;
+- slot admission and release on success, failure, cancellation, timeout, and duplicate request;
+- per-process and aggregate memory reservations;
+- RPC request/response correlation and out-of-order completion;
+- Rust lease lifecycle, persistence-before-slot-reuse, pause/drain, and process-crash mapping;
+- cache keys, invalidation, eviction, and active-Trial ownership;
+- event-trace emission and validation.
+
+### 3.2 Component integration
+
+Exercise a real Kotlin worker process with multiple concurrent requests over one JSON-RPC connection. Validate response IDs when responses complete out of order, per-request errors, rejected admission, cancellation, worker shutdown, and worker restart. Exercise both the sidecar and simulation-worker launcher paths where they share resource admission.
+
+### 3.3 Ludii concurrency certification
+
+Use the unmodified Ludii 1.3.14 artifact. For each certified game/agent workload:
+
+- run two independent Trials concurrently in one JVM, then increase slots only after the previous level passes;
+- verify distinct `Game`, `Context`, `Trial`, RNG, agent, search-tree, and result ownership;
+- verify that no mutable `Game` is used by more than one active Trial;
+- verify game, playout, and agent seed values are actually consumed through supported APIs, not merely recorded in a report;
+- compare each Trial's output with its single-slot execution using the same stable identity and seed, accounting for any agent whose supported behavior is nondeterministic;
+- verify that one Trial's failure/cancellation cannot corrupt, cancel, or change a sibling Trial;
+- identify and measure nested agent/MCTS thread pools and prevent accidental CPU oversubscription.
+
+If a Ludii API or agent cannot satisfy the isolation/seed contract through supported public APIs, mark that workload uncertified and route it through an isolated one-slot process topology. Never modify Ludii source or bytecode, use reflection/instrumentation to alter its internals, or rely on unsupported state sharing to make a test pass.
+
+### 3.4 Rust-to-Kotlin end-to-end tests
+
+Drive Trials through the same Rust queue, leases, RPC connection, Kotlin service, and persistence used by the application. Verify:
+
+- the Simulation FIFO and one-Simulation-at-a-time invariant;
+- process count and logical Trial-slot count are distinct;
+- no dispatch beyond the Rust global slot and memory budgets;
+- every accepted Trial is persisted before its slot is reused;
+- pause stops new dispatch and drains active work;
+- process failure maps every in-flight lease consistently while unrelated shards continue;
+- result ordering does not depend on completion order;
+- restart/recovery behavior follows the existing no-automatic-retry policy;
+- the packaged application launches the configured JDK/JVM and holds/releases resource reservations for the actual child-process lifetime.
+
+### 3.5 Performance campaigns
+
+Run the fixed-work and saturation campaigns described in Sections 7–9 only after the architecture is frozen. They must use the production execution topology and production coordinator path. Kotlin-only microbenchmarks may be run in parallel as attribution diagnostics, but must not be substituted for end-to-end results.
+
+### 3.6 Resource, stress, and fault campaigns
+
+Exercise memory admission under cgroup v1/v2 and host-memory constraints, CPU quotas, zero/unknown resource information, worker startup failure, process termination, cancellation, RPC disconnect, slow/unresponsive synchronous Ludii work, and orderly application shutdown. Run destructive memory/CPU stress only in an explicitly bounded environment with a documented abort threshold and adequate host headroom.
+
+### 3.7 Profiling campaigns
+
+Run JFR, Native Memory Tracking, thread-allocation recording, and other intrusive profiles separately from the primary unprofiled performance repetitions. Record the instrumentation mode in every artifact; never combine profiled and unprofiled observations into one sample population.
+
+## 4. Workload registry and correctness coverage
+
+Retain the existing nine validated Default-origin workloads as initial smoke/performance fixtures:
+
+- `tic-tac-toe-random`
+- `gavalata-random`
+- `hex-random`
+- `hex-uct`
+- `minesweeper-random`
+- `tic-tac-toe-uct`
+- `rock-paper-scissors-simultaneous`
+- `bajr-default`
+- `fox-and-geese-default`
+
+Do not silently change these fixtures, agents, Option–Item selections, turn limits, time limits, iteration limits, or search depth. Their source and configuration hashes must be recorded for each run. Named-ruleset variants may be added only after the new harness explicitly selects and validates a named ruleset through supported Ludii APIs.
+
+The certification set must additionally cover, where available through the unmodified Ludii registry:
+
+- deterministic low-cost games for exact seed/state comparison;
+- stochastic games and random agents;
+- turn-based and simultaneous-move games;
+- single-player games;
+- bounded UCT/search workloads;
+- at least one agent with nested parallel execution, if a supported registered agent provides it;
+- agent initialization, cleanup, and failure cases.
+
+Separate workload roles in metadata: `smoke`, `correctness`, `concurrency-certification`, `performance`, `memory-stress`, and `profiling`. A workload may have more than one role. Do not turn an unverified agent/ruleset into a benchmark fixture by silently substituting another agent or configuration.
+
+## 5. Seed and Trial identity contract
+
+Seed derivation must be independent of topology, worker index, shard ID, process ID, thread, coroutine, start order, and completion order.
+
+Persist or report, per Trial:
+
+- immutable Trial ID and global Trial index;
+- master seed and seed-derivation algorithm/version;
+- separate derived game, playout, and per-agent seeds, with an explicit purpose/agent identity;
+- whether each seed was actually applied through a supported Ludii API;
+- game source hash, normalized Option–Item configuration hash, agent identity/configuration hash, and Ludii JAR hash.
+
+Before performance measurement, run a seed contract test that verifies every expected seed is unique where uniqueness is required, stable across slot/shard topologies, and applied to the relevant runtime component. If an agent's randomness cannot be controlled by supported APIs, mark its reproducibility level in the report and do not claim deterministic replay for that agent.
+
+## 6. Topology matrix
+
+The campaign may compare only topologies that exist in the frozen implementation. The planned matrix is:
+
+| Topology | Process count | Slots per JVM | Purpose |
+|---|---:|---:|---|
+| `single-jvm-1-slot` | 1 | 1 | Production-compatible correctness/control point |
+| `single-jvm-multi-slot` | 1 | 2, 4, then certified maximum | Measures actual same-JVM coroutine concurrency |
+| `sharded-jvm` | 2 or more | 1 or more per shard | Measures process isolation with multiple in-flight requests per shard |
+| `process-per-worker` | one per active Trial | 1 | Historical comparison only; optional and not required to repeat |
+
+Compare equal global slot counts where possible. For example, one JVM × four slots and two JVMs × two slots should execute the same fixed Trial set with the same seeds and global capacity. Record both JVM process count and total execution-slot count; never label one as the other.
+
+Compare dispatcher implementations only when both are real options in the frozen architecture. Record the dispatcher type and configured parallelism. Do not run an artificial dispatcher comparison if the alternative is no longer a supported architecture choice.
+
+## 7. Campaign modes and matrix design
+
+Keep two distinct modes:
+
+**Fixed work:** each topology executes exactly the same Trial IDs, indexes, seeds, game/configuration hashes, agent settings, and total Trial count. This is the primary comparison for wall-clock completion time and speedup. The primary timing should cover the same clearly defined interval for every topology; report process startup/preflight separately and also report full end-to-end completion including startup when relevant.
+
+**Saturation:** each configured global concurrency point receives a fixed amount of work per slot, so total work grows with the number of slots. Use this to measure sustained throughput, resource pressure, queueing, and the point at which adding slots stops helping.
+
+Do not compare a fixed-work point with a saturation point or present one as the other. Do not interpret worker-count speedup without also reporting process count, slot count, and actual measured overlap.
+
+Initial screening matrix after architecture freeze:
+
+- all nine stable workloads;
+- global execution slots 1, 2, and 4;
+- each supported topology at equivalent global slot counts;
+- at least five repetitions per point;
+- identical Trial count/seed base for fixed-work;
+- warm-up trials and warm-up duration recorded separately from measurement;
+- a focused concurrency-certification subset at 2 slots before any 4-slot campaign.
+
+Expand to higher slot counts or additional hosts only after the resource guardrails and abort policy are configured. For short/noisy workloads, increase measured Trial counts until repetition-level throughput variation is acceptable.
+
+## 8. Required per-JVM concurrency event trace
+
+Each JVM shard must write an append-only JSONL event trace. Do not infer overlap from a 50 ms sample interval; the event trace is authoritative for intra-JVM concurrency.
+
+Every event must include:
+
+- monotonically increasing sequence number within the JVM;
+- process ID and stable shard ID;
+- execution-slot ID (null when no slot has been assigned);
+- RPC request ID, Trial ID, and global Trial index;
+- event type and optional execution phase/outcome;
+- monotonic nanoseconds relative to the JVM trace origin;
+- wall-clock timestamp for approximate cross-process correlation only.
+
+Required events are:
+
+`request_received`, `admission_accepted`, `admission_rejected`, `execution_started`, `phase_started`, `phase_finished`, `cancellation_requested`, `execution_completed`, `execution_failed`, `execution_cancelled`, `response_completed`, and `slot_released`.
+
+Trace validation must enforce:
+
+- every accepted request has exactly one `execution_started`, exactly one terminal execution event, exactly one response completion (or an explicitly recorded transport-loss outcome), and exactly one slot release;
+- rejected requests never start execution or consume a slot;
+- sequence numbers and same-process monotonic timestamps are strictly ordered where required;
+- no duplicate request/Trial start or terminal event;
+- no negative durations, slot release before terminal completion, or slot overbooking;
+- every phase start has a matching phase finish or an explicit cancellation/failure terminal;
+- request, Trial, slot, shard, and process identities remain consistent across events.
+
+Derive per JVM: time-weighted concurrency histogram for 0, 1, 2, … active Trials; maximum and mean active concurrency; configured-slot utilization; idle time; admission delay; queue/dispatcher delay; execution duration; phase durations; response-completion delay; rejection/failure/cancellation counts.
+
+`System.nanoTime()` values from different JVMs are not comparable. Use Rust's own monotonic clock and lease ledger for global scheduled-slot occupancy. Report coordinator occupancy separately from measured same-JVM execution overlap.
+
+## 9. Runtime and resource metrics
+
+### 9.1 JVM and process memory
+
+At startup, preflight completion, warm-up completion, measurement start, measurement end, and shutdown, record:
+
+- heap used, committed, and maximum;
+- heap/non-heap memory-pool usage and peaks;
+- GC count and time deltas by collector;
+- process RSS and process high-water RSS (`VmHWM` on Linux);
+- native-memory summary when NMT is enabled;
+- class load/unload counts;
+- live/peak/started thread counts;
+- worker process identity and configured JVM arguments.
+
+Sample every 50 ms while active:
+
+- per-process RSS and aggregate RSS;
+- system available/free memory;
+- cgroup current/limit and memory events where available;
+- process CPU time and system CPU load;
+- active Trial count and configured slot count for each JVM.
+
+Keep JVM heap, committed memory, RSS, native memory, and aggregate process memory as distinct fields. Record incomplete or missing samples explicitly; never treat a partial aggregate RSS sample as complete.
+
+### 9.2 CPU and concurrency
+
+Record process CPU-time deltas for the whole measurement window, per-execution-thread CPU time where available, total process CPU cores consumed, system CPU load, cgroup CPU quota/throttling, thread counts, nested agent/search thread counts, and configured nested search parallelism. Do not sum overlapping per-Trial process CPU deltas as though they were disjoint. Optional per-thread allocation measurements must be explicitly marked and kept in separate profiled campaigns.
+
+### 9.3 Timings and lifecycle
+
+Record time-to-process-ready, protocol-ready, preflight, game materialization, option mapping/configuration, compilation, Context/Trial initialization, agent initialization, playback, result mapping, agent cleanup, RPC response, and Rust persistence. Keep unassigned/unattributed time explicit rather than silently folding it into playback.
+
+For every Trial, retain admission, dispatch, execution, and response timings. At the coordinator, record enqueue, lease, send, response, persistence, slot release, Simulation pause/drain, and finalization timestamps with stable request correlation IDs.
+
+## 10. Machine and build metadata
+
+Every campaign and run must capture:
+
+- Git commit, branch/tag if available, and clean/dirty state;
+- hashes of all benchmark runner/test sources, workload fixtures, normalized configurations, agent configuration, and Ludii JAR;
+- Rust, Kotlin, Gradle, JDK vendor/version/VM, OS/kernel, architecture, and application build version;
+- CPU model, physical/logical core counts, processor affinity, governor/frequency policy, and system load at start;
+- total/available physical memory, swap, cgroup v1/v2 memory/CPU limits and current usage, container/process limits, and relevant memory events;
+- power profile and power source (AC/battery) where the OS exposes them;
+- heap flags, garbage collector, JVM system properties, memory-admission settings, process/shard/slot counts, dispatcher type, and AI nested-parallelism configuration;
+- run label, operator notes, start/end timestamps, and any competing workload or environmental interruption.
+
+Missing fields must be `null` with a reason/source status, not silently omitted or filled with an inferred value.
+
+## 11. Statistical analysis and reporting
+
+The independent sample for throughput and process-level peak memory is the repetition, not each Trial within a shared JVM. For every workload/topology/slot point report median, minimum, maximum, sample standard deviation, median absolute deviation, and coefficient of variation across repetitions. Report per-Trial p50/p95/p99 as secondary distribution metrics.
+
+Calculate paired speedup from the same workload and repetition/Trial-set comparison. Report both measured-execution and end-to-end completion time, with startup/preflight/warm-up attribution. Aggregate across workloads with a clearly labelled statistic (for example geometric mean of per-workload speedup); never combine workloads by averaging raw seconds. Include per-workload results so an aggregate cannot hide regressions.
+
+Five repetitions are the screening minimum. Require at least ten repetitions for close topology decisions, materially noisy workloads, or a coefficient of variation above 5% where practical. Include confidence intervals for paired speedup where sample size supports them; state when the sample is too small for a reliable interval.
+
+Every report must distinguish:
+
+- fixed-work completion and throughput;
+- saturation throughput and maximum sustainable concurrency;
+- end-to-end completion including process startup;
+- steady-state measured execution interval;
+- profiled and unprofiled runs;
+- Kotlin-only execution and full Rust-to-persistence application execution.
+
+No universal performance improvement percentage is assumed in advance. A topology is accepted only when correctness, resource safety, latency, and useful throughput are considered together.
+
+## 12. Resource safety, stress controls, and abort policy
+
+Before a stress campaign, the runner must calculate and print the effective host/cgroup memory and CPU limits, the application/system reserve, per-process reservation, configured heap, planned process count, planned slot count, and aggregate admission ceiling. Refuse to start a stress point if the effective limit is unknown and the configured policy does not permit it.
+
+The operator must configure a bounded cgroup/container or equivalent process limit for high-concurrency stress. Define abort thresholds for memory pressure, system available memory, cgroup memory events/OOM, sustained CPU throttling, worker restart loops, and unexpected slot over-admission. The runner must stop dispatch, drain safely where possible, preserve artifacts, and record the exact abort reason. Never continue a stress run after a memory-budget breach to collect a larger failure sample.
+
+Test both finite and unknown memory information, cgroup v1/v2, parent-cgroup limits, host fallback, process spawn denial, reservation release on normal exit, crash, timeout, and packaged application shutdown/restart. Verify the memory estimate against observed RSS/heap; it is an admission estimate, not an OS-enforced RSS limit.
+
+## 13. Fault and lifecycle scenarios
+
+Automate controlled scenarios for:
+
+- a Trial returning success, failure, or cooperative cancellation;
+- a synchronous agent call that does not reach a cancellation checkpoint before the deadline;
+- worker process exit during an in-flight request;
+- RPC connection loss before/after execution completion;
+- duplicate request IDs and over-capacity requests;
+- slot release after result persistence and not before;
+- sidecar/worker simultaneous startup competing for the same memory budget;
+- no available worker capacity and safe queue/backpressure behavior;
+- application pause, graceful shutdown, timeout, forced process retirement, and restart;
+- one shard failure while another shard has unrelated active Trials;
+- cache hit/miss/eviction under concurrent access and active-use protection.
+
+Use deterministic fault injection or bounded test processes. Do not use uncontrolled host-wide OOM as a test technique.
+
+## 14. Artifact layout and schema
+
+The first target-architecture campaign must use a new report schema (version 7 or later). The runner should create a unique immutable campaign directory and never overwrite or delete prior results:
+
+```text
+backend-validation/<campaign-id>/
+  campaign-manifest.json
+  environment.json
+  configuration.json
+  summary.json
+  summary.csv
+  validation.json
+  runs/<workload>/<topology>/<slots>/<repetition>/
+    run.json
+    trials.csv
+    resources-50ms.csv
+    events/<shard-id>.jsonl
+    logs/coordinator.log
+    logs/shard-<id>.stdout.log
+    logs/shard-<id>.stderr.log
+    snapshots/<process-id>-<phase>.json
+    profiles/                 # only for separate diagnostic campaigns
+```
+
+`campaign-manifest.json` must record configuration fingerprint, schema version, source/build hashes, expected matrix points, status and attempt count per point, artifact paths/hashes, start/end times, and resume history. Write manifests and individual report files atomically. A resumed campaign may skip a point only when its full configuration fingerprint and every required artifact validate.
+
+`validation.json` must list all invariants checked, counts, failures, missing/partial artifacts, event-trace validation, and whether the campaign is eligible for analysis. An incomplete campaign must not produce a success-labelled aggregate summary.
+
+## 15. Proposed runner interface
+
+Implement one repository-root orchestration entry point after Phase 5, tentatively `scripts/run_backend_validation.py`, with explicit subcommands:
+
+```sh
+python3 scripts/run_backend_validation.py validate --campaign <campaign-dir>
+python3 scripts/run_backend_validation.py run --config scripts/backend-validation/final-architecture.yaml
+python3 scripts/run_backend_validation.py analyze --campaign <campaign-dir>
+```
+
+The configuration file, not shell environment alone, is authoritative for the experiment matrix. The CLI should support controlled overrides for workload subset, topology/slot matrix, repetitions, total Trials, seed base, heap/JVM flags, resource budget, run label, output directory, and profiling mode. It must support safe resume and an explicit `--no-resume`; never default to deleting old outputs. `--stop-on-error` should preserve artifacts and stop dispatch after a failed point. A `--dry-run` must show the complete matrix and resource budget without launching workloads.
+
+Keep orchestration, execution, validation, and analysis separate:
+
+- Python (or an equally maintainable repository-standard runner) owns matrix expansion, process orchestration, manifest/resume, artifact validation, and analysis;
+- the production Rust/Kotlin path executes the end-to-end workload;
+- the JVM event tracer emits authoritative per-shard concurrency events;
+- Rust emits coordinator/lease/persistence events from its own monotonic clock;
+- analysis consumes only versioned artifacts and must not need to rerun Trials.
+
+Do not implement this runner, schema, or CLI as part of Phases 2–5. Implement it as Phase 6 after the architecture is complete.
+
+## 16. Execution order and final acceptance
+
+Only after Phase 5 architecture freeze:
+
+1. Implement the new schema, event instrumentation, runner, validator, and analyzer.
+2. Add synthetic artifact fixtures and test the validator/analyzer without launching Ludii.
+3. Run a tiny one-workload, one-slot, one-repetition smoke campaign through the final Rust-to-Kotlin path.
+4. Run the full unit/component/end-to-end correctness and Ludii concurrency certification matrix.
+5. Run fixed-work comparisons across implemented topologies with identical Trial IDs/seeds.
+6. Run saturation and resource campaigns under explicit memory/CPU limits.
+7. Run JFR/NMT/thread-allocation diagnostics separately.
+8. Run packaged-process lifetime, shutdown/restart, memory reservation, and fault-injection acceptance.
+9. Generate a final architecture decision report with per-workload performance, resource, correctness, and operational trade-offs.
+
+The final acceptance gates are:
+
+- no missing, duplicate, or incorrectly attributed Trial results;
+- stable Trial/seed identity across slot/shard scheduling and proven application of seed inputs;
+- no shared mutable Ludii Trial state;
+- event traces prove requested same-JVM overlap and no slot over-admission;
+- all accepted/rejected/failed/cancelled requests have valid lifecycle traces and slot-release behavior;
+- Rust persistence, pause/drain, process failure, and recovery behavior remain correct;
+- no worker is admitted beyond the configured aggregate memory/CPU policy, and packaged process reservations track actual process lifetime;
+- no OOM/host-exhaustion event under the approved test budget;
+- measured performance improvements are repeatable and do not hide material per-workload regressions or unacceptable p95/p99 latency;
+- all artifacts, metadata, hashes, validation output, and analysis are complete and reproducible.
+
+Production multi-slot defaults and adaptive topology selection remain disabled until these gates pass. If a workload fails certification, keep it on a safe one-slot or isolated process path and report that limitation explicitly.

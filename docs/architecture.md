@@ -6,7 +6,7 @@ The current domain model uses structured Option–Item selections across Kotlin/
 
 The central execution invariant is **one active simulation at a time, with multiple trials of that simulation dispatched concurrently to a reusable JVM worker pool**. Simulations are serialized by a persistent FIFO queue; trials belonging to the active simulation can overlap across independent worker processes.
 
-The current implementation still uses one Trial at a time per JVM worker process. The proposed memory-efficient alternatives and their safety gates are documented separately in the [backend execution redesign plan](backend-execution-redesign.md); that document describes planned work, not behavior already implemented.
+The current implementation still uses one Trial at a time per JVM worker process. The worker now uses a coroutine-managed service with one bounded execution slot, structured request tracking, and graceful drain; it does not enable same-JVM Trial parallelism. Memory-efficient alternatives and their safety gates are documented separately in the [backend execution redesign](backend-execution-redesign.md).
 
 ## 1. Application architecture and ownership
 

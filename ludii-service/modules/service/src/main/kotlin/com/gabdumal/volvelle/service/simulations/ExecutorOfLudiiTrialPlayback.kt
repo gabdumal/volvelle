@@ -10,11 +10,13 @@ internal class ExecutorOfLudiiTrialPlayback {
         countOfPlayers: Int,
         agents: RuntimeOfAgents,
         maxTurnsPerPlayer: Int?,
+        checkpoint: () -> Unit,
     ): PlaybackOfTrial {
         val turnsOfPlayers = (1..countOfPlayers).associateWith { 0 }.toMutableMap()
         val startedAt = System.nanoTime()
         var wasTruncated = false
         while (!context.trial().over()) {
+            checkpoint()
             val activePlayers =
                 activePlayersForNextStep(context, game.isSimultaneousMoveGame(), countOfPlayers)
             check(activePlayers.isNotEmpty()) {
@@ -26,6 +28,7 @@ internal class ExecutorOfLudiiTrialPlayback {
             }
             incrementTurns(activePlayers, turnsOfPlayers)
             executeModelStep(context, agents)
+            checkpoint()
         }
         val duration = (System.nanoTime() - startedAt) / NANOS_PER_MILLISECOND
         return PlaybackOfTrial(wasTruncated, turnsOfPlayers, duration)

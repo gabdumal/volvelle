@@ -16,6 +16,7 @@ internal class FactoryOfLudiiTrialAgents(
         request: RequestToExecuteLudiiTrial,
         game: game.Game,
         countOfPlayers: Int,
+        checkpoint: () -> Unit = {},
     ): RuntimeOfAgents {
         val metricsByAgent =
             request.assignments.associate { it.slotOfAgent.toInt() to MetricsOfAgent() }
@@ -29,6 +30,7 @@ internal class FactoryOfLudiiTrialAgents(
         val initialization =
             runCatching {
                 request.assignments.forEach { assignment ->
+                    checkpoint()
                     val slot = assignment.slotOfAgent.toInt()
                     val adapter = createAgentAdapter(assignment, metricsByAgent.getValue(slot))
                     runtime.agents[slot] = adapter
@@ -37,6 +39,7 @@ internal class FactoryOfLudiiTrialAgents(
                     adapter.initAI(game, slot)
                     runtime.timeLimits[slot] =
                         assignment.configuration.maxSecondsPerMove ?: adapter.defaultMaxSecondsPerMove
+                    checkpoint()
                 }
             }
         try {

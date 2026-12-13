@@ -12,6 +12,7 @@ import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTria
 import com.gabdumal.volvelle.transport.simulations.dto.ResultOfLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
 import com.google.gson.JsonObject
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -19,6 +20,7 @@ import other.AI
 import other.context.Context
 import other.move.Move
 import utils.AIRegistry
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -107,6 +109,29 @@ class IntegrationTestOfLudiiTrialExecutor :
                         },
                 ),
             )
+        }
+
+        test("propagates coroutine cancellation instead of mapping it to a failed Trial") {
+            val cancellation = CancellationException("The worker is shutting down.")
+            val request =
+                RequestToExecuteLudiiTrial(
+                    idOfSimulation = "simulation-cancelled",
+                    idOfTrial = "trial-cancelled",
+                    numberOfTrial = 1L,
+                    expectedLudiiVersion = main.Constants.LUDEME_VERSION,
+                    expectedJavaVersion = System.getProperty("java.version"),
+                    contentOfSource = "",
+                    selections = emptyList(),
+                    seedOfGame = 1L,
+                    seedOfPlayout = 2L,
+                    maxTurnsPerPlayer = null,
+                    mappingsOfPlayersToAgentsAtInitialization = emptyList(),
+                    assignments = emptyList(),
+                )
+
+            shouldThrow<CancellationException> {
+                executor.execute(request, checkpoint = { throw cancellation })
+            } shouldBe cancellation
         }
 
         test("records execution phase durations through the named observer parameter") {

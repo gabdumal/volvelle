@@ -1,10 +1,12 @@
-# Backend execution baseline and benchmark protocol
+# Backend execution baseline — historical process-per-worker reference
 
-This document defines the repeatable benchmark used to characterize the existing process-per-worker architecture and compare future concurrency topologies. The benchmark is diagnostic: it does not change production execution behavior and does not prove that Ludii is safe for concurrent Trials in one JVM. The 2026-12-13 five-repetition saturation campaign is complete and recorded below. Fixed-work comparisons and separate JFR/Native Memory Tracking/thread-allocation diagnostics remain outstanding; these are required before selecting a production topology or enabling same-JVM multi-slot execution. A one-slot coroutine/lifecycle foundation may proceed without claiming that those later gates have passed.
+This document preserves the schema-6 benchmark protocol and measured results for the legacy process-per-worker architecture. The nine-workload saturation and fixed-work campaigns are complete and recorded below. Treat both campaign bundles as immutable historical evidence; do not delete them or rerun the legacy matrix. They are not acceptance gates for the target architecture and must not be used to select final same-JVM/sharded production defaults.
+
+The current `scripts/benchmark_ludii.py` runner remains available for interpreting and re-analyzing existing process-per-worker reports, but it is frozen for new architecture work. Do not launch new campaigns with it or extend it with partial target-topology support. The comprehensive testing, benchmark, diagnostics, stress, and packaged-acceptance system for the final architecture is specified in [Post-Architecture Testing, Benchmark, and Diagnostics Redesign](backend-testing-redesign.md). Implement and run that system only after Phases 2–5 have completed and the architecture is frozen. Focused correctness tests for code being changed remain part of normal development.
 
 ## 1. Purpose and boundaries
 
-The current harness launches one independent JVM per benchmark worker. Each JVM reuses its Ludii runtime but executes one Trial at a time. It invokes the production Kotlin `ExecutorOfLudiiTrial` directly and measures source materialization/loading, Context/Trial initialization, agent construction, playback, result mapping, and cleanup. The completed saturation campaign validates this baseline on one recorded host; it does not establish fixed-work speedup or multi-slot JVM safety.
+The historical harness launches one independent JVM per benchmark worker. Each JVM reuses its Ludii runtime but executes one Trial at a time. It invokes the Kotlin `ExecutorOfLudiiTrial` directly and measures source materialization/loading, Context/Trial initialization, agent construction, playback, result mapping, and cleanup. The completed campaigns characterize this legacy topology on one recorded host; they do not establish same-JVM multi-slot safety or final application-level performance.
 
 It does not include Rust scheduling, worker RPC transport, SQLite persistence, Tauri events, or frontend rendering. Use it to isolate the Kotlin/Ludii execution layer. A later end-to-end benchmark must add Rust/RPC/persistence timing rather than attributing those costs to Ludii.
 
@@ -330,103 +332,45 @@ A representative Hex UCT worker's sampled RSS grew from about 61 MiB after JVM b
 ### 9.4 Interpretation and decision
 
 - **Do not use logical CPU count alone to choose worker count.** Four processes improve throughput only for selected workloads; some regress or flatten, and all nine show worse p95 Trial latency.
-- **Do not increase production process/slot limits without validating the global memory policy.** This campaign captured the pre-guardrail CPU-derived worker preference with no explicit heap cap or aggregate admission; Phase 0.5 now adds source-level guardrails, but their capped-heap benchmark and stress exit criteria remain open.
+- **Do not infer safe production process/slot limits from this campaign.** It captured the pre-guardrail process-per-worker topology with no explicit heap cap or aggregate admission. Phase 0.5 adds source-level guardrails; validation of the final policy is deferred to the post-architecture campaign in `backend-testing-redesign.md`.
 - **Do not infer shared-JVM savings from aggregate RSS alone.** Some runtime/class-loading cost may be shared by a JVM, but Trial-specific Game/Context/AI/search state remains. The current campaign measures only one Trial per JVM at a time.
-- **Preserve two separate benchmark questions.** Saturation measures sustained throughput as work grows with concurrency. Fixed-work must measure completion time for the same stable Trial IDs and seeds at every worker count.
+- **Preserve two separate benchmark questions.** Saturation measures sustained throughput as work grows with concurrency. The completed fixed-work campaign in Section 9.5 compares the same stable Trial IDs and seeds across worker counts.
 - **Keep tail latency visible.** Throughput by itself hides the observed p95 regressions.
 
 The complete report bundle contains the per-run JSON, Trial CSVs, logs, resource timelines, manifest, and aggregated `summary.csv`, under campaign fingerprint `4bc9ef6d2288e127`. It was supplied separately from the source archive; the repository contains the harness and analysis procedure, not those generated report files. See [the redesign RFC](backend-execution-redesign.md) for how the findings change the implementation sequence.
 
-## 10. Phase 0 exit gate and topology comparison protocol
+## 9.5 Completed fixed-work campaign — 2026-12-13
 
-The repeated nine-workload saturation matrix is complete for the recorded host and process-per-worker topology. The remaining evidence below is still required before a topology is selected or shared-JVM multi-slot execution is enabled. The one-slot coroutine/lifecycle foundation can proceed in parallel because it does not change the certified execution concurrency.
+The supplied `fixed-work-results.zip` contains a complete campaign for all nine workloads at 1, 2, and 4 process-per-worker JVMs, with five repetitions and 120 measured Trials per run (135 points; 16,200 measured Trials). Five warm-up Trials were requested per worker. All 135 points completed; one point required a retry and its final attempt completed. The campaign manifest records a clean source tree at commit `004dbb1c37abbcd85453f518a321c501842c2fc4`, seed base `20261213`, JDK `25.0.5.1`, Kotlin `2.5.0`, and unmodified Ludii `1.3.14`.
 
-### Required baseline matrix
+The recorded host was Linux `7.3.8-300.fc45.x86_64`, AMD Ryzen 5 5600G, 12 available processors, with the `performance` CPU governor. No cgroup memory/CPU limits, power profile, or power source were recorded. The campaign supplied no explicit JVM memory/profiling arguments: each worker reported an 8,225,030,144-byte (7.66 GiB) maximum heap. This campaign therefore does **not** validate the Phase 0.5 `-Xmx1536m` setting or memory-admission policy.
 
-1. **Completed:** all nine built-in workloads on the current process-per-worker topology at 1, 2, and 4 JVMs, with five unprofiled repetitions, 50 measured Trials/worker, and five warm-ups. The retained campaign and its validation are documented in [Section 9](#9-completed-saturation-campaign-2026-12-13).
-2. **Outstanding:** run the `fixed-work` distribution for all nine workloads at 1, 2, and 4 global execution slots/processes, with identical total Trial counts, global Trial indexes, source/configuration hashes, and seed base at every count. A default of 120 Trials is acceptable; raise it for noisy short-duration workloads.
-3. **Outstanding:** retain and validate every fixed-work JSON, Trial CSV, stdout/stderr log, Git revision/dirty state, and environment label.
-4. Analyze fixed-work reports with `--require-repetitions 5`; use `--require-trials` to enforce the chosen total-work minimum. The saturation bundle has already passed `--require-repetitions 5 --require-trials 50`.
+### Median full-run wall duration
 
-### Diagnostic profiles
+The following values are the median `wallDurationMilliseconds` across five repetitions, in seconds. This interval includes process startup, preflight, warm-up, and measured execution; it is useful as a full-run completion measure but should be read separately from the steady measured-execution interval.
 
-- **Outstanding:** run JFR separately for the two highest-memory and two most CPU-intensive workloads.
-- **Outstanding:** run Native Memory Tracking separately (for example `-XX:NativeMemoryTracking=summary`) and collect `jcmd <pid> VM.native_memory summary` while each worker is alive.
-- **Outstanding:** run one thread-allocation diagnostic matrix with `RECORD_THREAD_ALLOCATIONS=1`; keep it separate from unprofiled performance results.
-- Record CPU governor, power mode, AC/battery state, competing workloads, and OS/cgroup constraints through the benchmark metadata variables and report fields. The campaign did record Linux host identity and 12 logical processors, but both cgroup limits were null and no power profile/source was recorded.
-- Do not run 8/12 JVM stress points on an unconstrained desktop. Any high-concurrency stress run requires a known cgroup/process memory limit, an abort threshold, and available host headroom.
+| Workload | 1 JVM | 2 JVMs | 4 JVMs |
+| --- | ---: | ---: | ---: |
+| Bajr Default | 6.837 | 6.139 | 8.137 |
+| Fox and Geese Default | 7.390 | 6.798 | 8.925 |
+| Gavalata Random | 6.837 | 6.240 | 8.749 |
+| Hex Random | 18.514 | 12.607 | 13.610 |
+| Hex UCT | 57.737 | 33.002 | 24.983 |
+| Minesweeper Random | 12.852 | 9.447 | 10.803 |
+| Rock-Paper-Scissors Simultaneous | 3.181 | 3.132 | 4.811 |
+| Tic-Tac-Toe Random | 2.579 | 2.531 | 3.408 |
+| Tic-Tac-Toe UCT | 3.381 | 3.235 | 4.510 |
 
-### Benchmark evidence required before choosing a topology
+Across the nine workloads, the geometric mean of per-workload speedup calculated from full-run wall duration was **1.045× for 2 JVMs** and **0.750× for 4 JVMs**, relative to 1 JVM. The corresponding geometric means using only the common measured-execution interval were **1.242×** and **0.970×**. These are different metrics: process startup/warm-up overhead affects the former, while the latter isolates the measured Trial batch. Preserve both when interpreting this historical campaign; do not collapse them into one speedup number.
 
-- **Work-completion comparison:** fixed-work completion time for identical stable Trial IDs/seeds, interpreted alongside the already-completed saturation-throughput results.
-- **Scaling:** speedup and parallel efficiency versus one execution slot; median, p95/p99, and coefficient of variation across repetitions.
-- **Memory:** per-JVM phase snapshots, heap used/committed/max, memory-pool peaks, sampled per-process and aggregate RSS timeline, per-process VmHWM, and native-memory profiles for selected workloads.
-- **CPU:** process CPU-time delta, execution-thread CPU time, aggregate CPU cores, system CPU load, cgroup quota, and optional per-thread allocated bytes.
-- **GC and runtime:** collection count/time, class loading/unloading, thread counts, and time-to-ready/preflight/warm-up.
-- **Preparation:** source materialization, configuration/compilation, request validation, Context/Trial initialization, agent initialization, playback, result mapping, and cleanup timings.
-- **Correctness:** no missing/duplicate Trial indexes, unique stable seeds, valid outcome associations, and consistent source/configuration/Ludii hashes.
-- **Host state:** CPU model/governor, power source/profile, system RAM/free RAM, cgroup CPU/memory limits, and run notes.
+The median across workload-level median resource values was approximately 0.73/1.24/2.40 GiB peak sampled aggregate worker RSS for 1/2/4 JVMs, respectively. The corresponding median workload p95 Trial durations were approximately 61/105/251 ms. The workload results are heterogeneous: Hex UCT benefits strongly from four processes, while several short workloads regress. There is no universal worker-count optimum in this campaign.
 
-### Statistical interpretation
+The summary report and manifest are the source of truth for full precision and all additional metrics. The report bundle is supplied separately from the repository; retain the original ZIP with the other campaign artifacts.
 
-- Treat each repetition—not each Trial—as the independent performance sample for throughput and peak process memory. Trials within one JVM run share runtime state and are not independent process-level memory samples.
-- Report median, minimum, maximum, sample standard deviation, median absolute deviation, and coefficient of variation across repetitions. Keep per-Trial p50/p95/p99 distributions as secondary detail.
-- Five repetitions are the minimum screening gate. For close topology decisions, noisy workloads, or short games, collect at least ten repetitions and increase measured Trial counts until the coefficient of variation is acceptably low (target below 5% for throughput where practical).
-- Keep saturation and fixed-work results separate. Saturation answers how much throughput a topology sustains as work increases. Fixed-work answers how long the same seeded Trial set takes to finish.
-- Never compare reports with different JDK, Ludii JAR hash, game/configuration hash, JVM flags, agent settings, power profile, or host/container limits as though they were the same experimental condition.
+## 10. Frozen legacy runner — reference only
 
-### Additional metrics required once coroutine concurrency exists
+The commands and schema-6 procedures in Sections 4–9 describe how the historical process-per-worker reports were produced. They are retained for auditability and analysis of existing artifacts only. **Do not run another saturation, fixed-work, JFR, NMT, thread-allocation, or capped-heap campaign using this legacy topology merely to satisfy the old Phase 0/0.5 checklist.** No further benchmark data from an architecture that is being replaced is required.
 
-The current process-per-worker harness cannot supply these metrics. Add them to the shared-JVM/sharded-JVM benchmark driver before comparing those topologies. This is a required benchmark feature, not an optional observability enhancement. The first multi-slot benchmark report must use a new schema version (schema 7 or later) and retain a machine-readable event trace alongside the summary JSON and resource timeline.
+The final architecture will receive a new testing and measurement system with a new schema, production Rust-to-Kotlin execution path, exact per-JVM concurrency traces, resource/admission validation, fault/lifecycle coverage, and separate fixed-work/saturation campaigns. The complete deferred specification and run order are in [backend-testing-redesign.md](backend-testing-redesign.md). It is a Phase 6 deliverable and may be implemented/run only after Phases 2–5 are complete and frozen.
 
-#### Per-JVM concurrency event trace
-
-Write one append-only JSONL or CSV event trace per JVM shard. Every event must include:
-
-- monotonically increasing sequence number within the process;
-- process ID, shard ID, and execution-slot ID;
-- request ID, stable Trial ID, and global Trial index (the seed remains in the Trial result record and joins by Trial identity);
-- event type and optional execution phase/outcome;
-- a monotonic timestamp measured by `System.nanoTime()` relative to that JVM's trace origin;
-- wall-clock timestamp for approximate cross-process correlation only (never use wall-clock time to derive precise intra-process durations).
-
-Required events are `request_received`, `admission_accepted`, `admission_rejected`, `execution_started`, `phase_started`, `phase_finished`, `cancellation_requested`, `execution_completed`, `execution_failed`, `execution_cancelled`, `response_completed`, and `slot_released`. Events that do not apply to an outcome may be absent, but every accepted request must have exactly one terminal execution event and exactly one slot-release event. A rejected request must never emit `execution_started` or consume an execution slot.
-
-The benchmark must derive, from `execution_started`/terminal-event pairs, the exact active-Trial concurrency histogram for each JVM: time spent at concurrency 0, 1, 2, …, maximum simultaneous Trials, and time-weighted mean concurrency. Report admission delay (`request_received` → `admission_accepted`), dispatcher/start delay (`admission_accepted` → `execution_started`), execution duration, and response-completion delay. Validate event sequence ordering, matching request/Trial identities, no duplicate starts/terminal events, no negative durations, and no slot release before terminal completion. The trace uses one monotonic clock per JVM, so same-JVM overlap is exact. Do not calculate exact global overlap by comparing `System.nanoTime()` values from different JVMs; use Rust's own monotonic scheduling/lease ledger for global slot occupancy and keep it explicitly distinct from measured execution overlap.
-
-At each 50 ms JVM resource sample, also record the current active-Trial count and configured slot count. This connects heap/GC/RSS samples to concurrent load. The per-JVM trace is authoritative for short overlaps that periodic sampling can miss.
-
-#### Additional runtime and coordinator metrics
-
-- accepted, rejected, completed, failed, and cancelled request counts;
-- maximum and time-weighted average active Trial count; concurrency-level histogram and slot utilization/idle time;
-- admission delay, dispatcher queue delay, execution start delay, execution duration, and response completion delay;
-- Rust coordinator schedule/send/response/persist timestamps and request-ID correlation; derive global scheduled-slot occupancy from Rust's own monotonic clock;
-- per-process CPU time at whole-measurement scope (per-Trial process CPU deltas overlap and must not be summed when Trials execute concurrently);
-- per-Trial executing-thread CPU and optional allocated bytes, with nested AI-thread work explicitly excluded from those per-thread measures;
-- JVM-wide heap/GC/memory-pool high-water marks measured over the entire concurrent interval. Do not reset heap-pool high-water counters independently per Trial in a shared JVM because concurrent resets corrupt attribution;
-- per-process and aggregate RSS, peak thread count, thread growth, class loading, and cache hit/miss/eviction/retained-size metrics;
-- nested AI thread counts and configured search parallelism;
-- RPC request-ID correlation, out-of-order response correctness, backpressure/rejection behavior, and scheduler-to-worker timing.
-
-The concurrency driver must prove that the requested number of Trials actually overlapped in the same JVM. A multi-process run is not a substitute for shared-JVM concurrency. The event instrumentation—not periodic sampling alone—must demonstrate the requested overlap.
-
-### Topologies to compare after implementation
-
-- `process-per-worker`: N JVMs × one Trial slot (current reference).
-- `single-jvm-dedicated-dispatcher`: one JVM × N coroutine execution slots on the owned fixed-size dispatcher.
-- `single-jvm-default-limited`: one JVM × N slots using `Dispatchers.Default.limitedParallelism(N)` as a comparison only.
-- `sharded-jvm-dedicated-dispatcher`: P JVM shards × S slots per shard, global concurrency P×S.
-
-Run fixed-work and saturation tests for each implemented topology with equivalent seeds, fixture hashes, JDK/Ludii artifacts, JVM flags, and machine/resource budgets. Keep JFR/NMT/allocation-instrumented runs separate from primary performance results. Do not report a topology until the benchmark driver actually runs the requested concurrent Trial count.
-
-## 11. Limitations
-
-- The current harness does not exercise Rust scheduling, JSON-RPC multiplexing, SQLite persistence, or Tauri UI overhead.
-- The current harness does not test same-JVM concurrent Trial execution. It cannot establish Ludii thread safety. The `topology` field is currently `process-per-worker`; other topology modes are added only after the coroutine runtime and Rust slot scheduler exist.
-- Each Trial receives stable, distinct game/playout/agent seed values derived from its global Trial index. The executor currently applies the game seed to the Context RNG, but current registered AI randomness is not universally controlled by Volvelle's per-agent seed fields; recording a seed does not mean Ludii consumed it.
-- Peak RSS is sampled and can miss short-lived peaks; heap and RSS are different measurements.
-- Cgroup v2 metadata is best-effort; cgroup v1 and non-Linux hosts may return null.
-- JFR and NMT runs have extra overhead; keep them separate from primary performance repetitions.
-- A one-repetition run or 20-Trial profile is exploratory, not adequate for final topology selection. The superseded historical six-workload exploratory run is not used as the current baseline; the five-repetition 2026-12-13 saturation campaign is the current repeated reference, with fixed-work and diagnostic evidence still outstanding.
-- Phase timings are adapter-observed timings; `UNATTRIBUTED_OVERHEAD` includes loader cleanup and any work not assigned to a named phase. The observer is disabled in normal production executor instances.
+Existing process-per-worker results remain useful for historical comparison and smoke-workload selection. They do not certify Ludii concurrent safety, same-JVM overlap, current heap settings, Rust RPC/persistence costs, or the final application topology.

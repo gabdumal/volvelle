@@ -5,6 +5,7 @@ import com.gabdumal.volvelle.transport.games.dto.SelectionModeOfOriginDefinition
 import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
 import com.google.gson.GsonBuilder
 import org.eclipse.lsp4j.jsonrpc.Launcher
+import java.io.InputStream
 import java.io.PrintStream
 import java.util.function.Consumer
 
@@ -23,12 +24,19 @@ object ServerOfRpc {
     fun <T : Any> start(
         service: T,
         protocolOutput: PrintStream,
+    ) = start(service, System.`in`, protocolOutput)
+
+    /** Starts the same production launcher against explicit streams for transport integration tests. */
+    internal fun <T : Any> start(
+        service: T,
+        protocolInput: InputStream,
+        protocolOutput: PrintStream,
     ) {
         val launcher =
             Launcher.createIoLauncher(
                 service,
                 ServiceOfHost::class.java,
-                System.`in`,
+                protocolInput,
                 protocolOutput,
                 null,
                 null,

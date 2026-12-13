@@ -1,0 +1,273 @@
+package com.gabdumal.volvelle.service.simulations
+
+import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
+import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
+import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
+import com.gabdumal.volvelle.transport.simulations.dto.ResponseOfLudiiTrialExecution
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TestOfLudiiSimulationService :
+    FunSpec({
+        test("keeps the production worker at exactly one execution slot") {
+            val service =
+                ImplementationOfLudiiSimulationService(
+                    ExecutorOfLudiiTrial(LoaderOfLudiiGame()),
+                )
+
+            runTest {
+                service.snapshot().capacity shouldBe 1
+                service.shutdown() shouldBe true
+            }
+        }
+
+        test("rejects requests beyond one admitted execution slot") {
+            runTest {
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                val service =
+                    service(
+                        parallelism = 1,
+                        dispatcher = dispatcher,
+                        execute = { _, _ ->
+                            delay(1.seconds)
+                            response("completed")
+                        },
+                    )
+
+                val accepted = service.executeLudiiTrial(request("trial-one"))
+                val rejected = service.executeLudiiTrial(request("trial-two"))
+
+                service.snapshot().activeRequestIds shouldBe setOf("trial-one")
+                service.snapshot().activeSlotCount shouldBe 1
+                rejected.isCompletedExceptionally shouldBe true
+
+                advanceUntilIdle()
+                accepted.isDone shouldBe true
+                service.snapshot().activeSlotCount shouldBe 0
+                service.shutdown() shouldBe true
+            }
+        }
+
+        test("rejects duplicate in-flight Trial identifiers") {
+            runTest {
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                val service =
+                    service(
+                        parallelism = 1,
+                        dispatcher = dispatcher,
+                        execute = { _, _ ->
+                            delay(1.seconds)
+                            response("completed")
+                        },
+                    )
+
+                val accepted = service.executeLudiiTrial(request("same-trial"))
+                val duplicate = service.executeLudiiTrial(request("same-trial"))
+
+                duplicate.isCompletedExceptionally shouldBe true
+                service.snapshot().activeRequestIds shouldBe setOf("same-trial")
+                advanceUntilIdle()
+                accepted.isDone shouldBe true
+                service.shutdown() shouldBe true
+            }
+        }
+
+        test("atomically admits at most one request when callers race") {
+            runTest {
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                val service =
+                    service(
+                        parallelism = 1,
+                        dispatcher = dispatcher,
+                        execute = { _, _ ->
+                            delay(1.seconds)
+                            response("completed")
+                        },
+                    )
+                val callerCount = 16
+                val callers = Executors.newFixedThreadPool(callerCount)
+                val start = CountDownLatch(1)
+
+                try {
+                    val submitted =
+                        (0 until callerCount).map { index ->
+                            callers.submit<CompletableFuture<ResponseOfLudiiTrialExecution>> {
+                                start.await()
+                                service.executeLudiiTrial(request("trial-$index"))
+                            }
+                        }
+                    start.countDown()
+                    val responses = submitted.map { it.get(5, TimeUnit.SECONDS) }
+
+                    responses.count { response -> !response.isCompletedExceptionally } shouldBe 1
+                    service.snapshot().activeSlotCount shouldBe 1
+                    responses.filter { response -> !response.isCompletedExceptionally }.forEach { future ->
+                        future.cancel(true)
+                    }
+                    runCurrent()
+                    service.snapshot().activeSlotCount shouldBe 0
+                    service.shutdown() shouldBe true
+                } finally {
+                    callers.shutdownNow()
+                }
+            }
+        }
+
+        test("isolates a failed Trial from its sibling coroutine") {
+            runTest {
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                val service =
+                    service(
+                        parallelism = 2,
+                        dispatcher = dispatcher,
+                        execute = { request, _ ->
+                            delay(10.milliseconds)
+                            if (request.idOfTrial == "fails") {
+                                throw IllegalStateException("Controlled Trial failure.")
+                            }
+                            response("succeeded")
+                        },
+                    )
+
+                val failed = service.executeLudiiTrial(request("fails"))
+                val succeeded = service.executeLudiiTrial(request("succeeds"))
+                advanceUntilIdle()
+
+                failed.isCompletedExceptionally shouldBe true
+                succeeded.get().outcome shouldBe OutcomeOfLudiiTrialExecution.Failed("succeeded")
+                service.snapshot().activeSlotCount shouldBe 0
+                service.shutdown() shouldBe true
+            }
+        }
+
+        test("cancelling the RPC future cancels its coroutine and releases its slot") {
+            runTest {
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                val service =
+                    service(
+                        parallelism = 1,
+                        dispatcher = dispatcher,
+                        execute = { _, checkpoint ->
+                            delay(1.seconds)
+                            checkpoint()
+                            response("unreachable")
+                        },
+                    )
+                val response = service.executeLudiiTrial(request("cancelled"))
+
+                runCurrent()
+                response.cancel(true)
+                runCurrent()
+
+                response.isCancelled shouldBe true
+                service.snapshot().activeSlotCount shouldBe 0
+                service.shutdown() shouldBe true
+            }
+        }
+
+        test("shutdown stops admission and drains accepted work") {
+            runTest {
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                val service =
+                    service(
+                        parallelism = 1,
+                        dispatcher = dispatcher,
+                        execute = { _, _ ->
+                            delay(10.milliseconds)
+                            response("drained")
+                        },
+                    )
+                val accepted = service.executeLudiiTrial(request("drained"))
+                val shutdown = CoroutineScope(dispatcher).launch { service.shutdown() }
+
+                runCurrent()
+                service.snapshot().acceptingRequests shouldBe false
+                val rejected = service.executeLudiiTrial(request("after-shutdown"))
+                rejected.isCompletedExceptionally shouldBe true
+                advanceUntilIdle()
+
+                shutdown.join()
+                accepted.isDone shouldBe true
+                service.snapshot().activeSlotCount shouldBe 0
+                service.shutdown() shouldBe true
+            }
+        }
+
+        test("shutdown cancels remaining cooperative work after its drain deadline") {
+            runTest {
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                val service =
+                    service(
+                        parallelism = 1,
+                        dispatcher = dispatcher,
+                        execute = { _, checkpoint ->
+                            delay(1.seconds)
+                            checkpoint()
+                            response("unreachable")
+                        },
+                    )
+                val accepted = service.executeLudiiTrial(request("deadline"))
+                runCurrent()
+                val shutdown =
+                    CoroutineScope(dispatcher).launch {
+                        service.shutdown(drainTimeout = 1.nanoseconds, cancellationGrace = 1.seconds)
+                    }
+
+                advanceUntilIdle()
+                shutdown.join()
+
+                accepted.isCancelled shouldBe true
+                service.snapshot().acceptingRequests shouldBe false
+                service.snapshot().activeSlotCount shouldBe 0
+                service.shutdown() shouldBe true
+            }
+        }
+    })
+
+private fun service(
+    parallelism: Int,
+    dispatcher: TestDispatcher,
+    execute: suspend (RequestToExecuteLudiiTrial, () -> Unit) -> ResponseOfLudiiTrialExecution,
+): ImplementationOfLudiiSimulationService =
+    ImplementationOfLudiiSimulationService(
+        executeTrial = execute,
+        parallelism = parallelism,
+        dispatcherForExecution = dispatcher,
+        dispatcherForOrchestration = dispatcher,
+    )
+
+private fun request(id: String): RequestToExecuteLudiiTrial =
+    RequestToExecuteLudiiTrial(
+        idOfSimulation = "simulation-$id",
+        idOfTrial = id,
+        numberOfTrial = 1L,
+        expectedLudiiVersion = "1.3.14",
+        expectedJavaVersion = "25",
+        contentOfSource = "",
+        selections = emptyList(),
+        seedOfGame = 1L,
+        seedOfPlayout = 2L,
+        maxTurnsPerPlayer = null,
+        mappingsOfPlayersToAgentsAtInitialization = emptyList(),
+        assignments = emptyList(),
+    )
+
+private fun response(message: String): ResponseOfLudiiTrialExecution =
+    ResponseOfLudiiTrialExecution(OutcomeOfLudiiTrialExecution.Failed(message))

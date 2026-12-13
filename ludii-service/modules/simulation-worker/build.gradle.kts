@@ -5,6 +5,8 @@ plugins {
 dependencies {
     implementation(project(":transport"))
     implementation(project(":service"))
+    // The application composition root bridges the suspend shutdown API with runBlocking.
+    implementation(libs.kotlinx.coroutines.core)
 }
 
 val installedLibraryDirectory = layout.buildDirectory.dir("install/ludii-simulation-worker/lib")

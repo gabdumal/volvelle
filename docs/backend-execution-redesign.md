@@ -1,6 +1,6 @@
 # Volvelle Backend Execution Redesign RFC
 
-- **Status:** Proposed — Phase 0.5 heap and admission guardrails are implemented in source; capped-heap benchmark/stress exit criteria remain outstanding; Phase 1 has not started
+- **Status:** Phase 1 coroutine foundation implemented at one production slot; maintainer reports `./gradlew test` passing on the required JDK 25 toolchain. The 2026-12-13 fixed-work and saturation campaigns are complete historical process-per-worker references. The comprehensive replacement test/benchmark system is deliberately deferred until after Phase 5 architecture freeze (Phase 6).
 - **Priority:** Concurrent Trial execution and parallel throughput first; memory efficiency and fault isolation are co-equal constraints
 - **Compatibility baseline:** Current Volvelle source snapshot and unmodified Ludii 1.3.14
 - **Hard licensing boundary:** Volvelle must not modify Ludii source, bytecode, or distributed artifacts, and must not maintain a derivative Ludii build
@@ -65,21 +65,22 @@ Each active Trial owns its mutable:
 
 A mutable `Game` instance must not be used by two active Trials concurrently. Ludii `Game.start()` writes a `startContext` cache into the Game instance. Sequential reuse may be investigated separately, but is not assumed safe until reset/reuse tests pass.
 
-## 3. What the completed baseline says
+## 3. What the completed legacy baseline says
 
-The 2026-12-13 saturation campaign completed nine workloads at 1/2/4 process-per-worker JVMs, with five repetitions and 50 measured Trials per worker (135 completed points, 15,750 measured Trials). It is the current repeated baseline, but it is **not** a fixed-work comparison: total work scales with worker count. It also runs one Trial per JVM and says nothing about same-JVM concurrency. The full environment, throughput/RSS table, p95 latency, host free-memory, heap ceiling, and analysis are authoritative in [Backend execution baseline, Section 9](backend-execution-baseline.md#9-completed-saturation-campaign-2026-12-13).
+Two historical process-per-worker campaigns are complete and retained:
 
-The main decision-relevant observations are:
+- **Saturation:** nine workloads × 1/2/4 JVMs × five repetitions, 50 measured Trials per worker (135 points, 15,750 measured Trials).
+- **Fixed work:** the same nine workloads × 1/2/4 JVMs × five repetitions, 120 measured Trials per point (135 points, 16,200 measured Trials), with stable Trial indexes and seed assignments across worker counts.
 
-- Four JVMs materially improved measured throughput from two only for Hex Random (+35.1%), Hex UCT (+73.8%), and Minesweeper Random (+36.5%). Gavalata and Fox and Geese improved modestly; Tic-Tac-Toe Random, Tic-Tac-Toe UCT, and Bajr regressed; Rock-Paper-Scissors was flat.
-- Peak aggregate worker RSS rose by about 1.95×–2.49× from two to four JVMs, and p95 Trial duration increased in all nine workloads. A CPU-derived “one process per logical CPU” policy is therefore not a measured universal optimum.
-- In the representative Hex UCT run, accumulated `GAME_PREPARATION` time was about 34.24 seconds across 200 Trials, versus about 69.95 seconds of accumulated `PLAYBACK`. Treat these as summed per-Trial phase durations, not wall-clock time; preparation reuse is worth measuring, but must not introduce shared mutable Trial state.
-- Hex UCT at four workers reached a median minimum host free-memory level of about 0.57 GiB (0.22 GiB minimum across repetitions); Hex Random reached 0.94 GiB median (0.24 GiB minimum). This occurred on a 30.62 GiB host with no cgroup limits reported.
-- Every worker JVM reported a maximum heap of 7.66 GiB, with no explicit heap arguments. This is consistent with the HotSpot 25% `MaxRAMPercentage` default, not actual heap use. Four such independent heap ceilings sum to the host's entire 30.62 GiB physical RAM before accounting for native memory, the OS, or other applications.
+Both campaigns execute one Trial at a time per JVM. They characterize only the old process-per-worker topology; they do not prove same-JVM concurrency safety or represent the final Rust/Kotlin application path. Their reports, complete environment metadata, limitations, and fixed-work timing distinctions are recorded in [Backend execution baseline](backend-execution-baseline.md).
 
-**Decision:** preserve process-per-worker as the reference topology and do not raise production worker defaults or enable shared-JVM parallelism on the strength of this campaign. Phase 0.5 has since added explicit per-JVM heap settings and Rust-owned machine-wide admission in source; capped-heap benchmark and stress evidence is still required before increasing production concurrency. A one-slot coroutine execution foundation may proceed; topology selection still needs fixed-work evidence and Ludii/RPC concurrency certification.
+The completed evidence reinforces three observations:
 
-The report bundle was supplied separately from the source archive. Its metadata records the campaign commit as dirty; the four key execution/benchmark source hashes match this source snapshot. Treat this as a reproducible evidence bundle tied to those file hashes, not as proof that every file in the dirty working tree is represented by this archive.
+- More JVM processes can improve selected search-heavy or larger workloads, but short/simple workloads regress or flatten. There is no universal CPU-derived worker-count optimum.
+- Peak aggregate RSS, p95 Trial latency, and host memory pressure rise with process count. The old campaigns used no explicit `-Xmx` and therefore do not validate the implemented 1,536 MiB heap default or Rust memory-admission policy.
+- Fixed-work and saturation answer different questions. In the fixed-work campaign, the geometric mean of per-workload measured-execution speedup was 1.242× at two JVMs and 0.970× at four; full-run timing including startup/preflight/warm-up yielded 1.045× and 0.750× respectively. Keep those measures distinct.
+
+**Decision:** preserve these campaigns as historical references, but do not spend more time extending or rerunning the old process-per-worker harness. They are not gates for implementing the redesigned architecture. The final architecture will receive a replacement test and measurement system after Phases 2–5 are complete; that system will validate actual same-JVM concurrency, process sharding, Rust scheduling/RPC/persistence, and the final resource policy. See [Post-Architecture Testing, Benchmark, and Diagnostics Redesign](backend-testing-redesign.md).
 
 ## 4. Current implementation and bottleneck
 
@@ -89,8 +90,10 @@ The current implementation has these boundaries:
 - `client/src-tauri/src/features/simulations/worker_pool.rs` leases reusable worker processes; the configured worker capacity is the maximum number of simulation-worker JVMs before a process start is checked against the shared admission controller.
 - `client/src-tauri/src/infrastructure/jvm_memory.rs` derives the startup heap and aggregate memory budget, accounts for native/JVM and OS/application headroom, and atomically reserves a process slot before launch.
 - `client/src-tauri/src/integrations/ludii.rs` launches both sidecar and worker JVMs with the same explicit `-Xmx` and memory reservation, then manages their JSON-RPC connections.
-- `ApplicationOfSimulationWorker` creates a single-thread executor. Each process handles one Trial at a time and can be reused for later requests.
-- Kotlin's `ImplementationOfLudiiSimulationService` exposes a `CompletableFuture` by scheduling the synchronous `ExecutorOfLudiiTrial.execute()` on a Java `Executor`.
+- `ApplicationOfSimulationWorker` composes one coroutine-managed execution service per JVM. Each production process admits exactly one Trial at a time and can be reused for later requests.
+- Kotlin's `ImplementationOfLudiiSimulationService` owns a `SupervisorJob` scope, a one-permit non-suspending admission gate, tracked lazy Trial jobs, and a dedicated one-thread CPU dispatcher. It bridges `Deferred` completions to the unchanged LSP4J `CompletableFuture` contract.
+- Admission is checked and the request is registered under one short lock before its lazy coroutine starts. Duplicate in-flight Trial IDs and over-capacity/shutdown requests complete exceptionally; there is no hidden coroutine or executor queue.
+- Shutdown stops admission, drains accepted jobs, requests cancellation after the drain deadline, and closes the owned dispatcher only after accepted work has completed. A synchronous Ludii operation that misses cooperative checkpoints requires process-level retirement rather than unsafe concurrent dispatcher closure.
 - `ExecutorOfLudiiTrial` loads a configured Ludii Game, creates Context/Trial and fresh agents, applies the game seed to the Context RNG, performs playback, maps the outcome, and closes the agents.
 - `LoaderOfLudiiGame` writes the source to a temporary file. Its configured-load path inspects the default Game to map structured Option–Item selections and may compile the configured Game separately.
 
@@ -232,7 +235,7 @@ The current user lifecycle does not require force-cancelling an active Trial whe
 
 #### Coroutine dependency and compatibility
 
-The repository uses Kotlin 2.5.0. As checked on 2026-12-13, `kotlinx.coroutines` 1.11.0 is the current stable release candidate for this project. Kotlin’s official EAP build-details page explicitly lists coroutines 1.11.0 as compatible with Kotlin 2.5.0-RC2; the library changelog separately notes that its 1.11.0 release build updated its compiler to Kotlin 2.2.20. These facts are not contradictory: the compiler used to build a published library is not, by itself, a declaration that consumers must use that exact compiler version. Use 1.11.0 as the Phase 1 dependency candidate, then verify compilation, tests, and runtime behavior with the repository’s final Kotlin 2.5.0/JDK 25 toolchain before treating the combination as supported. Add `kotlinx-coroutines-test` at the same version. Keep coroutine dependencies out of `transport` unless an API contract genuinely requires them; the LSP4J boundary should remain `CompletableFuture`. References: [Kotlin’s coroutines 1.11.0 compatibility entry for Kotlin 2.5.0-RC2](https://kotlinlang.org/docs/configure-build-for-eap.html), [coroutines 1.11.0 changelog](https://github.com/Kotlin/kotlinx.coroutines/blob/master/CHANGES.md), [Kotlin 2.5.0 release](https://kotlinlang.org/docs/whatsnew25.html).
+The repository pins `kotlinx.coroutines` and `kotlinx-coroutines-test` at 1.11.0 with Kotlin 2.5.0. The Phase 1 dependency is declared directly in each module that imports coroutine APIs (`service` and `simulation-worker`); `transport` remains coroutine-free and its LSP4J service contract remains `CompletableFuture`. The maintainer reports that the complete Gradle test task passes on the required JDK 25 toolchain. References for the selected compatibility baseline: [Kotlin’s coroutines compatibility entry](https://kotlinlang.org/docs/configure-build-for-eap.html), [coroutines 1.11.0 changelog](https://github.com/Kotlin/kotlinx.coroutines/blob/master/CHANGES.md), [Kotlin 2.5.0 release](https://kotlinlang.org/docs/whatsnew25.html).
 
 References: [Kotlin coroutines basics](https://kotlinlang.org/docs/coroutines-basics.html), [Coroutine context and dispatchers](https://kotlinlang.org/docs/coroutine-context-and-dispatchers.html), [coroutines releases](https://github.com/Kotlin/kotlinx.coroutines/releases), and [JVM `future` bridge](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.future/future.html).
 
@@ -357,72 +360,9 @@ The existing durable FIFO, Simulation status rules, immutable execution configur
 
 ## 10. Benchmark and decision protocol
 
-The benchmark must compare equivalent work and equivalent host/runtime conditions, and must characterize both performance and resource use. The upgraded Phase 0 harness (report schema 6) adds:
+The existing schema-6 diagnostics runner is a historical process-per-worker harness. Its saturation and fixed-work campaigns are complete and documented in [backend-execution-baseline.md](backend-execution-baseline.md). Do not extend that runner with partial support for the target architecture, and do not run additional legacy process-per-worker benchmarks or profiling campaigns to satisfy superseded Phase 0/0.5 exit checklists.
 
-- **Saturation distribution:** fixed measured Trials per worker; total work grows with worker count. Use this to find maximum throughput and memory pressure.
-- **Fixed-work distribution:** fixed total Trial count distributed round-robin across workers. Global Trial indexes and seeds remain identical across worker counts. Use this to compare completion time and scaling efficiency fairly.
-- **Repeated runs:** script defaults to 50 Trials per worker, five warm-ups, and five repetitions. Final Phase 0 evidence requires at least five repetitions for every workload/distribution/worker-count point. Increase to 100–200 measured Trials per worker for short/noisy workloads where practical.
-- **JVM snapshots:** after JVM bootstrap, Ludii preflight/configured preparation, warm-up, and measured execution. Capture heap, RSS, process CPU time, loaded classes, live threads, and total-started thread count.
-- **Resource time series:** sample each live process RSS plus aggregate RSS, system free memory, and system CPU load every 50 ms from before JVM startup to shutdown; store a separate timestamped CSV and expose completeness counts so partial RSS samples are not mistaken for a complete aggregate.
-- **CPU accounting:** per-process CPU-time delta and aggregate average CPU cores consumed during the common measured interval.
-- **Host/container metadata:** CPU model, logical processor count, system RAM/free RAM at start/end, cgroup v2 memory limit and CPU quota where available, OS/version/architecture, Java vendor/version/VM, Kotlin version, Ludii version, and relevant JVM options.
-- **Artifact identity:** SHA-256 hashes for the Ludii JAR and exact game source fixture; optional Git revision and working-tree dirty marker from the matrix script.
-- **Trial-level output:** stable global Trial index, independent game/playout/agent seed values, wall duration, execution-thread CPU, optional thread allocated bytes, process CPU, heap before/after and per-Trial heap-pool high-water, GC/class/thread/RSS deltas, phase durations, playback duration, move counts, termination, and p50/p95/p99 summaries.
-- **Integrity validation:** enforce contiguous and unique Trial indexes, unique game seeds, exact declared Trial counts, and identical fixed-work Trial-index/seed assignments across process counts within each repetition.
-- **Profiler output:** optional JFR per process, optional per-thread allocated-byte measurement in a separate diagnostic run, and targeted NMT runs for native-memory breakdown.
-
-The current baseline topology is still process-per-worker. The analyzer accepts schema-6 resource timeline CSVs and derives per-run memory/host-load summaries. A same-JVM coroutine topology and JVM-shard topology become benchmark modes only after those execution modes are implemented and pass the certification tests. Their benchmark mode must additionally record exact Trial start/end events, time-weighted active-concurrency histograms, admission delay, dispatcher queue delay, slot utilization, completion/failure/rejection/cancellation counts, request-ID correlation, and JVM-wide memory/GC metrics for the shared measurement interval. Do not claim benchmark coverage for a topology that does not exist.
-
-### 10.1 Matrix requirements
-
-The current evidence status is explicit in [the benchmark protocol](backend-execution-baseline.md#10-phase-0-exit-gate-and-topology-comparison-protocol): the nine-workload 1/2/4-JVM saturation matrix has five unprofiled repetitions and is complete; the equal-work fixed-work matrix and separate JFR/NMT/thread-allocation diagnostics are outstanding. The one-slot coroutine foundation may proceed, but no topology decision or production concurrency increase is authorized by saturation results alone. Any 8/12-JVM stress point requires explicit process/cgroup memory containment, an abort threshold, and host headroom.
-
-The benchmark script rotates worker-count order across repetitions to reduce systematic order bias. Keep the same seed base for paired fixed-work comparisons; the global Trial index determines the game seed, never the worker/process/thread/coroutine.
-
-### 10.2 Workload coverage
-
-The harness now has nine built-in workloads, all validated against the unmodified Ludii 1.3.14 registry before measurement:
-
-| Workload | Coverage dimension |
-| --- | --- |
-| Tic-Tac-Toe / Random | Short, low-cost reference |
-| Gavalata / Random | Stochastic game |
-| Hex / Random | Larger board-game state |
-| Hex / UCT | Search-heavy larger board |
-| Minesweeper / Random | Single-player randomized game |
-| Tic-Tac-Toe / UCT | Search overhead on a short game |
-| Rock-Paper-Scissors / Random | Simultaneous decisions |
-| Bajr / Random (4 players, 10×10) | Multiplayer and larger optioned board |
-| Fox and Geese / Random (17 Geese) | Non-default Option–Item selection |
-
-Each workload report contains the source/configuration and Ludii artifact hashes, selected options, agent registry name, turn/search limits, player count, and seed derivation policy. Do not silently substitute agents or invalid option selections.
-
-### 10.3 Metrics required for topology decisions
-
-- steady-state and end-to-end Trials/s;
-- fixed-work wall time and speedup versus one slot;
-- p50/p95/p99 Trial latency;
-- peak sampled aggregate RSS and per-process RSS/high-water marks;
-- heap used/committed/max and GC count/time;
-- loaded class count and live/peak threads;
-- process CPU time and average CPU cores consumed; executing-thread CPU and optional thread-allocation bytes;
-- in concurrent coroutine topologies: max/time-weighted active Trials, concurrency histogram, admission/dispatcher queue delay, slot utilization, rejected requests, and request-ID completion correlation;
-- available host/cgroup memory and CPU quota;
-- preparation/compilation time versus playback time;
-- failed/truncated Trial counts and result/seed integrity;
-- startup cost and time-to-ready;
-- memory retained after workload completion and after repeated runs.
-
-Primary efficiency measures:
-
-```text
-throughput efficiency = completed/executed Trials per second
-memory efficiency     = Trials per second per GiB of peak aggregate RSS
-speedup                = single-slot fixed-work time / N-slot fixed-work time
-parallel efficiency    = speedup / N
-```
-
-The acceptance decision must consider throughput, memory, GC/tail latency, correctness, and process failure radius together. No percentage improvement target is asserted before the repeated v2 baseline is collected.
+The full test procedure, target-topology benchmark matrix, seed contract, concurrency event trace, runtime/resource metrics, statistical analysis, stress/fault controls, artifact schema, runner interface, and post-freeze execution order are specified in [backend-testing-redesign.md](backend-testing-redesign.md). Implement and run that replacement system only in **Phase 6**, after Phases 2–5 have completed and the architecture is frozen. Focused deterministic tests and small integration tests remain required while implementation is in progress; deferring the full campaign does not permit shipping untested code or enabling production concurrency early.
 
 ## 11. Acceptance gates
 
@@ -460,90 +400,87 @@ The acceptance decision must consider throughput, memory, GC/tail latency, corre
 
 ## 12. Migration plan — concurrency first
 
-### Phase 0 — Baseline characterization (saturation complete; fixed-work pending)
+### Phase 0 — Legacy baseline characterization (complete; historical only)
 
-- **Complete:** retain the current process-per-worker benchmark as the reference topology.
-- **Complete:** nine workloads × 1/2/4 JVMs × five unprofiled repetitions, 50 measured Trials/worker and five warm-ups; 135 points and 15,750 measured Trials. Reports passed the analyzer's five-repetition/50-Trial checks.
-- **Complete:** record environment, JVM heap maximum, per-process/aggregate RSS, free-memory timeline, throughput, per-Trial latency, and phase timings for the 2026-12-13 host.
-- **Outstanding:** run fixed-work at 1/2/4 slots with identical Trial IDs and seed assignments; compare completion time, not saturation throughput.
-- **Outstanding:** JFR, Native Memory Tracking, and per-thread allocation diagnostic profiles for representative high-memory/high-CPU workloads.
-- **Outstanding:** verify CPU accounting and repeat selected baselines on at least one additional representative host or constrained environment before generalizing defaults.
-- Continue the non-invasive LSP4J multiplexing and Ludii shared-state/seed investigation; do not run concurrent Trials in one JVM as part of this phase.
+- **Complete:** nine-workload saturation campaign at 1/2/4 process-per-worker JVMs, five repetitions, 50 measured Trials per worker.
+- **Complete:** nine-workload fixed-work campaign at 1/2/4 process-per-worker JVMs, five repetitions, 120 measured Trials per point, 16,200 measured Trials in total.
+- Retain both report bundles and their manifests unchanged. They are comparison references only; they are not gates for the new architecture.
+- Do not rerun the legacy matrix, add JFR/NMT/thread-allocation points to it, or spend more work on its schema-6 topology coverage.
 
-**Exit for topology selection:** fixed-work and saturation results retained for the reference topology; diagnostics sufficient to explain heap/native/RSS composition; host and cgroup limits recorded; no missing/duplicate Trial indexes or seed collisions; and an evidence-backed concurrency/RPC investigation specifying Phase 2 certification cases. The completed saturation campaign is necessary but not sufficient for this exit.
+**Exit:** complete. The old architecture has enough historical evidence to explain its broad trade-offs. Its results must not be presented as proof of target-architecture performance or concurrency safety.
 
-### Phase 0.5: JVM and aggregate memory guardrails (required before production concurrency increases)
+### Phase 0.5 — JVM and aggregate memory guardrails (implemented; final validation deferred)
 
 **Implemented in source:**
 
-- The Rust launcher passes an explicit `-Xmx` to both the inspection sidecar and every simulation-worker JVM. `VOLVELLE_JVM_MAX_HEAP_MIB` configures the value in whole MiB (512–65,536); the current default is 1,536 MiB. Invalid values are logged and fall back to the default.
-- `AdmissionOfJvmProcesses` is shared by the sidecar and worker factory. It atomically reserves before spawn and holds the reservation for the lifetime of the process state. A reservation estimates each process as `Xmx + max(512 MiB, 50% of Xmx)`.
-- Linux memory detection uses finite cgroup v2/v1 limits and current usage when readable. Otherwise, the plan uses host-available memory against physical memory. The OS/application reserve is `max(1,536 MiB, 5% of the effective memory limit)`. If no trustworthy memory source is available, the fallback admits at most one JVM process.
-- The startup process-count plan clamps the worker pool capacity and keeps one admitted process slot available for the lazy inspection/compilation sidecar. Every process launch still passes through the same atomic admission check, so sidecar and worker shards cannot exceed the predicted aggregate reservation count. Zero worker capacity is represented explicitly and surfaced in Settings; admission and startup denials include diagnostic context.
-- Startup diagnostics record the heap value and source, memory-limit source, effective limit, available memory snapshot, system/application reserve, native/JVM overhead, per-process reservation, usable budget, and maximum process count. The Settings worker preference remains documented as a process-count preference.
+- Explicit configurable `-Xmx` is passed to both the inspection sidecar and simulation-worker JVMs; the default is 1,536 MiB through `VOLVELLE_JVM_MAX_HEAP_MIB`.
+- Rust owns the aggregate process admission calculation and atomic reservations shared by sidecar and worker launches.
+- The estimate includes native/JVM overhead, system/application reserve, cgroup v1/v2 or host-memory inputs, a conservative unknown-limit fallback, and startup worker-capacity clamping.
+- Diagnostics expose the effective heap, memory source/limit, reserve, per-process estimate, and maximum process count.
 
-**Outstanding before Phase 0.5 exit:**
+Do not run another capped-heap benchmark against the legacy process-per-worker benchmark harness. The full memory-policy validation belongs to the post-architecture campaign: measure the final shard/slot topology, verify process reservation lifetime in packaged operation, and stress bounded host/cgroup environments. The admission estimate remains a guardrail, not an OS-enforced RSS cap.
 
-- Benchmark the default and at least one alternate capped heap across representative workloads with GC, heap used/committed/max, per-process and aggregate RSS, failure/OOM behavior, and p95/p99 Trial latency. The supplied campaign used no explicit heap arguments and therefore does not validate the 1,536 MiB default.
-- Add controlled stress validation for cgroup and host-memory admission, including the unknown-limit fallback and safe denial/degradation paths. The estimate is not an OS-enforced RSS limit and does not dynamically recompute after startup.
-- Validate that the process reservation lifetime tracks the actual child-process lifetime in packaged shutdown/restart acceptance.
+**Exit for implementation:** source changes are present. **Final resource acceptance:** deferred to Phase 6; production concurrency remains at one slot until that campaign passes.
 
-**Exit:** no worker process is launched beyond the global memory admission budget; heap settings are explicit and reportable; unknown limits produce a documented conservative fallback; capped-heap benchmark evidence and stress tests demonstrate safe rejection/degradation rather than host exhaustion.
+### Phase 1 — Coroutine execution foundation (complete; one production slot)
 
-### Phase 1 — Coroutine execution foundation (one slot only)
+- Added `kotlinx.coroutines` and coroutine test dependencies while keeping LSP4J contracts as `CompletableFuture`.
+- Implemented a service-owned `CoroutineScope` with `SupervisorJob`, dedicated fixed-size CPU dispatcher, bounded non-suspending admission, lazy tracked `Deferred` tasks, duplicate in-flight ID rejection, and `Deferred.asCompletableFuture()` bridging.
+- Implemented cancellation checkpoints around safe Ludii boundaries and stop-admission/drain/cancel/close shutdown behavior. Synchronous Ludii calls that miss cooperative checkpoints require process-level retirement.
+- Added admission/race/duplicate-ID/supervisor-isolation/cancellation/drain tests, LSP4J multiplexing/out-of-order response tests, and real worker-process integration coverage.
+- Production capacity remains exactly one Trial slot per JVM. Phase 1 did not enable shared-JVM concurrency.
+- **Validation status:** the maintainer reports `./gradlew test` passing on the required JDK 25 environment after the direct `simulation-worker` coroutine dependency was added.
 
-- Add `kotlinx.coroutines` 1.11.0 as the dependency candidate; Kotlin’s official compatibility page lists it for Kotlin 2.5.0-RC2. Verify the final Kotlin 2.5.0/JDK 25 build, tests, and runtime before pinning it as supported.
-- Keep LSP4J contracts as `CompletableFuture`; bridge at the transport boundary with `future`, and keep ordinary domain and synchronous Ludii functions synchronous.
-- Introduce one service-owned `CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName(...))` for orchestration and a dedicated, fixed-size CPU dispatcher for synchronous Ludii execution. Register lazy `Deferred` tasks before starting them so admission, in-flight tracking, cancellation bridge, and permit release cannot race with immediate completion. Compare `Dispatchers.Default.limitedParallelism(N)` in a controlled benchmark; do not assume it is a dedicated pool.
-- Enforce bounded admission with a non-suspending permit check before creating a request coroutine. Do not create an unbounded backlog of coroutines waiting for a semaphore or dispatcher slot. Rust remains the global admission authority; Kotlin rejects accidental over-capacity requests.
-- Track in-flight request IDs and active slot counts; isolate Trial failure with `SupervisorJob`; preserve `CancellationException`; define asynchronous stop-admission/drain/close lifecycle.
-- Start and remain at parallelism one to validate RPC bridging, exception mapping, cancellation checkpoints, resource cleanup, and graceful drain. This phase does not increase production Trial concurrency or worker count.
-- Add `kotlinx-coroutines-test` tests for admission races, sibling failure isolation, cancellation, shutdown/drain, and deterministic scheduling; add LSP4J process integration tests for concurrent request IDs and out-of-order completion.
-- Complete the fixed-work comparison and Phase 0.5 memory guardrails before moving beyond one production execution slot.
-- Do not enable shared-JVM Trial parallelism until Phase 2 certification passes.
+**Exit:** complete. Do not repeat Phase 1 implementation or expand production parallelism as part of this phase.
 
-**Exit:** one coroutine-managed worker service behaves identically to the current single-slot worker, with deterministic lifecycle and transport tests.
+### Phase 2 — Same-JVM multi-slot execution prototype (experimental; production disabled)
 
-### Phase 2 — Ludii concurrency certification and controlled parallel prototype (gated)
+- Add the ability to configure multiple independent coroutine execution slots within one JVM, starting with two slots.
+- Preserve separate `Game`, `Context`, `Trial`, RNG, agent, search, and result state for each active Trial; never share mutable `Game` instances concurrently.
+- Keep Rust's global Simulation FIFO and aggregate resource authority unchanged until Phase 3.
+- Add focused deterministic tests alongside implementation for state isolation, seed application, failure/cancellation isolation, admission, exact request correlation, and actual two-Trial overlap in one JVM.
+- Audit nested MCTS/agent threads and synchronous calls that do not support interruption. Use only supported APIs from the unmodified Ludii 1.3.14 artifact.
+- Keep multi-slot execution behind an experimental/internal setting. Do not enable production slots above one, choose an optimum, or claim performance improvement in this phase.
 
-- Entry requires fixed-work evidence for the reference topology, Phase 0.5 memory guardrails, and passing one-slot coroutine lifecycle/RPC tests.
-- Certify state isolation and seed behavior for each workload/agent class using only supported APIs in the unmodified Ludii artifact.
-- Add explicit adapter checkpoints and cancellation propagation; rethrow `CancellationException` correctly. A synchronous AI search is not assumed interruptible.
-- Give every active Trial separate Game/Context/Trial/agent/search state; never concurrently share mutable `Game`.
-- Exercise two simultaneous Trials in one JVM first, then 4, then the highest safe level established by the memory budget.
-- Compare dedicated dispatcher and Default `limitedParallelism` only after the same workload passes correctness tests on both.
-- Measure nested MCTS/agent thread pools, CPU oversubscription, process-wide GC, memory retention, and active-concurrency histograms.
-- Route uncertified workloads through one-slot JVMs or separate shards.
-
-**Exit:** concurrency-safety matrix and stress tests demonstrate correct concurrent execution for an explicitly listed workload set; measured overlap proves requested Trials truly ran concurrently in one JVM; other workloads remain isolated.
+**Exit:** an opt-in prototype can demonstrate and unit/integration-test concurrent execution for explicitly listed workloads. Final workload certification, resource qualification, and performance comparison are deferred to Phase 6. Uncertified workloads must retain a one-slot or isolated-process path.
 
 ### Phase 3 — Rust process/slot separation
 
-- Refactor Rust worker pool into JVM process supervisor plus logical execution slots.
-- Multiplex multiple in-flight JSON-RPC requests on one connection.
-- Preserve Trial leases, persistence-before-slot-reuse, pause/drain behavior, process crash mapping, and recovery semantics.
-- Keep global memory and CPU admission authoritative in Rust.
+- Refactor the Rust worker pool into JVM process supervision plus logical Trial-slot leasing.
+- Multiplex multiple in-flight JSON-RPC requests on one connection, preserving request/response identity and bounded backpressure.
+- Preserve Trial leases, persistence-before-slot-reuse, pause/drain behavior, crash mapping, and existing recovery/no-automatic-retry semantics.
+- Keep global memory and CPU admission authoritative in Rust. Process count and logical slots are separate settings.
+- Add focused Rust/Kotlin integration tests for lease lifecycle, request correlation, process failure, and shutdown.
 
-**Exit:** production coordinator can use one or multiple coroutine-enabled JVM shards without conflating process count and Trial concurrency.
+**Exit:** the application can address multiple execution slots across one or more coroutine-enabled JVM shards without conflating process count with Trial concurrency. Production multi-slot defaults remain disabled pending Phase 6.
 
 ### Phase 4 — Preparation reuse and memory optimization
 
-- Cache immutable option mapping and source metadata.
-- Measure source materialization and compilation independently per Trial.
-- Evaluate lane-local sequential Game reuse and bounded caches.
-- Track cache size, hit rate, eviction, and retained heap.
-- Do not share mutable Game instances concurrently.
+- Cache immutable Option mapping and source metadata where public Ludii APIs allow it.
+- Separate source materialization, configuration, compilation, and per-Trial initialization costs.
+- Evaluate lane-local sequential reuse and bounded caches; never share mutable Game/Context/Trial/agent state concurrently.
+- Add focused cache identity, invalidation, eviction, active-use, and retained-memory regression tests.
 
-**Exit:** measurable preparation/memory benefit without stale game state or unbounded cache growth.
+**Exit:** bounded reuse mechanisms are implemented with deterministic invalidation and ownership rules. Their performance value is measured later in Phase 6.
 
-### Phase 5 — Adaptive topology and production tuning
+### Phase 5 — Architecture completion and freeze
 
-- Use measured workload profiles to choose global slots and shard count; do not derive the setting from logical processor count alone.
-- Use the Rust global memory budget, memory-pressure hysteresis, and safe degradation to fewer slots/shards.
-- Allow one/small-many JVM topology based on concurrency certification and fault-containment requirements.
-- Publish diagnostic metrics for configured/effective concurrency and JVM health.
+- Complete the process/slot topology, Rust scheduling, RPC multiplexing, JVM supervision, global resource admission, bounded preparation reuse, diagnostics, and safe fallback paths.
+- Implement the intended adaptive topology/resource policy, but keep production concurrency defaults conservative until final acceptance.
+- Document the final supported topologies and workload eligibility rules. Freeze the architecture at a clean, identifiable commit before beginning Phase 6.
+- Do not add benchmark-only shortcuts that bypass the production Rust/Kotlin execution path.
 
-**Exit:** production defaults selected from repeated benchmarks on representative hardware, with resource limits and safe fallbacks.
+**Exit:** architecture implementation and interfaces are complete, documented, and frozen. Phase 6 is not allowed to start until this exit is met.
+
+### Phase 6 — Replacement test system, final certification, and performance evaluation (deferred)
+
+- Implement the full testing, benchmark, diagnostics, stress, fault, and packaged-acceptance system specified in [backend-testing-redesign.md](backend-testing-redesign.md).
+- Introduce a new report schema and runner that exercise the frozen production topology through Rust scheduling, JSON-RPC, Kotlin slots, and persistence.
+- Add exact per-JVM execution event traces and Rust coordinator/lease traces; validate actual same-JVM overlap rather than inferring it from process count or periodic samples.
+- Run correctness and Ludii concurrency certification first, then paired fixed-work, saturation, resource, stress/fault, profiling, and packaged lifecycle campaigns.
+- Use the results to select certified slot/shard defaults and activate adaptive production tuning. Retain all legacy campaign files as historical evidence.
+
+**Exit:** all correctness, concurrency, resource, lifecycle, performance, and reproducibility gates in `backend-testing-redesign.md` pass. Until then, production concurrency remains at one slot and uncertified workloads use safe isolation.
 
 ## 13. Explicit decisions and deferred questions
 
@@ -558,10 +495,12 @@ The acceptance decision must consider throughput, memory, GC/tail latency, corre
 7. JVM process count and Trial slot count are separate settings.
 8. Per-Trial seeds and state ownership are invariant across all topologies.
 9. Ludii remains unmodified; unsupported isolation means process sharding/fallback.
-10. Phase 1 may implement a one-slot coroutine/lifecycle foundation after the completed saturation baseline; it must not increase production concurrency. Fixed-work evidence and Phase 0.5 memory guardrails are required before production concurrency increases.
-11. Same-JVM multi-slot execution remains disabled until the relevant Ludii state/seed and LSP4J concurrency certifications pass.
+10. Phase 1 is complete at one production slot; the maintainer reports `./gradlew test` passing on JDK 25.
+11. The old saturation and fixed-work campaigns are retained as historical process-per-worker references and are not prerequisites for the redesigned architecture.
+12. The comprehensive testing/benchmark/diagnostics redesign is Phase 6 and must run only after Phases 2–5 are complete and frozen. Focused correctness tests remain required during implementation.
+13. Same-JVM multi-slot execution remains experimental and production-disabled until Phase 6 certification passes.
 
-### Open questions to resolve with Phase 0/2 evidence
+### Open questions to resolve during Phase 2 and Phase 6
 
 - What explicit per-JVM heap ceiling and machine-wide memory reserve provide safe headroom across supported host/container configurations?
 - How should Rust estimate per-shard native overhead and handle hosts where physical/available memory or cgroup limits are unavailable?
@@ -576,4 +515,4 @@ The acceptance decision must consider throughput, memory, GC/tail latency, corre
 
 ## Recommendation
 
-Keep process-per-worker as the measured reference. The repeated saturation matrix is complete, so implement the coroutine-managed Kotlin service at one slot with structured concurrency, `SupervisorJob`, bounded admission, a dedicated CPU dispatcher, and `CompletableFuture` interoperability. In parallel, complete fixed-work measurements and the remaining Phase 0.5 capped-heap benchmark and memory-admission stress gates. Only after those gates pass should selected workloads enter same-JVM concurrency certification (two slots first) using the unmodified Ludii artifact and supported APIs. Compare single-JVM and sharded topologies using equivalent fixed-work and saturation experiments. Optimize useful parallel Trial throughput under a global memory budget while preserving seed/state isolation and process-level fault containment.
+Phase 1 is already implemented and its test suite is reported passing; keep production at one slot. Proceed with the architecture work in Phases 2–5 without extending or rerunning the legacy process-per-worker benchmark system. Continue focused correctness tests as each component changes, but defer the comprehensive testing/benchmark/diagnostics redesign and all final topology/performance campaigns to Phase 6, after the architecture is frozen. Phase 6 must exercise the actual Rust/Kotlin architecture and prove seed/state isolation, real same-JVM concurrency, memory-budget compliance, fault containment, and repeatable useful throughput before production multi-slot defaults are enabled.

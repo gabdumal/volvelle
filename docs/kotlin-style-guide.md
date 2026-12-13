@@ -57,7 +57,7 @@ Prefer Kotlin language features and the standard library when they express the b
 
 ### Coroutine conventions for the execution service
 
-The planned concurrency implementation uses Kotlin coroutines for the execution-service, RPC-adapter, admission, lifecycle, and asynchronous coordination layers. Ordinary domain logic and synchronous Ludii calls remain ordinary functions unless they genuinely need suspension.
+The simulation-worker execution service uses Kotlin coroutines for RPC admission, request tracking, lifecycle, shutdown, and asynchronous coordination. Ordinary domain logic and synchronous Ludii calls remain ordinary functions unless they genuinely need suspension.
 
 - Give each long-lived worker service one owned `CoroutineScope` with a `SupervisorJob` and a descriptive `CoroutineName`. Never use `GlobalScope`.
 - Use a dedicated, fixed-size CPU dispatcher owned by the service for synchronous Ludii execution. The underlying executor is a JVM resource at the interop boundary; do not create a thread per Trial. Close the dispatcher only after the service has stopped admission and drained active Trials.
@@ -70,7 +70,7 @@ The planned concurrency implementation uses Kotlin coroutines for the execution-
 - Keep all Trial identity, seed, Context, Game, Trial, agent, and search state in explicit request/Trial-owned values. Never use thread-local state or dispatcher thread identity as Trial identity or random seed state.
 - Shut down in order: stop admission, drain or retire active requests according to the Rust lifecycle contract, cancel the service job if needed, then close the owned dispatcher. A forced JVM process termination is the final containment mechanism for an unresponsive synchronous Ludii call.
 
-Do not add coroutine dependencies or begin the Phase 1 migration as part of documentation-only design updates. The version candidate and compatibility gate are documented in [the backend execution redesign](backend-execution-redesign.md).
+The worker is configured for `kotlinx.coroutines` 1.11.0 with the Kotlin 2.5.0 and JDK 25 toolchain; final build/runtime validation remains pending on that toolchain. Keep coroutine usage out of `transport`, which remains coroutine-free and continues to expose `CompletableFuture`. The `service` module owns the coroutine execution implementation, and `simulation-worker` declares the core dependency directly because its application composition root uses `runBlocking` to bridge the suspend shutdown lifecycle at process exit. Phase 1 validation and the remaining memory gates are tracked in [the backend execution redesign](backend-execution-redesign.md).
 
 ### Java patterns to avoid in Volvelle-owned Kotlin
 

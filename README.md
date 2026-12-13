@@ -16,10 +16,11 @@ The workspace includes project, prototype, and variant workflows; simulation cre
 - [Development guide](docs/development.md) — toolchain prerequisites, setup, run/build commands, generated bindings, development scenarios, checks, tests, database migrations, and packaged acceptance.
 - [Kotlin style guide](docs/kotlin-style-guide.md) — Kotlin-first conventions, coroutines, Java interoperability boundaries, resource ownership, and modernization rules.
 - [Machine resources and performance settings](docs/machine-resources-and-performance.md) — implementation record for machine capability detection, local worker preferences, resource monitoring, and the Settings/Usage UI.
-- [Backend execution baseline](docs/backend-execution-baseline.md) — authoritative benchmark protocol and measured 2026-12-13 saturation campaign; fixed-work comparisons and diagnostic profiles still outstanding.
-- [Backend execution redesign](docs/backend-execution-redesign.md) — architecture decisions, measured implications, memory guardrails, Ludii compatibility gates, and phased migration plan.
+- [Backend execution baseline](docs/backend-execution-baseline.md) — frozen historical process-per-worker saturation and fixed-work campaigns; do not rerun for the target architecture.
+- [Backend execution redesign](docs/backend-execution-redesign.md) — architecture decisions, memory guardrails, Ludii compatibility constraints, and Phases 0–6 migration plan.
+- [Post-architecture testing redesign](docs/backend-testing-redesign.md) — deferred specification for the replacement test, benchmark, diagnostics, stress, fault, and packaged-acceptance system; implement/run only after Phase 5 architecture freeze.
 
-The baseline document is the source of truth for benchmark methodology, artifacts, and measured results. The redesign RFC is the source of truth for architecture decisions, safety/resource gates, and implementation sequencing; the architecture and machine-resource guides describe the current shipped behavior and its limits.
+The baseline document preserves historical results and methodology. The redesign RFC is authoritative for architecture and phase sequencing. The post-architecture testing plan is authoritative for final target-architecture validation and is deliberately deferred until the architecture is complete. The architecture and machine-resource guides describe current behavior and its limits.
 
 ## Repository layout
 
@@ -27,8 +28,8 @@ The baseline document is the source of truth for benchmark methodology, artifact
 client/src/          React/TypeScript application, routes, features, and shared UI/infrastructure
 client/src-tauri/    Tauri shell, Rust domain/application code, SQLite schema, and Rust tests
 ludii-service/       Kotlin/JVM transport, Ludii service, sidecar, worker, and diagnostics modules
-docs/                Architecture, development, machine-resource, baseline, and backend redesign documentation
-scripts/             Reproducible developer scripts, including the Ludii baseline benchmark matrix
+docs/                Architecture, development, machine-resource, baseline, backend redesign, and deferred testing-plan documentation
+scripts/             Developer scripts; legacy Ludii benchmark runner retained for historical reports
 AGENTS.md            Repository-specific coding-agent workflow and validation rules
 ```
 
