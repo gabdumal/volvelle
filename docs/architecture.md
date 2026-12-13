@@ -2,7 +2,7 @@
 
 This document describes the architecture implemented by the current repository snapshot, the invariants the implementation must preserve, and the areas that remain intentionally out of scope. All paths are relative to the repository root.
 
-The approved breaking domain redesign is implemented across four sequential phases: Kotlin, SQL, Tauri, then Vite. All four layers now use the Option–Item model and structured selection transport. The frontend consumes the checked-in Specta-generated contracts; Rust command and DTO declarations remain authoritative, and generated bindings must be regenerated with the documented exporter after any future contract change.
+The current domain model uses structured Option–Item selections across Kotlin/Ludii, SQLite, Rust/Tauri, and the TypeScript frontend. The frontend consumes checked-in Specta-generated contracts; Rust command and DTO declarations remain authoritative, and generated bindings must be regenerated with the documented exporter after any future contract change.
 
 The central execution invariant is **one active simulation at a time, with multiple trials of that simulation dispatched concurrently to a reusable JVM worker pool**. Simulations are serialized by a persistent FIFO queue; trials belonging to the active simulation can overlap across independent worker processes.
 
@@ -57,7 +57,7 @@ Rust validates names and notes by extended grapheme clusters. Project, prototype
 
 ### Prototype inspection, origin definitions, and variants
 
-Kotlin inspection reads Ludii's Option declarations and named rulesets. Its Phase 1 JSON contract returns each Option's name and Items, each Item's name and nullable description, and one Origin Option definition containing its base Item, fixed/variation mode, and allowed Items. It does not expose Ludii arguments or native setting strings. Inspection does not compile games or expand variation products. The SQLite baseline stores the normalized Option–Item/Origin model, and Rust persists that inspection atomically with prototype creation. The Rust boundary accepts structured Option–Item selections for compilation, game-filtered agent discovery, and trial execution; Ludii-native setting strings remain inside Kotlin.
+Kotlin inspection reads Ludii's Option declarations and named rulesets. Its JSON-RPC contract returns each Option's name and Items, each Item's name and nullable description, and one Origin Option definition containing its base Item, fixed/variation mode, and allowed Items. It does not expose Ludii arguments or native setting strings. Inspection does not compile games or expand variation products. The SQLite baseline stores the normalized Option–Item/Origin model, and Rust persists that inspection atomically with prototype creation. The Rust boundary accepts structured Option–Item selections for compilation, game-filtered agent discovery, and trial execution; Ludii-native setting strings remain inside Kotlin.
 
 Initial variant generation compiles only the complete Default game configuration and the base configuration of each ruleset. Identical complete item selections are deduplicated before compilation. Other allowed variation choices are not materialized automatically; a user can explicitly create a complete selection later. If no initial configuration compiles, the prototype and its inspection still persist, and the variant collection is simply empty.
 
@@ -123,7 +123,7 @@ Rust owns validation and uniqueness. Names are normalized to Unicode NFD, full c
 
 The SQLx schema is built from the single clean baseline migration `001_initial_schema.sql`. It directly defines the current model: projects, prototypes, normalized Options and Items, Origin definitions and their per-Option base/allowed Item relationships, compiled Variants and their Option–Item selections, Variant–Origin associations, activation records, and the simulation/trial lifecycle tables and constraints. Inspection data is reconstructed from the normalized relationships; Variant configuration is represented only by its selected Option–Item pairs, and default selections are derived from the Default game Origin definition. Its table and index names, default-origin display name (`Default game`), and trigger messages already reflect the expected initial model; no follow-up rename or copy-normalization migrations are required.
 
-The baseline replaces the previous migration history and is not compatible with databases carrying its earlier migration checksums or schema. Existing local databases must be reset before launching this baseline; the [development guide](development.md) documents the required data-destructive reset and its consequences.
+The baseline replaces the previous migration history and is not compatible with databases carrying its earlier migration checksums or schema. A database created from an earlier schema must be migrated deliberately or reset before it is used with this baseline; the [development guide](development.md#local-sqlite-data-and-migrations) documents the data-destructive reset procedure and its consequences.
 
 Important database guarantees:
 
@@ -246,7 +246,7 @@ The shared `Page` also establishes the `page` container (`@container/page`). Pag
 
 Prefer `flex-wrap`, flexible bases, and intrinsic grid sizing when content can simply reflow. Reserve `@…/page` queries for meaningful presentation changes whose behavior genuinely depends on the available page width, such as switching a data table between desktop rows and mobile cards or selecting a compact breadcrumb presentation.
 
-Use the shared `Page` as every screen's main layout. Its `width` variant (`limited` or `full`) controls the content column, and its `contentLayout` variant (`standard` or `centered`) controls the main content arrangement. The frontend inspection and deferred refactoring priorities are tracked in [Frontend Layer Inspection and Refactoring](frontend-layer-inspection-and-refactoring.md). Use `<Page contentLayout="centered">` for full-page feedback states; do not introduce a forwarding wrapper for this presentation. The centered layout retains its current `@2xl/page:pb-13` spacing compensation pending a separate review of viewport-centering strategy. `Section` is used only for a genuine semantic/content section within a page. A simple page does not need an arbitrary `Section` wrapper: its own `Page` heading, breadcrumbs, and content already provide the structure. Do not introduce another page-layout system. Route-level loading, not-found, and error adapters compose feedback states directly inside `Page`.
+Use the shared `Page` as every screen's main layout. Its `width` variant (`limited` or `full`) controls the content column, and its `contentLayout` variant (`standard` or `centered`) controls the main content arrangement. No separate frontend-layer inspection or refactoring-plan document is included in this repository snapshot; current ownership and composition conventions are recorded here. Use `<Page contentLayout="centered">` for full-page feedback states; do not introduce a forwarding wrapper for this presentation. The centered layout retains its current `@2xl/page:pb-13` spacing compensation pending a separate review of viewport-centering strategy. `Section` is used only for a genuine semantic/content section within a page. A simple page does not need an arbitrary `Section` wrapper: its own `Page` heading, breadcrumbs, and content already provide the structure. Do not introduce another page-layout system. Route-level loading, not-found, and error adapters compose feedback states directly inside `Page`.
 
 #### Route and data-loading policy
 
@@ -463,7 +463,7 @@ The sidecar is a separate, lazy-started JVM process. Its production JSON-RPC ope
 
 Agent handling is deliberately split into two operations:
 
-1. `ludii.listAgentsForGame` materializes/loads the variant's game snapshot and obtains compatible registered names from Ludii's `AIRegistry.generateValidAgentNames(game)`. The Phase 1 Kotlin request carries structured Option–Item selections; Kotlin resolves them at the Ludii boundary. The result includes the configured game's name, player count, compatibility flags, randomness assessment, and registered agent names. These are runtime discovery details, not persisted game metadata, and the response is cached in a bounded sidecar cache keyed by source and canonicalized Option–Item selections. The Rust caller passes the immutable Option–Item name pairs from the Variant snapshot.
+1. `ludii.listAgentsForGame` materializes/loads the variant's game snapshot and obtains compatible registered names from Ludii's `AIRegistry.generateValidAgentNames(game)`. The Kotlin request carries structured Option–Item selections; Kotlin resolves them at the Ludii boundary. The result includes the configured game's name, player count, compatibility flags, randomness assessment, and registered agent names. These are runtime discovery details, not persisted game metadata, and the response is cached in a bounded sidecar cache keyed by source and canonicalized Option–Item selections. The Rust caller passes the immutable Option–Item name pairs from the Variant snapshot.
 2. `ludii.inspectAgents` instantiates only the selected registered names through `AIRegistry.fromRegistry(name)` to inspect defaults and internal diagnostics. Successful results are cached by registered name.
 
 Simulation creation repeats compatibility validation against the current game snapshot before persisting assignments. It stores the four inspected execution defaults (seconds/move, iterations/move, search depth, and leniency) beside each assignment in the immutable configuration snapshot. Explicit user overrides remain separate and continue to be the values passed as overrides to the trial worker. The details page resolves each column from the explicit override first, otherwise from the captured defaults, and displays the resulting value as ordinary cell text without distinguishing its source. It never re-reads defaults from the current registry for historical simulations; if a value is unavailable in the snapshot or the inspected agent reported no value, the cell uses the same em-dash placeholder as other unavailable table values. Do not replace the game-filtered registry with classpath scanning, and do not exclude otherwise compatible agents because their complete random behavior cannot be classified. The frontend uses stable registered names as option labels; inspected friendly names/metadata do not change the selected value.
@@ -512,7 +512,7 @@ Different seeds can legitimately produce the same outcome. A differing trace in 
 
 Diagnostic probes live in `:diagnostics` and are not included in the production sidecar or worker distributions. Production game/agent adapters live in `:service`.
 
-## 9. Established decisions and planned evolution
+## 9. Established decisions and known follow-up
 
 The following decisions are established and should not be reopened without new requirements:
 
@@ -523,7 +523,7 @@ The following decisions are established and should not be reopened without new r
 - **Execution settings:** worker capacity remains application-level configuration, not per-simulation execution data. Users configure the machine-wide worker preference in Settings; per-simulation worker settings are not exposed.
 - **Manual variant activation:** New variants default to Included in the workspace. Users may choose Hidden before creating the variant; this default does not change the activation state of existing variants.
 
-The coordinated simulation creation, lifecycle, resource-cleanup, notification, and effective Player-assignment defaults implementations are present in the repository. The remaining Milestone 6 work is integrated validation: run the complete toolchain checks and exercise packaged multi-window/two-process behavior before declaring the migration complete. The [simulation execution and notifications migration plan](simulation-execution-and-notifications-migration-plan.md) records implementation scope, automated coverage, and the validation still required.
+The coordinated simulation creation, lifecycle, resource-cleanup, notification, and effective player-assignment defaults implementations are present in the repository. The remaining work described here is validation, not an unimplemented migration: run the complete toolchain checks and exercise packaged multi-window/two-process behavior using the procedure in the [Development guide](development.md#packaged-simulation-acceptance).
 
 ## 10. Verification strategy and remaining validation
 
@@ -547,54 +547,53 @@ The following are not current product guarantees or implemented features:
 4. **Partial trial traces:** abrupt process termination may leave a failed trial without a partial move trace; cooperative checkpoints are not generally available. Normal Pause drains complete trial RPCs and does not interrupt an active trial.
 5. **Variant-list scaling:** large variant lists do not yet have a separately designed resource ceiling/pagination contract.
 6. **Deeper randomness diagnostics:** internal seedability assessments are best-effort observations, not an exhaustive proof of all random sources or deterministic replay.
-7. **Performance baselines:** representative benchmarks across worker counts and games/agents are still needed to characterize throughput and memory costs at different machine capacities. The automatic capacity is based on process-available parallelism, not a benchmark-derived optimum. End-to-end stage instrumentation and a focused Kotlin–Ludii adapter are planned in the migration plan.
-8. **Simulation notifications:** Rust publishes scoped `simulation-data-changed` invalidations after commits and watches SQLite sidecar activity to detect commits made through other SQLite connections. Each frontend WebView subscribes once at app level, invalidates scoped query prefixes, and reconciles Simulation queries on focus/reconnect; simulation queries do not use recurring refetch intervals except for the global queue-status query, which refreshes every two seconds to keep worker occupancy current for the Usage section. Automated tests cover listener cleanup, scoped invalidation, filesystem-event coalescing, and `data_version` change detection. Packaged multi-window/two-process acceptance and an idle IPC/database activity measurement remain outstanding; see the migration plan and development guide. Native watcher behavior is intended for supported local filesystems, not arbitrary network filesystems.
-9. **Kotlin execution adapter:** agent default-limit reflection still occurs during action selection, and the Ludii `startNewStep(...)` call remains a direct positional invocation. Both are planned simplifications.
+7. **Performance baselines:** representative benchmarks across worker counts and games/agents are still needed to characterize throughput and memory costs at different machine capacities. The automatic capacity is based on process-available parallelism, not a benchmark-derived optimum. End-to-end stage instrumentation and a narrower Kotlin–Ludii adapter are not implemented in this snapshot.
+8. **Simulation notifications:** Rust publishes scoped `simulation-data-changed` invalidations after commits and watches SQLite sidecar activity to detect commits made through other SQLite connections. Each frontend WebView subscribes once at app level, invalidates scoped query prefixes, and reconciles Simulation queries on focus/reconnect; simulation queries do not use recurring refetch intervals except for the global queue-status query, which refreshes every two seconds to keep worker occupancy current for the Usage section. Automated tests cover listener cleanup, scoped invalidation, filesystem-event coalescing, and `data_version` change detection. Packaged multi-window/two-process acceptance and an idle IPC/database activity measurement remain outstanding; see the procedure in the Development guide. Native watcher behavior is intended for supported local filesystems, not arbitrary network filesystems.
+9. **Kotlin execution adapter:** agent default-limit reflection still occurs during action selection, and the Ludii `startNewStep(...)` call remains a direct positional invocation. These are current implementation details; isolating them further may be useful if future compatibility requirements justify it.
 10. **Performance settings UI and API:** machine-local worker preference persistence, startup application, the compact Usage presentation, system resource events, and the Settings Performance section are implemented. Rust exposes the machine settings commands through Specta, and the frontend validates their responses through its machine data-access layer. Regenerate the machine TypeScript bindings with the documented exporter after Rust contract changes; per-simulation worker settings are not planned.
 
 ## 12. Code map
 
+The map below lists directories and files that exist in this source snapshot. Some optional feature folders (`model/`, `forms/`, `views/`, `hooks/`, or `state/`) exist only where the feature has that responsibility; they are not required scaffolding for every feature.
+
 ```text
-client/src/routes/                            Directory-based TanStack routes and route-owned page composition
-client/src/routes/**/route.tsx                 Directory route definitions
-client/src/routes/**/index.tsx                 Index route definitions
-client/src/routes/**/-*/                      Colocated route-private components, hooks and helpers
-client/src/routes/**/-*.test.*                 Route-local tests excluded from route generation
-client/src/app/composition/                   Development scenario composition and initialization
-client/src/app/query/                         Application QueryClient configuration
-client/src/app/router/                        Router configuration and route fallback adapters
-client/src/features/<feature>/data-access/    Feature API adapters, queries, mutations and response schemas
-client/src/features/<feature>/development/    Typed fixtures used by local development scenarios
-client/src/features/<feature>/model/          Domain definitions, constants and pure utilities
-client/src/features/<feature>/forms/schemas/  Domain form schemas and normalization
-client/src/features/<feature>/views/          Feature-level UI reused by multiple routes
-client/src/shared/api/                        Tauri command execution, generated bindings and validation
-client/src/shared/components/collections/     Generic record/entity tables and collection presentation
-client/src/shared/components/feedback/        Empty/error/loading states, alerts and notification helpers
-client/src/shared/components/layout/          Page, section, heading and layout primitives
-client/src/shared/components/resources/       Resource breadcrumbs, details, descriptions and deletion
-client/src/shared/components/ui/              Upstream-oriented shadcn primitives; compose, do not customize
-client/src/shared/development/                 Single scenario runtime, exhaustive route/query registries, supported form-mutation identifiers, fixture IDs, and scenario types/validation
-client/src/app/composition/initialize-development-overrides.ts Development-only scenario configuration loading and runtime initialization
-client/src/app/composition/scenarios.example.ts Tracked reference scenario catalogue composed from feature-owned fixtures
-client/src/shared/forms/                      Shared form hooks, fields, controls, layout and validation
-client/src/shared/hooks/                      Generic application hooks
-client/src/shared/lib/                        Domain-independent utilities and helpers
-client/src/shared/providers/                  Application-level context providers
-client/src/shared/mutation/                   Production-safe mutation adapter and development-only scenario mutation overrides
-client/src/shared/query/                      Query keys/operations and production-safe, development-only scenario query adapter
-client/src/shared/diagnostics/                Structured, deduplicated frontend error reporting and safe diagnostic formatting
-client/src/shared/router/                     Shared route loading and development-only scenario adapter, error classification and collection search
-client/src-tauri/src/app/                     Rust/Tauri state and application setup
-client/src-tauri/src/features/                Rust domain models, operations, persistence and Tauri commands
-client/src-tauri/src/features/simulations/operations/ Rust operation façade and responsibility modules: creation, reads/summaries, queue, lifecycle/trials; tests are colocated in tests.rs
-client/src-tauri/src/infrastructure/           SQLite initialization, machine capabilities/settings, resource monitoring and logging
-client/src-tauri/src/integrations/             Kotlin process supervision and JSON-RPC adapters
-client/src-tauri/src/shared/                  Shared Rust domain and infrastructure helpers
-client/src-tauri/migrations/                  Canonical SQLx baseline and forward migrations
-ludii-service/modules/transport/               Production JSON-RPC contracts and DTOs
-ludii-service/modules/service/                 Production Ludii adapters, agent services and trial executor
-ludii-service/modules/diagnostics/             Diagnostic-only probes and tests
-ludii-service/modules/sidecar/                 Long-lived lazy-started sidecar executable
-ludii-service/modules/simulation-worker/      Reusable one-trial JVM worker executable
+client/src/routes/                              File-based TanStack routes and route-owned page composition
+client/src/routes/**/route.tsx                  Route/layout definitions
+client/src/routes/**/index.tsx                  Index-page definitions
+client/src/routes/**/-*/                       Colocated route-private components, hooks, and helpers
+client/src/app/composition/                     Development scenario registry and cross-route composition
+client/src/app/query/                            Application QueryClient configuration
+client/src/app/router/                           Router configuration and fallback adapters
+client/src/features/{machine,projects,prototypes,simulations,variants}/ Feature-owned domain/data-access code
+client/src/features/*/data-access/              Tauri adapters, queries, mutations, and response schemas
+client/src/features/*/development/              Feature-owned development fixtures
+client/src/features/*/forms/schemas/             Feature form schemas where present
+client/src/features/{simulations,variants}/model/ Framework-independent domain definitions where present
+client/src/features/simulations/views/            Reusable simulation views
+client/src/shared/api/                            Tauri command execution, generated bindings, and validation
+client/src/shared/api/generated/{machine,projects,prototypes,simulations,variants}/ Specta-generated command bindings
+client/src/shared/components/                     Reusable collections, feedback, layout, navigation, resources, and UI primitives
+client/src/shared/development/                    Development scenario runtime and validation
+client/src/shared/forms/                          Shared form fields, controls, layout, and schemas
+client/src/shared/{diagnostics,hooks,lib,mutation,providers,query,router}/ Shared application infrastructure
+client/src/test/                                  Frontend test setup and shared test helpers
+client/src/routeTree.gen.ts                       TanStack Router generated route tree
+client/src-tauri/src/app/                          Rust/Tauri setup, state, and database watcher
+client/src-tauri/src/features/{machine,projects,prototypes,simulations,variants}/ Rust feature commands, domain types, operations, validation, and persistence
+client/src-tauri/src/features/simulations/coordinator/ Simulation scheduler, dispatch, lifecycle, and tests
+client/src-tauri/src/features/simulations/operations/ Simulation operation façade and responsibility modules
+client/src-tauri/src/features/simulations/persistence/ Simulation SQL mapping and persistence responsibilities
+client/src-tauri/src/infrastructure/               SQLite, machine capabilities/settings, resource monitoring, and logging
+client/src-tauri/src/integrations/                 Kotlin process supervision and JSON-RPC adapters
+client/src-tauri/src/shared/                       Shared Rust domain and messaging helpers
+client/src-tauri/migrations/                       Initial SQL schema (`001_initial_schema.sql`); no forward migrations in this snapshot
+client/src-tauri/tests/                            Rust integration tests for schema and domain workflows
+ludii-service/modules/transport/                   Production JSON-RPC interfaces and DTO contracts
+ludii-service/modules/service/                     Ludii adapters, agent services, and trial executors
+ludii-service/modules/sidecar/                     Long-lived sidecar application entry point
+ludii-service/modules/simulation-worker/           Reusable one-trial JVM worker entry point
+ludii-service/modules/diagnostics/                 Diagnostic probes and integration tests, not production runtime code
+docs/                                               Architecture, development, and machine-resource documentation
 ```
+
+The build-time Ludii dependency directory `ludii-service/modules/service/libs/` is not included in the source archive. Restore `Ludii-1.3.14.jar` there before building the Kotlin service; the matching source JAR is optional reference material. Runtime JVM distributions and staged Tauri resources under `client/src-tauri/resources/ludii-service/` are generated by `client/prepare-ludii-service.sh` and are not checked-in source directories.

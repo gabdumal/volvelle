@@ -54,11 +54,11 @@ Run Kotlin commands from `ludii-service/`:
 ./gradlew test
 ```
 
-Use only scripts/tooling configured by the repository. For prerequisites, full setup, generated bindings and their contract tests, scenarios, migrations, API contract conventions, and lint troubleshooting, see the [development guide](docs/development.md). Use the [architecture guide](docs/architecture.md) for current system boundaries and the [simulation execution and notifications migration plan](docs/simulation-execution-and-notifications-migration-plan.md) for authorized future work.
+Use only scripts/tooling configured by the repository. For prerequisites, full setup, generated bindings and their contract tests, scenarios, migrations, API contract conventions, and lint troubleshooting, see the [development guide](docs/development.md). Use the [architecture guide](docs/architecture.md) for current system boundaries. The [machine resources and performance settings record](docs/machine-resources-and-performance.md) describes the implemented machine-settings feature; consult it when changing that area.
 
 ## Patch and reporting requirements
 
-- Use repository-relative paths and include relevant changes to `AGENTS.md` and documentation. When changing API contracts, update the relevant architecture/development documentation and generated bindings; keep future cross-layer work aligned with its migration plan.
+- Use repository-relative paths and include relevant changes to `AGENTS.md` and documentation. When changing API contracts, update the relevant architecture/development documentation and generated bindings. Keep design notes in `docs/` synchronized with implemented behavior; do not add references to plan files that are not present in the repository.
 - Validate against a clean extraction of the supplied base, not only the edited working tree.
 - The patch file is the sole deliverable and the sole artifact link. Do not include additional downloads.
 - The final response must include the exact command `git apply ~/Downloads/<actual-patch-filename>.patch` with the real filename substituted, run from the repository root.

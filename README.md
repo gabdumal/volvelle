@@ -1,28 +1,31 @@
 # Volvelle
 
-Volvelle is a local-first desktop workspace for tabletop-game design and experimentation. Projects contain prototypes; prototypes preserve immutable Ludii source, Options and their Items, and named Origin definitions; each Variant records exactly one Item per Option and every matching Origin; simulations run repeated trials against a selected Variant.
+Volvelle is a local-first desktop workspace for tabletop-game design and experimentation. A project contains prototypes; a prototype preserves an immutable Ludii game description and its inspected Options, Items, and Origin definitions; a variant is a compiled, complete Option–Item selection; and a simulation runs repeated trials for one variant against selected agents.
 
-The desktop application uses React, TypeScript, TanStack Router/Query/Form, Tauri 2, Rust, SQLite, Kotlin/JVM, and Ludii 1.3.14. Rust is authoritative for Volvelle state, persistence, simulation scheduling, lifecycle, and JVM process supervision. Kotlin adapts Ludii and executes individual trials.
+The desktop application uses React, TypeScript, TanStack Router/Query/Form, Tauri 2, Rust, SQLite, Kotlin/JVM, and Ludii 1.3.14. Rust owns Volvelle's domain state, persistence, simulation queue and lifecycle, and JVM process supervision. Kotlin adapts Ludii's APIs and executes individual trials.
 
-## Product overview
+## Application overview
 
-The root route (`/`) is a lightweight Overview page with links to the main workspace areas. The global simulation queue is available at `/simulations/`; its Usage section shows system CPU and memory consumption and active simulation workers, alongside the active simulation, FIFO waiting queue, and queue positions. Only one simulation executes at a time; trials belonging to that simulation can execute concurrently in separate reusable JVM workers.
+The root route (`/`) is a lightweight Overview page. The global simulation queue is at `/simulations/`; its Usage section shows system CPU and memory measurements and current simulation-worker occupancy. Exactly one Simulation runs at a time. Its Trials may execute concurrently in separate, reusable JVM worker processes.
 
-The application supports project, prototype, and variant workflows; simulation creation with player-to-agent assignments; simulation details, results, and trial history; lifecycle actions; and editing simulation name and notes. Successful project, prototype, variant, and simulation creation opens the created resource's details page (equivalent variant reuse opens the existing variant). A simulation's execution configuration is immutable after creation. The application does not expose a seed or promise deterministic replay.
+The workspace includes project, prototype, and variant workflows; simulation creation with player-to-agent assignments; simulation details, results, and trial history; lifecycle actions; and editable simulation names and notes. Simulation execution configuration is immutable after creation. The application records internal seed metadata but does not expose a seed or promise deterministic replay.
 
 ## Documentation
 
-- [Architecture](docs/architecture.md) — system ownership, domain and persistence invariants, frontend composition and loading policy, simulation scheduling, lifecycle, machine capability detection, resource monitoring, and known limitations.
-- [Development guide](docs/development.md) — prerequisites, setup, run/build commands, development scenarios, checks, tests, generated artifacts, migrations, and local data.
-- [Domain redesign plan](docs/volvelle-domain-redesign-plan.md) — the completed Kotlin, SQLite, Tauri, and frontend migration from category-based settings to structured Option–Item selections.
-- [Simulation execution and notifications migration plan](docs/simulation-execution-and-notifications-migration-plan.md) — planned, incremental work spanning Kotlin–Ludii integration, simulation lifecycle, event-driven state updates, and execution settings.
+- [Architecture](docs/architecture.md) — current system boundaries, domain and persistence invariants, frontend composition and loading, simulation scheduling and lifecycle, Ludii integration, and known limitations.
+- [Development guide](docs/development.md) — toolchain prerequisites, setup, run/build commands, generated bindings, development scenarios, checks, tests, database migrations, and packaged acceptance.
+- [Machine resources and performance settings](docs/machine-resources-and-performance.md) — implementation record for machine capability detection, local worker preferences, resource monitoring, and the Settings/Usage UI.
+
+The documentation directory contains the architecture guide, development guide, and machine resources/performance implementation record.
 
 ## Repository layout
 
 ```text
-client/          React/TypeScript frontend, Tauri application, Rust domain and SQLite migrations
-ludii-service/   Kotlin/JVM transport, Ludii integration, sidecar, worker, and diagnostics modules
-docs/            Architecture and development documentation
+client/src/          React/TypeScript application, routes, features, and shared UI/infrastructure
+client/src-tauri/    Tauri shell, Rust domain/application code, SQLite schema, and Rust tests
+ludii-service/       Kotlin/JVM transport, Ludii service, sidecar, worker, and diagnostics modules
+docs/                Architecture, development, and machine-resource documentation
+AGENTS.md            Repository-specific coding-agent workflow and validation rules
 ```
 
-The local dependency `ludii-service/modules/service/libs/Ludii-1.3.14.jar` is excluded from source archives. Restore it before building or testing the Kotlin service; see the [Development guide](docs/development.md#prerequisites).
+The Ludii runtime JAR is a local dependency and is not included in the source archive. Restore `Ludii-1.3.14.jar` at `ludii-service/modules/service/libs/Ludii-1.3.14.jar` before building or testing the Kotlin service; see the [Development guide](docs/development.md#prerequisites). The matching Ludii source JAR is optional reference material and is not required by the build.
