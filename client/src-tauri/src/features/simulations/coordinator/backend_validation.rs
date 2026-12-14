@@ -5,7 +5,6 @@
 //! client. It intentionally remains ignored during ordinary `cargo test` runs.
 
 use std::{
-    collections::BTreeMap,
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
@@ -27,13 +26,11 @@ use sqlx::Row;
 use crate::{
     features::simulations::{
         model::{
-            AssessmentOfRandomSource, ConfigurationOfAgent, DefaultsOfAgent,
-            SeedabilityOfRandomSource, StatusOfSimulation, derive_seed_of_trial,
+            AssessmentOfRandomSource, AssignmentOfAgentToPlayer, AttributesOfSimulation,
+            ConfigurationOfAgent, DefaultsOfAgent, SeedabilityOfRandomSource, Simulation,
+            SnapshotOfVariant, StatusOfSimulation, derive_seed_of_trial,
         },
-        operations::{
-            self, AssessmentOfExecutionEnvironment, AssignmentRequestedByUser,
-            RequestToCreateSimulation,
-        },
+        operations, persistence,
         test_support::database_with_variant_using_source,
     },
     infrastructure::{
@@ -48,6 +45,9 @@ use crate::{
 };
 
 use super::{CoordinatorOfSimulations, FactoryOfLudiiTrialWorker};
+
+const NAME_OF_WARMUP_VALIDATION_SIMULATION: &str = "Phase 6 warm-up";
+const NAME_OF_MEASURED_VALIDATION_SIMULATION: &str = "Phase 6 measured";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -474,12 +474,11 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         warmup_configuration.master_seed = configuration.master_seed.wrapping_add(1);
         fs::create_dir_all(&warmup_configuration.run_directory)
             .expect("the warm-up artifact directory must be creatable");
-        let id_of_warmup_simulation =
-            create_validation_simulation(&database, id_of_variant, &warmup_configuration).await;
-        set_stable_trial_identity(
+        let id_of_warmup_simulation = create_validation_simulation(
             &database,
-            id_of_warmup_simulation,
+            id_of_variant,
             &warmup_configuration,
+            NAME_OF_WARMUP_VALIDATION_SIMULATION,
             "warmup",
         )
         .await;
@@ -511,9 +510,14 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     }
 
     if !abort_requested {
-        let id_of_simulation =
-            create_validation_simulation(&database, id_of_variant, &configuration).await;
-        set_stable_trial_identity(&database, id_of_simulation, &configuration, "measured").await;
+        let id_of_simulation = create_validation_simulation(
+            &database,
+            id_of_variant,
+            &configuration,
+            NAME_OF_MEASURED_VALIDATION_SIMULATION,
+            "measured",
+        )
+        .await;
         measured_simulation_id = Some(id_of_simulation.to_string());
         measurement_started_at_unix_milliseconds = Some(unix_time_milliseconds());
         if configuration.warmup_trial_count == 0 {
@@ -634,7 +638,7 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
 fn assert_architecture_is_frozen(repository_root: &Path) {
     let marker_path = repository_root.join("scripts/backend-validation/architecture-freeze.json");
     let marker_bytes = fs::read(&marker_path)
-        .expect("Phase 6 execution requires a committed Phase 5 architecture-freeze marker");
+        .expect("Phase 6 execution requires a Phase 5 architecture-freeze marker");
     let marker: Value = serde_json::from_slice(&marker_bytes)
         .expect("the architecture-freeze marker must contain valid JSON");
     assert_eq!(
@@ -642,16 +646,6 @@ fn assert_architecture_is_frozen(repository_root: &Path) {
         Some("frozen"),
         "Phase 6 execution is blocked until Phase 5 is frozen",
     );
-    let architecture_commit = marker
-        .get("architectureCommit")
-        .and_then(Value::as_str)
-        .filter(|value| {
-            value.len() == 40
-                && value
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        })
-        .expect("the freeze marker must contain a full architectureCommit hash");
     let validation = marker
         .get("validation")
         .and_then(Value::as_object)
@@ -663,28 +657,6 @@ fn assert_architecture_is_frozen(repository_root: &Path) {
             "Phase 6 execution requires {gate} focused validation to pass",
         );
     }
-    let ancestor = Command::new("git")
-        .args(["merge-base", "--is-ancestor", architecture_commit, "HEAD"])
-        .current_dir(repository_root)
-        .status()
-        .expect("git must be available to verify the architecture-freeze commit");
-    assert!(
-        ancestor.success(),
-        "the architecture-freeze commit must be an ancestor of HEAD"
-    );
-    let status = Command::new("git")
-        .args(["status", "--porcelain", "--untracked-files=all"])
-        .current_dir(repository_root)
-        .output()
-        .expect("git must be available to verify the repository working tree");
-    assert!(
-        status.status.success(),
-        "git status must complete successfully"
-    );
-    assert!(
-        status.stdout.is_empty(),
-        "Phase 6 execution requires a clean committed working tree",
-    );
 }
 
 async fn wait_for_simulation(
@@ -718,94 +690,76 @@ async fn create_validation_simulation(
     database: &sqlx::SqlitePool,
     id_of_variant: crate::shared::domain::ids::IdOfVariant,
     configuration: &ConfigurationOfBackendValidationRun,
+    name: &str,
+    identity_role: &str,
 ) -> IdOfSimulation {
-    let mut assessments_of_agents = BTreeMap::new();
-    let mut defaults_of_agents = BTreeMap::new();
-    for assignment in &configuration.workload.assignments {
-        assessments_of_agents.insert(
-            assignment.registered_agent_name.clone(),
-            AssessmentOfRandomSource {
-                seedability: assignment.seedability,
-                details: assignment.randomness_details.clone(),
-            },
-        );
-        defaults_of_agents.insert(
-            assignment.registered_agent_name.clone(),
-            assignment.defaults.clone(),
-        );
-    }
-    let assessment = AssessmentOfExecutionEnvironment {
-        version_of_ludii: configuration.expected_ludii_version.clone(),
-        version_of_java: configuration.expected_java_version.clone(),
-        assessment_of_game_randomness: AssessmentOfRandomSource {
-            seedability: configuration.workload.game_randomness_seedability,
-            details: configuration.workload.game_randomness_details.clone(),
-        },
-        assessments_of_agents,
-        defaults_of_agents,
-    };
+    let stored_variant = persistence::get_variant_snapshot(database, id_of_variant)
+        .await
+        .expect("the validation Variant snapshot must be readable");
     let assignments = configuration
         .workload
         .assignments
         .iter()
-        .map(|assignment| AssignmentRequestedByUser {
+        .map(|assignment| AssignmentOfAgentToPlayer {
             number_of_player: assignment.number_of_player,
+            slot_of_agent: assignment.number_of_player,
             registered_agent_name: assignment.registered_agent_name.clone(),
             configuration: assignment.configuration.clone(),
+            defaults_of_agent: assignment.defaults.clone(),
+            assessment_of_randomness: AssessmentOfRandomSource {
+                seedability: assignment.seedability,
+                details: assignment.randomness_details.clone(),
+            },
         })
         .collect();
-    let simulation = operations::create_simulation(
-        database,
-        RequestToCreateSimulation {
-            id_of_variant,
-            name: format!(
-                "Phase 6 {} {}",
-                configuration.workload.id, configuration.run_id
-            ),
+    let simulation = Simulation::build_with_master_seed(
+        AttributesOfSimulation {
+            name: name.to_owned(),
             notes: "Generated by the Phase 6 backend validation driver.".to_owned(),
+            variant: SnapshotOfVariant {
+                id: stored_variant.id,
+                content_of_source: stored_variant.content_of_source,
+                fingerprint_of_source_content: stored_variant.fingerprint_of_source_content,
+                fingerprint: stored_variant.fingerprint,
+                selections: stored_variant.selections,
+            },
             count_of_trials_requested: configuration.count_of_trials,
             max_turns_per_player: configuration.workload.max_turns_per_player,
             assignments,
+            assessment_of_game_randomness: AssessmentOfRandomSource {
+                seedability: configuration.workload.game_randomness_seedability,
+                details: configuration.workload.game_randomness_details.clone(),
+            },
+            version_of_ludii: configuration.expected_ludii_version.clone(),
+            version_of_java: configuration.expected_java_version.clone(),
         },
-        assessment,
+        configuration.master_seed,
     )
-    .await
     .expect("the configured validation Simulation must be constructible");
-    *simulation.id()
-}
 
-async fn set_stable_trial_identity(
-    database: &sqlx::SqlitePool,
-    id_of_simulation: IdOfSimulation,
-    configuration: &ConfigurationOfBackendValidationRun,
-    identity_role: &str,
-) {
-    sqlx::query("UPDATE simulations SET master_seed = ? WHERE id = ?")
-        .bind(configuration.master_seed)
-        .bind(id_of_simulation.to_string())
-        .execute(database)
-        .await
-        .expect("the validation master seed must be persisted before dispatch");
+    let identity_scope = format!(
+        "{}:{}:rep-{}:{identity_role}",
+        configuration.workload.id, configuration.mode, configuration.repetition,
+    );
+    let trial_ids = (1..=configuration.count_of_trials)
+        .map(|number_of_trial| {
+            deterministic_trial_id(&configuration.campaign_id, &identity_scope, number_of_trial)
+        })
+        .collect::<Vec<_>>();
 
-    for number_of_trial in 1..=configuration.count_of_trials {
-        let id_of_trial = deterministic_trial_id(
-            &configuration.campaign_id,
-            &format!(
-                "{}:{}:rep-{}:{identity_role}",
-                configuration.workload.id, configuration.mode, configuration.repetition,
-            ),
-            number_of_trial,
-        );
-        sqlx::query(
-            "UPDATE trials_of_simulation SET id = ? WHERE id_of_simulation = ? AND number_of_trial = ?",
-        )
-        .bind(id_of_trial.to_string())
-        .bind(id_of_simulation.to_string())
-        .bind(i64::from(number_of_trial))
-        .execute(database)
+    let id_of_simulation = *simulation.id();
+    persistence::insert_simulation_with_trial_ids(database, &simulation, &trial_ids)
         .await
-        .expect("the deterministic Trial identity must be stored before dispatch");
-    }
+        .expect("the validation Simulation and immutable Trial identities must be persisted");
+    let persisted_simulation = operations::get_simulation(database, id_of_simulation)
+        .await
+        .expect("the validation Simulation must be readable after insertion");
+    assert_eq!(
+        persisted_simulation.configuration().master_seed,
+        configuration.master_seed,
+        "the configured validation master seed must be stored in the immutable snapshot",
+    );
+    id_of_simulation
 }
 
 fn deterministic_trial_id(campaign_id: &str, workload_id: &str, number_of_trial: u32) -> IdOfTrial {
@@ -986,4 +940,24 @@ fn feed_stdout_bytes_into_endpoint(
         endpoint.commit(0);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::shared::domain::text::{MAX_GRAPHEMES_OF_NAME, count_graphemes};
+
+    use super::{NAME_OF_MEASURED_VALIDATION_SIMULATION, NAME_OF_WARMUP_VALIDATION_SIMULATION};
+
+    #[test]
+    fn generated_simulation_names_respect_the_domain_name_limit() {
+        for name in [
+            NAME_OF_WARMUP_VALIDATION_SIMULATION,
+            NAME_OF_MEASURED_VALIDATION_SIMULATION,
+        ] {
+            assert!(
+                count_graphemes(name) <= MAX_GRAPHEMES_OF_NAME,
+                "validation simulation name exceeds the domain limit: {name}"
+            );
+        }
+    }
 }

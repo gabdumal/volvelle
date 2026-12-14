@@ -52,6 +52,19 @@ def coordinator_event(sequence: int, event_type: str) -> dict[str, object]:
     }
 
 
+
+def coordinator_measurement_event(sequence: int, event_type: str) -> dict[str, object]:
+    return {
+        **coordinator_event(sequence, event_type),
+        "slotId": None,
+        "requestId": None,
+        "trialId": None,
+        "trialIndex": None,
+        "attemptId": None,
+        "workerInstanceId": None,
+    }
+
+
 class TestBackendValidationStatistics(unittest.TestCase):
     def test_trial_seed_matches_rust_seed_derivation(self) -> None:
         self.assertEqual(validation.derive_trial_game_seed(42, 1), -904118214436853041)
@@ -68,6 +81,26 @@ class TestBackendValidationStatistics(unittest.TestCase):
         self.assertEqual(result["maximum"], 18)
         self.assertAlmostEqual(result["medianAbsoluteDeviation"], 2)
         self.assertIsNotNone(result["coefficientOfVariation"])
+
+    def test_gc_pause_parser_accepts_decimal_comma_and_decimal_point(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            log_directory = Path(directory)
+            (log_directory / "gc-shard-1-123.log").write_text(
+                "\n".join([
+                    "[info][gc] GC(0) Pause Young 51M->6M(258M) 2,386ms",
+                    "[info][gc] GC(1) Pause Young 52M->7M(258M) 2.386ms",
+                    "[info][gc] GC(2) Pause Full 52M->5M(258M) 0,461s",
+                    "[info][gc] GC(3) Pause Young 53M->8M(258M) 1250us",
+                ]),
+                encoding="utf-8",
+            )
+
+            report = validation.parse_gc_logs(log_directory)
+
+        self.assertEqual(report["logCount"], 1)
+        self.assertEqual(report["pauseCount"], 4)
+        self.assertAlmostEqual(report["totalPauseMilliseconds"], 467.022)
+        self.assertAlmostEqual(report["maximumPauseMilliseconds"], 461.0)
 
     def test_jvm_runtime_summary_uses_per_process_gc_counter_deltas(self) -> None:
         samples = [
@@ -191,29 +224,27 @@ class TestArchitectureFreezeGate(unittest.TestCase):
             with self.assertRaisesRegex(validation.ValidationError, "Phase 5 architecture freeze"):
                 validation.ensure_architecture_freeze(root)
 
-    def test_frozen_commit_requires_passed_gates_and_clean_tree(self) -> None:
+    def test_frozen_marker_requires_passed_gates_without_git_checks(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             marker = root / "scripts" / "backend-validation" / "architecture-freeze.json"
             marker.parent.mkdir(parents=True)
             marker.write_text(json.dumps({
                 "status": "frozen",
-                "architectureCommit": "a" * 40,
+                "architectureCommit": None,
                 "validation": {name: "passed" for name in validation.PHASE5_VALIDATION_GATES},
             }), encoding="utf-8")
             with mock.patch.object(
                 validation,
                 "command_output",
-                side_effect=[
-                    {"available": True, "output": ""},
-                    {"available": True, "output": ""},
-                ],
+                side_effect=AssertionError("Git must not be queried by the architecture-freeze gate"),
             ):
                 result = validation.ensure_architecture_freeze(root)
-        self.assertEqual(result["architectureCommit"], "a" * 40)
-        self.assertTrue(result["workingTreeClean"])
+        self.assertIsNone(result["architectureCommit"])
+        self.assertEqual(result["validation"], {name: "passed" for name in validation.PHASE5_VALIDATION_GATES})
+        self.assertNotIn("workingTreeClean", result)
 
-    def test_frozen_marker_rejects_dirty_worktree(self) -> None:
+    def test_frozen_marker_ignores_git_history_and_worktree_state(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             marker = root / "scripts" / "backend-validation" / "architecture-freeze.json"
@@ -226,13 +257,11 @@ class TestArchitectureFreezeGate(unittest.TestCase):
             with mock.patch.object(
                 validation,
                 "command_output",
-                side_effect=[
-                    {"available": True, "output": ""},
-                    {"available": True, "output": " M client/src-tauri/src/lib.rs"},
-                ],
+                side_effect=AssertionError("Git must not be queried by the architecture-freeze gate"),
             ):
-                with self.assertRaisesRegex(validation.ValidationError, "clean committed working tree"):
-                    validation.ensure_architecture_freeze(root)
+                result = validation.ensure_architecture_freeze(root)
+        self.assertEqual(result["architectureCommit"], "b" * 40)
+        self.assertEqual(result["validation"], {name: "passed" for name in validation.PHASE5_VALIDATION_GATES})
 
 
 class TestBackendValidationTrace(unittest.TestCase):
@@ -323,11 +352,13 @@ class TestBackendValidationTrace(unittest.TestCase):
 
     def test_coordinator_trace_requires_persistence_before_release(self) -> None:
         events = [
-            coordinator_event(1, "request_dispatched"),
-            coordinator_event(2, "response_received"),
-            coordinator_event(3, "persistence_started"),
-            coordinator_event(4, "persistence_completed"),
-            coordinator_event(5, "slot_released"),
+            coordinator_measurement_event(1, "measurement_started"),
+            coordinator_event(2, "request_dispatched"),
+            coordinator_event(3, "response_received"),
+            coordinator_event(4, "persistence_started"),
+            coordinator_event(5, "persistence_completed"),
+            coordinator_event(6, "slot_released"),
+            coordinator_measurement_event(7, "measurement_completed"),
         ]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "coordinator-7.jsonl"
@@ -339,7 +370,9 @@ class TestBackendValidationTrace(unittest.TestCase):
 
     def test_coordinator_trace_rejects_release_before_persistence(self) -> None:
         ordered = ["request_dispatched", "response_received", "persistence_started", "slot_released", "persistence_completed"]
-        events = [coordinator_event(index, event_type) for index, event_type in enumerate(ordered, 1)]
+        events = [coordinator_measurement_event(1, "measurement_started")]
+        events.extend(coordinator_event(index + 1, event_type) for index, event_type in enumerate(ordered, 1))
+        events.append(coordinator_measurement_event(len(events) + 1, "measurement_completed"))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "coordinator-7.jsonl"
             path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
@@ -458,6 +491,32 @@ class TestTraceSampling(unittest.TestCase):
             active, _, _ = monitor.sample()
             self.assertEqual(active, {41: 1})
 
+    def test_trace_monitor_phase_follows_event_order_not_wall_clock(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            events = Path(directory)
+            trace = events / "coordinator-7.jsonl"
+            trace.write_text(
+                "".join(
+                    json.dumps(event) + "\n"
+                    for event in (
+                        {
+                            **coordinator_measurement_event(1, "measurement_started"),
+                            "wallClockUnixMilliseconds": 2_000,
+                        },
+                        {
+                            **coordinator_measurement_event(2, "measurement_completed"),
+                            "wallClockUnixMilliseconds": 1_000,
+                        },
+                    )
+                ),
+                encoding="utf-8",
+            )
+
+            monitor = validation.TraceMonitor(events)
+            _, _, phase = monitor.sample()
+
+        self.assertEqual(phase, "post-measurement")
+
     def test_measured_worker_overlap_excludes_warmup_trials(self) -> None:
         events = []
         seq = 0
@@ -501,10 +560,14 @@ class TestTraceSampling(unittest.TestCase):
             for event_type in ("response_received", "persistence_started", "persistence_completed", "slot_released"):
                 seq += 1
                 events.append({**coordinator_event(seq, event_type), "trialId": trial_id, "requestId": trial_id, "slotId": slot})
+        seq += 1
+        events.append(coordinator_measurement_event(seq, "measurement_started"))
         trial_id = "measured-1"
         for event_type in ("request_dispatched", "response_received", "persistence_started", "persistence_completed", "slot_released"):
             seq += 1
             events.append({**coordinator_event(seq, event_type), "trialId": trial_id, "requestId": trial_id})
+        seq += 1
+        events.append(coordinator_measurement_event(seq, "measurement_completed"))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "coordinator-7.jsonl"
             path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
@@ -513,6 +576,51 @@ class TestTraceSampling(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(report["maximumConcurrentTrials"], 2)
         self.assertEqual(report["maximumMeasuredConcurrentTrials"], 1)
+        self.assertIsNotNone(report["meanMeasuredConcurrentTrials"])
+        self.assertGreater(report["meanMeasuredConcurrentTrials"], 0)
+
+    def test_coordinator_metrics_capture_trials_shorter_than_resource_sample_interval(self) -> None:
+        events = [
+            coordinator_measurement_event(1, "measurement_started"),
+            {**coordinator_event(2, "request_dispatched"), "monotonicNanoseconds": 110},
+            {**coordinator_event(3, "response_received"), "monotonicNanoseconds": 115},
+            {**coordinator_event(4, "persistence_started"), "monotonicNanoseconds": 116},
+            {**coordinator_event(5, "persistence_completed"), "monotonicNanoseconds": 139},
+            {**coordinator_event(6, "slot_released"), "monotonicNanoseconds": 140},
+            {**coordinator_measurement_event(7, "measurement_completed"), "monotonicNanoseconds": 200},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "coordinator-7.jsonl"
+            path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+            errors: list[str] = []
+            report = validation.validate_coordinator_trace(path, errors, 1, {"trial-1"})
+
+        self.assertEqual(errors, [])
+        self.assertEqual(report["maximumMeasuredConcurrentTrials"], 1)
+        self.assertAlmostEqual(report["meanMeasuredConcurrentTrials"], 0.3)
+        self.assertEqual(report["measurementDurationNanoseconds"], 100)
+        self.assertEqual(report["activeTrialNanosecondsDuringMeasurement"], 30)
+
+    def test_coordinator_concurrency_clips_trial_leases_to_measurement_window(self) -> None:
+        events = [
+            {**coordinator_event(1, "request_dispatched"), "monotonicNanoseconds": 80},
+            {**coordinator_measurement_event(2, "measurement_started"), "monotonicNanoseconds": 100},
+            {**coordinator_event(3, "response_received"), "monotonicNanoseconds": 150},
+            {**coordinator_event(4, "persistence_started"), "monotonicNanoseconds": 160},
+            {**coordinator_measurement_event(5, "measurement_completed"), "monotonicNanoseconds": 200},
+            {**coordinator_event(6, "persistence_completed"), "monotonicNanoseconds": 210},
+            {**coordinator_event(7, "slot_released"), "monotonicNanoseconds": 220},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "coordinator-7.jsonl"
+            path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+            errors: list[str] = []
+            report = validation.validate_coordinator_trace(path, errors, 1, {"trial-1"})
+
+        self.assertEqual(errors, [])
+        self.assertEqual(report["activeTrialNanosecondsDuringMeasurement"], 100)
+        self.assertEqual(report["maximumMeasuredConcurrentTrials"], 1)
+        self.assertEqual(report["meanMeasuredConcurrentTrials"], 1.0)
 
 
 if __name__ == "__main__":

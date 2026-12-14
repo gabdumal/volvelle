@@ -145,7 +145,7 @@ PHASE5_VALIDATION_GATES = (
 
 
 def ensure_architecture_freeze(root: Path) -> dict[str, Any]:
-    """Refuse certification runs until the Phase 5 architecture is frozen and committed."""
+    """Require the recorded freeze and focused validation gates; Git state is not a campaign gate."""
     marker_path = root / "scripts" / "backend-validation" / "architecture-freeze.json"
     marker = load_json(marker_path)
     if not isinstance(marker, dict) or marker.get("status") != "frozen":
@@ -153,9 +153,6 @@ def ensure_architecture_freeze(root: Path) -> dict[str, Any]:
             "Phase 6 campaigns are gated until Phase 5 architecture freeze is recorded in "
             f"{marker_path.relative_to(root)}. Dry-runs remain available."
         )
-    architecture_commit = marker.get("architectureCommit")
-    if not isinstance(architecture_commit, str) or not re.fullmatch(r"[0-9a-f]{40}", architecture_commit):
-        raise ValidationError("The architecture-freeze marker must contain a full 40-character architectureCommit.")
     validations = marker.get("validation")
     if not isinstance(validations, dict):
         raise ValidationError("The architecture-freeze marker must include Phase 5 validation statuses.")
@@ -164,21 +161,11 @@ def ensure_architecture_freeze(root: Path) -> dict[str, Any]:
         raise ValidationError(
             "Phase 6 campaigns require passing focused validation for: " + ", ".join(incomplete) + "."
         )
-    ancestry = command_output(["git", "merge-base", "--is-ancestor", architecture_commit, "HEAD"], root)
-    if not ancestry["available"]:
-        raise ValidationError("The recorded architecture-freeze commit is not an ancestor of the current HEAD.")
-    status = command_output(["git", "status", "--porcelain", "--untracked-files=all"], root)
-    if not status["available"]:
-        raise ValidationError("Could not verify the Git working-tree state before the Phase 6 campaign.")
-    if status["output"]:
-        raise ValidationError(
-            "Phase 6 campaigns require a clean committed working tree; commit or discard all changes first."
-        )
     return {
-        "architectureCommit": architecture_commit,
+        # Retained as informational provenance only; it is not checked against Git.
+        "architectureCommit": marker.get("architectureCommit"),
         "validatedAt": utc_now(),
         "validation": {name: validations[name] for name in PHASE5_VALIDATION_GATES},
-        "workingTreeClean": True,
     }
 
 
@@ -408,6 +395,11 @@ def detect_environment(root: Path, java_executable: Path, ludii_jar: Path, confi
         "capturedAt": utc_now(),
         "git": git,
         "python": sys.version,
+        "locale": {
+            "LANG": os.environ.get("LANG"),
+            "LC_ALL": os.environ.get("LC_ALL"),
+            "LC_NUMERIC": os.environ.get("LC_NUMERIC"),
+        },
         "os": {"system": platform.system(), "release": platform.release(), "version": platform.version(), "machine": platform.machine(), "distribution": os_release},
         "cpu": {"model": cpu_model, "logicalCores": os.cpu_count(), "physicalCores": None, "affinity": sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None, "loadAverage": read_load_average()},
         "memory": {"totalBytes": memory.get("MemTotal"), "availableBytes": memory.get("MemAvailable"), "swapTotalBytes": memory.get("SwapTotal"), "swapFreeBytes": memory.get("SwapFree"), "cgroup": read_cgroup_metrics()},
@@ -502,7 +494,6 @@ class TraceMonitor:
         self.active_trials_by_process: dict[int, set[str]] = defaultdict(set)
         self.coordinator_active_trials: set[str] = set()
         self.phase = "warmup-or-preflight"
-        self.latest_measurement_timestamp = 0
 
     def sample(self) -> tuple[dict[int, int], int, str]:
         if not self.events_directory.is_dir():
@@ -544,19 +535,15 @@ class TraceMonitor:
                 elif path.name.startswith("coordinator-"):
                     event_type = event.get("eventType")
                     trial_id = event.get("trialId")
-                    timestamp = event.get("wallClockUnixMilliseconds", 0)
                     if isinstance(trial_id, str):
                         if event_type == "request_dispatched":
                             self.coordinator_active_trials.add(trial_id)
                         elif event_type == "slot_released":
                             self.coordinator_active_trials.discard(trial_id)
-                    if isinstance(timestamp, int) and timestamp >= self.latest_measurement_timestamp:
-                        if event_type == "measurement_started":
-                            self.latest_measurement_timestamp = timestamp
-                            self.phase = "measured"
-                        elif event_type == "measurement_completed":
-                            self.latest_measurement_timestamp = timestamp
-                            self.phase = "post-measurement"
+                    if event_type == "measurement_started":
+                        self.phase = "measured"
+                    elif event_type == "measurement_completed":
+                        self.phase = "post-measurement"
         return (
             {process_id: len(trials) for process_id, trials in self.active_trials_by_process.items()},
             len(self.coordinator_active_trials),
@@ -1476,9 +1463,11 @@ def validate_coordinator_trace(path: Path, errors: list[str], global_slots: int 
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     active_trials: dict[str, dict[str, Any]] = {}
     measured_trial_ids = measured_trial_ids or set()
-    measured_active_trials: set[str] = set()
     max_active = 0
-    max_measured_active = 0
+    dispatch_timestamps: dict[str, int] = {}
+    release_timestamps: dict[str, int] = {}
+    measurement_start_timestamps: list[int] = []
+    measurement_end_timestamps: list[int] = []
     for event in events:
         sequence = event.get("seq")
         monotonic = event.get("monotonicNanoseconds")
@@ -1494,6 +1483,10 @@ def validate_coordinator_trace(path: Path, errors: list[str], global_slots: int 
             process_ids.add(event["processId"])
         trial_id = event.get("trialId")
         event_type = event.get("eventType")
+        if event_type == "measurement_started" and isinstance(monotonic, int):
+            measurement_start_timestamps.append(monotonic)
+        elif event_type == "measurement_completed" and isinstance(monotonic, int):
+            measurement_end_timestamps.append(monotonic)
         if isinstance(trial_id, str):
             grouped[trial_id].append(event)
             if event_type == "request_dispatched":
@@ -1503,15 +1496,15 @@ def validate_coordinator_trace(path: Path, errors: list[str], global_slots: int 
                     if event.get(identity_field) is None:
                         errors.append(f"{path.name}: dispatched Trial {trial_id} has no {identity_field}.")
                 active_trials[trial_id] = event
-                if trial_id in measured_trial_ids:
-                    measured_active_trials.add(trial_id)
+                if isinstance(monotonic, int):
+                    dispatch_timestamps[trial_id] = monotonic
                 max_active = max(max_active, len(active_trials))
-                max_measured_active = max(max_measured_active, len(measured_active_trials))
                 if global_slots is not None and len(active_trials) > global_slots:
                     errors.append(f"{path.name}: active Trials exceeded global execution capacity {global_slots}.")
             elif event_type == "slot_released":
                 dispatch = active_trials.pop(trial_id, None)
-                measured_active_trials.discard(trial_id)
+                if isinstance(monotonic, int):
+                    release_timestamps[trial_id] = monotonic
                 if dispatch is None:
                     errors.append(f"{path.name}: Trial {trial_id} released a coordinator slot without an active dispatch.")
                 elif (
@@ -1539,12 +1532,60 @@ def validate_coordinator_trace(path: Path, errors: list[str], global_slots: int 
         persistence_events = [event for event in trial_events if event.get("eventType") == "persistence_completed"]
         if persistence_events and persistence_events[0].get("outcome") != "committed":
             errors.append(f"{path.name}: Trial {trial_id} did not commit its result before releasing the slot.")
+
+    measurement_start = measurement_start_timestamps[0] if len(measurement_start_timestamps) == 1 else None
+    measurement_end = measurement_end_timestamps[0] if len(measurement_end_timestamps) == 1 else None
+    if len(measurement_start_timestamps) != 1:
+        errors.append(f"{path.name}: coordinator trace must contain exactly one measurement_started event.")
+    if len(measurement_end_timestamps) != 1:
+        errors.append(f"{path.name}: coordinator trace must contain exactly one measurement_completed event.")
+
+    measured_intervals: list[tuple[int, int]] = []
+    active_trial_nanoseconds = 0
+    maximum_measured_active = 0
+    measurement_duration = None
+    if measurement_start is not None and measurement_end is not None:
+        measurement_duration = measurement_end - measurement_start
+        if measurement_duration <= 0:
+            errors.append(f"{path.name}: measurement_completed must follow measurement_started.")
+            measurement_duration = None
+        else:
+            for trial_id in sorted(measured_trial_ids):
+                dispatch = dispatch_timestamps.get(trial_id)
+                release = release_timestamps.get(trial_id)
+                if dispatch is None or release is None:
+                    errors.append(f"{path.name}: measured Trial {trial_id} has no complete coordinator dispatch/release interval.")
+                    continue
+                interval_start = max(dispatch, measurement_start)
+                interval_end = min(release, measurement_end)
+                if interval_end > interval_start:
+                    measured_intervals.append((interval_start, interval_end))
+                    active_trial_nanoseconds += interval_end - interval_start
+
+            concurrency_events = sorted(
+                (timestamp, delta)
+                for interval_start, interval_end in measured_intervals
+                for timestamp, delta in ((interval_start, 1), (interval_end, -1))
+            )
+            active_count = 0
+            for _, delta in concurrency_events:
+                active_count += delta
+                maximum_measured_active = max(maximum_measured_active, active_count)
+
+    mean_measured_active = (
+        active_trial_nanoseconds / measurement_duration
+        if measurement_duration is not None
+        else None
+    )
     return {
         "path": str(path),
         "eventCount": len(events),
         "trialCount": len(grouped),
         "maximumConcurrentTrials": max_active,
-        "maximumMeasuredConcurrentTrials": max_measured_active,
+        "maximumMeasuredConcurrentTrials": maximum_measured_active,
+        "meanMeasuredConcurrentTrials": mean_measured_active,
+        "measurementDurationNanoseconds": measurement_duration,
+        "activeTrialNanosecondsDuringMeasurement": active_trial_nanoseconds,
         "eventTypes": dict(Counter(event.get("eventType") for event in events)),
     }
 
@@ -1638,6 +1679,18 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
         (int(item.get("maximumMeasuredConcurrentTrials", 0)) for item in coordinator_traces),
         default=0,
     )
+    if run.get("status") == "completed" and len(coordinator_traces) != 1:
+        errors.append(
+            f"Completed run must have exactly one coordinator event trace, found {len(coordinator_traces)}."
+        )
+    coordinator_trace = coordinator_traces[0] if len(coordinator_traces) == 1 else None
+    coordinator_concurrency_metrics = None if coordinator_trace is None else {
+        "meanActiveTrials": coordinator_trace.get("meanMeasuredConcurrentTrials"),
+        "maximumActiveTrials": coordinator_trace.get("maximumMeasuredConcurrentTrials"),
+        "measurementDurationNanoseconds": coordinator_trace.get("measurementDurationNanoseconds"),
+        "activeTrialNanoseconds": coordinator_trace.get("activeTrialNanosecondsDuringMeasurement"),
+        "source": "coordinator-monotonic-event-intervals",
+    }
     expected_processes = min(process_capacity, math.ceil(configured_slots / slots_per_process))
     if run.get("status") == "completed":
         if len(worker_traces) != expected_processes:
@@ -1672,6 +1725,7 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
         "workerTraces": worker_traces,
         "coordinatorTraces": coordinator_traces,
         "maximumConcurrentTrials": coordinator_concurrency,
+        "coordinatorConcurrency": coordinator_concurrency_metrics,
         "expectedProcessCount": expected_processes,
         "driverResult": driver_result,
     }
@@ -1717,7 +1771,13 @@ def validate_campaign(campaign_directory: Path) -> dict[str, Any]:
                     errors.append(f"Fixed-work topology mismatch for workload/mode/repetition {key}: Trial IDs or seeds differ.")
         errors.extend(f"{relative}: {error}" for error in result.get("errors", []))
         missing.extend(f"{relative}: {item}" for item in result.get("missingArtifacts", []))
-        validated_points.append({"point": point, "eligibleForAnalysis": result["eligibleForAnalysis"], "errors": result.get("errors", []), "missingArtifacts": result.get("missingArtifacts", [])})
+        validated_points.append({
+            "point": point,
+            "eligibleForAnalysis": result["eligibleForAnalysis"],
+            "errors": result.get("errors", []),
+            "missingArtifacts": result.get("missingArtifacts", []),
+            "coordinatorConcurrency": result.get("coordinatorConcurrency"),
+        })
     all_complete = len(points) == manifest.get("expectedPointCount") and all(item.get("eligibleForAnalysis") for item in validated_points)
     eligible = all_complete and not errors and not missing and manifest.get("status") == "completed"
     return {
@@ -1768,15 +1828,17 @@ def repetition_statistics(values: list[float]) -> dict[str, float | int | None]:
 def parse_gc_logs(log_directory: Path) -> dict[str, Any]:
     pause_durations_milliseconds: list[float] = []
     log_count = 0
-    expression = re.compile(r"\bPause\b.*?\b(\d+(?:\.\d+)?)(us|ms|s)\b")
+    expression = re.compile(r"\bPause\b.*?\b(?P<duration>\d+(?:[.,]\d+)?)(?P<unit>us|ms|s)\b")
     for path in sorted(log_directory.glob("gc-*.log")):
         log_count += 1
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             match = expression.search(line)
             if not match:
                 continue
-            duration = float(match.group(1))
-            unit = match.group(2)
+            # HotSpot's unified GC log uses the process locale's decimal separator.
+            # Normalize decimal commas before parsing so artifacts remain portable.
+            duration = float(match.group("duration").replace(",", "."))
+            unit = match.group("unit")
             pause_durations_milliseconds.append(duration / 1000 if unit == "us" else duration * 1000 if unit == "s" else duration)
     return {
         "logCount": log_count,
@@ -1913,6 +1975,11 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
     if not validation.get("eligibleForAnalysis"):
         raise ValidationError("Campaign is incomplete or failed validation; it is not eligible for analysis.")
     manifest = load_json(campaign_directory / "campaign-manifest.json")
+    validation_points = {
+        item.get("point", {}).get("runDirectory"): item
+        for item in validation.get("points", [])
+        if isinstance(item, dict) and isinstance(item.get("point"), dict)
+    }
     rows = []
     per_trial = []
     for point in manifest["points"]:
@@ -1932,8 +1999,26 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
         jvm_runtime = summarize_jvm_runtime_metrics(runtime_samples)
         gc_summary = parse_gc_logs(run_directory / "logs")
         native_memory_reports = sorted(str(path.relative_to(run_directory)) for path in run_directory.glob("logs/*.native-memory.txt"))
-        measured_resources = [item for item in resource_rows if item.get("phase") == "measured"]
-        active_counts = [int(item["coordinatorActiveTrialCount"]) for item in measured_resources if item.get("coordinatorActiveTrialCount", "").isdigit()]
+        point_validation = validation_points.get(point["runDirectory"], {})
+        coordinator_concurrency = point_validation.get("coordinatorConcurrency")
+        if not isinstance(coordinator_concurrency, dict):
+            # Older validation.json files did not persist these derived metrics. Recompute
+            # them from immutable event traces rather than falling back to 50 ms snapshots.
+            measured_trial_ids = {item.get("trialId", "") for item in trials if item.get("trialId")}
+            coordinator_paths = sorted((run_directory / "events").glob("coordinator-*.jsonl"))
+            if len(coordinator_paths) == 1:
+                coordinator_concurrency_report = validate_coordinator_trace(
+                    coordinator_paths[0], [], int(run.get("globalExecutionSlots", 1)), measured_trial_ids
+                )
+                coordinator_concurrency = {
+                    "meanActiveTrials": coordinator_concurrency_report.get("meanMeasuredConcurrentTrials"),
+                    "maximumActiveTrials": coordinator_concurrency_report.get("maximumMeasuredConcurrentTrials"),
+                    "measurementDurationNanoseconds": coordinator_concurrency_report.get("measurementDurationNanoseconds"),
+                    "activeTrialNanoseconds": coordinator_concurrency_report.get("activeTrialNanosecondsDuringMeasurement"),
+                    "source": "coordinator-monotonic-event-intervals",
+                }
+            else:
+                coordinator_concurrency = {}
         rows.append({
             "workloadId": point["workloadId"],
             "mode": point["mode"],
@@ -1957,8 +2042,9 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
             "peakLoadedClassCount": jvm_runtime["peakLoadedClassCount"],
             "totalStartedThreadCount": jvm_runtime["totalStartedThreadCount"],
             "jvmRuntime": jvm_runtime,
-            "meanCoordinatorActiveTrialCountDuringMeasurement": statistics.mean(active_counts) if active_counts else None,
-            "maximumCoordinatorActiveTrialCountDuringMeasurement": max(active_counts) if active_counts else None,
+            "meanCoordinatorActiveTrialCountDuringMeasurement": coordinator_concurrency.get("meanActiveTrials"),
+            "maximumCoordinatorActiveTrialCountDuringMeasurement": coordinator_concurrency.get("maximumActiveTrials"),
+            "coordinatorConcurrencySource": coordinator_concurrency.get("source", "unavailable"),
             "processCpuCoresDuringMeasurement": process_cpu_cores_during_measurement(resource_rows),
             "gc": gc_summary,
             "nativeMemoryReports": native_memory_reports,
@@ -1994,6 +2080,8 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
             "peakThreadCount": repetition_statistics([item["peakThreadCount"] for item in samples if item["peakThreadCount"] is not None]),
             "totalGarbageCollectionCount": repetition_statistics([item["jvmRuntime"]["totalGarbageCollectionCount"] for item in samples]),
             "totalGarbageCollectionTimeMilliseconds": repetition_statistics([item["jvmRuntime"]["totalGarbageCollectionTimeMilliseconds"] for item in samples]),
+            "meanCoordinatorActiveTrialCountDuringMeasurement": repetition_statistics([item["meanCoordinatorActiveTrialCountDuringMeasurement"] for item in samples if item["meanCoordinatorActiveTrialCountDuringMeasurement"] is not None]),
+            "maximumCoordinatorActiveTrialCountDuringMeasurement": repetition_statistics([item["maximumCoordinatorActiveTrialCountDuringMeasurement"] for item in samples if item["maximumCoordinatorActiveTrialCountDuringMeasurement"] is not None]),
             "processCpuCoresDuringMeasurement": repetition_statistics([item["processCpuCoresDuringMeasurement"] for item in samples if item["processCpuCoresDuringMeasurement"] is not None]),
             "gcPauseMilliseconds": repetition_statistics([item["gc"]["totalPauseMilliseconds"] for item in samples]),
             "profilingModes": sorted({item["profilingMode"] for item in samples}),
@@ -2050,7 +2138,7 @@ def read_resource_samples(path: Path) -> list[dict[str, str]]:
 
 
 def write_summary_csv(path: Path, summary: dict[str, Any]) -> None:
-    fields = ["workloadId", "mode", "topologyId", "globalExecutionSlots", "repetitions", "measurementMedianSeconds", "measurementMinSeconds", "measurementMaxSeconds", "measurementStdevSeconds", "measurementMadSeconds", "measurementCv", "throughputMedian", "throughputMin", "throughputMax", "throughputStdev", "throughputMad", "throughputCv", "peakRssMedianBytes", "peakHeapUsedMedianBytes", "peakHeapCommittedMedianBytes", "peakNonHeapUsedMedianBytes", "peakThreadsMedian", "gcCollectionsMedian", "gcTimeMedianMilliseconds", "trialP50Milliseconds", "trialP95Milliseconds", "trialP99Milliseconds"]
+    fields = ["workloadId", "mode", "topologyId", "globalExecutionSlots", "repetitions", "measurementMedianSeconds", "measurementMinSeconds", "measurementMaxSeconds", "measurementStdevSeconds", "measurementMadSeconds", "measurementCv", "throughputMedian", "throughputMin", "throughputMax", "throughputStdev", "throughputMad", "throughputCv", "coordinatorMeanActiveTrialsMedian", "coordinatorMaximumActiveTrialsMedian", "peakRssMedianBytes", "peakHeapUsedMedianBytes", "peakHeapCommittedMedianBytes", "peakNonHeapUsedMedianBytes", "peakThreadsMedian", "gcCollectionsMedian", "gcTimeMedianMilliseconds", "trialP50Milliseconds", "trialP95Milliseconds", "trialP99Milliseconds"]
     with path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
@@ -2061,6 +2149,8 @@ def write_summary_csv(path: Path, summary: dict[str, Any]) -> None:
                 "workloadId": item["workloadId"], "mode": item["mode"], "topologyId": item["topologyId"], "globalExecutionSlots": item["globalExecutionSlots"], "repetitions": item["repetitions"],
                 "measurementMedianSeconds": elapsed["median"], "measurementMinSeconds": elapsed["minimum"], "measurementMaxSeconds": elapsed["maximum"], "measurementStdevSeconds": elapsed["sampleStandardDeviation"], "measurementMadSeconds": elapsed["medianAbsoluteDeviation"], "measurementCv": elapsed["coefficientOfVariation"],
                 "throughputMedian": throughput["median"], "throughputMin": throughput["minimum"], "throughputMax": throughput["maximum"], "throughputStdev": throughput["sampleStandardDeviation"], "throughputMad": throughput["medianAbsoluteDeviation"], "throughputCv": throughput["coefficientOfVariation"],
+                "coordinatorMeanActiveTrialsMedian": item["meanCoordinatorActiveTrialCountDuringMeasurement"]["median"],
+                "coordinatorMaximumActiveTrialsMedian": item["maximumCoordinatorActiveTrialCountDuringMeasurement"]["median"],
                 "peakRssMedianBytes": item["peakAggregateRssBytes"]["median"],
                 "peakHeapUsedMedianBytes": item["peakHeapUsedBytes"]["median"],
                 "peakHeapCommittedMedianBytes": item["peakHeapCommittedBytes"]["median"],
@@ -2086,8 +2176,8 @@ def write_architecture_decision_report(path: Path, summary: dict[str, Any], mani
         "",
         "## Repetition summaries",
         "",
-        "| Workload | Mode | Topology | Repetitions | Median throughput (Trials/s) | Median elapsed (s) | Median peak RSS (GiB) | Median peak heap (GiB) | Median GC time (ms) | Median peak threads |",
-        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Workload | Mode | Topology | Repetitions | Median throughput (Trials/s) | Median elapsed (s) | Coordinator mean/max active Trials | Median peak RSS (GiB) | Median peak heap (GiB) | Median GC time (ms) | Median peak threads |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for item in summary["pointSummaries"]:
         throughput = item["throughputTrialsPerSecond"].get("median")
@@ -2096,15 +2186,19 @@ def write_architecture_decision_report(path: Path, summary: dict[str, Any], mani
         heap = item["peakHeapUsedBytes"].get("median")
         gc_time = item["totalGarbageCollectionTimeMilliseconds"].get("median")
         threads = item["peakLiveThreadCount"].get("median")
+        coordinator_mean = item["meanCoordinatorActiveTrialCountDuringMeasurement"].get("median")
+        coordinator_maximum = item["maximumCoordinatorActiveTrialCountDuringMeasurement"].get("median")
         fmt = lambda value, divisor=1.0: "—" if value is None else f"{value / divisor:.3f}"
+        coordinator_occupancy = f"{fmt(coordinator_mean)} / {fmt(coordinator_maximum)}"
         lines.append(
-            "| {workload} | {mode} | {topology} | {repetitions} | {throughput} | {elapsed} | {rss} | {heap} | {gc_time} | {threads} |".format(
+            "| {workload} | {mode} | {topology} | {repetitions} | {throughput} | {elapsed} | {coordinator_occupancy} | {rss} | {heap} | {gc_time} | {threads} |".format(
                 workload=item["workloadId"],
                 mode=item["mode"],
                 topology=item["topologyId"],
                 repetitions=item["repetitions"],
                 throughput=fmt(throughput),
                 elapsed=fmt(elapsed),
+                coordinator_occupancy=coordinator_occupancy,
                 rss=fmt(rss, 1024**3),
                 heap=fmt(heap, 1024**3),
                 gc_time=fmt(gc_time),

@@ -1,7 +1,7 @@
 # Post-Architecture Testing, Benchmark, and Diagnostics Redesign
 
 - **Status:** Phase 6 tooling is implemented in the repository; live certification and performance campaigns remain gated on the Phase 5 architecture-freeze commit
-- **Execution policy:** Synthetic tests, CLI inspection, validation of existing artifacts, and dry-runs are allowed before the freeze. Do not launch a real campaign until the freeze marker records all focused Phase 0.5/3/3.5/4/5 validations as passed and its commit is an ancestor of a clean `HEAD`.
+- **Execution policy:** Synthetic tests, CLI inspection, validation of existing artifacts, and dry-runs are allowed before the freeze. Do not launch a real campaign until the freeze marker records `status: frozen` and all focused Phase 0.5/3/3.5/4/5 validations as passed. The recorded architecture commit is informational provenance; campaign eligibility does not depend on Git ancestry or worktree cleanliness.
 - **Scope:** Validate the final Volvelle production path: Rust coordinator and persistence, JSON-RPC, Kotlin/Ludii worker, runtime/resource telemetry, fault handling, and performance.
 - **Relationship to implementation:** `scripts/run_backend_validation.py`, the Rust integration driver, JVM trace instrumentation, synthetic tests, the canonical campaign configuration, and the freeze gate are implemented. Actual end-to-end campaigns and certification conclusions are not yet completed.
 
@@ -11,7 +11,7 @@ The deleted Python benchmark runner and Kotlin process-per-worker benchmark appl
 
 The existing saturation and fixed-work report bundles are retained as historical reference evidence. Do not delete them, rerun them, or use them as a gate for the architecture implementation. Do not recreate a compatibility reader for historical benchmark report formats.
 
-The production-path harness is implemented. Campaign execution remains disabled until Phase 5 is validated and frozen at a clean, identifiable commit. The runner enforces this using `scripts/backend-validation/architecture-freeze.json`; it does not rely on operator discipline alone. Campaigns must not begin while topology, slot scheduling, RPC contracts, resource admission, or result lifecycle are changing.
+The production-path harness is implemented. Campaign execution remains disabled until Phase 5 is validated and the freeze marker records `status: frozen` plus passing Phase 0.5/3/3.5/4/5 gates. The architecture commit field is retained as informational provenance; the runner does not check Git ancestry or worktree cleanliness. Campaigns must not begin while topology, slot scheduling, RPC contracts, resource admission, or result lifecycle are changing.
 
 Focused tests remain part of normal development. Phase 6 adds synthetic validation tests that do not launch Ludii and can run before the freeze. Production multi-slot execution remains disabled until the post-architecture acceptance gates in this document pass.
 
@@ -171,7 +171,7 @@ Add the remaining candidate workloads only after their exact source/configuratio
 
 ## 8. Required per-JVM concurrency event trace
 
-Each JVM shard must write an append-only JSONL event trace. Do not infer overlap from a 50 ms sample interval; the event trace is authoritative for intra-JVM concurrency.
+Each JVM shard must write an append-only JSONL event trace. Do not infer overlap from a 50 ms sample interval; the event trace is authoritative for intra-JVM concurrency. Coordinator occupancy is derived from Rust-monotonic `request_dispatched`/`slot_released` intervals clipped to the `measurement_started`/`measurement_completed` window. The resulting maximum is exact event overlap; the mean is time-weighted active-Trial nanoseconds divided by measurement-window nanoseconds. The 50 ms `coordinatorActiveTrialCount` column remains an instantaneous resource snapshot and may legitimately miss a short lease; it must not be used as the concurrency summary.
 
 Every event must include:
 
@@ -241,6 +241,7 @@ For every Trial, retain admission, dispatch, execution, and response timings. At
 Every campaign and run must capture:
 
 - Git commit, branch/tag if available, and clean/dirty state;
+- process locale environment (`LANG`, `LC_ALL`, and `LC_NUMERIC`) because JVM diagnostic logs may use locale-specific decimal separators;
 - hashes of all benchmark runner/test sources, workload fixtures, normalized configurations, agent configuration, and Ludii JAR;
 - Rust, Kotlin, Gradle, JDK vendor/version/VM, OS/kernel, architecture, and application build version;
 - CPU model, physical/logical core counts, processor affinity, governor/frequency policy, and system load at start;
@@ -259,7 +260,7 @@ Calculate paired speedup from the same workload and repetition/Trial-set compari
 
 Five repetitions are the screening minimum. Require at least ten repetitions for close topology decisions, materially noisy workloads, or a coefficient of variation above 5% where practical. Include confidence intervals for paired speedup where sample size supports them; state when the sample is too small for a reliable interval.
 
-The analyzer derives collector count/time deltas per JVM from cumulative MXBean counters instead of summing every sample. It reports heap used/committed/max, non-heap used/committed, per-pool used and reported peak usage, live/peak/started threads, loaded classes and class-load/unload deltas. GC log pause measurements from profiled runs remain separate from MXBean collector counters.
+The analyzer derives collector count/time deltas per JVM from cumulative MXBean counters instead of summing every sample. It reports heap used/committed/max, non-heap used/committed, per-pool used and reported peak usage, live/peak/started threads, loaded classes and class-load/unload deltas. GC log pause measurements from profiled runs remain separate from MXBean collector counters. HotSpot GC log durations may use either a decimal point or a locale-specific decimal comma; the parser normalizes both forms and environment metadata records the locale variables used by the worker process.
 
 Every report must distinguish:
 

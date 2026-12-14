@@ -107,6 +107,21 @@ fn execution_limits_must_fit_the_signed_32_bit_ludii_api() {
 }
 
 #[test]
+fn internal_validation_builder_preserves_its_supplied_master_seed() {
+    let expected_master_seed = 20_261_214;
+    let simulation = Simulation::build_with_master_seed(
+        attributes(
+            SeedabilityOfRandomSource::Guaranteed,
+            SeedabilityOfRandomSource::Guaranteed,
+        ),
+        expected_master_seed,
+    )
+    .unwrap();
+
+    assert_eq!(simulation.configuration().master_seed, expected_master_seed);
+}
+
+#[test]
 fn updating_annotations_preserves_the_immutable_execution_configuration() {
     let mut simulation = Simulation::build(attributes(
         SeedabilityOfRandomSource::Guaranteed,

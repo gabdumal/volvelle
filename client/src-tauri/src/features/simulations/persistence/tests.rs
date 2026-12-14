@@ -2,6 +2,79 @@ use super::*;
 use crate::features::simulations::test_support::database_with_variant;
 
 #[tokio::test]
+async fn inserts_validation_seed_and_trial_identities_without_mutating_immutable_rows() {
+    use crate::features::simulations::model::{
+        AssessmentOfRandomSource, AssignmentOfAgentToPlayer, AttributesOfSimulation,
+        ConfigurationOfAgent, DefaultsOfAgent, SeedabilityOfRandomSource, SnapshotOfVariant,
+    };
+
+    let (_directory, database, id_of_variant) = database_with_variant().await;
+    let stored_variant = get_variant_snapshot(&database, id_of_variant)
+        .await
+        .unwrap();
+    let simulation = Simulation::build_with_master_seed(
+        AttributesOfSimulation {
+            name: "Phase 6 persistence test".to_owned(),
+            notes: String::new(),
+            variant: SnapshotOfVariant {
+                id: stored_variant.id,
+                content_of_source: stored_variant.content_of_source,
+                fingerprint_of_source_content: stored_variant.fingerprint_of_source_content,
+                fingerprint: stored_variant.fingerprint,
+                selections: stored_variant.selections,
+            },
+            count_of_trials_requested: 2,
+            max_turns_per_player: None,
+            assignments: vec![AssignmentOfAgentToPlayer {
+                number_of_player: 1,
+                slot_of_agent: 1,
+                registered_agent_name: "Random".to_owned(),
+                configuration: ConfigurationOfAgent::default(),
+                defaults_of_agent: DefaultsOfAgent {
+                    max_seconds_per_move: None,
+                    max_iterations_per_move: None,
+                    max_search_depth_per_move: None,
+                    leniency: None,
+                },
+                assessment_of_randomness: AssessmentOfRandomSource {
+                    seedability: SeedabilityOfRandomSource::Guaranteed,
+                    details: Vec::new(),
+                },
+            }],
+            assessment_of_game_randomness: AssessmentOfRandomSource {
+                seedability: SeedabilityOfRandomSource::Guaranteed,
+                details: Vec::new(),
+            },
+            version_of_ludii: "1.3.14".to_owned(),
+            version_of_java: "25.0.5".to_owned(),
+        },
+        20_261_214,
+    )
+    .unwrap();
+    let id_of_simulation = *simulation.id();
+    let expected_trial_ids = vec![IdOfTrial::new_v4(), IdOfTrial::new_v4()];
+
+    insert_simulation_with_trial_ids(&database, &simulation, &expected_trial_ids)
+        .await
+        .unwrap();
+
+    let persisted = get_simulation(&database, id_of_simulation).await.unwrap();
+    assert_eq!(persisted.configuration().master_seed, 20_261_214);
+    let actual_trial_ids = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM trials_of_simulation WHERE id_of_simulation = ? ORDER BY number_of_trial",
+    )
+    .bind(id_of_simulation.to_string())
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    let expected_trial_ids = expected_trial_ids
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    assert_eq!(actual_trial_ids, expected_trial_ids);
+}
+
+#[tokio::test]
 async fn deletes_terminal_simulation_and_cascades_its_trial_history() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let id_of_simulation = IdOfSimulation::new_v4();

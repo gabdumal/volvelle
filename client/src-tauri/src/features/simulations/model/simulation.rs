@@ -72,12 +72,20 @@ pub struct Simulation {
 
 impl Simulation {
     pub fn build(attributes: AttributesOfSimulation) -> Result<Self, ErrorOfSimulation> {
+        let master_seed = generate_master_seed()?;
+        Self::build_with_master_seed(attributes, master_seed)
+    }
+
+    /// Builds an immutable Simulation with a caller-supplied seed for internal,
+    /// reproducible validation workflows. The frontend-facing creation path uses `build`.
+    pub(crate) fn build_with_master_seed(
+        attributes: AttributesOfSimulation,
+        master_seed: i64,
+    ) -> Result<Self, ErrorOfSimulation> {
         validate_attributes(&attributes)?;
 
         let mut assignments = attributes.assignments;
         assignments.sort_by_key(|assignment| assignment.number_of_player);
-
-        let master_seed = generate_master_seed()?;
 
         let name =
             NameOfSimulation::try_new(attributes.name).map_err(ErrorOfSimulation::InvalidName)?;

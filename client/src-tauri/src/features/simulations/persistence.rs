@@ -84,6 +84,7 @@ use mapping::{
 pub use queue::{
     activate_next_queued_simulation, get_simulation_queue_status, list_queued_simulations,
 };
+pub(crate) use simulations::insert_simulation_with_trial_ids;
 pub use simulations::{
     delete_simulation, get_simulation, get_simulation_with_ancestry, get_variant_snapshot,
     insert_simulation, list_ids_of_simulations_of_project, list_ids_of_simulations_of_variant,

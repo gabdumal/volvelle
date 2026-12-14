@@ -57,6 +57,28 @@ pub async fn insert_simulation(
     database: &SqlitePool,
     simulation: &Simulation,
 ) -> Result<(), ErrorOfSimulationPersistence> {
+    let trial_ids = (0..simulation.configuration().count_of_trials_requested)
+        .map(|_| IdOfTrial::new_v4())
+        .collect::<Vec<_>>();
+    insert_simulation_with_trial_ids(database, simulation, &trial_ids).await
+}
+
+/// Persists a Simulation and its Trial identities atomically. Supplied identities
+/// are used by the backend validation driver so fixed-work topologies can be
+/// compared without mutating immutable rows after insertion.
+pub(crate) async fn insert_simulation_with_trial_ids(
+    database: &SqlitePool,
+    simulation: &Simulation,
+    trial_ids: &[IdOfTrial],
+) -> Result<(), ErrorOfSimulationPersistence> {
+    let expected_trial_count = simulation.configuration().count_of_trials_requested as usize;
+    if trial_ids.len() != expected_trial_count {
+        return Err(ErrorOfSimulationPersistence::InvalidStoredData(format!(
+            "Expected {expected_trial_count} Trial identities, received {}.",
+            trial_ids.len()
+        )));
+    }
+
     // Acquire SQLite's writer reservation before inserting the simulation and its
     // trials. The migration's AFTER INSERT trigger appends queued simulations to
     // the persistent FIFO queue in this same transaction.
@@ -83,8 +105,9 @@ pub async fn insert_simulation(
     .execute(&mut *transaction)
     .await?;
 
-    for number in 1..=simulation.configuration().count_of_trials_requested {
-        let id_of_trial = IdOfTrial::new_v4();
+    for (number, id_of_trial) in
+        (1..=simulation.configuration().count_of_trials_requested).zip(trial_ids.iter())
+    {
         sqlx::query(
             "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, status) \
              VALUES (?, ?, ?, 'pending')",
