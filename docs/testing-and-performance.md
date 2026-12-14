@@ -1,8 +1,10 @@
 # Testing and performance
 
-This document is the single reference for validation layers, workload certification, Phase 6 campaign artifacts, machine-resource policy, profiling, and performance acceptance. The selected architecture is one Ludii JVM with bounded Trial slots. The Kotlin runtime composition exposes the former sidecar and worker RPC groups through one application and one admission gate. Rust now shares one lazy runtime supervisor, one child-process generation at a time, one RPC peer, and one global Trial-slot allocator across inspection and Trial execution. Remaining phases and their acceptance tests must complete before another performance campaign.
+This document is the single reference for validation layers, workload certification, Phase 6 campaign artifacts, machine-resource policy, profiling, and performance acceptance. The selected architecture is one Ludii JVM with bounded Trial slots. The Kotlin runtime composition exposes the former sidecar and worker RPC groups through one application and one admission gate. Rust shares one lazy runtime supervisor, one child-process generation at a time, one RPC peer, and one global Trial-slot allocator across inspection and Trial execution. Phase 4 is implemented: current persistence, traces, and campaign artifacts use `runtimeInstanceId` and `slotIndex`, and every campaign point declares `runtimeProcessCount: 1`. Complete the remaining modernization and certification gates before starting a new performance campaign.
 
 All campaign and internal artifact contracts remain **schema v1**. The pre-release contract may change incompatibly while retaining the v1 label. Old development databases and campaign artifacts may be discarded; do not add v2 labels, compatibility readers, or migrations solely to preserve pre-release work.
+
+Phase 4 made the v1 change directly: attempt provenance is `runtime_instance_id`, traces use `runtimeInstanceId` plus `slotIndex` and `runtime-<id>.jsonl`, and campaign points declare `runtimeProcessCount: 1` plus `trialSlotCount`. Before using this build, reset the pre-release development database and discard old in-progress campaign directories. The validator deliberately rejects old shard/worker identity fields; it does not upgrade or reinterpret them.
 
 ## 1. Validation order
 
@@ -50,7 +52,7 @@ Do not begin the Connect Four performance campaign until the runtime consolidati
 
 ## 3. Per-Trial seed contract
 
-Every logical Trial receives a fresh signed 64-bit seed from the operating system's cryptographically secure random source. The seed is not derived from a Simulation master seed, Trial number, ID, game source, worker, runtime instance, slot, thread, coroutine, clock, or execution order.
+Every logical Trial receives a fresh signed 64-bit seed from the operating system's cryptographically secure random source. The seed is not derived from a Simulation master seed, Trial number, ID, game source, runtime instance, slot, thread, coroutine, clock, or execution order.
 
 Persist the seed before dispatch, enforce uniqueness within one Simulation, and prohibit updates after insertion. The same numeric seed may appear in a different Simulation. The Kotlin runtime must apply the exact persisted seed to the initial Ludii Context RNG and emit evidence of the applied value.
 
@@ -60,7 +62,7 @@ For fixed-work comparisons, the harness creates a fresh CSPRNG seed plan and reu
 
 ## 4. Single-JVM campaign design
 
-After refactoring, the campaign matrix has **one runtime topology**. Only the number of logical Trial slots varies. There is no sharded-JVM, per-process slot, process-per-worker, or isolated-process benchmark dimension.
+After refactoring, the campaign matrix has **one runtime process per point**. Only the number of logical Trial slots varies. There is no sharded-JVM, per-process slot, process-per-worker, or isolated-process benchmark dimension.
 
 The intended slot ladder is 1, 2, 4, and 8, but a slot count is included only after the runtime, host, workload and memory-admission policy support it. Begin with one slot for correctness; certify two slots; then test four and eight slots with the same safety and isolation gates. An uncertified workload stays exclusive in the same JVM, which means one active Trial, not another process.
 
@@ -114,11 +116,11 @@ The campaign manifest records configuration/source/build hashes, expected points
 
 ## 6. Timing, concurrency and resource metrics
 
-All duration fields include their unit in the name. Do not mix Ludii playback time with end-to-end worker execution time.
+All duration fields include their unit in the name. Do not mix Ludii playback time with end-to-end runtime execution time.
 
 | Measurement | Canonical field/unit | Meaning |
 | --- | --- | --- |
-| Worker execution | `workerExecutionDurationNanoseconds` | JVM monotonic interval from `execution_started` to the terminal execution event; excludes Rust admission and result persistence |
+| Runtime execution | `runtimeExecutionDurationNanoseconds` | JVM monotonic interval from `execution_started` to the terminal execution event; excludes Rust admission and result persistence |
 | Ludii playback | `playbackDurationMilliseconds` | Duration derived from the persisted Ludii Trial/playback result |
 | Resource timeline | `elapsedNanoseconds` | Monotonic offset from the resource-sampling origin |
 | Coordinator occupancy | `activeTrialNanoseconds` / `measurementDurationNanoseconds` | Derived from monotonic dispatch-to-slot-release intervals, clipped to the measurement window |
@@ -128,7 +130,7 @@ The JVM runtime trace is authoritative for Trial execution duration and same-JVM
 
 Resource snapshots record process roles (`simulation-runtime`, `build-tool`, `validation-harness`, `other`), per-process RSS/CPU, process-tree totals, cgroup memory/CPU counters, JVM heap/non-heap/pool/GC/class/thread data, and sample completeness. Build/compiler/linker processes must not be attributed to the Ludii runtime. Process-tree RSS/CPU peaks use only complete samples; keep counts of complete and incomplete samples and preserve cgroup observations separately.
 
-A Trial CSV row must contain a positive worker execution duration for every completed Trial, including warm-up Trials. Warm-up and measured Trial CSVs may live in separate folders, but both must derive durations from the same runtime event-trace root if they share a runtime. The validator must verify each persisted duration against the matching authoritative runtime event interval.
+A Trial CSV row must contain a positive runtime execution duration for every completed Trial, including warm-up Trials. Warm-up and measured Trial CSVs may live in separate folders, but both must derive durations from the same runtime event-trace root if they share a runtime. The validator must verify each persisted duration against the matching authoritative runtime event interval.
 
 ## 7. Machine settings and resource policy
 

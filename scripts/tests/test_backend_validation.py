@@ -14,12 +14,12 @@ sys.path.insert(0, str(SCRIPT_DIRECTORY))
 import run_backend_validation as validation  # noqa: E402
 
 
-def worker_event(sequence: int, event_type: str, *, slot: int | None = 0, phase: str | None = None) -> dict[str, object]:
+def runtime_event(sequence: int, event_type: str, *, slot: int | None = 0, phase: str | None = None) -> dict[str, object]:
     return {
         "seq": sequence,
         "processId": 41,
-        "shardId": "jvm-41",
-        "slotId": slot,
+        "runtimeInstanceId": "41",
+        "slotIndex": slot,
         "requestId": "trial-1",
         "trialId": "trial-1",
         "trialIndex": 1,
@@ -36,8 +36,7 @@ def coordinator_event(sequence: int, event_type: str) -> dict[str, object]:
     return {
         "seq": sequence,
         "processId": 7,
-        "shardId": "coordinator",
-        "slotId": 0,
+        "slotIndex": 0,
         "requestId": "trial-1",
         "trialId": "trial-1",
         "trialIndex": 1,
@@ -46,7 +45,7 @@ def coordinator_event(sequence: int, event_type: str) -> dict[str, object]:
         "outcome": "committed" if event_type == "persistence_completed" else None,
         "simulationId": "simulation-1",
         "attemptId": "attempt-1",
-        "workerInstanceId": "worker-1",
+        "runtimeInstanceId": "41",
         "monotonicNanoseconds": sequence * 100,
         "wallClockUnixMilliseconds": 1_700_000_000_000 + sequence,
     }
@@ -56,12 +55,12 @@ def coordinator_event(sequence: int, event_type: str) -> dict[str, object]:
 def coordinator_measurement_event(sequence: int, event_type: str) -> dict[str, object]:
     return {
         **coordinator_event(sequence, event_type),
-        "slotId": None,
+        "slotIndex": None,
         "requestId": None,
         "trialId": None,
         "trialIndex": None,
         "attemptId": None,
-        "workerInstanceId": None,
+        "runtimeInstanceId": None,
     }
 
 
@@ -76,7 +75,8 @@ class TestBackendValidationStatistics(unittest.TestCase):
             "seedPolicy": {
                 "representation": "signed 64-bit integer persisted on each Trial",
             },
-            "points": [{"trialSeeds": [11, 12], "warmupTrialSeeds": [10]}],
+            "points": [{"runtimeProcessCount": 1, "trialSlotCount": 1,
+                        "trialSeeds": [11, 12], "warmupTrialSeeds": [10]}],
         }
         self.assertEqual(validation.SCHEMA_VERSION, 1)
         self.assertEqual(validation.validate_campaign_manifest_schema(current), current)
@@ -88,6 +88,64 @@ class TestBackendValidationStatistics(unittest.TestCase):
         }
         with self.assertRaisesRegex(validation.ValidationError, "current per-Trial seed contract"):
             validation.validate_campaign_manifest_schema(previous_v1)
+
+    def test_campaign_manifest_rejects_multiple_runtime_processes(self) -> None:
+        manifest = {
+            "schemaVersion": 1,
+            "seedPolicy": {"representation": "signed 64-bit integer persisted on each Trial"},
+            "points": [{
+                "runtimeProcessCount": 2,
+                "trialSlotCount": 2,
+                "trialSeeds": [11],
+                "warmupTrialSeeds": [],
+            }],
+        }
+        with self.assertRaisesRegex(validation.ValidationError, "runtimeProcessCount = 1"):
+            validation.validate_campaign_manifest_schema(manifest)
+
+    def test_campaign_manifest_rejects_boolean_runtime_process_count(self) -> None:
+        manifest = {
+            "schemaVersion": 1,
+            "seedPolicy": {"representation": "signed 64-bit integer persisted on each Trial"},
+            "points": [{
+                "runtimeProcessCount": True,
+                "trialSlotCount": 1,
+                "trialSeeds": [11],
+                "warmupTrialSeeds": [],
+            }],
+        }
+        with self.assertRaisesRegex(validation.ValidationError, "runtimeProcessCount = 1"):
+            validation.validate_campaign_manifest_schema(manifest)
+
+    def test_campaign_manifest_rejects_retired_sharding_fields(self) -> None:
+        manifest = {
+            "schemaVersion": 1,
+            "seedPolicy": {"representation": "signed 64-bit integer persisted on each Trial"},
+            "points": [{
+                "runtimeProcessCount": 1,
+                "trialSlotCount": 2,
+                "trialSeeds": [11],
+                "warmupTrialSeeds": [],
+                "shardId": "shard-1",
+            }],
+        }
+        with self.assertRaisesRegex(validation.ValidationError, "shardId"):
+            validation.validate_campaign_manifest_schema(manifest)
+
+    def test_campaign_config_rejects_the_retired_topology_matrix_and_worker_runtime_path(self) -> None:
+        configuration = json.loads(
+            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        configuration["matrix"]["topologies"] = []
+        with self.assertRaisesRegex(validation.ValidationError, "topologies"):
+            validation.ensure_campaign_config(configuration)
+
+        configuration["matrix"].pop("topologies")
+        configuration["runtime"]["workerLibraryDirectory"] = "old-worker-path"
+        with self.assertRaisesRegex(validation.ValidationError, "workerLibraryDirectory"):
+            validation.ensure_campaign_config(configuration)
 
     def test_campaign_manifest_rejects_schema_versions_other_than_v1(self) -> None:
         with self.assertRaisesRegex(validation.ValidationError, "schema version 2"):
@@ -122,17 +180,18 @@ class TestBackendValidationStatistics(unittest.TestCase):
         with self.assertRaisesRegex(validation.ValidationError, "signed 64-bit"):
             validation.validate_seed_plan([1 << 63], 1, "test plan")
 
-    def test_seed_plans_pair_topologies_but_are_unique_within_each_simulation(self) -> None:
+    def test_seed_plans_pair_slot_counts_but_are_unique_within_each_simulation(self) -> None:
         points = [
             {"workloadId": "game", "mode": "fixed-work", "repetition": 1,
-             "topologyId": topology, "measuredTrialCount": 3, "warmupTrialCount": 2}
-            for topology in ("single-jvm", "sharded-jvm")
+             "runtimeProcessCount": 1, "trialSlotCount": slot_count,
+             "measuredTrialCount": 3, "warmupTrialCount": 2}
+            for slot_count in (1, 2)
         ]
         points += [
             {"workloadId": "game", "mode": "saturation", "repetition": 1,
-             "topologyId": "single-jvm", "measuredTrialCount": 2, "warmupTrialCount": 2},
+             "runtimeProcessCount": 1, "trialSlotCount": 1, "measuredTrialCount": 2, "warmupTrialCount": 2},
             {"workloadId": "game", "mode": "saturation", "repetition": 1,
-             "topologyId": "sharded-jvm", "measuredTrialCount": 4, "warmupTrialCount": 2},
+             "runtimeProcessCount": 1, "trialSlotCount": 2, "measuredTrialCount": 4, "warmupTrialCount": 2},
         ]
         validation.attach_trial_seed_plans(points)
         fixed = points[:2]
@@ -148,19 +207,20 @@ class TestBackendValidationStatistics(unittest.TestCase):
             self.assertEqual(len(set(point["warmupTrialSeeds"])), len(point["warmupTrialSeeds"]))
             self.assertTrue(all(-(1 << 63) <= seed < (1 << 63) for seed in point["trialSeeds"]))
 
-    def test_seed_plan_pair_validation_rejects_topology_drift(self) -> None:
+    def test_seed_plan_pair_validation_rejects_slot_count_seed_drift(self) -> None:
         points = [
             {
                 "workloadId": "game",
                 "mode": "fixed-work",
                 "repetition": 1,
-                "topologyId": topology,
+                "runtimeProcessCount": 1,
+                "trialSlotCount": slot_count,
                 "measuredTrialCount": 2,
                 "warmupTrialCount": 1,
                 "trialSeeds": [11, 12],
                 "warmupTrialSeeds": [10],
             }
-            for topology in ("single-jvm", "sharded-jvm")
+            for slot_count in (1, 2)
         ]
         validation.validate_paired_seed_plans(points)
         points[1]["trialSeeds"] = [11, 13]
@@ -171,27 +231,27 @@ class TestBackendValidationStatistics(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "trials.csv"
             path.write_text(
-                "trialId,trialIndex,gameSeed,status,attemptId,workerExecutionDurationNanoseconds,playbackDurationMilliseconds,sourceSha256,optionConfigurationSha256,agentConfigurationSha256,ludiiJarSha256\n"
-                "trial-1,1,-17,completed,attempt-1,1234567,0," + "a" * 64 + "," + "b" * 64 + "," + "c" * 64 + "," + "d" * 64 + "\n"
-                "trial-2,2,9223372036854775807,completed,attempt-2,2345678,1," + "a" * 64 + "," + "b" * 64 + "," + "c" * 64 + "," + "d" * 64 + "\n",
+                "trialId,trialIndex,gameSeed,status,attemptId,runtimeInstanceId,slotIndex,runtimeExecutionDurationNanoseconds,playbackDurationMilliseconds,sourceSha256,optionConfigurationSha256,agentConfigurationSha256,ludiiJarSha256\n"
+                "trial-1,1,-17,completed,attempt-1,41,0,1234567,0," + "a" * 64 + "," + "b" * 64 + "," + "c" * 64 + "," + "d" * 64 + "\n"
+                "trial-2,2,9223372036854775807,completed,attempt-2,41,1,2345678,1," + "a" * 64 + "," + "b" * 64 + "," + "c" * 64 + "," + "d" * 64 + "\n",
                 encoding="utf-8",
             )
-            run = {"trialSeeds": [-17, (1 << 63) - 1], "configuration": {"trialSeeds": [-17, (1 << 63) - 1]}}
+            run = {"trialSeeds": [-17, (1 << 63) - 1], "configuration": {"trialSeeds": [-17, (1 << 63) - 1]}, "runtimeProcessCount": 1, "trialSlotCount": 2}
             result = {"requestedTrials": 2, "abortRequested": False,
                       "sourceSha256": "a" * 64,
                       "optionConfigurationSha256": "b" * 64,
                       "agentConfigurationSha256": "c" * 64,
-                      "ludiiJarSha256": "d" * 64}
+                      "ludiiJarSha256": "d" * 64, "runtimeInstanceId": "41", "runtimeProcessCount": 1}
             errors = []
             report = validation.validate_trial_csv(path, result, run, errors)
         self.assertEqual(report["gameSeeds"], ["-17", str((1 << 63) - 1)])
         self.assertEqual(
-            report["workerExecutionDurationsNanoseconds"],
+            report["runtimeExecutionDurationsNanoseconds"],
             {"trial-1": 1234567, "trial-2": 2345678},
         )
         self.assertEqual(errors, [])
 
-    def test_process_resource_totals_separate_worker_gradle_and_other_java_processes(self) -> None:
+    def test_process_resource_totals_separate_runtime_gradle_and_other_java_processes(self) -> None:
         processes = [
             {"pid": 10, "name": "cargo", "rssBytes": 100, "cpuTimeNanoseconds": 10},
             {"pid": 11, "name": "rust-lld", "rssBytes": 600, "cpuTimeNanoseconds": 20},
@@ -205,11 +265,11 @@ class TestBackendValidationStatistics(unittest.TestCase):
         totals = validation.process_resource_totals(processes, {41})
 
         self.assertEqual(totals["aggregateProcessTreeRssBytes"], 1430)
-        self.assertEqual(totals["simulationWorkerRssBytes"], 300)
+        self.assertEqual(totals["simulationRuntimeRssBytes"], 300)
         self.assertEqual(totals["buildToolRssBytes"], 1020)
         self.assertEqual(totals["validationHarnessRssBytes"], 80)
         self.assertEqual(totals["otherProcessRssBytes"], 30)
-        self.assertEqual(totals["simulationWorkerCpuTimeNanoseconds"], 40)
+        self.assertEqual(totals["simulationRuntimeCpuTimeNanoseconds"], 40)
         self.assertEqual(totals["buildToolCpuTimeNanoseconds"], 85)
         self.assertEqual(totals["otherProcessCpuTimeNanoseconds"], 5)
 
@@ -220,37 +280,37 @@ class TestBackendValidationStatistics(unittest.TestCase):
             "commandLine": "java -cp runtime.jar com.gabdumal.volvelle.runtime.MainKt",
         }
 
-        self.assertEqual(validation.process_role(process, set()), "simulation-worker")
+        self.assertEqual(validation.process_role(process, set()), "simulation-runtime")
 
-    def test_process_resource_summary_excludes_linker_peak_from_worker_rss(self) -> None:
+    def test_process_resource_summary_excludes_linker_peak_from_runtime_rss(self) -> None:
         rows = [
             {
                 "sampleId": "1", "phase": "warmup-or-preflight",
-                "aggregateProcessTreeRssBytes": "1900", "simulationWorkerRssBytes": "0",
+                "aggregateProcessTreeRssBytes": "1900", "simulationRuntimeRssBytes": "0",
                 "buildToolRssBytes": "1500", "validationHarnessRssBytes": "400",
                 "otherProcessRssBytes": "0", "processTreeRssSampleComplete": "True",
                 "processTreeCpuSampleComplete": "True", "aggregateProcessTreeCpuTimeNanoseconds": "100",
-                "simulationWorkerCpuTimeNanoseconds": "0", "buildToolCpuTimeNanoseconds": "90",
+                "simulationRuntimeCpuTimeNanoseconds": "0", "buildToolCpuTimeNanoseconds": "90",
                 "validationHarnessCpuTimeNanoseconds": "10", "otherProcessCpuTimeNanoseconds": "0",
                 "cgroupMemoryCurrentBytes": "2100", "cgroupMemoryLimitBytes": "5000",
             },
             {
                 "sampleId": "2", "phase": "measured",
-                "aggregateProcessTreeRssBytes": "900", "simulationWorkerRssBytes": "550",
+                "aggregateProcessTreeRssBytes": "900", "simulationRuntimeRssBytes": "550",
                 "buildToolRssBytes": "0", "validationHarnessRssBytes": "350",
                 "otherProcessRssBytes": "0", "processTreeRssSampleComplete": "True",
                 "processTreeCpuSampleComplete": "True", "aggregateProcessTreeCpuTimeNanoseconds": "300",
-                "simulationWorkerCpuTimeNanoseconds": "200", "buildToolCpuTimeNanoseconds": "0",
+                "simulationRuntimeCpuTimeNanoseconds": "200", "buildToolCpuTimeNanoseconds": "0",
                 "validationHarnessCpuTimeNanoseconds": "100", "otherProcessCpuTimeNanoseconds": "0",
                 "cgroupMemoryCurrentBytes": "1200", "cgroupMemoryLimitBytes": "5000",
             },
             {
                 "sampleId": "3", "phase": "measured",
-                "aggregateProcessTreeRssBytes": "2500", "simulationWorkerRssBytes": "1800",
+                "aggregateProcessTreeRssBytes": "2500", "simulationRuntimeRssBytes": "1800",
                 "buildToolRssBytes": "0", "validationHarnessRssBytes": "700",
                 "otherProcessRssBytes": "0", "processTreeRssSampleComplete": "False",
                 "processTreeCpuSampleComplete": "False", "aggregateProcessTreeCpuTimeNanoseconds": "900",
-                "simulationWorkerCpuTimeNanoseconds": "600", "buildToolCpuTimeNanoseconds": "0",
+                "simulationRuntimeCpuTimeNanoseconds": "600", "buildToolCpuTimeNanoseconds": "0",
                 "validationHarnessCpuTimeNanoseconds": "300", "otherProcessCpuTimeNanoseconds": "0",
                 "cgroupMemoryCurrentBytes": "2600", "cgroupMemoryLimitBytes": "5000",
             },
@@ -258,7 +318,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
 
         summary = validation.summarize_process_resources(rows)
 
-        self.assertEqual(summary["peakSimulationWorkerRssBytesDuringMeasurement"], 550)
+        self.assertEqual(summary["peakSimulationRuntimeRssBytesDuringMeasurement"], 550)
         self.assertEqual(summary["peakBuildToolRssBytesBeforeMeasurement"], 1500)
         self.assertEqual(summary["peakAggregateProcessTreeRssBytes"], 1900)
         self.assertEqual(summary["peakAggregateProcessTreeRssBytesDuringMeasurement"], 900)
@@ -271,13 +331,13 @@ class TestBackendValidationStatistics(unittest.TestCase):
             {
                 "sampleId": "1", "phase": "measured", "elapsedNanoseconds": "100000000",
                 "aggregateProcessTreeCpuTimeNanoseconds": "50000000",
-                "simulationWorkerCpuTimeNanoseconds": "25000000",
+                "simulationRuntimeCpuTimeNanoseconds": "25000000",
                 "processTreeCpuSampleComplete": "True",
             },
             {
                 "sampleId": "2", "phase": "measured", "elapsedNanoseconds": "200000000",
                 "aggregateProcessTreeCpuTimeNanoseconds": "225000000",
-                "simulationWorkerCpuTimeNanoseconds": "125000000",
+                "simulationRuntimeCpuTimeNanoseconds": "125000000",
                 "processTreeCpuSampleComplete": "True",
             },
         ]
@@ -285,7 +345,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
         self.assertAlmostEqual(validation.process_cpu_cores_during_measurement(rows), 1.75)
         self.assertAlmostEqual(
             validation.process_cpu_cores_during_measurement(
-                rows, "simulationWorkerCpuTimeNanoseconds"
+                rows, "simulationRuntimeCpuTimeNanoseconds"
             ),
             1.0,
         )
@@ -388,23 +448,21 @@ class TestBackendValidationStatistics(unittest.TestCase):
 
         self.assertIn("Complete aggregate campaign process-tree RSS", reason or "")
 
-    def test_saturation_comparison_reports_throughput_scaling_efficiency(self) -> None:
+    def test_saturation_slot_count_comparison_reports_throughput_scaling_efficiency(self) -> None:
         rows = [
             {
-                "workloadId": "game", "mode": "saturation", "topologyId": "single-jvm-1-slot",
-                "repetition": 1, "measurementElapsedSeconds": 10.0,
+                "workloadId": "game", "mode": "saturation", "runtimeProcessCount": 1,
+                "trialSlotCount": 1, "repetition": 1, "measurementElapsedSeconds": 10.0,
                 "endToEndElapsedSeconds": 12.0, "throughputTrialsPerSecond": 50.0,
-                "globalExecutionSlots": 1,
             },
             {
-                "workloadId": "game", "mode": "saturation", "topologyId": "single-jvm-multi-slot",
-                "repetition": 1, "measurementElapsedSeconds": 12.0,
+                "workloadId": "game", "mode": "saturation", "runtimeProcessCount": 1,
+                "trialSlotCount": 2, "repetition": 1, "measurementElapsedSeconds": 12.0,
                 "endToEndElapsedSeconds": 14.0, "throughputTrialsPerSecond": 83.3333333333,
-                "globalExecutionSlots": 2,
             },
         ]
 
-        fixed_work, saturation, geometric = validation.calculate_topology_comparisons(rows)
+        fixed_work, saturation, geometric = validation.calculate_slot_count_comparisons(rows)
 
         self.assertEqual(fixed_work, [])
         self.assertEqual(len(saturation), 1)
@@ -425,16 +483,16 @@ class TestBackendValidationStatistics(unittest.TestCase):
         point = {
             "workloadId": "tic-tac-toe-random",
             "mode": "saturation",
-            "topologyId": "single-jvm-multi-slot",
-            "globalExecutionSlots": 2,
+            "runtimeProcessCount": 1,
+            "trialSlotCount": 2,
             "repetitions": 5,
             "measurementElapsedSeconds": statistic(10.0),
             "throughputTrialsPerSecond": statistic(100.0),
             "endToEndElapsedSeconds": statistic(12.0),
             "meanCoordinatorActiveTrialCountDuringMeasurement": statistic(1.6),
             "maximumCoordinatorActiveTrialCountDuringMeasurement": statistic(2),
-            "peakSimulationWorkerRssBytesDuringMeasurement": statistic(500),
-            "meanSimulationWorkerRssBytesDuringMeasurement": statistic(400),
+            "peakSimulationRuntimeRssBytesDuringMeasurement": statistic(500),
+            "meanSimulationRuntimeRssBytesDuringMeasurement": statistic(400),
             "peakBuildToolRssBytes": statistic(1500),
             "peakBuildToolRssBytesBeforeMeasurement": statistic(1200),
             "peakValidationHarnessRssBytesDuringMeasurement": statistic(200),
@@ -455,8 +513,8 @@ class TestBackendValidationStatistics(unittest.TestCase):
             "totalGarbageCollectionCount": statistic(3),
             "totalGarbageCollectionTimeMilliseconds": statistic(5),
             "processCpuCoresDuringMeasurement": statistic(1.5),
-            "simulationWorkerCpuCoresDuringMeasurement": statistic(1.2),
-            "workerExecutionDurationNanoseconds": {
+            "simulationRuntimeCpuCoresDuringMeasurement": statistic(1.2),
+            "runtimeExecutionDurationNanoseconds": {
                 "p50AcrossRepetitions": 1_000_000,
                 "p95AcrossRepetitions": 2_000_000,
                 "p99AcrossRepetitions": 3_000_000,
@@ -480,9 +538,9 @@ class TestBackendValidationStatistics(unittest.TestCase):
             "fixedWorkPairedSpeedups": [],
             "saturationScaling": [{
                 "workloadId": "tic-tac-toe-random",
-                "topologyId": "single-jvm-multi-slot",
+                "runtimeProcessCount": 1, "trialSlotCount": 2,
                 "repetition": 1,
-                "globalExecutionSlots": 2,
+
                 "slotScalingFactor": 2.0,
                 "throughputSpeedup": 1.8,
                 "scalingEfficiency": 0.9,
@@ -507,7 +565,12 @@ class TestBackendValidationStatistics(unittest.TestCase):
 
         self.assertEqual(len(csv_rows), 1)
         self.assertEqual(csv_rows[0]["saturationThroughputSpeedupMedian"], "1.8")
+        self.assertEqual(csv_rows[0]["schemaVersion"], "1")
+        self.assertEqual(csv_rows[0]["runtimeProcessCount"], "1")
         self.assertEqual(csv_rows[0]["saturationScalingEfficiencyMedian"], "0.9")
+        self.assertIn("schemaVersion: 1", report)
+        self.assertIn("Runtime processes", report)
+        self.assertIn("exactly one runtime process", report)
         self.assertEqual(csv_rows[0]["peakOtherProcessRssMedianBytesDuringMeasurement"], "100")
         self.assertEqual(csv_rows[0]["incompleteProcessTreeRssSamplesMedian"], "2")
         self.assertIn("Saturation throughput scaling", report)
@@ -515,29 +578,29 @@ class TestBackendValidationStatistics(unittest.TestCase):
         self.assertIn("Other-process peak RSS during measurement", report)
         self.assertIn("Unclassified child processes remain in an explicit other-process category", report)
 
-    def test_fixed_work_comparison_reports_completion_time_speedups_only(self) -> None:
+    def test_fixed_work_slot_count_comparison_reports_completion_time_speedups_only(self) -> None:
         rows = [
             {
-                "workloadId": "game", "mode": "fixed-work", "topologyId": "single-jvm-1-slot",
+                "workloadId": "game", "mode": "fixed-work", "runtimeProcessCount": 1, "trialSlotCount": 1,
                 "repetition": 1, "measurementElapsedSeconds": 10.0,
                 "endToEndElapsedSeconds": 12.0, "throughputTrialsPerSecond": 50.0,
-                "globalExecutionSlots": 1,
+
             },
             {
-                "workloadId": "game", "mode": "fixed-work", "topologyId": "single-jvm-multi-slot",
+                "workloadId": "game", "mode": "fixed-work", "runtimeProcessCount": 1, "trialSlotCount": 2,
                 "repetition": 1, "measurementElapsedSeconds": 5.0,
                 "endToEndElapsedSeconds": 7.0, "throughputTrialsPerSecond": 100.0,
-                "globalExecutionSlots": 2,
+
             },
         ]
 
-        fixed_work, saturation, geometric = validation.calculate_topology_comparisons(rows)
+        fixed_work, saturation, geometric = validation.calculate_slot_count_comparisons(rows)
 
         self.assertEqual(saturation, [])
         self.assertEqual(len(fixed_work), 1)
         self.assertAlmostEqual(fixed_work[0]["measurementCompletionTimeSpeedup"], 2.0)
         self.assertAlmostEqual(fixed_work[0]["endToEndCompletionTimeSpeedup"], 12.0 / 7.0)
-        self.assertEqual(geometric[0]["topologyId"], "single-jvm-multi-slot")
+        self.assertEqual(geometric[0]["trialSlotCount"], 2)
         self.assertAlmostEqual(geometric[0]["geometricMeanOfPerWorkloadMedianSpeedup"], 2.0)
 
     def test_campaign_rejects_mixed_profiling_modes(self) -> None:
@@ -559,15 +622,15 @@ class TestBackendValidationStatistics(unittest.TestCase):
             path = Path(directory) / "resources-50ms.csv"
             fields = [
                 "sampleId", "elapsedNanoseconds", "pid", "processCount", "rssBytes", "cpuTimeNanoseconds",
-                "processRole", "aggregateProcessTreeRssBytes", "simulationWorkerRssBytes", "buildToolRssBytes",
+                "processRole", "aggregateProcessTreeRssBytes", "simulationRuntimeRssBytes", "buildToolRssBytes",
                 "validationHarnessRssBytes", "otherProcessRssBytes", "aggregateProcessTreeCpuTimeNanoseconds",
-                "simulationWorkerCpuTimeNanoseconds", "buildToolCpuTimeNanoseconds",
+                "simulationRuntimeCpuTimeNanoseconds", "buildToolCpuTimeNanoseconds",
                 "validationHarnessCpuTimeNanoseconds", "otherProcessCpuTimeNanoseconds",
                 "processTreeRssSampleComplete", "processTreeCpuSampleComplete", "cgroupMemoryCurrentBytes",
                 "cgroupMemoryLimitBytes", "phase",
             ]
             values = [
-                "1", "1000000", "41", "1", "100", "1000", "simulation-worker", "100", "100", "0", "0", "0",
+                "1", "1000000", "41", "1", "100", "1000", "simulation-runtime", "100", "100", "0", "0", "0",
                 "1000", "1000", "0", "0", "0", "True", "True", "1000", "2000", "measured",
             ]
             path.write_text(
@@ -584,15 +647,15 @@ class TestBackendValidationStatistics(unittest.TestCase):
             path = Path(directory) / "resources-50ms.csv"
             fields = [
                 "sampleId", "elapsedNanoseconds", "pid", "processCount", "rssBytes", "cpuTimeNanoseconds",
-                "processRole", "aggregateProcessTreeRssBytes", "simulationWorkerRssBytes", "buildToolRssBytes",
+                "processRole", "aggregateProcessTreeRssBytes", "simulationRuntimeRssBytes", "buildToolRssBytes",
                 "validationHarnessRssBytes", "otherProcessRssBytes", "aggregateProcessTreeCpuTimeNanoseconds",
-                "simulationWorkerCpuTimeNanoseconds", "buildToolCpuTimeNanoseconds",
+                "simulationRuntimeCpuTimeNanoseconds", "buildToolCpuTimeNanoseconds",
                 "validationHarnessCpuTimeNanoseconds", "otherProcessCpuTimeNanoseconds",
                 "processTreeRssSampleComplete", "processTreeCpuSampleComplete", "cgroupMemoryCurrentBytes",
                 "cgroupMemoryLimitBytes", "phase",
             ]
             values = [
-                "1", "1000000", "41", "1", "", "", "simulation-worker", "100", "100", "0", "0", "0",
+                "1", "1000000", "41", "1", "", "", "simulation-runtime", "100", "100", "0", "0", "0",
                 "1000", "1000", "0", "0", "0", "False", "False", "1000", "2000", "measured",
             ]
             path.write_text(
@@ -620,7 +683,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
     def test_gc_pause_parser_accepts_decimal_comma_and_decimal_point(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             log_directory = Path(directory)
-            (log_directory / "gc-shard-1-123.log").write_text(
+            (log_directory / "gc-runtime-123.log").write_text(
                 "\n".join([
                     "[info][gc] GC(0) Pause Young 51M->6M(258M) 2,386ms",
                     "[info][gc] GC(1) Pause Young 52M->7M(258M) 2.386ms",
@@ -733,10 +796,7 @@ class TestCampaignOutputSafety(unittest.TestCase):
                 "fixedTrialCount": 17,
                 "trialsPerSlot": 5,
                 "warmupTrialCount": 3,
-                "topologies": [
-                    {"id": "one", "processCapacity": 1, "slotsPerProcess": 1, "globalExecutionSlots": 1},
-                    {"id": "two", "processCapacity": 1, "slotsPerProcess": 2, "globalExecutionSlots": 2},
-                ],
+                "trialSlotCounts": [1, 2, 4, 8],
             },
             "workloads": [{"id": "workload-a"}],
         }
@@ -744,7 +804,9 @@ class TestCampaignOutputSafety(unittest.TestCase):
         fixed = [point for point in points if point["mode"] == "fixed-work"]
         saturation = [point for point in points if point["mode"] == "saturation"]
         self.assertTrue(all(point["measuredTrialCount"] == 17 for point in fixed))
-        self.assertEqual(sorted(point["measuredTrialCount"] for point in saturation), [5, 5, 10, 10])
+        self.assertEqual(sorted(point["measuredTrialCount"] for point in saturation), [5, 5, 10, 10, 20, 20, 40, 40])
+        self.assertTrue(all(point["runtimeProcessCount"] == 1 for point in points))
+        self.assertEqual({point["trialSlotCount"] for point in points}, {1, 2, 4, 8})
         validation.attach_trial_seed_plans(points)
         fixed_repetition = [point for point in fixed if point["repetition"] == 1]
         self.assertEqual(fixed_repetition[0]["trialSeeds"], fixed_repetition[1]["trialSeeds"])
@@ -802,89 +864,117 @@ class TestArchitectureFreezeGate(unittest.TestCase):
 
 
 class TestBackendValidationTrace(unittest.TestCase):
-    def test_valid_worker_lifecycle_passes(self) -> None:
+    def test_valid_runtime_lifecycle_passes(self) -> None:
         events = [
-            worker_event(1, "request_received", slot=None),
-            worker_event(2, "admission_accepted"),
-            worker_event(3, "execution_started"),
-            worker_event(4, "phase_started", phase="playback"),
-            worker_event(5, "phase_finished", phase="playback"),
-            {**worker_event(6, "game_seed_applied"), "outcome": "12345"},
-            worker_event(7, "execution_completed"),
-            worker_event(8, "slot_released"),
-            worker_event(9, "response_completed"),
+            runtime_event(1, "request_received", slot=None),
+            runtime_event(2, "admission_accepted"),
+            runtime_event(3, "execution_started"),
+            runtime_event(4, "phase_started", phase="playback"),
+            runtime_event(5, "phase_finished", phase="playback"),
+            {**runtime_event(6, "game_seed_applied"), "outcome": "12345"},
+            runtime_event(7, "execution_completed"),
+            runtime_event(8, "slot_released"),
+            runtime_event(9, "response_completed"),
         ]
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "jvm-41.jsonl"
+            path = Path(directory) / "runtime-41.jsonl"
             path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
             errors: list[str] = []
-            report = validation.validate_worker_trace(path, 1, errors)
+            report = validation.validate_runtime_trace(path, 1, errors)
         self.assertEqual(errors, [])
         self.assertEqual(report["executionDurationsNanoseconds"], {"trial-1": 400})
         self.assertEqual(report["maximumActiveSlots"], 1)
         self.assertEqual(report["phasePairs"], 1)
 
-    def test_worker_trace_rejects_slot_release_before_terminal(self) -> None:
+    def test_runtime_trace_rejects_multiple_runtime_generations(self) -> None:
         events = [
-            worker_event(1, "request_received", slot=None),
-            worker_event(2, "admission_accepted"),
-            worker_event(3, "execution_started"),
-            worker_event(4, "slot_released"),
-            worker_event(5, "execution_completed"),
-            worker_event(6, "response_completed"),
+            {**runtime_event(1, "runtime_sample", slot=None), "requestId": None, "trialId": None},
+            {
+                **runtime_event(2, "runtime_sample", slot=None),
+                "runtimeInstanceId": "42",
+                "requestId": None,
+                "trialId": None,
+            },
         ]
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "jvm-41.jsonl"
+            path = Path(directory) / "runtime-41.jsonl"
             path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
             errors: list[str] = []
-            validation.validate_worker_trace(path, 1, errors)
+            validation.validate_runtime_trace(path, 1, errors)
+        self.assertTrue(any("exactly one runtime generation" in error for error in errors))
+
+    def test_runtime_trace_rejects_retired_shard_and_worker_identity_fields(self) -> None:
+        event = runtime_event(1, "runtime_started", slot=None)
+        event["shardId"] = "shard-1"
+        event["workerInstanceId"] = "worker-1"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "runtime-41.jsonl"
+            path.write_text(json.dumps(event) + "\n", encoding="utf-8")
+            errors: list[str] = []
+            validation.validate_runtime_trace(path, 1, errors)
+        self.assertTrue(any("shardId" in error and "workerInstanceId" in error for error in errors))
+
+    def test_runtime_trace_rejects_slot_release_before_terminal(self) -> None:
+        events = [
+            runtime_event(1, "request_received", slot=None),
+            runtime_event(2, "admission_accepted"),
+            runtime_event(3, "execution_started"),
+            runtime_event(4, "slot_released"),
+            runtime_event(5, "execution_completed"),
+            runtime_event(6, "response_completed"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "runtime-41.jsonl"
+            path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+            errors: list[str] = []
+            validation.validate_runtime_trace(path, 1, errors)
         self.assertTrue(any("released its slot before execution became terminal" in error for error in errors))
 
-    def test_worker_trace_rejects_cancelled_request_without_cancellation_event(self) -> None:
+    def test_runtime_trace_rejects_cancelled_request_without_cancellation_event(self) -> None:
         events = [
-            worker_event(1, "request_received", slot=None),
-            worker_event(2, "admission_accepted"),
-            worker_event(3, "execution_started"),
-            worker_event(4, "execution_cancelled"),
-            worker_event(5, "slot_released"),
-            worker_event(6, "response_completed"),
+            runtime_event(1, "request_received", slot=None),
+            runtime_event(2, "admission_accepted"),
+            runtime_event(3, "execution_started"),
+            runtime_event(4, "execution_cancelled"),
+            runtime_event(5, "slot_released"),
+            runtime_event(6, "response_completed"),
         ]
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "jvm-41.jsonl"
+            path = Path(directory) / "runtime-41.jsonl"
             path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
             errors: list[str] = []
-            validation.validate_worker_trace(path, 1, errors)
+            validation.validate_runtime_trace(path, 1, errors)
         self.assertTrue(any("has no cancellation_requested event" in error for error in errors))
 
-    def test_worker_trace_rejects_unknown_event_types(self) -> None:
+    def test_runtime_trace_rejects_unknown_event_types(self) -> None:
         events = [
-            worker_event(1, "request_received", slot=None),
-            worker_event(2, "admission_accepted"),
-            worker_event(3, "execution_started"),
-            worker_event(4, "execution_completed"),
-            worker_event(5, "slot_released"),
-            worker_event(6, "response_completed"),
-            worker_event(7, "legacy_worker_finished"),
+            runtime_event(1, "request_received", slot=None),
+            runtime_event(2, "admission_accepted"),
+            runtime_event(3, "execution_started"),
+            runtime_event(4, "execution_completed"),
+            runtime_event(5, "slot_released"),
+            runtime_event(6, "response_completed"),
+            runtime_event(7, "legacy_shard_finished"),
         ]
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "jvm-41.jsonl"
+            path = Path(directory) / "runtime-41.jsonl"
             path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
             errors: list[str] = []
-            validation.validate_worker_trace(path, 1, errors)
-        self.assertTrue(any("unknown worker event type 'legacy_worker_finished'" in error for error in errors))
+            validation.validate_runtime_trace(path, 1, errors)
+        self.assertTrue(any("unknown runtime event type 'legacy_shard_finished'" in error for error in errors))
 
-    def test_worker_trace_rejects_same_slot_overbooking(self) -> None:
+    def test_runtime_trace_rejects_same_slot_overbooking(self) -> None:
         events = [
-            worker_event(1, "request_received", slot=None),
-            worker_event(2, "admission_accepted"),
-            {**worker_event(3, "request_received", slot=None), "requestId": "trial-2", "trialId": "trial-2"},
-            {**worker_event(4, "admission_accepted"), "requestId": "trial-2", "trialId": "trial-2"},
+            runtime_event(1, "request_received", slot=None),
+            runtime_event(2, "admission_accepted"),
+            {**runtime_event(3, "request_received", slot=None), "requestId": "trial-2", "trialId": "trial-2"},
+            {**runtime_event(4, "admission_accepted"), "requestId": "trial-2", "trialId": "trial-2"},
         ]
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "jvm-41.jsonl"
+            path = Path(directory) / "runtime-41.jsonl"
             path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
             errors: list[str] = []
-            validation.validate_worker_trace(path, 1, errors)
+            validation.validate_runtime_trace(path, 1, errors)
         self.assertTrue(any("overlapping requests" in error for error in errors))
         self.assertTrue(any("ended with occupied slots" in error for error in errors))
 
@@ -906,6 +996,57 @@ class TestBackendValidationTrace(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(report["trialCount"], 1)
 
+    def test_coordinator_trace_rejects_multiple_runtime_generations(self) -> None:
+        events = [coordinator_measurement_event(1, "measurement_started")]
+        sequence = 2
+        for trial_id, slot_index, runtime_instance_id in (
+            ("trial-1", 0, "41"),
+            ("trial-2", 1, "42"),
+        ):
+            events.append({
+                **coordinator_event(sequence, "request_dispatched"),
+                "requestId": trial_id,
+                "trialId": trial_id,
+                "slotIndex": slot_index,
+                "runtimeInstanceId": runtime_instance_id,
+            })
+            sequence += 1
+            for event_type in ("response_received", "persistence_started", "persistence_completed", "slot_released"):
+                events.append({
+                    **coordinator_event(sequence, event_type),
+                    "requestId": trial_id,
+                    "trialId": trial_id,
+                    "slotIndex": slot_index,
+                    "runtimeInstanceId": runtime_instance_id,
+                })
+                sequence += 1
+        events.append(coordinator_measurement_event(len(events) + 1, "measurement_completed"))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "coordinator-7.jsonl"
+            path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+            errors: list[str] = []
+            validation.validate_coordinator_trace(path, errors, global_slots=2)
+        self.assertTrue(any("multiple runtime generations" in error for error in errors))
+
+    def test_coordinator_trace_rejects_retired_shard_attribution(self) -> None:
+        events = [coordinator_measurement_event(1, "measurement_started")]
+        dispatch = coordinator_event(2, "request_dispatched")
+        dispatch["shardId"] = "shard-1"
+        events.append(dispatch)
+        events.extend([
+            coordinator_event(3, "response_received"),
+            coordinator_event(4, "persistence_started"),
+            coordinator_event(5, "persistence_completed"),
+            coordinator_event(6, "slot_released"),
+            coordinator_measurement_event(7, "measurement_completed"),
+        ])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "coordinator-7.jsonl"
+            path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+            errors: list[str] = []
+            validation.validate_coordinator_trace(path, errors)
+        self.assertTrue(any("shardId" in error for error in errors))
+
     def test_coordinator_trace_rejects_release_before_persistence(self) -> None:
         ordered = ["request_dispatched", "response_received", "persistence_started", "slot_released", "persistence_completed"]
         events = [coordinator_measurement_event(1, "measurement_started")]
@@ -918,10 +1059,48 @@ class TestBackendValidationTrace(unittest.TestCase):
             validation.validate_coordinator_trace(path, errors)
         self.assertTrue(any("coordinator lifecycle order is invalid" in error for error in errors))
 
+    def test_incomplete_run_rejects_boolean_runtime_process_count_before_missing_artifact_return(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            run_directory = Path(directory)
+            run = {
+                "status": "running",
+                "runtimeProcessCount": True,
+                "trialSlotCount": 1,
+                "configuration": {
+                    "runtimeProcessCount": True,
+                    "runtimeLibraryDirectory": "/runtime",
+                    "shardId": "shard-1",
+                },
+            }
+            report = validation.validate_run_artifacts(run_directory, run)
+        self.assertFalse(report["eligibleForAnalysis"])
+        self.assertTrue(any("runtimeProcessCount = 1" in error for error in report["errors"]))
+        self.assertTrue(any("shardId" in error for error in report["errors"]))
+
+    def test_analysis_revalidates_raw_campaign_artifacts_instead_of_trusting_cached_report(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            campaign_directory = Path(directory)
+            (campaign_directory / "validation.json").write_text(
+                json.dumps({"schemaVersion": 1, "eligibleForAnalysis": True}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(validation.ValidationError, "Campaign manifest not found"):
+                validation.analyze_campaign(campaign_directory)
+
+    def test_analysis_rejects_non_v1_cached_validation_report(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            campaign_directory = Path(directory)
+            (campaign_directory / "validation.json").write_text(
+                json.dumps({"schemaVersion": 2, "eligibleForAnalysis": True}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(validation.ValidationError, "canonical schema 1"):
+                validation.analyze_campaign(campaign_directory)
+
     def test_incomplete_run_is_not_eligible_for_analysis(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             run_directory = Path(directory)
-            run = {"status": "running", "globalExecutionSlots": 1, "slotsPerProcess": 1}
+            run = {"status": "running", "runtimeProcessCount": 1, "trialSlotCount": 1}
             report = validation.validate_run_artifacts(run_directory, run)
         self.assertFalse(report["eligibleForAnalysis"])
         self.assertGreater(len(report["missingArtifacts"]), 0)
@@ -1003,10 +1182,10 @@ class TestCgroupSampling(unittest.TestCase):
 
 
 class TestTraceSampling(unittest.TestCase):
-    def test_runtime_sample_registers_worker_before_first_trial(self) -> None:
+    def test_runtime_sample_registers_runtime_before_first_trial(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             events = Path(directory)
-            trace = events / "jvm-41.jsonl"
+            trace = events / "runtime-41.jsonl"
             trace.write_text(
                 json.dumps({
                     "processId": 41,
@@ -1055,34 +1234,34 @@ class TestTraceSampling(unittest.TestCase):
 
         self.assertEqual(phase, "post-measurement")
 
-    def test_measured_worker_overlap_excludes_warmup_trials(self) -> None:
+    def test_measured_runtime_overlap_excludes_warmup_trials(self) -> None:
         events = []
         seq = 0
         for trial_id, slot in (("warmup-1", 0), ("warmup-2", 1)):
             seq += 1
-            events.append({**worker_event(seq, "request_received", slot=None), "requestId": trial_id, "trialId": trial_id})
+            events.append({**runtime_event(seq, "request_received", slot=None), "requestId": trial_id, "trialId": trial_id})
             seq += 1
-            events.append({**worker_event(seq, "admission_accepted", slot=slot), "requestId": trial_id, "trialId": trial_id})
+            events.append({**runtime_event(seq, "admission_accepted", slot=slot), "requestId": trial_id, "trialId": trial_id})
         # End both warm-up Trials before the measured Trial begins.
         for trial_id, slot in (("warmup-1", 0), ("warmup-2", 1)):
             for event_type in ("execution_started", "game_seed_applied", "execution_completed", "slot_released", "response_completed"):
                 seq += 1
-                event = {**worker_event(seq, event_type, slot=slot), "requestId": trial_id, "trialId": trial_id}
+                event = {**runtime_event(seq, event_type, slot=slot), "requestId": trial_id, "trialId": trial_id}
                 if event_type == "game_seed_applied":
                     event["outcome"] = "100"
                 events.append(event)
         measured_id = "measured-1"
         for event_type, slot in (("request_received", None), ("admission_accepted", 0), ("execution_started", 0), ("game_seed_applied", 0), ("execution_completed", 0), ("slot_released", 0), ("response_completed", 0)):
             seq += 1
-            event = {**worker_event(seq, event_type, slot=slot), "requestId": measured_id, "trialId": measured_id}
+            event = {**runtime_event(seq, event_type, slot=slot), "requestId": measured_id, "trialId": measured_id}
             if event_type == "game_seed_applied":
                 event["outcome"] = "200"
             events.append(event)
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "jvm-41.jsonl"
+            path = Path(directory) / "runtime-41.jsonl"
             path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
             errors: list[str] = []
-            report = validation.validate_worker_trace(path, 2, errors, {measured_id})
+            report = validation.validate_runtime_trace(path, 2, errors, {measured_id})
         self.assertEqual(errors, [])
         self.assertEqual(report["maximumActiveSlots"], 2)
         self.assertEqual(report["maximumMeasuredActiveSlots"], 1)
@@ -1093,11 +1272,11 @@ class TestTraceSampling(unittest.TestCase):
         warmup_trials = (("warmup-1", 0), ("warmup-2", 1))
         for trial_id, slot in warmup_trials:
             seq += 1
-            events.append({**coordinator_event(seq, "request_dispatched"), "trialId": trial_id, "requestId": trial_id, "slotId": slot})
+            events.append({**coordinator_event(seq, "request_dispatched"), "trialId": trial_id, "requestId": trial_id, "slotIndex": slot})
         for trial_id, slot in warmup_trials:
             for event_type in ("response_received", "persistence_started", "persistence_completed", "slot_released"):
                 seq += 1
-                events.append({**coordinator_event(seq, event_type), "trialId": trial_id, "requestId": trial_id, "slotId": slot})
+                events.append({**coordinator_event(seq, event_type), "trialId": trial_id, "requestId": trial_id, "slotIndex": slot})
         seq += 1
         events.append(coordinator_measurement_event(seq, "measurement_started"))
         trial_id = "measured-1"

@@ -1,6 +1,6 @@
 # Single-JVM Architecture Consolidation Plan
 
-- **Status:** Architecture decision approved; Phases 0–3 are implemented in source. Rust/frontend tests and Specta binding regeneration remain unverified in this environment because Cargo/Rust and PNPM are unavailable. Phases 4–7 remain pending.
+- **Status:** Architecture decision approved; Phases 0–4 are implemented in source. Rust/frontend tests and Specta binding regeneration remain unverified because Cargo/Rust and PNPM are unavailable; Kotlin tests remain unverified because this environment has JDK 21 rather than the required JDK 25. Phases 5–7 remain pending.
 - **Decision:** Consolidate all Volvelle-owned Ludii operations into one supervised JVM and remove process sharding and alternate worker topologies.
 - **Compatibility:** Keep every application, transport, database, and campaign contract at **v1**. This is pre-release work: breaking compatibility with previous development databases and campaign artifacts is acceptable. Do not introduce v2 APIs, versioned endpoints, or compatibility readers.
 - **Benchmark policy:** Do not launch another performance or saturation campaign until every refactoring phase and its acceptance tests are complete.
@@ -167,7 +167,7 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 2. Kept lazy startup so a user who only launches Volvelle does not immediately pay the JVM startup cost. First inspection, compile, agent-discovery, or Trial request starts the same runtime.
 3. Removed worker maps, process-pool semaphores, local-per-process slot semaphores, runtime process-capacity calculations, process retirement/reuse pools, per-shard slot-index allocation, and `ModeOfLudiiTrialSlot::{Shared, Isolated}`.
 4. Replaced them with one global slot allocator/semaphore and a single runtime-generation lease. The global Simulation FIFO remains the outer scheduling boundary.
-5. Keep `slot_index` as the slot identity within the single runtime. Keep `worker_instance_id` in `trial_attempts` as a runtime-generation identity unless implementation proves it is unused; it remains useful to associate attempts with the single process generation that executed them. Do not preserve shard semantics in the name or behavior.
+5. Phase 2 initially retained `worker_instance_id` as a runtime-generation identity. Phase 4 renamed it to `runtime_instance_id` in the canonical v1 schema; `slot_index` remains the logical slot identity within that runtime. Do not preserve shard semantics in the name or behavior.
 6. When runtime startup or transport fails, mark every in-flight request associated with that runtime generation as failed/indeterminate using the existing no-automatic-retry policy, release leases only after persistence, terminate/retire the process, and allow a new generation to start for later operations. Generation-bound request handles prevent stale leases from being redirected to a replacement child. There are no unrelated shards to preserve.
 7. Keep Rust's memory-pressure adaptive admission, but make it calculate capacity for one JVM and its requested Trial slots rather than reserving capacity for multiple process instances.
 8. Removed `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS`; the persisted machine Trial-slot preference is the only user-facing source of desired capacity. Startup currently clamps the effective capacity to one while workload concurrency certification is pending.
@@ -216,6 +216,8 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 
 ### Phase 4 — Remove sharding from persistence, traces, campaigns, and documentation
 
+**Status: Implemented in source.** The canonical v1 schema and Attempt identity use `runtime_instance_id`; JVM/coordinator traces use `runtimeInstanceId` and `slotIndex`; campaign points use one `runtimeProcessCount` and `trialSlotCount` only. The runner rejects retired process/shard fields and revalidates raw artifacts before analysis. The Python validation suite passes; Rust and Kotlin toolchain gates remain to be run in a configured development environment. Reset pre-release local databases and discard old campaign directories after applying this breaking v1 change.
+
 **Primary code areas**
 
 - `client/src-tauri/src/features/simulations/persistence/`
@@ -243,7 +245,7 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 
 - Campaign generation contains only one JVM runtime per point and a slot-count dimension.
 - Validator rejects any artifact claiming more than one runtime process.
-- Traces correlate coordinator, JVM worker, slot, and runtime generation without shard identifiers.
+- Traces correlate the coordinator, runtime process, slot, and runtime generation without shard identifiers.
 - All generated current manifests, validation reports, and analysis reports retain `schemaVersion: 1`.
 - Old artifacts are rejected cleanly; no v2 or legacy parser is introduced.
 

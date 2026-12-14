@@ -10,7 +10,7 @@ import com.gabdumal.volvelle.transport.simulations.dto.TurnsOfPlayer
 import other.context.Context
 import kotlin.math.max
 
-/** Converts completed Ludii state and playback metrics into the worker's transport result. */
+/** Converts completed Ludii state and playback metrics into the runtime's transport result. */
 internal class MapperOfLudiiTrialResult {
     fun createOutcome(
         initializedTrial: InitializedTrial,

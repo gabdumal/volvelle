@@ -22,13 +22,16 @@ import java.util.concurrent.atomic.AtomicLong
  * Tracing is disabled unless VOLVELLE_BACKEND_TRACE_DIRECTORY is set. Trace failures are
  * deliberately non-fatal: diagnostics must never change Trial execution semantics.
  */
-internal class TracerOfLudiiWorker private constructor(
+internal class TracerOfLudiiRuntime private constructor(
     directory: Path?,
 ) {
     private val processId = ProcessHandle.current().pid()
+    private val runtimeInstanceId =
+        System.getenv(ENVIRONMENT_VARIABLE_OF_RUNTIME_INSTANCE_ID)?.takeIf(String::isNotBlank)
+            ?: "pid-$processId"
     private val startedAtNanoseconds = System.nanoTime()
     private val nextSequence = AtomicLong(0)
-    private val writer: BufferedWriter? = createWriter(directory, processId)
+    private val writer: BufferedWriter? = createWriter(directory, runtimeInstanceId)
     private val runtimeSampler: ScheduledExecutorService? =
         writer?.let {
             Executors
@@ -47,7 +50,7 @@ internal class TracerOfLudiiWorker private constructor(
     fun record(
         request: RequestToExecuteLudiiTrial,
         eventType: String,
-        slotId: Int? = null,
+        slotIndex: Int? = null,
         phase: String? = null,
         outcome: String? = null,
         durationNanoseconds: Long? = null,
@@ -57,7 +60,7 @@ internal class TracerOfLudiiWorker private constructor(
             requestId = request.idOfTrial,
             trialId = request.idOfTrial,
             trialIndex = request.numberOfTrial,
-            slotId = slotId,
+            slotIndex = slotIndex,
             phase = phase,
             outcome = outcome,
             durationNanoseconds = durationNanoseconds,
@@ -121,7 +124,7 @@ internal class TracerOfLudiiWorker private constructor(
             requestId = null,
             trialId = null,
             trialIndex = null,
-            slotId = null,
+            slotIndex = null,
             phase = null,
             outcome = null,
             durationNanoseconds = null,
@@ -134,7 +137,7 @@ internal class TracerOfLudiiWorker private constructor(
         requestId: String?,
         trialId: String?,
         trialIndex: Long?,
-        slotId: Int?,
+        slotIndex: Int?,
         phase: String?,
         outcome: String?,
         durationNanoseconds: Long?,
@@ -150,8 +153,8 @@ internal class TracerOfLudiiWorker private constructor(
                     mutableListOf(
                         "seq" to sequence.toString(),
                         "processId" to processId.toString(),
-                        "shardId" to quoteJson("jvm-$processId"),
-                        "slotId" to (slotId?.toString() ?: "null"),
+                        "runtimeInstanceId" to quoteJson(runtimeInstanceId),
+                        "slotIndex" to (slotIndex?.toString() ?: "null"),
                         "requestId" to (requestId?.let(::quoteJson) ?: "null"),
                         "trialId" to (trialId?.let(::quoteJson) ?: "null"),
                         "trialIndex" to (trialIndex?.toString() ?: "null"),
@@ -193,28 +196,29 @@ internal class TracerOfLudiiWorker private constructor(
 
     companion object {
         const val ENVIRONMENT_VARIABLE_OF_TRACE_DIRECTORY = "VOLVELLE_BACKEND_TRACE_DIRECTORY"
+        const val ENVIRONMENT_VARIABLE_OF_RUNTIME_INSTANCE_ID = "VOLVELLE_RUNTIME_INSTANCE_ID"
         const val RUNTIME_SAMPLE_INTERVAL_SECONDS = 1L
 
-        val instance: TracerOfLudiiWorker by lazy {
+        val instance: TracerOfLudiiRuntime by lazy {
             val directory =
                 System
                     .getenv(ENVIRONMENT_VARIABLE_OF_TRACE_DIRECTORY)
                     ?.takeIf(String::isNotBlank)
                     ?.let(Path::of)
-            TracerOfLudiiWorker(directory)
+            TracerOfLudiiRuntime(directory)
         }
 
-        fun shared(): TracerOfLudiiWorker = instance
+        fun shared(): TracerOfLudiiRuntime = instance
 
         fun createWriter(
             directory: Path?,
-            processId: Long,
+            runtimeInstanceId: String,
         ): BufferedWriter? =
             try {
                 directory?.let {
                     Files.createDirectories(it)
                     Files.newBufferedWriter(
-                        it.resolve("jvm-$processId.jsonl"),
+                        it.resolve("runtime-$runtimeInstanceId.jsonl"),
                         StandardCharsets.UTF_8,
                         CREATE,
                         APPEND,
@@ -267,4 +271,4 @@ internal class TracerOfLudiiWorker private constructor(
     }
 }
 
-internal fun tracerOfLudiiWorker(): TracerOfLudiiWorker = TracerOfLudiiWorker.shared()
+internal fun tracerOfLudiiRuntime(): TracerOfLudiiRuntime = TracerOfLudiiRuntime.shared()

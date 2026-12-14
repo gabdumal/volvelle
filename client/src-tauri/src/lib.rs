@@ -215,7 +215,7 @@ mod binding_tests {
         assert!(
             !simulation_commands.contains("countOfLeasedWorkers")
                 && !simulation_commands.contains("workerPoolCapacity"),
-            "obsolete worker-capacity fields must not be generated"
+            "obsolete process-pool capacity fields must not be generated"
         );
         assert!(
             !simulation_commands.contains("parametersJson"),

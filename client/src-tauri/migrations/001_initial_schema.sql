@@ -222,7 +222,7 @@ CREATE TABLE trial_attempts (
     status              TEXT NOT NULL CHECK (status IN (
         'running', 'completed', 'failed', 'interrupted', 'cancelled'
     )),
-    worker_instance_id  TEXT NOT NULL CHECK (length(trim(worker_instance_id)) > 0),
+    runtime_instance_id  TEXT NOT NULL CHECK (length(trim(runtime_instance_id)) > 0),
     slot_index          INTEGER NOT NULL CHECK (slot_index >= 0),
     started_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     finished_at         TEXT,
@@ -293,15 +293,15 @@ CREATE UNIQUE INDEX ux_one_running_attempt_per_trial
     ON trial_attempts (id_of_trial)
     WHERE status = 'running';
 
-CREATE UNIQUE INDEX ux_running_attempt_per_worker_slot
-    ON trial_attempts (worker_instance_id, slot_index)
+CREATE UNIQUE INDEX ux_running_attempt_per_runtime_slot
+    ON trial_attempts (runtime_instance_id, slot_index)
     WHERE status = 'running';
 
-CREATE INDEX ix_trial_attempts_by_worker
-    ON trial_attempts (worker_instance_id, started_at);
+CREATE INDEX ix_trial_attempts_by_runtime
+    ON trial_attempts (runtime_instance_id, started_at);
 
-CREATE INDEX ix_trial_attempts_by_worker_slot
-    ON trial_attempts (worker_instance_id, slot_index, started_at);
+CREATE INDEX ix_trial_attempts_by_runtime_slot
+    ON trial_attempts (runtime_instance_id, slot_index, started_at);
 
 
 -- Triggers.
@@ -812,7 +812,7 @@ BEFORE UPDATE OF
     id,
     id_of_trial,
     attempt_number,
-    worker_instance_id,
+    runtime_instance_id,
     slot_index,
     started_at
 ON trial_attempts

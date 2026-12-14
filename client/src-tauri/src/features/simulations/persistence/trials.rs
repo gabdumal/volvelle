@@ -36,7 +36,7 @@ pub async fn has_pending_trial(
 pub async fn claim_next_pending_trial(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
-    worker_instance_id: &str,
+    runtime_instance_id: &str,
     slot_index: u32,
 ) -> Result<Option<ClaimOfTrial>, ErrorOfSimulationPersistence> {
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
@@ -79,7 +79,7 @@ pub async fn claim_next_pending_trial(
                 "Trial number is outside the supported range".to_owned(),
             )
         })?,
-        worker_instance_id,
+        runtime_instance_id,
         slot_index,
     )
     .await?;
@@ -170,7 +170,7 @@ async fn finish_trial_with_attempt_status(
     } = request;
     // The configuration is immutable. Read it once for result validation, then
     // acquire the SQLite writer before inspecting lifecycle state and updating the
-    // trial. This makes an already-committed cancellation win over a late worker
+    // trial. This makes an already-committed cancellation win over a late runtime
     // response without allowing a stale response to overwrite a terminal trial.
     let simulation = get_simulation(database, id_of_simulation).await?;
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
@@ -318,7 +318,7 @@ async fn insert_trial_attempt(
     transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     id_of_simulation: IdOfSimulation,
     number_of_trial: u32,
-    worker_instance_id: &str,
+    runtime_instance_id: &str,
     slot_index: u32,
 ) -> Result<IdOfTrialAttempt, ErrorOfSimulationPersistence> {
     let id_of_trial = sqlx::query_scalar::<_, String>(
@@ -337,13 +337,13 @@ async fn insert_trial_attempt(
     .await?;
     let id_of_attempt = IdOfTrialAttempt::new_v4();
     sqlx::query(
-        "INSERT INTO trial_attempts (id, id_of_trial, attempt_number, status, worker_instance_id, slot_index) \
+        "INSERT INTO trial_attempts (id, id_of_trial, attempt_number, status, runtime_instance_id, slot_index) \
          VALUES (?, ?, ?, 'running', ?, ?)",
     )
     .bind(id_of_attempt.to_string())
     .bind(id_of_trial)
     .bind(attempt_number)
-    .bind(worker_instance_id)
+    .bind(runtime_instance_id)
     .bind(i64::from(slot_index))
     .execute(&mut **transaction)
     .await?;

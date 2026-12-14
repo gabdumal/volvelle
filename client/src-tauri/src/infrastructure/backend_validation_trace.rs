@@ -28,8 +28,7 @@ static WRITER: OnceLock<Option<Mutex<BufWriter<File>>>> = OnceLock::new();
 struct EventOfCoordinatorTrace<'a> {
     seq: u64,
     process_id: u32,
-    shard_id: &'static str,
-    slot_id: Option<u32>,
+    slot_index: Option<u32>,
     request_id: Option<&'a str>,
     trial_id: Option<&'a str>,
     trial_index: Option<u32>,
@@ -38,7 +37,7 @@ struct EventOfCoordinatorTrace<'a> {
     outcome: Option<&'a str>,
     simulation_id: Option<&'a str>,
     attempt_id: Option<&'a str>,
-    worker_instance_id: Option<&'a str>,
+    runtime_instance_id: Option<&'a str>,
     monotonic_nanoseconds: u128,
     wall_clock_unix_milliseconds: u128,
 }
@@ -51,8 +50,8 @@ pub struct CoordinatorTraceEvent<'a> {
     pub trial_id: Option<&'a str>,
     pub trial_index: Option<u32>,
     pub attempt_id: Option<&'a str>,
-    pub worker_instance_id: Option<&'a str>,
-    pub slot_id: Option<u32>,
+    pub runtime_instance_id: Option<&'a str>,
+    pub slot_index: Option<u32>,
     pub outcome: Option<&'a str>,
 }
 
@@ -71,8 +70,7 @@ pub fn record_coordinator_event(details: CoordinatorTraceEvent<'_>) {
         let event = EventOfCoordinatorTrace {
             seq: SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1,
             process_id: process::id(),
-            shard_id: "coordinator",
-            slot_id: details.slot_id,
+            slot_index: details.slot_index,
             request_id: details.trial_id,
             trial_id: details.trial_id,
             trial_index: details.trial_index,
@@ -81,7 +79,7 @@ pub fn record_coordinator_event(details: CoordinatorTraceEvent<'_>) {
             outcome: details.outcome,
             simulation_id: details.simulation_id,
             attempt_id: details.attempt_id,
-            worker_instance_id: details.worker_instance_id,
+            runtime_instance_id: details.runtime_instance_id,
             monotonic_nanoseconds,
             wall_clock_unix_milliseconds,
         };

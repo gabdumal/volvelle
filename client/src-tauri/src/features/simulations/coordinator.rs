@@ -199,7 +199,7 @@ impl CoordinatorOfSimulations {
     }
 
     /// Feeds a memory sample into the adaptive admission controller. Unknown samples do not
-    /// modify capacity, and the startup topology remains the hard upper bound.
+    /// modify capacity, and the startup slot capacity remains the hard upper bound.
     pub fn observe_available_memory_for_admission(&self, available_memory_bytes: Option<u64>) {
         if let Some(change) = self
             .adaptive_trial_admission
@@ -273,13 +273,13 @@ impl CoordinatorOfSimulations {
         &self,
         id: IdOfSimulation,
         id_of_variant: IdOfVariant,
-        worker_instance_id: &str,
+        runtime_instance_id: &str,
         slot_index: u32,
     ) -> Result<Option<operations::ClaimOfTrial>, ErrorOfSimulationOperation> {
         let result = operations::claim_next_pending_trial(
             &self.database,
             id,
-            worker_instance_id,
+            runtime_instance_id,
             slot_index,
         )
         .await;

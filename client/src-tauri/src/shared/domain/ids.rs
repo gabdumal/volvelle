@@ -49,9 +49,9 @@ impl_typed_uuid_kinds! {
             alias = IdOfTrialAttempt,
             tag = "trial_attempt",
         },
-        WorkerInstance = {
-            alias = IdOfWorkerInstance,
-            tag = "worker_instance",
+        RuntimeInstance = {
+            alias = IdOfRuntimeInstance,
+            tag = "runtime_instance",
         },
     },
 }
@@ -61,8 +61,8 @@ mod tests {
     use std::str::FromStr;
 
     use super::{
-        IdOfProject, IdOfPrototype, IdOfSimulation, IdOfTrial, IdOfTrialAttempt, IdOfVariant,
-        IdOfWorkerInstance,
+        IdOfProject, IdOfPrototype, IdOfRuntimeInstance, IdOfSimulation, IdOfTrial,
+        IdOfTrialAttempt, IdOfVariant,
     };
 
     #[test]
@@ -80,7 +80,7 @@ mod tests {
         let id_of_simulation = IdOfSimulation::new_v4();
         let id_of_trial = IdOfTrial::new_v4();
         let id_of_trial_attempt = IdOfTrialAttempt::new_v4();
-        let id_of_worker_instance = IdOfWorkerInstance::new_v4();
+        let id_of_runtime_instance = IdOfRuntimeInstance::new_v4();
         assert_ne!(id_of_project.to_string(), id_of_prototype.to_string());
         assert_ne!(id_of_prototype.to_string(), id_of_variant.to_string());
         assert_ne!(id_of_variant.to_string(), id_of_simulation.to_string());
@@ -88,7 +88,7 @@ mod tests {
         assert_ne!(id_of_trial.to_string(), id_of_trial_attempt.to_string());
         assert_ne!(
             id_of_trial_attempt.to_string(),
-            id_of_worker_instance.to_string()
+            id_of_runtime_instance.to_string()
         );
     }
 
@@ -97,10 +97,12 @@ mod tests {
         let id_of_variant = IdOfVariant::new_v4();
         let id_of_simulation = IdOfSimulation::new_v4();
         let id_of_trial = IdOfTrial::new_v4();
+        let id_of_runtime_instance = IdOfRuntimeInstance::new_v4();
 
         let serialized_variant = serde_json::to_string(&id_of_variant).unwrap();
         let serialized_simulation = serde_json::to_string(&id_of_simulation).unwrap();
         let serialized_trial = serde_json::to_string(&id_of_trial).unwrap();
+        let serialized_runtime_instance = serde_json::to_string(&id_of_runtime_instance).unwrap();
 
         assert_eq!(
             serde_json::from_str::<IdOfVariant>(&serialized_variant).unwrap(),
@@ -113,6 +115,10 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<IdOfTrial>(&serialized_trial).unwrap(),
             id_of_trial
+        );
+        assert_eq!(
+            serde_json::from_str::<IdOfRuntimeInstance>(&serialized_runtime_instance).unwrap(),
+            id_of_runtime_instance
         );
     }
 }

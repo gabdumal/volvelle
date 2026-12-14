@@ -81,7 +81,7 @@ impl CoordinatorOfSimulations {
                         break;
                     }
                 };
-                let id_of_worker = lease.id().to_owned();
+                let id_of_runtime_instance = lease.id().to_owned();
                 let slot_index = lease.slot_index();
                 record_coordinator_event(CoordinatorTraceEvent {
                     event_type: "lease_acquired",
@@ -89,8 +89,8 @@ impl CoordinatorOfSimulations {
                     trial_id: None,
                     trial_index: None,
                     attempt_id: None,
-                    worker_instance_id: Some(&id_of_worker),
-                    slot_id: Some(slot_index),
+                    runtime_instance_id: Some(&id_of_runtime_instance),
+                    slot_index: Some(slot_index),
                     outcome: None,
                 });
                 let worker = lease.worker();
@@ -118,7 +118,7 @@ impl CoordinatorOfSimulations {
                     .claim_next_pending_trial_and_publish(
                         id,
                         configuration.variant.id,
-                        &id_of_worker,
+                        &id_of_runtime_instance,
                         lease.slot_index(),
                     )
                     .await
@@ -149,8 +149,8 @@ impl CoordinatorOfSimulations {
                     trial_id: Some(&id_of_trial.to_string()),
                     trial_index: Some(number_of_trial),
                     attempt_id: Some(&id_of_attempt.to_string()),
-                    worker_instance_id: Some(&id_of_worker),
-                    slot_id: Some(slot_index),
+                    runtime_instance_id: Some(&id_of_runtime_instance),
+                    slot_index: Some(slot_index),
                     outcome: None,
                 });
                 let request = request_of_trial(id, &configuration, &trial);
@@ -161,7 +161,7 @@ impl CoordinatorOfSimulations {
                         number_of_trial,
                         id_of_trial,
                         id_of_attempt,
-                        id_of_worker,
+                        id_of_runtime_instance,
                         slot_index,
                         response,
                         lease,
@@ -215,7 +215,7 @@ impl CoordinatorOfSimulations {
                             number_of_trial,
                             id_of_trial,
                             id_of_attempt,
-                            id_of_worker,
+                            id_of_runtime_instance,
                             slot_index,
                             response,
                             lease,
@@ -234,8 +234,8 @@ impl CoordinatorOfSimulations {
                                 trial_id: Some(&id_of_trial.to_string()),
                                 trial_index: Some(number_of_trial),
                                 attempt_id: Some(&id_of_attempt.to_string()),
-                                worker_instance_id: Some(&id_of_worker),
-                                slot_id: Some(slot_index),
+                                runtime_instance_id: Some(&id_of_runtime_instance),
+                                slot_index: Some(slot_index),
                                 outcome: Some(response_outcome),
                             });
                             record_coordinator_event(CoordinatorTraceEvent {
@@ -244,8 +244,8 @@ impl CoordinatorOfSimulations {
                                 trial_id: Some(&id_of_trial.to_string()),
                                 trial_index: Some(number_of_trial),
                                 attempt_id: Some(&id_of_attempt.to_string()),
-                                worker_instance_id: Some(&id_of_worker),
-                                slot_id: Some(slot_index),
+                                runtime_instance_id: Some(&id_of_runtime_instance),
+                                slot_index: Some(slot_index),
                                 outcome: None,
                             });
                             let mut persistence_succeeded = true;
@@ -338,8 +338,8 @@ impl CoordinatorOfSimulations {
                                 trial_id: Some(&id_of_trial.to_string()),
                                 trial_index: Some(number_of_trial),
                                 attempt_id: Some(&id_of_attempt.to_string()),
-                                worker_instance_id: Some(&id_of_worker),
-                                slot_id: Some(slot_index),
+                                runtime_instance_id: Some(&id_of_runtime_instance),
+                                slot_index: Some(slot_index),
                                 outcome: Some(if persistence_succeeded { "committed" } else { "failed" }),
                             });
                             drop(lease);
@@ -349,8 +349,8 @@ impl CoordinatorOfSimulations {
                                 trial_id: Some(&id_of_trial.to_string()),
                                 trial_index: Some(number_of_trial),
                                 attempt_id: Some(&id_of_attempt.to_string()),
-                                worker_instance_id: Some(&id_of_worker),
-                                slot_id: Some(slot_index),
+                                runtime_instance_id: Some(&id_of_runtime_instance),
+                                slot_index: Some(slot_index),
                                 outcome: None,
                             });
                         }

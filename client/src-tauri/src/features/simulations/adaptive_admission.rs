@@ -1,6 +1,6 @@
 //! Runtime downshift of new trial admission when measured memory headroom is low.
 //!
-//! The configured topology is an upper bound, not a promise to keep every slot busy.
+//! The configured Trial-slot capacity is an upper bound, not a promise to keep every slot busy.
 //! Existing Trials are never preempted: this policy only controls whether the coordinator
 //! may claim additional Trials. Capacity is reduced quickly and restored one slot at a time
 //! after a longer healthy window to avoid oscillation.

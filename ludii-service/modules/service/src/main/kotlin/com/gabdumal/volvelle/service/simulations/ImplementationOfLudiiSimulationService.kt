@@ -63,11 +63,11 @@ class ImplementationOfLudiiSimulationService private constructor(
         runtimeAdmission: AdmissionOfLudiiRuntime,
     ) : this(
         executorOfTrial,
-        PRODUCTION_EXECUTION_PARALLELISM,
+        runtimeAdmission.maximumCountOfTrialSlots,
         executorOfTrial::isEligibleForSameJvmConcurrency,
         createExecutionDispatcher(
-            parallelism = PRODUCTION_EXECUTION_PARALLELISM,
-            allowExperimentalConcurrentWorkloads = false,
+            parallelism = runtimeAdmission.maximumCountOfTrialSlots,
+            allowExperimentalConcurrentWorkloads = executorOfTrial.allowExperimentalConcurrentWorkloads,
         ),
         runtimeAdmission,
     )
@@ -133,7 +133,7 @@ class ImplementationOfLudiiSimulationService private constructor(
         )
     private val availableSlotIndices = TreeSet<Int>().apply { addAll(0 until parallelism) }
     private val admissionLock = Any()
-    private val tracer = tracerOfLudiiWorker()
+    private val tracer = tracerOfLudiiRuntime()
     private val inFlight = linkedMapOf<String, Deferred<ResponseOfLudiiTrialExecution>>()
     private var activeExclusiveRequestId: String? = null
     private val shutdownLock = Mutex()
@@ -142,7 +142,7 @@ class ImplementationOfLudiiSimulationService private constructor(
 
     init {
         require(parallelism in PRODUCTION_EXECUTION_PARALLELISM..MAX_EXPERIMENTAL_EXECUTION_PARALLELISM) {
-            "Ludii execution parallelism must be between one and two during Phase 3."
+            "Ludii execution parallelism must be between one and two until later slot-capacity certification."
         }
     }
 
@@ -181,7 +181,7 @@ class ImplementationOfLudiiSimulationService private constructor(
                     availableSlotIndices.remove(slotIndex)
                     val accepted = createAcceptedRequest(request, slotIndex, mayShareJvm)
                     registerAcceptedRequest(request, accepted, mayShareJvm)
-                    tracer.record(request, "admission_accepted", slotId = slotIndex)
+                    tracer.record(request, "admission_accepted", slotIndex = slotIndex)
                     RequestAdmission.Accepted(accepted)
                 }
             }
@@ -216,14 +216,14 @@ class ImplementationOfLudiiSimulationService private constructor(
                 val executeWithDedicatedDispatcher: suspend () -> ResponseOfLudiiTrialExecution = {
                     withContext(executionDispatcher) {
                         val context = currentCoroutineContext()
-                        tracer.record(request, "execution_started", slotId = slotIndex)
+                        tracer.record(request, "execution_started", slotIndex = slotIndex)
                         val observer =
                             object : ObserverOfLudiiTrialExecution {
                                 override fun phaseStarted(phase: PhaseOfLudiiTrialExecution) {
                                     tracer.record(
                                         request,
                                         "phase_started",
-                                        slotId = slotIndex,
+                                        slotIndex = slotIndex,
                                         phase = phase.name.lowercase(),
                                     )
                                 }
@@ -235,7 +235,7 @@ class ImplementationOfLudiiSimulationService private constructor(
                                     tracer.record(
                                         request,
                                         "phase_finished",
-                                        slotId = slotIndex,
+                                        slotIndex = slotIndex,
                                         phase = phase.name.lowercase(),
                                         durationNanoseconds = durationNanoseconds,
                                     )
@@ -276,7 +276,7 @@ class ImplementationOfLudiiSimulationService private constructor(
                 tracer.record(
                     accepted.request,
                     "cancellation_requested",
-                    slotId = accepted.slotIndex,
+                    slotIndex = accepted.slotIndex,
                 )
                 accepted.task.cancel(CancellationException("The Trial RPC request was cancelled."))
             }
@@ -299,7 +299,7 @@ class ImplementationOfLudiiSimulationService private constructor(
             tracer.record(
                 accepted.request,
                 "slot_released",
-                slotId = accepted.slotIndex,
+                slotIndex = accepted.slotIndex,
             )
         }
     }
@@ -313,14 +313,14 @@ class ImplementationOfLudiiSimulationService private constructor(
                 tracer.record(
                     accepted.request,
                     "execution_cancelled",
-                    slotId = accepted.slotIndex,
+                    slotIndex = accepted.slotIndex,
                     outcome = failure.message,
                 )
             failure != null ->
                 tracer.record(
                     accepted.request,
                     "execution_failed",
-                    slotId = accepted.slotIndex,
+                    slotIndex = accepted.slotIndex,
                     outcome = failure.message ?: failure.javaClass.name,
                 )
             else -> {
@@ -337,7 +337,7 @@ class ImplementationOfLudiiSimulationService private constructor(
                 tracer.record(
                     accepted.request,
                     eventType,
-                    slotId = accepted.slotIndex,
+                    slotIndex = accepted.slotIndex,
                     outcome = outcome?.let { it::class.simpleName } ?: "missing_execution_result",
                 )
             }
@@ -366,7 +366,7 @@ class ImplementationOfLudiiSimulationService private constructor(
             tracer.record(
                 accepted.request,
                 "response_completed",
-                slotId = accepted.slotIndex,
+                slotIndex = accepted.slotIndex,
             )
         }
     }
@@ -462,7 +462,7 @@ class ImplementationOfLudiiSimulationService private constructor(
             allowExperimentalConcurrentWorkloads: Boolean,
         ): ExecutorCoroutineDispatcher {
             require(parallelism in PRODUCTION_EXECUTION_PARALLELISM..MAX_EXPERIMENTAL_EXECUTION_PARALLELISM) {
-                "Ludii execution parallelism must be between one and two during Phase 3."
+                "Ludii execution parallelism must be between one and two until later slot-capacity certification."
             }
             require(parallelism == PRODUCTION_EXECUTION_PARALLELISM || allowExperimentalConcurrentWorkloads) {
                 "Two-slot execution requires the source-audited experimental workload allowlist."

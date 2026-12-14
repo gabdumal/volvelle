@@ -114,13 +114,13 @@ mod persistence_tests {
         .unwrap()
     }
 
-    async fn worker_instance_id_for_trial(
+    async fn runtime_instance_id_for_trial(
         database: &sqlx::SqlitePool,
         id_of_simulation: crate::shared::domain::ids::IdOfSimulation,
         number_of_trial: u32,
     ) -> Option<String> {
         sqlx::query_scalar::<_, String>(
-            "SELECT attempt.worker_instance_id FROM trial_attempts AS attempt \
+            "SELECT attempt.runtime_instance_id FROM trial_attempts AS attempt \
              INNER JOIN trials_of_simulation AS trial ON trial.id = attempt.id_of_trial \
              WHERE trial.id_of_simulation = ? AND trial.number_of_trial = ? ORDER BY attempt.attempt_number DESC LIMIT 1",
         )
@@ -402,10 +402,10 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        claim_trial_for_test(&database, *simulation.id(), 1, "worker-1")
+        claim_trial_for_test(&database, *simulation.id(), 1, "runtime-1")
             .await
             .unwrap();
-        claim_trial_for_test(&database, *simulation.id(), 2, "worker-2")
+        claim_trial_for_test(&database, *simulation.id(), 2, "runtime-2")
             .await
             .unwrap();
 
@@ -417,27 +417,27 @@ mod persistence_tests {
         let trial_1 = trials.iter().find(|trial| trial.number() == 1).unwrap();
         assert_eq!(trial_1.status(), StatusOfTrial::Running);
         assert_eq!(
-            worker_instance_id_for_trial(&database, *simulation.id(), 1)
+            runtime_instance_id_for_trial(&database, *simulation.id(), 1)
                 .await
                 .as_deref(),
-            Some("worker-1"),
+            Some("runtime-1"),
         );
 
         let trial_2 = trials.iter().find(|trial| trial.number() == 2).unwrap();
         assert_eq!(trial_2.status(), StatusOfTrial::Running);
         assert_eq!(
-            worker_instance_id_for_trial(&database, *simulation.id(), 2)
+            runtime_instance_id_for_trial(&database, *simulation.id(), 2)
                 .await
                 .as_deref(),
-            Some("worker-2"),
+            Some("runtime-2"),
         );
 
         // The third claim receives the only remaining trial; a fourth claim is exhausted.
-        let third_attempt = claim_trial_for_test(&database, *simulation.id(), 3, "worker-3")
+        let third_attempt = claim_trial_for_test(&database, *simulation.id(), 3, "runtime-3")
             .await
             .unwrap();
         let exhausted_claim =
-            claim_next_pending_trial(&database, *simulation.id(), "worker-4", 0).await;
+            claim_next_pending_trial(&database, *simulation.id(), "runtime-4", 0).await;
         assert!(matches!(exhausted_claim, Ok(None)));
 
         let trials_after_all_claims = list_trials_of_simulation(&database, *simulation.id())
@@ -449,10 +449,10 @@ mod persistence_tests {
             .unwrap();
         assert_eq!(third_trial.status(), StatusOfTrial::Running);
         assert_eq!(
-            worker_instance_id_for_trial(&database, *simulation.id(), 3)
+            runtime_instance_id_for_trial(&database, *simulation.id(), 3)
                 .await
                 .as_deref(),
-            Some("worker-3"),
+            Some("runtime-3"),
         );
         let persisted_third_attempt = attempt_id_for_trial(&database, *simulation.id(), 3).await;
         assert_eq!(persisted_third_attempt, Some(third_attempt.to_string()));
@@ -464,10 +464,10 @@ mod persistence_tests {
             .unwrap();
         assert_eq!(trial_1_after_later_claims.status(), StatusOfTrial::Running);
         assert_eq!(
-            worker_instance_id_for_trial(&database, *simulation.id(), 1)
+            runtime_instance_id_for_trial(&database, *simulation.id(), 1)
                 .await
                 .as_deref(),
-            Some("worker-1"),
+            Some("runtime-1"),
         );
     }
 
@@ -491,10 +491,10 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let first_attempt = claim_trial_for_test(&database, id_of_simulation, 1, "worker-1")
+        let first_attempt = claim_trial_for_test(&database, id_of_simulation, 1, "runtime-1")
             .await
             .unwrap();
-        let second_attempt = claim_trial_for_test(&database, id_of_simulation, 2, "worker-2")
+        let second_attempt = claim_trial_for_test(&database, id_of_simulation, 2, "runtime-2")
             .await
             .unwrap();
 
@@ -576,7 +576,7 @@ mod persistence_tests {
                 .await
                 .unwrap()
                 .unwrap();
-        let exhausted = claim_next_pending_trial(&database, *simulation.id(), "worker-4", 0)
+        let exhausted = claim_next_pending_trial(&database, *simulation.id(), "runtime-4", 0)
             .await
             .unwrap();
 
@@ -588,19 +588,22 @@ mod persistence_tests {
             std::collections::BTreeSet::from([1_u32, 2_u32])
         );
         assert_eq!(third.trial.number(), 3);
-        let worker_of_first_trial =
-            worker_instance_id_for_trial(&database, *simulation.id(), first.trial.number()).await;
-        let worker_of_second_trial =
-            worker_instance_id_for_trial(&database, *simulation.id(), second.trial.number()).await;
-        let worker_of_third_trial =
-            worker_instance_id_for_trial(&database, *simulation.id(), third.trial.number()).await;
+        let runtime_instance_id_of_first_trial =
+            runtime_instance_id_for_trial(&database, *simulation.id(), first.trial.number()).await;
+        let runtime_instance_id_of_second_trial =
+            runtime_instance_id_for_trial(&database, *simulation.id(), second.trial.number()).await;
+        let runtime_instance_id_of_third_trial =
+            runtime_instance_id_for_trial(&database, *simulation.id(), third.trial.number()).await;
         assert_eq!(
-            worker_of_first_trial,
+            runtime_instance_id_of_first_trial,
             Some("runtime-generation-1".to_owned())
         );
-        assert_eq!(worker_of_second_trial, worker_of_first_trial);
         assert_eq!(
-            worker_of_third_trial,
+            runtime_instance_id_of_second_trial,
+            runtime_instance_id_of_first_trial
+        );
+        assert_eq!(
+            runtime_instance_id_of_third_trial,
             Some("runtime-generation-1".to_owned())
         );
         assert!(exhausted.is_none());
@@ -610,7 +613,7 @@ mod persistence_tests {
                 .unwrap()
         );
         let attempt_slots = sqlx::query_as::<_, (String, i64)>(
-            "SELECT worker_instance_id, slot_index FROM trial_attempts \
+            "SELECT runtime_instance_id, slot_index FROM trial_attempts \
              WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?) \
              ORDER BY attempt_number, id",
         )
@@ -636,8 +639,8 @@ mod persistence_tests {
                 .iter()
                 .all(|trial| trial.status() == StatusOfTrial::Running)
         );
-        let distinct_workers = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(DISTINCT worker_instance_id) FROM trial_attempts \
+        let distinct_runtimes = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(DISTINCT runtime_instance_id) FROM trial_attempts \
              WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?)",
         )
         .bind(simulation.id().to_string())
@@ -645,7 +648,7 @@ mod persistence_tests {
         .await
         .unwrap();
         assert_eq!(
-            distinct_workers, 1,
+            distinct_runtimes, 1,
             "all running Trials belong to one runtime generation"
         );
     }

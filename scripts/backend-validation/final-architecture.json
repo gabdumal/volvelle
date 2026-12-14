@@ -157,34 +157,16 @@
     "fixedTrialCount": 20,
     "trialsPerSlot": 10,
     "warmupTrialCount": 3,
-    "topologies": [
-      {
-        "id": "single-jvm-1-slot",
-        "processCapacity": 1,
-        "slotsPerProcess": 1,
-        "globalExecutionSlots": 1,
-        "purpose": "Preferred production baseline: one JVM and one Trial execution slot."
-      },
-      {
-        "id": "single-jvm-multi-slot",
-        "processCapacity": 1,
-        "slotsPerProcess": 2,
-        "globalExecutionSlots": 2,
-        "purpose": "Preferred non-sharded expansion candidate: two audited Trial slots within one JVM."
-      },
-      {
-        "id": "sharded-jvm",
-        "processCapacity": 2,
-        "slotsPerProcess": 1,
-        "globalExecutionSlots": 2,
-        "purpose": "Experimental process-isolation comparator only; sharding is not the preferred production topology."
-      }
+    "trialSlotCounts": [
+      1,
+      2,
+      4,
+      8
     ]
   },
   "runtime": {
     "javaExecutable": "java",
     "cargoManifest": "client/src-tauri/Cargo.toml",
-    "workerLibraryDirectory": "ludii-service/modules/runtime/build/install/ludii-runtime/lib",
     "ludiiVersion": "1.3.14",
     "heapBytes": 1610612736,
     "jvmArguments": [
@@ -192,7 +174,8 @@
       "-Xmx1536m"
     ],
     "dispatcher": "bounded-fixed-thread-pool",
-    "profilingMode": "unprofiled"
+    "profilingMode": "unprofiled",
+    "runtimeLibraryDirectory": "ludii-service/modules/runtime/build/install/ludii-runtime/lib"
   },
   "resources": {
     "requireKnownEffectiveMemoryLimit": true,

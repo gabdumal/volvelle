@@ -376,30 +376,30 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
         "ux_variants_of_prototype_id_of_prototype_key_of_name",
         "ux_single_active_simulation",
         "ux_one_running_attempt_per_trial",
-        "ux_running_attempt_per_worker_slot",
-        "ix_trial_attempts_by_worker",
-        "ix_trial_attempts_by_worker_slot",
+        "ux_running_attempt_per_runtime_slot",
+        "ix_trial_attempts_by_runtime",
+        "ix_trial_attempts_by_runtime_slot",
     ] {
         assert!(indexes.contains(index), "missing index {index}");
     }
     assert!(
-        !indexes.contains("ux_running_trial_per_worker"),
+        !indexes.contains("ux_running_trial_per_runtime"),
         "the obsolete one-running-trial-per-JVM uniqueness index must be absent",
     );
-    let is_unique_worker_index = sqlx::query_scalar::<_, i64>(
-        r#"SELECT "unique" FROM pragma_index_list('trial_attempts') WHERE name = 'ix_trial_attempts_by_worker'"#,
+    let is_unique_runtime_index = sqlx::query_scalar::<_, i64>(
+        r#"SELECT "unique" FROM pragma_index_list('trial_attempts') WHERE name = 'ix_trial_attempts_by_runtime'"#,
     )
     .fetch_one(&database)
     .await
     .unwrap();
-    assert_eq!(is_unique_worker_index, 0);
-    let is_unique_worker_slot_index = sqlx::query_scalar::<_, i64>(
-        r#"SELECT "unique" FROM pragma_index_list('trial_attempts') WHERE name = 'ux_running_attempt_per_worker_slot'"#,
+    assert_eq!(is_unique_runtime_index, 0);
+    let is_unique_runtime_slot_index = sqlx::query_scalar::<_, i64>(
+        r#"SELECT "unique" FROM pragma_index_list('trial_attempts') WHERE name = 'ux_running_attempt_per_runtime_slot'"#,
     )
     .fetch_one(&database)
     .await
     .unwrap();
-    assert_eq!(is_unique_worker_slot_index, 1);
+    assert_eq!(is_unique_runtime_slot_index, 1);
     let trial_columns = names_of_table_columns(&database, "trials_of_simulation").await;
     assert!(
         trial_columns.contains("seed_of_game"),
@@ -410,6 +410,14 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
         "JVM identity belongs to physical attempts, not logical Trials",
     );
     let attempt_columns = names_of_table_columns(&database, "trial_attempts").await;
+    assert!(
+        attempt_columns.contains("runtime_instance_id"),
+        "physical Trial attempts must use the canonical runtime-generation identity",
+    );
+    assert!(
+        !attempt_columns.contains("worker_instance_id"),
+        "the pre-Phase-4 worker identity column is not part of the v1 schema",
+    );
     assert_eq!(
         attempt_columns,
         [
@@ -417,7 +425,7 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
             "id_of_trial",
             "attempt_number",
             "status",
-            "worker_instance_id",
+            "runtime_instance_id",
             "slot_index",
             "started_at",
             "finished_at",
@@ -1096,7 +1104,7 @@ async fn prototype_deletion_cascades_through_the_new_domain_model() {
 }
 
 #[tokio::test]
-async fn simulation_queue_and_worker_safeguards_remain_in_the_new_baseline() {
+async fn simulation_queue_and_runtime_safeguards_remain_in_the_new_baseline() {
     let (_directory, database) = support::temporary_database().await;
     seed_prototype(&database).await;
     seed_options(&database).await;

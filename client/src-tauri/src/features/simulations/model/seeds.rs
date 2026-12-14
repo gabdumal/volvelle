@@ -20,7 +20,7 @@ pub fn fingerprint_of_ludii_source(content: &str) -> String {
 
 /// Generates a fresh, unique signed 64-bit game seed for every trial in one Simulation.
 /// Seeds come directly from the OS CSPRNG and are not derived from configuration,
-/// Trial number, entity IDs, time, or worker topology.
+/// Trial number, entity IDs, time, or runtime slot count.
 pub(crate) fn generate_unique_trial_seeds(
     count_of_trials: u32,
 ) -> Result<Vec<i64>, ErrorOfSimulation> {

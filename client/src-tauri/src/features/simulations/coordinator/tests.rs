@@ -421,13 +421,13 @@ async fn wait_for_status(
     .expect("Simulation did not reach its expected lifecycle state");
 }
 
-async fn worker_instance_id_for_trial(
+async fn runtime_instance_id_for_trial(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
     number_of_trial: u32,
 ) -> Option<String> {
     sqlx::query_scalar::<_, String>(
-        "SELECT attempt.worker_instance_id FROM trial_attempts AS attempt \
+        "SELECT attempt.runtime_instance_id FROM trial_attempts AS attempt \
          INNER JOIN trials_of_simulation AS trial ON trial.id = attempt.id_of_trial \
          WHERE trial.id_of_simulation = ? AND trial.number_of_trial = ? ORDER BY attempt.attempt_number DESC LIMIT 1",
     )
@@ -808,15 +808,15 @@ async fn scheduler_runs_trials_sequentially_and_persists_each_result_and_summary
             .iter()
             .all(|trial| trial.status() == StatusOfTrial::Completed)
     );
-    let count_of_workers = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(DISTINCT worker_instance_id) FROM trial_attempts \
+    let count_of_runtimes = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(DISTINCT runtime_instance_id) FROM trial_attempts \
          WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?)",
     )
     .bind(id_of_simulation.to_string())
     .fetch_one(&database)
     .await
     .unwrap();
-    assert_eq!(count_of_workers, 1);
+    assert_eq!(count_of_runtimes, 1);
     assert!(trials.iter().all(|trial| trial.result().is_some()));
     assert_eq!(summary.count_of_completed_trials, 3);
     assert_eq!(summary.count_of_pending_trials, 0);
@@ -881,18 +881,18 @@ async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
         1,
     );
 
-    let runtime_instance_id = worker_instance_id_for_trial(&database, id_of_simulation, 1)
+    let runtime_instance_id = runtime_instance_id_for_trial(&database, id_of_simulation, 1)
         .await
         .expect("the first running Attempt should have a runtime generation owner");
     assert_eq!(
-        worker_instance_id_for_trial(&database, id_of_simulation, 2)
+        runtime_instance_id_for_trial(&database, id_of_simulation, 2)
             .await
             .as_deref(),
         Some(runtime_instance_id.as_str()),
         "both requests must use the same runtime generation",
     );
     let slot_indices = sqlx::query_scalar::<_, i64>(
-        "SELECT slot_index FROM trial_attempts WHERE worker_instance_id = ? AND status = 'running' ORDER BY slot_index",
+        "SELECT slot_index FROM trial_attempts WHERE runtime_instance_id = ? AND status = 'running' ORDER BY slot_index",
     )
     .bind(&runtime_instance_id)
     .fetch_all(&database)
@@ -919,7 +919,7 @@ async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
     .expect("Trial 2 did not complete before Trial 1");
     worker.wait_for_call(3).await;
     assert_eq!(
-        worker_instance_id_for_trial(&database, id_of_simulation, 3)
+        runtime_instance_id_for_trial(&database, id_of_simulation, 3)
             .await
             .as_deref(),
         Some(runtime_instance_id.as_str()),
@@ -1691,11 +1691,11 @@ async fn a_transport_failed_runtime_generation_is_restarted_for_later_queued_wor
     .await;
 
     let id_of_failed_generation =
-        worker_instance_id_for_trial(&database, id_of_first_simulation, 1)
+        runtime_instance_id_for_trial(&database, id_of_first_simulation, 1)
             .await
             .expect("the failed Attempt must retain its original runtime generation");
     let id_of_replacement_generation =
-        worker_instance_id_for_trial(&database, id_of_second_simulation, 1)
+        runtime_instance_id_for_trial(&database, id_of_second_simulation, 1)
             .await
             .expect("later work must run on a replacement runtime generation");
     assert_ne!(id_of_failed_generation, id_of_replacement_generation);
@@ -1899,10 +1899,10 @@ async fn startup_recovery_marks_interrupted_execution_failed_and_skips_pending_t
     )
     .await
     .unwrap();
-    operations::claim_trial_for_test(&database, id_of_simulation, 1, "interrupted-worker-1")
+    operations::claim_trial_for_test(&database, id_of_simulation, 1, "interrupted-runtime-1")
         .await
         .unwrap();
-    operations::claim_trial_for_test(&database, id_of_simulation, 2, "interrupted-worker-2")
+    operations::claim_trial_for_test(&database, id_of_simulation, 2, "interrupted-runtime-2")
         .await
         .unwrap();
     let factory: Arc<FactoryOfLudiiRuntime> =
@@ -1920,17 +1920,17 @@ async fn startup_recovery_marks_interrupted_execution_failed_and_skips_pending_t
     assert_eq!(simulation.status(), StatusOfSimulation::Failed);
     assert_eq!(trials[0].status(), StatusOfTrial::Failed);
     assert_eq!(
-        worker_instance_id_for_trial(&database, id_of_simulation, 1)
+        runtime_instance_id_for_trial(&database, id_of_simulation, 1)
             .await
             .as_deref(),
-        Some("interrupted-worker-1")
+        Some("interrupted-runtime-1")
     );
     assert_eq!(trials[1].status(), StatusOfTrial::Failed);
     assert_eq!(
-        worker_instance_id_for_trial(&database, id_of_simulation, 2)
+        runtime_instance_id_for_trial(&database, id_of_simulation, 2)
             .await
             .as_deref(),
-        Some("interrupted-worker-2")
+        Some("interrupted-runtime-2")
     );
     assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
     let interrupted_attempts = sqlx::query_scalar::<_, i64>(
@@ -1955,10 +1955,10 @@ async fn startup_recovery_fails_an_interrupted_pause_without_retrying_active_tri
     )
     .await
     .unwrap();
-    operations::claim_trial_for_test(&database, id_of_simulation, 1, "interrupted-worker-1")
+    operations::claim_trial_for_test(&database, id_of_simulation, 1, "interrupted-runtime-1")
         .await
         .unwrap();
-    operations::claim_trial_for_test(&database, id_of_simulation, 2, "interrupted-worker-2")
+    operations::claim_trial_for_test(&database, id_of_simulation, 2, "interrupted-runtime-2")
         .await
         .unwrap();
     operations::transition_simulation(
@@ -2067,23 +2067,23 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
         2,
     );
 
-    let id_of_worker = worker_instance_id_for_trial(&database, id_of_simulation, 1)
+    let id_of_runtime_instance = runtime_instance_id_for_trial(&database, id_of_simulation, 1)
         .await
         .expect("the first running Attempt should have a runtime generation owner");
     assert_eq!(
-        worker_instance_id_for_trial(&database, id_of_simulation, 2)
+        runtime_instance_id_for_trial(&database, id_of_simulation, 2)
             .await
             .as_deref(),
-        Some(id_of_worker.as_str()),
+        Some(id_of_runtime_instance.as_str()),
         "both concurrent Trials must be multiplexed through one runtime generation",
     );
     assert_eq!(coordinator.execution_slot_capacity(), 2);
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 2);
     let slot_indices = sqlx::query_scalar::<_, i64>(
         "SELECT slot_index FROM trial_attempts \
-         WHERE worker_instance_id = ? AND status = 'running' ORDER BY slot_index",
+         WHERE runtime_instance_id = ? AND status = 'running' ORDER BY slot_index",
     )
-    .bind(&id_of_worker)
+    .bind(&id_of_runtime_instance)
     .fetch_all(&database)
     .await
     .unwrap();
@@ -2119,15 +2119,15 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
             .iter()
             .all(|trial| trial.status() == StatusOfTrial::Completed)
     );
-    let distinct_worker_count = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(DISTINCT worker_instance_id) FROM trial_attempts \
+    let distinct_runtime_count = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(DISTINCT runtime_instance_id) FROM trial_attempts \
          WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?)",
     )
     .bind(id_of_simulation.to_string())
     .fetch_one(&database)
     .await
     .unwrap();
-    assert_eq!(distinct_worker_count, 1);
+    assert_eq!(distinct_runtime_count, 1);
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
     coordinator.shutdown_all().await;
 }

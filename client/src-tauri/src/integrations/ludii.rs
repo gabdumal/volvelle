@@ -23,7 +23,7 @@ use crate::integrations::ludii_simulation::{
     GenerationOfLudiiTrialExecution, METHOD_OF_EXECUTE_LUDII_TRIAL, RequestToExecuteLudiiTrial,
     ResponseOfLudiiTrialExecution, ServiceForLudiiTrialExecution, WorkerOfLudiiTrialExecution,
 };
-use crate::shared::domain::ids::IdOfWorkerInstance;
+use crate::shared::domain::ids::IdOfRuntimeInstance;
 use rpc_io::{CallError, Config, Endpoint, Error as RpcError, Framed, Framing, Next, Peer, Router};
 use tauri::{AppHandle, Manager, path::BaseDirectory};
 use tauri_plugin_shell::{
@@ -372,6 +372,7 @@ impl StateOfLudiiService {
         })?;
 
         let jar_classpath_of_ludii_service = directory_of_ludii_service_library.join("*");
+        let runtime_instance_id = IdOfRuntimeInstance::new_v4().to_string();
         let (mut events_of_ludii_service_process, process_of_ludii_service) = application_handle
             .shell()
             .command(executable_of_java.as_os_str())
@@ -379,6 +380,7 @@ impl StateOfLudiiService {
             .arg("-cp")
             .arg(jar_classpath_of_ludii_service.as_os_str())
             .arg(MAIN_CLASS_OF_LUDII_RUNTIME)
+            .env("VOLVELLE_RUNTIME_INSTANCE_ID", runtime_instance_id.clone())
             .current_dir(&working_directory_of_ludii_service)
             .set_raw_out(true)
             .set_process_group(true)
@@ -391,7 +393,6 @@ impl StateOfLudiiService {
         let is_process_alive = Arc::new(AtomicBool::new(true));
         let is_retiring = Arc::new(AtomicBool::new(false));
         let termination = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
-        let runtime_instance_id = IdOfWorkerInstance::new_v4().to_string();
 
         let writer_of_rpc_message = Framed::new(
             StdinOfLudiiServiceProcess {

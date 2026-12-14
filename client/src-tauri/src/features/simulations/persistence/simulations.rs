@@ -67,7 +67,7 @@ pub async fn insert_simulation(
 }
 
 /// Persists a Simulation and its trial identities atomically. Supplied identities
-/// and seed plans are used by the backend validation driver so fixed-work topologies
+/// and seed plans are used by the backend validation driver so fixed-work slot-count comparisons
 /// can be compared without mutating immutable rows after insertion.
 pub(crate) async fn insert_simulation_with_trial_ids_and_seeds(
     database: &SqlitePool,

@@ -42,7 +42,7 @@ use crate::{
         GenerationOfLudiiTrialExecution, METHOD_OF_EXECUTE_LUDII_TRIAL, RequestToExecuteLudiiTrial,
         ResponseOfLudiiTrialExecution, ServiceForLudiiTrialExecution, WorkerOfLudiiTrialExecution,
     },
-    shared::domain::ids::{IdOfSimulation, IdOfTrial},
+    shared::domain::ids::{IdOfRuntimeInstance, IdOfSimulation, IdOfTrial},
 };
 
 use super::{CoordinatorOfSimulations, FactoryOfLudiiRuntime};
@@ -63,11 +63,10 @@ struct ConfigurationOfBackendValidationRun {
     warmup_trial_seeds: Vec<i64>,
     mode: String,
     repetition: u32,
-    process_capacity: usize,
-    slots_per_process: usize,
-    global_execution_slots: usize,
+    runtime_process_count: usize,
+    trial_slot_count: usize,
     java_executable: PathBuf,
-    worker_library_directory: PathBuf,
+    runtime_library_directory: PathBuf,
     jvm_arguments: Vec<String>,
     profiling_mode: String,
     expected_java_version: String,
@@ -126,9 +125,9 @@ struct ResultOfBackendValidationRun {
     ludii_jar_sha256: String,
     profiling_mode: String,
     expected_java_version: String,
-    process_capacity: usize,
-    slots_per_process: usize,
-    global_execution_slots: usize,
+    runtime_process_count: usize,
+    trial_slot_count: usize,
+    runtime_instance_id: Option<String>,
     started_at_unix_milliseconds: u128,
     measurement_started_at_unix_milliseconds: Option<u128>,
     measurement_finished_at_unix_milliseconds: u128,
@@ -138,22 +137,23 @@ struct ResultOfBackendValidationRun {
     abort_requested: bool,
 }
 
-struct WorkerOfBackendValidationProcess {
+struct RuntimeProcessOfBackendValidation {
     peer: Peer,
     child: Arc<Mutex<Child>>,
     stdin: Arc<Mutex<Option<ChildStdin>>>,
     process_id: u32,
+    runtime_instance_id: String,
     jcmd_executable: PathBuf,
     native_memory_report_path: PathBuf,
     native_memory_tracking_enabled: bool,
     is_alive: Arc<AtomicBool>,
 }
 
-struct WriterOfBackendValidationProcess {
+struct WriterOfBackendValidationRuntime {
     stdin: Arc<Mutex<Option<ChildStdin>>>,
 }
 
-impl Write for WriterOfBackendValidationProcess {
+impl Write for WriterOfBackendValidationRuntime {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let mut stdin = self
             .stdin
@@ -186,10 +186,10 @@ impl Write for WriterOfBackendValidationProcess {
     }
 }
 
-impl WorkerOfBackendValidationProcess {
+impl RuntimeProcessOfBackendValidation {
     fn start(
         configuration: &ConfigurationOfBackendValidationRun,
-        worker_trace_directory: &Path,
+        runtime_trace_directory: &Path,
     ) -> Result<Arc<Self>, String> {
         let log_directory = configuration.run_directory.join("logs");
         fs::create_dir_all(&log_directory)
@@ -197,11 +197,12 @@ impl WorkerOfBackendValidationProcess {
         let stderr_path = log_directory.join("runtime.stderr.log");
         let stderr = File::create(&stderr_path)
             .map_err(|error| format!("Could not create runtime stderr log: {error}"))?;
-        let class_path = configuration.worker_library_directory.join("*");
+        let class_path = configuration.runtime_library_directory.join("*");
         if matches!(configuration.profiling_mode.as_str(), "jfr" | "jfr+nmt") {
             fs::create_dir_all(configuration.run_directory.join("profiles"))
                 .map_err(|error| format!("Could not create runtime profile directory: {error}"))?;
         }
+        let runtime_instance_id = IdOfRuntimeInstance::new_v4().to_string();
         let mut command = Command::new(&configuration.java_executable);
         let garbage_collection_log = "-Xlog:gc*:file=logs/gc-runtime-%p.log:time,uptime,level,tags";
         command
@@ -225,7 +226,12 @@ impl WorkerOfBackendValidationProcess {
             .current_dir(&configuration.run_directory)
             .env(
                 "VOLVELLE_BACKEND_TRACE_DIRECTORY",
-                worker_trace_directory.as_os_str(),
+                runtime_trace_directory.as_os_str(),
+            )
+            .env("VOLVELLE_RUNTIME_INSTANCE_ID", &runtime_instance_id)
+            .env(
+                "VOLVELLE_RUNTIME_TRIAL_SLOT_CAPACITY",
+                configuration.trial_slot_count.to_string(),
             )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -251,7 +257,7 @@ impl WorkerOfBackendValidationProcess {
             .ok_or_else(|| "The validation runtime did not expose stdout".to_owned())?;
         let shared_stdin = Arc::new(Mutex::new(Some(stdin)));
         let writer = Framed::new(
-            WriterOfBackendValidationProcess {
+            WriterOfBackendValidationRuntime {
                 stdin: Arc::clone(&shared_stdin),
             },
             Framing::ContentLength,
@@ -294,6 +300,7 @@ impl WorkerOfBackendValidationProcess {
             child: Arc::new(Mutex::new(child)),
             stdin: shared_stdin,
             process_id,
+            runtime_instance_id,
             jcmd_executable,
             native_memory_report_path,
             native_memory_tracking_enabled,
@@ -302,7 +309,7 @@ impl WorkerOfBackendValidationProcess {
     }
 }
 
-impl ServiceForLudiiTrialExecution for WorkerOfBackendValidationProcess {
+impl ServiceForLudiiTrialExecution for RuntimeProcessOfBackendValidation {
     fn execute_trial(
         &self,
         request: &RequestToExecuteLudiiTrial,
@@ -319,14 +326,14 @@ impl ServiceForLudiiTrialExecution for WorkerOfBackendValidationProcess {
     }
 }
 
-impl WorkerOfLudiiTrialExecution for WorkerOfBackendValidationProcess {
+impl WorkerOfLudiiTrialExecution for RuntimeProcessOfBackendValidation {
     fn acquire_generation(self: Arc<Self>) -> Result<GenerationOfLudiiTrialExecution, String> {
         if !self.is_alive() {
             return Err(
                 "The backend-validation runtime process is no longer available.".to_owned(),
             );
         }
-        let runtime_instance_id = self.process_id.to_string();
+        let runtime_instance_id = self.runtime_instance_id.clone();
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = self;
         Ok(GenerationOfLudiiTrialExecution::new(
             worker,
@@ -363,7 +370,7 @@ impl WorkerOfLudiiTrialExecution for WorkerOfBackendValidationProcess {
                 eprintln!("Could not save the NMT report: {error}");
             }
         }
-        // EOF lets the worker drain and close its tracer/JFR recording instead of killing
+        // EOF lets the runtime drain and close its tracer/JFR recording instead of killing
         // the JVM before dumponexit and final telemetry can be flushed.
         if let Ok(mut stdin) = self.stdin.lock() {
             stdin.take();
@@ -410,19 +417,13 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         configuration.count_of_trials > 0,
         "a validation run must include measured Trials"
     );
-    // These fields remain in the pre-Phase-4 campaign input/output contract, but they
-    // are validation-only here. Phase 2 has no process-topology execution dimension.
     assert_eq!(
-        configuration.process_capacity, 1,
-        "Phase 2 uses one runtime"
+        configuration.runtime_process_count, 1,
+        "each Phase 4 campaign point must use exactly one runtime process",
     );
-    assert_eq!(
-        configuration.slots_per_process, 1,
-        "Phase 2 keeps one certified slot"
-    );
-    assert_eq!(
-        configuration.global_execution_slots, 1,
-        "Phase 2 keeps one certified Trial slot",
+    assert!(
+        (1..=2).contains(&configuration.trial_slot_count),
+        "this runtime currently supports one or two Trial slots; larger points require later certification",
     );
     assert!(!configuration.workload.assignments.is_empty());
     assert!(
@@ -447,26 +448,26 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     // The single runtime is shared by warm-up and measured Simulations, so all JVM
     // lifecycle events belong to the campaign-level trace directory. Warm-up CSV
     // artifacts are nested under `warmup/`, but runtime events are not.
-    let worker_trace_directory = configuration.run_directory.join("events");
-    fs::create_dir_all(&worker_trace_directory).expect("the event directory must be creatable");
+    let runtime_trace_directory = configuration.run_directory.join("events");
+    fs::create_dir_all(&runtime_trace_directory).expect("the event directory must be creatable");
 
     let started_at_unix_milliseconds = unix_time_milliseconds();
     let started_at = Instant::now();
     let (_database_directory, database, id_of_variant) =
         database_with_variant_using_source(&source).await;
     let configuration_for_factory = Arc::new(configuration.clone());
-    let worker_trace_directory_for_factory = worker_trace_directory.clone();
+    let runtime_trace_directory_for_factory = runtime_trace_directory.clone();
     let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
-        let worker = WorkerOfBackendValidationProcess::start(
+        let runtime_process = RuntimeProcessOfBackendValidation::start(
             &configuration_for_factory,
-            &worker_trace_directory_for_factory,
+            &runtime_trace_directory_for_factory,
         )?;
-        Ok(worker as Arc<dyn WorkerOfLudiiTrialExecution>)
+        Ok(runtime_process as Arc<dyn WorkerOfLudiiTrialExecution>)
     });
     let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
-        1,
+        configuration.trial_slot_count,
         PublisherOfDatabaseChanges::without_application(),
         None,
     );
@@ -478,6 +479,7 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     let mut measurement_finished_at_unix_milliseconds = None;
     let mut measurement_elapsed_nanoseconds = None;
     let mut completed_trials = 0;
+    let mut runtime_instance_id: Option<String> = None;
     let mut abort_requested = false;
 
     if configuration.warmup_trial_count > 0 {
@@ -515,10 +517,11 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
             &database,
             id_of_warmup_simulation,
             &warmup_configuration,
-            &worker_trace_directory,
+            &runtime_trace_directory,
         )
         .await;
         completed_warmup_trials = counts.completed_trials;
+        runtime_instance_id = counts.runtime_instance_id;
         if !abort_requested {
             assert_eq!(
                 warmup_simulation.status(),
@@ -550,8 +553,8 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
             trial_id: None,
             trial_index: None,
             attempt_id: None,
-            worker_instance_id: None,
-            slot_id: None,
+            runtime_instance_id: None,
+            slot_index: None,
             outcome: None,
         });
         let measurement_started = Instant::now();
@@ -578,10 +581,20 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
             &database,
             id_of_simulation,
             &configuration,
-            &worker_trace_directory,
+            &runtime_trace_directory,
         )
         .await;
         completed_trials = counts.completed_trials;
+        if let Some(measured_runtime_instance_id) = counts.runtime_instance_id {
+            assert!(
+                runtime_instance_id
+                    .as_ref()
+                    .is_none_or(|warmup_runtime_instance_id| warmup_runtime_instance_id
+                        == &measured_runtime_instance_id),
+                "warm-up and measured Trials must use the same runtime generation",
+            );
+            runtime_instance_id = Some(measured_runtime_instance_id);
+        }
         if !abort_requested {
             assert_eq!(completed_trials, configuration.count_of_trials);
         }
@@ -593,8 +606,8 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
             trial_id: None,
             trial_index: None,
             attempt_id: None,
-            worker_instance_id: None,
-            slot_id: None,
+            runtime_instance_id: None,
+            slot_index: None,
             outcome: Some(if abort_requested {
                 "aborted"
             } else {
@@ -608,7 +621,7 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     }
 
     let ludii_jar = configuration
-        .worker_library_directory
+        .runtime_library_directory
         .join("Ludii-1.3.14.jar");
     let ludii_jar_sha256 = hexadecimal_sha256(
         &fs::read(&ludii_jar).expect("the configured Ludii runtime JAR must be readable"),
@@ -641,9 +654,9 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         ludii_jar_sha256,
         profiling_mode: configuration.profiling_mode,
         expected_java_version: configuration.expected_java_version,
-        process_capacity: configuration.process_capacity,
-        slots_per_process: configuration.slots_per_process,
-        global_execution_slots: configuration.global_execution_slots,
+        runtime_process_count: configuration.runtime_process_count,
+        trial_slot_count: configuration.trial_slot_count,
+        runtime_instance_id,
         started_at_unix_milliseconds,
         measurement_started_at_unix_milliseconds,
         measurement_finished_at_unix_milliseconds: measurement_finished_at_unix_milliseconds
@@ -833,13 +846,13 @@ async fn write_trial_artifacts(
     database: &sqlx::SqlitePool,
     id_of_simulation: IdOfSimulation,
     configuration: &ConfigurationOfBackendValidationRun,
-    worker_trace_directory: &Path,
+    runtime_trace_directory: &Path,
 ) -> ResultOfBackendValidationRunCounts {
     let execution_durations_nanoseconds =
-        read_worker_execution_durations_nanoseconds(worker_trace_directory);
+        read_runtime_execution_durations_nanoseconds(runtime_trace_directory);
     let rows = sqlx::query(
         "SELECT trial.id, trial.number_of_trial, trial.seed_of_game, trial.status, trial.json_of_result, \
-         attempt.id AS id_of_attempt, attempt.worker_instance_id, attempt.slot_index \
+         attempt.id AS id_of_attempt, attempt.runtime_instance_id, attempt.slot_index \
          FROM trials_of_simulation AS trial \
          LEFT JOIN trial_attempts AS attempt ON attempt.id_of_trial = trial.id \
          WHERE trial.id_of_simulation = ? ORDER BY trial.number_of_trial",
@@ -849,7 +862,7 @@ async fn write_trial_artifacts(
     .await
     .expect("the validation trial records must be queryable");
     let mut csv = String::from(
-        "trialId,trialIndex,gameSeed,status,attemptId,workerInstanceId,slotIndex,workerExecutionDurationNanoseconds,playbackDurationMilliseconds,sourceSha256,optionConfigurationSha256,agentConfigurationSha256,ludiiJarSha256\n",
+        "trialId,trialIndex,gameSeed,status,attemptId,runtimeInstanceId,slotIndex,runtimeExecutionDurationNanoseconds,playbackDurationMilliseconds,sourceSha256,optionConfigurationSha256,agentConfigurationSha256,ludiiJarSha256\n",
     );
     let option_configuration_sha256 = hexadecimal_sha256(
         &serde_json::to_vec(&configuration.workload.option_selections)
@@ -862,12 +875,13 @@ async fn write_trial_artifacts(
     let ludii_jar_sha256 = hexadecimal_sha256(
         &fs::read(
             configuration
-                .worker_library_directory
+                .runtime_library_directory
                 .join("Ludii-1.3.14.jar"),
         )
         .expect("the Ludii JAR must be readable"),
     );
     let mut completed_trials = 0_u32;
+    let mut runtime_instance_ids = std::collections::BTreeSet::new();
     for row in rows {
         let id_of_trial: String = row.get("id");
         let number_of_trial: i64 = row.get("number_of_trial");
@@ -875,8 +889,14 @@ async fn write_trial_artifacts(
         let status: String = row.get("status");
         let result: Option<String> = row.get("json_of_result");
         let id_of_attempt: Option<String> = row.get("id_of_attempt");
-        let worker_instance_id: Option<String> = row.get("worker_instance_id");
+        let runtime_instance_id: Option<String> = row.get("runtime_instance_id");
         let slot_index: Option<i64> = row.get("slot_index");
+        if let Some(runtime_instance_id) = runtime_instance_id
+            .as_deref()
+            .filter(|value| !value.is_empty())
+        {
+            runtime_instance_ids.insert(runtime_instance_id.to_owned());
+        }
         if status == "completed" || status == "truncated" {
             completed_trials += 1;
         }
@@ -891,7 +911,7 @@ async fn write_trial_artifacts(
             seed_of_game,
             csv_field(&status),
             csv_field(id_of_attempt.as_deref().unwrap_or("")),
-            csv_field(worker_instance_id.as_deref().unwrap_or("")),
+            csv_field(runtime_instance_id.as_deref().unwrap_or("")),
             slot_index.map_or_else(String::new, |value| value.to_string()),
             execution_durations_nanoseconds
                 .get(&id_of_trial)
@@ -903,15 +923,22 @@ async fn write_trial_artifacts(
             ludii_jar_sha256,
         ));
     }
+    assert!(
+        runtime_instance_ids.len() <= 1,
+        "one campaign point must not span multiple runtime generations",
+    );
     let path = configuration.run_directory.join("trials.csv");
     fs::write(path, csv).expect("the trial artifact must be persisted");
-    ResultOfBackendValidationRunCounts { completed_trials }
+    ResultOfBackendValidationRunCounts {
+        completed_trials,
+        runtime_instance_id: runtime_instance_ids.into_iter().next(),
+    }
 }
 
-/// Reads worker execution intervals using monotonic timestamps from each JVM's own trace.
+/// Reads runtime execution intervals using monotonic timestamps from each JVM's own trace.
 /// The interval includes request execution from `execution_started` through its terminal
 /// event, but excludes coordinator admission and persistence time.
-fn read_worker_execution_durations_nanoseconds(events_directory: &Path) -> BTreeMap<String, u64> {
+fn read_runtime_execution_durations_nanoseconds(events_directory: &Path) -> BTreeMap<String, u64> {
     let mut started: BTreeMap<String, (u64, u64)> = BTreeMap::new();
     let mut durations = BTreeMap::new();
     let Ok(entries) = fs::read_dir(events_directory) else {
@@ -923,7 +950,7 @@ fn read_worker_execution_durations_nanoseconds(events_directory: &Path) -> BTree
         if !path
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with("jvm-") && name.ends_with(".jsonl"))
+            .is_some_and(|name| name.starts_with("runtime-") && name.ends_with(".jsonl"))
         {
             continue;
         }
@@ -963,6 +990,7 @@ fn read_worker_execution_durations_nanoseconds(events_directory: &Path) -> BTree
 
 struct ResultOfBackendValidationRunCounts {
     completed_trials: u32,
+    runtime_instance_id: Option<String>,
 }
 
 fn sibling_executable(java_executable: &Path, executable: &str) -> PathBuf {
@@ -1006,7 +1034,7 @@ fn unix_time_milliseconds() -> u128 {
 }
 
 fn feed_stdout_bytes_into_endpoint(
-    endpoint: &mut Endpoint<(), Framed<WriterOfBackendValidationProcess>>,
+    endpoint: &mut Endpoint<(), Framed<WriterOfBackendValidationRuntime>>,
     bytes: &[u8],
 ) -> Result<(), String> {
     let mut bytes_consumed = 0;
@@ -1046,7 +1074,7 @@ mod tests {
 
     use super::{
         NAME_OF_MEASURED_VALIDATION_SIMULATION, NAME_OF_WARMUP_VALIDATION_SIMULATION,
-        read_worker_execution_durations_nanoseconds,
+        read_runtime_execution_durations_nanoseconds,
     };
 
     #[test]
@@ -1063,17 +1091,17 @@ mod tests {
     }
 
     #[test]
-    fn worker_execution_duration_uses_one_jvms_monotonic_clock() {
+    fn runtime_execution_duration_uses_one_jvms_monotonic_clock() {
         let nonce = SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("system clock must be after the Unix epoch")
             .as_nanos();
         let directory = std::env::temp_dir().join(format!(
-            "volvelle-worker-duration-{}-{nonce}",
+            "volvelle-runtime-duration-{}-{nonce}",
             std::process::id()
         ));
         fs::create_dir_all(&directory).expect("the temporary trace directory must be created");
-        let trace = directory.join("jvm-41.jsonl");
+        let trace = directory.join("runtime-test.jsonl");
         fs::write(
             &trace,
             concat!(
@@ -1085,7 +1113,7 @@ mod tests {
         )
         .expect("the temporary trace must be written");
 
-        let durations = read_worker_execution_durations_nanoseconds(&directory);
+        let durations = read_runtime_execution_durations_nanoseconds(&directory);
 
         assert_eq!(durations.get("trial-1"), Some(&123_456));
         assert!(!durations.contains_key("trial-2"));
@@ -1093,22 +1121,22 @@ mod tests {
     }
 
     #[test]
-    fn shared_worker_trace_contains_warmup_and_measured_trial_durations() {
+    fn shared_runtime_trace_contains_warmup_and_measured_trial_durations() {
         let nonce = SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("system clock must be after the Unix epoch")
             .as_nanos();
         let run_directory = std::env::temp_dir().join(format!(
-            "volvelle-shared-worker-trace-{}-{nonce}",
+            "volvelle-shared-runtime-trace-{}-{nonce}",
             std::process::id()
         ));
-        let worker_trace_directory = run_directory.join("events");
+        let runtime_trace_directory = run_directory.join("events");
         let warmup_artifact_directory = run_directory.join("warmup");
-        fs::create_dir_all(&worker_trace_directory)
-            .expect("the campaign worker trace directory must be created");
+        fs::create_dir_all(&runtime_trace_directory)
+            .expect("the campaign runtime trace directory must be created");
         fs::create_dir_all(&warmup_artifact_directory)
             .expect("the warm-up artifact directory must be created");
-        let trace = worker_trace_directory.join("jvm-41.jsonl");
+        let trace = runtime_trace_directory.join("runtime-test.jsonl");
         fs::write(
             &trace,
             concat!(
@@ -1118,16 +1146,16 @@ mod tests {
                 "{\"processId\":41,\"trialId\":\"measured-trial-1\",\"eventType\":\"execution_completed\",\"monotonicNanoseconds\":500}\n"
             ),
         )
-        .expect("the shared worker trace must be written");
+        .expect("the shared runtime trace must be written");
 
-        let durations = read_worker_execution_durations_nanoseconds(&worker_trace_directory);
+        let durations = read_runtime_execution_durations_nanoseconds(&runtime_trace_directory);
 
         assert_eq!(durations.get("warmup-trial-1"), Some(&100));
         assert_eq!(durations.get("measured-trial-1"), Some(&200));
         assert!(
-            read_worker_execution_durations_nanoseconds(&warmup_artifact_directory.join("events"))
+            read_runtime_execution_durations_nanoseconds(&warmup_artifact_directory.join("events"))
                 .is_empty(),
-            "warm-up artifact directories do not own separate worker event traces"
+            "warm-up artifact directories do not own separate runtime event traces"
         );
         fs::remove_dir_all(run_directory)
             .expect("the temporary campaign directory must be removed");

@@ -12,10 +12,10 @@ internal class ValidatorOfLudiiTrialRequest(
         val ludiiVersion = actualLudiiVersion()
         val javaVersion = actualJavaVersion()
         require(request.expectedLudiiVersion == ludiiVersion) {
-            "The simulation expects Ludii ${request.expectedLudiiVersion}, but this worker runs $ludiiVersion."
+            "The simulation expects Ludii ${request.expectedLudiiVersion}, but this runtime runs $ludiiVersion."
         }
         require(request.expectedJavaVersion == javaVersion) {
-            "The simulation expects Java ${request.expectedJavaVersion}, but this worker runs $javaVersion."
+            "The simulation expects Java ${request.expectedJavaVersion}, but this runtime runs $javaVersion."
         }
     }
 

@@ -191,7 +191,7 @@ class ExecutorOfLudiiTrial(
         checkpoint()
         val context = Context(game, Trial(game))
         context.rng().restoreState(SplitMix64(request.seedOfGame).saveState())
-        tracerOfLudiiWorker().record(request, "game_seed_applied", outcome = request.seedOfGame.toString())
+        tracerOfLudiiRuntime().record(request, "game_seed_applied", outcome = request.seedOfGame.toString())
         game.start(context)
         checkpoint()
         val countOfSetupMoves = context.trial().numMoves()
@@ -208,7 +208,8 @@ class ExecutorOfLudiiTrial(
 
     /**
      * Returns whether a request may overlap another Trial in this JVM. All other requests
-     * remain valid but must acquire an isolated process lease and execute alone in their shard.
+     * remain valid but must acquire exclusive admission within the shared runtime and execute
+     * without overlapping another Trial.
      */
     internal fun isEligibleForSameJvmConcurrency(request: RequestToExecuteLudiiTrial): Boolean {
         if (!allowExperimentalConcurrentWorkloads || request.selections.isNotEmpty()) {
