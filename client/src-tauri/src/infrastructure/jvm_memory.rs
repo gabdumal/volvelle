@@ -30,7 +30,6 @@ const MINIMUM_NATIVE_OVERHEAD_BYTES: u64 = 512 * BYTES_PER_MEBIBYTE;
 const NATIVE_OVERHEAD_DIVISOR: u64 = 2;
 const MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES: u64 = 1_536 * BYTES_PER_MEBIBYTE;
 const UNKNOWN_MEMORY_LIMIT_PROCESS_CAPACITY: usize = 1;
-const RESERVED_PROCESS_COUNT_FOR_SIDECAR: usize = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceOfJvmMemoryLimit {
@@ -144,7 +143,7 @@ impl Drop for InnerOfJvmProcessReservation {
 
 impl AdmissionOfJvmProcesses {
     /// Detects a memory limit once at application startup and creates the immutable
-    /// global reservation budget shared by the sidecar and all simulation workers.
+    /// global reservation budget for the single Ludii runtime JVM.
     pub fn detect(capabilities: &CapabilitiesOfMachine) -> Self {
         let (maximum_heap_mebibytes, source_of_heap_configuration) =
             resolve_maximum_heap_configuration(env::var(ENV_OF_JVM_MAX_HEAP_MEBIBYTES).ok());
@@ -272,11 +271,9 @@ impl AdmissionOfJvmProcesses {
         }
     }
 
-    /// Maximum simulation workers after keeping one process slot available for the
-    /// lazily started inspection/compilation sidecar.
-    pub fn maximum_simulation_worker_process_count(&self) -> usize {
-        self.maximum_process_count()
-            .saturating_sub(RESERVED_PROCESS_COUNT_FOR_SIDECAR)
+    /// Whether the single unified Ludii runtime fits the current memory admission plan.
+    pub fn can_admit_ludii_runtime(&self) -> bool {
+        self.maximum_process_count() > 0
     }
 
     pub fn maximum_process_count(&self) -> usize {
@@ -288,7 +285,7 @@ impl AdmissionOfJvmProcesses {
     }
 
     /// Reserves the estimated aggregate memory cost before Java is spawned. The
-    /// compare/exchange is the single Rust-owned admission point for all JVM shards.
+    /// compare/exchange is the single Rust-owned admission point for the unified runtime child.
     pub fn try_reserve(
         &self,
         process_kind: &'static str,
@@ -344,9 +341,12 @@ impl AdmissionOfJvmProcesses {
         )
     }
 
-    pub fn message_when_no_simulation_worker_is_admissible(&self) -> String {
+    pub fn message_when_ludii_runtime_is_not_admissible(&self) -> String {
         format!(
-            "The current memory budget leaves no simulation-worker process slot after reserving one JVM for the shared inspection/compilation sidecar. {} Reduce VOLVELLE_JVM_MAX_HEAP_MIB or free system memory, then restart Volvelle.",
+            concat!(
+                "The current memory budget cannot admit the unified Ludii runtime. {} ",
+                "Reduce VOLVELLE_JVM_MAX_HEAP_MIB or free system memory, then restart Volvelle.",
+            ),
             self.inner
                 .plan
                 .describe_capacity(self.active_process_count())
@@ -943,7 +943,7 @@ mod tests {
         };
 
         assert_eq!(fallback.maximum_process_count, 1);
-        assert_eq!(admission.maximum_simulation_worker_process_count(), 0);
+        assert!(admission.can_admit_ludii_runtime());
         assert_eq!(
             fallback.source_of_memory_limit.as_str(),
             "conservative_fallback"
@@ -961,10 +961,10 @@ mod tests {
 
         let reservation = admission.try_reserve("test_worker").unwrap();
         assert_eq!(admission.active_process_count(), 1);
-        assert!(admission.try_reserve("test_sidecar").is_err());
+        assert!(admission.try_reserve("test_runtime").is_err());
         drop(reservation);
         assert_eq!(admission.active_process_count(), 0);
-        assert!(admission.try_reserve("test_sidecar").is_ok());
+        assert!(admission.try_reserve("test_runtime").is_ok());
     }
 
     #[test]
@@ -1013,7 +1013,7 @@ mod tests {
             }),
         };
 
-        assert_eq!(admission.maximum_simulation_worker_process_count(), 0);
+        assert!(!admission.can_admit_ludii_runtime());
         assert!(admission.try_reserve("test_worker").is_err());
         assert_eq!(admission.active_process_count(), 0);
     }

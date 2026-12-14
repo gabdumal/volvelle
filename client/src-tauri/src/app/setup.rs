@@ -16,7 +16,6 @@ use crate::{
     infrastructure::{
         database::connect_database,
         database_changes::PublisherOfDatabaseChanges,
-        execution_topology::ConfigurationOfLudiiExecutionTopology,
         jvm_memory::AdmissionOfJvmProcesses,
         logging::initialize_logging,
         machine_resources::{
@@ -321,37 +320,26 @@ pub fn run() {
                 AdmissionOfJvmProcesses::detect(&capabilities_of_machine);
             let state_of_machine_settings =
                 StateOfMachineSettings::load(store_of_machine_settings);
-            let topology_of_ludii_workers =
-                ConfigurationOfLudiiExecutionTopology::from_environment()
-                    .map_err(std::io::Error::other)?;
-            let maximum_simulation_worker_process_count =
-                admission_of_jvm_processes.maximum_simulation_worker_process_count();
             let requested_execution_slot_capacity = state_of_machine_settings
                 .preference()
                 .effective_capacity(capabilities_of_machine.available_parallelism);
-            let capacity_of_ludii_workers = topology_of_ludii_workers.capacity_for(
-                state_of_machine_settings.preference(),
-                capabilities_of_machine.available_parallelism,
-                maximum_simulation_worker_process_count,
-            );
+            let execution_slot_capacity = if admission_of_jvm_processes.can_admit_ludii_runtime() {
+                requested_execution_slot_capacity.min(1)
+            } else {
+                0
+            };
             tracing::info!(
                 available_parallelism = capabilities_of_machine.available_parallelism,
                 requested_execution_slot_capacity,
-                process_capacity = capacity_of_ludii_workers.process_capacity,
-                execution_slot_capacity = capacity_of_ludii_workers.execution_slot_capacity,
-                slots_per_process = topology_of_ludii_workers.slots_per_process,
-                maximum_jvm_process_count = admission_of_jvm_processes.maximum_process_count(),
-                maximum_simulation_worker_process_count,
-                "Configured the memory-guarded Ludii JVM shard and execution-slot topology"
+                execution_slot_capacity,
+                runtime_memory_admission = admission_of_jvm_processes.can_admit_ludii_runtime(),
+                "Configured the single Ludii runtime and conservative Trial-slot capacity"
             );
-            if capacity_of_ludii_workers.execution_slot_capacity
-                < requested_execution_slot_capacity
-            {
+            if execution_slot_capacity < requested_execution_slot_capacity {
                 tracing::warn!(
                     requested_execution_slot_capacity,
-                    process_capacity = capacity_of_ludii_workers.process_capacity,
-                    execution_slot_capacity = capacity_of_ludii_workers.execution_slot_capacity,
-                    "The global JVM memory budget reduced the requested trial-slot capacity"
+                    execution_slot_capacity,
+                    "The single-runtime rollout is conservatively limited to one Trial slot"
                 );
             }
             application.manage(capabilities_of_machine);
@@ -366,14 +354,13 @@ pub fn run() {
                 database_changes: publisher_of_database_changes.clone(),
             });
 
-            // The prototype creation workflow uses this persistent sidecar to inspect
-            // Ludii sources and compile the candidate configurations for its variant materialization.
-            // Construct the sidecar runtime without starting Java. The process is started
-            // only when inspection, compilation, or agent discovery is first requested.
-            application.manage(RuntimeOfLudii::start(
+            // One lazy runtime serves prototype inspection, compilation, agent discovery,
+            // and Trial execution. Merely launching the desktop application does not start Java.
+            let ludii_runtime = RuntimeOfLudii::start(
                 application.handle(),
                 admission_of_jvm_processes.clone(),
-            ));
+            );
+            application.manage(ludii_runtime.clone());
 
             // Prime sysinfo's CPU counters before the first published measurement and
             // seed the adaptive admission policy from the same current memory source
@@ -383,12 +370,10 @@ pub fn run() {
             let admission_for_monitor = admission_of_jvm_processes.clone();
 
             let coordinator = CoordinatorOfSimulations::new(
-                application.handle().clone(),
+                ludii_runtime,
                 database.clone(),
                 publisher_of_database_changes.clone(),
-                capacity_of_ludii_workers.process_capacity,
-                topology_of_ludii_workers.slots_per_process,
-                capacity_of_ludii_workers.execution_slot_capacity,
+                execution_slot_capacity,
                 admission_of_jvm_processes,
             );
             let initial_available_memory = admission_for_monitor.current_available_memory_bytes(
@@ -460,7 +445,7 @@ pub fn run() {
                 tauri::async_runtime::block_on(watcher_of_database.shutdown());
             }
             if let Some(ludii_runtime) = application_handle.try_state::<RuntimeOfLudii>() {
-                ludii_runtime.shutdown();
+                ludii_runtime.shutdown_and_wait();
             }
         }
     });

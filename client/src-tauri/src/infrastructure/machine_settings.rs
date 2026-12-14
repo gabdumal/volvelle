@@ -17,9 +17,9 @@ const KEY_OF_TRIAL_SLOT_PREFERENCE: &str = "trialSlots";
 
 /// User preference for the maximum number of concurrently executing Trials.
 ///
-/// Trial slots are a concurrency ceiling, not a JVM process count, CPU-thread,
-/// CPU-utilization, or memory-allocation limit. Rust separately derives shard count
-/// from the admitted process budget and the configured number of slots per JVM.
+/// Trial slots are a concurrency ceiling in the single Ludii JVM, not a JVM process
+/// count, CPU-thread, CPU-utilization, or memory-allocation limit. Runtime admission
+/// and workload certification may further reduce the effective slot capacity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 #[derive(Default)]

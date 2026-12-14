@@ -1,11 +1,10 @@
 use sha2::{Digest, Sha256};
 
 use super::*;
-use crate::integrations::ludii_simulation::ConfigurationOfAgentForTrial;
-use crate::{
-    features::simulations::worker_pool::ModeOfLudiiTrialSlot,
-    infrastructure::backend_validation_trace::{CoordinatorTraceEvent, record_coordinator_event},
+use crate::infrastructure::backend_validation_trace::{
+    CoordinatorTraceEvent, record_coordinator_event,
 };
+use crate::integrations::ludii_simulation::ConfigurationOfAgentForTrial;
 
 const FINGERPRINT_OF_CONCURRENT_TIC_TAC_TOE_SOURCE: &str =
     "1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab";
@@ -32,21 +31,25 @@ impl CoordinatorOfSimulations {
         let configuration = simulation.configuration().clone();
         let mut executions = tokio::task::JoinSet::new();
         let mut receiver_of_adaptive_admission = self.adaptive_trial_admission.subscribe();
-        let failure_message = (self.worker_pool.execution_slot_capacity() == 0).then(|| {
+        let failure_message = (self.runtime_supervisor.execution_slot_capacity() == 0).then(|| {
             self.memory_admission.as_ref().map_or_else(
                 || "No simulation execution slots are configured.".to_owned(),
-                |admission| admission.message_when_no_simulation_worker_is_admissible(),
+                |admission| admission.message_when_ludii_runtime_is_not_admissible(),
             )
         });
         let mut dispatch_enabled = failure_message.is_none();
         let mut failure_message = failure_message;
 
         loop {
-            // Fill every currently available trial slot before waiting for a result.
-            // A process shard may expose several logical slots. Non-eligible workloads
-            // acquire an exclusive process lease and may temporarily use fewer slots
-            // than the global ceiling when the process budget is smaller.
-            while dispatch_enabled && executions.len() < *receiver_of_adaptive_admission.borrow() {
+            // Fill every currently available slot before waiting for a result. Workloads
+            // not certified for concurrency use one exclusive logical slot in this same JVM.
+            while dispatch_enabled
+                && executions.len()
+                    < execution_concurrency_limit(
+                        *receiver_of_adaptive_admission.borrow(),
+                        is_eligible_for_same_runtime_concurrency(&configuration),
+                    )
+            {
                 if !self.is_dispatch_allowed(id, &receiver).await {
                     dispatch_enabled = false;
                     break;
@@ -64,17 +67,10 @@ impl CoordinatorOfSimulations {
                     }
                 }
 
-                let mode_of_slot = if is_eligible_for_same_jvm_concurrency(&configuration) {
-                    ModeOfLudiiTrialSlot::Shared
-                } else {
-                    ModeOfLudiiTrialSlot::Isolated
-                };
-                let lease = match self.worker_pool.try_acquire(mode_of_slot).await {
+                let lease = match self.runtime_supervisor.try_acquire().await {
                     Ok(Some(lease)) => lease,
                     Ok(None) => {
-                        // Do not wait for an isolated process lease while completed
-                        // requests are queued in the JoinSet. Persisting those results
-                        // releases process and trial-slot capacity for the next pass.
+                        // Persist completed results before trying to fill the next slot.
                         break;
                     }
                     Err(error) => {
@@ -108,7 +104,12 @@ impl CoordinatorOfSimulations {
                 // Memory pressure may have changed while a JVM was starting. Recheck
                 // immediately before the durable trial claim so no new work slips past
                 // a newly reduced admission ceiling.
-                if executions.len() >= *receiver_of_adaptive_admission.borrow() {
+                if executions.len()
+                    >= execution_concurrency_limit(
+                        *receiver_of_adaptive_admission.borrow(),
+                        is_eligible_for_same_runtime_concurrency(&configuration),
+                    )
+                {
                     drop(lease);
                     break;
                 }
@@ -217,7 +218,7 @@ impl CoordinatorOfSimulations {
                             id_of_worker,
                             slot_index,
                             response,
-                            mut lease,
+                            lease,
                         ))) => {
                             let response_outcome = match &response {
                                 Ok(response) => match &response.outcome {
@@ -447,7 +448,7 @@ impl CoordinatorOfSimulations {
 
     /// Acknowledges lifecycle directives only at trial boundaries. A pause drains
     /// the current simulation run and returns control to the global queue scheduler;
-    /// resume will enqueue it at the FIFO tail and may reuse a live pooled worker.
+    /// resume will enqueue it at the FIFO tail and may reuse the live runtime generation.
     pub(super) async fn wait_at_trial_boundary(
         &self,
         id: IdOfSimulation,
@@ -618,10 +619,21 @@ fn request_of_trial(
     }
 }
 
-/// Mirrors the Kotlin adapter's deliberately narrow same-JVM allowlist. This Rust-side
-/// classification selects a shared versus isolated logical lease; Kotlin independently
-/// validates the request and the compiled Ludii Game before allowing overlap.
-pub(super) fn is_eligible_for_same_jvm_concurrency(
+/// Mirrors the Kotlin adapter's deliberately narrow same-runtime allowlist. This Rust-side
+/// classification limits unverified workloads to one slot; Kotlin independently validates
+/// the request and compiled Ludii Game before allowing overlap.
+fn execution_concurrency_limit(
+    effective_slot_capacity: usize,
+    is_concurrent_workload: bool,
+) -> usize {
+    if is_concurrent_workload {
+        effective_slot_capacity
+    } else {
+        effective_slot_capacity.min(1)
+    }
+}
+
+pub(super) fn is_eligible_for_same_runtime_concurrency(
     configuration: &ConfigurationOfSimulation,
 ) -> bool {
     if !configuration.variant.selections.is_empty()
@@ -665,7 +677,7 @@ mod tests {
         shared::domain::ids::{IdOfSimulation, IdOfVariant},
     };
 
-    use super::{is_eligible_for_same_jvm_concurrency, request_of_trial};
+    use super::{is_eligible_for_same_runtime_concurrency, request_of_trial};
 
     const SOURCE_OF_REVIEWED_TIC_TAC_TOE: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -727,18 +739,18 @@ mod tests {
     #[test]
     fn shares_only_the_exact_reviewed_two_player_random_assignment() {
         let configuration = configuration(vec![assignment(1, 1), assignment(2, 2)]);
-        assert!(is_eligible_for_same_jvm_concurrency(&configuration));
+        assert!(is_eligible_for_same_runtime_concurrency(&configuration));
     }
 
     #[test]
     fn rejects_duplicate_or_missing_player_positions_from_the_shared_jvm_allowlist() {
         let configuration = configuration(vec![assignment(1, 1), assignment(1, 1)]);
-        assert!(!is_eligible_for_same_jvm_concurrency(&configuration));
+        assert!(!is_eligible_for_same_runtime_concurrency(&configuration));
     }
 
     #[test]
     fn rejects_assignments_that_do_not_match_their_player_slots() {
         let configuration = configuration(vec![assignment(1, 2), assignment(2, 1)]);
-        assert!(!is_eligible_for_same_jvm_concurrency(&configuration));
+        assert!(!is_eligible_for_same_runtime_concurrency(&configuration));
     }
 }

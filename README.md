@@ -2,7 +2,7 @@
 
 Volvelle is a local-first desktop workspace for tabletop-game design and experimentation. A project contains prototypes; a prototype preserves an immutable Ludii game description and its inspected Options, Items, and Origin definitions; a variant is a compiled, complete Option–Item selection; and a Simulation runs repeated Trials for one variant against selected agents.
 
-The desktop application uses React, TypeScript, TanStack Router/Query/Form, Tauri 2, Rust, SQLite, Kotlin/JVM, and Ludii 1.3.14. Rust owns Volvelle's domain state, persistence, Simulation FIFO/lifecycle, Trial dispatch, and runtime supervision. Kotlin adapts Ludii and executes Trials. The Kotlin application is now one `:runtime` composition root with a shared loader, one JSON-RPC service surface, and a fair runtime admission gate. Rust still has separate transitional inspection and simulation process supervisors; Phase 2 will replace them with one supervisor and one JVM process.
+The desktop application uses React, TypeScript, TanStack Router/Query/Form, Tauri 2, Rust, SQLite, Kotlin/JVM, and Ludii 1.3.14. Rust owns Volvelle's domain state, persistence, Simulation FIFO/lifecycle, Trial dispatch, and runtime supervision. Kotlin adapts Ludii and executes Trials. The Kotlin application is one `:runtime` composition root with a shared loader, one JSON-RPC service surface, and a fair runtime admission gate. Rust routes inspection, compilation, agent discovery, and Trial execution through one lazy supervisor, one child JVM generation at a time, and one global Trial-slot allocator.
 
 ## Application overview
 

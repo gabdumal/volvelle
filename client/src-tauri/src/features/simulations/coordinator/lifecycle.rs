@@ -319,7 +319,7 @@ impl CoordinatorOfSimulations {
 
         // At this point every active RPC has returned and the coordinator has
         // persisted `paused` or a terminal state. Only now close reusable workers.
-        self.worker_pool.shutdown_all();
+        self.runtime_supervisor.shutdown();
     }
 
     pub(super) async fn signal_if_present(

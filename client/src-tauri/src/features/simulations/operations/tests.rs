@@ -566,15 +566,16 @@ mod persistence_tests {
         );
 
         let (first, second) = tokio::join!(
-            claim_next_pending_trial(&database, *simulation.id(), "worker-shard-1", 0),
-            claim_next_pending_trial(&database, *simulation.id(), "worker-shard-1", 1),
+            claim_next_pending_trial(&database, *simulation.id(), "runtime-generation-1", 0),
+            claim_next_pending_trial(&database, *simulation.id(), "runtime-generation-1", 1),
         );
         let first = first.unwrap().unwrap();
         let second = second.unwrap().unwrap();
-        let third = claim_next_pending_trial(&database, *simulation.id(), "worker-shard-2", 0)
-            .await
-            .unwrap()
-            .unwrap();
+        let third =
+            claim_next_pending_trial(&database, *simulation.id(), "runtime-generation-1", 2)
+                .await
+                .unwrap()
+                .unwrap();
         let exhausted = claim_next_pending_trial(&database, *simulation.id(), "worker-4", 0)
             .await
             .unwrap();
@@ -593,9 +594,15 @@ mod persistence_tests {
             worker_instance_id_for_trial(&database, *simulation.id(), second.trial.number()).await;
         let worker_of_third_trial =
             worker_instance_id_for_trial(&database, *simulation.id(), third.trial.number()).await;
-        assert_eq!(worker_of_first_trial, Some("worker-shard-1".to_owned()));
+        assert_eq!(
+            worker_of_first_trial,
+            Some("runtime-generation-1".to_owned())
+        );
         assert_eq!(worker_of_second_trial, worker_of_first_trial);
-        assert_eq!(worker_of_third_trial, Some("worker-shard-2".to_owned()));
+        assert_eq!(
+            worker_of_third_trial,
+            Some("runtime-generation-1".to_owned())
+        );
         assert!(exhausted.is_none());
         assert!(
             !has_pending_trial(&database, *simulation.id())
@@ -611,14 +618,14 @@ mod persistence_tests {
         .fetch_all(&database)
         .await
         .unwrap();
-        let slots_of_first_worker = attempt_slots
+        let slots_of_runtime_generation = attempt_slots
             .iter()
-            .filter(|(worker, _)| worker == "worker-shard-1")
+            .filter(|(runtime_generation, _)| runtime_generation == "runtime-generation-1")
             .map(|(_, slot)| *slot)
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(
-            slots_of_first_worker,
-            std::collections::BTreeSet::from([0_i64, 1_i64]),
+            slots_of_runtime_generation,
+            std::collections::BTreeSet::from([0_i64, 1_i64, 2_i64]),
         );
 
         let trials = list_trials_of_simulation(&database, *simulation.id())
@@ -638,8 +645,8 @@ mod persistence_tests {
         .await
         .unwrap();
         assert_eq!(
-            distinct_workers, 2,
-            "three running Trials use two JVM process shards"
+            distinct_workers, 1,
+            "all running Trials belong to one runtime generation"
         );
     }
 

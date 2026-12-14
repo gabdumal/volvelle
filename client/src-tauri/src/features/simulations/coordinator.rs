@@ -8,7 +8,6 @@ use std::{
 };
 
 use sqlx::SqlitePool;
-use tauri::AppHandle;
 use tokio::sync::{Mutex, Notify, watch};
 
 use crate::{
@@ -36,7 +35,7 @@ use super::{
     },
     operations::{self, ErrorOfSimulationOperation},
     persistence::ErrorOfSimulationPersistence,
-    worker_pool::{FactoryOfLudiiTrialWorker, PoolOfLudiiSimulationWorkers},
+    runtime_supervisor::{FactoryOfLudiiRuntime, SupervisorOfLudiiRuntime},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,15 +72,14 @@ impl ControlOfSimulationScheduler {
     }
 }
 
-/// Rust-owned global scheduler. Exactly one simulation owns the persistent
-/// execution lease. The active simulation fills the reusable JVM shard pool with
-/// independently claimed Trials; a shard may serve several concurrent logical slots
-/// only when both Rust and the Kotlin adapter classify the workload as shareable.
+/// Rust-owned global scheduler. Exactly one Simulation owns the persistent execution
+/// lease. Its active Trials share one supervised runtime generation through bounded
+/// logical slots when the workload is certified for same-runtime concurrency.
 #[derive(Clone)]
 pub struct CoordinatorOfSimulations {
     database: SqlitePool,
     database_changes: PublisherOfDatabaseChanges,
-    worker_pool: PoolOfLudiiSimulationWorkers,
+    runtime_supervisor: SupervisorOfLudiiRuntime,
     controls: Arc<Mutex<HashMap<String, ControlOfSimulationWorker>>>,
     scheduler: Arc<ControlOfSimulationScheduler>,
     memory_admission: Option<AdmissionOfJvmProcesses>,
@@ -104,28 +102,17 @@ struct UpdateOfTrialExecution {
 
 impl CoordinatorOfSimulations {
     pub fn new(
-        application: AppHandle,
+        runtime: RuntimeOfLudii,
         database: SqlitePool,
         database_changes: PublisherOfDatabaseChanges,
-        process_capacity: usize,
-        slots_per_process: usize,
         execution_slot_capacity: usize,
         admission_of_jvm_processes: AdmissionOfJvmProcesses,
     ) -> Self {
-        let application_for_worker = application.clone();
-        let admission_for_worker = admission_of_jvm_processes.clone();
-        let worker_factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
-            RuntimeOfLudii::start_simulation_worker(
-                &application_for_worker,
-                admission_for_worker.clone(),
-            )
-            .map(|worker| Arc::new(worker) as Arc<dyn WorkerOfLudiiTrialExecution>)
-        });
-        Self::with_worker_pool_topology(
+        let worker: Arc<dyn WorkerOfLudiiTrialExecution> = Arc::new(runtime);
+        let worker_factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker)));
+        Self::with_runtime_factory(
             database,
             worker_factory,
-            process_capacity,
-            slots_per_process,
             execution_slot_capacity,
             database_changes,
             Some(admission_of_jvm_processes),
@@ -135,10 +122,8 @@ impl CoordinatorOfSimulations {
     #[cfg(test)]
     fn with_worker_factory(
         database: SqlitePool,
-        worker_factory: Arc<FactoryOfLudiiTrialWorker>,
+        worker_factory: Arc<FactoryOfLudiiRuntime>,
     ) -> Self {
-        // Keep lifecycle-focused fixtures deterministic and sequential. The dedicated
-        // parallel-dispatch test opts into a multi-worker pool explicitly.
         Self::with_trial_slot_capacity(
             database,
             worker_factory,
@@ -151,27 +136,23 @@ impl CoordinatorOfSimulations {
     #[cfg(test)]
     fn with_trial_slot_capacity(
         database: SqlitePool,
-        worker_factory: Arc<FactoryOfLudiiTrialWorker>,
+        worker_factory: Arc<FactoryOfLudiiRuntime>,
         trial_slot_capacity: usize,
         database_changes: PublisherOfDatabaseChanges,
         memory_admission: Option<AdmissionOfJvmProcesses>,
     ) -> Self {
-        Self::with_worker_pool_topology(
+        Self::with_runtime_factory(
             database,
             worker_factory,
-            trial_slot_capacity,
-            1,
             trial_slot_capacity,
             database_changes,
             memory_admission,
         )
     }
 
-    fn with_worker_pool_topology(
+    fn with_runtime_factory(
         database: SqlitePool,
-        worker_factory: Arc<FactoryOfLudiiTrialWorker>,
-        process_capacity: usize,
-        slots_per_process: usize,
+        runtime_factory: Arc<FactoryOfLudiiRuntime>,
         execution_slot_capacity: usize,
         database_changes: PublisherOfDatabaseChanges,
         memory_admission: Option<AdmissionOfJvmProcesses>,
@@ -192,10 +173,8 @@ impl CoordinatorOfSimulations {
         Self {
             database,
             database_changes,
-            worker_pool: PoolOfLudiiSimulationWorkers::new_with_topology(
-                worker_factory,
-                process_capacity,
-                slots_per_process,
+            runtime_supervisor: SupervisorOfLudiiRuntime::new(
+                runtime_factory,
                 execution_slot_capacity,
             ),
             controls: Arc::new(Mutex::new(HashMap::new())),
@@ -209,7 +188,7 @@ impl CoordinatorOfSimulations {
     /// This is the immutable upper bound; runtime resource pressure may temporarily lower
     /// the number of Trials that the coordinator is allowed to admit.
     pub fn execution_slot_capacity(&self) -> usize {
-        self.worker_pool.execution_slot_capacity()
+        self.runtime_supervisor.execution_slot_capacity()
     }
 
     /// Current resource-admitted trial limit, never greater than the startup capacity.
@@ -243,18 +222,6 @@ impl CoordinatorOfSimulations {
                 }
             }
         }
-    }
-
-    pub fn process_capacity(&self) -> usize {
-        self.worker_pool.process_capacity()
-    }
-
-    pub fn slots_per_process(&self) -> usize {
-        self.worker_pool.slots_per_process()
-    }
-
-    pub fn count_of_processes(&self) -> usize {
-        self.worker_pool.count_of_processes()
     }
 
     pub(super) async fn transition_simulation_and_publish(

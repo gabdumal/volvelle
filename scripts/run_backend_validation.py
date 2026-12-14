@@ -80,9 +80,9 @@ BUILD_TOOL_COMMAND_MARKERS = (
     "org.jetbrains.kotlin.daemon.kotlindaemon",
     "org.jetbrains.kotlin.daemon.kotlinkompiledaemon",
 )
-SIMULATION_WORKER_COMMAND_MARKERS = (
-    "com.gabdumal.volvelle.simulation.worker.mainkt",
-    "ludii-simulation-worker",
+RUNTIME_PROCESS_COMMAND_MARKERS = (
+    "com.gabdumal.volvelle.runtime.mainkt",
+    "ludii-runtime",
 )
 
 
@@ -734,7 +734,7 @@ def process_role(process: dict[str, Any], worker_process_ids: set[int]) -> str:
     process_name = str(process.get("name") or "").lower()
     command_line = str(process.get("commandLine") or "").lower()
     if process_id in worker_process_ids or any(
-        marker in command_line for marker in SIMULATION_WORKER_COMMAND_MARKERS
+        marker in command_line for marker in RUNTIME_PROCESS_COMMAND_MARKERS
     ):
         return "simulation-worker"
     if (
@@ -1512,11 +1512,11 @@ def run_campaign(config: dict[str, Any], config_path: Path, dry_run: bool, no_re
         ensure_campaign_output_is_ignored(root, output_root)
         if not worker_library_directory.is_dir():
             raise ValidationError(
-                f"Worker distribution is missing: {worker_library_directory}. Build it first with "
-                "`cd ludii-service && ./gradlew :simulation-worker:installDist`."
+                f"Runtime distribution is missing: {worker_library_directory}. Build it first with "
+                "`cd ludii-service && ./gradlew :runtime:installDist`."
             )
         if not ludii_jar.is_file():
-            raise ValidationError(f"Ludii runtime JAR is missing from the installed worker distribution: {ludii_jar}")
+            raise ValidationError(f"Ludii runtime JAR is missing from the installed runtime distribution: {ludii_jar}")
         if not cargo_manifest.is_file():
             raise ValidationError(f"Rust Cargo manifest does not exist: {cargo_manifest}")
         java_version = detect_java_version(java_executable)

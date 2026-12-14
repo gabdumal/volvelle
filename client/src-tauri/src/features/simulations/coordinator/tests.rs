@@ -3,7 +3,7 @@ use crate::features::simulations::test_support::{
 };
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{
         Arc, Condvar, Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -29,26 +29,32 @@ use crate::{
         },
     },
     integrations::ludii_simulation::{
-        OutcomeOfLudiiTrialExecution, RequestToExecuteLudiiTrial, ResponseOfLudiiTrialExecution,
-        ServiceForLudiiTrialExecution, WorkerOfLudiiTrialExecution,
+        GenerationOfLudiiTrialExecution, OutcomeOfLudiiTrialExecution, RequestToExecuteLudiiTrial,
+        ResponseOfLudiiTrialExecution, ServiceForLudiiTrialExecution, WorkerOfLudiiTrialExecution,
     },
     shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfVariant},
 };
 
 use super::{
     ControlOfSimulationWorker, CoordinatorOfSimulations, DirectiveOfSimulationWorker,
-    FactoryOfLudiiTrialWorker,
+    FactoryOfLudiiRuntime,
 };
 
 const COUNT_OF_TRIALS_FOR_PAUSE_WITH_PENDING_WORK: u32 = 2;
-const COUNT_OF_WORKERS_IN_POOL: usize = 3;
-const COUNT_OF_TRIALS_TO_FILL_POOL_AND_LEAVE_ONE_PENDING: u32 = 4;
+const COUNT_OF_TRIAL_SLOTS_TO_OCCUPY: usize = 3;
+const COUNT_OF_TRIALS_TO_FILL_SLOTS_AND_LEAVE_ONE_PENDING: u32 = 4;
+const SOURCE_OF_REVIEWED_TIC_TAC_TOE: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../ludii-service/modules/service/src/test/resources/games/Tic-Tac-Toe.lud"
+));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BehaviorOfTestWorker {
     Complete,
     FailFirstTrial,
+    FailFirstAndGateLaterTrials,
     TransportFailure,
+    TransportFailureThenComplete,
     GateFirstTrial,
     GateEveryTrial,
     ReturnFailureOnShutdown,
@@ -58,13 +64,16 @@ enum BehaviorOfTestWorker {
 
 #[derive(Default)]
 struct GateOfTestWorker {
-    released: bool,
+    waiting_calls: BTreeSet<usize>,
+    released_calls: BTreeSet<usize>,
+    release_tokens: usize,
     terminated: bool,
 }
 
 struct WorkerForCoordinatorTest {
     behavior: BehaviorOfTestWorker,
     count_of_calls: AtomicUsize,
+    runtime_generation: AtomicUsize,
     gate: Mutex<GateOfTestWorker>,
     condition: Condvar,
 }
@@ -74,17 +83,22 @@ impl WorkerForCoordinatorTest {
         Self {
             behavior,
             count_of_calls: AtomicUsize::new(0),
+            runtime_generation: AtomicUsize::new(0),
             gate: Mutex::new(GateOfTestWorker::default()),
             condition: Condvar::new(),
         }
     }
 
+    fn runtime_instance_id(&self) -> String {
+        format!(
+            "runtime-generation-{}",
+            self.runtime_generation.load(Ordering::SeqCst)
+        )
+    }
+
     async fn wait_for_call(&self, expected_count: usize) {
         let result = tokio::time::timeout(Duration::from_secs(5), async {
             while self.count_of_calls.load(Ordering::SeqCst) < expected_count {
-                // The counter is monotonic, so polling observes the condition itself
-                // instead of relying on coalesced edge notifications from several
-                // blocking worker threads.
                 tokio::time::sleep(Duration::from_millis(1)).await;
             }
         })
@@ -99,31 +113,37 @@ impl WorkerForCoordinatorTest {
 
     fn release(&self) {
         let mut gate = self.gate.lock().unwrap();
-        gate.released = true;
+        if let Some(call_number) = gate.waiting_calls.first().copied() {
+            gate.released_calls.insert(call_number);
+        } else {
+            gate.release_tokens += 1;
+        }
         self.condition.notify_all();
     }
 
-    fn wait_for_release_or_shutdown(&self) -> Result<(), String> {
+    fn release_call(&self, call_number: usize) {
         let mut gate = self.gate.lock().unwrap();
-        while !gate.released && !gate.terminated {
-            gate = self.condition.wait(gate).unwrap();
-        }
-        if gate.terminated {
-            Err("The dedicated worker was terminated.".to_owned())
-        } else {
-            Ok(())
-        }
+        gate.released_calls.insert(call_number);
+        self.condition.notify_all();
     }
 
-    fn wait_for_release_or_shutdown_and_reset(&self) -> Result<(), String> {
+    fn wait_for_release_or_shutdown(&self, call_number: usize) -> Result<(), String> {
         let mut gate = self.gate.lock().unwrap();
-        while !gate.released && !gate.terminated {
+        gate.waiting_calls.insert(call_number);
+        self.condition.notify_all();
+        while !gate.released_calls.contains(&call_number)
+            && gate.release_tokens == 0
+            && !gate.terminated
+        {
             gate = self.condition.wait(gate).unwrap();
         }
+        gate.waiting_calls.remove(&call_number);
         if gate.terminated {
-            Err("The dedicated worker was terminated.".to_owned())
+            Err("The runtime was terminated.".to_owned())
+        } else if gate.released_calls.remove(&call_number) {
+            Ok(())
         } else {
-            gate.released = false;
+            gate.release_tokens -= 1;
             Ok(())
         }
     }
@@ -142,12 +162,23 @@ impl ServiceForLudiiTrialExecution for WorkerForCoordinatorTest {
         _request: &RequestToExecuteLudiiTrial,
     ) -> Result<ResponseOfLudiiTrialExecution, String> {
         let number_of_call = self.count_of_calls.fetch_add(1, Ordering::SeqCst) + 1;
+        let generation = self.runtime_generation.load(Ordering::SeqCst);
 
         if self.behavior == BehaviorOfTestWorker::GateFirstTrial && number_of_call == 1 {
-            self.wait_for_release_or_shutdown()?;
+            self.wait_for_release_or_shutdown(number_of_call)?;
         }
         if self.behavior == BehaviorOfTestWorker::GateEveryTrial {
-            self.wait_for_release_or_shutdown_and_reset()?;
+            self.wait_for_release_or_shutdown(number_of_call)?;
+        }
+        if self.behavior == BehaviorOfTestWorker::FailFirstAndGateLaterTrials {
+            self.wait_for_release_or_shutdown(number_of_call)?;
+            if number_of_call == 1 {
+                return Ok(ResponseOfLudiiTrialExecution {
+                    outcome: OutcomeOfLudiiTrialExecution::Failed {
+                        message_of_failure: "fixture worker failure".to_owned(),
+                    },
+                });
+            }
         }
         if self.behavior == BehaviorOfTestWorker::ReturnFailureOnShutdown && number_of_call == 1 {
             self.wait_for_shutdown();
@@ -166,15 +197,18 @@ impl ServiceForLudiiTrialExecution for WorkerForCoordinatorTest {
             });
         }
         if self.behavior == BehaviorOfTestWorker::ReturnFailureAfterRelease && number_of_call == 1 {
-            self.wait_for_release_or_shutdown()?;
+            self.wait_for_release_or_shutdown(number_of_call)?;
             return Ok(ResponseOfLudiiTrialExecution {
                 outcome: OutcomeOfLudiiTrialExecution::Failed {
                     message_of_failure: "The trial failed after a pause request.".to_owned(),
                 },
             });
         }
-        if self.behavior == BehaviorOfTestWorker::TransportFailure {
-            return Err("The JSON-RPC request timed out or the worker exited.".to_owned());
+        if self.behavior == BehaviorOfTestWorker::TransportFailure
+            || (self.behavior == BehaviorOfTestWorker::TransportFailureThenComplete
+                && generation == 0)
+        {
+            return Err("The JSON-RPC request timed out or the runtime exited.".to_owned());
         }
 
         let outcome = match self.behavior {
@@ -185,7 +219,9 @@ impl ServiceForLudiiTrialExecution for WorkerForCoordinatorTest {
             }
             BehaviorOfTestWorker::Complete
             | BehaviorOfTestWorker::FailFirstTrial
+            | BehaviorOfTestWorker::FailFirstAndGateLaterTrials
             | BehaviorOfTestWorker::TransportFailure
+            | BehaviorOfTestWorker::TransportFailureThenComplete
             | BehaviorOfTestWorker::GateFirstTrial
             | BehaviorOfTestWorker::GateEveryTrial
             | BehaviorOfTestWorker::ReturnFailureOnShutdown
@@ -201,8 +237,21 @@ impl ServiceForLudiiTrialExecution for WorkerForCoordinatorTest {
 }
 
 impl WorkerOfLudiiTrialExecution for WorkerForCoordinatorTest {
+    fn acquire_generation(self: Arc<Self>) -> Result<GenerationOfLudiiTrialExecution, String> {
+        let runtime_instance_id = self.runtime_instance_id();
+        let worker: Arc<dyn WorkerOfLudiiTrialExecution> = self;
+        Ok(GenerationOfLudiiTrialExecution::new(
+            worker,
+            runtime_instance_id,
+        ))
+    }
+
     fn is_alive(&self) -> bool {
         !self.gate.lock().unwrap().terminated
+    }
+
+    fn retire(&self) {
+        self.runtime_generation.fetch_add(1, Ordering::SeqCst);
     }
 
     fn shutdown(&self) {
@@ -339,7 +388,7 @@ fn coordinator_with_worker(
     database: SqlitePool,
     worker: Arc<WorkerForCoordinatorTest>,
 ) -> CoordinatorOfSimulations {
-    let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
         Ok(worker)
     });
@@ -774,14 +823,15 @@ async fn scheduler_runs_trials_sequentially_and_persists_each_result_and_summary
 }
 
 #[tokio::test]
-async fn dispatcher_runs_trials_on_distinct_workers_and_replenishes_freed_capacity() {
-    let (_directory, database, id_of_variant) = database_with_variant().await;
+async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
+    let (_directory, database, id_of_variant) =
+        database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
     let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
     let workers_for_factory = Arc::clone(&workers);
-    let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
         let worker = Arc::new(WorkerForCoordinatorTest::new(
-            BehaviorOfTestWorker::GateFirstTrial,
+            BehaviorOfTestWorker::GateEveryTrial,
         ));
         workers_for_factory
             .lock()
@@ -799,30 +849,24 @@ async fn dispatcher_runs_trials_on_distinct_workers_and_replenishes_freed_capaci
     );
 
     coordinator.start_scheduler();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    let worker = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            if workers.lock().unwrap().len() == 2 {
-                break;
+            if let Some(worker) = workers.lock().unwrap().first().cloned() {
+                break worker;
             }
             tokio::task::yield_now().await;
         }
     })
     .await
-    .expect("the dispatcher did not acquire two distinct workers");
+    .expect("the runtime was not started");
+    worker.wait_for_call(2).await;
 
-    let (first_worker, second_worker) = {
-        let workers = workers.lock().unwrap();
-        (Arc::clone(&workers[0]), Arc::clone(&workers[1]))
-    };
-    first_worker.wait_for_call(1).await;
-    second_worker.wait_for_call(1).await;
-
-    let trials_while_both_workers_are_blocked =
+    let trials_with_two_requests_in_flight =
         operations::list_trials_of_simulation(&database, id_of_simulation)
             .await
             .unwrap();
     assert_eq!(
-        trials_while_both_workers_are_blocked
+        trials_with_two_requests_in_flight
             .iter()
             .filter(|trial| trial.status() == StatusOfTrial::Running)
             .count(),
@@ -830,23 +874,35 @@ async fn dispatcher_runs_trials_on_distinct_workers_and_replenishes_freed_capaci
         "two trial requests must be in flight concurrently",
     );
     assert_eq!(
-        trials_while_both_workers_are_blocked
+        trials_with_two_requests_in_flight
             .iter()
             .filter(|trial| trial.status() == StatusOfTrial::Pending)
             .count(),
         1,
     );
-    let first_worker_instance_id = worker_instance_id_for_trial(&database, id_of_simulation, 1)
-        .await
-        .unwrap();
-    let second_worker_instance_id = worker_instance_id_for_trial(&database, id_of_simulation, 2)
-        .await
-        .unwrap();
-    assert_ne!(first_worker_instance_id, second_worker_instance_id);
 
-    // Complete trial 2 first. The dispatcher should immediately reuse the freed
-    // second worker for trial 3 while trial 1 remains blocked on worker 1.
-    second_worker.release();
+    let runtime_instance_id = worker_instance_id_for_trial(&database, id_of_simulation, 1)
+        .await
+        .expect("the first running Attempt should have a runtime generation owner");
+    assert_eq!(
+        worker_instance_id_for_trial(&database, id_of_simulation, 2)
+            .await
+            .as_deref(),
+        Some(runtime_instance_id.as_str()),
+        "both requests must use the same runtime generation",
+    );
+    let slot_indices = sqlx::query_scalar::<_, i64>(
+        "SELECT slot_index FROM trial_attempts WHERE worker_instance_id = ? AND status = 'running' ORDER BY slot_index",
+    )
+    .bind(&runtime_instance_id)
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(slot_indices, vec![0, 1]);
+    assert_eq!(workers.lock().unwrap().len(), 1);
+
+    // Complete Trial 2 first. Its slot is reusable while Trial 1 remains in flight.
+    worker.release_call(2);
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
@@ -860,10 +916,17 @@ async fn dispatcher_runs_trials_on_distinct_workers_and_replenishes_freed_capaci
         }
     })
     .await
-    .expect("rial 2 did not complete before trial 1");
-    second_worker.wait_for_call(2).await;
+    .expect("Trial 2 did not complete before Trial 1");
+    worker.wait_for_call(3).await;
+    assert_eq!(
+        worker_instance_id_for_trial(&database, id_of_simulation, 3)
+            .await
+            .as_deref(),
+        Some(runtime_instance_id.as_str()),
+    );
 
-    first_worker.release();
+    worker.release_call(1);
+    worker.release_call(3);
     wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
 
     let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
@@ -874,30 +937,19 @@ async fn dispatcher_runs_trials_on_distinct_workers_and_replenishes_freed_capaci
             .iter()
             .all(|trial| trial.status() == StatusOfTrial::Completed)
     );
-    assert_eq!(
-        worker_instance_id_for_trial(&database, id_of_simulation, 3)
-            .await
-            .as_deref(),
-        Some(second_worker_instance_id.as_str())
-    );
-    assert_eq!(
-        first_worker.count_of_calls.load(Ordering::SeqCst)
-            + second_worker.count_of_calls.load(Ordering::SeqCst),
-        3,
-    );
-    assert_eq!(first_worker.count_of_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(second_worker.count_of_calls.load(Ordering::SeqCst), 2);
+    assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
+    coordinator.shutdown_all().await;
 }
-
 #[tokio::test]
 async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_lease() {
-    let (_directory, database, id_of_variant) = database_with_variant().await;
+    let (_directory, database, id_of_variant) =
+        database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
     let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
     let workers_for_factory = Arc::clone(&workers);
-    let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
         let worker = Arc::new(WorkerForCoordinatorTest::new(
-            BehaviorOfTestWorker::GateFirstTrial,
+            BehaviorOfTestWorker::GateEveryTrial,
         ));
         workers_for_factory
             .lock()
@@ -915,22 +967,17 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
     );
 
     coordinator.start_scheduler();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    let worker = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            if workers.lock().unwrap().len() == 2 {
-                break;
+            if let Some(worker) = workers.lock().unwrap().first().cloned() {
+                break worker;
             }
             tokio::task::yield_now().await;
         }
     })
     .await
-    .expect("two workers were not started");
-    let (first_worker, second_worker) = {
-        let workers = workers.lock().unwrap();
-        (Arc::clone(&workers[0]), Arc::clone(&workers[1]))
-    };
-    first_worker.wait_for_call(1).await;
-    second_worker.wait_for_call(1).await;
+    .expect("the runtime was not started");
+    worker.wait_for_call(2).await;
 
     coordinator.pause(id_of_simulation).await.unwrap();
     wait_for_status(&database, id_of_simulation, StatusOfSimulation::Pausing).await;
@@ -943,7 +990,7 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
         "the execution lease must remain held while in-flight trials drain",
     );
 
-    second_worker.release();
+    worker.release_call(2);
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
@@ -966,7 +1013,7 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
         StatusOfSimulation::Pausing,
     );
 
-    first_worker.release();
+    worker.release_call(1);
     wait_for_status(&database, id_of_simulation, StatusOfSimulation::Paused).await;
     let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
         .await
@@ -982,23 +1029,17 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
         None,
     );
 }
-
 #[tokio::test]
 async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_results() {
-    let (_directory, database, id_of_variant) = database_with_variant().await;
+    let (_directory, database, id_of_variant) =
+        database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
     let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
     let workers_for_factory = Arc::clone(&workers);
-    let count_of_created_workers = Arc::new(AtomicUsize::new(0));
-    let count_for_factory = Arc::clone(&count_of_created_workers);
-    let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
-        let worker_number = count_for_factory.fetch_add(1, Ordering::SeqCst);
-        let behavior = if worker_number == 0 {
-            BehaviorOfTestWorker::FailFirstTrial
-        } else {
-            BehaviorOfTestWorker::GateFirstTrial
-        };
-        let worker = Arc::new(WorkerForCoordinatorTest::new(behavior));
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
+        let worker = Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::FailFirstAndGateLaterTrials,
+        ));
         workers_for_factory
             .lock()
             .unwrap()
@@ -1015,22 +1056,18 @@ async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_res
     );
 
     coordinator.start_scheduler();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    let worker = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            if workers.lock().unwrap().len() == 2 {
-                break;
+            if let Some(worker) = workers.lock().unwrap().first().cloned() {
+                break worker;
             }
             tokio::task::yield_now().await;
         }
     })
     .await
-    .expect("two workers were not started");
-    let (failing_worker, draining_worker) = {
-        let workers = workers.lock().unwrap();
-        (Arc::clone(&workers[0]), Arc::clone(&workers[1]))
-    };
-    failing_worker.wait_for_call(1).await;
-    draining_worker.wait_for_call(1).await;
+    .expect("the runtime was not started");
+    worker.wait_for_call(2).await;
+    worker.release_call(1);
 
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
@@ -1056,7 +1093,7 @@ async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_res
     .await
     .expect("the first trial did not fail while the second remained active");
 
-    draining_worker.release();
+    worker.release_call(2);
     wait_for_status(&database, id_of_simulation, StatusOfSimulation::Failed).await;
     let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
         .await
@@ -1069,21 +1106,21 @@ async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_res
     );
     assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
 }
-
 #[tokio::test]
-async fn cancelling_a_paused_simulation_does_not_terminate_pool_workers() {
-    let (_directory, database, id_of_variant) = database_with_variant().await;
+async fn cancelling_a_paused_simulation_does_not_terminate_the_shared_runtime() {
+    let (_directory, database, id_of_variant) =
+        database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
     let id_of_simulation = create_queued_simulation_with_trial_count(
         &database,
         id_of_variant,
-        COUNT_OF_TRIALS_TO_FILL_POOL_AND_LEAVE_ONE_PENDING,
+        COUNT_OF_TRIALS_TO_FILL_SLOTS_AND_LEAVE_ONE_PENDING,
     )
     .await;
     let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
     let workers_for_factory = Arc::clone(&workers);
-    let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
         let worker = Arc::new(WorkerForCoordinatorTest::new(
-            BehaviorOfTestWorker::GateFirstTrial,
+            BehaviorOfTestWorker::GateEveryTrial,
         ));
         workers_for_factory
             .lock()
@@ -1095,62 +1132,62 @@ async fn cancelling_a_paused_simulation_does_not_terminate_pool_workers() {
     let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
-        COUNT_OF_WORKERS_IN_POOL,
+        COUNT_OF_TRIAL_SLOTS_TO_OCCUPY,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
         None,
     );
 
-    // Prewarm the full pool, then occupy each worker with one gated trial. The
-    // fourth trial remains pending when Pause is requested. Cancel must leave every
-    // reusable process alive.
+    // Prewarm the one runtime and verify that slot leases do not create processes.
     let mut leases = Vec::new();
-    for _ in 0..COUNT_OF_WORKERS_IN_POOL {
+    for _ in 0..COUNT_OF_TRIAL_SLOTS_TO_OCCUPY {
         leases.push(
             coordinator
-                .worker_pool
-                .acquire(crate::features::simulations::worker_pool::ModeOfLudiiTrialSlot::Shared)
+                .runtime_supervisor
+                .try_acquire()
                 .await
+                .unwrap()
                 .unwrap(),
         );
     }
-    assert_eq!(workers.lock().unwrap().len(), COUNT_OF_WORKERS_IN_POOL);
+    assert_eq!(workers.lock().unwrap().len(), 1);
+    assert_eq!(
+        leases
+            .iter()
+            .map(|lease| lease.id().to_owned())
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        1,
+    );
     drop(leases);
 
     coordinator.start_scheduler();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    let worker = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let all_workers_have_started = {
-                let workers = workers.lock().unwrap();
-                workers.len() == COUNT_OF_WORKERS_IN_POOL
-                    && workers
-                        .iter()
-                        .all(|worker| worker.count_of_calls.load(Ordering::SeqCst) == 1)
-            };
-            if all_workers_have_started {
-                break;
+            if let Some(worker) = workers.lock().unwrap().first().cloned() {
+                break worker;
             }
             tokio::task::yield_now().await;
         }
     })
     .await
-    .expect("the simulation did not occupy every worker in the pool");
-    let active_workers = workers.lock().unwrap().clone();
+    .expect("the runtime was not started");
+    worker.wait_for_call(COUNT_OF_TRIAL_SLOTS_TO_OCCUPY).await;
 
     coordinator.pause(id_of_simulation).await.unwrap();
-    for worker in &active_workers {
-        worker.release();
+    for call_number in 1..=COUNT_OF_TRIAL_SLOTS_TO_OCCUPY {
+        worker.release_call(call_number);
     }
     wait_for_status(&database, id_of_simulation, StatusOfSimulation::Paused).await;
     let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
         .await
         .unwrap();
     assert!(
-        trials[..COUNT_OF_WORKERS_IN_POOL]
+        trials[..COUNT_OF_TRIAL_SLOTS_TO_OCCUPY]
             .iter()
             .all(|trial| trial.status() == StatusOfTrial::Completed)
     );
     assert_eq!(
-        trials[COUNT_OF_WORKERS_IN_POOL].status(),
+        trials[COUNT_OF_TRIAL_SLOTS_TO_OCCUPY].status(),
         StatusOfTrial::Pending
     );
 
@@ -1160,19 +1197,16 @@ async fn cancelling_a_paused_simulation_does_not_terminate_pool_workers() {
         .await
         .unwrap();
     assert!(
-        trials[..COUNT_OF_WORKERS_IN_POOL]
+        trials[..COUNT_OF_TRIAL_SLOTS_TO_OCCUPY]
             .iter()
             .all(|trial| trial.status() == StatusOfTrial::Completed)
     );
     assert_eq!(
-        trials[COUNT_OF_WORKERS_IN_POOL].status(),
+        trials[COUNT_OF_TRIAL_SLOTS_TO_OCCUPY].status(),
         StatusOfTrial::Skipped
     );
-
-    let workers = workers.lock().unwrap();
-    assert!(workers.iter().all(|worker| worker.is_alive()));
+    assert!(worker.is_alive());
 }
-
 #[tokio::test]
 async fn a_trial_failure_during_pause_fails_the_simulation() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
@@ -1207,7 +1241,7 @@ async fn a_paused_simulation_does_not_block_the_next_simulation_from_running() {
     let id_of_second_simulation = create_queued_simulation(&database, id_of_variant).await;
     let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
     let workers_for_factory = Arc::clone(&workers);
-    let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
         let behavior = if workers_for_factory.lock().unwrap().is_empty() {
             BehaviorOfTestWorker::GateFirstTrial
         } else {
@@ -1393,7 +1427,7 @@ async fn only_one_simulation_runs_at_a_time_and_the_scheduler_activates_fifo_suc
     let id_of_second_simulation = create_queued_simulation(&database, id_of_variant).await;
     let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
     let workers_for_factory = Arc::clone(&workers);
-    let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
         let behavior = if workers_for_factory.lock().unwrap().is_empty() {
             BehaviorOfTestWorker::GateFirstTrial
         } else {
@@ -1461,7 +1495,7 @@ async fn pause_takes_effect_between_trials_and_resume_continues_pending_trials()
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
     let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
     let workers_for_factory = Arc::clone(&workers);
-    let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
         let behavior = if workers_for_factory.lock().unwrap().is_empty() {
             BehaviorOfTestWorker::GateFirstTrial
         } else {
@@ -1511,14 +1545,15 @@ async fn pause_takes_effect_between_trials_and_resume_continues_pending_trials()
 
 #[tokio::test]
 async fn application_shutdown_pauses_active_simulation_and_preserves_queue() {
-    let (_directory, database, id_of_variant) = database_with_variant().await;
+    let (_directory, database, id_of_variant) =
+        database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
     let id_of_queued_simulation = create_queued_simulation(&database, id_of_variant).await;
     let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
     let workers_for_factory = Arc::clone(&workers);
-    let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
         let worker = Arc::new(WorkerForCoordinatorTest::new(
-            BehaviorOfTestWorker::GateFirstTrial,
+            BehaviorOfTestWorker::GateEveryTrial,
         ));
         workers_for_factory
             .lock()
@@ -1536,29 +1571,25 @@ async fn application_shutdown_pauses_active_simulation_and_preserves_queue() {
     );
 
     coordinator.start_scheduler();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    let worker = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            if workers.lock().unwrap().len() == 2 {
-                break;
+            if let Some(worker) = workers.lock().unwrap().first().cloned() {
+                break worker;
             }
             tokio::task::yield_now().await;
         }
     })
     .await
-    .expect("two workers were not started");
-    let active_workers = workers.lock().unwrap().clone();
-    for worker in &active_workers {
-        worker.wait_for_call(1).await;
-    }
+    .expect("the runtime was not started");
+    worker.wait_for_call(2).await;
 
     let coordinator_for_shutdown = coordinator.clone();
     let shutdown_task = tokio::spawn(async move {
         coordinator_for_shutdown.shutdown_all().await;
     });
     wait_for_status(&database, id_of_simulation, StatusOfSimulation::Pausing).await;
-    for worker in &active_workers {
-        worker.release();
-    }
+    worker.release_call(1);
+    worker.release_call(2);
     shutdown_task.await.unwrap();
 
     // shutdown_all joins the scheduler after active trial RPCs have returned,
@@ -1573,7 +1604,7 @@ async fn application_shutdown_pauses_active_simulation_and_preserves_queue() {
     assert_eq!(trials[0].status(), StatusOfTrial::Completed);
     assert_eq!(trials[1].status(), StatusOfTrial::Completed);
     assert_eq!(trials[2].status(), StatusOfTrial::Pending);
-    assert!(active_workers.iter().all(|worker| !worker.is_alive()));
+    assert!(!worker.is_alive());
     assert_eq!(
         operations::get_simulation(&database, id_of_queued_simulation)
             .await
@@ -1588,7 +1619,6 @@ async fn application_shutdown_pauses_active_simulation_and_preserves_queue() {
     assert_eq!(queue_status.id_of_active_simulation, None);
     assert_eq!(queue_status.count_of_queued_simulations, 1);
 }
-
 #[tokio::test]
 async fn worker_execution_failure_fails_the_simulation_and_skips_pending_trials() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
@@ -1637,30 +1667,14 @@ async fn worker_transport_failure_fails_the_active_trial_and_skips_pending_trial
 }
 
 #[tokio::test]
-async fn a_transport_failed_worker_is_retired_and_replaced_for_the_next_queued_simulation() {
+async fn a_transport_failed_runtime_generation_is_restarted_for_later_queued_work() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let id_of_first_simulation = create_queued_simulation(&database, id_of_variant).await;
     let id_of_second_simulation = create_queued_simulation(&database, id_of_variant).await;
-    let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
-    let workers_for_factory = Arc::clone(&workers);
-    let count_of_created_workers = Arc::new(AtomicUsize::new(0));
-    let count_for_factory = Arc::clone(&count_of_created_workers);
-    let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
-        let index = count_for_factory.fetch_add(1, Ordering::SeqCst);
-        let behavior = if index == 0 {
-            BehaviorOfTestWorker::TransportFailure
-        } else {
-            BehaviorOfTestWorker::Complete
-        };
-        let worker = Arc::new(WorkerForCoordinatorTest::new(behavior));
-        workers_for_factory
-            .lock()
-            .unwrap()
-            .push(Arc::clone(&worker));
-        let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
-        Ok(worker)
-    });
-    let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
+    let worker = Arc::new(WorkerForCoordinatorTest::new(
+        BehaviorOfTestWorker::TransportFailureThenComplete,
+    ));
+    let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
 
     coordinator.start_scheduler();
     wait_for_status(
@@ -1676,18 +1690,20 @@ async fn a_transport_failed_worker_is_retired_and_replaced_for_the_next_queued_s
     )
     .await;
 
-    assert_eq!(count_of_created_workers.load(Ordering::SeqCst), 2);
-    let workers = workers.lock().unwrap();
-    assert_eq!(workers.len(), 2);
-    assert_eq!(workers[0].count_of_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(workers[1].count_of_calls.load(Ordering::SeqCst), 3);
+    let id_of_failed_generation =
+        worker_instance_id_for_trial(&database, id_of_first_simulation, 1)
+            .await
+            .expect("the failed Attempt must retain its original runtime generation");
+    let id_of_replacement_generation =
+        worker_instance_id_for_trial(&database, id_of_second_simulation, 1)
+            .await
+            .expect("later work must run on a replacement runtime generation");
+    assert_ne!(id_of_failed_generation, id_of_replacement_generation);
+    assert_eq!(worker.runtime_generation.load(Ordering::SeqCst), 1);
+    assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 4);
     assert!(
-        !workers[0].is_alive(),
-        "the failed worker must remain retired"
-    );
-    assert!(
-        workers[1].is_alive(),
-        "the replacement worker remains alive"
+        worker.is_alive(),
+        "the replacement generation remains alive"
     );
 }
 
@@ -1695,7 +1711,7 @@ async fn a_transport_failed_worker_is_retired_and_replaced_for_the_next_queued_s
 async fn worker_startup_failure_fails_the_simulation_without_running_a_trial() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
-    let factory: Arc<FactoryOfLudiiTrialWorker> =
+    let factory: Arc<FactoryOfLudiiRuntime> =
         Arc::new(|| Err("Java runtime unavailable".to_owned()));
     let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
 
@@ -1722,7 +1738,7 @@ async fn a_failed_simulation_releases_the_lease_and_the_scheduler_runs_the_next_
     let workers_for_factory = Arc::clone(&workers);
     let count_of_created_workers = Arc::new(AtomicUsize::new(0));
     let count_for_factory = Arc::clone(&count_of_created_workers);
-    let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
         let index = count_for_factory.fetch_add(1, Ordering::SeqCst);
         let behavior = if index == 0 {
             BehaviorOfTestWorker::FailFirstTrial
@@ -1889,7 +1905,7 @@ async fn startup_recovery_marks_interrupted_execution_failed_and_skips_pending_t
     operations::claim_trial_for_test(&database, id_of_simulation, 2, "interrupted-worker-2")
         .await
         .unwrap();
-    let factory: Arc<FactoryOfLudiiTrialWorker> =
+    let factory: Arc<FactoryOfLudiiRuntime> =
         Arc::new(|| Err("unused test worker factory".to_owned()));
     let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
 
@@ -1953,7 +1969,7 @@ async fn startup_recovery_fails_an_interrupted_pause_without_retrying_active_tri
     )
     .await
     .unwrap();
-    let factory: Arc<FactoryOfLudiiTrialWorker> =
+    let factory: Arc<FactoryOfLudiiRuntime> =
         Arc::new(|| Err("unused test worker factory".to_owned()));
     let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
 
@@ -1974,7 +1990,7 @@ async fn startup_recovery_fails_an_interrupted_pause_without_retrying_active_tri
 #[tokio::test]
 async fn external_database_change_wakes_queue_and_lifecycle_waiters() {
     let (_directory, database, _) = database_with_variant().await;
-    let factory: Arc<FactoryOfLudiiTrialWorker> =
+    let factory: Arc<FactoryOfLudiiRuntime> =
         Arc::new(|| Err("the test does not start workers".to_owned()));
     let coordinator = CoordinatorOfSimulations::with_worker_factory(database, factory);
 
@@ -2000,32 +2016,25 @@ async fn external_database_change_wakes_queue_and_lifecycle_waiters() {
 }
 
 #[tokio::test]
-async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_jvm_shard() {
-    let source_of_tic_tac_toe = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../ludii-service/modules/service/src/test/resources/games/Tic-Tac-Toe.lud"
-    ));
+async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
     let (_directory, database, id_of_variant) =
-        database_with_variant_using_source(source_of_tic_tac_toe).await;
+        database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
     let simulation = operations::get_simulation(&database, id_of_simulation)
         .await
         .unwrap();
     assert!(
-        super::dispatch::is_eligible_for_same_jvm_concurrency(simulation.configuration()),
+        super::dispatch::is_eligible_for_same_runtime_concurrency(simulation.configuration()),
         "the coordinator fixture must satisfy the same-JVM sharing allowlist",
     );
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::GateEveryTrial,
     ));
     let worker_for_factory: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
-    let factory: Arc<FactoryOfLudiiTrialWorker> =
-        Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
-    let coordinator = CoordinatorOfSimulations::with_worker_pool_topology(
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
+    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
-        1,
-        2,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
         None,
@@ -2060,15 +2069,14 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_jvm_shard() {
 
     let id_of_worker = worker_instance_id_for_trial(&database, id_of_simulation, 1)
         .await
-        .expect("the first running Attempt should have a JVM shard owner");
+        .expect("the first running Attempt should have a runtime generation owner");
     assert_eq!(
         worker_instance_id_for_trial(&database, id_of_simulation, 2)
             .await
             .as_deref(),
         Some(id_of_worker.as_str()),
-        "both concurrent Trials must be multiplexed through one JVM shard",
+        "both concurrent Trials must be multiplexed through one runtime generation",
     );
-    assert_eq!(coordinator.count_of_processes(), 1);
     assert_eq!(coordinator.execution_slot_capacity(), 2);
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 2);
     let slot_indices = sqlx::query_scalar::<_, i64>(
@@ -2133,13 +2141,10 @@ async fn dispatcher_drains_active_trials_and_waits_for_memory_recovery_before_ne
         BehaviorOfTestWorker::GateFirstTrial,
     ));
     let worker_for_factory: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
-    let factory: Arc<FactoryOfLudiiTrialWorker> =
-        Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
-    let mut coordinator = CoordinatorOfSimulations::with_worker_pool_topology(
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
+    let mut coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
-        1,
-        1,
         1,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
         None,

@@ -65,14 +65,15 @@ impl ResponseOfMachineSettings {
         capabilities: CapabilitiesOfMachine,
         preference: PreferenceOfTrialSlots,
         active_trial_slot_capacity: usize,
-        maximum_simulation_process_count: usize,
-        slots_per_process: usize,
+        can_admit_ludii_runtime: bool,
     ) -> Self {
-        let maximum_execution_slot_capacity =
-            maximum_simulation_process_count.saturating_mul(slots_per_process);
-        let trial_slot_capacity_after_restart = preference
-            .effective_capacity(capabilities.available_parallelism)
-            .min(maximum_execution_slot_capacity);
+        let trial_slot_capacity_after_restart = if can_admit_ludii_runtime {
+            preference
+                .effective_capacity(capabilities.available_parallelism)
+                .min(1)
+        } else {
+            0
+        };
 
         Self {
             capabilities: capabilities.into(),
@@ -103,68 +104,37 @@ mod tests {
     }
 
     #[test]
-    fn response_distinguishes_the_running_pool_from_the_saved_preference() {
+    fn response_distinguishes_the_running_capacity_from_the_saved_preference() {
         let response = ResponseOfMachineSettings::new(
             capabilities(16),
             PreferenceOfTrialSlots::Limited { limit: 4 },
-            16,
-            16,
             1,
+            true,
         );
 
-        assert_eq!(response.active_trial_slot_capacity, 16);
-        assert_eq!(response.trial_slot_capacity_after_restart, 4);
+        assert_eq!(response.active_trial_slot_capacity, 1);
+        assert_eq!(response.trial_slot_capacity_after_restart, 1);
     }
 
     #[test]
-    fn response_clamps_the_next_session_capacity_to_current_parallelism() {
+    fn response_clamps_the_next_session_capacity_to_current_parallelism_and_one_runtime() {
         let response = ResponseOfMachineSettings::new(
             capabilities(2),
             PreferenceOfTrialSlots::Limited { limit: 4 },
-            4,
-            4,
             1,
+            true,
         );
 
-        assert_eq!(response.trial_slot_capacity_after_restart, 2);
+        assert_eq!(response.trial_slot_capacity_after_restart, 1);
     }
 
     #[test]
-    fn response_clamps_the_next_session_capacity_to_the_memory_process_budget() {
-        let response = ResponseOfMachineSettings::new(
-            capabilities(16),
-            PreferenceOfTrialSlots::AllAvailable,
-            3,
-            2,
-            1,
-        );
-
-        assert_eq!(response.active_trial_slot_capacity, 3);
-        assert_eq!(response.trial_slot_capacity_after_restart, 2);
-    }
-
-    #[test]
-    fn response_calculates_trial_slot_capacity_from_process_budget_and_slots_per_process() {
-        let response = ResponseOfMachineSettings::new(
-            capabilities(16),
-            PreferenceOfTrialSlots::Limited { limit: 8 },
-            4,
-            2,
-            2,
-        );
-
-        assert_eq!(response.active_trial_slot_capacity, 4);
-        assert_eq!(response.trial_slot_capacity_after_restart, 4);
-    }
-
-    #[test]
-    fn response_can_report_zero_trial_slots_when_memory_admission_denies_jvms() {
+    fn response_reports_zero_trial_slots_when_runtime_memory_admission_denies_startup() {
         let response = ResponseOfMachineSettings::new(
             capabilities(16),
             PreferenceOfTrialSlots::AllAvailable,
             0,
-            0,
-            1,
+            false,
         );
 
         assert_eq!(response.active_trial_slot_capacity, 0);

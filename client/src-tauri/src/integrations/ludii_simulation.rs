@@ -5,10 +5,9 @@
 //! the trial result. The long-lived application task is never represented by one
 //! long-running JSON-RPC request.
 //!
-//! Cancellation is deliberately not an RPC operation: Rust leases an isolated worker
-//! process from its application-wide pool and can terminate that process without
-//! affecting other workers or the shared inspection/compilation sidecar. Stop is
-//! coordinated between trials.
+//! Pause and cancellation are coordinated at Trial boundaries. Rust does not terminate
+//! the shared JVM to stop one Trial; in-flight requests drain and persist before their
+//! logical slots are released. A transport failure retires the shared runtime generation.
 
 use std::sync::Arc;
 
@@ -73,8 +72,8 @@ pub struct RequestToExecuteLudiiTrial {
 }
 
 /// The executor can finish naturally, truncate at Volvelle's turn cap, or fail.
-/// Cancellation is represented by the Rust worker process being terminated; Kotlin
-/// is therefore not asked to own a second cancellation/lifecycle protocol.
+/// Lifecycle directives remain in Rust and are applied at Trial boundaries; Kotlin
+/// does not own a second cancellation or Simulation-lifecycle protocol.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "status",
@@ -103,13 +102,47 @@ pub trait ServiceForLudiiTrialExecution: Send + Sync {
     ) -> Result<ResponseOfLudiiTrialExecution, String>;
 }
 
-/// A pooled worker adds local process-liveness inspection and process termination
-/// to the one-trial service contract. No health-check RPC is exposed to Kotlin.
+/// The single runtime worker adds generation identity and process lifecycle control
+/// to the one-Trial service contract. No health-check RPC is exposed to Kotlin.
 pub trait WorkerOfLudiiTrialExecution: ServiceForLudiiTrialExecution {
-    /// Returns whether the process event stream still considers the child alive.
+    /// Captures a generation-bound request handle. A lease must never silently move
+    /// to a replacement generation after its identity has been persisted in SQLite.
+    fn acquire_generation(self: Arc<Self>) -> Result<GenerationOfLudiiTrialExecution, String>;
+
+    /// Returns whether a runtime is already running and healthy. A lazy runtime may
+    /// return false before its first operation.
     fn is_alive(&self) -> bool;
-    /// Terminates the process. This is idempotent and may be called during shutdown.
+
+    /// Retires the current child generation after a transport failure. The same runtime
+    /// supervisor remains restartable and creates a new generation for later operations.
+    fn retire(&self);
+
+    /// Permanently stops the runtime during application shutdown.
     fn shutdown(&self);
+}
+
+/// Immutable request handle for one child-process generation.
+#[derive(Clone)]
+pub struct GenerationOfLudiiTrialExecution {
+    worker: Arc<dyn WorkerOfLudiiTrialExecution>,
+    runtime_instance_id: String,
+}
+
+impl GenerationOfLudiiTrialExecution {
+    pub fn new(worker: Arc<dyn WorkerOfLudiiTrialExecution>, runtime_instance_id: String) -> Self {
+        Self {
+            worker,
+            runtime_instance_id,
+        }
+    }
+
+    pub fn worker(&self) -> Arc<dyn WorkerOfLudiiTrialExecution> {
+        Arc::clone(&self.worker)
+    }
+
+    pub fn runtime_instance_id(&self) -> &str {
+        &self.runtime_instance_id
+    }
 }
 
 #[derive(Debug, Error)]
@@ -123,11 +156,8 @@ pub enum ErrorOfLudiiTrialExecution {
 /// Bridges the blocking JSON-RPC client to Rust's async simulation coordinator.
 ///
 /// Each request runs on Tokio's blocking pool without blocking a runtime thread.
-/// The caller may await multiple independent requests concurrently. Rust leases
-/// logical trial slots from a process-sharded pool; several requests may share one
-/// process only when the coordinator and Kotlin adapter both allow the workload.
-/// Forceful process retirement releases every blocking RPC wait on that shard. This
-/// helper does not create, schedule, or supervise workers.
+/// The caller may await multiple independent requests concurrently over the one
+/// runtime's JSON-RPC peer. The coordinator owns slot admission and process supervision.
 pub async fn execute_ludii_trial_on_blocking_pool<T>(
     service: Arc<T>,
     request: RequestToExecuteLudiiTrial,

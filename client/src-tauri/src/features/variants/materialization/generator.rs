@@ -15,7 +15,7 @@ use super::{
     errors::ErrorOfAutomaticVariantMaterialization,
 };
 
-/// Boundary implemented by the persistent Kotlin Ludii sidecar and by test doubles.
+/// Boundary implemented by the unified Kotlin Ludii runtime and by test doubles.
 pub trait ServiceForLudiiGame {
     fn inspect_game(
         &self,

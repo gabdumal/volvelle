@@ -26,13 +26,12 @@ pub fn get_machine_settings(
         capabilities.inner().clone(),
         coordinator.execution_slot_capacity(),
         settings.preference(),
-        memory_admission.maximum_simulation_worker_process_count(),
-        coordinator.slots_per_process(),
+        memory_admission.can_admit_ludii_runtime(),
     )
 }
 
 /// Persists a machine-local trial-slot preference for the next application launch.
-/// The running JVM shard pool is not resized during the current session.
+/// The running runtime's slot allocator is not resized during the current session.
 #[tauri::command]
 pub fn update_trial_slot_preference(
     request: RequestToUpdateTrialSlotPreference,
@@ -54,8 +53,7 @@ pub fn update_trial_slot_preference(
         capabilities.inner().clone(),
         coordinator.execution_slot_capacity(),
         request.preference,
-        memory_admission.maximum_simulation_worker_process_count(),
-        coordinator.slots_per_process(),
+        memory_admission.can_admit_ludii_runtime(),
     ))
 }
 
@@ -63,14 +61,12 @@ fn response_of_machine_settings(
     capabilities: CapabilitiesOfMachine,
     active_trial_slot_capacity: usize,
     preference: PreferenceOfTrialSlots,
-    maximum_worker_process_count: usize,
-    slots_per_process: usize,
+    can_admit_ludii_runtime: bool,
 ) -> ResponseOfMachineSettings {
     ResponseOfMachineSettings::new(
         capabilities,
         preference,
         active_trial_slot_capacity,
-        maximum_worker_process_count,
-        slots_per_process,
+        can_admit_ludii_runtime,
     )
 }

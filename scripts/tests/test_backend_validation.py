@@ -213,11 +213,11 @@ class TestBackendValidationStatistics(unittest.TestCase):
         self.assertEqual(totals["buildToolCpuTimeNanoseconds"], 85)
         self.assertEqual(totals["otherProcessCpuTimeNanoseconds"], 5)
 
-    def test_java_worker_is_identified_by_its_worker_entry_point_before_trace_arrives(self) -> None:
+    def test_java_runtime_is_identified_by_its_entry_point_before_trace_arrives(self) -> None:
         process = {
             "pid": 77,
             "name": "java",
-            "commandLine": "java -cp worker.jar com.gabdumal.volvelle.simulation.worker.MainKt",
+            "commandLine": "java -cp runtime.jar com.gabdumal.volvelle.runtime.MainKt",
         }
 
         self.assertEqual(validation.process_role(process, set()), "simulation-worker")

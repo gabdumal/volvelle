@@ -23,7 +23,7 @@ use super::{
     persistence,
 };
 
-/// Runs the synchronous JSON-RPC wait away from the async executor. The sidecar's
+/// Runs the synchronous JSON-RPC wait away from the async executor. The runtime's
 /// stdout reader also runs on the async runtime and must remain schedulable while
 /// `rpc_io::Call::wait_typed` blocks for the response.
 async fn run_ludii_operation_on_blocking_pool<T, F>(

@@ -1,9 +1,8 @@
 //! Read-only hardware capabilities and live system resource measurements.
 //!
 //! CPU measurements are informational. Volvelle configures global trial-slot capacity
-//! through its machine preference, derives JVM shard count separately, and applies a
-//! Rust-owned estimated process-memory admission budget; CPU scheduling and actual RSS
-//! remain under OS control.
+//! through its machine preference and applies one Rust-owned estimated runtime-memory
+//! admission budget; CPU scheduling and actual RSS remain under OS control.
 
 use std::sync::Mutex;
 

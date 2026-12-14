@@ -1,8 +1,8 @@
 //! Ignored end-to-end driver invoked by scripts/run_backend_validation.py.
 //!
-//! Unlike the focused fake-worker coordinator tests, this driver launches the real Kotlin
-//! simulation-worker JVM and sends Requests through the production Rust coordinator and RPC
-//! client. It intentionally remains ignored during ordinary `cargo test` runs.
+//! Unlike the focused fake-runtime coordinator tests, this driver launches the unified Kotlin
+//! runtime JVM and sends Requests through the production Rust coordinator and RPC client. It
+//! intentionally remains ignored during ordinary `cargo test` runs.
 
 use std::{
     collections::BTreeMap,
@@ -12,7 +12,7 @@ use std::{
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -39,13 +39,13 @@ use crate::{
         database_changes::PublisherOfDatabaseChanges,
     },
     integrations::ludii_simulation::{
-        METHOD_OF_EXECUTE_LUDII_TRIAL, RequestToExecuteLudiiTrial, ResponseOfLudiiTrialExecution,
-        ServiceForLudiiTrialExecution, WorkerOfLudiiTrialExecution,
+        GenerationOfLudiiTrialExecution, METHOD_OF_EXECUTE_LUDII_TRIAL, RequestToExecuteLudiiTrial,
+        ResponseOfLudiiTrialExecution, ServiceForLudiiTrialExecution, WorkerOfLudiiTrialExecution,
     },
     shared::domain::ids::{IdOfSimulation, IdOfTrial},
 };
 
-use super::{CoordinatorOfSimulations, FactoryOfLudiiTrialWorker};
+use super::{CoordinatorOfSimulations, FactoryOfLudiiRuntime};
 
 const NAME_OF_WARMUP_VALIDATION_SIMULATION: &str = "Phase 6 warm-up";
 const NAME_OF_MEASURED_VALIDATION_SIMULATION: &str = "Phase 6 measured";
@@ -158,11 +158,11 @@ impl Write for WriterOfBackendValidationProcess {
         let mut stdin = self
             .stdin
             .lock()
-            .map_err(|_| io::Error::other("The validation worker stdin lock was poisoned"))?;
+            .map_err(|_| io::Error::other("The validation runtime stdin lock was poisoned"))?;
         let stdin = stdin.as_mut().ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::BrokenPipe,
-                "The validation worker stdin is closed",
+                "The validation runtime stdin is closed",
             )
         })?;
         stdin.write_all(bytes)?;
@@ -173,13 +173,13 @@ impl Write for WriterOfBackendValidationProcess {
         let mut stdin = self
             .stdin
             .lock()
-            .map_err(|_| io::Error::other("The validation worker stdin lock was poisoned"))?;
+            .map_err(|_| io::Error::other("The validation runtime stdin lock was poisoned"))?;
         stdin
             .as_mut()
             .ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::BrokenPipe,
-                    "The validation worker stdin is closed",
+                    "The validation runtime stdin is closed",
                 )
             })?
             .flush()
@@ -189,31 +189,29 @@ impl Write for WriterOfBackendValidationProcess {
 impl WorkerOfBackendValidationProcess {
     fn start(
         configuration: &ConfigurationOfBackendValidationRun,
-        shard_number: usize,
         worker_trace_directory: &Path,
     ) -> Result<Arc<Self>, String> {
         let log_directory = configuration.run_directory.join("logs");
         fs::create_dir_all(&log_directory)
-            .map_err(|error| format!("Could not create worker log directory: {error}"))?;
-        let stderr_path = log_directory.join(format!("shard-{shard_number}.stderr.log"));
+            .map_err(|error| format!("Could not create runtime log directory: {error}"))?;
+        let stderr_path = log_directory.join("runtime.stderr.log");
         let stderr = File::create(&stderr_path)
-            .map_err(|error| format!("Could not create worker stderr log: {error}"))?;
+            .map_err(|error| format!("Could not create runtime stderr log: {error}"))?;
         let class_path = configuration.worker_library_directory.join("*");
         if matches!(configuration.profiling_mode.as_str(), "jfr" | "jfr+nmt") {
             fs::create_dir_all(configuration.run_directory.join("profiles"))
-                .map_err(|error| format!("Could not create worker profile directory: {error}"))?;
+                .map_err(|error| format!("Could not create runtime profile directory: {error}"))?;
         }
         let mut command = Command::new(&configuration.java_executable);
-        let garbage_collection_log =
-            format!("-Xlog:gc*:file=logs/gc-shard-{shard_number}-%p.log:time,uptime,level,tags");
+        let garbage_collection_log = "-Xlog:gc*:file=logs/gc-runtime-%p.log:time,uptime,level,tags";
         command
             .args(&configuration.jvm_arguments)
             .arg(garbage_collection_log);
 
         if matches!(configuration.profiling_mode.as_str(), "jfr" | "jfr+nmt") {
-            command.arg(format!(
-                "-XX:StartFlightRecording=filename=profiles/shard-{shard_number}.jfr,settings=profile,dumponexit=true"
-            ));
+            command.arg(
+                "-XX:StartFlightRecording=filename=profiles/runtime.jfr,settings=profile,dumponexit=true",
+            );
         }
         let native_memory_tracking_enabled =
             matches!(configuration.profiling_mode.as_str(), "nmt" | "jfr+nmt");
@@ -223,12 +221,8 @@ impl WorkerOfBackendValidationProcess {
         command
             .arg("-cp")
             .arg(class_path)
-            .arg("com.gabdumal.volvelle.simulation.worker.MainKt")
+            .arg("com.gabdumal.volvelle.runtime.MainKt")
             .current_dir(&configuration.run_directory)
-            .env(
-                "VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS",
-                configuration.slots_per_process.to_string(),
-            )
             .env(
                 "VOLVELLE_BACKEND_TRACE_DIRECTORY",
                 worker_trace_directory.as_os_str(),
@@ -246,15 +240,15 @@ impl WorkerOfBackendValidationProcess {
 
         let mut child = command
             .spawn()
-            .map_err(|error| format!("Could not start the Kotlin simulation worker: {error}"))?;
+            .map_err(|error| format!("Could not start the unified Kotlin runtime: {error}"))?;
         let stdin = child
             .stdin
             .take()
-            .ok_or_else(|| "The validation worker did not expose stdin".to_owned())?;
+            .ok_or_else(|| "The validation runtime did not expose stdin".to_owned())?;
         let stdout = child
             .stdout
             .take()
-            .ok_or_else(|| "The validation worker did not expose stdout".to_owned())?;
+            .ok_or_else(|| "The validation runtime did not expose stdout".to_owned())?;
         let shared_stdin = Arc::new(Mutex::new(Some(stdin)));
         let writer = Framed::new(
             WriterOfBackendValidationProcess {
@@ -268,7 +262,7 @@ impl WorkerOfBackendValidationProcess {
         let is_alive = Arc::new(AtomicBool::new(true));
         let is_alive_for_reader = Arc::clone(&is_alive);
         thread::Builder::new()
-            .name(format!("volvelle-validation-rpc-{shard_number}"))
+            .name("volvelle-validation-rpc-runtime".to_owned())
             .spawn(move || {
                 let mut endpoint = endpoint;
                 let mut stdout = stdout;
@@ -290,12 +284,11 @@ impl WorkerOfBackendValidationProcess {
                 let _ = endpoint.finish();
                 is_alive_for_reader.store(false, Ordering::Release);
             })
-            .map_err(|error| format!("Could not start the worker RPC reader: {error}"))?;
+            .map_err(|error| format!("Could not start the runtime RPC reader: {error}"))?;
 
         let process_id = child.id();
         let jcmd_executable = sibling_executable(&configuration.java_executable, "jcmd");
-        let native_memory_report_path =
-            log_directory.join(format!("shard-{shard_number}.native-memory.txt"));
+        let native_memory_report_path = log_directory.join("runtime.native-memory.txt");
         Ok(Arc::new(Self {
             peer,
             child: Arc::new(Mutex::new(child)),
@@ -327,8 +320,27 @@ impl ServiceForLudiiTrialExecution for WorkerOfBackendValidationProcess {
 }
 
 impl WorkerOfLudiiTrialExecution for WorkerOfBackendValidationProcess {
+    fn acquire_generation(self: Arc<Self>) -> Result<GenerationOfLudiiTrialExecution, String> {
+        if !self.is_alive() {
+            return Err(
+                "The backend-validation runtime process is no longer available.".to_owned(),
+            );
+        }
+        let runtime_instance_id = self.process_id.to_string();
+        let worker: Arc<dyn WorkerOfLudiiTrialExecution> = self;
+        Ok(GenerationOfLudiiTrialExecution::new(
+            worker,
+            runtime_instance_id,
+        ))
+    }
+
     fn is_alive(&self) -> bool {
         self.is_alive.load(Ordering::Acquire)
+    }
+
+    fn retire(&self) {
+        // The validation driver owns exactly one process and has no restart policy.
+        self.shutdown();
     }
 
     fn shutdown(&self) {
@@ -398,22 +410,19 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         configuration.count_of_trials > 0,
         "a validation run must include measured Trials"
     );
-    assert!(
-        configuration.process_capacity > 0,
-        "a validation run must have process capacity"
+    // These fields remain in the pre-Phase-4 campaign input/output contract, but they
+    // are validation-only here. Phase 2 has no process-topology execution dimension.
+    assert_eq!(
+        configuration.process_capacity, 1,
+        "Phase 2 uses one runtime"
     );
-    assert!(
-        configuration.slots_per_process > 0,
-        "a validation run must have local slots"
+    assert_eq!(
+        configuration.slots_per_process, 1,
+        "Phase 2 keeps one certified slot"
     );
-    assert!(
-        configuration.global_execution_slots > 0,
-        "a validation run must have global slots"
-    );
-    assert!(
-        configuration.global_execution_slots
-            <= configuration.process_capacity * configuration.slots_per_process,
-        "global trial capacity cannot exceed the process/slot topology",
+    assert_eq!(
+        configuration.global_execution_slots, 1,
+        "Phase 2 keeps one certified Trial slot",
     );
     assert!(!configuration.workload.assignments.is_empty());
     assert!(
@@ -435,9 +444,9 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     );
     fs::create_dir_all(&configuration.run_directory)
         .expect("the per-run artifact directory must be creatable");
-    // The worker pool is shared by warm-up and measured Simulations, so all JVM
+    // The single runtime is shared by warm-up and measured Simulations, so all JVM
     // lifecycle events belong to the campaign-level trace directory. Warm-up CSV
-    // artifacts are nested under `warmup/`, but their worker events are not.
+    // artifacts are nested under `warmup/`, but runtime events are not.
     let worker_trace_directory = configuration.run_directory.join("events");
     fs::create_dir_all(&worker_trace_directory).expect("the event directory must be creatable");
 
@@ -447,22 +456,17 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         database_with_variant_using_source(&source).await;
     let configuration_for_factory = Arc::new(configuration.clone());
     let worker_trace_directory_for_factory = worker_trace_directory.clone();
-    let next_shard_number = Arc::new(AtomicUsize::new(1));
-    let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
-        let shard_number = next_shard_number.fetch_add(1, Ordering::Relaxed);
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
         let worker = WorkerOfBackendValidationProcess::start(
             &configuration_for_factory,
-            shard_number,
             &worker_trace_directory_for_factory,
         )?;
         Ok(worker as Arc<dyn WorkerOfLudiiTrialExecution>)
     });
-    let coordinator = CoordinatorOfSimulations::with_worker_pool_topology(
+    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
-        configuration.process_capacity,
-        configuration.slots_per_process,
-        configuration.global_execution_slots,
+        1,
         PublisherOfDatabaseChanges::without_application(),
         None,
     );

@@ -1,6 +1,6 @@
 # Single-JVM Architecture Consolidation Plan
 
-- **Status:** Architecture decision approved; Phase 0 is complete. Phase 1 code is implemented; its focused Kotlin tests and packaged runtime integration test remain unverified in the available Java 21/offline environment. Phases 2–7 remain pending.
+- **Status:** Architecture decision approved; Phases 0–2 are implemented. Phase 1 Kotlin validation and Phase 2 Rust compilation/tests remain unverified in this environment (JDK 25/Gradle distribution and Rust toolchain are unavailable). Phases 3–7 remain pending.
 - **Decision:** Consolidate all Volvelle-owned Ludii operations into one supervised JVM and remove process sharding and alternate worker topologies.
 - **Compatibility:** Keep every application, transport, database, and campaign contract at **v1**. This is pre-release work: breaking compatibility with previous development databases and campaign artifacts is acceptable. Do not introduce v2 APIs, versioned endpoints, or compatibility readers.
 - **Benchmark policy:** Do not launch another performance or saturation campaign until every refactoring phase and its acceptance tests are complete.
@@ -43,7 +43,7 @@ Before Phase 1, the Kotlin build exposed two application modules:
 - `:sidecar` served game inspection, compilation, and agent discovery.
 - `:simulation-worker` served Trial execution.
 
-Phase 1 has replaced those Kotlin applications with one `:runtime` module, one composition root, and one RPC service exposing all five methods. The Rust integration still starts two transitional process-supervisor roles, but both launch this same runtime application and stage the same distribution. Phase 2 will consolidate those Rust paths into one process lifetime, memory reservation, loader/cache ownership boundary, and RPC connection to supervise.
+Phase 1 replaced those Kotlin applications with one `:runtime` module, one composition root, and one RPC service exposing all five methods. Phase 2 now gives Rust one lazy `RuntimeOfLudii` supervisor shared by inspection and Trial execution, one child-process generation at a time, one RPC peer, and one global Trial-slot allocator. A generation-bound Trial lease pins requests to the process generation whose ID is persisted with the Attempt, so a delayed lease cannot silently execute on a replacement process.
 
 The target trade-off is intentional: a runtime crash affects inspection, compilation, and every in-flight Trial. The failure policy is defined in Section 5; it must be tested rather than hidden by reintroducing shards.
 
@@ -134,7 +134,7 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 - The runtime shares one `LoaderOfLudiiGame` and metadata cache across game inspection, compilation, agent discovery, and Trial execution. Each Trial still constructs its own mutable Ludii object graph.
 - `ServiceOfVolvelle` now exposes both game/agent and Trial method groups. `ImplementationOfLudiiRuntimeService` delegates explicitly through one `ServerOfRpc.start(...)` call.
 - Added a FIFO runtime admission gate with bounded shared Trial leases, exclusive inspection/compile/agent leases, and starvation prevention. Synchronous Ludii calls retain their lease until the underlying operation has actually returned, even if the RPC caller cancels.
-- The packaging script now builds/stages one `:runtime:installDist`; the Rust integration points launch this runtime entry point from one staged runtime library directory. Rust still has separate transitional supervisor instances until Phase 2.
+- The packaging script builds/stages one `:runtime:installDist`; all Rust Ludii operations now use the same lazy runtime supervisor, child process, and JSON-RPC peer (Phase 2).
 - Added admission-gate tests, one-endpoint method discovery and out-of-order RPC multiplexing tests, and a real runtime-process test covering inspection before and after a Trial.
 
 **Validation limitation:** the available environment reports Java 21, while the project toolchain requires Java 25; the Gradle wrapper also cannot download Gradle 9.6.1 because outbound network access is unavailable. The Kotlin tasks therefore have not been executed here.
@@ -149,6 +149,8 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 
 ### Phase 2 — Replace Rust's shard pool with one runtime supervisor
 
+**Status: Implemented; Rust compilation and coordinator tests remain unverified because this environment has no Cargo/Rust toolchain.**
+
 **Primary code areas**
 
 - `client/src-tauri/src/features/simulations/worker_pool.rs`
@@ -161,21 +163,23 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 
 **Changes**
 
-1. Replace `PoolOfLudiiSimulationWorkers` with one `RuntimeOfLudii` supervisor: one child process, one stdin/stdout JSON-RPC peer, one runtime generation ID, and one lifecycle state machine.
-2. Keep lazy startup so a user who only launches Volvelle does not immediately pay the JVM startup cost. First inspection, compile, agent-discovery, or Trial request starts the same runtime.
-3. Remove worker maps, process semaphores, local-per-process slot semaphores, process-capacity calculations, process retirement/reuse pools, per-shard slot-index allocation, and `ModeOfLudiiTrialSlot::{Shared, Isolated}`.
-4. Replace them with one global slot allocator/semaphore and a single runtime lease. The global Simulation FIFO remains the outer scheduling boundary.
+1. Replaced `PoolOfLudiiSimulationWorkers` with one `RuntimeOfLudii` supervisor: one child process, one stdin/stdout JSON-RPC peer, one runtime generation ID, and one lifecycle state machine.
+2. Kept lazy startup so a user who only launches Volvelle does not immediately pay the JVM startup cost. First inspection, compile, agent-discovery, or Trial request starts the same runtime.
+3. Removed worker maps, process-pool semaphores, local-per-process slot semaphores, runtime process-capacity calculations, process retirement/reuse pools, per-shard slot-index allocation, and `ModeOfLudiiTrialSlot::{Shared, Isolated}`.
+4. Replaced them with one global slot allocator/semaphore and a single runtime-generation lease. The global Simulation FIFO remains the outer scheduling boundary.
 5. Keep `slot_index` as the slot identity within the single runtime. Keep `worker_instance_id` in `trial_attempts` as a runtime-generation identity unless implementation proves it is unused; it remains useful to associate attempts with the single process generation that executed them. Do not preserve shard semantics in the name or behavior.
-6. When runtime startup or transport fails, mark every in-flight request associated with that runtime generation as failed/indeterminate using the existing no-automatic-retry policy, release leases only after persistence, terminate/retire the process, and allow a new generation to start for later operations. Do not try to keep “unrelated shards” running.
+6. When runtime startup or transport fails, mark every in-flight request associated with that runtime generation as failed/indeterminate using the existing no-automatic-retry policy, release leases only after persistence, terminate/retire the process, and allow a new generation to start for later operations. Generation-bound request handles prevent stale leases from being redirected to a replacement child. There are no unrelated shards to preserve.
 7. Keep Rust's memory-pressure adaptive admission, but make it calculate capacity for one JVM and its requested Trial slots rather than reserving capacity for multiple process instances.
-8. Remove `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS`; the persisted machine Trial-slot preference is the only user-facing source of desired capacity. Clamp it using OS-available parallelism, memory admission, and the workload concurrency policy. Keep one slot as the conservative initial/default effective capacity until a workload is certified for more.
+8. Removed `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS`; the persisted machine Trial-slot preference is the only user-facing source of desired capacity. Startup currently clamps the effective capacity to one while workload concurrency certification is pending.
 
 **Acceptance tests**
 
-- At most one Ludii child process can exist for one application runtime generation.
+- The `RuntimeOfLudii` state machine prevents overlapping child generations; a replacement starts only after the previous child's termination signal.
+- Runtime supervisor tests cover lazy construction, one shared worker across slot leases, slot release on startup failure, and explicit shutdown.
 - Starting an inspection and a Simulation concurrently still creates only one process and one RPC connection.
 - Global Trial leases never exceed effective slot capacity; each slot is released exactly once.
 - A runtime crash fails all attempts on that runtime generation; it does not silently retry a Trial; a later request can start a new generation.
+- Coordinator tests now cover generation replacement after a transport failure, multiple Trial slots sharing one generation, out-of-order completion, pause/drain, cancellation, and application shutdown. They have not been executed in this environment.
 - Pause, stop, cancellation, app shutdown, and SQLite persistence-before-slot-release retain their existing semantics.
 - No Rust code or test refers to a shard pool, per-process semaphore, isolated process fallback, or process capacity as an execution choice.
 
@@ -184,7 +188,6 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 **Primary code areas**
 
 - `client/src-tauri/src/infrastructure/jvm_memory.rs`
-- `client/src-tauri/src/infrastructure/execution_topology.rs`
 - `client/src-tauri/src/infrastructure/machine_settings.rs`
 - `client/src-tauri/src/features/machine/commands.rs`
 - `client/src-tauri/src/features/machine/dto.rs`
@@ -195,11 +198,11 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 
 **Changes**
 
-1. Replace the current process-count reservation model with a single-JVM heap/native reservation plus OS/application headroom.
-2. Remove the reserved-process-for-sidecar rule; there is no separate sidecar JVM after Phase 1.
-3. Derive the effective Trial-slot ceiling from the user's existing `all_available`/`limited` preference, process-available CPU parallelism, memory estimate, and per-slot memory budget. Use one canonical preference; remove the hidden experimental environment override.
+1. Simplify the remaining process-count reservation model into a canonical single-JVM heap/native reservation plus OS/application headroom.
+2. Phase 2 already removed the reserved-process-for-sidecar rule and hidden `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS` override. Phase 3 should refine the single-runtime budget rather than reintroduce process-topology calculations.
+3. Derive the effective Trial-slot ceiling from the user's existing `all_available`/`limited` preference, process-available CPU parallelism, memory estimate, and per-slot memory budget. Use one canonical preference and make the effective capacity explicit.
 4. Keep memory admission honest: it is an admission estimate, while cgroup memory limits remain the kernel containment boundary. Expose the effective memory source and estimated JVM heap/native budget; do not imply that a slot count enforces CPU utilization.
-5. Keep machine settings focused on Trial-slot capacity. Remove only process/shard-specific diagnostics or fields if any exist; do not add a process-count setting.
+5. Keep machine settings focused on Trial-slot capacity. Remove only remaining process/shard-specific diagnostics or fields if any exist; do not add a process-count setting.
 6. Regenerate Specta bindings from authoritative Rust declarations if a serialized DTO changes. Do not hand-edit generated TypeScript.
 
 **Acceptance tests**

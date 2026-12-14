@@ -20,10 +20,11 @@ use std::{
 
 use crate::infrastructure::jvm_memory::{AdmissionOfJvmProcesses, ReservationOfJvmProcess};
 use crate::integrations::ludii_simulation::{
-    METHOD_OF_EXECUTE_LUDII_TRIAL, RequestToExecuteLudiiTrial, ResponseOfLudiiTrialExecution,
-    ServiceForLudiiTrialExecution, WorkerOfLudiiTrialExecution,
+    GenerationOfLudiiTrialExecution, METHOD_OF_EXECUTE_LUDII_TRIAL, RequestToExecuteLudiiTrial,
+    ResponseOfLudiiTrialExecution, ServiceForLudiiTrialExecution, WorkerOfLudiiTrialExecution,
 };
-use rpc_io::{Config, Endpoint, Framed, Framing, Next, Peer, Router};
+use crate::shared::domain::ids::IdOfWorkerInstance;
+use rpc_io::{CallError, Config, Endpoint, Error as RpcError, Framed, Framing, Next, Peer, Router};
 use tauri::{AppHandle, Manager, path::BaseDirectory};
 use tauri_plugin_shell::{
     ShellExt,
@@ -34,8 +35,7 @@ const LIBRARY_OF_LUDII_RUNTIME_RESOURCES: &str = "resources/ludii-service/runtim
 const MAIN_CLASS_OF_LUDII_RUNTIME: &str = "com.gabdumal.volvelle.runtime.MainKt";
 const NAME_OF_LUDII_JAR: &str = "Ludii-1.3.14.jar";
 const MINIMUM_VERSION_OF_JAVA_MAJOR: u32 = 25;
-const TIMEOUT_OF_RPC_REQUEST: Duration = Duration::from_secs(30);
-const TIMEOUT_OF_SIMULATION_WORKER_REQUEST: Duration = Duration::from_secs(24 * 60 * 60);
+const TIMEOUT_OF_LUDII_RUNTIME_REQUEST: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -82,78 +82,67 @@ pub struct DiscoveryOfLudiiAgentsForGame {
 }
 
 #[derive(Clone)]
-pub enum RuntimeOfLudii {
-    /// The shared sidecar is started on the first inspection, compilation, or agent
-    /// discovery request. Merely launching the desktop application does not start a JVM.
-    Lazy {
-        application_handle: AppHandle,
-        admission_of_jvm_processes: AdmissionOfJvmProcesses,
-        state: Arc<Mutex<Option<Result<StateOfLudiiService, String>>>>,
-    },
-    /// Dedicated, eagerly-created JVM shard leased from the reusable simulation pool.
-    Running(StateOfLudiiService),
+pub struct RuntimeOfLudii {
+    inner: Arc<InnerOfLudiiRuntime>,
+}
+
+struct InnerOfLudiiRuntime {
+    application_handle: AppHandle,
+    admission_of_jvm_processes: AdmissionOfJvmProcesses,
+    state: Mutex<Option<StateOfLudiiService>>,
+    is_shutdown: AtomicBool,
 }
 
 impl RuntimeOfLudii {
+    /// Creates one lazy, application-wide runtime supervisor. Inspection, compilation,
+    /// agent discovery, and Trial execution all share this object and child process.
     pub fn start(
         application_handle: &AppHandle,
         admission_of_jvm_processes: AdmissionOfJvmProcesses,
     ) -> Self {
-        Self::Lazy {
-            application_handle: application_handle.clone(),
-            admission_of_jvm_processes,
-            state: Arc::new(Mutex::new(None)),
+        Self {
+            inner: Arc::new(InnerOfLudiiRuntime {
+                application_handle: application_handle.clone(),
+                admission_of_jvm_processes,
+                state: Mutex::new(None),
+                is_shutdown: AtomicBool::new(false),
+            }),
         }
-    }
-
-    /// Starts one separately supervised simulation JVM shard. The application-wide pool
-    /// may reuse it for subsequent Trials and Simulations and may multiplex eligible trial
-    /// requests over its single RPC connection. Killing it cannot affect other shards or the
-    /// shared prototype inspection/compilation sidecar.
-    pub fn start_simulation_worker(
-        application_handle: &AppHandle,
-        admission_of_jvm_processes: AdmissionOfJvmProcesses,
-    ) -> Result<Self, String> {
-        StateOfLudiiService::start_with_main_class(
-            application_handle,
-            TIMEOUT_OF_SIMULATION_WORKER_REQUEST,
-            MAIN_CLASS_OF_LUDII_RUNTIME,
-            LIBRARY_OF_LUDII_RUNTIME_RESOURCES,
-            admission_of_jvm_processes,
-            "simulation_worker",
-        )
-        .map(Self::Running)
     }
 
     fn running_state(&self) -> Result<StateOfLudiiService, String> {
-        match self {
-            Self::Running(running_state) => Ok(running_state.clone()),
-            Self::Lazy {
-                application_handle,
-                admission_of_jvm_processes,
-                state,
-            } => {
-                let mut state = state
-                    .lock()
-                    .map_err(|_| "The Ludii sidecar state lock was poisoned.".to_owned())?;
-                if state.is_none() {
-                    *state = Some(StateOfLudiiService::start(
-                        application_handle,
-                        TIMEOUT_OF_RPC_REQUEST,
-                        admission_of_jvm_processes.clone(),
-                    ));
-                }
-
-                state
-                    .as_ref()
-                    .expect("the lazy Ludii runtime was initialized")
-                    .clone()
-            }
+        if self.inner.is_shutdown.load(Ordering::Acquire) {
+            return Err("The Ludii runtime has been shut down.".to_owned());
         }
-    }
 
-    fn peer_of_rpc(&self) -> Result<Peer, String> {
-        self.running_state().map(|state| state.peer_of_rpc.clone())
+        let mut state = self
+            .inner
+            .state
+            .lock()
+            .map_err(|_| "The Ludii runtime state lock was poisoned.".to_owned())?;
+
+        if let Some(running_state) = state.as_ref() {
+            if running_state.is_alive() {
+                return Ok(running_state.clone());
+            }
+
+            // Do not overlap JVM generations. The process event reader marks this
+            // generation terminated only after its child has exited or been killed.
+            running_state.wait_until_terminated()?;
+            state.take();
+        }
+
+        if self.inner.is_shutdown.load(Ordering::Acquire) {
+            return Err("The Ludii runtime has been shut down.".to_owned());
+        }
+
+        let running_state = StateOfLudiiService::start(
+            &self.inner.application_handle,
+            TIMEOUT_OF_LUDII_RUNTIME_REQUEST,
+            self.inner.admission_of_jvm_processes.clone(),
+        )?;
+        *state = Some(running_state.clone());
+        Ok(running_state)
     }
 
     fn request_typed<TRequest, TResponse>(
@@ -165,10 +154,22 @@ impl RuntimeOfLudii {
         TRequest: Serialize + ?Sized,
         TResponse: DeserializeOwned,
     {
-        let peer = self.peer_of_rpc()?;
-        let call = peer
-            .request_typed(method, request)
-            .map_err(|error| format!("Could not send LudiiService request '{method}': {error}"))?;
+        let state = self.running_state()?;
+        let runtime_instance_id = state.runtime_instance_id().to_owned();
+        let call = match state.peer_of_rpc.request_typed(method, request) {
+            Ok(call) => call,
+            Err(error) => {
+                if matches!(
+                    &error,
+                    RpcError::Io(_) | RpcError::Frame(_) | RpcError::Closed
+                ) {
+                    self.retire_generation(&runtime_instance_id);
+                }
+                return Err(format!(
+                    "Could not send LudiiService request '{method}': {error}"
+                ));
+            }
+        };
 
         let started_at = Instant::now();
         match call.wait() {
@@ -184,6 +185,9 @@ impl RuntimeOfLudii {
                 Ok(response)
             }
             Err(error) => {
+                if matches!(&error, CallError::TimedOut | CallError::Closed) {
+                    self.retire_generation(&runtime_instance_id);
+                }
                 if matches!(method, "ludii.listAgentsForGame" | "ludii.inspectAgents") {
                     tracing::warn!(
                         rpc_method = method,
@@ -223,19 +227,45 @@ impl RuntimeOfLudii {
         )
     }
 
+    /// Retires the current process generation but leaves the supervisor restartable.
+    pub fn retire(&self) {
+        if let Ok(state) = self.inner.state.lock()
+            && let Some(state) = state.as_ref()
+        {
+            state.shutdown();
+        }
+    }
+
+    /// A stale lease may finish after a replacement generation has started. Retire only
+    /// the generation captured by that lease; never shut down the replacement process.
+    fn retire_generation(&self, runtime_instance_id: &str) {
+        if let Ok(state) = self.inner.state.lock()
+            && let Some(state) = state.as_ref()
+            && state.runtime_instance_id() == runtime_instance_id
+        {
+            state.shutdown();
+        }
+    }
+
+    /// Permanently prevents new generations and terminates the one current child.
     pub fn shutdown(&self) {
-        match self {
-            Self::Running(running_state) => running_state.shutdown(),
-            Self::Lazy { state, .. } => {
-                let running_state = state
-                    .lock()
-                    .ok()
-                    .and_then(|mut state| state.take())
-                    .and_then(Result::ok);
-                if let Some(running_state) = running_state {
-                    running_state.shutdown();
-                }
-            }
+        self.inner.is_shutdown.store(true, Ordering::Release);
+        if let Ok(state) = self.inner.state.lock()
+            && let Some(state) = state.as_ref()
+        {
+            state.shutdown();
+        }
+    }
+
+    /// Waits for the child-process monitor to confirm OS-level termination.
+    /// Call only after active Trial RPCs have drained and admission has closed.
+    pub fn shutdown_and_wait(&self) {
+        self.shutdown();
+        let state = self.inner.state.lock().ok().and_then(|state| state.clone());
+        if let Some(state) = state
+            && let Err(error) = state.wait_until_terminated()
+        {
+            tracing::error!(%error, "Could not confirm Ludii runtime termination");
         }
     }
 }
@@ -307,7 +337,10 @@ pub struct StateOfLudiiService {
     peer_of_rpc: Peer,
     process_of_ludii_service: SharedProcessOfLudiiService,
     is_process_alive: Arc<AtomicBool>,
-    _memory_reservation: ReservationOfJvmProcess,
+    is_retiring: Arc<AtomicBool>,
+    termination: Arc<(Mutex<bool>, std::sync::Condvar)>,
+    runtime_instance_id: String,
+    _memory_reservation: Arc<Mutex<Option<ReservationOfJvmProcess>>>,
 }
 
 type SharedProcessOfLudiiService = Arc<Mutex<Option<CommandChild>>>;
@@ -318,28 +351,12 @@ impl StateOfLudiiService {
         request_timeout: Duration,
         admission_of_jvm_processes: AdmissionOfJvmProcesses,
     ) -> Result<Self, String> {
-        Self::start_with_main_class(
+        let directory_of_ludii_service_library = resolve_ludii_service_library_directory(
             application_handle,
-            request_timeout,
-            MAIN_CLASS_OF_LUDII_RUNTIME,
             LIBRARY_OF_LUDII_RUNTIME_RESOURCES,
-            admission_of_jvm_processes,
-            "shared_sidecar",
-        )
-    }
-
-    fn start_with_main_class(
-        application_handle: &AppHandle,
-        request_timeout: Duration,
-        main_class: &str,
-        library_resource_path: &str,
-        admission_of_jvm_processes: AdmissionOfJvmProcesses,
-        process_kind: &'static str,
-    ) -> Result<Self, String> {
-        let directory_of_ludii_service_library =
-            resolve_ludii_service_library_directory(application_handle, library_resource_path)?;
+        )?;
         let executable_of_java = resolve_java_executable()?;
-        let memory_reservation = admission_of_jvm_processes.try_reserve(process_kind)?;
+        let memory_reservation = admission_of_jvm_processes.try_reserve("runtime")?;
         let maximum_heap_argument = admission_of_jvm_processes.plan().maximum_heap_argument();
 
         let working_directory_of_ludii_service =
@@ -355,14 +372,13 @@ impl StateOfLudiiService {
         })?;
 
         let jar_classpath_of_ludii_service = directory_of_ludii_service_library.join("*");
-
         let (mut events_of_ludii_service_process, process_of_ludii_service) = application_handle
             .shell()
             .command(executable_of_java.as_os_str())
             .arg(maximum_heap_argument)
             .arg("-cp")
             .arg(jar_classpath_of_ludii_service.as_os_str())
-            .arg(main_class)
+            .arg(MAIN_CLASS_OF_LUDII_RUNTIME)
             .current_dir(&working_directory_of_ludii_service)
             .set_raw_out(true)
             .set_process_group(true)
@@ -371,7 +387,11 @@ impl StateOfLudiiService {
             .map_err(|error| format!("Could not start LudiiService with Java: {error}"))?;
 
         let shared_process_of_ludii_service = Arc::new(Mutex::new(Some(process_of_ludii_service)));
+        let memory_reservation = Arc::new(Mutex::new(Some(memory_reservation)));
         let is_process_alive = Arc::new(AtomicBool::new(true));
+        let is_retiring = Arc::new(AtomicBool::new(false));
+        let termination = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+        let runtime_instance_id = IdOfWorkerInstance::new_v4().to_string();
 
         let writer_of_rpc_message = Framed::new(
             StdinOfLudiiServiceProcess {
@@ -379,7 +399,6 @@ impl StateOfLudiiService {
             },
             Framing::ContentLength,
         );
-
         let endpoint_of_rpc = Endpoint::new(writer_of_rpc_message, Router::<()>::new(), ())
             .with_config(Config::new().with_request_timeout(Some(request_timeout)));
 
@@ -387,78 +406,136 @@ impl StateOfLudiiService {
         let process_of_ludii_service_for_event_reader =
             Arc::clone(&shared_process_of_ludii_service);
         let is_process_alive_for_event_reader = Arc::clone(&is_process_alive);
+        let termination_for_event_reader = Arc::clone(&termination);
+        let memory_reservation_for_event_reader = Arc::clone(&memory_reservation);
 
         tauri::async_runtime::spawn(async move {
             let mut endpoint_of_rpc = endpoint_of_rpc;
+            let mut process_terminated = false;
             let mut should_terminate_ludii_service = false;
 
             while let Some(event_of_ludii_service_process) =
                 events_of_ludii_service_process.recv().await
             {
                 match event_of_ludii_service_process {
-                    CommandEvent::Stdout(bytes_of_stdout) => {
+                    CommandEvent::Stdout(bytes_of_stdout) if !should_terminate_ludii_service => {
                         if let Err(error) = feed_stdout_bytes_into_rpc_endpoint(
                             &mut endpoint_of_rpc,
                             &bytes_of_stdout,
                         ) {
                             eprintln!("LudiiService stdout/RPC failure: {error}");
                             should_terminate_ludii_service = true;
-                            break;
+                            endpoint_of_rpc.close();
+                            stop_ludii_service_process(&process_of_ludii_service_for_event_reader);
                         }
                     }
+                    CommandEvent::Stdout(_) => {}
                     CommandEvent::Stderr(bytes_of_stderr) => {
                         let message_of_stderr = String::from_utf8_lossy(&bytes_of_stderr);
                         eprintln!("LudiiService: {message_of_stderr}");
                     }
                     CommandEvent::Error(error) => {
                         eprintln!("LudiiService process error: {error}");
-                        should_terminate_ludii_service = true;
-                        break;
+                        if !should_terminate_ludii_service {
+                            should_terminate_ludii_service = true;
+                            endpoint_of_rpc.close();
+                            stop_ludii_service_process(&process_of_ludii_service_for_event_reader);
+                        }
                     }
                     CommandEvent::Terminated(termination_status) => {
                         eprintln!(
-                            "LudiiService terminated (code: {:?}, signal: {:?})",
+                            "LudiiService runtime generation terminated (code: {:?}, signal: {:?})",
                             termination_status.code, termination_status.signal
                         );
+                        process_terminated = true;
                         break;
                     }
                     _ => {}
                 }
             }
 
-            is_process_alive_for_event_reader.store(false, Ordering::Release);
+            if !process_terminated {
+                // The shell API's kill call only sends a signal. Without its explicit
+                // Terminated event, fail closed: never signal that a replacement may start.
+                endpoint_of_rpc.close();
+                stop_ludii_service_process(&process_of_ludii_service_for_event_reader);
+                is_process_alive_for_event_reader.store(false, Ordering::Release);
+                tracing::error!(
+                    "Ludii runtime event stream closed before termination was confirmed"
+                );
+                return;
+            }
+
+            if let Ok(mut reservation) = memory_reservation_for_event_reader.lock() {
+                reservation.take();
+            } else {
+                tracing::error!(
+                    "Could not release the terminated Ludii runtime memory reservation"
+                );
+            }
 
             if should_terminate_ludii_service {
                 endpoint_of_rpc.close();
-                stop_ludii_service_process(&process_of_ludii_service_for_event_reader);
             } else if let Err(error) = endpoint_of_rpc.finish() {
                 eprintln!("Ludii RPC connection closed with an error: {error}");
+            }
+
+            // A replacement generation is admitted only after the shell reports that
+            // the old OS process has exited (not merely after sending its kill signal).
+            is_process_alive_for_event_reader.store(false, Ordering::Release);
+            let (is_terminated, notification_of_termination) = &*termination_for_event_reader;
+            if let Ok(mut is_terminated) = is_terminated.lock() {
+                *is_terminated = true;
+                notification_of_termination.notify_all();
             }
         });
 
         tracing::info!(
-            process_kind,
+            runtime_instance_id = %runtime_instance_id,
             maximum_heap_bytes = admission_of_jvm_processes.plan().maximum_heap_bytes,
-            native_overhead_reservation_bytes =
-                admission_of_jvm_processes.plan().native_overhead_bytes,
-            "Started a Ludii JVM with an explicit maximum heap"
+            native_overhead_reservation_bytes = admission_of_jvm_processes
+                .plan()
+                .native_overhead_bytes,
+            "Started the unified Ludii runtime JVM"
         );
 
         Ok(Self {
             peer_of_rpc,
             process_of_ludii_service: shared_process_of_ludii_service,
             is_process_alive,
+            is_retiring,
+            termination,
+            runtime_instance_id,
             _memory_reservation: memory_reservation,
         })
     }
 
     fn is_alive(&self) -> bool {
-        self.is_process_alive.load(Ordering::Acquire)
+        self.is_process_alive.load(Ordering::Acquire) && !self.is_retiring.load(Ordering::Acquire)
     }
 
     fn shutdown(&self) {
-        self.is_process_alive.store(false, Ordering::Release);
+        self.is_retiring.store(true, Ordering::Release);
         stop_ludii_service_process(&self.process_of_ludii_service);
+    }
+
+    fn wait_until_terminated(&self) -> Result<(), String> {
+        let (is_terminated, notification_of_termination) = &*self.termination;
+        let mut is_terminated = is_terminated
+            .lock()
+            .map_err(|error| format!("Could not lock Ludii runtime termination state: {error}"))?;
+        while !*is_terminated {
+            is_terminated = notification_of_termination
+                .wait(is_terminated)
+                .map_err(|error| {
+                    format!("Could not wait for Ludii runtime termination: {error}")
+                })?;
+        }
+        Ok(())
+    }
+
+    fn runtime_instance_id(&self) -> &str {
+        &self.runtime_instance_id
     }
 }
 
@@ -471,12 +548,84 @@ impl ServiceForLudiiTrialExecution for RuntimeOfLudii {
     }
 }
 
-impl WorkerOfLudiiTrialExecution for RuntimeOfLudii {
+struct WorkerOfLudiiRuntimeGeneration {
+    runtime: Arc<RuntimeOfLudii>,
+    state: StateOfLudiiService,
+}
+
+impl ServiceForLudiiTrialExecution for WorkerOfLudiiRuntimeGeneration {
+    fn execute_trial(
+        &self,
+        request: &RequestToExecuteLudiiTrial,
+    ) -> Result<ResponseOfLudiiTrialExecution, String> {
+        let call = self
+            .state
+            .peer_of_rpc
+            .request_typed(METHOD_OF_EXECUTE_LUDII_TRIAL, request)
+            .map_err(|error| {
+                format!(
+                    "Could not send a Trial request to the captured runtime generation: {error}"
+                )
+            })?;
+        let raw_response = call.wait().map_err(|error| {
+            format!("The captured runtime generation failed the Trial request: {error:?}")
+        })?;
+        decode_ludii_response(METHOD_OF_EXECUTE_LUDII_TRIAL, raw_response.as_str())
+    }
+}
+
+impl WorkerOfLudiiTrialExecution for WorkerOfLudiiRuntimeGeneration {
+    fn acquire_generation(self: Arc<Self>) -> Result<GenerationOfLudiiTrialExecution, String> {
+        let runtime_instance_id = self.state.runtime_instance_id().to_owned();
+        let worker: Arc<dyn WorkerOfLudiiTrialExecution> = self;
+        Ok(GenerationOfLudiiTrialExecution::new(
+            worker,
+            runtime_instance_id,
+        ))
+    }
+
     fn is_alive(&self) -> bool {
-        match self {
-            Self::Running(state) => state.is_alive(),
-            Self::Lazy { .. } => false,
+        !self.runtime.inner.is_shutdown.load(Ordering::Acquire) && self.state.is_alive()
+    }
+
+    fn retire(&self) {
+        self.runtime
+            .retire_generation(self.state.runtime_instance_id());
+    }
+
+    fn shutdown(&self) {
+        self.runtime.shutdown();
+    }
+}
+
+impl WorkerOfLudiiTrialExecution for RuntimeOfLudii {
+    fn acquire_generation(self: Arc<Self>) -> Result<GenerationOfLudiiTrialExecution, String> {
+        let state = self.running_state()?;
+        let runtime_instance_id = state.runtime_instance_id().to_owned();
+        let generation_worker = Arc::new(WorkerOfLudiiRuntimeGeneration {
+            runtime: self,
+            state,
+        });
+        let worker: Arc<dyn WorkerOfLudiiTrialExecution> = generation_worker;
+        Ok(GenerationOfLudiiTrialExecution::new(
+            worker,
+            runtime_instance_id,
+        ))
+    }
+
+    fn is_alive(&self) -> bool {
+        if self.inner.is_shutdown.load(Ordering::Acquire) {
+            return false;
         }
+        self.inner
+            .state
+            .lock()
+            .map(|state| state.as_ref().is_some_and(StateOfLudiiService::is_alive))
+            .unwrap_or(false)
+    }
+
+    fn retire(&self) {
+        RuntimeOfLudii::retire(self);
     }
 
     fn shutdown(&self) {

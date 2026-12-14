@@ -42,12 +42,12 @@ impl CoordinatorOfSimulations {
             .notify_waiters();
     }
 
-    /// Returns worker-pool occupancy for live queue monitoring. Occupied slots
-    /// include worker startup and local process-liveness checks as well as active trial leases.
+    /// Returns runtime-slot occupancy for live queue monitoring. Occupied slots
+    /// include runtime startup and process-liveness checks as well as active Trial leases.
     pub fn trial_slot_occupancy(&self) -> (u32, u32) {
         (
-            self.worker_pool.count_of_leased_trial_slots() as u32,
-            self.worker_pool.execution_slot_capacity() as u32,
+            self.runtime_supervisor.count_of_leased_trial_slots() as u32,
+            self.runtime_supervisor.execution_slot_capacity() as u32,
         )
     }
 

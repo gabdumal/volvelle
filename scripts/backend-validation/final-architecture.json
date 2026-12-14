@@ -184,7 +184,7 @@
   "runtime": {
     "javaExecutable": "java",
     "cargoManifest": "client/src-tauri/Cargo.toml",
-    "workerLibraryDirectory": "ludii-service/modules/simulation-worker/build/install/ludii-simulation-worker/lib",
+    "workerLibraryDirectory": "ludii-service/modules/runtime/build/install/ludii-runtime/lib",
     "ludiiVersion": "1.3.14",
     "heapBytes": 1610612736,
     "jvmArguments": [
