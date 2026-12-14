@@ -2,7 +2,7 @@
 
 Volvelle is a local-first desktop workspace for tabletop-game design and experimentation. A project contains prototypes; a prototype preserves an immutable Ludii game description and its inspected Options, Items, and Origin definitions; a variant is a compiled, complete Option–Item selection; and a Simulation runs repeated Trials for one variant against selected agents.
 
-The desktop application uses React, TypeScript, TanStack Router/Query/Form, Tauri 2, Rust, SQLite, Kotlin/JVM, and Ludii 1.3.14. Rust owns Volvelle's domain state, persistence, Simulation FIFO/lifecycle, Trial dispatch, and runtime supervision. Kotlin adapts Ludii and executes Trials. The approved execution architecture is one supervised Ludii JVM with bounded Trial slots; the source tree still contains the transitional sidecar/worker split that the refactor will remove.
+The desktop application uses React, TypeScript, TanStack Router/Query/Form, Tauri 2, Rust, SQLite, Kotlin/JVM, and Ludii 1.3.14. Rust owns Volvelle's domain state, persistence, Simulation FIFO/lifecycle, Trial dispatch, and runtime supervision. Kotlin adapts Ludii and executes Trials. The Kotlin application is now one `:runtime` composition root with a shared loader, one JSON-RPC service surface, and a fair runtime admission gate. Rust still has separate transitional inspection and simulation process supervisors; Phase 2 will replace them with one supervisor and one JVM process.
 
 ## Application overview
 
@@ -22,7 +22,7 @@ The workspace includes project, prototype, and variant workflows; Simulation cre
 ```text
 client/src/          React/TypeScript application, routes, features, and shared UI/infrastructure
 client/src-tauri/    Tauri shell, Rust domain/application code, SQLite schema, and Rust tests
-ludii-service/       Kotlin/JVM transport, Ludii adapters, and transitional runtime applications
+ludii-service/       Kotlin/JVM transport, Ludii adapters, and the unified runtime application
 scripts/             Developer scripts, Phase 6 validation runner, campaign configuration, and synthetic tests
 docs/                Architecture, development, and testing/performance references
 AGENTS.md             Repository-specific coding-agent workflow and validation rules

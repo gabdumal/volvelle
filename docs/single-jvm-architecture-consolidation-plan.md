@@ -1,6 +1,6 @@
 # Single-JVM Architecture Consolidation Plan
 
-- **Status:** Architecture decision approved; Phase 0 is complete. Phases 1–7 are implementation work and remain pending.
+- **Status:** Architecture decision approved; Phase 0 is complete. Phase 1 code is implemented; its focused Kotlin tests and packaged runtime integration test remain unverified in the available Java 21/offline environment. Phases 2–7 remain pending.
 - **Decision:** Consolidate all Volvelle-owned Ludii operations into one supervised JVM and remove process sharding and alternate worker topologies.
 - **Compatibility:** Keep every application, transport, database, and campaign contract at **v1**. This is pre-release work: breaking compatibility with previous development databases and campaign artifacts is acceptable. Do not introduce v2 APIs, versioned endpoints, or compatibility readers.
 - **Benchmark policy:** Do not launch another performance or saturation campaign until every refactoring phase and its acceptance tests are complete.
@@ -36,16 +36,16 @@ There is no process-count dimension, no shard pool, and no fallback process per 
 
 The existing global Simulation FIFO remains unchanged: Trials from different Simulations do not overlap. The slot count applies only to Trials belonging to the one Simulation that currently owns the execution lease.
 
-### 1.1 Why merge the sidecar and worker
+### 1.1 Why merge the two JVM supervisor roles
 
-The current code starts two JVM roles:
+Before Phase 1, the Kotlin build exposed two application modules:
 
-- `:sidecar` serves game inspection, compilation, and agent discovery.
-- `:simulation-worker` serves Trial execution.
+- `:sidecar` served game inspection, compilation, and agent discovery.
+- `:simulation-worker` served Trial execution.
 
-Keeping both would still mean multiple Ludii JVM processes and duplicated loader/cache state. The consolidation therefore merges both RPC surfaces and service compositions into one runtime process. This gives Volvelle one process lifetime, one memory reservation, one loader/cache ownership boundary, and one RPC connection to supervise.
+Phase 1 has replaced those Kotlin applications with one `:runtime` module, one composition root, and one RPC service exposing all five methods. The Rust integration still starts two transitional process-supervisor roles, but both launch this same runtime application and stage the same distribution. Phase 2 will consolidate those Rust paths into one process lifetime, memory reservation, loader/cache ownership boundary, and RPC connection to supervise.
 
-The trade-off is intentional: a runtime crash now affects inspection, compilation, and every in-flight Trial. The failure policy is defined in Section 5; it must be tested rather than hidden by reintroducing shards.
+The target trade-off is intentional: a runtime crash affects inspection, compilation, and every in-flight Trial. The failure policy is defined in Section 5; it must be tested rather than hidden by reintroducing shards.
 
 ## 2. Target ownership and invariants
 
@@ -104,14 +104,15 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 
 ### Phase 1 — Build one Kotlin runtime composition root
 
+**Status: Implemented; validation pending on the required JDK 25 / Gradle 9.6.1 toolchain.**
+
 **Primary code areas**
 
 - `ludii-service/settings.gradle.kts`
-- `ludii-service/modules/sidecar/`
-- `ludii-service/modules/simulation-worker/`
+- `ludii-service/modules/runtime/`
 - `ludii-service/modules/transport/src/main/kotlin/com/gabdumal/volvelle/transport/ServerOfRpc.kt`
 - `ludii-service/modules/transport/src/main/kotlin/com/gabdumal/volvelle/transport/ServiceOfVolvelle.kt`
-- `ludii-service/modules/transport/src/main/kotlin/com/gabdumal/volvelle/transport/simulations/ServiceOfSimulationWorker.kt`
+- `ludii-service/modules/transport/src/main/kotlin/com/gabdumal/volvelle/transport/simulations/ServiceOfLudiiSimulation.kt`
 - `ludii-service/modules/service/`
 - `client/prepare-ludii-service.sh`
 
@@ -126,6 +127,17 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 7. Preserve `CompletableFuture` only at the LSP4J/JSON-RPC boundary. Keep coroutine orchestration inside Volvelle's Kotlin service layer.
 8. Delete the separate sidecar and simulation-worker application modules after the unified runtime tests replace their coverage. Keep shared `:service`, `:transport`, and `:diagnostics` modules.
 9. Change `client/prepare-ludii-service.sh` to build and stage one `:runtime:installDist` distribution.
+
+**Implementation record**
+
+- Added `:runtime` with one `ApplicationOfLudiiRuntime` and `Main.kt`; removed the separate Kotlin `:sidecar` and `:simulation-worker` application modules.
+- The runtime shares one `LoaderOfLudiiGame` and metadata cache across game inspection, compilation, agent discovery, and Trial execution. Each Trial still constructs its own mutable Ludii object graph.
+- `ServiceOfVolvelle` now exposes both game/agent and Trial method groups. `ImplementationOfLudiiRuntimeService` delegates explicitly through one `ServerOfRpc.start(...)` call.
+- Added a FIFO runtime admission gate with bounded shared Trial leases, exclusive inspection/compile/agent leases, and starvation prevention. Synchronous Ludii calls retain their lease until the underlying operation has actually returned, even if the RPC caller cancels.
+- The packaging script now builds/stages one `:runtime:installDist`; the Rust integration points launch this runtime entry point from one staged runtime library directory. Rust still has separate transitional supervisor instances until Phase 2.
+- Added admission-gate tests, one-endpoint method discovery and out-of-order RPC multiplexing tests, and a real runtime-process test covering inspection before and after a Trial.
+
+**Validation limitation:** the available environment reports Java 21, while the project toolchain requires Java 25; the Gradle wrapper also cannot download Gradle 9.6.1 because outbound network access is unavailable. The Kotlin tasks therefore have not been executed here.
 
 **Acceptance tests**
 

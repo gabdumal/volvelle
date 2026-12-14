@@ -1,5 +1,6 @@
 package com.gabdumal.volvelle.service.simulations
 
+import com.gabdumal.volvelle.service.runtime.AdmissionOfLudiiRuntime
 import com.gabdumal.volvelle.transport.simulations.ServiceOfLudiiSimulation
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
@@ -32,11 +33,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Coroutine-managed RPC execution boundary for a reusable JVM worker.
+ * Coroutine-managed Trial RPC execution hosted by the unified Ludii runtime.
  *
- * Rust owns process supervision and global Trial admission. This service independently applies
- * an exclusive-request gate for workloads that are not certified for same-JVM overlap, while
- * allowing the audited workload to use the configured local shared slots.
+ * Rust owns the outer Simulation FIFO and process supervision. This service validates local
+ * Trial admission and delegates runtime-wide shared/exclusive leasing to [AdmissionOfLudiiRuntime].
  */
 class ImplementationOfLudiiSimulationService private constructor(
     private val executeTrial: suspend (
@@ -49,9 +49,19 @@ class ImplementationOfLudiiSimulationService private constructor(
     private val executionDispatcher: kotlinx.coroutines.CoroutineDispatcher,
     private val orchestrationDispatcher: kotlinx.coroutines.CoroutineDispatcher,
     private val ownedExecutionDispatcher: ExecutorCoroutineDispatcher?,
+    private val runtimeAdmission: AdmissionOfLudiiRuntime,
 ) : ServiceOfLudiiSimulation {
-    /** Creates the production one-slot worker service with an owned CPU dispatcher. */
+    /** Creates the production one-slot runtime service with an owned CPU dispatcher. */
     constructor(executorOfTrial: ExecutorOfLudiiTrial) : this(
+        executorOfTrial,
+        AdmissionOfLudiiRuntime(PRODUCTION_EXECUTION_PARALLELISM),
+    )
+
+    /** Shares the runtime-wide admission gate with inspection, compilation, and agent discovery. */
+    constructor(
+        executorOfTrial: ExecutorOfLudiiTrial,
+        runtimeAdmission: AdmissionOfLudiiRuntime,
+    ) : this(
         executorOfTrial,
         PRODUCTION_EXECUTION_PARALLELISM,
         executorOfTrial::isEligibleForSameJvmConcurrency,
@@ -59,13 +69,13 @@ class ImplementationOfLudiiSimulationService private constructor(
             parallelism = PRODUCTION_EXECUTION_PARALLELISM,
             allowExperimentalConcurrentWorkloads = false,
         ),
+        runtimeAdmission,
     )
 
     /**
-     * Creates an explicitly configured experimental worker service.
+     * Test and controlled-experiment seam for explicitly configured same-JVM parallelism.
      *
-     * Composition uses the slot count configured for this supervised JVM. The executor marks
-     * only source-audited requests as shareable; all other requests are accepted exclusively.
+     * Only source-audited requests are shareable; all other requests require an exclusive lease.
      */
     constructor(
         executorOfTrial: ExecutorOfLudiiTrial,
@@ -78,6 +88,7 @@ class ImplementationOfLudiiSimulationService private constructor(
             parallelism = experimentalParallelism,
             allowExperimentalConcurrentWorkloads = executorOfTrial.allowExperimentalConcurrentWorkloads,
         ),
+        AdmissionOfLudiiRuntime(experimentalParallelism),
     )
 
     private constructor(
@@ -85,6 +96,7 @@ class ImplementationOfLudiiSimulationService private constructor(
         parallelism: Int,
         isConcurrentExecutionEligible: (RequestToExecuteLudiiTrial) -> Boolean,
         dispatcher: ExecutorCoroutineDispatcher,
+        runtimeAdmission: AdmissionOfLudiiRuntime,
     ) : this(
         executeTrial = { request, observer, checkpoint ->
             executorOfTrial.execute(request, observerForExecution = observer, checkpoint = checkpoint)
@@ -94,6 +106,7 @@ class ImplementationOfLudiiSimulationService private constructor(
         executionDispatcher = dispatcher,
         orchestrationDispatcher = Dispatchers.Default,
         ownedExecutionDispatcher = dispatcher,
+        runtimeAdmission = runtimeAdmission,
     )
 
     /** Test seam for deterministic scheduler, admission, and lifecycle tests. */
@@ -110,12 +123,13 @@ class ImplementationOfLudiiSimulationService private constructor(
         executionDispatcher = dispatcherForExecution,
         orchestrationDispatcher = dispatcherForOrchestration,
         ownedExecutionDispatcher = null,
+        runtimeAdmission = AdmissionOfLudiiRuntime(parallelism),
     )
 
     private val job = SupervisorJob()
     private val scope =
         CoroutineScope(
-            job + orchestrationDispatcher + CoroutineName("volvelle-ludii-worker"),
+            job + orchestrationDispatcher + CoroutineName("volvelle-ludii-trials"),
         )
     private val availableSlotIndices = TreeSet<Int>().apply { addAll(0 until parallelism) }
     private val admissionLock = Any()
@@ -165,7 +179,7 @@ class ImplementationOfLudiiSimulationService private constructor(
                 else -> {
                     val slotIndex = availableSlotIndices.first()
                     availableSlotIndices.remove(slotIndex)
-                    val accepted = createAcceptedRequest(request, slotIndex)
+                    val accepted = createAcceptedRequest(request, slotIndex, mayShareJvm)
                     registerAcceptedRequest(request, accepted, mayShareJvm)
                     tracer.record(request, "admission_accepted", slotId = slotIndex)
                     RequestAdmission.Accepted(accepted)
@@ -178,18 +192,19 @@ class ImplementationOfLudiiSimulationService private constructor(
         mayShareJvm: Boolean,
     ): String? =
         when {
-            !accepting -> "The Ludii worker is shutting down."
+            !accepting -> "The Ludii runtime is shutting down."
             request.idOfTrial in inFlight -> "The Trial request is already in flight."
             activeExclusiveRequestId != null ->
-                "An isolated Trial currently occupies this Ludii JVM."
+                "An exclusive Trial currently occupies this Ludii runtime."
             !mayShareJvm && inFlight.isNotEmpty() ->
-                "This Trial requires an otherwise-idle Ludii JVM."
+                "This Trial requires an otherwise-idle Ludii runtime."
             else -> null
         }
 
     private fun createAcceptedRequest(
         request: RequestToExecuteLudiiTrial,
         slotIndex: Int,
+        mayShareJvm: Boolean,
     ): AcceptedRequest {
         val executionResult = AtomicReference<ResponseOfLudiiTrialExecution?>()
         val response = CompletableFuture<ResponseOfLudiiTrialExecution>()
@@ -198,35 +213,42 @@ class ImplementationOfLudiiSimulationService private constructor(
                 context = CoroutineName("ludii-trial-${request.idOfTrial}"),
                 start = CoroutineStart.LAZY,
             ) {
-                withContext(executionDispatcher) {
-                    val context = currentCoroutineContext()
-                    tracer.record(request, "execution_started", slotId = slotIndex)
-                    val observer =
-                        object : ObserverOfLudiiTrialExecution {
-                            override fun phaseStarted(phase: PhaseOfLudiiTrialExecution) {
-                                tracer.record(
-                                    request,
-                                    "phase_started",
-                                    slotId = slotIndex,
-                                    phase = phase.name.lowercase(),
-                                )
-                            }
+                val executeWithDedicatedDispatcher: suspend () -> ResponseOfLudiiTrialExecution = {
+                    withContext(executionDispatcher) {
+                        val context = currentCoroutineContext()
+                        tracer.record(request, "execution_started", slotId = slotIndex)
+                        val observer =
+                            object : ObserverOfLudiiTrialExecution {
+                                override fun phaseStarted(phase: PhaseOfLudiiTrialExecution) {
+                                    tracer.record(
+                                        request,
+                                        "phase_started",
+                                        slotId = slotIndex,
+                                        phase = phase.name.lowercase(),
+                                    )
+                                }
 
-                            override fun record(
-                                phase: PhaseOfLudiiTrialExecution,
-                                durationNanoseconds: Long,
-                            ) {
-                                tracer.record(
-                                    request,
-                                    "phase_finished",
-                                    slotId = slotIndex,
-                                    phase = phase.name.lowercase(),
-                                    durationNanoseconds = durationNanoseconds,
-                                )
+                                override fun record(
+                                    phase: PhaseOfLudiiTrialExecution,
+                                    durationNanoseconds: Long,
+                                ) {
+                                    tracer.record(
+                                        request,
+                                        "phase_finished",
+                                        slotId = slotIndex,
+                                        phase = phase.name.lowercase(),
+                                        durationNanoseconds = durationNanoseconds,
+                                    )
+                                }
                             }
-                        }
-                    executeTrial(request, observer) { context.ensureActive() }
-                }.also(executionResult::set)
+                        executeTrial(request, observer) { context.ensureActive() }
+                    }.also(executionResult::set)
+                }
+                if (mayShareJvm) {
+                    runtimeAdmission.withTrialLease(executeWithDedicatedDispatcher)
+                } else {
+                    runtimeAdmission.withExclusiveLease(executeWithDedicatedDispatcher)
+                }
             }
         return AcceptedRequest(request, slotIndex, task, response, executionResult)
     }
@@ -379,7 +401,7 @@ class ImplementationOfLudiiSimulationService private constructor(
 
             if (!drained) {
                 tasks.forEach { task ->
-                    task.cancel(CancellationException("The Ludii worker shutdown deadline expired."))
+                    task.cancel(CancellationException("The Ludii runtime shutdown deadline expired."))
                 }
                 val cancelled =
                     withTimeoutOrNull(cancellationGrace) {
@@ -387,7 +409,7 @@ class ImplementationOfLudiiSimulationService private constructor(
                         true
                     } ?: false
                 if (!cancelled) {
-                    job.cancel(CancellationException("The Ludii worker is being retired."))
+                    job.cancel(CancellationException("The Ludii runtime is being retired."))
                     return@withLock false
                 }
             }

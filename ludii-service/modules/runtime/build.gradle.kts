@@ -5,11 +5,10 @@ plugins {
 dependencies {
     implementation(project(":transport"))
     implementation(project(":service"))
-    // The application composition root bridges the suspend shutdown API with runBlocking.
     implementation(libs.kotlinx.coroutines.core)
 }
 
-val installedLibraryDirectory = layout.buildDirectory.dir("install/ludii-simulation-worker/lib")
+val installedLibraryDirectory = layout.buildDirectory.dir("install/ludii-runtime/lib")
 val fixtureOfTicTacToe = rootProject.file("modules/service/src/test/resources/games/Tic-Tac-Toe.lud")
 
 tasks.test {
@@ -21,13 +20,13 @@ tasks.test {
         .file(fixtureOfTicTacToe)
         .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     systemProperty(
-        "volvelle.simulationWorker.libraryDirectory",
+        "volvelle.runtime.libraryDirectory",
         installedLibraryDirectory.get().asFile.absolutePath,
     )
-    systemProperty("volvelle.simulationWorker.fixture", fixtureOfTicTacToe.absolutePath)
+    systemProperty("volvelle.runtime.fixture", fixtureOfTicTacToe.absolutePath)
 }
 
 application {
-    applicationName = "ludii-simulation-worker"
-    mainClass.set("com.gabdumal.volvelle.simulation.worker.MainKt")
+    applicationName = "ludii-runtime"
+    mainClass.set("com.gabdumal.volvelle.runtime.MainKt")
 }

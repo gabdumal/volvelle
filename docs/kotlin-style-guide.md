@@ -57,12 +57,12 @@ Prefer Kotlin language features and the standard library when they express the b
 
 ### Coroutine conventions for the execution service
 
-The current `:simulation-worker` execution service is a transitional implementation: it uses Kotlin coroutines for RPC admission, request tracking, lifecycle, shutdown, and asynchronous coordination. It defaults to one slot and has a narrow, experimental two-slot allowlist. The process-based experimental slot override and worker-specific admission are removal targets, not part of the approved architecture. The target has one runtime-owned admission gate; each workload is either concurrent in that JVM or exclusive in that JVM. Ordinary domain logic and synchronous Ludii calls remain ordinary functions unless they genuinely need suspension.
+The `:runtime` composition uses Kotlin coroutines for runtime admission, Trial request tracking, lifecycle, shutdown, and asynchronous coordination. Production starts with one Trial slot. A runtime-owned FIFO gate coordinates shared Trial leases with exclusive inspection, compilation, and agent-registry operations; after an exclusive waiter is queued, new Trials cannot bypass it. Ordinary domain logic and synchronous Ludii calls remain ordinary functions unless they genuinely need suspension.
 
-- Give each long-lived worker service one owned `CoroutineScope` with a `SupervisorJob` and a descriptive `CoroutineName`. Never use `GlobalScope`.
-- Use a dedicated, fixed-size CPU dispatcher owned by the service for synchronous Ludii execution. The current transitional worker uses one thread by default and two only for its Phase 2 experimental allowlist; the target dispatcher capacity belongs to the unified runtime's effective Trial-slot policy, not to a process-level override. The underlying executor is a JVM resource at the interop boundary; do not create a thread per Trial. Close the dispatcher only after the runtime has stopped admission and drained active Trials.
+- Give each long-lived runtime service one owned `CoroutineScope` with a `SupervisorJob` and a descriptive `CoroutineName`. Never use `GlobalScope`.
+- Use a dedicated, fixed-size CPU dispatcher owned by the Trial service for synchronous Ludii execution. Production starts with one thread; the runtime admission gate is the authoritative bound for all Trial execution slots. The underlying executor is a JVM resource at the interop boundary; do not create a thread per Trial. Close the dispatcher only after the runtime has stopped admission and drained active Trials.
 - Compare the dedicated dispatcher against `Dispatchers.Default.limitedParallelism(N)` in benchmark runs. `limitedParallelism` limits simultaneous execution through a dispatcher view; it is not a dedicated thread pool, does not pin work to a thread, and does not bound the number of waiting coroutines.
-- Bound admission before launching a request coroutine. Do not launch an unbounded collection of `async` tasks that only wait for a semaphore or dispatcher slot. Rust owns the global Simulation scheduler and desired runtime slot ceiling; the Kotlin runtime gate enforces its effective local capacity defensively. The current worker-specific experimental setting is transitional and will not be a second source of target slot configuration.
+- Bound Trial admission before executing Ludii work. The Kotlin FIFO runtime gate enforces its local Trial-slot capacity and exclusive-operation fairness; Rust continues to own the global Simulation scheduler and will own the single runtime supervisor after Phase 2.
 - Use `SupervisorJob` because individual Trial failures must not cancel unrelated Trial requests. Convert expected Trial outcomes into response values and preserve unexpected failures on only the corresponding future.
 - Keep `CompletableFuture` at the LSP4J contract boundary. Bridge to/from coroutines there; do not spread Java futures through coroutine-owned service internals.
 - Do not use `Dispatchers.IO` for CPU-bound game search. A synchronous Ludii call occupies a platform thread until it returns or reaches an adapter-controlled cancellation checkpoint; a coroutine does not preempt it.
@@ -70,7 +70,7 @@ The current `:simulation-worker` execution service is a transitional implementat
 - Keep all Trial identity, seed, Context, Game, Trial, agent, and search state in explicit request/Trial-owned values. Never use thread-local state or dispatcher thread identity as Trial identity or random seed state.
 - Shut down in order: stop admission, drain or retire active requests according to the Rust lifecycle contract, cancel the service job if needed, then close the owned dispatcher. A forced JVM process termination is the final containment mechanism for an unresponsive synchronous Ludii call.
 
-The current worker is configured for `kotlinx.coroutines` 1.11.0 with the Kotlin 2.5.0 and JDK 25 toolchain; its focused build/runtime validation is recorded in the repository's validation artifacts. Later performance and packaged-acceptance evidence remains gated by the consolidation plan. Keep coroutine usage out of `transport`, which remains coroutine-free and continues to expose `CompletableFuture`. The `service` module owns the coroutine execution implementation, and `simulation-worker` declares the core dependency directly because its current application composition root uses `runBlocking` to bridge the suspend shutdown lifecycle at process exit. The unified runtime composition and its validation gates are specified in [the single-JVM consolidation plan](single-jvm-architecture-consolidation-plan.md).
+The runtime is configured for `kotlinx.coroutines` 1.11.0 with the Kotlin 2.5.0 and JDK 25 toolchain; its focused build/runtime validation remains gated on running the tests with that toolchain. Later performance and packaged-acceptance evidence remains gated by the consolidation plan. Keep coroutine usage out of `transport`, which remains coroutine-free and continues to expose `CompletableFuture`. The `service` module owns the coroutine admission and execution implementation, while `runtime` declares the core dependency directly because its application composition root uses `runBlocking` to bridge the suspend shutdown lifecycle at process exit. The ordered phases and validation gates are specified in [the single-JVM consolidation plan](single-jvm-architecture-consolidation-plan.md).
 
 ### Java patterns to avoid in Volvelle-owned Kotlin
 
@@ -193,11 +193,11 @@ When modifying a Kotlin file, modernize the touched code rather than copying nea
 5. Make state ownership explicit and prefer immutable values; retain `var` only for real state changes.
 6. Keep interoperability code minimal and well named, especially where Ludii requires Java overrides or mutable Java objects.
 
-Do not perform a mechanical, repository-wide rewrite just to reduce counts of `var`, loops, or Java imports. Each change must improve clarity and retain semantics. Do not modify Ludii source, bytecode, or its distributed JAR: Kotlin style improvements apply only to Volvelle-owned adapter, transport, worker, sidecar, and diagnostics code.
+Do not perform a mechanical, repository-wide rewrite just to reduce counts of `var`, loops, or Java imports. Each change must improve clarity and retain semantics. Do not modify Ludii source, bytecode, or its distributed JAR: Kotlin style improvements apply only to Volvelle-owned adapter, transport, service, runtime, and diagnostics code.
 
 ## Audit snapshot
 
-The current repository snapshot contains 55 production Kotlin files and 20 Kotlin test files. The production audit found:
+After Phase 1 consolidation, the repository contains 53 production Kotlin files and 24 Kotlin test files. The production audit found:
 
 - no Java `Optional` usage;
 - no Java Stream pipelines;

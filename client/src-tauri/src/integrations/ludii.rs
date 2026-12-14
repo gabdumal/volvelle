@@ -30,11 +30,8 @@ use tauri_plugin_shell::{
     process::{CommandChild, CommandEvent},
 };
 
-const LIBRARY_OF_SIDECAR_RESOURCES: &str = "resources/ludii-service/sidecar/lib";
-const LIBRARY_OF_SIMULATION_WORKER_RESOURCES: &str =
-    "resources/ludii-service/simulation-worker/lib";
-const MAIN_CLASS_OF_SERVICE: &str = "com.gabdumal.volvelle.sidecar.MainKt";
-const MAIN_CLASS_OF_SIMULATION_WORKER: &str = "com.gabdumal.volvelle.simulation.worker.MainKt";
+const LIBRARY_OF_LUDII_RUNTIME_RESOURCES: &str = "resources/ludii-service/runtime/lib";
+const MAIN_CLASS_OF_LUDII_RUNTIME: &str = "com.gabdumal.volvelle.runtime.MainKt";
 const NAME_OF_LUDII_JAR: &str = "Ludii-1.3.14.jar";
 const MINIMUM_VERSION_OF_JAVA_MAJOR: u32 = 25;
 const TIMEOUT_OF_RPC_REQUEST: Duration = Duration::from_secs(30);
@@ -120,8 +117,8 @@ impl RuntimeOfLudii {
         StateOfLudiiService::start_with_main_class(
             application_handle,
             TIMEOUT_OF_SIMULATION_WORKER_REQUEST,
-            MAIN_CLASS_OF_SIMULATION_WORKER,
-            LIBRARY_OF_SIMULATION_WORKER_RESOURCES,
+            MAIN_CLASS_OF_LUDII_RUNTIME,
+            LIBRARY_OF_LUDII_RUNTIME_RESOURCES,
             admission_of_jvm_processes,
             "simulation_worker",
         )
@@ -324,8 +321,8 @@ impl StateOfLudiiService {
         Self::start_with_main_class(
             application_handle,
             request_timeout,
-            MAIN_CLASS_OF_SERVICE,
-            LIBRARY_OF_SIDECAR_RESOURCES,
+            MAIN_CLASS_OF_LUDII_RUNTIME,
+            LIBRARY_OF_LUDII_RUNTIME_RESOURCES,
             admission_of_jvm_processes,
             "shared_sidecar",
         )

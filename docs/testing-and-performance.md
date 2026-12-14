@@ -1,6 +1,6 @@
 # Testing and performance
 
-This document is the single reference for validation layers, workload certification, Phase 6 campaign artifacts, machine-resource policy, profiling, and performance acceptance. The selected architecture is one Ludii JVM with bounded Trial slots. The source snapshot still contains the former sidecar/worker and shard abstractions; do not launch another performance campaign until that runtime consolidation and its acceptance tests are complete.
+This document is the single reference for validation layers, workload certification, Phase 6 campaign artifacts, machine-resource policy, profiling, and performance acceptance. The selected architecture is one Ludii JVM with bounded Trial slots. The Kotlin runtime composition now exposes the former sidecar and worker RPC groups through one application and one admission gate. Rust still contains transitional sidecar/worker supervisors and shard abstractions; do not launch another performance campaign until those remaining phases and their acceptance tests are complete.
 
 All campaign and internal artifact contracts remain **schema v1**. The pre-release contract may change incompatibly while retaining the v1 label. Old development databases and campaign artifacts may be discarded; do not add v2 labels, compatibility readers, or migrations solely to preserve pre-release work.
 

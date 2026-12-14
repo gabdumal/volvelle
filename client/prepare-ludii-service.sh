@@ -5,8 +5,7 @@ CLIENT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$CLIENT_DIR/.." && pwd -P)"
 
 LUDII_SERVICE="$WORKSPACE_ROOT/ludii-service"
-SIDECAR_DIST="$LUDII_SERVICE/modules/sidecar/build/install/ludii-sidecar"
-WORKER_DIST="$LUDII_SERVICE/modules/simulation-worker/build/install/ludii-simulation-worker"
+RUNTIME_DIST="$LUDII_SERVICE/modules/runtime/build/install/ludii-runtime"
 STAGING="$CLIENT_DIR/src-tauri/resources/ludii-service"
 
 JAVA_EXECUTABLE=""
@@ -17,14 +16,14 @@ else
 fi
 
 if [[ -z "$JAVA_EXECUTABLE" ]]; then
-    echo "Java 25 or newer is required to package the Ludii applications, but Java was not found." >&2
+    echo "Java 25 or newer is required to package the Ludii runtime, but Java was not found." >&2
     exit 1
 fi
 
 JAVA_VERSION_OUTPUT="$("$JAVA_EXECUTABLE" -version 2>&1)"
 JAVA_MAJOR_VERSION="$(printf '%s\n' "$JAVA_VERSION_OUTPUT" | awk -F '\"' '/version/ { split($2, parts, /\./); if (parts[1] == "1") print parts[2]; else { match(parts[1], /^[0-9]+/); print substr(parts[1], RSTART, RLENGTH) } exit }')"
 if [[ -z "$JAVA_MAJOR_VERSION" || "$JAVA_MAJOR_VERSION" -lt 25 ]]; then
-    echo "Java 25 or newer is required to package the Ludii applications." >&2
+    echo "Java 25 or newer is required to package the Ludii runtime." >&2
     printf '%s\n' "$JAVA_VERSION_OUTPUT" >&2
     exit 1
 fi
@@ -53,11 +52,10 @@ if [[ ! -f "$LUDII_SERVICE/modules/service/libs/Ludii-1.3.14.jar" ]]; then
     exit 1
 fi
 
-echo "Building the Ludii sidecar and simulation worker with $JAVA_EXECUTABLE..."
+echo "Building the unified Ludii runtime with $JAVA_EXECUTABLE..."
 "$LUDII_SERVICE/gradlew" \
     -p "$LUDII_SERVICE" \
-    :sidecar:installDist \
-    :simulation-worker:installDist
+    :runtime:installDist
 
 verify_distribution() {
     local distribution="$1"
@@ -90,16 +88,12 @@ verify_distribution() {
     fi
 }
 
-verify_distribution     "$SIDECAR_DIST"     "com/gabdumal/volvelle/sidecar/MainKt.class"     "Ludii sidecar"
-
-verify_distribution     "$WORKER_DIST"     "com/gabdumal/volvelle/simulation/worker/MainKt.class"     "Ludii simulation worker"
+verify_distribution "$RUNTIME_DIST" "com/gabdumal/volvelle/runtime/MainKt.class" "Ludii runtime"
 
 echo "Preparing Tauri resources..."
 rm -rf "$STAGING"
-mkdir -p "$STAGING/sidecar/lib" "$STAGING/simulation-worker/lib"
-cp -R "$SIDECAR_DIST/lib/." "$STAGING/sidecar/lib/"
-cp -R "$WORKER_DIST/lib/." "$STAGING/simulation-worker/lib/"
+mkdir -p "$STAGING/runtime/lib"
+cp -R "$RUNTIME_DIST/lib/." "$STAGING/runtime/lib/"
 
-echo "Ludii applications are ready."
-echo "Sidecar resources: $STAGING/sidecar/lib"
-echo "Simulation worker resources: $STAGING/simulation-worker/lib"
+echo "Ludii runtime is ready."
+echo "Runtime resources: $STAGING/runtime/lib"

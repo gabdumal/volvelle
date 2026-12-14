@@ -19,12 +19,10 @@ include(
     ":transport",
     ":service",
     ":diagnostics",
-    ":sidecar",
-    ":simulation-worker",
+    ":runtime",
 )
 
 project(":transport").projectDir = file("modules/transport")
 project(":service").projectDir = file("modules/service")
 project(":diagnostics").projectDir = file("modules/diagnostics")
-project(":sidecar").projectDir = file("modules/sidecar")
-project(":simulation-worker").projectDir = file("modules/simulation-worker")
+project(":runtime").projectDir = file("modules/runtime")

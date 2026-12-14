@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalCoroutinesApi::class)
 class TestOfLudiiSimulationService :
     FunSpec({
-        test("keeps the production worker at exactly one execution slot") {
+        test("keeps the production runtime at exactly one Trial slot") {
             val service =
                 ImplementationOfLudiiSimulationService(
                     ExecutorOfLudiiTrial(LoaderOfLudiiGame()),

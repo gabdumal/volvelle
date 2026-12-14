@@ -38,14 +38,14 @@ flowchart TD
 
 ### Current source status
 
-The supplied source snapshot has **not yet completed this consolidation**. It still contains separate `:sidecar` and `:simulation-worker` application modules, Rust process-pool/topology abstractions, sidecar-specific memory reservations, and shard-oriented campaign fields. Those are transitional implementation details and removal targets, not approved architecture options. Documentation must not imply that the one-runtime refactor is already implemented.
+The Kotlin composition root is consolidated in `:runtime`: one process entry point exposes game inspection/compilation, agent discovery, and Trial execution through the same JSON-RPC service and shares one runtime-owned loader/cache. The Kotlin admission gate bounds Trial slots and gives queued inspection/compile/agent operations exclusive access without starvation. Rust still has separate transitional inspection and simulation process supervisors, as well as process-pool/topology abstractions, sidecar-specific memory reservations, and shard-oriented campaign fields. Those Rust details remain Phase 2+ removal targets; do not imply that the desktop application already supervises only one JVM.
 
 | Layer | Owns | Current source location / target |
 | --- | --- | --- |
 | React and TypeScript | Routes, forms, rendering, UI state, query cache | `client/src/` |
 | Rust and Tauri | Domain rules, commands, SQLite, FIFO, Trial claims, persistence, runtime supervision and resource admission | `client/src-tauri/src/`; replace the worker pool with one runtime supervisor |
 | SQLite | Durable entities, immutable Simulation configuration, logical Trials, physical Attempts, FIFO queue and execution lease | `client/src-tauri/migrations/` |
-| Kotlin runtime | Ludii loading/inspection/compilation, agent discovery, bounded Trial execution, runtime gate and resource lifecycle | Target `ludii-service/modules/runtime/`; currently split across `modules/sidecar/` and `modules/simulation-worker/` |
+| Kotlin runtime | Ludii loading/inspection/compilation, agent discovery, bounded Trial execution, runtime gate and resource lifecycle | `ludii-service/modules/runtime/` with shared adapters in `modules/service/` and RPC contracts in `modules/transport/` |
 | Kotlin service | Ludii adapters and per-Trial orchestration | `ludii-service/modules/service/` |
 | Kotlin transport | JSON-RPC interfaces and DTOs | `ludii-service/modules/transport/` |
 | Ludii | Game rules, initialization, player/turn progression, registered agents and Trial mechanics | Unmodified external `Ludii-1.3.14.jar` |

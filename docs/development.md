@@ -40,9 +40,9 @@ From `client/`:
 pnpm tauri dev
 ```
 
-The Tauri `beforeDevCommand` performs the full development preparation sequence. The first step still builds the transitional split runtime; it will become one `:runtime` distribution after the approved consolidation:
+The Tauri `beforeDevCommand` performs the full development preparation sequence:
 
-1. `prepare-ludii-service.sh` builds the Kotlin sidecar and simulation-worker distributions and stages their runtime libraries under `src-tauri/resources/ludii-service/`.
+1. `prepare-ludii-service.sh` builds the unified Kotlin `:runtime` distribution and stages its runtime libraries under `src-tauri/resources/ludii-service/runtime/`.
 2. The Rust `export_bindings` binary regenerates Specta TypeScript API bindings.
 3. `pnpm dev` starts the Vite Plus development server.
 4. Tauri starts the native application and Rust backend.
@@ -55,7 +55,7 @@ To build a desktop package, run from `client/`:
 pnpm tauri build
 ```
 
-The Tauri `beforeBuildCommand` currently stages both transitional Kotlin distributions, regenerates API bindings, checks/builds the frontend, and then packages the app resources. The consolidation will replace this with the single runtime distribution.
+The Tauri `beforeBuildCommand` stages the unified Kotlin runtime distribution, regenerates API bindings, checks/builds the frontend, and then packages the app resources. Rust still starts separate transitional inspection and Trial supervisor processes; both run the same Kotlin runtime entry point until Phase 2 consolidates process supervision.
 
 ## Tauri API contracts and generated bindings
 
@@ -368,7 +368,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-features
 ```
 
-The Rust toolchain is selected by `rust-toolchain.toml`. Rust owns application rules, Tauri commands, SQLite persistence and migrations, the global Simulation scheduler, lifecycle coordination, Trial-slot supervision, and (in the transitional source) JVM process-pool supervision. The approved target is one reusable Ludii JVM with bounded Trial slots and no sharded or isolated-process execution. The current source still contains the older sidecar/worker split; see [Architecture](architecture.md#1-runtime-architecture-and-ownership) for the target and transitional boundary. The campaign runner and artifact contract are described in [Testing and performance](testing-and-performance.md).
+The Rust toolchain is selected by `rust-toolchain.toml`. Rust owns application rules, Tauri commands, SQLite persistence and migrations, the global Simulation scheduler, lifecycle coordination, Trial-slot supervision, and (until Phase 2) distinct inspection and Trial JVM process supervisors. Both supervisors now launch the same Kotlin `:runtime` application; the Kotlin modules no longer contain separate sidecar and simulation-worker applications. The approved target is one reusable Ludii JVM with bounded Trial slots and no sharded or isolated-process execution. See [Architecture](architecture.md#1-runtime-architecture-and-ownership) for the target and transitional boundary. The campaign runner and artifact contract are described in [Testing and performance](testing-and-performance.md).
 
 The Phase 6 harness's synthetic tests require only Python's standard library. Run them from the repository root:
 
@@ -383,7 +383,7 @@ The dry-run prints the configured matrix and marks points that fail the current 
 
 ### Kotlin and Ludii
 
-The commands and module descriptions in this section document the current transitional source layout. The approved single-runtime target is described in [Architecture](architecture.md); after the refactor, the separate sidecar and simulation-worker distributions will be replaced by one runtime distribution.
+The commands and module descriptions in this section document the current source layout. Kotlin has one `:runtime` distribution; Rust's separate inspection and Trial process supervisors remain transitional until Phase 2 consolidates them into one supervised JVM.
 
 Run from `ludii-service/`:
 
@@ -411,29 +411,28 @@ To apply Kotlin formatting fixes, run:
 
 Kotlin code must follow the [Kotlin conventions](development.md#kotlin-conventions) in this guide: use Kotlin language and standard-library idioms rather than translating Java patterns line by line.
 
-The Gradle build has five modules:
+The Gradle build has four modules:
 
 | Module | Responsibility |
 | --- | --- |
 | `:transport` | Production JSON-RPC interfaces and DTO contracts |
 | `:service` | Ludii source loading, inspection, compilation, agent discovery/inspection, and trial execution implementation |
 | `:diagnostics` | Focused Ludii diagnostic probes and tests; not a production application distribution |
-| `:sidecar` | Long-lived production process for game inspection/compilation and agent discovery |
-| `:simulation-worker` | Independent supervised worker executable; each JVM process hosts one or two bounded logical Trial slots |
+| `:runtime` | Single Ludii application entry point for game inspection/compilation, agent discovery, and Trial execution |
 
-Historical process-per-worker reports are not a current architecture baseline. Their runner and benchmark application have been removed; do not recreate them. The diagnostics module contains focused probes for Ludii capabilities and behavior. The Phase 6 production-path runner, v1 artifact contract, resource metrics, and certification order are documented in [Testing and performance](testing-and-performance.md).
+Historical process-per-worker reports are not a current architecture baseline. The Kotlin simulation-worker application module has been removed; the retained Python Phase 6 validation runner is a later-phase tool and must be updated to the unified runtime before it is used. The diagnostics module contains focused probes for Ludii capabilities and behavior. The Phase 6 production-path runner, v1 artifact contract, resource metrics, and certification order are documented in [Testing and performance](testing-and-performance.md).
 
 Historical 2026-12-13 campaigns used one Trial per JVM and do not certify the current or target same-JVM execution path. Preserve their external archives only as historical evidence; use [Testing and performance](testing-and-performance.md) for current artifact and acceptance rules.
 
-Build the two production distributions with:
+Build the unified production distribution with:
 
 ```sh
-./gradlew :sidecar:installDist :simulation-worker:installDist
+./gradlew :runtime:installDist
 ```
 
-Transitional implementation note: the sidecar and simulation worker are currently separate distributions and entry points, and the Rust pool supervises reusable simulation-worker JVMs. The current narrow same-JVM allowlist is the exact reviewed Tic-Tac-Toe source with no selections and two Random assignments for players 1 and 2. This behavior is documented only to support builds and tests before consolidation. It is not an approved long-term fallback: the refactor replaces both applications with one runtime distribution, one process and one slot allocator. Uncertified workloads will execute exclusively in that same JVM; Volvelle will not spawn another process for them.
+The `:runtime` application has one entry point and one JSON-RPC service exposing `game.inspect`, `game.compile`, `ludii.listAgentsForGame`, `ludii.inspectAgents`, and `simulation.executeTrial`. Its composition shares one `LoaderOfLudiiGame` and its immutable metadata cache. A runtime-wide FIFO admission gate bounds shared Trial leases and grants inspection/compile/agent operations exclusive access; later Trials cannot bypass a waiting exclusive operation. Production capacity remains conservatively fixed at one Trial slot during this phase. Rust still starts the runtime through separate transitional inspection and simulation supervisor paths; Phase 2 will consolidate those into one child process.
 
-Both JVM entry points must capture stdout for the JSON-RPC protocol and redirect `System.out` to stderr before constructing any Ludii-backed service. Keep diagnostics off stdout so they cannot corrupt Content-Length framed responses.
+The runtime entry point captures stdout for the JSON-RPC protocol and redirects `System.out` to stderr before constructing any Ludii-backed service. Keep diagnostics off stdout so they cannot corrupt Content-Length framed responses.
 
 ### Packaged simulation acceptance
 
@@ -468,9 +467,9 @@ The `/settings` Performance section displays the read-only capability snapshot c
 
 The application has two separate JVM process roles:
 
-The current runtime packaging is transitional: the inspection sidecar starts lazily for game inspection/compilation/agent discovery, while the simulation worker starts lazily when the scheduler has an active Simulation with pending Trials. The target starts one lazy runtime for the first inspection, compile, agent, or Trial request and reuses that same process for all operations.
+The current process topology is transitional: the inspection supervisor starts one runtime process lazily for game inspection/compilation/agent discovery, while the Trial supervisor starts a separate instance of the same runtime application when the scheduler has an active Simulation with pending Trials. Each process exposes all five Ludii RPC methods; Phase 2 will replace these two Rust supervisor paths with one lazily started process and one RPC peer.
 
-The current sidecar's blocking JSON-RPC waits use the Tauri blocking pool so the async runtime can continue reading responses. Preserve non-blocking response-reader scheduling when merging RPC endpoints into the unified runtime.
+The Rust RPC waits remain blocking and must stay on the Tauri blocking pool so the async runtime can continue reading responses. Preserve non-blocking response-reader scheduling while merging the two supervisor paths into the single runtime peer in Phase 2.
 
 The global scheduler already allows exactly one Simulation to own the SQLite execution lease at a time. The target dispatches that Simulation's Trials through slots in the one runtime. Uncertified workloads take an exclusive runtime lease; they do not acquire a separate JVM. A runtime failure resolves all in-flight attempts from that runtime generation without automatic retry. See [Architecture](architecture.md) for target FIFO, pause/resume/cancel, failure, recovery, and shutdown semantics.
 
@@ -478,11 +477,10 @@ The global scheduler already allows exactly one Simulation to own the SQLite exe
 
 TanStack Router generates `client/src/routeTree.gen.ts` from `client/src/routes/`. Do not edit the generated route tree by hand. Use a directory for each URL segment, `route.tsx` for directory route definitions, and `index.tsx` for index child routes. The static root Overview page is `routes/index.tsx`; the simulation queue parent loader is `routes/simulations/route.tsx` and its page is `routes/simulations/index.tsx`. Parenthesized folders are pathless organizational groups; `-`-prefixed files and folders are excluded from route generation and are used for colocated implementation and tests. Add or change route files, then allow the router plugin to regenerate the tree during development/build. For Specta API binding generation and verification, follow [API contracts and generated bindings](#tauri-api-contracts-and-generated-bindings).
 
-`prepare-ludii-service.sh` stages the separately built production distributions under:
+`prepare-ludii-service.sh` stages the unified runtime production distribution under:
 
 ```text
-client/src-tauri/resources/ludii-service/sidecar/lib/
-client/src-tauri/resources/ludii-service/simulation-worker/lib/
+client/src-tauri/resources/ludii-service/runtime/lib/
 ```
 
 These are build resources, not source-of-truth files. Do not commit generated runtime distributions or the local Ludii dependency to source-only archives.

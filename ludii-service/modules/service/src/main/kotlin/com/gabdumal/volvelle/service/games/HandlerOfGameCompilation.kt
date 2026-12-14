@@ -13,7 +13,7 @@ import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import java.io.File
 
-/** A bad candidate is returned as a normal compilation result; it never kills the sidecar. */
+/** A bad candidate is returned as a normal compilation result; it never terminates the runtime. */
 class HandlerOfGameCompilation(
     private val loader: LoaderOfLudiiGame,
     private val compiler: CompilerOfLudiiGame,

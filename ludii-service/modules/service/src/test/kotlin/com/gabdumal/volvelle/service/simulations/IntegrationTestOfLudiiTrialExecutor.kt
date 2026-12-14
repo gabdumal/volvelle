@@ -25,7 +25,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Executes actual Ludii trials through the same executor exposed by the sidecar RPC. */
+/** Exercises actual Ludii Trials through the executor composed by the unified runtime. */
 class IntegrationTestOfLudiiTrialExecutor :
     FunSpec({
         val loader = LoaderOfLudiiGame()
