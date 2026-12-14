@@ -2,3 +2,8 @@
 */**/ludii.trl
 
 **/*.zip
+__pycache__/
+*.py[cod]
+
+# Immutable Phase 6 campaign output; configuration and freeze marker remain tracked.
+/artifacts/backend-validation/

@@ -1,6 +1,7 @@
 package com.gabdumal.volvelle.service.simulations
 
 import com.gabdumal.volvelle.transport.simulations.ServiceOfLudiiSimulation
+import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ResponseOfLudiiTrialExecution
 import kotlinx.coroutines.CancellationException
@@ -21,10 +22,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.TreeSet
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
@@ -38,7 +39,11 @@ import kotlin.time.Duration.Companion.seconds
  * allowing the audited workload to use the configured local shared slots.
  */
 class ImplementationOfLudiiSimulationService private constructor(
-    private val executeTrial: suspend (RequestToExecuteLudiiTrial, () -> Unit) -> ResponseOfLudiiTrialExecution,
+    private val executeTrial: suspend (
+        RequestToExecuteLudiiTrial,
+        ObserverOfLudiiTrialExecution,
+        () -> Unit,
+    ) -> ResponseOfLudiiTrialExecution,
     private val parallelism: Int,
     private val isConcurrentExecutionEligible: (RequestToExecuteLudiiTrial) -> Boolean,
     private val executionDispatcher: kotlinx.coroutines.CoroutineDispatcher,
@@ -81,7 +86,9 @@ class ImplementationOfLudiiSimulationService private constructor(
         isConcurrentExecutionEligible: (RequestToExecuteLudiiTrial) -> Boolean,
         dispatcher: ExecutorCoroutineDispatcher,
     ) : this(
-        executeTrial = { request, checkpoint -> executorOfTrial.execute(request, checkpoint = checkpoint) },
+        executeTrial = { request, observer, checkpoint ->
+            executorOfTrial.execute(request, observerForExecution = observer, checkpoint = checkpoint)
+        },
         parallelism = parallelism,
         isConcurrentExecutionEligible = isConcurrentExecutionEligible,
         executionDispatcher = dispatcher,
@@ -97,12 +104,12 @@ class ImplementationOfLudiiSimulationService private constructor(
         dispatcherForOrchestration: kotlinx.coroutines.CoroutineDispatcher = dispatcherForExecution,
         isConcurrentExecutionEligible: (RequestToExecuteLudiiTrial) -> Boolean = { parallelism > 1 },
     ) : this(
-        executeTrial,
-        parallelism,
-        isConcurrentExecutionEligible,
-        dispatcherForExecution,
-        dispatcherForOrchestration,
-        null,
+        executeTrial = { request, _, checkpoint -> executeTrial(request, checkpoint) },
+        parallelism = parallelism,
+        isConcurrentExecutionEligible = isConcurrentExecutionEligible,
+        executionDispatcher = dispatcherForExecution,
+        orchestrationDispatcher = dispatcherForOrchestration,
+        ownedExecutionDispatcher = null,
     )
 
     private val job = SupervisorJob()
@@ -110,8 +117,9 @@ class ImplementationOfLudiiSimulationService private constructor(
         CoroutineScope(
             job + orchestrationDispatcher + CoroutineName("volvelle-ludii-worker"),
         )
-    private val admission = Semaphore(parallelism)
+    private val availableSlotIndices = TreeSet<Int>().apply { addAll(0 until parallelism) }
     private val admissionLock = Any()
+    private val tracer = tracerOfLudiiWorker()
     private val inFlight = linkedMapOf<String, Deferred<ResponseOfLudiiTrialExecution>>()
     private var activeExclusiveRequestId: String? = null
     private val shutdownLock = Mutex()
@@ -126,14 +134,19 @@ class ImplementationOfLudiiSimulationService private constructor(
 
     override fun executeLudiiTrial(
         request: RequestToExecuteLudiiTrial,
-    ): CompletableFuture<ResponseOfLudiiTrialExecution> =
-        when (val result = registerRequest(request)) {
-            is RequestAdmission.Rejected -> rejectedFuture(result.reason)
+    ): CompletableFuture<ResponseOfLudiiTrialExecution> {
+        tracer.record(request, "request_received")
+        return when (val result = registerRequest(request)) {
+            is RequestAdmission.Rejected -> {
+                tracer.record(request, "admission_rejected", outcome = result.reason)
+                rejectedFuture(result.reason)
+            }
             is RequestAdmission.Accepted -> {
                 result.request.task.start()
                 result.request.response
             }
         }
+    }
 
     /**
      * Atomically validates admission, reserves a slot, and registers the lazy Trial task.
@@ -147,11 +160,14 @@ class ImplementationOfLudiiSimulationService private constructor(
             val rejection = admissionRejectionReason(request, mayShareJvm)
             when {
                 rejection != null -> RequestAdmission.Rejected(rejection)
-                !admission.tryAcquire() ->
+                availableSlotIndices.isEmpty() ->
                     RequestAdmission.Rejected("Ludii execution capacity is unavailable.")
                 else -> {
-                    val accepted = createAcceptedRequest(request)
+                    val slotIndex = availableSlotIndices.first()
+                    availableSlotIndices.remove(slotIndex)
+                    val accepted = createAcceptedRequest(request, slotIndex)
                     registerAcceptedRequest(request, accepted, mayShareJvm)
+                    tracer.record(request, "admission_accepted", slotId = slotIndex)
                     RequestAdmission.Accepted(accepted)
                 }
             }
@@ -171,7 +187,10 @@ class ImplementationOfLudiiSimulationService private constructor(
             else -> null
         }
 
-    private fun createAcceptedRequest(request: RequestToExecuteLudiiTrial): AcceptedRequest {
+    private fun createAcceptedRequest(
+        request: RequestToExecuteLudiiTrial,
+        slotIndex: Int,
+    ): AcceptedRequest {
         val executionResult = AtomicReference<ResponseOfLudiiTrialExecution?>()
         val response = CompletableFuture<ResponseOfLudiiTrialExecution>()
         val task =
@@ -181,10 +200,35 @@ class ImplementationOfLudiiSimulationService private constructor(
             ) {
                 withContext(executionDispatcher) {
                     val context = currentCoroutineContext()
-                    executeTrial(request) { context.ensureActive() }
+                    tracer.record(request, "execution_started", slotId = slotIndex)
+                    val observer =
+                        object : ObserverOfLudiiTrialExecution {
+                            override fun phaseStarted(phase: PhaseOfLudiiTrialExecution) {
+                                tracer.record(
+                                    request,
+                                    "phase_started",
+                                    slotId = slotIndex,
+                                    phase = phase.name.lowercase(),
+                                )
+                            }
+
+                            override fun record(
+                                phase: PhaseOfLudiiTrialExecution,
+                                durationNanoseconds: Long,
+                            ) {
+                                tracer.record(
+                                    request,
+                                    "phase_finished",
+                                    slotId = slotIndex,
+                                    phase = phase.name.lowercase(),
+                                    durationNanoseconds = durationNanoseconds,
+                                )
+                            }
+                        }
+                    executeTrial(request, observer) { context.ensureActive() }
                 }.also(executionResult::set)
             }
-        return AcceptedRequest(task, response, executionResult)
+        return AcceptedRequest(request, slotIndex, task, response, executionResult)
     }
 
     private fun registerAcceptedRequest(
@@ -199,28 +243,81 @@ class ImplementationOfLudiiSimulationService private constructor(
         }
 
         accepted.task.invokeOnCompletion { failure ->
-            // Release process-local admission before publishing RPC completion. A caller may
-            // submit its next request from a future completion callback.
-            releaseAdmission(requestId, accepted.task)
+            recordExecutionTerminal(accepted, failure)
+            // The trace records terminal execution before the lease is released. The slot is
+            // then made available before the response future invokes caller callbacks.
+            releaseAdmission(accepted)
             completeResponse(accepted, failure)
         }
         accepted.response.whenComplete { _, _ ->
-            if (accepted.response.isCancelled) {
+            if (accepted.response.isCancelled && accepted.task.isActive) {
+                tracer.record(
+                    accepted.request,
+                    "cancellation_requested",
+                    slotId = accepted.slotIndex,
+                )
                 accepted.task.cancel(CancellationException("The Trial RPC request was cancelled."))
             }
         }
     }
 
-    private fun releaseAdmission(
-        requestId: String,
-        task: Deferred<ResponseOfLudiiTrialExecution>,
-    ) {
+    private fun releaseAdmission(accepted: AcceptedRequest) {
+        var wasReleased = false
         synchronized(admissionLock) {
-            if (inFlight.remove(requestId) === task) {
+            val requestId = accepted.request.idOfTrial
+            if (inFlight.remove(requestId) === accepted.task) {
                 if (activeExclusiveRequestId == requestId) {
                     activeExclusiveRequestId = null
                 }
-                admission.release()
+                availableSlotIndices.add(accepted.slotIndex)
+                wasReleased = true
+            }
+        }
+        if (wasReleased) {
+            tracer.record(
+                accepted.request,
+                "slot_released",
+                slotId = accepted.slotIndex,
+            )
+        }
+    }
+
+    private fun recordExecutionTerminal(
+        accepted: AcceptedRequest,
+        failure: Throwable?,
+    ) {
+        when {
+            failure is CancellationException ->
+                tracer.record(
+                    accepted.request,
+                    "execution_cancelled",
+                    slotId = accepted.slotIndex,
+                    outcome = failure.message,
+                )
+            failure != null ->
+                tracer.record(
+                    accepted.request,
+                    "execution_failed",
+                    slotId = accepted.slotIndex,
+                    outcome = failure.message ?: failure.javaClass.name,
+                )
+            else -> {
+                val completedResult = accepted.executionResult.get()
+                val outcome = completedResult?.outcome
+                val eventType =
+                    if (outcome is OutcomeOfLudiiTrialExecution.Failed) {
+                        "execution_failed"
+                    } else if (outcome == null) {
+                        "execution_failed"
+                    } else {
+                        "execution_completed"
+                    }
+                tracer.record(
+                    accepted.request,
+                    eventType,
+                    slotId = accepted.slotIndex,
+                    outcome = outcome?.let { it::class.simpleName } ?: "missing_execution_result",
+                )
             }
         }
     }
@@ -242,6 +339,13 @@ class ImplementationOfLudiiSimulationService private constructor(
                     accepted.response.complete(completedResult)
                 }
             }
+        }
+        if (accepted.response.isDone) {
+            tracer.record(
+                accepted.request,
+                "response_completed",
+                slotId = accepted.slotIndex,
+            )
         }
     }
 
@@ -290,6 +394,7 @@ class ImplementationOfLudiiSimulationService private constructor(
 
             scope.cancel()
             ownedExecutionDispatcher?.close()
+            tracer.close()
             shutdownCompleted = true
             true
         }
@@ -317,6 +422,8 @@ class ImplementationOfLudiiSimulationService private constructor(
     }
 
     private data class AcceptedRequest(
+        val request: RequestToExecuteLudiiTrial,
+        val slotIndex: Int,
         val task: Deferred<ResponseOfLudiiTrialExecution>,
         val response: CompletableFuture<ResponseOfLudiiTrialExecution>,
         val executionResult: AtomicReference<ResponseOfLudiiTrialExecution?>,

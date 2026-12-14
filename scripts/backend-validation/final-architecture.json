@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "campaign": {
+    "id": "phase6-initial-screening",
+    "label": "Phase 6 initial production-path screening",
+    "outputDirectory": "artifacts/backend-validation"
+  },
+  "workloadRegistry": [
+    {
+      "id": "tic-tac-toe-random",
+      "status": "verified",
+      "roles": ["smoke", "correctness", "concurrency-certification", "performance"],
+      "review": "Exact source fingerprint and two-player Random assignment configuration are documented by the existing same-JVM allowlist and coordinator fixture."
+    },
+    {
+      "id": "gavalata-random",
+      "status": "requires-reviewed-fixture",
+      "roles": ["smoke", "correctness", "performance"],
+      "review": "Named by the historical campaign plan, but a complete approved configuration and source hash are not present in this snapshot."
+    },
+    {
+      "id": "hex-random",
+      "status": "requires-reviewed-fixture",
+      "roles": ["smoke", "correctness", "performance"],
+      "review": "Named by the historical campaign plan, but a complete approved configuration and source hash are not present in this snapshot."
+    },
+    {
+      "id": "hex-uct",
+      "status": "requires-reviewed-fixture",
+      "roles": ["correctness", "performance"],
+      "review": "Named by the historical campaign plan, but exact UCT parameters, time/iteration limits, and approved source hash are not present in this snapshot."
+    },
+    {
+      "id": "minesweeper-random",
+      "status": "requires-reviewed-fixture",
+      "roles": ["smoke", "correctness", "performance"],
+      "review": "Named by the historical campaign plan, but a complete approved configuration and source hash are not present in this snapshot."
+    },
+    {
+      "id": "tic-tac-toe-uct",
+      "status": "requires-reviewed-fixture",
+      "roles": ["correctness", "performance"],
+      "review": "The game source is available, but the historical UCT agent configuration is not specified in the current documentation."
+    },
+    {
+      "id": "rock-paper-scissors-simultaneous",
+      "status": "requires-reviewed-fixture",
+      "roles": ["correctness", "performance"],
+      "review": "The source is available, but simultaneous-move agent mapping and approved execution settings are not fully specified."
+    },
+    {
+      "id": "bajr-default",
+      "status": "requires-reviewed-fixture",
+      "roles": ["correctness", "performance"],
+      "review": "The source is available, but exact Default-origin configuration and approved agent settings are not specified."
+    },
+    {
+      "id": "fox-and-geese-default",
+      "status": "requires-reviewed-fixture",
+      "roles": ["correctness", "performance"],
+      "review": "The source is available, but exact Default-origin configuration and approved agent settings are not specified."
+    }
+  ],
+  "workloads": [
+    {
+      "id": "tic-tac-toe-random",
+      "sourcePath": "ludii-service/modules/service/src/test/resources/games/Tic-Tac-Toe.lud",
+      "sourceSha256": "1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab",
+      "maxTurnsPerPlayer": 100,
+      "gameRandomnessSeedability": "guaranteed",
+      "gameRandomnessDetails": ["The Ludii Context RNG receives the Volvelle-derived game seed."],
+      "optionSelections": [],
+      "assignments": [
+        {
+          "numberOfPlayer": 1,
+          "registeredAgentName": "Random",
+          "configuration": {
+            "maxSecondsPerMove": null,
+            "maxIterationsPerMove": null,
+            "maxSearchDepthPerMove": null,
+            "leniency": null
+          },
+          "defaults": {
+            "maxSecondsPerMove": 1.0,
+            "maxIterationsPerMove": 100,
+            "maxSearchDepthPerMove": 10,
+            "leniency": 0.0
+          },
+          "seedability": "notGuaranteed",
+          "randomnessDetails": ["Built-in Random agent randomness is not guaranteed to be controlled by the game seed."]
+        },
+        {
+          "numberOfPlayer": 2,
+          "registeredAgentName": "Random",
+          "configuration": {
+            "maxSecondsPerMove": null,
+            "maxIterationsPerMove": null,
+            "maxSearchDepthPerMove": null,
+            "leniency": null
+          },
+          "defaults": {
+            "maxSecondsPerMove": 1.0,
+            "maxIterationsPerMove": 100,
+            "maxSearchDepthPerMove": 10,
+            "leniency": 0.0
+          },
+          "seedability": "notGuaranteed",
+          "randomnessDetails": ["Built-in Random agent randomness is not guaranteed to be controlled by the game seed."]
+        }
+      ]
+    }
+  ],
+  "matrix": {
+    "modes": ["fixed-work", "saturation"],
+    "repetitions": 5,
+    "fixedTrialCount": 20,
+    "trialsPerSlot": 10,
+    "warmupTrialCount": 3,
+    "seedBase": 20261214,
+    "topologies": [
+      {
+        "id": "single-jvm-1-slot",
+        "processCapacity": 1,
+        "slotsPerProcess": 1,
+        "globalExecutionSlots": 1,
+        "purpose": "Production-compatible correctness/control point"
+      },
+      {
+        "id": "single-jvm-multi-slot",
+        "processCapacity": 1,
+        "slotsPerProcess": 2,
+        "globalExecutionSlots": 2,
+        "purpose": "Same-JVM concurrency; currently capped at the existing audited two-slot implementation"
+      },
+      {
+        "id": "sharded-jvm",
+        "processCapacity": 2,
+        "slotsPerProcess": 1,
+        "globalExecutionSlots": 2,
+        "purpose": "Two isolated JVM shards with equal global slot count to the two-slot same-JVM point"
+      }
+    ]
+  },
+  "runtime": {
+    "javaExecutable": "java",
+    "cargoManifest": "client/src-tauri/Cargo.toml",
+    "workerLibraryDirectory": "ludii-service/modules/simulation-worker/build/install/ludii-simulation-worker/lib",
+    "ludiiVersion": "1.3.14",
+    "heapBytes": 1610612736,
+    "jvmArguments": ["-Xms256m", "-Xmx1536m"],
+    "dispatcher": "bounded-fixed-thread-pool",
+    "profilingMode": "unprofiled"
+  },
+  "resources": {
+    "requireKnownEffectiveMemoryLimit": true,
+    "applicationReserveBytes": 1073741824,
+    "nativeOverheadPerJvmBytes": 536870912,
+    "minimumAvailableMemoryBytes": 1073741824,
+    "maxAggregateRssBytes": null,
+    "maxCpuThrottledUsecDelta": null,
+    "maxRunDurationSeconds": 21600,
+    "abortGraceSeconds": 120
+  }
+}

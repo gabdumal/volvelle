@@ -1,6 +1,6 @@
 # Persistence and artifact storage architecture
 
-**Status:** Phase 3.5 fresh-schema implementation is in source. The database was intentionally dropped before this phase, so migration `001_initial_schema.sql` is the canonical schema for new installations. Focused Rust validation is still required. The full benchmark, stress, and packaged acceptance system remains deferred to Phase 6.
+**Status:** Phase 3.5 fresh-schema implementation is in source. The database was intentionally dropped before this phase, so migration `001_initial_schema.sql` is the canonical schema for new installations. Focused Rust validation is still required. The Phase 6 benchmark, stress, and packaged-acceptance harness is implemented; live acceptance campaigns remain gated on the Phase 5 architecture freeze.
 
 This document describes the implemented storage boundaries and the decisions that govern future persistence work. SQLite is the durable domain store; it is not the live execution scheduler or a high-frequency event log.
 
@@ -176,4 +176,4 @@ Focused correctness checks required during implementation:
 - WAL mode and busy timeout are active on the application pool.
 - No database transaction remains open during JSON-RPC or Ludii execution.
 
-The comprehensive concurrency benchmark, write-contention stress, fault injection, profiling, and packaged acceptance campaigns remain deferred until Phase 6, after Phase 5 architecture freeze.
+The Phase 6 tooling for concurrency benchmarks, write-contention stress, fault injection, profiling, and packaged acceptance is implemented. Those campaigns remain disabled until the Phase 5 architecture freeze.

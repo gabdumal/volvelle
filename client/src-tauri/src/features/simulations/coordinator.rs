@@ -425,4 +425,6 @@ mod lifecycle;
 mod scheduler;
 
 #[cfg(test)]
+mod backend_validation;
+#[cfg(test)]
 mod tests;

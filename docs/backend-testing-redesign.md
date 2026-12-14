@@ -1,19 +1,19 @@
 # Post-Architecture Testing, Benchmark, and Diagnostics Redesign
 
-- **Status:** Planned; deliberately deferred until the backend architecture redesign (Phases 2–5) is complete and frozen
-- **Execution policy:** Do not run the full campaign or build the replacement benchmark scripts against the legacy process-per-worker architecture
-- **Scope:** Replace the current process-per-worker-only benchmark workflow with a correctness, concurrency, resource, lifecycle, and performance validation system for the final Volvelle architecture
-- **Relationship to implementation:** Focused unit, contract, and regression tests remain part of normal development. This plan defers the comprehensive test-system redesign and campaign, not the tests needed to prevent a code change from breaking correctness.
+- **Status:** Phase 6 tooling is implemented in the repository; live certification and performance campaigns remain gated on the Phase 5 architecture-freeze commit
+- **Execution policy:** Synthetic tests, CLI inspection, validation of existing artifacts, and dry-runs are allowed before the freeze. Do not launch a real campaign until the freeze marker records all focused Phase 0.5/3/3.5/4/5 validations as passed and its commit is an ancestor of a clean `HEAD`.
+- **Scope:** Validate the final Volvelle production path: Rust coordinator and persistence, JSON-RPC, Kotlin/Ludii worker, runtime/resource telemetry, fault handling, and performance.
+- **Relationship to implementation:** `scripts/run_backend_validation.py`, the Rust integration driver, JVM trace instrumentation, synthetic tests, the canonical campaign configuration, and the freeze gate are implemented. Actual end-to-end campaigns and certification conclusions are not yet completed.
 
-## 1. Why this work is deferred
+## 1. Why campaign execution is gated
 
 The deleted Python benchmark runner and Kotlin process-per-worker benchmark application measured only the historical topology. They did not exercise the final Rust process/slot coordinator, same-JVM concurrent Trial execution, multi-request production RPC path, or final persistence lifecycle. Their reports are retained as historical evidence; their compatibility reader and executable harness are not part of the current codebase.
 
 The existing saturation and fixed-work report bundles are retained as historical reference evidence. Do not delete them, rerun them, or use them as a gate for the architecture implementation. Do not recreate a compatibility reader for historical benchmark report formats.
 
-The replacement testing system is designed and implemented only after Phase 5 has completed and the architecture has been frozen at a commit. It then validates the actual target implementation end to end. The target campaign must not begin while its topology, slot scheduler, RPC contract, resource admission, or result lifecycle are still changing.
+The production-path harness is implemented. Campaign execution remains disabled until Phase 5 is validated and frozen at a clean, identifiable commit. The runner enforces this using `scripts/backend-validation/architecture-freeze.json`; it does not rely on operator discipline alone. Campaigns must not begin while topology, slot scheduling, RPC contracts, resource admission, or result lifecycle are changing.
 
-During Phases 2–5, continue to add and run focused tests alongside the code they protect: unit tests, deterministic concurrency tests, transport tests, Rust coordinator tests, and small real-process integration tests. These are implementation correctness checks, not the deferred full benchmark/diagnostic campaign. Production multi-slot execution remains disabled until the post-architecture acceptance gates in this document pass.
+Focused tests remain part of normal development. Phase 6 adds synthetic validation tests that do not launch Ludii and can run before the freeze. Production multi-slot execution remains disabled until the post-architecture acceptance gates in this document pass.
 
 ## 2. Goals and non-goals
 
@@ -92,7 +92,7 @@ Run JFR, Native Memory Tracking, thread-allocation recording, and other intrusiv
 
 ## 4. Workload registry and correctness coverage
 
-Retain the existing nine validated Default-origin workloads as initial smoke/performance fixtures:
+The historical plan names nine candidate workloads. The current registry intentionally marks only `tic-tac-toe-random` as executable: it has an exact source fingerprint and reviewed two-player Random configuration matching the existing allowlist. The other eight remain candidates and must not be run until their complete source fingerprint, Option selections, agent assignments/defaults, limits, and randomness claims are reviewed and recorded. They are not currently validated fixtures:
 
 - `tic-tac-toe-random`
 - `gavalata-random`
@@ -104,7 +104,7 @@ Retain the existing nine validated Default-origin workloads as initial smoke/per
 - `bajr-default`
 - `fox-and-geese-default`
 
-Do not silently change these fixtures, agents, Option–Item selections, turn limits, time limits, iteration limits, or search depth. Their source and configuration hashes must be recorded for each run. Named-ruleset variants may be added only after the new harness explicitly selects and validates a named ruleset through supported Ludii APIs.
+Do not silently change any approved fixture, agent, Option–Item selections, turn limits, time limits, iteration limits, or search depth. Source and normalized configuration hashes are recorded per run. Registry entries with status `requires-reviewed-fixture` are descriptive planning items only and are rejected by the runner. Named-ruleset variants may be added only after the harness explicitly selects and validates a named ruleset through supported Ludii APIs.
 
 The certification set must additionally cover, where available through the unmodified Ludii registry:
 
@@ -159,15 +159,15 @@ Do not compare a fixed-work point with a saturation point or present one as the 
 
 Initial screening matrix after architecture freeze:
 
-- all nine stable workloads;
-- global execution slots 1, 2, and 4;
+- every workload whose registry entry has status `verified`; the current configuration contains one reviewed executable workload and eight blocked candidates;
+- global execution slots 1 and 2, which are the only capacities implemented by the current topology; a four-slot point is not configured or supported by this snapshot;
 - each supported topology at equivalent global slot counts;
 - at least five repetitions per point;
 - identical Trial count/seed base for fixed-work;
 - warm-up trials and warm-up duration recorded separately from measurement;
-- a focused concurrency-certification subset at 2 slots before any 4-slot campaign.
+- a focused concurrency-certification subset at 2 slots before considering any broader topology.
 
-Expand to higher slot counts or additional hosts only after the resource guardrails and abort policy are configured. For short/noisy workloads, increase measured Trial counts until repetition-level throughput variation is acceptable.
+Add the remaining candidate workloads only after their exact source/configuration/agent/randomness fixtures have been reviewed and marked `verified`. Add higher slot counts or additional hosts only after the frozen implementation actually supports them and the resource guardrails and abort policy are configured. For short/noisy workloads, increase measured Trial counts until repetition-level throughput variation is acceptable.
 
 ## 8. Required per-JVM concurrency event trace
 
@@ -259,6 +259,8 @@ Calculate paired speedup from the same workload and repetition/Trial-set compari
 
 Five repetitions are the screening minimum. Require at least ten repetitions for close topology decisions, materially noisy workloads, or a coefficient of variation above 5% where practical. Include confidence intervals for paired speedup where sample size supports them; state when the sample is too small for a reliable interval.
 
+The analyzer derives collector count/time deltas per JVM from cumulative MXBean counters instead of summing every sample. It reports heap used/committed/max, non-heap used/committed, per-pool used and reported peak usage, live/peak/started threads, loaded classes and class-load/unload deltas. GC log pause measurements from profiled runs remain separate from MXBean collector counters.
+
 Every report must distinguish:
 
 - fixed-work completion and throughput;
@@ -298,7 +300,7 @@ Use deterministic fault injection or bounded test processes. Do not use uncontro
 
 ## 14. Artifact layout and schema
 
-The target-architecture campaign uses one canonical report format. Each run creates a unique immutable campaign directory and never overwrites or deletes prior results:
+The target-architecture campaign uses one canonical report format (`schemaVersion: 1`). Each run creates a unique immutable campaign directory and never overwrites or deletes prior results. Repository-local output must match a `.gitignore` rule; otherwise the runner refuses to start. The default output directory is `/artifacts/backend-validation/`, which is ignored.
 
 ```text
 backend-validation/<campaign-id>/
@@ -326,39 +328,39 @@ backend-validation/<campaign-id>/
 
 ## 15. Proposed runner interface
 
-Implement one repository-root orchestration entry point after Phase 5, tentatively `scripts/run_backend_validation.py`, with explicit subcommands:
+The repository-root orchestration entry point is `scripts/run_backend_validation.py`. It provides explicit `run`, `validate`, and `analyze` subcommands:
 
 ```sh
 python3 scripts/run_backend_validation.py validate --campaign <campaign-dir>
-python3 scripts/run_backend_validation.py run --config scripts/backend-validation/final-architecture.yaml
+python3 scripts/run_backend_validation.py run --config scripts/backend-validation/final-architecture.json --dry-run
 python3 scripts/run_backend_validation.py analyze --campaign <campaign-dir>
 ```
 
-The configuration file, not shell environment alone, is authoritative for the experiment matrix. The CLI should support controlled overrides for workload subset, topology/slot matrix, repetitions, total Trials, seed base, heap/JVM flags, resource budget, run label, output directory, and profiling mode. It must support safe resume and an explicit `--no-resume`; never default to deleting old outputs. `--stop-on-error` should preserve artifacts and stop dispatch after a failed point. A `--dry-run` must show the complete matrix and resource budget without launching workloads.
+The tracked configuration file, not shell environment alone, is authoritative for the experiment matrix. The CLI supports controlled overrides for workload subset, topology/slot matrix, repetitions, total Trials, seed base, heap/JVM flags, resource budget, run label, output directory, and profiling mode. It must support safe resume and an explicit `--no-resume`; never default to deleting old outputs. `--stop-on-error` should preserve artifacts and stop dispatch after a failed point. A `--dry-run` must show the complete matrix and resource budget without launching workloads.
 
 Keep orchestration, execution, validation, and analysis separate:
 
 - Python (or an equally maintainable repository-standard runner) owns matrix expansion, process orchestration, manifest/resume, artifact validation, and analysis;
 - the production Rust/Kotlin path executes the end-to-end workload;
-- the JVM event tracer emits authoritative per-shard concurrency events;
+- the JVM event tracer emits authoritative per-shard concurrency events and one-second heap, non-heap, pool, GC, class-loading, and thread samples;
 - Rust emits coordinator/lease/persistence events from its own monotonic clock;
 - analysis consumes immutable artifacts and must not need to rerun Trials.
 
-Do not implement this runner, schema, or CLI as part of Phases 2–5. Implement it as Phase 6 after the architecture is complete.
+The runner, canonical schema, CLI, instrumentation, validators, and analyzer are implemented for Phase 6. Historical report readers are intentionally not supported. The runner checks that repository-local output is ignored and refuses campaign execution until the architecture-freeze gate passes.
 
 ## 16. Execution order and final acceptance
 
-Only after Phase 5 architecture freeze:
+Before Phase 5 architecture freeze, the implementation work is limited to tooling, synthetic fixtures, CLI dry-runs, and validator/analyzer tests that do not launch Ludii. Once the freeze gate passes, run the campaign sequence:
 
-1. Implement the new schema, event instrumentation, runner, validator, and analyzer.
-2. Add synthetic artifact fixtures and test the validator/analyzer without launching Ludii.
-3. Run a tiny one-workload, one-slot, one-repetition smoke campaign through the final Rust-to-Kotlin path.
-4. Run the full unit/component/end-to-end correctness and Ludii concurrency certification matrix.
-5. Run fixed-work comparisons across implemented topologies with identical Trial IDs/seeds.
-6. Run saturation and resource campaigns under explicit memory/CPU limits.
-7. Run JFR/NMT/thread-allocation diagnostics separately.
-8. Run packaged-process lifetime, shutdown/restart, memory reservation, and fault-injection acceptance.
-9. Generate a final architecture decision report with per-workload performance, resource, correctness, and operational trade-offs.
+1. Run a tiny one-workload, one-slot, one-repetition smoke campaign through the final Rust-to-Kotlin path.
+2. Run the full unit/component/end-to-end correctness and Ludii concurrency certification matrix.
+3. Run fixed-work comparisons across implemented topologies with identical Trial IDs/seeds.
+4. Run saturation and resource campaigns under explicit memory/CPU limits.
+5. Run JFR/NMT/thread-allocation diagnostics separately.
+6. Run packaged-process lifetime, shutdown/restart, memory reservation, and fault-injection acceptance.
+7. Generate a final architecture decision report with per-workload performance, resource, correctness, and operational trade-offs.
+
+Current executable checks are `python3 -m unittest discover -s scripts/tests -v`, `python3 -m py_compile scripts/run_backend_validation.py scripts/tests/test_backend_validation.py`, and `python3 scripts/run_backend_validation.py run --config scripts/backend-validation/final-architecture.json --dry-run`. Real `run` commands are rejected while the freeze marker is pending.
 
 The final acceptance gates are:
 

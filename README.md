@@ -19,9 +19,9 @@ The workspace includes project, prototype, and variant workflows; simulation cre
 - [Machine resources and performance settings](docs/machine-resources-and-performance.md) — implementation record for machine capability detection, the global Trial-slot preference, resource monitoring, and the Settings/Usage UI.
 - [Backend execution baseline](docs/backend-execution-baseline.md) — frozen historical process-per-worker saturation and fixed-work campaigns; do not rerun for the target architecture.
 - [Backend execution redesign](docs/backend-execution-redesign.md) — architecture decisions, memory guardrails, Ludii compatibility constraints, and Phases 0–6 migration plan.
-- [Post-architecture testing redesign](docs/backend-testing-redesign.md) — deferred specification for the replacement test, benchmark, diagnostics, stress, fault, and packaged-acceptance system; implement/run only after Phase 5 architecture freeze.
+- [Post-architecture testing redesign](docs/backend-testing-redesign.md) — implemented Phase 6 production-path harness, trace validation, resource telemetry, campaign analysis, and freeze-gated certification procedure.
 
-The baseline document preserves historical results and methodology. The redesign RFC is authoritative for architecture and phase sequencing. The post-architecture testing plan is authoritative for final target-architecture validation and is deliberately deferred until the architecture is complete. The architecture and machine-resource guides describe current behavior and its limits.
+The baseline document preserves historical results and methodology. The redesign RFC is authoritative for architecture and phase sequencing. The post-architecture testing plan documents the implemented Phase 6 harness; real certification and performance campaigns remain disabled until Phase 5 is validated and frozen. The architecture and machine-resource guides describe current behavior and its limits.
 
 ## Repository layout
 
@@ -29,8 +29,8 @@ The baseline document preserves historical results and methodology. The redesign
 client/src/          React/TypeScript application, routes, features, and shared UI/infrastructure
 client/src-tauri/    Tauri shell, Rust domain/application code, SQLite schema, and Rust tests
 ludii-service/       Kotlin/JVM transport, Ludii service, sidecar, worker, and diagnostics modules
-docs/                Architecture, development, machine-resource, baseline, backend redesign, and deferred testing-plan documentation
-scripts/             Developer scripts
+docs/                Architecture, development, machine-resource, historical baseline, backend redesign, and Phase 6 validation documentation
+scripts/             Developer scripts, Phase 6 backend-validation runner, campaign configuration, and synthetic tests
 AGENTS.md            Repository-specific coding-agent workflow and validation rules
 ```
 

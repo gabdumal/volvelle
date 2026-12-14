@@ -102,7 +102,7 @@ The current schema stores logical Trial state in `trials_of_simulation` and phys
 
 SQLite is configured for WAL mode, an eight-connection pool, and a five-second busy timeout. WAL allows readers to proceed alongside a writer, but SQLite still serializes writers. Keep write transactions short: claim a Trial and insert its Attempt atomically, then release the transaction before any worker RPC or Ludii execution; persist the result and finish the Attempt in another short transaction. Never persist individual moves, AI decisions, coroutine state, slot heartbeats, or high-frequency machine telemetry. Those belong in Kotlin/Rust memory or file-backed diagnostics when explicitly needed.
 
-The storage boundaries and schema decisions are defined in [Persistence and artifact storage redesign](persistence-redesign.md). Update Rust persistence queries, domain row mappings, and schema integration tests together whenever the schema changes. Focused tests must cover fresh initialization, concurrent claims, same-process multi-slot Attempts, Attempt completion/interruption, deletion cascades, foreign-key integrity, and WAL/busy-timeout configuration. The comprehensive benchmark and stress suite remains deferred until Phase 6.
+The storage boundaries and schema decisions are defined in [Persistence and artifact storage redesign](persistence-redesign.md). Update Rust persistence queries, domain row mappings, and schema integration tests together whenever the schema changes. Focused tests must cover fresh initialization, concurrent claims, same-process multi-slot Attempts, Attempt completion/interruption, deletion cascades, foreign-key integrity, and WAL/busy-timeout configuration. The Phase 6 benchmark and stress harness is implemented; live campaigns remain gated on the Phase 5 architecture freeze.
 
 Use `snake_case` SQL identifiers and keep names consistent with domain ownership. Rust persistence row types should describe mapped records rather than mirror table names mechanically. Preserve composite foreign keys where they establish that an Option, Item, Origin, or Variant belongs to the same Prototype. Prototype source and inspection remain atomic; do not store duplicate JSON copies of normalized inspection data or Ludii-native setting strings.
 
@@ -366,7 +366,18 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-features
 ```
 
-The Rust toolchain is selected by `rust-toolchain.toml`. Rust owns application rules, Tauri commands, SQLite persistence and migrations, the global simulation scheduler, lifecycle coordination, and JVM shard/Trial-slot supervision. The [backend execution baseline guide](backend-execution-baseline.md) records historical measurements of the previous process-per-Trial topology; the replacement performance procedure for the current architecture is specified in the [backend testing redesign](backend-testing-redesign.md) and is deferred until Phase 6.
+The Rust toolchain is selected by `rust-toolchain.toml`. Rust owns application rules, Tauri commands, SQLite persistence and migrations, the global simulation scheduler, lifecycle coordination, and JVM shard/Trial-slot supervision. The [backend execution baseline guide](backend-execution-baseline.md) records historical measurements of the previous process-per-Trial topology; the current production-path validation harness is implemented in the [backend testing redesign](backend-testing-redesign.md). Real campaigns remain gated until the Phase 5 architecture-freeze marker is validated.
+
+The Phase 6 harness's synthetic tests require only Python's standard library. Run them from the repository root:
+
+```sh
+python3 -m py_compile scripts/run_backend_validation.py scripts/tests/test_backend_validation.py
+python3 -m unittest discover -s scripts/tests -v
+python3 scripts/run_backend_validation.py --help
+python3 scripts/run_backend_validation.py run --config scripts/backend-validation/final-architecture.json --dry-run
+```
+
+The dry-run prints the full matrix and marks topologies that fail the current memory preflight as `REFUSED`; it never launches workers. A real campaign additionally requires the JDK 25+ runtime, installed simulation-worker distribution, Ludii 1.3.14 JAR, Rust toolchain, reviewed workload, and committed Phase 5 freeze marker. Do not change the freeze marker to `frozen` until the listed focused validations have actually passed and the architecture commit is clean and committed.
 
 ### Kotlin and Ludii
 
@@ -406,7 +417,7 @@ The Gradle build has five modules:
 | `:sidecar` | Long-lived production process for game inspection/compilation and agent discovery |
 | `:simulation-worker` | Independent supervised worker executable; each JVM process hosts one or two bounded logical Trial slots |
 
-The historical process-per-worker saturation and fixed-work reports remain archival evidence in the documentation. Their runner, report compatibility reader, and process-per-worker benchmark application have been removed. Do not recreate that tooling: it bypassed Rust scheduling and the production RPC/slot path, so it could not certify same-JVM concurrency or current resource policy. The diagnostics module now contains only focused probes for Ludii capabilities and behavior. The comprehensive replacement test/benchmark/diagnostics system is specified in [Backend execution redesign](backend-execution-redesign.md#phase-6--replacement-test-system-final-certification-and-performance-evaluation-deferred) and belongs to Phase 6, after the architecture is frozen.
+The historical process-per-worker saturation and fixed-work reports remain archival evidence in the documentation. Their runner, report compatibility reader, and process-per-worker benchmark application have been removed. Do not recreate that tooling: it bypassed Rust scheduling and the production RPC/slot path, so it could not certify same-JVM concurrency or current resource policy. The diagnostics module now contains only focused probes for Ludii capabilities and behavior. The Phase 6 replacement test/benchmark/diagnostics harness is implemented and specified in [Backend testing redesign](backend-testing-redesign.md). Synthetic tests and dry-runs are available now; real campaigns are gated until the Phase 5 architecture-freeze marker is validated.
 
 The 2026-12-13 campaigns use one Trial per JVM and test only the historical process-per-worker topology. They do not exercise the current Rust process/slot coordinator or certify shared-JVM concurrency. See [Backend execution baseline](backend-execution-baseline.md) for the historical findings and [Backend testing redesign](backend-testing-redesign.md) for the post-architecture test system.
 
@@ -416,7 +427,7 @@ Build the two production distributions with:
 ./gradlew :sidecar:installDist :simulation-worker:installDist
 ```
 
-The sidecar and simulation worker are separate distributions and entry points. Do not combine them into one assumed application JAR. The Rust pool starts and supervises reusable instances of the simulation-worker distribution; each JVM shard owns one bidirectional JSON-RPC peer. A shard has one logical Trial slot by default and two only when `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS=2` is inherited by both the desktop process and child JVM. Two requests may share a shard only for the exact reviewed Tic-Tac-Toe source with no selections and two Random assignments for players 1 and 2; Rust and Kotlin independently validate this allowlist. Other workloads remain supported through exclusive leases and use at most one Trial at a time in their shard. The full multi-slot workload/resource certification remains deferred to Phase 6.
+The sidecar and simulation worker are separate distributions and entry points. Do not combine them into one assumed application JAR. The Rust pool starts and supervises reusable instances of the simulation-worker distribution; each JVM shard owns one bidirectional JSON-RPC peer. A shard has one logical Trial slot by default and two only when `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS=2` is inherited by both the desktop process and child JVM. Two requests may share a shard only for the exact reviewed Tic-Tac-Toe source with no selections and two Random assignments for players 1 and 2; Rust and Kotlin independently validate this allowlist. Other workloads remain supported through exclusive leases and use at most one Trial at a time in their shard. The Phase 6 harness is implemented, but multi-slot workload/resource certification remains blocked until the Phase 5 architecture freeze and the required campaign gates pass.
 
 Both JVM entry points must capture stdout for the JSON-RPC protocol and redirect `System.out` to stderr before constructing any Ludii-backed service. Keep diagnostics off stdout so they cannot corrupt Content-Length framed responses.
 

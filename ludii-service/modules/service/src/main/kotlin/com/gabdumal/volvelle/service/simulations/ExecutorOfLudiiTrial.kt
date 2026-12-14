@@ -39,6 +39,9 @@ fun interface ObserverOfLudiiTrialExecution {
         phase: PhaseOfLudiiTrialExecution,
         durationNanoseconds: Long,
     )
+
+    /** Called immediately before a measured execution phase begins. */
+    fun phaseStarted(phase: PhaseOfLudiiTrialExecution) = Unit
 }
 
 class ExecutorOfLudiiTrial(
@@ -88,84 +91,73 @@ class ExecutorOfLudiiTrial(
         }
         checkpoint()
         val sourceMaterializationStartedAt = System.nanoTime()
+        observerForExecution?.phaseStarted(PhaseOfLudiiTrialExecution.SOURCE_MATERIALIZATION)
         val isEligibleForSameJvmConcurrency = isEligibleForSameJvmConcurrency(request)
-        return loader.withMaterializedSource(request.contentOfSource) { file ->
-            checkpoint()
+        return try {
+            loader.withMaterializedSource(request.contentOfSource) { file ->
+                checkpoint()
+                val gamePreparation =
+                    loader.prepareConfigured(file, request.selections, observerForExecution)
+                val game = gamePreparation.game
+                checkpoint()
+                if (isEligibleForSameJvmConcurrency) {
+                    validateExperimentalConcurrentGame(game)
+                }
+                checkpoint()
+                val countOfPlayers = game.players().count()
+                measure(PhaseOfLudiiTrialExecution.REQUEST_VALIDATION, observerForExecution) {
+                    checkpoint()
+                    validator.validateRequest(request, countOfPlayers)
+                }
+                val initializedTrial =
+                    measure(PhaseOfLudiiTrialExecution.TRIAL_INITIALIZATION, observerForExecution) {
+                        checkpoint()
+                        initializeTrial(request, game, checkpoint)
+                    }
+                checkpoint()
+                val agents =
+                    measure(PhaseOfLudiiTrialExecution.AGENT_INITIALIZATION, observerForExecution) {
+                        checkpoint()
+                        factoryOfAgents.initialize(
+                            request,
+                            game,
+                            countOfPlayers,
+                            checkpoint,
+                            useSeededContextCopies = isEligibleForSameJvmConcurrency,
+                        )
+                    }
+                val outcome =
+                    runCatching {
+                        val playback =
+                            measure(PhaseOfLudiiTrialExecution.PLAYBACK, observerForExecution) {
+                                executorOfPlayback.execute(
+                                    game = game,
+                                    context = initializedTrial.context,
+                                    countOfPlayers = countOfPlayers,
+                                    agents = agents,
+                                    maxTurnsPerPlayer = request.maxTurnsPerPlayer,
+                                    checkpoint = checkpoint,
+                                )
+                            }
+                        measure(PhaseOfLudiiTrialExecution.RESULT_MAPPING, observerForExecution) {
+                            checkpoint()
+                            mapperOfResult.createOutcome(initializedTrial, agents, playback, countOfPlayers)
+                        }
+                    }
+                try {
+                    outcome.getOrThrow()
+                } finally {
+                    measure(PhaseOfLudiiTrialExecution.AGENT_CLEANUP, observerForExecution) {
+                        factoryOfAgents.close(agents, outcome.exceptionOrNull())
+                    }
+                }
+            }
+        } finally {
             recordPhase(
                 observerForExecution,
                 PhaseOfLudiiTrialExecution.SOURCE_MATERIALIZATION,
                 System.nanoTime() - sourceMaterializationStartedAt,
             )
-            checkpoint()
-            val gamePreparation = loader.prepareConfigured(file, request.selections)
-            recordPhase(
-                observerForExecution,
-                PhaseOfLudiiTrialExecution.SOURCE_METADATA_PREPARATION,
-                gamePreparation.durationOfSourceMetadataPreparationNanoseconds,
-            )
-            recordPhase(
-                observerForExecution,
-                PhaseOfLudiiTrialExecution.OPTION_CONFIGURATION,
-                gamePreparation.durationOfOptionConfigurationNanoseconds,
-            )
-            recordPhase(
-                observerForExecution,
-                PhaseOfLudiiTrialExecution.GAME_COMPILATION,
-                gamePreparation.durationOfGameCompilationNanoseconds,
-            )
-            val game = gamePreparation.game
-            checkpoint()
-            if (isEligibleForSameJvmConcurrency) {
-                validateExperimentalConcurrentGame(game)
-            }
-            checkpoint()
-            val countOfPlayers = game.players().count()
-            measure(PhaseOfLudiiTrialExecution.REQUEST_VALIDATION, observerForExecution) {
-                checkpoint()
-                validator.validateRequest(request, countOfPlayers)
-            }
-            val initializedTrial =
-                measure(PhaseOfLudiiTrialExecution.TRIAL_INITIALIZATION, observerForExecution) {
-                    checkpoint()
-                    initializeTrial(request, game, checkpoint)
-                }
-            checkpoint()
-            val agents =
-                measure(PhaseOfLudiiTrialExecution.AGENT_INITIALIZATION, observerForExecution) {
-                    checkpoint()
-                    factoryOfAgents.initialize(
-                        request,
-                        game,
-                        countOfPlayers,
-                        checkpoint,
-                        useSeededContextCopies = isEligibleForSameJvmConcurrency,
-                    )
-                }
-            val outcome =
-                runCatching {
-                    val playback =
-                        measure(PhaseOfLudiiTrialExecution.PLAYBACK, observerForExecution) {
-                            executorOfPlayback.execute(
-                                game = game,
-                                context = initializedTrial.context,
-                                countOfPlayers = countOfPlayers,
-                                agents = agents,
-                                maxTurnsPerPlayer = request.maxTurnsPerPlayer,
-                                checkpoint = checkpoint,
-                            )
-                        }
-                    measure(PhaseOfLudiiTrialExecution.RESULT_MAPPING, observerForExecution) {
-                        checkpoint()
-                        mapperOfResult.createOutcome(initializedTrial, agents, playback, countOfPlayers)
-                    }
-                }
-            try {
-                outcome.getOrThrow()
-            } finally {
-                measure(PhaseOfLudiiTrialExecution.AGENT_CLEANUP, observerForExecution) {
-                    factoryOfAgents.close(agents, outcome.exceptionOrNull())
-                }
-            }
         }
     }
 
@@ -174,6 +166,7 @@ class ExecutorOfLudiiTrial(
         observerForExecution: ObserverOfLudiiTrialExecution?,
         operation: () -> T,
     ): T {
+        observerForExecution?.phaseStarted(phase)
         val startedAt = System.nanoTime()
         return try {
             operation()
@@ -198,6 +191,7 @@ class ExecutorOfLudiiTrial(
         checkpoint()
         val context = Context(game, Trial(game))
         context.rng().restoreState(SplitMix64(request.seedOfGame).saveState())
+        tracerOfLudiiWorker().record(request, "game_seed_applied", outcome = request.seedOfGame.toString())
         game.start(context)
         checkpoint()
         val countOfSetupMoves = context.trial().numMoves()

@@ -1,8 +1,11 @@
 use sha2::{Digest, Sha256};
 
 use super::*;
-use crate::features::simulations::worker_pool::ModeOfLudiiTrialSlot;
 use crate::integrations::ludii_simulation::ConfigurationOfAgentForTrial;
+use crate::{
+    features::simulations::worker_pool::ModeOfLudiiTrialSlot,
+    infrastructure::backend_validation_trace::{CoordinatorTraceEvent, record_coordinator_event},
+};
 
 const FINGERPRINT_OF_CONCURRENT_TIC_TAC_TOE_SOURCE: &str =
     "1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab";
@@ -83,6 +86,17 @@ impl CoordinatorOfSimulations {
                     }
                 };
                 let id_of_worker = lease.id().to_owned();
+                let slot_index = lease.slot_index();
+                record_coordinator_event(CoordinatorTraceEvent {
+                    event_type: "lease_acquired",
+                    simulation_id: Some(&id.to_string()),
+                    trial_id: None,
+                    trial_index: None,
+                    attempt_id: None,
+                    worker_instance_id: Some(&id_of_worker),
+                    slot_id: Some(slot_index),
+                    outcome: None,
+                });
                 let worker = lease.worker();
                 // Worker startup can take time. Recheck the lifecycle after acquiring
                 // the process so a pause request does not claim additional work.
@@ -125,12 +139,32 @@ impl CoordinatorOfSimulations {
                 };
 
                 let trial = claim.trial;
+                let id_of_trial = *trial.id();
+                let number_of_trial = trial.number();
                 let id_of_attempt = claim.id_of_attempt;
+                record_coordinator_event(CoordinatorTraceEvent {
+                    event_type: "request_dispatched",
+                    simulation_id: Some(&id.to_string()),
+                    trial_id: Some(&id_of_trial.to_string()),
+                    trial_index: Some(number_of_trial),
+                    attempt_id: Some(&id_of_attempt.to_string()),
+                    worker_instance_id: Some(&id_of_worker),
+                    slot_id: Some(slot_index),
+                    outcome: None,
+                });
                 let request = request_of_trial(id, &configuration, &trial);
                 executions.spawn(async move {
                     let response =
                         execute_ludii_trial_on_blocking_pool(Arc::clone(&worker), request).await;
-                    (trial.number(), id_of_attempt, response, lease)
+                    (
+                        number_of_trial,
+                        id_of_trial,
+                        id_of_attempt,
+                        id_of_worker,
+                        slot_index,
+                        response,
+                        lease,
+                    )
                 });
             }
 
@@ -176,7 +210,44 @@ impl CoordinatorOfSimulations {
             tokio::select! {
                 joined = executions.join_next() => {
                     match joined {
-                        Some(Ok((number_of_trial, id_of_attempt, response, mut lease))) => {
+                        Some(Ok((
+                            number_of_trial,
+                            id_of_trial,
+                            id_of_attempt,
+                            id_of_worker,
+                            slot_index,
+                            response,
+                            mut lease,
+                        ))) => {
+                            let response_outcome = match &response {
+                                Ok(response) => match &response.outcome {
+                                    OutcomeOfLudiiTrialExecution::Completed { .. } => "completed",
+                                    OutcomeOfLudiiTrialExecution::Truncated { .. } => "truncated",
+                                    OutcomeOfLudiiTrialExecution::Failed { .. } => "failed",
+                                },
+                                Err(_) => "transport_failed",
+                            };
+                            record_coordinator_event(CoordinatorTraceEvent {
+                                event_type: "response_received",
+                                simulation_id: Some(&id.to_string()),
+                                trial_id: Some(&id_of_trial.to_string()),
+                                trial_index: Some(number_of_trial),
+                                attempt_id: Some(&id_of_attempt.to_string()),
+                                worker_instance_id: Some(&id_of_worker),
+                                slot_id: Some(slot_index),
+                                outcome: Some(response_outcome),
+                            });
+                            record_coordinator_event(CoordinatorTraceEvent {
+                                event_type: "persistence_started",
+                                simulation_id: Some(&id.to_string()),
+                                trial_id: Some(&id_of_trial.to_string()),
+                                trial_index: Some(number_of_trial),
+                                attempt_id: Some(&id_of_attempt.to_string()),
+                                worker_instance_id: Some(&id_of_worker),
+                                slot_id: Some(slot_index),
+                                outcome: None,
+                            });
+                            let mut persistence_succeeded = true;
                             match response {
                                 Ok(response) => match response.outcome {
                                     OutcomeOfLudiiTrialExecution::Completed { result } => {
@@ -192,6 +263,7 @@ impl CoordinatorOfSimulations {
                                             })
                                             .await
                                         {
+                                            persistence_succeeded = false;
                                             failure_message
                                                 .get_or_insert_with(|| message_of_operation(error));
                                         }
@@ -209,6 +281,7 @@ impl CoordinatorOfSimulations {
                                             })
                                             .await
                                         {
+                                            persistence_succeeded = false;
                                             failure_message
                                                 .get_or_insert_with(|| message_of_operation(error));
                                         }
@@ -226,6 +299,7 @@ impl CoordinatorOfSimulations {
                                             })
                                             .await
                                         {
+                                            persistence_succeeded = false;
                                             failure_message
                                                 .get_or_insert_with(|| message_of_operation(error));
                                         } else {
@@ -248,6 +322,7 @@ impl CoordinatorOfSimulations {
                                         })
                                         .await
                                     {
+                                        persistence_succeeded = false;
                                         failure_message.get_or_insert_with(|| {
                                             message_of_operation(persistence_error)
                                         });
@@ -256,7 +331,27 @@ impl CoordinatorOfSimulations {
                                     }
                                 }
                             }
+                            record_coordinator_event(CoordinatorTraceEvent {
+                                event_type: "persistence_completed",
+                                simulation_id: Some(&id.to_string()),
+                                trial_id: Some(&id_of_trial.to_string()),
+                                trial_index: Some(number_of_trial),
+                                attempt_id: Some(&id_of_attempt.to_string()),
+                                worker_instance_id: Some(&id_of_worker),
+                                slot_id: Some(slot_index),
+                                outcome: Some(if persistence_succeeded { "committed" } else { "failed" }),
+                            });
                             drop(lease);
+                            record_coordinator_event(CoordinatorTraceEvent {
+                                event_type: "slot_released",
+                                simulation_id: Some(&id.to_string()),
+                                trial_id: Some(&id_of_trial.to_string()),
+                                trial_index: Some(number_of_trial),
+                                attempt_id: Some(&id_of_attempt.to_string()),
+                                worker_instance_id: Some(&id_of_worker),
+                                slot_id: Some(slot_index),
+                                outcome: None,
+                            });
                         }
                         Some(Err(error)) => {
                             // A task panic is unexpected. Stop claiming new trials and

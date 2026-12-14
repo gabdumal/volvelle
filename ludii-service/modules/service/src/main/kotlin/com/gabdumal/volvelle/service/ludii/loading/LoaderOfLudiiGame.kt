@@ -2,6 +2,8 @@ package com.gabdumal.volvelle.service.ludii.loading
 
 import com.gabdumal.volvelle.service.ludii.inspection.MapperOfLudiiOptionSelections
 import com.gabdumal.volvelle.service.ludii.inspection.MapperOfLudiiOptions
+import com.gabdumal.volvelle.service.simulations.ObserverOfLudiiTrialExecution
+import com.gabdumal.volvelle.service.simulations.PhaseOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import game.Game
 import other.GameLoader
@@ -52,22 +54,50 @@ class LoaderOfLudiiGame(
     internal fun prepareConfigured(
         file: File,
         selections: List<SelectionOfOption>,
+        observer: ObserverOfLudiiTrialExecution? = null,
     ): ResultOfLudiiGamePreparation {
         val startedAtSourceMetadataPreparation = System.nanoTime()
+        observer?.phaseStarted(PhaseOfLudiiTrialExecution.SOURCE_METADATA_PREPARATION)
         var durationOfDefaultGameCompilation = 0L
-        val fingerprint = fingerprintOf(file)
         val lookup =
-            cacheOfSourceMetadata.getOrLoad(fingerprint) {
-                val startedAtDefaultGameCompilation = System.nanoTime()
-                val game = loadDefault(file)
-                durationOfDefaultGameCompilation = System.nanoTime() - startedAtDefaultGameCompilation
-                MetadataOfLudiiSource.from(fingerprint, mapperOfOptions.mapDefinitions(game)) to game
+            try {
+                val fingerprint = fingerprintOf(file)
+                cacheOfSourceMetadata.getOrLoad(fingerprint) {
+                    val startedAtDefaultGameCompilation = System.nanoTime()
+                    observer?.phaseStarted(PhaseOfLudiiTrialExecution.GAME_COMPILATION)
+                    val game =
+                        try {
+                            loadDefault(file)
+                        } finally {
+                            durationOfDefaultGameCompilation =
+                                System.nanoTime() - startedAtDefaultGameCompilation
+                            observer?.record(
+                                PhaseOfLudiiTrialExecution.GAME_COMPILATION,
+                                durationOfDefaultGameCompilation,
+                            )
+                        }
+                    MetadataOfLudiiSource.from(fingerprint, mapperOfOptions.mapDefinitions(game)) to game
+                }
+            } finally {
+                observer?.record(
+                    PhaseOfLudiiTrialExecution.SOURCE_METADATA_PREPARATION,
+                    System.nanoTime() - startedAtSourceMetadataPreparation,
+                )
             }
         val durationOfSourceMetadataPreparation =
             System.nanoTime() - startedAtSourceMetadataPreparation - durationOfDefaultGameCompilation
 
         val startedAtOptionConfiguration = System.nanoTime()
-        val nativeSettings = mapperOfOptionSelections.map(lookup.metadata.options, selections)
+        observer?.phaseStarted(PhaseOfLudiiTrialExecution.OPTION_CONFIGURATION)
+        val nativeSettings =
+            try {
+                mapperOfOptionSelections.map(lookup.metadata.options, selections)
+            } finally {
+                observer?.record(
+                    PhaseOfLudiiTrialExecution.OPTION_CONFIGURATION,
+                    System.nanoTime() - startedAtOptionConfiguration,
+                )
+            }
         val durationOfOptionConfiguration = System.nanoTime() - startedAtOptionConfiguration
 
         var durationOfGameCompilation = durationOfDefaultGameCompilation
@@ -76,13 +106,19 @@ class LoaderOfLudiiGame(
                 lookup.transientValue
             } else {
                 val startedAtGameCompilation = System.nanoTime()
+                observer?.phaseStarted(PhaseOfLudiiTrialExecution.GAME_COMPILATION)
                 val compiledGame =
-                    if (nativeSettings.isEmpty()) {
-                        loadDefault(file)
-                    } else {
-                        loadGameWithNativeSettings(file, nativeSettings)
+                    try {
+                        if (nativeSettings.isEmpty()) {
+                            loadDefault(file)
+                        } else {
+                            loadGameWithNativeSettings(file, nativeSettings)
+                        }
+                    } finally {
+                        val duration = System.nanoTime() - startedAtGameCompilation
+                        durationOfGameCompilation += duration
+                        observer?.record(PhaseOfLudiiTrialExecution.GAME_COMPILATION, duration)
                     }
-                durationOfGameCompilation += System.nanoTime() - startedAtGameCompilation
                 compiledGame
             }
 

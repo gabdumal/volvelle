@@ -384,7 +384,7 @@ A newly created simulation is queued automatically. The scheduler activates the 
 - An **isolated lease** marks an otherwise-idle JVM shard exclusive for one Trial. An unverified workload can run in parallel with other shards but never overlaps another Trial in its own shard.
 - **Simulation queue** serializes simulations. Only one simulation may own the execution lease.
 
-Focused tests prove logical slot overlap and coordinator persistence ordering; they do not alone prove simultaneous CPU execution or useful throughput. The 2026-12-13 repeated process-per-worker saturation campaign measured the historical process-per-Trial topology at 1/2/4 JVMs. Those reports are retained as reference evidence only; they do not validate same-JVM sharing or the current process/slot topology. The replacement end-to-end testing and performance campaign is deliberately deferred until Phase 6, after the architecture is frozen.
+Focused tests prove logical slot overlap and coordinator persistence ordering; they do not alone prove simultaneous CPU execution or useful throughput. The 2026-12-13 repeated process-per-worker saturation campaign measured the historical process-per-Trial topology at 1/2/4 JVMs. Those reports are retained as reference evidence only; they do not validate same-JVM sharing or the current process/slot topology. The Phase 6 production-path validation harness is implemented. Real end-to-end testing and performance campaigns remain gated until Phase 5 is validated and the architecture is frozen.
 
 ### 5.3 Reusable JVM shard pool and logical Trial slots
 

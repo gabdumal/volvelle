@@ -1,6 +1,6 @@
 # Volvelle Backend Execution Redesign RFC
 
-- **Status:** Phases 1–4 are implemented in source, with their focused validation status recorded below. Phase 5's runtime memory-pressure admission policy, resource diagnostics, and final topology rules are implemented in source; focused Rust/frontend validation and the maintainer's identifiable freeze commit remain pending. The architecture is not yet declared frozen. The 2026-12-13 fixed-work and saturation campaigns remain historical process-per-worker references. The comprehensive replacement test/benchmark system is deliberately deferred until after Phase 5 architecture freeze (Phase 6).
+- **Status:** Phases 1–4 are implemented in source, with their focused validation status recorded below. Phase 5's runtime memory-pressure admission policy, resource diagnostics, and final topology rules are implemented in source; focused Rust/frontend validation and the maintainer's identifiable freeze commit remain pending. The architecture is not yet declared frozen. The 2026-12-13 fixed-work and saturation campaigns remain historical process-per-worker references. The Phase 6 test/benchmark harness and instrumentation are implemented; real certification campaigns remain gated until the Phase 5 architecture freeze is recorded and validated.
 - **Priority:** Concurrent Trial execution and parallel throughput first; memory efficiency and fault isolation are co-equal constraints
 - **Compatibility baseline:** Current Volvelle source snapshot and unmodified Ludii 1.3.14
 - **Hard licensing boundary:** Volvelle must not modify Ludii source, bytecode, or distributed artifacts, and must not maintain a derivative Ludii build
@@ -369,7 +369,7 @@ The existing durable FIFO, Simulation status rules, immutable execution configur
 
 The former schema-6 diagnostics runner was a historical process-per-worker harness and has been deleted. Its saturation and fixed-work campaign results remain documented in [backend-execution-baseline.md](backend-execution-baseline.md). Do not recreate the runner or add a compatibility reader for its report formats; do not run additional legacy process-per-worker benchmarks or profiling campaigns to satisfy superseded Phase 0/0.5 exit checklists.
 
-The full test procedure, target-topology benchmark matrix, seed contract, concurrency event trace, runtime/resource metrics, statistical analysis, stress/fault controls, artifact schema, runner interface, and post-freeze execution order are specified in [backend-testing-redesign.md](backend-testing-redesign.md). Implement and run that replacement system only in **Phase 6**, after Phases 2–5 have completed and the architecture is frozen. Focused deterministic tests and small integration tests remain required while implementation is in progress; deferring the full campaign does not permit shipping untested code or enabling production concurrency early.
+The full test procedure, target-topology benchmark matrix, seed contract, concurrency event trace, runtime/resource metrics, statistical analysis, stress/fault controls, artifact schema, runner, and post-freeze execution order are implemented and documented in [backend-testing-redesign.md](backend-testing-redesign.md). Synthetic tests and dry-runs are available during development; real campaigns are blocked until Phases 0.5, 3, 3.5, 4, and 5 have passed focused validation and the Phase 5 freeze commit is an ancestor of a clean `HEAD`. Production multi-slot concurrency remains disabled until certification passes.
 
 ## 11. Acceptance gates
 
@@ -502,20 +502,21 @@ The two-slot topology remains experimental and production-disabled by default. A
 - Apply a runtime memory-pressure policy to **new Trial admission**, not to running Trials. The threshold is the startup plan's OS/application reserve plus one estimated JVM-process reservation. Two consecutive samples below that threshold reduce the effective Trial ceiling by one; if either sample in the confirmed pressure streak is below half the threshold, the transition closes admission (zero new slots). Three consecutive samples at or above the recovery threshold restore one slot, where the recovery threshold is the pressure threshold plus the greater of 25% of that threshold or 256 MiB. Samples in the hysteresis band reset both streaks. Missing measurements do not imply recovery.
 - Sample the same memory source used by startup admission. Host-based plans use current host-available memory; cgroup plans re-read the selected cgroup hierarchy and conservatively bound it by host-available memory when that measurement is available. A failed cgroup sample stays unknown rather than falling back to host RAM. Existing Trials are never preempted, and a Simulation with pending Trials but zero effective admission retains its FIFO lease while waiting for memory recovery or a lifecycle directive. Process capacity itself remains a startup maximum; the pool starts shards lazily and does not kill healthy shards merely to chase a changing memory sample.
 - Publish the configured maximum and current effective Trial-slot limit with machine-resource events. Record adaptive reductions/recoveries as structured logs. This is operational admission feedback, not the detailed per-JVM event trace and resource campaign reserved for Phase 6.
-- Document the final supported topologies and workload eligibility rules. Freeze the architecture at a clean, identifiable commit before beginning Phase 6.
+- Document the final supported topologies and workload eligibility rules. Freeze the architecture at a clean, identifiable commit before beginning Phase 6 certification campaigns.
 - Do not add benchmark-only shortcuts that bypass the production Rust/Kotlin execution path.
 
-**Implementation exit:** the runtime policy, coordinator wake-up path, machine-resource diagnostics, and topology documentation are present in source. **Freeze exit remains pending:** run the focused Rust and frontend checks on their required toolchains, resolve any findings, review the final diff, and create a clean, identifiable maintainer commit. Phase 6 is not allowed to start until that commit exists and the remaining Phase 0.5/3/3.5/4 focused validation requirements have been closed. This source patch does not itself claim that the architecture is frozen.
+**Implementation exit:** the runtime policy, coordinator wake-up path, machine-resource diagnostics, and topology documentation are present in source. **Freeze exit remains pending:** run the focused Rust and frontend checks on their required toolchains, resolve any findings, review the final diff, and create a clean, identifiable maintainer commit. Phase 6 certification campaigns are not allowed to start until that commit exists and the remaining Phase 0.5/3/3.5/4 focused validation requirements have been closed. Phase 6 tooling may be implemented and its synthetic tests may run before the freeze. This source patch does not itself claim that the architecture is frozen.
 
-### Phase 6 — Replacement test system, final certification, and performance evaluation (deferred)
+### Phase 6 — Replacement test system, final certification, and performance evaluation (tooling implemented; campaigns gated)
 
-- Implement the full testing, benchmark, diagnostics, stress, fault, and packaged-acceptance system specified in [backend-testing-redesign.md](backend-testing-redesign.md).
-- Introduce one canonical report format and runner that exercise the frozen production topology through Rust scheduling, JSON-RPC, Kotlin slots, and persistence. Do not add report-schema version negotiation or historical-format readers.
-- Add exact per-JVM execution event traces and Rust coordinator/lease traces; validate actual same-JVM overlap rather than inferring it from process count or periodic samples.
-- Run correctness and Ludii concurrency certification first, then paired fixed-work, saturation, resource, stress/fault, profiling, and packaged lifecycle campaigns.
-- Use the results to select certified slot/shard defaults and activate adaptive production tuning. Retain all legacy campaign files as historical evidence.
+- Implemented `scripts/run_backend_validation.py` with one canonical campaign/report schema, safe resume, fixed-work and saturation matrix expansion, resource guardrails, bounded abort/drain behavior, validation, analysis, and architecture-decision reporting.
+- Implemented a Rust integration driver that executes through the production coordinator, worker supervisor, JSON-RPC path, Kotlin/Ludii workers, and SQLite Attempt persistence.
+- Implemented per-JVM execution/runtime traces and Rust coordinator/lease/persistence traces. Validators prove same-JVM overlap from execution events, not process count or periodic samples.
+- Added a reviewed workload registry. The exact Tic-Tac-Toe/two-Random workload is currently executable; the other historical candidate workloads remain blocked until their exact source/configuration details are reviewed.
+- Added synthetic runner/trace/resource tests. Real smoke, correctness, Ludii concurrency, fixed-work, saturation, resource, fault, profiling, and packaged lifecycle campaigns remain gated by the Phase 5 architecture-freeze marker.
+- Use campaign results to select certified slot/shard defaults and consider adaptive production tuning. Retain all legacy campaign files as historical evidence.
 
-**Exit:** all correctness, concurrency, resource, lifecycle, performance, and reproducibility gates in `backend-testing-redesign.md` pass. Until then, production concurrency remains at one slot and uncertified workloads use safe isolation.
+**Exit:** all correctness, concurrency, resource, lifecycle, performance, and reproducibility gates in `backend-testing-redesign.md` pass. Until then, production concurrency remains at one slot and uncertified workloads use safe isolation. The current snapshot does not claim Phase 6 certification.
 
 ## 13. Explicit decisions and deferred questions
 
@@ -532,7 +533,7 @@ The two-slot topology remains experimental and production-disabled by default. A
 9. Ludii remains unmodified; unsupported isolation means process sharding/fallback.
 10. Phase 1 is complete at one production slot; the maintainer reports `./gradlew test` passing on JDK 25.
 11. The old saturation and fixed-work campaigns are retained as historical process-per-worker references and are not prerequisites for the redesigned architecture.
-12. The comprehensive testing/benchmark/diagnostics redesign is Phase 6 and must run only after Phases 2–5 are complete and frozen. Focused correctness tests remain required during implementation.
+12. Phase 6 certification campaigns must run only after Phases 2–5 are complete and frozen; the harness and synthetic validators may be implemented beforehand. Focused correctness tests remain required during implementation.
 13. Same-JVM multi-slot execution remains experimental and production-disabled until Phase 6 certification passes.
 
 ### Open questions to resolve during Phase 2 and Phase 6
