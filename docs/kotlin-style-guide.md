@@ -49,7 +49,7 @@ Prefer Kotlin language features and the standard library when they express the b
 
 ### Resource and concurrency management
 
-- Use Kotlin's `use` for `Closeable`/`AutoCloseable` resources so cleanup is exception-safe.
+- Use Kotlin's `use` for `Closeable`/`AutoCloseable` resources so cleanup is exception-safe. Adapt Ludii `AI.closeAI()` to `AutoCloseable` when an agent is instantiated only for metadata inspection, and cache only the resulting immutable DTO—not the temporary AI.
 - Keep process, thread, dispatcher, and RPC lifecycles explicit. Kotlin syntax does not remove the need to supervise JVM resources.
 - Do not replace a clear state machine with nested scope functions or implicit asynchronous behavior.
 - Use structured concurrency for asynchronous service orchestration, not as a stylistic wrapper around every synchronous function.
@@ -65,6 +65,7 @@ The `:runtime` composition uses Kotlin coroutines for runtime admission, Trial r
 - Bound Trial admission before executing Ludii work. The Kotlin FIFO runtime gate enforces its local Trial-slot capacity and exclusive-operation fairness; Rust continues to own the global Simulation scheduler and will own the single runtime supervisor after Phase 2.
 - Use `SupervisorJob` because individual Trial failures must not cancel unrelated Trial requests. Convert expected Trial outcomes into response values and preserve unexpected failures on only the corresponding future.
 - Keep `CompletableFuture` at the LSP4J contract boundary. Bridge to/from coroutines there; do not spread Java futures through coroutine-owned service internals.
+- Runtime RPC cancellation has two lifecycle cases: a request cancelled while queued must never start its Ludii operation; once a synchronous Ludii operation has started, keep its exclusive lease until the underlying future actually completes. Shutdown closes admission and joins those owned jobs before cancelling the service scope.
 - Do not use `Dispatchers.IO` for CPU-bound game search. A synchronous Ludii call occupies a platform thread until it returns or reaches an adapter-controlled cancellation checkpoint; a coroutine does not preempt it.
 - Preserve `CancellationException` as cancellation. Rethrow it before generic exception-to-response mapping. Add explicit cooperative checkpoints only at safe adapter boundaries; do not assume an AI's synchronous search can be interrupted safely.
 - Keep all Trial identity, seed, Context, Game, Trial, agent, and search state in explicit request/Trial-owned values. Never use thread-local state or dispatcher thread identity as Trial identity or random seed state.

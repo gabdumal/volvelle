@@ -1,6 +1,6 @@
 # Single-JVM Architecture Consolidation Plan
 
-- **Status:** Architecture decision approved; Phases 0–4 are implemented in source. Rust/frontend tests and Specta binding regeneration remain unverified because Cargo/Rust and PNPM are unavailable; Kotlin tests remain unverified because this environment has JDK 21 rather than the required JDK 25. Phases 5–7 remain pending.
+- **Status:** Architecture decision approved; Phases 0–5 are implemented in source. Phase 5 toolchain and Kotlin acceptance checks remain unverified because this environment has JDK 21 rather than JDK 25, the Ludii JAR is not part of the source archive, and the Gradle distribution is not cached. Phases 6–7 remain pending.
 - **Decision:** Consolidate all Volvelle-owned Ludii operations into one supervised JVM and remove process sharding and alternate worker topologies.
 - **Compatibility:** Keep every application, transport, database, and campaign contract at **v1**. This is pre-release work: breaking compatibility with previous development databases and campaign artifacts is acceptable. Do not introduce v2 APIs, versioned endpoints, or compatibility readers.
 - **Benchmark policy:** Do not launch another performance or saturation campaign until every refactoring phase and its acceptance tests are complete.
@@ -104,7 +104,7 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 
 ### Phase 1 — Build one Kotlin runtime composition root
 
-**Status: Implemented; validation pending on the required JDK 25 / Gradle 9.6.1 toolchain.**
+**Status: Implemented; validation pending on the required JDK 25 / Gradle 9.9.4 toolchain.**
 
 **Primary code areas**
 
@@ -137,7 +137,7 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 - The packaging script builds/stages one `:runtime:installDist`; all Rust Ludii operations now use the same lazy runtime supervisor, child process, and JSON-RPC peer (Phase 2).
 - Added admission-gate tests, one-endpoint method discovery and out-of-order RPC multiplexing tests, and a real runtime-process test covering inspection before and after a Trial.
 
-**Validation limitation:** the available environment reports Java 21, while the project toolchain requires Java 25; the Gradle wrapper also cannot download Gradle 9.6.1 because outbound network access is unavailable. The Kotlin tasks therefore have not been executed here.
+**Validation limitation:** the available environment reports Java 21, while the project toolchain requires Java 25; the Gradle wrapper also cannot download Gradle 9.9.4 because outbound network access is unavailable. The Kotlin tasks therefore have not been executed here.
 
 **Acceptance tests**
 
@@ -251,18 +251,18 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 
 ### Phase 5 — Kotlin and Gradle modernization review (no stylistic rewrite)
 
-The snapshot is already substantially idiomatic Kotlin. The modernization work should focus on the unified runtime and ownership boundaries, not converting every loop or mutable variable into a functional expression.
+**Status: implemented in source; full toolchain validation pending on JDK 25.** The modernization focuses on the unified runtime and ownership boundaries, not converting every loop or mutable variable into a functional expression. The review closed the temporary Ludii agent-inspection lifecycle, narrowed reflective fallback handling, and added direct tests for runtime RPC cancellation/shutdown and bounded Trial-executor threads.
 
-**Current toolchain in this snapshot**
+**Selected toolchain set**
 
 | Component | Pinned version | Assessment |
 | --- | ---: | --- |
 | Kotlin Gradle plugin/compiler | 2.5.0 | Current stable release as of 2026-12-14. |
-| Gradle wrapper | 9.6.1 | Within Kotlin 2.5.0's fully supported Gradle range (8.14–9.8.1). |
+| Gradle wrapper | 9.9.4 | Exact Gradle version in Detekt alpha.8's published test matrix; above Kotlin 2.5.0's fully supported maximum (9.8.1), so the Kotlin Gradle Plugin caveat below remains explicit. |
 | JDK toolchain | 25 | Appropriate for the current Kotlin 2.5 / Ludii runtime environment. |
 | kotlinx.coroutines | 1.11.0 | Structured-concurrency APIs are already used; keep unless a tested compatible update provides a concrete benefit. |
 | ktlint Gradle plugin | 15.0.1 | Keep and preserve existing checks. |
-| Detekt | 2.0.0-alpha.8 | Pre-release. Its published compatibility matrix is built/tested with Gradle 9.9.4, while this repo uses Gradle 9.6.1. Reconfirm the exact combination on the refactored build; do not weaken rules or blindly upgrade Gradle beyond Kotlin 2.5.0's fully supported range. |
+| Detekt | 2.0.0-alpha.8 | Pre-release; its published matrix is Kotlin 2.5.0 / Gradle 9.9.4 / JDK 25. The wrapper now matches that tested Detekt set; KGP is just beyond its fully supported Gradle ceiling and must be validated on the actual build. |
 | Kotest | 6.2.7 | Keep current property/assertion/test use unless a specific gap appears. |
 
 The source already uses `val`, nullable types, immutable DTOs, data/sealed types, `when`, collection builders, `repeat`, `try/finally`, structured coroutines, owned `SupervisorJob` scopes, bounded dispatchers, and focused Java interop. `CompletableFuture` is appropriately confined to the LSP4J boundary; synchronous CPU-bound Ludii search should not be moved to `Dispatchers.IO`.
@@ -275,7 +275,7 @@ The source already uses `val`, nullable types, immutable DTOs, data/sealed types
 4. Keep all Trial state and seed values in immutable request-owned data, never `ThreadLocal`, dispatcher thread identity, or coroutine identity.
 5. Use `use` for closeable resources, `try/finally` for lifecycle cleanup, sealed/domain errors for expected outcomes, and keep broad exception normalization only at the documented Ludii foreign-library boundary.
 6. Use Kotlin 2.5 language features only where they improve clarity. Consider the unused-return checker and stable name-based destructuring after the refactor, but do not adopt experimental full value classes, companion extensions, or new syntax merely to appear modern. No language feature should force a new public/versioned API.
-7. Re-evaluate the Detekt alpha/Gradle pairing and coroutines compatibility in a small toolchain-only validation step. Keep all lint rules enabled; choose a tested plugin/wrapper pairing rather than adding suppressions.
+7. Re-evaluate the Detekt alpha/Gradle pairing and coroutines compatibility in a small toolchain-only validation step. The wrapper is pinned to 9.9.4 to match Detekt alpha.8's published Kotlin 2.5.0 / Gradle 9.9.4 / JDK 25 test matrix. Kotlin 2.5.0's fully supported Gradle maximum is 9.8.1; the Kotlin docs permit newer Gradle versions with possible deprecation warnings or unsupported features. This trade-off is explicit, not described as fully supported, and must be accepted by running the build on JDK 25. Do not weaken any lint rule or add suppressions.
 8. Continue to use Kotlin's `jvmToolchain(25)` and keep Java interop localized to Ludii/LSP4J boundaries.
 
 **Acceptance tests**
@@ -338,9 +338,9 @@ Use at least five repetitions for initial screening. Increase repetitions when t
 
 The current source is already modern Kotlin in the important ways: immutable values, null safety, sealed/domain models, collection builders, coroutine structured concurrency, bounded admission, and localized Java interop. The desired refactor is a clearer ownership model, not a syntactic rewrite.
 
-Kotlin 2.5.0 was released on 2026-12-02 and is current in this snapshot. Its new stable features include name-based destructuring in `only-syntax` mode, an unused-return-value checker, and improved compile-time constants. Those can be considered selectively after the architecture cleanup; none is necessary to implement the single-JVM model. Kotlin 2.5.0 fully supports Gradle 8.14 through 9.8.1, so the current Gradle 9.6.1 wrapper is within the supported range ([Kotlin 2.5.0 release notes](https://kotlinlang.org/docs/whatsnew25.html), [Gradle compatibility table](https://kotlinlang.org/docs/gradle-configure-project.html)).
+Kotlin 2.5.0 was released on 2026-12-02 and is current in this snapshot. Its new stable features include name-based destructuring in `only-syntax` mode, an unused-return-value checker, and improved compile-time constants. The implementation review considered these selectively but did not enable a compiler checker or adopt new syntax without evidence that it improves this code; the repository already uses explicit ownership, `val`, immutable DTOs, and focused destructuring. Kotlin 2.5.0 fully supports Gradle 8.14 through 9.8.1. The wrapper is intentionally set to 9.9.4 only to match Detekt alpha.8's tested toolchain, with the KGP compatibility caveat above ([Kotlin 2.5.0 release notes](https://kotlinlang.org/docs/whatsnew25.html), [Gradle compatibility table](https://kotlinlang.org/docs/gradle-configure-project.html)).
 
-The current Detekt 2.0.0-alpha.8 is a pre-release built/tested against Kotlin 2.5.0, Gradle 9.9.4, and JDK 25. This repository uses Gradle 9.6.1. That does not prove the combination is broken, but it is a toolchain pairing to revalidate. Do not upgrade the Gradle wrapper to 9.9.4 without checking the Kotlin Gradle Plugin compatibility caveat, and do not weaken rules if Detekt reports issues. See [Detekt 2.0.0 compatibility](https://detekt.dev/docs/introduction/compatibility/) and [Detekt 2.0 migration notes](https://detekt.dev/changelog-2.0.0/).
+The wrapper is pinned to Gradle 9.9.4 to match Detekt 2.0.0-alpha.8's published test matrix with Kotlin 2.5.0 and JDK 25. The Kotlin Gradle Plugin 2.5.0 is fully supported through Gradle 9.8.1; Kotlin's documentation says newer Gradle versions may still work but can expose deprecations or unsupported features. This is the selected trade-off because Detekt alpha.8 is a pre-release and its tested wrapper is the closest direct evidence; the complete `ktlintCheck`, `detekt`, and `test` tasks must be run on JDK 25 before the set is considered validated. Do not weaken lint rules or add suppressions. See [Kotlin Gradle compatibility](https://kotlinlang.org/docs/gradle-configure-project.html), [Detekt 2.0.0 compatibility](https://detekt.dev/docs/introduction/compatibility/), and [Detekt 2.0 migration notes](https://detekt.dev/changelog-2.0.0/).
 
 `kotlinx.coroutines` is currently 1.11.0. Its release notes identify Kotlin 2.2.20 as the version used to build that release; the repository's Kotlin 2.5.0 combination should continue to be validated by the actual compile/test suite rather than changed blindly. Keep `CompletableFuture` only where LSP4J requires it and retain structured concurrency in the runtime ([coroutines releases](https://github.com/Kotlin/kotlinx.coroutines/releases)).
 

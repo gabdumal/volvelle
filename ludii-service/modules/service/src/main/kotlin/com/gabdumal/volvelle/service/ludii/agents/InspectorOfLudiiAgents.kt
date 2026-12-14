@@ -2,12 +2,15 @@ package com.gabdumal.volvelle.service.ludii.agents
 
 import com.gabdumal.volvelle.transport.ludii.dto.LudiiRegisteredAgent
 import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgentConfigurations
+import org.json.JSONException
 import other.AI
 import utils.AIRegistry
 import java.util.concurrent.ConcurrentHashMap
 
 /** Describes selected Ludii agents; results are cached because registry defaults are stable. */
-class InspectorOfLudiiAgents {
+class InspectorOfLudiiAgents(
+    private val resolveAgent: (String) -> AI? = { registeredName -> AIRegistry.fromRegistry(registeredName) },
+) {
     private val configurationsByRegisteredName = ConcurrentHashMap<String, LudiiRegisteredAgent>()
 
     fun inspect(request: RequestToInspectLudiiAgentConfigurations): List<LudiiRegisteredAgent> =
@@ -41,44 +44,58 @@ class InspectorOfLudiiAgents {
     }
 
     private fun describeRegisteredAgent(name: String): LudiiRegisteredAgent =
-        runCatching { AIRegistry.fromRegistry(name) }
-            .fold(
-                onSuccess = { agent ->
-                    if (agent == null) {
-                        LudiiRegisteredAgent(
-                            registeredName = name,
-                            className = null,
-                            friendlyName = null,
-                            defaultMaxSecondsPerMove = null,
-                            defaultMaxIterationsPerMove = null,
-                            defaultMaxSearchDepthPerMove = null,
-                            defaultLeniency = null,
-                            seedability = SEEDABILITY_UNVERIFIED,
-                            seedabilityDetails =
-                                "The registry did not create an AI instance, so its random sources " +
-                                    "could not be classified.",
-                            error = "Ludii registry returned no AI instance for this entry.",
-                        )
-                    } else {
-                        agent.toDto(name)
-                    }
-                },
-                onFailure = { failure ->
-                    LudiiRegisteredAgent(
-                        registeredName = name,
-                        className = null,
-                        friendlyName = null,
-                        defaultMaxSecondsPerMove = null,
-                        defaultMaxIterationsPerMove = null,
-                        defaultMaxSearchDepthPerMove = null,
-                        defaultLeniency = null,
-                        seedability = SEEDABILITY_UNVERIFIED,
-                        seedabilityDetails =
-                            "The registry entry could not be instantiated for random-source inspection.",
-                        error = failure.message ?: failure.javaClass.name,
-                    )
-                },
-            )
+        try {
+            val agent = resolveAgent(name)
+            if (agent == null) {
+                missingAgentDescription(name)
+            } else {
+                agent.inspectAndClose { it.toDto(name) }
+            }
+        } catch (failure: IllegalArgumentException) {
+            failedAgentDescription(name, failure)
+        } catch (failure: IllegalStateException) {
+            failedAgentDescription(name, failure)
+        } catch (failure: SecurityException) {
+            failedAgentDescription(name, failure)
+        } catch (failure: JSONException) {
+            failedAgentDescription(name, failure)
+        }
+
+    private fun missingAgentDescription(name: String) =
+        LudiiRegisteredAgent(
+            registeredName = name,
+            className = null,
+            friendlyName = null,
+            defaultMaxSecondsPerMove = null,
+            defaultMaxIterationsPerMove = null,
+            defaultMaxSearchDepthPerMove = null,
+            defaultLeniency = null,
+            seedability = SEEDABILITY_UNVERIFIED,
+            seedabilityDetails =
+                "The registry did not create an AI instance, so its random sources could not be classified.",
+            error = "Ludii registry returned no AI instance for this entry.",
+        )
+
+    private fun failedAgentDescription(
+        name: String,
+        failure: Exception,
+    ) = LudiiRegisteredAgent(
+        registeredName = name,
+        className = null,
+        friendlyName = null,
+        defaultMaxSecondsPerMove = null,
+        defaultMaxIterationsPerMove = null,
+        defaultMaxSearchDepthPerMove = null,
+        defaultLeniency = null,
+        seedability = SEEDABILITY_UNVERIFIED,
+        seedabilityDetails =
+            "The registry entry could not be instantiated for random-source inspection.",
+        error = failure.message ?: failure.javaClass.name,
+    )
+
+    /** Adapts Ludii's closeAI lifecycle to Kotlin's exception-safe use contract. */
+    private fun <T> AI.inspectAndClose(operation: (AI) -> T): T =
+        AutoCloseable { this.closeAI() }.use { operation(this) }
 
     private fun AI.toDto(name: String): LudiiRegisteredAgent {
         val seedability = seedabilityFor(javaClass.name)
@@ -87,8 +104,8 @@ class InspectorOfLudiiAgents {
             className = javaClass.name,
             friendlyName = friendlyName(),
             defaultMaxSecondsPerMove = maxSecondsPerMove(),
-            defaultMaxIterationsPerMove = readIntLimit("maxIterationsPerMove"),
-            defaultMaxSearchDepthPerMove = readIntLimit("maxSearchDepthPerMove"),
+            defaultMaxIterationsPerMove = readIntLimitOrNull("maxIterationsPerMove"),
+            defaultMaxSearchDepthPerMove = readIntLimitOrNull("maxSearchDepthPerMove"),
             defaultLeniency = leniency(),
             seedability = seedability.first,
             seedabilityDetails = seedability.second,
@@ -105,14 +122,6 @@ class InspectorOfLudiiAgents {
                 "No deterministic-seeding guarantee has been established for this complete agent and " +
                 "its configured strategy path."
         }
-
-    private fun AI.readIntLimit(methodName: String): Int? =
-        runCatching {
-            AI::class.java
-                .getDeclaredMethod(methodName)
-                .apply { isAccessible = true }
-                .invoke(this) as Int
-        }.getOrNull()
 
     private companion object {
         const val MAXIMUM_COUNT_OF_CACHED_CONFIGURATIONS = 128

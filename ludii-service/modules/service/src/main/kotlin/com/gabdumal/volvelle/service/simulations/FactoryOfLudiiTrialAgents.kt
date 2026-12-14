@@ -1,5 +1,6 @@
 package com.gabdumal.volvelle.service.simulations
 
+import com.gabdumal.volvelle.service.ludii.agents.readIntLimitOrNull
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import other.AI
@@ -153,11 +154,11 @@ private class AgentForExecution(
         val seconds = configuredMaxSecondsPerMove ?: maxSeconds
         val iterations =
             configuredMaxIterationsPerMove
-                ?: defaultLimit(delegate, "maxIterationsPerMove")
+                ?: delegate.readIntLimitOrNull("maxIterationsPerMove")
                 ?: maxIterations
         val depth =
             configuredMaxSearchDepthPerMove
-                ?: defaultLimit(delegate, "maxSearchDepthPerMove")
+                ?: delegate.readIntLimitOrNull("maxSearchDepthPerMove")
                 ?: maxDepth
         metrics.countOfDecisions.incrementAndGet()
         val startedAt = System.nanoTime()
@@ -178,15 +179,4 @@ private class AgentForExecution(
             delegate.closeAI()
         }
     }
-
-    private fun defaultLimit(
-        agent: AI,
-        methodName: String,
-    ): Int? =
-        runCatching {
-            AI::class.java
-                .getDeclaredMethod(methodName)
-                .apply { isAccessible = true }
-                .invoke(agent) as Int
-        }.getOrNull()
 }

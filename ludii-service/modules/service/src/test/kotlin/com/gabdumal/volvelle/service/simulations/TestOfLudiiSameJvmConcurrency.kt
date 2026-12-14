@@ -30,6 +30,7 @@ class TestOfLudiiSameJvmConcurrency :
             val firstGameEntries = Collections.newSetFromMap(IdentityHashMap<game.Game, Boolean>())
             val observations = ConcurrentLinkedQueue<ObservationOfConcurrentTrial>()
             val agents = ConcurrentLinkedQueue<BlockingAgent>()
+            val executionThreads = ConcurrentLinkedQueue<Thread>()
             val lock = Any()
             val bothTrialsEnteredAgentExecution = CountDownLatch(2)
             val releaseTrials = CountDownLatch(1)
@@ -40,6 +41,7 @@ class TestOfLudiiSameJvmConcurrency :
                     allowExperimentalConcurrentWorkloads = true,
                     resolveAgent = {
                         BlockingAgent { game, context ->
+                            executionThreads += Thread.currentThread()
                             val isFirstActionForGame =
                                 synchronized(lock) {
                                     firstGameEntries.add(game)
@@ -106,6 +108,12 @@ class TestOfLudiiSameJvmConcurrency :
                 releaseTrials.countDown()
                 service.shutdown()
             }
+
+            val executionThreadsUsed = executionThreads.toSet()
+            executionThreadsUsed.size shouldBe 2
+            executionThreadsUsed.all { thread -> thread.name.startsWith("ludii-trial-") } shouldBe true
+            executionThreadsUsed.forEach { thread -> thread.join(WORKER_SHUTDOWN_TIMEOUT_MILLISECONDS) }
+            executionThreadsUsed.none { thread -> thread.isAlive } shouldBe true
         }
 
         test("requires the workload allowlist before composing a two-slot service") {
@@ -210,3 +218,5 @@ private fun request(
             },
     )
 }
+
+private const val WORKER_SHUTDOWN_TIMEOUT_MILLISECONDS = 5_000L

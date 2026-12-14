@@ -10,7 +10,7 @@ Commands are shown relative to the repository root unless a section explicitly c
 | pnpm | `12.29.0` | `client/package.json` (`packageManager`) |
 | Rust | Stable toolchain | `client/src-tauri/rust-toolchain.toml` |
 | Java | JDK 25 or newer, including `java` and `jar` | `ludii-service/build.gradle.kts`, `client/prepare-ludii-service.sh` |
-| Gradle | Wrapper-managed Gradle 9.6.1 | `ludii-service/gradle/wrapper/gradle-wrapper.properties` |
+| Gradle | Wrapper-managed Gradle 9.9.4 | `ludii-service/gradle/wrapper/gradle-wrapper.properties` |
 | Ludii | `Ludii-1.3.14.jar` | `ludii-service/modules/service/libs/` |
 | Native libraries | Tauri 2 prerequisites for the host OS | Tauri platform requirements |
 
@@ -530,7 +530,7 @@ Concurrency tests and performance tests prove different things: fake-runtime bar
 
 ## Kotlin conventions
 
-Kotlin code in this repository uses the Kotlin 2.5.0 toolchain, JDK 25, Gradle wrapper 9.6.1, and `kotlinx.coroutines` 1.11.0. Check the version declarations in `ludii-service/` before changing a dependency. Do not upgrade the Kotlin, Gradle, Detekt, or coroutine toolchain independently; validate the complete combination with the configured build and lint tasks.
+The Kotlin build set is Kotlin Gradle Plugin/compiler 2.5.0, JDK 25, Gradle wrapper 9.9.4, Detekt 2.0.0-alpha.8, ktlint Gradle plugin 15.0.1, Kotest 6.2.7, and `kotlinx.coroutines` 1.11.0. The Gradle wrapper now matches Detekt alpha.8's published test matrix (Gradle 9.9.4 / Kotlin 2.5.0 / JDK 25). Kotlin 2.5.0's fully supported Gradle range ends at 9.8.1; Kotlin's documentation permits newer Gradle releases but warns that deprecations or unsupported features may appear. This project does not rely on newer Gradle features, but the complete build, lint, and test suite must still be confirmed on JDK 25 before treating this toolchain as locally validated. `kotlinx.coroutines` remains at 1.11.0: the code uses its stable JVM coroutine APIs and no concrete compatibility benefit justifies changing it without a passing compile/test run. Do not upgrade individual components independently; validate the complete combination with the configured build and lint tasks.
 
 ### Kotlin-first modelling
 
