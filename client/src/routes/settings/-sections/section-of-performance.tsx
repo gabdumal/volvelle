@@ -144,8 +144,8 @@ const SectionOfPerformance = () => {
       <FieldSet>
         <FieldLegend>Simulation execution</FieldLegend>
         <FieldDescription>
-          Choose the maximum number of Trials Volvelle may execute at the same time. A Trial slot
-          is scheduled onto a supervised JVM shard; eligible workloads may share a shard, while
+          Choose the maximum number of Trials Volvelle may execute at the same time. A Trial slot is
+          scheduled onto a supervised JVM shard; eligible workloads may share a shard, while
           uncertified workloads occupy a shard exclusively. JVM memory admission can reduce the
           effective slot capacity below this preference.
         </FieldDescription>

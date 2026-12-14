@@ -117,6 +117,8 @@ pub struct Trial {
     termination_reason: Option<TerminationReasonOfTrial>,
     result: Option<ResultOfTrial>,
     message_of_failure: Option<String>,
+    /// Read-model projection of the most recent physical Trial attempt. The durable
+    /// logical Trial row does not own a JVM process identity.
     worker_id: Option<String>,
     created_at: String,
     started_at: Option<String>,

@@ -6,10 +6,10 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	/** Returns the startup machine-capability snapshot and the saved/running worker settings. */
+	/** Returns the startup machine-capability snapshot and the saved/running Trial-slot settings. */
 	getMachineSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ResponseOfMachineSettings_Serialize>("get_machine_settings", undefined, options),
 	/**
-	 * Persists a machine-local simulation worker preference for the next application launch.
+	 * Persists a machine-local Trial-slot preference for the next application launch.
 	 * The existing worker pool is not resized during the current session.
 	 */
 	updateSimulationWorkerPreference: (request: RequestToUpdateSimulationWorkerPreference, options?: InvokeOptions) => typedError<ResponseOfMachineSettings_Serialize, CommandErrorOfMachineSettings>(__TAURI_INVOKE("update_simulation_worker_preference", { request }, options)),
@@ -106,10 +106,11 @@ export type CommandErrorOfMachineSettings = {
 };
 
 /**
- *  User preference for the maximum number of concurrent simulation workers.
+ *  User preference for the maximum number of concurrently executing Trials.
  * 
- *  Worker count is the only resource-related setting Volvelle controls. It is not
- *  a CPU-thread, CPU-utilization, or memory-allocation limit.
+ *  Trial slots are a concurrency ceiling, not a JVM process count, CPU-thread,
+ *  CPU-utilization, or memory-allocation limit. Rust separately derives shard count
+ *  from the admitted process budget and the configured number of slots per JVM.
  */
 export type PreferenceOfSimulationWorkers = { mode: "all_available" } | { mode: "limited"; limit: number };
 
@@ -118,14 +119,16 @@ export type RequestToUpdateSimulationWorkerPreference = {
 };
 
 /**
- *  The application-start machine-capability snapshot and the worker configuration
- *  used by this session and the next session.
+ *  The application-start machine-capability snapshot and the Trial-slot configuration
+ *  used by this session and the next session. The wire field names retain their original
+ *  worker-capacity spelling for compatibility with the generated frontend contract.
  */
 export type ResponseOfMachineSettings = ResponseOfMachineSettings_Serialize | ResponseOfMachineSettings_Deserialize;
 
 /**
- *  The application-start machine-capability snapshot and the worker configuration
- *  used by this session and the next session.
+ *  The application-start machine-capability snapshot and the Trial-slot configuration
+ *  used by this session and the next session. The wire field names retain their original
+ *  worker-capacity spelling for compatibility with the generated frontend contract.
  */
 export type ResponseOfMachineSettings_Deserialize = {
 	capabilities: CapabilitiesOfMachineForSettings_Deserialize,
@@ -135,8 +138,9 @@ export type ResponseOfMachineSettings_Deserialize = {
 };
 
 /**
- *  The application-start machine-capability snapshot and the worker configuration
- *  used by this session and the next session.
+ *  The application-start machine-capability snapshot and the Trial-slot configuration
+ *  used by this session and the next session. The wire field names retain their original
+ *  worker-capacity spelling for compatibility with the generated frontend contract.
  */
 export type ResponseOfMachineSettings_Serialize = {
 	capabilities: CapabilitiesOfMachineForSettings_Serialize,

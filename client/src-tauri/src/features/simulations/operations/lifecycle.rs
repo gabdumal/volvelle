@@ -48,8 +48,12 @@ pub async fn claim_next_pending_trial(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
     worker_id: &str,
+    slot_index: u32,
 ) -> Result<Option<Trial>, ErrorOfSimulationOperation> {
-    Ok(persistence::claim_next_pending_trial(database, id_of_simulation, worker_id).await?)
+    Ok(
+        persistence::claim_next_pending_trial(database, id_of_simulation, worker_id, slot_index)
+            .await?,
+    )
 }
 
 pub async fn finish_trial(
@@ -67,6 +71,22 @@ pub async fn finish_trial(
         status,
         result.as_ref(),
         message_of_failure.as_deref(),
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn interrupt_trial(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+    number_of_trial: u32,
+    message_of_failure: &str,
+) -> Result<(), ErrorOfSimulationOperation> {
+    persistence::interrupt_trial(
+        database,
+        id_of_simulation,
+        number_of_trial,
+        message_of_failure,
     )
     .await?;
     Ok(())

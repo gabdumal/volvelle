@@ -1884,6 +1884,14 @@ async fn startup_recovery_marks_interrupted_execution_failed_and_skips_pending_t
     assert_eq!(trials[1].status(), StatusOfTrial::Failed);
     assert_eq!(trials[1].worker_id(), Some("interrupted-worker-2"));
     assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
+    let interrupted_attempts = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM trial_attempts \
+         WHERE status = 'interrupted' AND failure_code = 'process_interrupted'",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(interrupted_attempts, 2);
 }
 
 #[tokio::test]
@@ -2021,6 +2029,15 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_jvm_shard() {
     assert_eq!(coordinator.count_of_processes(), 1);
     assert_eq!(coordinator.execution_slot_capacity(), 2);
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 2);
+    let slot_indices = sqlx::query_scalar::<_, i64>(
+        "SELECT slot_index FROM trial_attempts \
+         WHERE worker_instance_id = ? AND status = 'running' ORDER BY slot_index",
+    )
+    .bind(id_of_worker)
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(slot_indices, vec![0, 1]);
 
     for expected_completed_trials in 1..=3 {
         worker.release();

@@ -24,7 +24,7 @@ pub(super) async fn insert_variant(
     variant: &Variant,
 ) -> Result<(), ErrorOfVariantPersistence> {
     sqlx::query(
-        "INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
     )
     .bind(variant.id().to_string())
     .bind(variant.id_of_prototype().to_string())
@@ -49,13 +49,6 @@ pub(super) async fn insert_variant(
         .await?;
     }
 
-    // Activation is the SQL completion boundary for a Variant's selections. The
-    // Origin-attribution trigger intentionally accepts rows only after this boundary.
-    sqlx::query("INSERT INTO activation_of_variant (id_of_variant, is_active) VALUES (?, ?)")
-        .bind(variant.id().to_string())
-        .bind(if variant.is_active() { 1_i64 } else { 0_i64 })
-        .execute(&mut *connection)
-        .await?;
     insert_origin_attributions(
         connection,
         variant.id_of_prototype(),
@@ -63,6 +56,15 @@ pub(super) async fn insert_variant(
         variant.origins(),
     )
     .await?;
+
+    if variant.is_active() {
+        sqlx::query("UPDATE variants_of_prototype SET is_active = 1 WHERE id = ?")
+            .bind(variant.id().to_string())
+            .execute(&mut *connection)
+            .await
+            .map_err(map_write_error)?;
+    }
+
     Ok(())
 }
 

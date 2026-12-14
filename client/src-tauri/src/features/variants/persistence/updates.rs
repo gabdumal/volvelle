@@ -87,10 +87,9 @@ pub async fn update_activations_of_variants(
     let mut transaction = database.begin().await?;
     for update in updates {
         let result = sqlx::query(
-            "UPDATE activation_of_variant SET is_active = ? WHERE id_of_variant = ? AND EXISTS (SELECT 1 FROM variants_of_prototype WHERE id = ? AND id_of_prototype = ?)",
+            "UPDATE variants_of_prototype SET is_active = ? WHERE id = ? AND id_of_prototype = ?",
         )
         .bind(if update.is_active { 1_i64 } else { 0_i64 })
-        .bind(update.id_of_variant.to_string())
         .bind(update.id_of_variant.to_string())
         .bind(id_of_prototype.to_string())
         .execute(&mut *transaction)
@@ -105,7 +104,7 @@ pub async fn update_activations_of_variants(
                 return Err(ErrorOfVariantPersistence::VariantNotFound);
             }
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "Variant activation row is missing".to_owned(),
+                "Variant activation state was not updated".to_owned(),
             ));
         }
     }

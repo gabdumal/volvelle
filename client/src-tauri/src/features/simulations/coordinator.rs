@@ -245,8 +245,10 @@ impl CoordinatorOfSimulations {
         id: IdOfSimulation,
         id_of_variant: IdOfVariant,
         worker_id: &str,
+        slot_index: u32,
     ) -> Result<Option<Trial>, ErrorOfSimulationOperation> {
-        let result = operations::claim_next_pending_trial(&self.database, id, worker_id).await;
+        let result =
+            operations::claim_next_pending_trial(&self.database, id, worker_id, slot_index).await;
         if result.as_ref().is_ok_and(Option::is_some) {
             self.database_changes.publish_after_commit();
             self.database_changes.publish_simulation_data_after_commit(
@@ -282,6 +284,33 @@ impl CoordinatorOfSimulations {
             message_of_failure,
         )
         .await;
+        if result.is_ok() {
+            self.database_changes.publish_after_commit();
+            self.database_changes.publish_simulation_data_after_commit(
+                EventOfSimulationDataChanged::new(
+                    Some(id.to_string()),
+                    id_of_variant.map(|id| id.to_string()),
+                    [
+                        ScopeOfSimulationDataChange::Simulation,
+                        ScopeOfSimulationDataChange::Trials,
+                        ScopeOfSimulationDataChange::Summary,
+                    ],
+                ),
+            );
+        }
+        result
+    }
+
+    pub(super) async fn interrupt_trial_and_publish(
+        &self,
+        id: IdOfSimulation,
+        id_of_variant: Option<IdOfVariant>,
+        number_of_trial: u32,
+        message_of_failure: &str,
+    ) -> Result<(), ErrorOfSimulationOperation> {
+        let result =
+            operations::interrupt_trial(&self.database, id, number_of_trial, message_of_failure)
+                .await;
         if result.is_ok() {
             self.database_changes.publish_after_commit();
             self.database_changes.publish_simulation_data_after_commit(

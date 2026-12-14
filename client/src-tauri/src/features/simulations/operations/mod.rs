@@ -95,8 +95,8 @@ mod tests;
 
 pub use creation::{create_simulation, delete_simulation, update_annotations_of_simulation};
 pub use lifecycle::{
-    claim_next_pending_trial, finish_trial, has_pending_trial, skip_pending_trials, start_trial,
-    transition_simulation,
+    claim_next_pending_trial, finish_trial, has_pending_trial, interrupt_trial,
+    skip_pending_trials, start_trial, transition_simulation,
 };
 pub use queue::{
     QueuedSimulation, activate_next_queued_simulation, get_simulation_queue_status,

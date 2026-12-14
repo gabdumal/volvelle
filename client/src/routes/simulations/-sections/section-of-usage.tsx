@@ -192,9 +192,7 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
   const contentOfWorkerPool = (() => {
     switch (stateOfQueueStatus.kind) {
       case "loading":
-        return (
-          <StateOfPendingContent label="Loading Trial-slot status…" size="sm" tone="muted" />
-        );
+        return <StateOfPendingContent label="Loading Trial-slot status…" size="sm" tone="muted" />;
 
       case "error":
         return (

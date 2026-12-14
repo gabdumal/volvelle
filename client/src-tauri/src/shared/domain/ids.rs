@@ -45,6 +45,14 @@ impl_typed_uuid_kinds! {
             alias = IdOfTrial,
             tag = "trial",
         },
+        TrialAttempt = {
+            alias = IdOfTrialAttempt,
+            tag = "trial_attempt",
+        },
+        WorkerInstance = {
+            alias = IdOfWorkerInstance,
+            tag = "worker_instance",
+        },
     },
 }
 
@@ -52,7 +60,10 @@ impl_typed_uuid_kinds! {
 mod tests {
     use std::str::FromStr;
 
-    use super::{IdOfProject, IdOfPrototype, IdOfSimulation, IdOfTrial, IdOfVariant};
+    use super::{
+        IdOfProject, IdOfPrototype, IdOfSimulation, IdOfTrial, IdOfTrialAttempt, IdOfVariant,
+        IdOfWorkerInstance,
+    };
 
     #[test]
     fn generates_and_round_trips_a_project_identifier() {
@@ -68,10 +79,17 @@ mod tests {
         let id_of_variant = IdOfVariant::new_v4();
         let id_of_simulation = IdOfSimulation::new_v4();
         let id_of_trial = IdOfTrial::new_v4();
+        let id_of_trial_attempt = IdOfTrialAttempt::new_v4();
+        let id_of_worker_instance = IdOfWorkerInstance::new_v4();
         assert_ne!(id_of_project.to_string(), id_of_prototype.to_string());
         assert_ne!(id_of_prototype.to_string(), id_of_variant.to_string());
         assert_ne!(id_of_variant.to_string(), id_of_simulation.to_string());
         assert_ne!(id_of_simulation.to_string(), id_of_trial.to_string());
+        assert_ne!(id_of_trial.to_string(), id_of_trial_attempt.to_string());
+        assert_ne!(
+            id_of_trial_attempt.to_string(),
+            id_of_worker_instance.to_string()
+        );
     }
 
     #[test]

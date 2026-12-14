@@ -416,16 +416,16 @@ mod persistence_tests {
         );
 
         let (first, second) = tokio::join!(
-            claim_next_pending_trial(&database, *simulation.id(), "worker-shard-1"),
-            claim_next_pending_trial(&database, *simulation.id(), "worker-shard-1"),
+            claim_next_pending_trial(&database, *simulation.id(), "worker-shard-1", 0),
+            claim_next_pending_trial(&database, *simulation.id(), "worker-shard-1", 1),
         );
         let first = first.unwrap().unwrap();
         let second = second.unwrap().unwrap();
-        let third = claim_next_pending_trial(&database, *simulation.id(), "worker-shard-2")
+        let third = claim_next_pending_trial(&database, *simulation.id(), "worker-shard-2", 0)
             .await
             .unwrap()
             .unwrap();
-        let exhausted = claim_next_pending_trial(&database, *simulation.id(), "worker-4")
+        let exhausted = claim_next_pending_trial(&database, *simulation.id(), "worker-4", 0)
             .await
             .unwrap();
 
@@ -448,6 +448,24 @@ mod persistence_tests {
             !has_pending_trial(&database, *simulation.id())
                 .await
                 .unwrap()
+        );
+        let attempt_slots = sqlx::query_as::<_, (String, i64)>(
+            "SELECT worker_instance_id, slot_index FROM trial_attempts \
+             WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?) \
+             ORDER BY attempt_number, id",
+        )
+        .bind(simulation.id().to_string())
+        .fetch_all(&database)
+        .await
+        .unwrap();
+        let slots_of_first_worker = attempt_slots
+            .iter()
+            .filter(|(worker, _)| worker == "worker-shard-1")
+            .map(|(_, slot)| *slot)
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(
+            slots_of_first_worker,
+            std::collections::BTreeSet::from([0_i64, 1_i64]),
         );
 
         let trials = list_trials_of_simulation(&database, *simulation.id())

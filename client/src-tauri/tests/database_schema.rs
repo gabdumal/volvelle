@@ -183,7 +183,7 @@ async fn insert_selection(database: &SqlitePool, variant_id: &str, option_id: &s
 }
 
 async fn activate_variant(database: &SqlitePool, variant_id: &str) -> Result<(), sqlx::Error> {
-    sqlx::query("INSERT INTO activation_of_variant (id_of_variant, is_active) VALUES (?, 1)")
+    sqlx::query("UPDATE variants_of_prototype SET is_active = 1 WHERE id = ?")
         .bind(variant_id)
         .execute(database)
         .await
@@ -216,15 +216,13 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
             .fetch_all(&database)
             .await
             .unwrap();
-    assert_eq!(
-        applied_migrations,
-        vec![
-            (1, "initial schema".to_owned()),
-            (2, "allow multiple running trials per worker".to_owned(),),
-        ]
-    );
+    assert_eq!(applied_migrations, vec![(1, "initial schema".to_owned())]);
 
     let tables = names_of_database_objects(&database, "table").await;
+    assert!(
+        !tables.contains("activation_of_variant"),
+        "Variant activation is stored directly on the Variant row",
+    );
     for table in [
         "projects",
         "prototypes",
@@ -236,11 +234,11 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
         "variants_of_prototype",
         "option_selections_of_variant",
         "origins_of_variant",
-        "activation_of_variant",
         "simulations",
         "simulation_queue",
         "simulation_execution_lease",
         "trials_of_simulation",
+        "trial_attempts",
     ] {
         assert!(tables.contains(table), "missing table {table}");
     }
@@ -328,11 +326,20 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
             "notes",
             "fingerprint",
             "version_of_fingerprint",
+            "is_active",
         ]
         .into_iter()
         .map(str::to_owned)
         .collect::<HashSet<String>>()
     );
+
+    let default_activation_state = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT dflt_value FROM pragma_table_info('variants_of_prototype') WHERE name = 'is_active'",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(default_activation_state.as_deref(), Some("0"));
 
     let columns_of_origin_attribution =
         names_of_table_columns(&database, "origins_of_variant").await;
@@ -369,26 +376,59 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
         "ux_single_default_game_origin_definition",
         "ux_variants_of_prototype_id_of_prototype_key_of_name",
         "ux_single_active_simulation",
-        "ix_running_trials_by_worker",
+        "ux_one_running_attempt_per_trial",
+        "ux_running_attempt_per_worker_slot",
+        "ix_trial_attempts_by_worker",
+        "ix_trial_attempts_by_worker_slot",
     ] {
         assert!(indexes.contains(index), "missing index {index}");
     }
     assert!(
         !indexes.contains("ux_running_trial_per_worker"),
-        "the obsolete one-running-Trial-per-JVM uniqueness index must be removed",
+        "the obsolete one-running-Trial-per-JVM uniqueness index must be absent",
     );
-    let is_unique_running_worker_index = sqlx::query_scalar::<_, i64>(
-        r#"SELECT "unique" FROM pragma_index_list('trials_of_simulation') WHERE name = 'ix_running_trials_by_worker'"#,
+    let is_unique_worker_index = sqlx::query_scalar::<_, i64>(
+        r#"SELECT "unique" FROM pragma_index_list('trial_attempts') WHERE name = 'ix_trial_attempts_by_worker'"#,
     )
     .fetch_one(&database)
     .await
     .unwrap();
-    assert_eq!(is_unique_running_worker_index, 0);
+    assert_eq!(is_unique_worker_index, 0);
+    let is_unique_worker_slot_index = sqlx::query_scalar::<_, i64>(
+        r#"SELECT "unique" FROM pragma_index_list('trial_attempts') WHERE name = 'ux_running_attempt_per_worker_slot'"#,
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(is_unique_worker_slot_index, 1);
+    let trial_columns = names_of_table_columns(&database, "trials_of_simulation").await;
+    assert!(
+        !trial_columns.contains("worker_id"),
+        "JVM identity belongs to physical attempts, not logical Trials",
+    );
+    let attempt_columns = names_of_table_columns(&database, "trial_attempts").await;
+    assert_eq!(
+        attempt_columns,
+        [
+            "id",
+            "id_of_trial",
+            "attempt_number",
+            "status",
+            "worker_instance_id",
+            "slot_index",
+            "started_at",
+            "finished_at",
+            "failure_code",
+            "message_of_failure",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<HashSet<String>>()
+    );
 
     let triggers = names_of_database_objects(&database, "trigger").await;
     for trigger in [
         "insert_base_item_into_allowed_items",
-        "require_complete_option_selections_before_variant_activation",
         "prevent_insert_of_origin_attribution_unless_variant_matches_origin",
         "prevent_direct_deletion_of_origin_attribution",
         "require_complete_origin_inspection_before_variant_creation",
@@ -396,6 +436,10 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
         "enqueue_new_queued_simulation",
         "acquire_or_retain_execution_lease_for_active_simulation",
         "prevent_deletion_of_nonterminal_simulation",
+        "require_new_attempt_for_running_trial",
+        "prevent_update_of_trial_attempt_identity",
+        "prevent_direct_deletion_of_trial_attempt",
+        "require_completed_attempt_to_have_terminal_trial",
     ] {
         assert!(triggers.contains(trigger), "missing trigger {trigger}");
     }
@@ -753,7 +797,24 @@ async fn variants_require_complete_selections_and_only_matching_origin_attributi
     seed_options(&database).await;
     seed_origins(&database).await;
 
+    let inserted_active_variant = sqlx::query(
+        "INSERT INTO variants_of_prototype \
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint, is_active) \
+         VALUES ('variant-inserted-active', 'prototype-1', NULL, NULL, '', 'fingerprint-inserted-active', 2, 1)",
+    )
+    .execute(&database)
+    .await;
+    assert!(inserted_active_variant.is_err());
+
     insert_variant(&database, "variant-incomplete", "fingerprint-incomplete").await;
+    let initial_activation_state = sqlx::query_scalar::<_, i64>(
+        "SELECT is_active FROM variants_of_prototype WHERE id = 'variant-incomplete'",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(initial_activation_state, 0);
+
     insert_selection(
         &database,
         "variant-incomplete",
@@ -766,6 +827,13 @@ async fn variants_require_complete_selections_and_only_matching_origin_attributi
             .await
             .is_err()
     );
+    let activation_state_after_rejection = sqlx::query_scalar::<_, i64>(
+        "SELECT is_active FROM variants_of_prototype WHERE id = 'variant-incomplete'",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(activation_state_after_rejection, 0);
 
     // A selected Item must belong to the selected Option.
     let selection_with_item_from_another_option = sqlx::query(
@@ -937,6 +1005,8 @@ async fn database_trigger_messages_use_sentence_case_for_domain_names() {
     let definitions = trigger_definitions.join("\n");
 
     for message in [
+        "A Variant must be inserted inactive and activated after its selections are stored",
+        "A Variant must select one Item for every Option before activation",
         "A trial can run only while its simulation is running",
         "A simulation cannot pause or finalize while a trial is running",
         "A simulation can complete only after every trial is resolved",
@@ -1003,8 +1073,8 @@ async fn prototype_deletion_cascades_through_the_new_domain_model() {
             "SELECT COUNT(*) FROM origins_of_variant",
         ),
         (
-            "activation_of_variant",
-            "SELECT COUNT(*) FROM activation_of_variant",
+            "variants_of_prototype.is_active",
+            "SELECT COUNT(*) FROM variants_of_prototype WHERE is_active = 1",
         ),
     ] {
         let count = sqlx::query_scalar::<_, i64>(query)

@@ -96,6 +96,7 @@ impl CoordinatorOfSimulations {
                         id,
                         configuration.variant.id,
                         &id_of_worker,
+                        lease.slot_index(),
                     )
                     .await
                 {

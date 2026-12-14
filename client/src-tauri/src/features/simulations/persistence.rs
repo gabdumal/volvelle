@@ -81,7 +81,7 @@ pub use simulations::{
 };
 pub use trials::{
     claim_next_pending_trial, finish_trial, get_trial_of_simulation, has_pending_trial,
-    list_trials_of_simulation, skip_pending_trials, start_trial,
+    interrupt_trial, list_trials_of_simulation, skip_pending_trials, start_trial,
 };
 
 #[cfg(test)]

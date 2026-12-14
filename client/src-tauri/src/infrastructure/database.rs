@@ -12,7 +12,10 @@ use sqlx::{
 use thiserror::Error;
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
-const MAXIMUM_COUNT_OF_DATABASE_CONNECTIONS: u32 = 5;
+// WAL permits concurrent readers while SQLite serializes the short write transactions
+// used to claim Trials and persist results. Keep enough pooled connections for the UI,
+// coordinator, and multiple Trial completions without treating connections as writers.
+const MAXIMUM_COUNT_OF_DATABASE_CONNECTIONS: u32 = 8;
 
 #[derive(Debug, Error)]
 pub enum ErrorOfDatabaseInitialization {
@@ -79,6 +82,27 @@ pub async fn connect_database(
 #[cfg(test)]
 mod tests {
     use super::connect_database;
+
+    #[tokio::test]
+    async fn enables_wal_and_a_bounded_busy_wait_for_concurrent_trial_persistence() {
+        let directory =
+            tempfile::tempdir().expect("temporary database directory should be created");
+        let database = connect_database(directory.path().join("volvelle.sqlite3"))
+            .await
+            .expect("database should be initialized");
+
+        let journal_mode = sqlx::query_scalar::<_, String>("PRAGMA journal_mode")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+        let busy_timeout = sqlx::query_scalar::<_, i64>("PRAGMA busy_timeout")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+
+        assert_eq!(journal_mode.to_ascii_lowercase(), "wal");
+        assert_eq!(busy_timeout, 5_000);
+    }
 
     #[tokio::test]
     async fn disables_trusted_schema_on_each_pool_connection() {

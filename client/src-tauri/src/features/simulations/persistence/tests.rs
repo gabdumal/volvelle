@@ -33,13 +33,51 @@ async fn deletes_terminal_simulation_and_cascades_its_trial_history() {
     .fetch_one(&database)
     .await
     .unwrap();
+    sqlx::query("UPDATE simulations SET status = 'running' WHERE id = ?")
+        .bind(id_of_simulation.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE trials_of_simulation SET status = 'running', \
+         started_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+    )
+    .bind(&trial_id)
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO trial_attempts \
+         (id, id_of_trial, attempt_number, status, worker_instance_id, slot_index) \
+         VALUES ('attempt-delete-test', ?, 1, 'running', 'worker-delete-test', 0)",
+    )
+    .bind(&trial_id)
+    .execute(&database)
+    .await
+    .unwrap();
+
     let standalone_trial_deletion = sqlx::query("DELETE FROM trials_of_simulation WHERE id = ?")
-        .bind(trial_id)
+        .bind(&trial_id)
         .execute(&database)
         .await;
     assert!(standalone_trial_deletion.is_err());
 
-    sqlx::query("UPDATE simulations SET status = 'cancelled' WHERE id = ?")
+    sqlx::query(
+        "UPDATE trials_of_simulation SET status = 'failed', termination_reason = 'executionFailure', \
+         finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+    )
+    .bind(&trial_id)
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE trial_attempts SET status = 'failed', \
+         finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = 'attempt-delete-test'",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE simulations SET status = 'failed' WHERE id = ?")
         .bind(id_of_simulation.to_string())
         .execute(&database)
         .await
@@ -62,8 +100,15 @@ async fn deletes_terminal_simulation_and_cascades_its_trial_history() {
     .fetch_one(&database)
     .await
     .unwrap();
+    let attempt_count =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM trial_attempts WHERE id_of_trial = ?")
+            .bind(trial_id)
+            .fetch_one(&database)
+            .await
+            .unwrap();
     assert_eq!(simulation_count, 0);
     assert_eq!(trial_count, 0);
+    assert_eq!(attempt_count, 0);
 }
 
 #[tokio::test]
@@ -384,12 +429,12 @@ async fn independent_process_pools_racing_to_activate_the_queue_acquire_only_one
 }
 
 #[tokio::test]
-async fn database_allows_multiple_running_trials_on_the_same_worker_process() {
+async fn database_records_multiple_trial_attempts_on_the_same_worker_process() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \
         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
          version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', 5, '{}', 3)";
+        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', 5, '{}', 4)";
     let id_of_simulation = IdOfSimulation::new_v4();
     sqlx::query(insert)
         .bind(id_of_simulation.to_string())
@@ -403,7 +448,7 @@ async fn database_allows_multiple_running_trials_on_the_same_worker_process() {
         .await
         .unwrap();
 
-    for number in 1..=3 {
+    for number in 1..=4 {
         sqlx::query(
             "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, status) \
              VALUES (?, ?, ?, 'pending')",
@@ -415,70 +460,116 @@ async fn database_allows_multiple_running_trials_on_the_same_worker_process() {
         .await
         .unwrap();
     }
-    for number in 1..=2 {
+
+    for (number, worker_id, slot_index) in [
+        (1_i64, "worker-1", 0_i64),
+        (2_i64, "worker-2", 0_i64),
+        (3_i64, "worker-1", 1_i64),
+    ] {
         sqlx::query(
-            "UPDATE trials_of_simulation SET status = 'running', worker_id = ?, \
+            "UPDATE trials_of_simulation SET status = 'running', \
              started_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
              WHERE id_of_simulation = ? AND number_of_trial = ?",
         )
-        .bind(format!("worker-{number}"))
         .bind(id_of_simulation.to_string())
         .bind(number)
         .execute(&database)
         .await
         .unwrap();
+        let id_of_trial = sqlx::query_scalar::<_, String>(
+            "SELECT id FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?",
+        )
+        .bind(id_of_simulation.to_string())
+        .bind(number)
+        .fetch_one(&database)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO trial_attempts \
+             (id, id_of_trial, attempt_number, status, worker_instance_id, slot_index) \
+             VALUES (?, ?, 1, 'running', ?, ?)",
+        )
+        .bind(format!("attempt-{number}"))
+        .bind(id_of_trial)
+        .bind(worker_id)
+        .bind(slot_index)
+        .execute(&database)
+        .await
+        .unwrap();
     }
 
-    let running = sqlx::query_as::<_, (i64, String)>(
-        "SELECT number_of_trial, worker_id FROM trials_of_simulation \
-         WHERE id_of_simulation = ? AND status = 'running' ORDER BY number_of_trial",
-    )
-    .bind(id_of_simulation.to_string())
-    .fetch_all(&database)
-    .await
-    .unwrap();
-    assert_eq!(running.len(), 2);
-    assert_eq!(running[0], (1, "worker-1".to_owned()));
-    assert_eq!(running[1], (2, "worker-2".to_owned()));
-
-    // A process may own several concurrent logical Trial slots. The worker ID
-    // identifies the JVM shard, so duplicate active worker IDs are expected.
-    sqlx::query(
-        "UPDATE trials_of_simulation SET status = 'running', worker_id = 'worker-1', \
-         started_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
-         WHERE id_of_simulation = ? AND number_of_trial = 3",
-    )
-    .bind(id_of_simulation.to_string())
-    .execute(&database)
-    .await
-    .unwrap();
-
     let running_on_worker_one = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM trials_of_simulation \
-         WHERE id_of_simulation = ? AND status = 'running' AND worker_id = 'worker-1'",
+        "SELECT COUNT(*) FROM trial_attempts \
+         WHERE worker_instance_id = 'worker-1' AND status = 'running'",
     )
-    .bind(id_of_simulation.to_string())
     .fetch_one(&database)
     .await
     .unwrap();
     assert_eq!(running_on_worker_one, 2);
 
-    // A worker remains attributable to the process even after a Trial finishes.
-    sqlx::query(
-        "UPDATE trials_of_simulation SET status = 'completed', \
-         termination_reason = 'gameEnded', json_of_result = '{}', \
-         finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
-         WHERE id_of_simulation = ? AND number_of_trial = 1",
+    let id_of_first_trial = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = 1",
     )
     .bind(id_of_simulation.to_string())
-    .execute(&database)
+    .fetch_one(&database)
     .await
     .unwrap();
-    let reassignment = sqlx::query(
-        "UPDATE trials_of_simulation SET worker_id = 'worker-other' \
-         WHERE id_of_simulation = ? AND number_of_trial = 2",
+    let duplicate_active_attempt = sqlx::query(
+        "INSERT INTO trial_attempts \
+         (id, id_of_trial, attempt_number, status, worker_instance_id, slot_index) \
+         VALUES ('duplicate-active-attempt', ?, 2, 'running', 'worker-1', 2)",
+    )
+    .bind(id_of_first_trial)
+    .execute(&database)
+    .await;
+    assert!(
+        duplicate_active_attempt.is_err(),
+        "one logical Trial cannot have two active physical Attempts",
+    );
+
+    let id_of_fourth_trial = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = 4",
     )
     .bind(id_of_simulation.to_string())
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE trials_of_simulation SET status = 'running' WHERE id = ?")
+        .bind(&id_of_fourth_trial)
+        .execute(&database)
+        .await
+        .unwrap();
+    let duplicate_running_slot = sqlx::query(
+        "INSERT INTO trial_attempts \
+         (id, id_of_trial, attempt_number, status, worker_instance_id, slot_index) \
+         VALUES ('duplicate-running-slot', ?, 1, 'running', 'worker-1', 0)",
+    )
+    .bind(id_of_fourth_trial)
+    .execute(&database)
+    .await;
+    assert!(
+        duplicate_running_slot.is_err(),
+        "one JVM slot cannot be assigned to two active Attempts",
+    );
+
+    let attempts_on_worker_one = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT trial.number_of_trial, attempt.slot_index \
+         FROM trial_attempts AS attempt \
+         INNER JOIN trials_of_simulation AS trial ON trial.id = attempt.id_of_trial \
+         WHERE attempt.worker_instance_id = 'worker-1' \
+         ORDER BY trial.number_of_trial",
+    )
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(attempts_on_worker_one, vec![(1, 0), (3, 1)]);
+
+    // The same JVM identity may own multiple active Attempts, while a physical
+    // Attempt's worker and slot attribution remain immutable for its lifetime.
+    let reassignment = sqlx::query(
+        "UPDATE trial_attempts SET worker_instance_id = 'worker-other' \
+         WHERE id = 'attempt-2'",
+    )
     .execute(&database)
     .await;
     assert!(reassignment.is_err());

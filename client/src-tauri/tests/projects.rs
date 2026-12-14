@@ -123,7 +123,7 @@ async fn deletes_nested_terminal_simulations_and_their_trial_history_atomically(
     .execute(&database)
     .await
     .unwrap();
-    sqlx::query("INSERT INTO activation_of_variant (id_of_variant, is_active) VALUES (?, 1)")
+    sqlx::query("UPDATE variants_of_prototype SET is_active = 1 WHERE id = ?")
         .bind(id_of_variant.to_string())
         .execute(&database)
         .await

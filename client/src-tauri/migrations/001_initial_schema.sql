@@ -103,6 +103,7 @@ CREATE TABLE variants_of_prototype (
     notes                  TEXT NOT NULL,
     fingerprint            TEXT NOT NULL,
     version_of_fingerprint INTEGER NOT NULL CHECK (version_of_fingerprint > 0),
+    is_active               INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)),
     CHECK (
         (name IS NULL AND key_of_name IS NULL)
         OR (name IS NOT NULL AND key_of_name IS NOT NULL AND trim(name) <> '')
@@ -142,11 +143,6 @@ CREATE TABLE origins_of_variant (
         ON DELETE CASCADE
 );
 
-CREATE TABLE activation_of_variant (
-    id_of_variant TEXT NOT NULL PRIMARY KEY,
-    is_active     INTEGER NOT NULL CHECK (is_active IN (0, 1)),
-    FOREIGN KEY (id_of_variant) REFERENCES variants_of_prototype(id) ON DELETE CASCADE
-);
 
 CREATE TABLE simulations (
     id                               TEXT NOT NULL PRIMARY KEY,
@@ -203,7 +199,6 @@ CREATE TABLE trials_of_simulation (
     )),
     json_of_result          TEXT,
     message_of_failure      TEXT,
-    worker_id               TEXT CHECK (worker_id IS NULL OR length(trim(worker_id)) > 0),
     created_at              TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     started_at              TEXT,
     finished_at             TEXT,
@@ -219,6 +214,27 @@ CREATE TABLE trials_of_simulation (
         REFERENCES simulations(id)
         ON DELETE CASCADE,
     UNIQUE (id_of_simulation, number_of_trial)
+);
+
+CREATE TABLE trial_attempts (
+    id                  TEXT NOT NULL PRIMARY KEY,
+    id_of_trial         TEXT NOT NULL,
+    attempt_number      INTEGER NOT NULL CHECK (attempt_number > 0),
+    status              TEXT NOT NULL CHECK (status IN (
+        'running', 'completed', 'failed', 'interrupted', 'cancelled'
+    )),
+    worker_instance_id  TEXT NOT NULL CHECK (length(trim(worker_instance_id)) > 0),
+    slot_index          INTEGER NOT NULL CHECK (slot_index >= 0),
+    started_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    finished_at         TEXT,
+    failure_code        TEXT,
+    message_of_failure  TEXT,
+    UNIQUE (id_of_trial, attempt_number),
+    FOREIGN KEY (id_of_trial) REFERENCES trials_of_simulation(id) ON DELETE CASCADE,
+    CHECK (
+        (status = 'running' AND finished_at IS NULL)
+        OR (status <> 'running' AND finished_at IS NOT NULL)
+    )
 );
 
 -- Indexes.
@@ -274,9 +290,20 @@ CREATE INDEX ix_simulations_status_created_at
 CREATE INDEX ix_trials_of_simulation_id_of_simulation_status_number
     ON trials_of_simulation (id_of_simulation, status, number_of_trial);
 
-CREATE UNIQUE INDEX ux_running_trial_per_worker
-    ON trials_of_simulation (worker_id)
-    WHERE status = 'running' AND worker_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_one_running_attempt_per_trial
+    ON trial_attempts (id_of_trial)
+    WHERE status = 'running';
+
+CREATE UNIQUE INDEX ux_running_attempt_per_worker_slot
+    ON trial_attempts (worker_instance_id, slot_index)
+    WHERE status = 'running';
+
+CREATE INDEX ix_trial_attempts_by_worker
+    ON trial_attempts (worker_instance_id, started_at);
+
+CREATE INDEX ix_trial_attempts_by_worker_slot
+    ON trial_attempts (worker_instance_id, slot_index, started_at);
+
 
 -- Triggers.
 
@@ -492,26 +519,7 @@ BEGIN
     SELECT RAISE(ABORT, 'Variant origin attributions can only be deleted with their variant');
 END;
 
-CREATE TRIGGER prevent_update_of_identity_of_activation_of_variant
-BEFORE UPDATE OF id_of_variant ON activation_of_variant
-BEGIN SELECT RAISE(ABORT, 'Variant activation identity is immutable'); END;
 
-CREATE TRIGGER require_complete_option_selections_before_variant_activation
-BEFORE INSERT ON activation_of_variant
-WHEN (
-    SELECT COUNT(*)
-    FROM option_selections_of_variant
-    WHERE id_of_variant = NEW.id_of_variant
-) <> (
-    SELECT COUNT(*)
-    FROM options_of_prototype AS option
-    INNER JOIN variants_of_prototype AS variant
-        ON variant.id_of_prototype = option.id_of_prototype
-    WHERE variant.id = NEW.id_of_variant
-)
-BEGIN
-    SELECT RAISE(ABORT, 'A variant must select exactly one item for every option');
-END;
 
 CREATE TRIGGER require_new_simulation_to_enter_as_queued
 BEFORE INSERT ON simulations
@@ -644,24 +652,11 @@ END;
 
 CREATE TRIGGER require_new_trial_to_enter_as_pending
 BEFORE INSERT ON trials_of_simulation
-WHEN NEW.status <> 'pending' OR NEW.worker_id IS NOT NULL
+WHEN NEW.status <> 'pending'
 BEGIN
-    SELECT RAISE(ABORT, 'A new trial must enter as pending without a worker assignment');
+    SELECT RAISE(ABORT, 'A new trial must enter as pending');
 END;
 
-CREATE TRIGGER prevent_initial_worker_assignment_unless_trial_is_running
-BEFORE UPDATE OF worker_id ON trials_of_simulation
-WHEN OLD.worker_id IS NULL AND NEW.worker_id IS NOT NULL AND NEW.status <> 'running'
-BEGIN
-    SELECT RAISE(ABORT, 'A worker can be assigned only while a trial is running');
-END;
-
-CREATE TRIGGER prevent_reassignment_of_trial_worker
-BEFORE UPDATE OF worker_id ON trials_of_simulation
-WHEN OLD.worker_id IS NOT NULL AND NEW.worker_id IS NOT OLD.worker_id
-BEGIN
-    SELECT RAISE(ABORT, 'A trial worker assignment is immutable');
-END;
 
 CREATE TRIGGER prevent_update_of_configuration_of_simulation
 BEFORE UPDATE OF
@@ -727,9 +722,35 @@ BEGIN
     SELECT RAISE(ABORT, 'A simulation must be inactive and terminal before it can be deleted');
 END;
 
-CREATE TRIGGER prevent_insert_of_option_selection_after_variant_creation
+CREATE TRIGGER prevent_insert_of_active_variant
+BEFORE INSERT ON variants_of_prototype
+WHEN NEW.is_active = 1
+BEGIN
+    SELECT RAISE(ABORT, 'A Variant must be inserted inactive and activated after its selections are stored');
+END;
+
+CREATE TRIGGER prevent_activation_of_variant_with_incomplete_selections
+BEFORE UPDATE OF is_active ON variants_of_prototype
+WHEN NEW.is_active = 1
+    AND OLD.is_active = 0
+    AND EXISTS (
+        SELECT 1
+        FROM options_of_prototype AS option
+        WHERE option.id_of_prototype = NEW.id_of_prototype
+            AND NOT EXISTS (
+                SELECT 1
+                FROM option_selections_of_variant AS selection
+                WHERE selection.id_of_variant = NEW.id
+                    AND selection.id_of_option = option.id
+            )
+    )
+BEGIN
+    SELECT RAISE(ABORT, 'A Variant must select one Item for every Option before activation');
+END;
+
+CREATE TRIGGER prevent_insert_of_option_selection_after_variant_finalization
 BEFORE INSERT ON option_selections_of_variant
-WHEN EXISTS (SELECT 1 FROM activation_of_variant WHERE id_of_variant = NEW.id_of_variant)
+WHEN EXISTS (SELECT 1 FROM origins_of_variant WHERE id_of_variant = NEW.id_of_variant)
 BEGIN SELECT RAISE(ABORT, 'Variant option selections are immutable after creation'); END;
 
 CREATE TRIGGER prevent_update_of_option_selection_of_variant
@@ -741,16 +762,17 @@ BEFORE DELETE ON option_selections_of_variant
 WHEN EXISTS (SELECT 1 FROM variants_of_prototype WHERE id = OLD.id_of_variant)
 BEGIN SELECT RAISE(ABORT, 'Variant selections can only be deleted with their variant'); END;
 
-CREATE TRIGGER prevent_direct_deletion_of_activation_of_variant
-BEFORE DELETE ON activation_of_variant
-WHEN EXISTS (SELECT 1 FROM variants_of_prototype WHERE id = OLD.id_of_variant)
-BEGIN SELECT RAISE(ABORT, 'Variant activation can only be deleted with its variant'); END;
 
 CREATE TRIGGER prevent_insert_of_origin_attribution_unless_variant_matches_origin
 BEFORE INSERT ON origins_of_variant
-WHEN NOT EXISTS (
-    SELECT 1 FROM activation_of_variant
+WHEN (
+    SELECT COUNT(*)
+    FROM option_selections_of_variant
     WHERE id_of_variant = NEW.id_of_variant
+) <> (
+    SELECT COUNT(*)
+    FROM options_of_prototype
+    WHERE id_of_prototype = NEW.id_of_prototype
 )
 OR (
     SELECT COUNT(*)
@@ -779,4 +801,40 @@ OR EXISTS (
 )
 BEGIN
     SELECT RAISE(ABORT, 'A variant can only be associated with an origin that allows every selected item');
+END;
+
+
+CREATE TRIGGER require_new_attempt_for_running_trial
+BEFORE INSERT ON trial_attempts
+WHEN (SELECT status FROM trials_of_simulation WHERE id = NEW.id_of_trial) <> 'running'
+BEGIN
+    SELECT RAISE(ABORT, 'A Trial attempt can be created only for a running Trial');
+END;
+
+CREATE TRIGGER prevent_update_of_trial_attempt_identity
+BEFORE UPDATE OF
+    id,
+    id_of_trial,
+    attempt_number,
+    worker_instance_id,
+    slot_index,
+    started_at
+ON trial_attempts
+BEGIN
+    SELECT RAISE(ABORT, 'Trial attempt identity and execution assignment are immutable');
+END;
+
+CREATE TRIGGER prevent_direct_deletion_of_trial_attempt
+BEFORE DELETE ON trial_attempts
+WHEN EXISTS (SELECT 1 FROM trials_of_simulation WHERE id = OLD.id_of_trial)
+BEGIN
+    SELECT RAISE(ABORT, 'Trial attempt history can only be deleted with its Trial');
+END;
+
+CREATE TRIGGER require_completed_attempt_to_have_terminal_trial
+BEFORE UPDATE OF status ON trial_attempts
+WHEN NEW.status <> 'running'
+    AND (SELECT status FROM trials_of_simulation WHERE id = NEW.id_of_trial) = 'running'
+BEGIN
+    SELECT RAISE(ABORT, 'A Trial attempt cannot finish before its logical Trial');
 END;

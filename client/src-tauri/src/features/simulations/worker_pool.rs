@@ -6,7 +6,7 @@
 //! the Rust coordinator and independently validated by the Kotlin adapter.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -15,7 +15,10 @@ use std::{
 
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 
-use crate::integrations::ludii_simulation::WorkerOfLudiiTrialExecution;
+use crate::{
+    integrations::ludii_simulation::WorkerOfLudiiTrialExecution,
+    shared::domain::ids::IdOfWorkerInstance,
+};
 
 type Worker = Arc<dyn WorkerOfLudiiTrialExecution>;
 pub type FactoryOfLudiiTrialWorker =
@@ -48,7 +51,6 @@ struct InnerOfWorkerPool {
 #[derive(Default)]
 struct StateOfWorkerPool {
     workers: HashMap<String, Arc<EntryOfWorker>>,
-    next_worker_number: u64,
     is_shutting_down: bool,
 }
 
@@ -56,6 +58,7 @@ struct EntryOfWorker {
     id: String,
     worker: Worker,
     execution_slots: Arc<Semaphore>,
+    slot_indices_in_use: Mutex<HashSet<u32>>,
     is_exclusive: AtomicBool,
     is_shutdown: AtomicBool,
     /// Retained for the full process-state lifetime, including outstanding Trial leases.
@@ -70,6 +73,7 @@ pub struct LeaseOfLudiiSimulationWorker {
     execution_slot_permit: Option<OwnedSemaphorePermit>,
     global_execution_slot_permit: Option<OwnedSemaphorePermit>,
     mode: ModeOfLudiiTrialSlot,
+    slot_index: u32,
 }
 
 impl PoolOfLudiiSimulationWorkers {
@@ -192,10 +196,10 @@ impl PoolOfLudiiSimulationWorkers {
 
                     let mut selected = None;
                     for entry in state.workers.values() {
-                        if let Some(slot_permit) =
+                        if let Some((slot_permit, slot_index)) =
                             try_acquire_slot(entry, mode, self.inner.slots_per_process)
                         {
-                            selected = Some((Arc::clone(entry), slot_permit));
+                            selected = Some((Arc::clone(entry), slot_permit, slot_index));
                             break;
                         }
                     }
@@ -219,13 +223,14 @@ impl PoolOfLudiiSimulationWorkers {
                 return Err("The Ludii simulation worker pool is shutting down.".to_owned());
             }
 
-            if let Some((entry, execution_slot_permit)) = selected {
+            if let Some((entry, execution_slot_permit, slot_index)) = selected {
                 return Ok(Some(LeaseOfLudiiSimulationWorker {
                     pool: Arc::clone(&self.inner),
                     entry,
                     execution_slot_permit: Some(execution_slot_permit),
                     global_execution_slot_permit: Some(global_permit),
                     mode,
+                    slot_index,
                 }));
             }
 
@@ -265,6 +270,7 @@ impl PoolOfLudiiSimulationWorkers {
                     id: String::new(),
                     worker,
                     execution_slots,
+                    slot_indices_in_use: Mutex::new(HashSet::from([0])),
                     is_exclusive: AtomicBool::new(mode == ModeOfLudiiTrialSlot::Isolated),
                     is_shutdown: AtomicBool::new(false),
                     _process_permit: process_permit,
@@ -285,8 +291,7 @@ impl PoolOfLudiiSimulationWorkers {
                     return Err("The Ludii simulation worker pool is shutting down.".to_owned());
                 }
 
-                state.next_worker_number += 1;
-                entry.id = format!("{}-{}", std::process::id(), state.next_worker_number);
+                entry.id = IdOfWorkerInstance::new_v4().to_string();
                 let entry = Arc::new(entry);
                 let id = entry.id.clone();
                 state.workers.insert(id.clone(), Arc::clone(&entry));
@@ -306,6 +311,7 @@ impl PoolOfLudiiSimulationWorkers {
                     execution_slot_permit: Some(execution_slot_permit),
                     global_execution_slot_permit: Some(global_permit),
                     mode,
+                    slot_index: 0,
                 }));
             }
 
@@ -381,7 +387,7 @@ fn try_acquire_slot(
     entry: &Arc<EntryOfWorker>,
     mode: ModeOfLudiiTrialSlot,
     slots_per_process: usize,
-) -> Option<OwnedSemaphorePermit> {
+) -> Option<(OwnedSemaphorePermit, u32)> {
     if entry.is_exclusive.load(Ordering::Acquire) {
         return None;
     }
@@ -393,15 +399,37 @@ fn try_acquire_slot(
         entry.is_exclusive.store(true, Ordering::Release);
     }
 
-    match Arc::clone(&entry.execution_slots).try_acquire_owned() {
-        Ok(permit) => Some(permit),
+    let permit = match Arc::clone(&entry.execution_slots).try_acquire_owned() {
+        Ok(permit) => permit,
         Err(_) => {
             if mode == ModeOfLudiiTrialSlot::Isolated {
                 entry.is_exclusive.store(false, Ordering::Release);
             }
-            None
+            return None;
         }
-    }
+    };
+    let mut slot_indices_in_use = match entry.slot_indices_in_use.lock() {
+        Ok(slot_indices) => slot_indices,
+        Err(_) => {
+            drop(permit);
+            if mode == ModeOfLudiiTrialSlot::Isolated {
+                entry.is_exclusive.store(false, Ordering::Release);
+            }
+            return None;
+        }
+    };
+    let slot_index = (0..slots_per_process)
+        .filter_map(|index| u32::try_from(index).ok())
+        .find(|index| !slot_indices_in_use.contains(index));
+    let Some(slot_index) = slot_index else {
+        drop(permit);
+        if mode == ModeOfLudiiTrialSlot::Isolated {
+            entry.is_exclusive.store(false, Ordering::Release);
+        }
+        return None;
+    };
+    slot_indices_in_use.insert(slot_index);
+    Some((permit, slot_index))
 }
 
 fn check_worker_liveness(worker: &Worker) -> Result<(), String> {
@@ -427,6 +455,10 @@ impl LeaseOfLudiiSimulationWorker {
         Arc::clone(&self.entry.worker)
     }
 
+    pub fn slot_index(&self) -> u32 {
+        self.slot_index
+    }
+
     /// Retires the entire JVM shard after a transport failure. Other Trial leases on the
     /// same shard observe the closed connection and are independently persisted as failed.
     pub fn retire(&mut self) {
@@ -448,12 +480,18 @@ impl Drop for LeaseOfLudiiSimulationWorker {
         // Serialize exclusivity-state changes with acquisitions. A released isolated slot
         // becomes shareable only after its actual semaphore permit has been returned.
         if let Ok(_state) = self.pool.state.lock() {
+            if let Ok(mut slot_indices_in_use) = self.entry.slot_indices_in_use.lock() {
+                slot_indices_in_use.remove(&self.slot_index);
+            }
             self.execution_slot_permit.take();
             if self.mode == ModeOfLudiiTrialSlot::Isolated {
                 self.entry.is_exclusive.store(false, Ordering::Release);
             }
             self.global_execution_slot_permit.take();
         } else {
+            if let Ok(mut slot_indices_in_use) = self.entry.slot_indices_in_use.lock() {
+                slot_indices_in_use.remove(&self.slot_index);
+            }
             self.execution_slot_permit.take();
             self.global_execution_slot_permit.take();
         }
@@ -711,6 +749,24 @@ mod tests {
         assert_ne!(third.id(), first.id());
         assert_eq!(pool.count_of_processes(), 2);
         assert_eq!(pool.capacity(), 4);
+    }
+
+    #[tokio::test]
+    async fn slot_indices_are_reused_without_colliding_when_leases_finish_out_of_order() {
+        let (pool, _, _) = pool_with_topology(1, 2, 2);
+        let first = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        let second = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        assert_eq!(first.slot_index(), 0);
+        assert_eq!(second.slot_index(), 1);
+
+        drop(first);
+        let third = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        assert_eq!(third.slot_index(), 0);
+
+        drop(second);
+        let fourth = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
+        assert_eq!(fourth.slot_index(), 1);
+        assert_eq!(third.id(), fourth.id());
     }
 
     #[tokio::test]

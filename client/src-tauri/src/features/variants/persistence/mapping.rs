@@ -26,7 +26,7 @@ pub(super) struct RowOfVariant {
     pub(super) notes: String,
     pub(super) fingerprint: String,
     pub(super) version_of_fingerprint: i64,
-    pub(super) is_active: Option<i64>,
+    pub(super) is_active: i64,
 }
 
 #[derive(Debug, FromRow)]
@@ -102,14 +102,9 @@ pub(super) fn variant_from_row(
     let id_of_variant = parse_id::<IdOfVariant>(&row.id, "Variant")?;
     let id_of_prototype = parse_id::<IdOfPrototype>(&row.id_of_prototype, "Prototype")?;
     let is_active = match row.is_active {
-        Some(0) => false,
-        Some(1) => true,
-        None => {
-            return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "Variant activation row is missing".to_owned(),
-            ));
-        }
-        Some(value) => {
+        0 => false,
+        1 => true,
+        value => {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(format!(
                 "Variant activation value must be 0 or 1, received {value}"
             )));

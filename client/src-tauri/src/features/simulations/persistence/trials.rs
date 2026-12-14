@@ -1,3 +1,5 @@
+use crate::shared::domain::ids::IdOfTrialAttempt;
+
 use super::*;
 
 pub async fn list_trials_of_simulation(
@@ -6,7 +8,10 @@ pub async fn list_trials_of_simulation(
 ) -> Result<Vec<Trial>, ErrorOfSimulationPersistence> {
     let rows = sqlx::query_as::<_, RowOfTrial>(
         "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, json_of_result, \
-         message_of_failure, worker_id, created_at, started_at, finished_at \
+         message_of_failure, \
+         (SELECT attempt.worker_instance_id FROM trial_attempts AS attempt \
+          WHERE attempt.id_of_trial = trials_of_simulation.id ORDER BY attempt.attempt_number DESC LIMIT 1) AS worker_id, \
+         created_at, started_at, finished_at \
          FROM trials_of_simulation WHERE id_of_simulation = ? ORDER BY number_of_trial",
     )
     .bind(id_of_simulation.to_string())
@@ -36,17 +41,26 @@ pub async fn start_trial(
     }
 
     let result = sqlx::query(
-        "UPDATE trials_of_simulation SET status = 'running', worker_id = ?, \
+        "UPDATE trials_of_simulation SET status = 'running', \
          started_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
          WHERE id_of_simulation = ? AND number_of_trial = ? AND status = 'pending'",
     )
-    .bind(worker_id)
     .bind(id_of_simulation.to_string())
     .bind(i64::from(number_of_trial))
     .execute(&mut *transaction)
     .await?;
     if result.rows_affected() == 0 {
         return Err(ErrorOfSimulationPersistence::ConcurrentModification);
+    }
+    if let Some(worker_id) = worker_id {
+        insert_trial_attempt(
+            &mut transaction,
+            id_of_simulation,
+            number_of_trial,
+            worker_id,
+            0,
+        )
+        .await?;
     }
     transaction.commit().await?;
     Ok(())
@@ -72,6 +86,7 @@ pub async fn claim_next_pending_trial(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
     worker_id: &str,
+    slot_index: u32,
 ) -> Result<Option<Trial>, ErrorOfSimulationPersistence> {
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
     let status_of_simulation =
@@ -96,9 +111,8 @@ pub async fn claim_next_pending_trial(
     };
 
     let claimed = sqlx::query(
-        "UPDATE trials_of_simulation SET status = 'running', worker_id = ?, \n         started_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \n         WHERE id_of_simulation = ? AND number_of_trial = ? AND status = 'pending'",
+        "UPDATE trials_of_simulation SET status = 'running', \n         started_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \n         WHERE id_of_simulation = ? AND number_of_trial = ? AND status = 'pending'",
     )
-    .bind(worker_id)
     .bind(id_of_simulation.to_string())
     .bind(number_of_trial)
     .execute(&mut *transaction)
@@ -106,9 +120,24 @@ pub async fn claim_next_pending_trial(
     if claimed.rows_affected() != 1 {
         return Err(ErrorOfSimulationPersistence::ConcurrentModification);
     }
+    insert_trial_attempt(
+        &mut transaction,
+        id_of_simulation,
+        u32::try_from(number_of_trial).map_err(|_| {
+            ErrorOfSimulationPersistence::InvalidStoredData(
+                "Trial number is outside the supported range".to_owned(),
+            )
+        })?,
+        worker_id,
+        slot_index,
+    )
+    .await?;
 
     let row = sqlx::query_as::<_, RowOfTrial>(
-        "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, json_of_result, \n         message_of_failure, worker_id, created_at, started_at, finished_at \n         FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?",
+        "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, json_of_result, \n         message_of_failure, \
+         (SELECT attempt.worker_instance_id FROM trial_attempts AS attempt \
+          WHERE attempt.id_of_trial = trials_of_simulation.id ORDER BY attempt.attempt_number DESC LIMIT 1) AS worker_id, \
+         created_at, started_at, finished_at \n         FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?",
     )
     .bind(id_of_simulation.to_string())
     .bind(number_of_trial)
@@ -125,6 +154,45 @@ pub async fn finish_trial(
     requested_status: StatusOfTrial,
     result_of_trial: Option<&ResultOfTrial>,
     message_of_failure: Option<&str>,
+) -> Result<(), ErrorOfSimulationPersistence> {
+    finish_trial_with_attempt_status(
+        database,
+        id_of_simulation,
+        number_of_trial,
+        requested_status,
+        result_of_trial,
+        message_of_failure,
+        None,
+    )
+    .await
+}
+
+pub async fn interrupt_trial(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+    number_of_trial: u32,
+    message_of_failure: &str,
+) -> Result<(), ErrorOfSimulationPersistence> {
+    finish_trial_with_attempt_status(
+        database,
+        id_of_simulation,
+        number_of_trial,
+        StatusOfTrial::Failed,
+        None,
+        Some(message_of_failure),
+        Some("interrupted"),
+    )
+    .await
+}
+
+async fn finish_trial_with_attempt_status(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+    number_of_trial: u32,
+    requested_status: StatusOfTrial,
+    result_of_trial: Option<&ResultOfTrial>,
+    message_of_failure: Option<&str>,
+    attempt_status_override: Option<&str>,
 ) -> Result<(), ErrorOfSimulationPersistence> {
     // The configuration is immutable. Read it once for result validation, then
     // acquire the SQLite writer before inspecting lifecycle state and updating the
@@ -159,7 +227,10 @@ pub async fn finish_trial(
 
     let row = sqlx::query_as::<_, RowOfTrial>(
         "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, json_of_result, \
-         message_of_failure, worker_id, created_at, started_at, finished_at \
+         message_of_failure, \
+         (SELECT attempt.worker_instance_id FROM trial_attempts AS attempt \
+          WHERE attempt.id_of_trial = trials_of_simulation.id ORDER BY attempt.attempt_number DESC LIMIT 1) AS worker_id, \
+         created_at, started_at, finished_at \
          FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?",
     )
     .bind(id_of_simulation.to_string())
@@ -217,6 +288,28 @@ pub async fn finish_trial(
     if updated.rows_affected() != 1 {
         return Err(ErrorOfSimulationPersistence::ConcurrentModification);
     }
+    let status_of_attempt = attempt_status_override.unwrap_or(match status {
+        StatusOfTrial::Completed | StatusOfTrial::Truncated => "completed",
+        StatusOfTrial::Cancelled => "cancelled",
+        StatusOfTrial::Failed => "failed",
+        _ => return Err(ErrorOfSimulationPersistence::ConcurrentModification),
+    });
+    sqlx::query(
+        "UPDATE trial_attempts SET status = ?, finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), \
+         failure_code = CASE WHEN ? = 'interrupted' THEN 'process_interrupted' \
+                             WHEN ? = 'failed' THEN 'execution_failure' ELSE NULL END, \
+         message_of_failure = ? \
+         WHERE id_of_trial = (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?) \
+           AND status = 'running'",
+    )
+    .bind(status_of_attempt)
+    .bind(status_of_attempt)
+    .bind(status_of_attempt)
+    .bind(message_of_failure)
+    .bind(id_of_simulation.to_string())
+    .bind(i64::from(number_of_trial))
+    .execute(&mut *transaction)
+    .await?;
     transaction.commit().await?;
     Ok(())
 }
@@ -246,6 +339,42 @@ pub async fn skip_pending_trials(
     Ok(result.rows_affected())
 }
 
+async fn insert_trial_attempt(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    id_of_simulation: IdOfSimulation,
+    number_of_trial: u32,
+    worker_instance_id: &str,
+    slot_index: u32,
+) -> Result<(), ErrorOfSimulationPersistence> {
+    let id_of_trial = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?",
+    )
+    .bind(id_of_simulation.to_string())
+    .bind(i64::from(number_of_trial))
+    .fetch_optional(&mut **transaction)
+    .await?
+    .ok_or(ErrorOfSimulationPersistence::TrialNotFound)?;
+    let attempt_number = sqlx::query_scalar::<_, i64>(
+        "SELECT COALESCE(MAX(attempt_number), 0) + 1 FROM trial_attempts WHERE id_of_trial = ?",
+    )
+    .bind(&id_of_trial)
+    .fetch_one(&mut **transaction)
+    .await?;
+    let id_of_attempt = IdOfTrialAttempt::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO trial_attempts (id, id_of_trial, attempt_number, status, worker_instance_id, slot_index) \
+         VALUES (?, ?, ?, 'running', ?, ?)",
+    )
+    .bind(id_of_attempt)
+    .bind(id_of_trial)
+    .bind(attempt_number)
+    .bind(worker_instance_id)
+    .bind(i64::from(slot_index))
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
 pub async fn get_trial_of_simulation(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
@@ -253,7 +382,10 @@ pub async fn get_trial_of_simulation(
 ) -> Result<Trial, ErrorOfSimulationPersistence> {
     let row = sqlx::query_as::<_, RowOfTrial>(
         "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, json_of_result, \
-         message_of_failure, worker_id, created_at, started_at, finished_at \
+         message_of_failure, \
+         (SELECT attempt.worker_instance_id FROM trial_attempts AS attempt \
+          WHERE attempt.id_of_trial = trials_of_simulation.id ORDER BY attempt.attempt_number DESC LIMIT 1) AS worker_id, \
+         created_at, started_at, finished_at \
          FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?",
     )
     .bind(id_of_simulation.to_string())

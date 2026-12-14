@@ -250,13 +250,11 @@ impl CoordinatorOfSimulations {
                 .into_iter()
                 .filter(|trial| trial.status() == StatusOfTrial::Running)
             {
-                self.finish_trial_and_publish(
+                self.interrupt_trial_and_publish(
                     id,
                     Some(id_of_variant),
                     trial.number(),
-                    StatusOfTrial::Failed,
-                    None,
-                    Some("Volvelle closed before the active trial finished.".to_owned()),
+                    "Volvelle closed before the active trial finished.",
                 )
                 .await
                 .map_err(message_of_operation)?;

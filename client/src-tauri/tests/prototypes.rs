@@ -599,6 +599,7 @@ async fn manually_creates_and_reuses_a_valid_configuration_without_a_matching_or
     .await
     .unwrap();
     assert!(!created.already_existed);
+    assert!(created.variant.is_active());
     assert!(created.variant.origins().is_empty());
     assert_eq!(compilation_count.load(Ordering::SeqCst), 1);
 
