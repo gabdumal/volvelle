@@ -118,6 +118,22 @@ class IntegrationTestOfLudiiGameOptions :
             }
         }
 
+        test("reuses Option metadata but compiles a fresh Game for every preparation") {
+            val source = loadSourceOfFixture("Hex.lud")
+            val loader = LoaderOfLudiiGame()
+            val inspection =
+                HandlerOfGameInspection(loader, InspectorOfLudiiGame()).inspect(RequestToInspectGame(source))
+            val selections = selectionsOfDefaultOrigin(inspection)
+
+            val first = loader.withMaterializedSource(source) { file -> loader.prepareConfigured(file, selections) }
+            val second = loader.withMaterializedSource(source) { file -> loader.prepareConfigured(file, selections) }
+
+            first.wasSourceMetadataCacheHit shouldBe false
+            second.wasSourceMetadataCacheHit shouldBe true
+            (first.game === second.game) shouldBe false
+            first.game.name() shouldBe second.game.name()
+        }
+
         test("Adugo exposes both End Rules Items by name") {
             val source = loadSourceOfFixture("Adugo.lud")
             val inspection =

@@ -1,6 +1,6 @@
 # Volvelle Backend Execution Redesign RFC
 
-- **Status:** Phase 1 is complete and its tests are reported passing. Phase 2's experimental two-slot prototype and RNG-isolation fix are reported passing. Phase 3 process/slot separation is implemented in source; focused Rust validation is in progress. Phase 3.5's fresh SQLite schema and Trial Attempt persistence are implemented in source; focused Rust validation is pending. The 2026-12-13 fixed-work and saturation campaigns remain historical process-per-worker references. The comprehensive replacement test/benchmark system is deliberately deferred until after Phase 5 architecture freeze (Phase 6).
+- **Status:** Phase 1 is complete and its tests are reported passing. Phase 2's experimental two-slot prototype and RNG-isolation fix are reported passing. Phase 3 process/slot separation is implemented in source; focused Rust validation is in progress. Phase 3.5's fresh SQLite schema and Trial Attempt persistence are implemented in source; focused Rust validation is pending. Phase 4's bounded immutable source-metadata cache and preparation timing split are implemented in source; focused Kotlin validation is pending. The 2026-12-13 fixed-work and saturation campaigns remain historical process-per-worker references. The comprehensive replacement test/benchmark system is deliberately deferred until after Phase 5 architecture freeze (Phase 6).
 - **Priority:** Concurrent Trial execution and parallel throughput first; memory efficiency and fault isolation are co-equal constraints
 - **Compatibility baseline:** Current Volvelle source snapshot and unmodified Ludii 1.3.14
 - **Hard licensing boundary:** Volvelle must not modify Ludii source, bytecode, or distributed artifacts, and must not maintain a derivative Ludii build
@@ -330,17 +330,23 @@ The runtime portion can be shared within a JVM; Trial state and search allocatio
 
 ## 8. Game preparation and reusable resources
 
-The current loader writes a temporary `.lud` file for every Trial and may compile the configured Game after using a default Game to resolve Option–Item selections. Repeated Trials of one Variant repeat source materialization and game preparation.
+The loader writes a temporary `.lud` file for every Trial. Repeated Trials of one Variant still materialize that file independently, but the JVM now reuses immutable Option definitions extracted from the exact source content. On a source-metadata cache miss, Ludii's public `GameLoader` API must load a default Game so Volvelle can inspect the Option declarations. That Game is returned only to the current caller when it is also the requested default configuration; otherwise it is discarded after the immutable metadata snapshot is created. The requested configured Game is compiled separately. On a cache hit, a configured Trial goes directly to configured-game compilation instead of first loading the default Game.
 
-Investigate, in order:
+Implemented in Phase 4:
 
-1. Cache immutable option mapping/preparation metadata by source hash and canonical selections.
-2. Avoid repeated source materialization if Ludii's supported loading API permits a safe immutable source resource.
-3. Measure per-Trial load/compile time independently from playback.
-4. Reuse a compiled Game sequentially within one execution lane only after repeated-start/reset tests pass.
-5. Share compiled definitions only if Ludii exposes a supported immutable representation; do not assume `Game` is immutable.
+1. A per-JVM LRU cache keyed by the SHA-256 fingerprint of the exact materialized `.lud` bytes. It retains at most 32 entries and an estimated 4 MiB of metadata; oversized entries are used for the current request but are not retained.
+2. Deep immutable snapshots of Option/Item names, descriptions, and Ludii selection strings. Volvelle maps each request's complete Option–Item selections against the snapshot before invoking the configured-game loader. Because the cached declarations do not depend on a Variant's selections, selection/configuration results are recomputed per request and no compiled configuration is cached.
+3. Cache lookup/retention locks cover only in-memory metadata operations. Ludii loading/compilation occurs outside the cache lock; concurrent cold misses may duplicate preparation, but they never share a mutable Game. Eviction removes the cache's reference, while active callers keep their own references to the immutable snapshot.
+4. Explicit invalidation and clear operations, LRU eviction, active-caller reference safety, and retained-byte accounting. A changed source has a different content fingerprint and therefore cannot reuse stale metadata.
+5. Separate per-Trial timing phases for source materialization, source-metadata preparation, Option configuration, configured Game compilation, and Trial initialization.
 
-All caches must be bounded, keyed by source/content and configuration identity, safe under concurrent access, and evict only entries not used by active Trials. Temporary source deletion must be tested against each cache/loading mode.
+Still deferred:
+
+- Avoid repeated source materialization unless Ludii exposes a supported safe immutable source-loading API.
+- Reuse a compiled Game sequentially within an execution lane only after repeated-start/reset tests pass. No Game, Context, Trial, AI, search tree, or other mutable Ludii object is retained in the cache.
+- Share compiled definitions only if Ludii exposes a supported immutable representation; do not assume `Game` is immutable.
+
+The metadata weight is a conservative deterministic estimate of retained object/string payload, not an exact JVM heap measurement. The Phase 6 resource campaign must measure the real retained-heap effect and performance value. Temporary source deletion remains safe because cached entries contain only copied strings and immutable Volvelle metadata, never a File or Ludii object.
 
 ## 9. RPC and Rust worker-pool redesign
 
@@ -465,27 +471,29 @@ The two-slot topology remains experimental and production-disabled by default. A
 
 **Exit:** process count and logical Trial concurrency are separate in the application path; the source implementation is present. Run focused Rust and Kotlin tests on the required local toolchains before closing Phase 3. Production multi-slot defaults remain disabled pending Phase 6.
 
-### Phase 3.5 — Persistence and artifact model redesign (target defined; implementation pending)
+### Phase 3.5 — Persistence and artifact model redesign (implemented in source; validation pending)
 
-- Define the database bottom-up from durable domain entities and the new process/slot execution architecture. The target is specified in [Persistence and artifact storage redesign](persistence-redesign.md).
+- Implement the database bottom-up from durable domain entities and the new process/slot execution architecture. The implemented target is specified in [Persistence and artifact storage redesign](persistence-redesign.md).
 - Keep live JVM handles, process/slot semaphores, in-flight RPCs, coroutine jobs, memory reservations, and instantaneous telemetry in runtime memory. Keep durable Simulation/Trial history and the cross-process single-Simulation lease in SQLite.
 - Split logical Trials from physical execution attempts. Move worker-process and slot attribution to `trial_attempts`; a JVM instance can execute many Trial attempts, and a logical Trial can retain multiple attempts if a future explicit recovery policy permits retry.
 - Split immutable Simulation configuration snapshots from mutable Simulation lifecycle rows. Preserve stable identifiers, seed metadata, configuration fingerprints, results, and historical timestamps during migration.
 - Keep immutable `.lud` source text in SQLite for atomic Prototype inspection. Materialized `.lud` files remain request-private temporary files. Put high-volume diagnostics, profiling traces, and any future large replay streams in files with a content-addressed manifest; do not persist live resource samples as one database row per sample.
-- Implement the schema as one coordinated forward migration plus a Rust persistence/domain refactor. Do not rewrite migrations 001/002, delete the user's database, or apply piecemeal renames. Add migration-upgrade tests and verify `PRAGMA foreign_key_check`.
+- The fresh canonical schema and Rust persistence/domain refactor are present in source. Do not rewrite migrations 001/002, delete the user's database, or apply piecemeal renames. Focused migration-upgrade tests and `PRAGMA foreign_key_check` validation remain outstanding.
 - Keep artifact catalog tables deferred until the first durable file-backed diagnostic/replay output exists. Machine preferences stay in Tauri Store; live telemetry remains in memory/Tauri events.
 - Keep the Cargo build-script migration-directory watch and exact migration-history/index assertions introduced with the schema-test correction.
 
-**Exit:** the target relational model and ownership boundary are documented; a data-preserving migration from schema version 2 and all Rust persistence queries/tests are implemented together; no application behavior depends on a Trial owning a single JVM worker ID. This phase does not run the deferred full performance campaign.
+**Exit:** the target relational model and ownership boundary are documented and the coordinated schema/persistence implementation is present in source; focused migration validation remains pending. No application behavior depends on a Trial owning a single JVM worker ID. This phase does not run the deferred full performance campaign.
 
-### Phase 4 — Preparation reuse and memory optimization
+### Phase 4 — Preparation reuse and memory optimization (implemented in source; validation pending)
 
-- Cache immutable Option mapping and source metadata where public Ludii APIs allow it.
-- Separate source materialization, configuration, compilation, and per-Trial initialization costs.
-- Evaluate lane-local sequential reuse and bounded caches; never share mutable Game/Context/Trial/agent state concurrently.
-- Add focused cache identity, invalidation, eviction, active-use, and retained-memory regression tests.
+- Implemented a per-JVM bounded LRU for immutable Option mapping metadata keyed by exact source SHA-256. The default limits are 32 entries and an estimated 4 MiB; entries larger than the byte budget are not retained.
+- Cache only deep-copied immutable Volvelle metadata. Every request still receives its own fresh Ludii `Game`; `Context`, `Trial`, agent instances, search state, and execution resources remain Trial-owned.
+- Use the first default Game load to extract metadata on a cold miss, and reuse that same transient Game only for that one request when the requested configuration is the default. For configured requests, subsequent cache hits skip the repeated default Game load and proceed directly to configured compilation.
+- Keep cache locks out of Ludii loading/compilation. Concurrent cold misses may perform duplicate metadata preparation, but cannot share mutable objects.
+- Split Trial timing into source materialization, source-metadata preparation, Option configuration, Game compilation, and per-Trial initialization.
+- Add focused tests for cache hits, source-identity invalidation, explicit invalidation, LRU eviction, active-use safety, immutable snapshots, and retained-byte bounds, plus integration coverage that two preparations reuse metadata but produce different Game instances.
 
-**Exit:** bounded reuse mechanisms are implemented with deterministic invalidation and ownership rules. Their performance value is measured later in Phase 6.
+**Exit for implementation:** bounded reuse mechanisms, deterministic source identity, eviction, and ownership rules are implemented in source. **Validation:** run the focused Kotlin tests on the required JDK 25 toolchain. Their performance value and actual retained-heap effect are measured later in Phase 6.
 
 ### Phase 5 — Architecture completion and freeze
 

@@ -1837,7 +1837,9 @@ private fun createTrialCsvRow(trial: TrialMeasurement): String =
 private fun createTrialPhaseDurationCells(trial: TrialMeasurement): List<Long> =
     listOf(
         PhaseOfLudiiTrialExecution.SOURCE_MATERIALIZATION,
-        PhaseOfLudiiTrialExecution.GAME_PREPARATION,
+        PhaseOfLudiiTrialExecution.SOURCE_METADATA_PREPARATION,
+        PhaseOfLudiiTrialExecution.OPTION_CONFIGURATION,
+        PhaseOfLudiiTrialExecution.GAME_COMPILATION,
         PhaseOfLudiiTrialExecution.REQUEST_VALIDATION,
         PhaseOfLudiiTrialExecution.TRIAL_INITIALIZATION,
         PhaseOfLudiiTrialExecution.AGENT_INITIALIZATION,

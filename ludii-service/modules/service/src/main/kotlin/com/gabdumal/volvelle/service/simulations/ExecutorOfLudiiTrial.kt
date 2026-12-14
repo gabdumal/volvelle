@@ -22,7 +22,9 @@ import java.util.concurrent.CancellationException
  */
 enum class PhaseOfLudiiTrialExecution {
     SOURCE_MATERIALIZATION,
-    GAME_PREPARATION,
+    SOURCE_METADATA_PREPARATION,
+    OPTION_CONFIGURATION,
+    GAME_COMPILATION,
     REQUEST_VALIDATION,
     TRIAL_INITIALIZATION,
     AGENT_INITIALIZATION,
@@ -94,11 +96,25 @@ class ExecutorOfLudiiTrial(
                 PhaseOfLudiiTrialExecution.SOURCE_MATERIALIZATION,
                 System.nanoTime() - sourceMaterializationStartedAt,
             )
-            val game =
-                measure(PhaseOfLudiiTrialExecution.GAME_PREPARATION, observerForExecution) {
-                    checkpoint()
-                    loader.loadConfigured(file, request.selections).also { checkpoint() }
-                }
+            checkpoint()
+            val gamePreparation = loader.prepareConfigured(file, request.selections)
+            recordPhase(
+                observerForExecution,
+                PhaseOfLudiiTrialExecution.SOURCE_METADATA_PREPARATION,
+                gamePreparation.durationOfSourceMetadataPreparationNanoseconds,
+            )
+            recordPhase(
+                observerForExecution,
+                PhaseOfLudiiTrialExecution.OPTION_CONFIGURATION,
+                gamePreparation.durationOfOptionConfigurationNanoseconds,
+            )
+            recordPhase(
+                observerForExecution,
+                PhaseOfLudiiTrialExecution.GAME_COMPILATION,
+                gamePreparation.durationOfGameCompilationNanoseconds,
+            )
+            val game = gamePreparation.game
+            checkpoint()
             if (isEligibleForSameJvmConcurrency) {
                 validateExperimentalConcurrentGame(game)
             }

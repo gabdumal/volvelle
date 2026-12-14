@@ -320,6 +320,7 @@ These are host-level free-memory observations under the recorded machine state, 
 The report's process CPU-time metric includes all JVM threads, not just the Trial-executing thread. One single-worker Tic-Tac-Toe Random result reported unexpectedly high process CPU consumption (about 4.26 cores); verify CPU accounting against OS-level process/thread measurements before using it to drive an adaptive scheduler. Some resource samples near process startup/exit are partial because a worker may disappear during `/proc` sampling. The analyzer preserves completeness information and does not treat a partial worker sample as a complete aggregate RSS sample; these edge samples are a small minority and do not invalidate the repeated campaign.
 
 In a representative Hex UCT four-worker report, the summed `GAME_PREPARATION` phase was about 34.24 seconds and summed `PLAYBACK` was about 69.95 seconds across the 200 Trials. These are accumulated per-Trial phase durations across workers, not wall-clock phase times. Game preparation is therefore a candidate for optimization, but any cache/reuse proposal must preserve per-Trial mutable `Game`/`Context`/AI isolation.
+`GAME_PREPARATION` is the historical phase name in these retained reports. Current execution instrumentation separates source-metadata preparation, Option configuration, and configured Game compilation; the historical measurements and report bundles are unchanged.
 
 ### 9.3 JVM heap ceiling: an immediate resource-policy gap
 

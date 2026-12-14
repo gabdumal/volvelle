@@ -10,6 +10,11 @@ class MapperOfLudiiOptionSelections(
     fun map(
         game: Game,
         selections: List<SelectionOfOption>,
+    ): List<String> = map(mapperOfOptions.mapDefinitions(game), selections)
+
+    internal fun map(
+        options: List<DefinitionOfLudiiOption>,
+        selections: List<SelectionOfOption>,
     ): List<String> {
         require(selections.all { it.nameOfOption.isNotBlank() && it.nameOfItem.isNotBlank() }) {
             "Every Option selection must include a non-blank Option name and Item name."
@@ -18,7 +23,6 @@ class MapperOfLudiiOptionSelections(
             "A configuration must select at most one Item for each Option."
         }
 
-        val options = mapperOfOptions.mapDefinitions(game)
         val selectionsByOptionName = selections.associateBy(SelectionOfOption::nameOfOption)
         val namesOfOptions = options.map(DefinitionOfLudiiOption::name).toSet()
         val namesOfSelectedOptions = selectionsByOptionName.keys
