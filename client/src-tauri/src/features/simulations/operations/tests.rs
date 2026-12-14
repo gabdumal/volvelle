@@ -290,7 +290,7 @@ mod persistence_tests {
     }
 
     #[tokio::test]
-    async fn identical_configurations_create_independent_simulations_with_distinct_master_seeds() {
+    async fn identical_configurations_create_independent_simulations_with_unique_trial_seeds() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
         let first = create_simulation(
             &database,
@@ -308,10 +308,24 @@ mod persistence_tests {
         .unwrap();
 
         assert_ne!(first.id(), second.id());
-        assert_ne!(
-            first.configuration().master_seed,
-            second.configuration().master_seed,
-        );
+        let first_trials = list_trials_of_simulation(&database, *first.id())
+            .await
+            .unwrap();
+        let second_trials = list_trials_of_simulation(&database, *second.id())
+            .await
+            .unwrap();
+        assert_eq!(first_trials.len(), 3);
+        assert_eq!(second_trials.len(), 3);
+        for trials in [&first_trials, &second_trials] {
+            let seeds = trials
+                .iter()
+                .map(|trial| trial.seed_of_game())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                seeds.iter().collect::<std::collections::HashSet<_>>().len(),
+                3
+            );
+        }
         assert_eq!(
             first.fingerprint_of_configuration(),
             second.fingerprint_of_configuration(),
@@ -418,7 +432,7 @@ mod persistence_tests {
             Some("worker-2"),
         );
 
-        // The third claim receives the only remaining Trial; a fourth claim is exhausted.
+        // The third claim receives the only remaining trial; a fourth claim is exhausted.
         let third_attempt = claim_trial_for_test(&database, *simulation.id(), 3, "worker-3")
             .await
             .unwrap();

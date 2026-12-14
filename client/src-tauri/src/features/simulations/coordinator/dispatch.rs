@@ -42,7 +42,7 @@ impl CoordinatorOfSimulations {
         let mut failure_message = failure_message;
 
         loop {
-            // Fill every currently available Trial slot before waiting for a result.
+            // Fill every currently available trial slot before waiting for a result.
             // A process shard may expose several logical slots. Non-eligible workloads
             // acquire an exclusive process lease and may temporarily use fewer slots
             // than the global ceiling when the process budget is smaller.
@@ -74,7 +74,7 @@ impl CoordinatorOfSimulations {
                     Ok(None) => {
                         // Do not wait for an isolated process lease while completed
                         // requests are queued in the JoinSet. Persisting those results
-                        // releases process and Trial-slot capacity for the next pass.
+                        // releases process and trial-slot capacity for the next pass.
                         break;
                     }
                     Err(error) => {
@@ -106,7 +106,7 @@ impl CoordinatorOfSimulations {
                     break;
                 }
                 // Memory pressure may have changed while a JVM was starting. Recheck
-                // immediately before the durable Trial claim so no new work slips past
+                // immediately before the durable trial claim so no new work slips past
                 // a newly reduced admission ceiling.
                 if executions.len() >= *receiver_of_adaptive_admission.borrow() {
                     drop(lease);
@@ -177,7 +177,7 @@ impl CoordinatorOfSimulations {
                                 *receiver_of_adaptive_admission.borrow_and_update();
                             if current_admission_capacity == 0 {
                                 // Sustained pressure can temporarily close admission entirely.
-                                // Keep the Simulation lease but hold no Trial/process slot while
+                                // Keep the Simulation lease but hold no trial/process slot while
                                 // waiting for memory recovery or a lifecycle directive.
                                 tokio::select! {
                                     changed = receiver_of_adaptive_admission.changed() => {
@@ -606,7 +606,7 @@ fn request_of_trial(
         expected_java_version: configuration.version_of_java.clone(),
         content_of_source: configuration.variant.content_of_source.clone(),
         selections: configuration.variant.selections.clone(),
-        seed_of_game: derive_seed_of_trial(configuration.master_seed, trial.number()),
+        seed_of_game: trial.seed_of_game(),
         max_turns_per_player: configuration.max_turns_per_player,
         mappings_of_players_to_agents_at_initialization: (1..=count_of_players)
             .map(|number_of_player| MappingOfPlayerToAgent {
@@ -660,12 +660,12 @@ mod tests {
     use crate::{
         features::simulations::model::{
             AssessmentOfRandomSource, AssignmentOfAgentToPlayer, ConfigurationOfAgent,
-            ConfigurationOfSimulation, SeedabilityOfRandomSource, SnapshotOfVariant,
+            ConfigurationOfSimulation, SeedabilityOfRandomSource, SnapshotOfVariant, Trial,
         },
-        shared::domain::ids::IdOfVariant,
+        shared::domain::ids::{IdOfSimulation, IdOfVariant},
     };
 
-    use super::is_eligible_for_same_jvm_concurrency;
+    use super::{is_eligible_for_same_jvm_concurrency, request_of_trial};
 
     const SOURCE_OF_REVIEWED_TIC_TAC_TOE: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -701,7 +701,6 @@ mod tests {
                 selections: Vec::new(),
             },
             count_of_trials_requested: 2,
-            master_seed: 1,
             max_turns_per_player: None,
             assignments,
             assessment_of_game_randomness: AssessmentOfRandomSource {
@@ -711,6 +710,18 @@ mod tests {
             version_of_ludii: "1.3.14".to_owned(),
             version_of_java: "25".to_owned(),
         }
+    }
+
+    #[test]
+    fn trial_request_uses_the_exact_persisted_game_seed() {
+        let configuration = configuration(vec![assignment(1, 1), assignment(2, 2)]);
+        let id_of_simulation = IdOfSimulation::new_v4();
+        let persisted_seed = i64::MIN + 17;
+        let trial = Trial::build(id_of_simulation, 1, persisted_seed).unwrap();
+
+        let request = request_of_trial(id_of_simulation, &configuration, &trial);
+
+        assert_eq!(request.seed_of_game, persisted_seed);
     }
 
     #[test]

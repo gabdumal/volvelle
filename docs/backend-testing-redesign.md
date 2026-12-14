@@ -1,6 +1,6 @@
 # Post-Architecture Testing, Benchmark, and Diagnostics Redesign
 
-- **Status:** Phase 6 tooling is implemented in the repository; live certification and performance campaigns remain gated on the Phase 5 architecture-freeze commit
+- **Status:** Phase 6 tooling is implemented in the repository; live certification and performance campaigns require a recorded Phase 5 freeze marker with all five focused validation gates passed
 - **Execution policy:** Synthetic tests, CLI inspection, validation of existing artifacts, and dry-runs are allowed before the freeze. Do not launch a real campaign until the freeze marker records `status: frozen` and all focused Phase 0.5/3/3.5/4/5 validations as passed. The recorded architecture commit is informational provenance; campaign eligibility does not depend on Git ancestry or worktree cleanliness.
 - **Scope:** Validate the final Volvelle production path: Rust coordinator and persistence, JSON-RPC, Kotlin/Ludii worker, runtime/resource telemetry, fault handling, and performance.
 - **Relationship to implementation:** `scripts/run_backend_validation.py`, the Rust integration driver, JVM trace instrumentation, synthetic tests, the canonical campaign configuration, and the freeze gate are implemented. Actual end-to-end campaigns and certification conclusions are not yet completed.
@@ -38,7 +38,7 @@ Implement the following layers in the replacement suite. The order is intentiona
 
 Run the repository's configured format, lint, type-check, Rust, Kotlin, and frontend tests. Add focused tests for:
 
-- stable Trial identity and seed derivation;
+- stable Trial identity, per-Simulation seed uniqueness, and exact seed application;
 - slot admission and release on success, failure, cancellation, timeout, and duplicate request;
 - per-process and aggregate memory reservations;
 - RPC request/response correlation and out-of-order completion;
@@ -58,7 +58,7 @@ Use the unmodified Ludii 1.3.14 artifact. For each certified game/agent workload
 - verify distinct `Game`, `Context`, `Trial`, RNG, agent, search-tree, and result ownership;
 - verify that no mutable `Game` is used by more than one active Trial;
 - verify that the per-Trial game seed is applied through the supported Ludii API, and identify any game or agent randomness that cannot be controlled through supported APIs;
-- compare each Trial's output with its single-slot execution using the same stable identity and seed, accounting for any agent whose supported behavior is nondeterministic;
+- compare topology behavior using the same Trial identities and per-Trial game seeds, while accounting for agents whose supported behavior is nondeterministic; do not require identical outcomes from an uncontrolled agent;
 - verify that one Trial's failure/cancellation cannot corrupt, cancel, or change a sibling Trial;
 - identify and measure nested agent/MCTS thread pools and prevent accidental CPU oversubscription.
 
@@ -108,7 +108,7 @@ Do not silently change any approved fixture, agent, Option–Item selections, tu
 
 The certification set must additionally cover, where available through the unmodified Ludii registry:
 
-- deterministic low-cost games for exact seed/state comparison;
+- deterministic low-cost games with controlled agents for exact game-state comparison where the supported random-source contract permits it;
 - stochastic games and random agents;
 - turn-based and simultaneous-move games;
 - single-player games;
@@ -120,17 +120,17 @@ Separate workload roles in metadata: `smoke`, `correctness`, `concurrency-certif
 
 ## 5. Seed and Trial identity contract
 
-Seed derivation must be independent of topology, worker index, shard ID, process ID, thread, coroutine, start order, and completion order.
+Every Trial must receive a fresh signed 64-bit seed from the operating system's cryptographically secure random source. The seed is assigned independently; it is not derived from a Simulation-level seed, the game source, a Trial number, an identifier, a fingerprint, a process, a shard, a worker, a thread, a coroutine, or execution timing. Persist it on the logical Trial before dispatch, enforce uniqueness within that Simulation, and prohibit updates after insertion. The same numeric value may be used by a different Simulation.
 
 Persist or report, per Trial:
 
-- immutable Trial ID and global Trial index;
-- master seed and stable Trial number;
-- the single derived game seed applied to the Trial;
+- immutable Trial ID and Trial number;
+- the exact signed 64-bit game seed stored for that Trial;
+- evidence that the Kotlin worker applied that value through the supported Context RNG API;
 - whether game and agent randomness is controlled by supported Ludii APIs;
 - game source hash, normalized Option–Item configuration hash, agent identity/configuration hash, and Ludii JAR hash.
 
-Before performance measurement, run a seed contract test that verifies each derived game seed is stable across slot/shard topologies and is applied through the supported Context RNG API. Agent-specific seed streams are not part of the execution contract. If a game or agent uses randomness that cannot be controlled through supported APIs, record that limitation and do not claim deterministic replay for that workload.
+The seed contract test verifies that seeds are unique within each Simulation, survive persistence unchanged, are independent of execution topology, and are applied exactly as stored. It does not require the same seed across separate application-created Simulations and does not promise deterministic replay. For fair fixed-work performance comparisons, the Phase 6 harness generates a fresh OS-CSPRNG seed plan and reuses the same per-Trial seeds across the topologies in each workload/mode/repetition group; saturation configurations with different measured counts use prefixes of that plan. The campaign manifest stores the seed plan for exact resume, while a newly created campaign receives a new random plan. Pairing benchmark inputs is not the same as guaranteeing identical outcomes. Agent-specific seed streams are not part of the execution contract. If a game or agent uses randomness that cannot be controlled through supported APIs, record that limitation explicitly.
 
 ## 6. Topology matrix
 
@@ -138,9 +138,9 @@ The campaign may compare only topologies that exist in the frozen implementation
 
 | Topology | Process count | Slots per JVM | Purpose |
 |---|---:|---:|---|
-| `single-jvm-1-slot` | 1 | 1 | Production-compatible correctness/control point |
-| `single-jvm-multi-slot` | 1 | 2, 4, then certified maximum | Measures actual same-JVM coroutine concurrency |
-| `sharded-jvm` | 2 or more | 1 or more per shard | Measures process isolation with multiple in-flight requests per shard |
+| `single-jvm-1-slot` | 1 | 1 | Conservative production-compatible baseline and correctness control point |
+| `single-jvm-multi-slot` | 1 | 2 | Preferred non-sharded scaling candidate; measure same-JVM concurrency |
+| `sharded-jvm` | 2 or more | 1 per shard in the current comparator | Experimental process-isolation comparator; not the preferred production topology |
 | `process-per-worker` | one per active Trial | 1 | Historical comparison only; optional and not required to repeat |
 
 Compare equal global slot counts where possible. For example, one JVM × four slots and two JVMs × two slots should execute the same fixed Trial set with the same seeds and global capacity. Record both JVM process count and total execution-slot count; never label one as the other.
@@ -151,7 +151,7 @@ Compare dispatcher implementations only when both are real options in the frozen
 
 Keep two distinct modes:
 
-**Fixed work:** each topology executes exactly the same Trial IDs, indexes, seeds, game/configuration hashes, agent settings, and total Trial count. This is the primary comparison for wall-clock completion time and speedup. The primary timing should cover the same clearly defined interval for every topology; report process startup/preflight separately and also report full end-to-end completion including startup when relevant.
+**Fixed work:** each topology executes exactly the same Trial IDs, indexes, per-Trial seeds, game/configuration hashes, agent settings, and total Trial count. The seed list is generated randomly once per workload/mode/repetition group and paired across its topologies; a new campaign gets new seeds. This is the primary comparison for wall-clock completion time and speedup. The primary timing should cover the same clearly defined interval for every topology; report process startup/preflight separately and also report full end-to-end completion including startup when relevant.
 
 **Saturation:** each configured global concurrency point receives a fixed amount of work per slot, so total work grows with the number of slots. Use this to measure sustained throughput, resource pressure, queueing, and the point at which adding slots stops helping.
 
@@ -163,9 +163,11 @@ Initial screening matrix after architecture freeze:
 - global execution slots 1 and 2, which are the only capacities implemented by the current topology; a four-slot point is not configured or supported by this snapshot;
 - each supported topology at equivalent global slot counts;
 - at least five repetitions per point;
-- identical Trial count/seed base for fixed-work;
+- identical Trial count and paired per-Trial seed lists across fixed-work topologies; each new campaign generates a fresh random seed plan;
 - warm-up trials and warm-up duration recorded separately from measurement;
 - a focused concurrency-certification subset at 2 slots before considering any broader topology.
+
+The warm-up and measured Simulations have separate Trial CSV artifacts, but they share the campaign's coordinator and JVM worker pool. Consequently, every JVM writes both warm-up and measured lifecycle events to the campaign-level `events/` directory. Both `trials.csv` and `warmup/trials.csv` must derive `workerExecutionDurationNanoseconds` from that same directory. The nested `warmup/` directory is an artifact-output location, not a separate worker-trace root. Worker execution duration is measured on the JVM's monotonic clock from `execution_started` through the terminal execution event; it excludes coordinator admission and result persistence.
 
 Add the remaining candidate workloads only after their exact source/configuration/agent/randomness fixtures have been reviewed and marked `verified`. Add higher slot counts or additional hosts only after the frozen implementation actually supports them and the resource guardrails and abort policy are configured. For short/noisy workloads, increase measured Trial counts until repetition-level throughput variation is acceptable.
 
@@ -218,21 +220,21 @@ At startup, preflight completion, warm-up completion, measurement start, measure
 
 Sample every 50 ms while active:
 
-- per-process RSS and aggregate RSS;
+- per-process RSS and process-role totals for simulation workers, build tools, the validation harness, and explicitly unclassified other processes;
 - system available/free memory;
 - cgroup current/limit and memory events where available;
 - process CPU time and system CPU load;
 - active Trial count and configured slot count for each JVM.
 
-Keep JVM heap, committed memory, RSS, native memory, and aggregate process memory as distinct fields. Record incomplete or missing samples explicitly; never treat a partial aggregate RSS sample as complete.
+Keep JVM heap, committed memory, native memory, simulation-worker RSS, build-tool RSS, validation-harness RSS, other-process RSS, and full process-tree RSS as distinct fields. The simulation-worker peak used for topology decisions includes only JVM worker processes during the measured phase. Identify a worker by its observed worker PID or its explicit worker main-class command line, not merely by the executable name `java`; classify Gradle/Kotlin tooling as build tools and unknown children as `other`. Compiler/linker/preflight memory is reported separately and must not be attributed to the simulation workload. Full process-tree RSS remains a whole-campaign diagnostic and an abort-threshold input because it still represents the total resource burden of the campaign. Every process-tree RSS/CPU sample declares completeness. Incomplete samples are counted and excluded from process-tree and role-specific peaks/CPU totals; do not turn a partial tree into a trusted aggregate. Cgroup memory samples remain separately attributable to the cgroup even when `/proc` process enumeration is incomplete.
 
 ### 9.2 CPU and concurrency
 
-Record process CPU-time deltas for the whole measurement window, per-execution-thread CPU time where available, total process CPU cores consumed, system CPU load, cgroup CPU quota/throttling, thread counts, nested agent/search thread counts, and configured nested search parallelism. Do not sum overlapping per-Trial process CPU deltas as though they were disjoint. Optional per-thread allocation measurements must be explicitly marked and kept in separate profiled campaigns.
+Record process CPU-time deltas in nanoseconds over the monotonic measurement interval. Report total process-tree CPU cores and simulation-worker CPU cores separately; `CPU cores = CPU-time delta in ns / elapsed monotonic time in ns`. Also record per-execution-thread CPU time where available, system CPU load, cgroup CPU quota/throttling, thread counts, nested agent/search thread counts, and configured nested search parallelism. Do not sum overlapping per-Trial process CPU deltas as though they were disjoint. Optional per-thread allocation measurements must be explicitly marked and kept in separate profiled campaigns.
 
 ### 9.3 Timings and lifecycle
 
-Record time-to-process-ready, protocol-ready, preflight, game materialization, option mapping/configuration, compilation, Context/Trial initialization, agent initialization, playback, result mapping, agent cleanup, RPC response, and Rust persistence. Keep unassigned/unattributed time explicit rather than silently folding it into playback.
+Record time-to-process-ready, protocol-ready, preflight, game materialization, option mapping/configuration, compilation, Context/Trial initialization, agent initialization, playback, result mapping, agent cleanup, RPC response, and Rust persistence. The authoritative per-Trial worker-execution duration is derived from the same JVM's monotonic `execution_started` and terminal (`execution_completed`, `execution_failed`, or `execution_cancelled`) events and is persisted in `trials.csv` as `workerExecutionDurationNanoseconds`. This is the worker request-execution interval; it excludes coordinator admission and Rust persistence. The existing Ludii playback result duration is a separate metric named `playbackDurationMilliseconds` and must not be used as the total Trial execution time. Keep unassigned/unattributed time explicit rather than silently folding it into playback. Store elapsed resource-sample time as `elapsedNanoseconds`; convert only for human-readable presentation.
 
 For every Trial, retain admission, dispatch, execution, and response timings. At the coordinator, record enqueue, lease, send, response, persistence, slot release, Simulation pause/drain, and finalization timestamps with stable request correlation IDs.
 
@@ -254,9 +256,11 @@ Missing fields must be `null` with a reason/source status, not silently omitted 
 
 ## 11. Statistical analysis and reporting
 
-The independent sample for throughput and process-level peak memory is the repetition, not each Trial within a shared JVM. For every workload/topology/slot point report median, minimum, maximum, sample standard deviation, median absolute deviation, and coefficient of variation across repetitions. Report per-Trial p50/p95/p99 as secondary distribution metrics.
+The independent sample for throughput and process-level peak memory is the repetition, not each Trial within a shared JVM. For every workload/topology/slot point report median, minimum, maximum, sample standard deviation, median absolute deviation, and coefficient of variation across repetitions. Report per-Trial worker-execution p50/p95/p99 using nanosecond source values as secondary distribution metrics; report Ludii playback p50/p95/p99 in milliseconds as a separate metric. Never derive worker execution percentiles from the integer-millisecond playback result.
 
-Calculate paired speedup from the same workload and repetition/Trial-set comparison. Report both measured-execution and end-to-end completion time, with startup/preflight/warm-up attribution. Aggregate across workloads with a clearly labelled statistic (for example geometric mean of per-workload speedup); never combine workloads by averaging raw seconds. Include per-workload results so an aggregate cannot hide regressions.
+For **fixed-work**, calculate paired completion-time speedup from the same workload, repetition, and paired Trial-seed set: baseline measured elapsed time divided by candidate measured elapsed time. Also report paired end-to-end completion-time speedup, including startup/preflight/warm-up. Aggregate only fixed-work completion-time ratios across workloads with a clearly labelled statistic (for example geometric mean of per-workload median speedup); never combine workloads by averaging raw seconds. Include per-workload results so an aggregate cannot hide regressions.
+
+For **saturation**, total work scales with global execution slots. Do not call its ratios fixed-work speedups. Report the candidate-to-baseline throughput multiplier, the global-slot scaling factor, and scaling efficiency (`throughput multiplier / slot scaling factor`) separately. Never compare fixed-work completion-time speedup and saturation throughput scaling as if they measured the same quantity.
 
 Five repetitions are the screening minimum. Require at least ten repetitions for close topology decisions, materially noisy workloads, or a coefficient of variation above 5% where practical. Include confidence intervals for paired speedup where sample size supports them; state when the sample is too small for a reliable interval.
 
@@ -265,11 +269,15 @@ The analyzer derives collector count/time deltas per JVM from cumulative MXBean 
 Every report must distinguish:
 
 - fixed-work completion and throughput;
-- saturation throughput and maximum sustainable concurrency;
+- saturation throughput multiplier, slot-scaling factor, scaling efficiency, and maximum sustainable concurrency;
 - end-to-end completion including process startup;
 - steady-state measured execution interval;
+- simulation-worker memory from build-tool/preflight and validation-harness memory;
+- worker request-execution duration in nanoseconds from Ludii playback duration in milliseconds;
 - profiled and unprofiled runs;
 - Kotlin-only execution and full Rust-to-persistence application execution.
+
+One campaign must use exactly one profiling mode. Unprofiled, JFR, NMT, and combined JFR+NMT measurements are separate campaigns; validation rejects a campaign whose run records disagree with the manifest profiling mode. The profiling mode is not a sample dimension to mix into an unprofiled campaign.
 
 No universal performance improvement percentage is assumed in advance. A topology is accepted only when correctness, resource safety, latency, and useful throughput are considered together.
 
@@ -277,7 +285,7 @@ No universal performance improvement percentage is assumed in advance. A topolog
 
 Before a stress campaign, the runner must calculate and print the effective host/cgroup memory and CPU limits, the application/system reserve, per-process reservation, configured heap, planned process count, planned slot count, and aggregate admission ceiling. Refuse to start a stress point if the effective limit is unknown and the configured policy does not permit it.
 
-The operator must configure a bounded cgroup/container or equivalent process limit for high-concurrency stress. Define abort thresholds for memory pressure, system available memory, cgroup memory events/OOM, sustained CPU throttling, worker restart loops, and unexpected slot over-admission. The runner must stop dispatch, drain safely where possible, preserve artifacts, and record the exact abort reason. Never continue a stress run after a memory-budget breach to collect a larger failure sample.
+The operator must configure a bounded cgroup/container or equivalent process limit for high-concurrency stress. A real saturation campaign is refused unless the current process belongs to a readable cgroup with a finite memory limit, `--max-aggregate-rss` supplies a positive whole-process-tree RSS abort threshold, and `--max-cpu-throttled-usec-delta` supplies a positive cumulative cgroup CPU-throttling threshold. The RSS threshold plus the configured application reserve must fit within the cgroup memory limit. A dry-run still expands and prints the matrix but reports the saturation policy as blocked when any requirement is missing; it never launches work. The RSS abort threshold is evaluated only on complete process-tree RSS samples, never on partial totals. Cgroup memory, OOM events, host/effective available memory, and CPU throttling remain independent safeguards. Define abort thresholds for memory pressure, system available memory, cgroup memory events/OOM, sustained CPU throttling, worker restart loops, and unexpected slot over-admission. The runner must stop dispatch, drain safely where possible, preserve artifacts, and record the exact abort reason. Never continue a stress run after a memory-budget breach to collect a larger failure sample.
 
 Test both finite and unknown memory information, cgroup v1/v2, parent-cgroup limits, host fallback, process spawn denial, reservation release on normal exit, crash, timeout, and packaged application shutdown/restart. Verify the memory estimate against observed RSS/heap; it is an admission estimate, not an OS-enforced RSS limit.
 
@@ -303,6 +311,8 @@ Use deterministic fault injection or bounded test processes. Do not use uncontro
 
 The target-architecture campaign uses one canonical report format (`schemaVersion: 1`). Each run creates a unique immutable campaign directory and never overwrites or deletes prior results. Repository-local output must match a `.gitignore` rule; otherwise the runner refuses to start. The default output directory is `/artifacts/backend-validation/`, which is ignored.
 
+The campaign configuration, manifest, run records, validation report, and analysis report all remain at `schemaVersion: 1`; this is an internal artifact contract, not a versioned public API. The per-Trial seed plan is a deliberate breaking change within v1: a manifest is accepted only when every point contains `trialSeeds` and `warmupTrialSeeds` and the manifest declares the per-Trial seed representation. Earlier v1 manifests that stored a Simulation-level `masterSeed`, and artifacts produced under the temporary schema-version-2 experiment, are not upgraded or reused. Start a new campaign instead.
+
 ```text
 backend-validation/<campaign-id>/
   campaign-manifest.json
@@ -327,6 +337,8 @@ backend-validation/<campaign-id>/
 
 `validation.json` must list all invariants checked, counts, failures, missing/partial artifacts, event-trace validation, and whether the campaign is eligible for analysis. An incomplete campaign must not produce a success-labelled aggregate summary.
 
+`trials.csv` stores `workerExecutionDurationNanoseconds` from the authoritative same-JVM event interval and `playbackDurationMilliseconds` from the persisted Ludii playback result. `resources-50ms.csv` stores `elapsedNanoseconds`, per-process `processRole` (`simulation-worker`, `build-tool`, `validation-harness`, or `other`), explicit `processTreeRssSampleComplete`/`processTreeCpuSampleComplete` flags, and repeated per-sample totals for each role and the full process tree. The analyzer uses only complete process-tree snapshots for process-tree/role RSS and CPU peaks, reports complete and incomplete sample counts, and retains independent cgroup memory observations. Legacy ambiguous fields such as `durationMilliseconds`, `aggregateTreeRssBytes`, and `elapsedMilliseconds` are not accepted by the current v1 artifact contract.
+
 ## 15. Proposed runner interface
 
 The repository-root orchestration entry point is `scripts/run_backend_validation.py`. It provides explicit `run`, `validate`, and `analyze` subcommands:
@@ -337,7 +349,7 @@ python3 scripts/run_backend_validation.py run --config scripts/backend-validatio
 python3 scripts/run_backend_validation.py analyze --campaign <campaign-dir>
 ```
 
-The tracked configuration file, not shell environment alone, is authoritative for the experiment matrix. The CLI supports controlled overrides for workload subset, topology/slot matrix, repetitions, total Trials, seed base, heap/JVM flags, resource budget, run label, output directory, and profiling mode. It must support safe resume and an explicit `--no-resume`; never default to deleting old outputs. `--stop-on-error` should preserve artifacts and stop dispatch after a failed point. A `--dry-run` must show the complete matrix and resource budget without launching workloads.
+The tracked configuration file, not shell environment alone, is authoritative for the experiment matrix. The CLI supports controlled overrides for workload subset, topology/slot matrix, repetitions, total Trials, heap/JVM flags, resource budget, run label, output directory, and profiling mode. There is no operator-supplied seed base: the runner generates a fresh cryptographically random per-Trial seed plan and stores it in the campaign manifest for resume. It must support safe resume and an explicit `--no-resume`; never default to deleting old outputs. `--stop-on-error` should preserve artifacts and stop dispatch after a failed point. A `--dry-run` must show the complete matrix and resource budget without launching workloads.
 
 Keep orchestration, execution, validation, and analysis separate:
 
@@ -357,16 +369,17 @@ Before Phase 5 architecture freeze, the implementation work is limited to toolin
 2. Run the full unit/component/end-to-end correctness and Ludii concurrency certification matrix.
 3. Run fixed-work comparisons across implemented topologies with identical Trial IDs/seeds.
 4. Run saturation and resource campaigns under explicit memory/CPU limits.
-5. Run JFR/NMT/thread-allocation diagnostics separately.
-6. Run packaged-process lifetime, shutdown/restart, memory reservation, and fault-injection acceptance.
-7. Generate a final architecture decision report with per-workload performance, resource, correctness, and operational trade-offs.
+5. Review resource attribution, Trial execution-time precision, and mode-specific analysis before accepting benchmark results; add additional reviewed workloads, including heavier agent/search and different game-type fixtures, before generalizing a topology decision beyond the currently verified workload.
+6. Run JFR and NMT/thread-allocation diagnostics in separate profiling campaigns, never mixed with unprofiled repetitions.
+7. Run packaged-process lifetime, shutdown/restart, memory reservation, and fault-injection acceptance.
+8. Generate a final architecture decision report with per-workload performance, resource, correctness, and operational trade-offs.
 
-Current executable checks are `python3 -m unittest discover -s scripts/tests -v`, `python3 -m py_compile scripts/run_backend_validation.py scripts/tests/test_backend_validation.py`, and `python3 scripts/run_backend_validation.py run --config scripts/backend-validation/final-architecture.json --dry-run`. Real `run` commands are rejected while the freeze marker is pending.
+Current executable checks are `python3 -m unittest discover -s scripts/tests -v`, `python3 -m py_compile scripts/run_backend_validation.py scripts/tests/test_backend_validation.py`, and `python3 scripts/run_backend_validation.py run --config scripts/backend-validation/final-architecture.json --dry-run`. Real `run` commands require the freeze marker to record `status: frozen` and all five focused validation gates as `passed`.
 
 The final acceptance gates are:
 
 - no missing, duplicate, or incorrectly attributed Trial results;
-- stable Trial/seed identity across slot/shard scheduling and proven application of seed inputs;
+- unique immutable per-Simulation Trial seeds, paired fixed-work seed plans, and proven application of the exact persisted seed inputs;
 - no shared mutable Ludii Trial state;
 - event traces prove requested same-JVM overlap and no slot over-admission;
 - all accepted/rejected/failed/cancelled requests have valid lifecycle traces and slot-release behavior;

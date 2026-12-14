@@ -10,16 +10,15 @@ pub(crate) use configuration::fingerprint_of_configuration;
 pub use configuration::{
     AssessmentOfRandomSource, AssignmentOfAgentToPlayer, AttributesOfSimulation,
     ConfigurationOfAgent, ConfigurationOfSimulation, DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT,
-    DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT, DOMAIN_SEPARATOR_OF_TRIAL_SEED,
-    DefaultsOfAgent, FingerprintOfSimulationConfiguration, SeedabilityOfRandomSource,
-    SnapshotOfVariant,
+    DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT, DefaultsOfAgent,
+    FingerprintOfSimulationConfiguration, SeedabilityOfRandomSource, SnapshotOfVariant,
 };
 use configuration::{validate_attributes, validate_configuration};
 
 pub use errors::ErrorOfSimulation;
 
-use seeds::generate_master_seed;
-pub use seeds::{derive_seed_of_trial, fingerprint_of_ludii_source};
+pub use seeds::fingerprint_of_ludii_source;
+pub(crate) use seeds::generate_unique_trial_seeds;
 
 pub(super) use simulation::AttributesOfReconstitutedSimulation;
 pub use simulation::{EventOfSimulationLifecycle, Simulation, StatusOfSimulation};

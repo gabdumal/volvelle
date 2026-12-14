@@ -56,7 +56,7 @@ pub async fn list_queued_simulations(
     database: &SqlitePool,
 ) -> Result<Vec<(u32, SimulationWithAncestry)>, ErrorOfSimulationPersistence> {
     let rows = sqlx::query_as::<_, RowOfSimulationWithAncestry>(
-        "SELECT simulations.id, simulations.name, simulations.notes, simulations.master_seed, \
+        "SELECT simulations.id, simulations.name, simulations.notes, \
          simulations.json_of_configuration, simulations.fingerprint_of_configuration, \
          simulations.status, \
          simulations.message_of_failure, simulations.created_at, simulations.updated_at, \

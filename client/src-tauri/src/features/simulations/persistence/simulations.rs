@@ -60,23 +60,39 @@ pub async fn insert_simulation(
     let trial_ids = (0..simulation.configuration().count_of_trials_requested)
         .map(|_| IdOfTrial::new_v4())
         .collect::<Vec<_>>();
-    insert_simulation_with_trial_ids(database, simulation, &trial_ids).await
+    let trial_seeds = super::super::model::generate_unique_trial_seeds(
+        simulation.configuration().count_of_trials_requested,
+    )?;
+    insert_simulation_with_trial_ids_and_seeds(database, simulation, &trial_ids, &trial_seeds).await
 }
 
-/// Persists a Simulation and its Trial identities atomically. Supplied identities
-/// are used by the backend validation driver so fixed-work topologies can be
-/// compared without mutating immutable rows after insertion.
-pub(crate) async fn insert_simulation_with_trial_ids(
+/// Persists a Simulation and its trial identities atomically. Supplied identities
+/// and seed plans are used by the backend validation driver so fixed-work topologies
+/// can be compared without mutating immutable rows after insertion.
+pub(crate) async fn insert_simulation_with_trial_ids_and_seeds(
     database: &SqlitePool,
     simulation: &Simulation,
     trial_ids: &[IdOfTrial],
+    trial_seeds: &[i64],
 ) -> Result<(), ErrorOfSimulationPersistence> {
     let expected_trial_count = simulation.configuration().count_of_trials_requested as usize;
     if trial_ids.len() != expected_trial_count {
         return Err(ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "Expected {expected_trial_count} Trial identities, received {}.",
+            "Expected {expected_trial_count} trial identities, received {}.",
             trial_ids.len()
         )));
+    }
+    if trial_seeds.len() != expected_trial_count {
+        return Err(ErrorOfSimulationPersistence::InvalidStoredData(format!(
+            "Expected {expected_trial_count} trial game seeds, received {}.",
+            trial_seeds.len()
+        )));
+    }
+    let unique_seeds = trial_seeds.iter().collect::<std::collections::HashSet<_>>();
+    if unique_seeds.len() != trial_seeds.len() {
+        return Err(ErrorOfSimulationPersistence::InvalidStoredData(
+            "Trial game seeds must be unique within a Simulation.".to_owned(),
+        ));
     }
 
     // Acquire SQLite's writer reservation before inserting the simulation and its
@@ -87,15 +103,14 @@ pub(crate) async fn insert_simulation_with_trial_ids(
 
     sqlx::query(
         "INSERT INTO simulations \
-         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+         (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
           json_of_configuration, count_of_trials_requested) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(simulation.id().to_string())
     .bind(simulation.name().as_ref())
     .bind(simulation.notes().as_ref())
     .bind(simulation.configuration().variant.id.to_string())
-    .bind(simulation.configuration().master_seed)
     .bind(database_status_of_simulation(simulation.status()))
     .bind(simulation.fingerprint_of_configuration().0.as_str())
     .bind(json_of_configuration)
@@ -105,16 +120,20 @@ pub(crate) async fn insert_simulation_with_trial_ids(
     .execute(&mut *transaction)
     .await?;
 
-    for (number, id_of_trial) in
-        (1..=simulation.configuration().count_of_trials_requested).zip(trial_ids.iter())
+    for ((number, id_of_trial), seed_of_game) in
+        (1..=simulation.configuration().count_of_trials_requested)
+            .zip(trial_ids.iter())
+            .zip(trial_seeds.iter())
     {
         sqlx::query(
-            "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, status) \
-             VALUES (?, ?, ?, 'pending')",
+            "INSERT INTO trials_of_simulation \
+             (id, id_of_simulation, number_of_trial, seed_of_game, status) \
+             VALUES (?, ?, ?, ?, 'pending')",
         )
         .bind(id_of_trial.to_string())
         .bind(simulation.id().to_string())
         .bind(i64::from(number))
+        .bind(seed_of_game)
         .execute(&mut *transaction)
         .await?;
     }
@@ -128,7 +147,7 @@ pub async fn get_simulation(
     id_of_simulation: IdOfSimulation,
 ) -> Result<Simulation, ErrorOfSimulationPersistence> {
     let row = sqlx::query_as::<_, RowOfSimulation>(
-        "SELECT id, name, notes, master_seed, json_of_configuration, fingerprint_of_configuration, \
+        "SELECT id, name, notes, json_of_configuration, fingerprint_of_configuration, \
          status, message_of_failure, created_at, updated_at, started_at, finished_at \
          FROM simulations WHERE id = ?",
     )
@@ -144,7 +163,7 @@ pub async fn get_simulation_with_ancestry(
     id_of_simulation: IdOfSimulation,
 ) -> Result<SimulationWithAncestry, ErrorOfSimulationPersistence> {
     let row = sqlx::query_as::<_, RowOfSimulationWithAncestry>(
-        "SELECT simulations.id, simulations.name, simulations.notes, simulations.master_seed, \
+        "SELECT simulations.id, simulations.name, simulations.notes, \
          simulations.json_of_configuration, simulations.fingerprint_of_configuration, \
          simulations.status, \
          simulations.message_of_failure, simulations.created_at, simulations.updated_at, \
@@ -275,7 +294,7 @@ pub async fn list_simulations_of_variant(
     id_of_variant: IdOfVariant,
 ) -> Result<Vec<Simulation>, ErrorOfSimulationPersistence> {
     let rows = sqlx::query_as::<_, RowOfSimulation>(
-        "SELECT id, name, notes, master_seed, json_of_configuration, fingerprint_of_configuration, \
+        "SELECT id, name, notes, json_of_configuration, fingerprint_of_configuration, \
          status, message_of_failure, created_at, updated_at, started_at, finished_at \
          FROM simulations WHERE id_of_variant = ? ORDER BY created_at DESC, id",
     )

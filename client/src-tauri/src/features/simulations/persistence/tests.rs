@@ -2,7 +2,7 @@ use super::*;
 use crate::features::simulations::test_support::database_with_variant;
 
 #[tokio::test]
-async fn inserts_validation_seed_and_trial_identities_without_mutating_immutable_rows() {
+async fn inserts_trial_ids_and_random_seeds_without_mutating_immutable_rows() {
     use crate::features::simulations::model::{
         AssessmentOfRandomSource, AssignmentOfAgentToPlayer, AttributesOfSimulation,
         ConfigurationOfAgent, DefaultsOfAgent, SeedabilityOfRandomSource, SnapshotOfVariant,
@@ -12,54 +12,56 @@ async fn inserts_validation_seed_and_trial_identities_without_mutating_immutable
     let stored_variant = get_variant_snapshot(&database, id_of_variant)
         .await
         .unwrap();
-    let simulation = Simulation::build_with_master_seed(
-        AttributesOfSimulation {
-            name: "Phase 6 persistence test".to_owned(),
-            notes: String::new(),
-            variant: SnapshotOfVariant {
-                id: stored_variant.id,
-                content_of_source: stored_variant.content_of_source,
-                fingerprint_of_source_content: stored_variant.fingerprint_of_source_content,
-                fingerprint: stored_variant.fingerprint,
-                selections: stored_variant.selections,
+    let simulation = Simulation::build(AttributesOfSimulation {
+        name: "Phase 6 persistence test".to_owned(),
+        notes: String::new(),
+        variant: SnapshotOfVariant {
+            id: stored_variant.id,
+            content_of_source: stored_variant.content_of_source,
+            fingerprint_of_source_content: stored_variant.fingerprint_of_source_content,
+            fingerprint: stored_variant.fingerprint,
+            selections: stored_variant.selections,
+        },
+        count_of_trials_requested: 2,
+        max_turns_per_player: None,
+        assignments: vec![AssignmentOfAgentToPlayer {
+            number_of_player: 1,
+            slot_of_agent: 1,
+            registered_agent_name: "Random".to_owned(),
+            configuration: ConfigurationOfAgent::default(),
+            defaults_of_agent: DefaultsOfAgent {
+                max_seconds_per_move: None,
+                max_iterations_per_move: None,
+                max_search_depth_per_move: None,
+                leniency: None,
             },
-            count_of_trials_requested: 2,
-            max_turns_per_player: None,
-            assignments: vec![AssignmentOfAgentToPlayer {
-                number_of_player: 1,
-                slot_of_agent: 1,
-                registered_agent_name: "Random".to_owned(),
-                configuration: ConfigurationOfAgent::default(),
-                defaults_of_agent: DefaultsOfAgent {
-                    max_seconds_per_move: None,
-                    max_iterations_per_move: None,
-                    max_search_depth_per_move: None,
-                    leniency: None,
-                },
-                assessment_of_randomness: AssessmentOfRandomSource {
-                    seedability: SeedabilityOfRandomSource::Guaranteed,
-                    details: Vec::new(),
-                },
-            }],
-            assessment_of_game_randomness: AssessmentOfRandomSource {
+            assessment_of_randomness: AssessmentOfRandomSource {
                 seedability: SeedabilityOfRandomSource::Guaranteed,
                 details: Vec::new(),
             },
-            version_of_ludii: "1.3.14".to_owned(),
-            version_of_java: "25.0.5".to_owned(),
+        }],
+        assessment_of_game_randomness: AssessmentOfRandomSource {
+            seedability: SeedabilityOfRandomSource::Guaranteed,
+            details: Vec::new(),
         },
-        20_261_214,
-    )
+        version_of_ludii: "1.3.14".to_owned(),
+        version_of_java: "25.0.5".to_owned(),
+    })
     .unwrap();
     let id_of_simulation = *simulation.id();
     let expected_trial_ids = vec![IdOfTrial::new_v4(), IdOfTrial::new_v4()];
+    let expected_trial_seeds = vec![-20_261_214, i64::MAX];
 
-    insert_simulation_with_trial_ids(&database, &simulation, &expected_trial_ids)
-        .await
-        .unwrap();
+    insert_simulation_with_trial_ids_and_seeds(
+        &database,
+        &simulation,
+        &expected_trial_ids,
+        &expected_trial_seeds,
+    )
+    .await
+    .unwrap();
 
-    let persisted = get_simulation(&database, id_of_simulation).await.unwrap();
-    assert_eq!(persisted.configuration().master_seed, 20_261_214);
+    let _persisted = get_simulation(&database, id_of_simulation).await.unwrap();
     let actual_trial_ids = sqlx::query_scalar::<_, String>(
         "SELECT id FROM trials_of_simulation WHERE id_of_simulation = ? ORDER BY number_of_trial",
     )
@@ -72,6 +74,77 @@ async fn inserts_validation_seed_and_trial_identities_without_mutating_immutable
         .map(ToString::to_string)
         .collect::<Vec<_>>();
     assert_eq!(actual_trial_ids, expected_trial_ids);
+    let persisted_trials = list_trials_of_simulation(&database, id_of_simulation)
+        .await
+        .unwrap();
+    assert_eq!(
+        persisted_trials
+            .iter()
+            .map(Trial::seed_of_game)
+            .collect::<Vec<_>>(),
+        expected_trial_seeds,
+    );
+}
+
+#[tokio::test]
+async fn normal_simulation_insertion_generates_unique_seeds_for_every_trial() {
+    use crate::features::simulations::model::{
+        AssessmentOfRandomSource, AssignmentOfAgentToPlayer, AttributesOfSimulation,
+        ConfigurationOfAgent, DefaultsOfAgent, SeedabilityOfRandomSource, SnapshotOfVariant,
+    };
+
+    let (_directory, database, id_of_variant) = database_with_variant().await;
+    let stored_variant = get_variant_snapshot(&database, id_of_variant)
+        .await
+        .unwrap();
+    let simulation = Simulation::build(AttributesOfSimulation {
+        name: "Randomly seeded Simulation".to_owned(),
+        notes: String::new(),
+        variant: SnapshotOfVariant {
+            id: stored_variant.id,
+            content_of_source: stored_variant.content_of_source,
+            fingerprint_of_source_content: stored_variant.fingerprint_of_source_content,
+            fingerprint: stored_variant.fingerprint,
+            selections: stored_variant.selections,
+        },
+        count_of_trials_requested: 128,
+        max_turns_per_player: None,
+        assignments: vec![AssignmentOfAgentToPlayer {
+            number_of_player: 1,
+            slot_of_agent: 1,
+            registered_agent_name: "Random".to_owned(),
+            configuration: ConfigurationOfAgent::default(),
+            defaults_of_agent: DefaultsOfAgent {
+                max_seconds_per_move: None,
+                max_iterations_per_move: None,
+                max_search_depth_per_move: None,
+                leniency: None,
+            },
+            assessment_of_randomness: AssessmentOfRandomSource {
+                seedability: SeedabilityOfRandomSource::Guaranteed,
+                details: Vec::new(),
+            },
+        }],
+        assessment_of_game_randomness: AssessmentOfRandomSource {
+            seedability: SeedabilityOfRandomSource::Guaranteed,
+            details: Vec::new(),
+        },
+        version_of_ludii: "1.3.14".to_owned(),
+        version_of_java: "25".to_owned(),
+    })
+    .unwrap();
+    let id_of_simulation = *simulation.id();
+    insert_simulation(&database, &simulation).await.unwrap();
+
+    let trials = list_trials_of_simulation(&database, id_of_simulation)
+        .await
+        .unwrap();
+    let seeds = trials.iter().map(Trial::seed_of_game).collect::<Vec<_>>();
+    assert_eq!(seeds.len(), 128);
+    assert_eq!(
+        seeds.iter().collect::<std::collections::HashSet<_>>().len(),
+        128
+    );
 }
 
 #[tokio::test]
@@ -80,9 +153,9 @@ async fn deletes_terminal_simulation_and_cascades_its_trial_history() {
     let id_of_simulation = IdOfSimulation::new_v4();
     sqlx::query(
         "INSERT INTO simulations \
-         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+         (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
           json_of_configuration, count_of_trials_requested) \
-         VALUES (?, 'Simulation to delete', '', ?, 42, 'queued', 'fingerprint', '{}', 1)",
+         VALUES (?, 'Simulation to delete', '', ?, 'queued', 'fingerprint', '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())
@@ -90,8 +163,8 @@ async fn deletes_terminal_simulation_and_cascades_its_trial_history() {
     .await
     .unwrap();
     sqlx::query(
-        "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, status) \
-         VALUES (?, ?, 1, 'pending')",
+        "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, seed_of_game, status) \
+         VALUES (?, ?, 1, 101, 'pending')",
     )
     .bind(IdOfTrial::new_v4().to_string())
     .bind(id_of_simulation.to_string())
@@ -190,9 +263,9 @@ async fn refuses_to_delete_a_queued_simulation_before_lifecycle_cancellation() {
     let id_of_simulation = IdOfSimulation::new_v4();
     sqlx::query(
         "INSERT INTO simulations \
-         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+         (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
           json_of_configuration, count_of_trials_requested) \
-         VALUES (?, 'Queued simulation', '', ?, 42, 'queued', 'fingerprint', '{}', 1)",
+         VALUES (?, 'Queued simulation', '', ?, 'queued', 'fingerprint', '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())
@@ -236,9 +309,9 @@ async fn reads_variant_snapshot_and_hashes_the_exact_source_content() {
 async fn schema_enqueues_simulations_in_fifo_order() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \
-        (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+        (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
          json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', '{}', 1)";
+        VALUES (?, 'Simulation', '', ?, 'queued', 'same-configuration', '{}', 1)";
     let first = IdOfSimulation::new_v4();
     let second = IdOfSimulation::new_v4();
 
@@ -270,9 +343,9 @@ async fn database_rejects_removed_simulation_lifecycle_states_and_has_valid_fore
     for removed_status in ["stopping", "stopped", "cancelling"] {
         let result = sqlx::query(
             "INSERT INTO simulations \
-             (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+             (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
               json_of_configuration, count_of_trials_requested) \
-             VALUES (?, 'Invalid lifecycle state', '', ?, 42, ?, 'fingerprint', '{}', 1)",
+             VALUES (?, 'Invalid lifecycle state', '', ?, ?, 'fingerprint', '{}', 1)",
         )
         .bind(IdOfSimulation::new_v4().to_string())
         .bind(id_of_variant.to_string())
@@ -297,9 +370,9 @@ async fn database_requires_new_simulations_to_enter_through_the_queue() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let direct_active_insert = sqlx::query(
         "INSERT INTO simulations \
-         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+         (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
           json_of_configuration, count_of_trials_requested) \
-         VALUES (?, 'Simulation', '', ?, 42, 'running', 'fingerprint', '{}', 1)",
+         VALUES (?, 'Simulation', '', ?, 'running', 'fingerprint', '{}', 1)",
     )
     .bind(IdOfSimulation::new_v4().to_string())
     .bind(id_of_variant.to_string())
@@ -312,9 +385,9 @@ async fn database_requires_new_simulations_to_enter_through_the_queue() {
 async fn database_rejects_starting_a_later_simulation_before_the_fifo_head() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \
-        (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+        (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
          json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', '{}', 1)";
+        VALUES (?, 'Simulation', '', ?, 'queued', 'same-configuration', '{}', 1)";
     let first = IdOfSimulation::new_v4();
     let second = IdOfSimulation::new_v4();
     for id in [first, second] {
@@ -345,9 +418,9 @@ async fn database_rejects_starting_a_later_simulation_before_the_fifo_head() {
 async fn paused_simulation_reenters_the_queue_at_the_tail() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \
-        (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+        (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
          json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, ?, 'same-configuration', '{}', 1)";
+        VALUES (?, 'Simulation', '', ?, ?, 'same-configuration', '{}', 1)";
     let first = IdOfSimulation::new_v4();
     let second = IdOfSimulation::new_v4();
     for (id, status) in [(first, "queued"), (second, "queued")] {
@@ -409,9 +482,9 @@ async fn paused_simulation_reenters_the_queue_at_the_tail() {
 async fn database_enforces_a_single_active_simulation_lease() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \
-        (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+        (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
          json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', '{}', 1)";
+        VALUES (?, 'Simulation', '', ?, 'queued', 'same-configuration', '{}', 1)";
     let first = IdOfSimulation::new_v4();
     let second = IdOfSimulation::new_v4();
     for id in [first, second] {
@@ -459,9 +532,9 @@ async fn independent_process_pools_racing_to_activate_the_queue_acquire_only_one
     .expect("a second process should open the same local database");
 
     let insert = "INSERT INTO simulations \
-        (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+        (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
          json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', '{}', 1)";
+        VALUES (?, 'Simulation', '', ?, 'queued', 'same-configuration', '{}', 1)";
     let first = IdOfSimulation::new_v4();
     let second = IdOfSimulation::new_v4();
     for id in [first, second] {
@@ -505,9 +578,9 @@ async fn independent_process_pools_racing_to_activate_the_queue_acquire_only_one
 async fn database_records_multiple_trial_attempts_on_the_same_worker_process() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \
-        (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+        (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
          json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', '{}', 4)";
+        VALUES (?, 'Simulation', '', ?, 'queued', 'same-configuration', '{}', 4)";
     let id_of_simulation = IdOfSimulation::new_v4();
     sqlx::query(insert)
         .bind(id_of_simulation.to_string())
@@ -523,12 +596,13 @@ async fn database_records_multiple_trial_attempts_on_the_same_worker_process() {
 
     for number in 1..=4 {
         sqlx::query(
-            "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, status) \
-             VALUES (?, ?, ?, 'pending')",
+            "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, seed_of_game, status) \
+             VALUES (?, ?, ?, ?, 'pending')",
         )
         .bind(IdOfTrial::new_v4().to_string())
         .bind(id_of_simulation.to_string())
         .bind(number)
+        .bind(10_000 + number)
         .execute(&database)
         .await
         .unwrap();
@@ -597,7 +671,7 @@ async fn database_records_multiple_trial_attempts_on_the_same_worker_process() {
     .await;
     assert!(
         duplicate_active_attempt.is_err(),
-        "one logical Trial cannot have two active physical Attempts",
+        "one logical trial cannot have two active physical Attempts",
     );
 
     let id_of_fourth_trial = sqlx::query_scalar::<_, String>(

@@ -66,7 +66,7 @@ describe("machine resource usage schema", () => {
     ).toBe(false);
   });
 
-  it("rejects an effective Trial-slot capacity above its maximum", () => {
+  it("rejects an effective trial-slot capacity above its maximum", () => {
     expect(
       SCHEMA_OF_MACHINE_RESOURCE_USAGE.safeParse({
         ...USAGE_OF_MACHINE_RESOURCES,
@@ -76,7 +76,7 @@ describe("machine resource usage schema", () => {
     ).toBe(false);
   });
 
-  it("rejects negative or fractional adaptive Trial-slot capacities", () => {
+  it("rejects negative or fractional adaptive trial-slot capacities", () => {
     expect(
       SCHEMA_OF_MACHINE_RESOURCE_USAGE.safeParse({
         ...USAGE_OF_MACHINE_RESOURCES,

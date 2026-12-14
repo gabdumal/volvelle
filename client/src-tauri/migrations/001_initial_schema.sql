@@ -148,7 +148,6 @@ CREATE TABLE simulations (
     name                             TEXT NOT NULL CHECK (length(trim(name)) > 0),
     notes                            TEXT NOT NULL DEFAULT '',
     id_of_variant                    TEXT NOT NULL,
-    master_seed                      INTEGER NOT NULL,
     status                           TEXT NOT NULL CHECK (status IN (
         'queued', 'running', 'pausing', 'paused',
         'completed', 'cancelled', 'failed'
@@ -188,6 +187,7 @@ CREATE TABLE trials_of_simulation (
     id                      TEXT NOT NULL PRIMARY KEY,
     id_of_simulation        TEXT NOT NULL,
     number_of_trial         INTEGER NOT NULL CHECK (number_of_trial > 0),
+    seed_of_game            INTEGER NOT NULL CHECK (typeof(seed_of_game) = 'integer'),
     status                  TEXT NOT NULL CHECK (status IN (
         'pending', 'running', 'completed', 'truncated', 'cancelled', 'failed', 'skipped'
     )),
@@ -211,7 +211,8 @@ CREATE TABLE trials_of_simulation (
     FOREIGN KEY (id_of_simulation)
         REFERENCES simulations(id)
         ON DELETE CASCADE,
-    UNIQUE (id_of_simulation, number_of_trial)
+    UNIQUE (id_of_simulation, number_of_trial),
+    UNIQUE (id_of_simulation, seed_of_game)
 );
 
 CREATE TABLE trial_attempts (
@@ -659,7 +660,6 @@ CREATE TRIGGER prevent_update_of_configuration_of_simulation
 BEFORE UPDATE OF
     id,
     id_of_variant,
-    master_seed,
     fingerprint_of_configuration,
     json_of_configuration,
     count_of_trials_requested
@@ -669,7 +669,7 @@ BEGIN
 END;
 
 CREATE TRIGGER prevent_update_of_identity_of_trial
-BEFORE UPDATE OF id, id_of_simulation, number_of_trial ON trials_of_simulation
+BEFORE UPDATE OF id, id_of_simulation, number_of_trial, seed_of_game ON trials_of_simulation
 BEGIN
     SELECT RAISE(ABORT, 'Trial identity is immutable');
 END;
@@ -804,7 +804,7 @@ CREATE TRIGGER require_new_attempt_for_running_trial
 BEFORE INSERT ON trial_attempts
 WHEN (SELECT status FROM trials_of_simulation WHERE id = NEW.id_of_trial) <> 'running'
 BEGIN
-    SELECT RAISE(ABORT, 'A Trial attempt can be created only for a running Trial');
+    SELECT RAISE(ABORT, 'A trial attempt can be created only for a running trial');
 END;
 
 CREATE TRIGGER prevent_update_of_trial_attempt_identity
@@ -824,7 +824,7 @@ CREATE TRIGGER prevent_direct_deletion_of_trial_attempt
 BEFORE DELETE ON trial_attempts
 WHEN EXISTS (SELECT 1 FROM trials_of_simulation WHERE id = OLD.id_of_trial)
 BEGIN
-    SELECT RAISE(ABORT, 'Trial attempt history can only be deleted with its Trial');
+    SELECT RAISE(ABORT, 'Trial attempt history can only be deleted with its trial');
 END;
 
 CREATE TRIGGER require_completed_attempt_to_have_terminal_trial
@@ -832,5 +832,5 @@ BEFORE UPDATE OF status ON trial_attempts
 WHEN NEW.status <> 'running'
     AND (SELECT status FROM trials_of_simulation WHERE id = NEW.id_of_trial) = 'running'
 BEGIN
-    SELECT RAISE(ABORT, 'A Trial attempt cannot finish before its logical Trial');
+    SELECT RAISE(ABORT, 'A trial attempt cannot finish before its logical trial');
 END;

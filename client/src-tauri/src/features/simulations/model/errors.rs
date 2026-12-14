@@ -32,9 +32,9 @@ pub enum ErrorOfSimulation {
     #[error("The persisted simulation configuration fingerprint does not match its snapshot.")]
     InvalidStoredConfigurationFingerprint,
     #[error(
-        "Could not generate a simulation master seed from the operating system random source: {0}"
+        "Could not generate unique trial game seeds from the operating system random source: {0}"
     )]
-    MasterSeedGenerationFailed(String),
+    TrialSeedGenerationFailed(String),
     #[error("The lifecycle event {event:?} is invalid from status {current:?}.")]
     InvalidLifecycleTransition {
         current: StatusOfSimulation,

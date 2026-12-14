@@ -6,10 +6,10 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	/** Returns the startup machine-capability snapshot and the saved/running Trial-slot settings. */
+	/** Returns the startup machine-capability snapshot and the saved/running trial-slot settings. */
 	getMachineSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ResponseOfMachineSettings_Serialize>("get_machine_settings", undefined, options),
 	/**
-	 * Persists a machine-local Trial-slot preference for the next application launch.
+	 * Persists a machine-local trial-slot preference for the next application launch.
 	 * The running JVM shard pool is not resized during the current session.
 	 */
 	updateTrialSlotPreference: (request: RequestToUpdateTrialSlotPreference, options?: InvokeOptions) => typedError<ResponseOfMachineSettings_Serialize, CommandErrorOfMachineSettings>(__TAURI_INVOKE("update_trial_slot_preference", { request }, options)),
@@ -119,13 +119,13 @@ export type RequestToUpdateTrialSlotPreference = {
 };
 
 /**
- *  The application-start machine-capability snapshot and the Trial-slot configuration
+ *  The application-start machine-capability snapshot and the trial-slot configuration
  *  used by this session and the next session.
  */
 export type ResponseOfMachineSettings = ResponseOfMachineSettings_Serialize | ResponseOfMachineSettings_Deserialize;
 
 /**
- *  The application-start machine-capability snapshot and the Trial-slot configuration
+ *  The application-start machine-capability snapshot and the trial-slot configuration
  *  used by this session and the next session.
  */
 export type ResponseOfMachineSettings_Deserialize = {
@@ -136,7 +136,7 @@ export type ResponseOfMachineSettings_Deserialize = {
 };
 
 /**
- *  The application-start machine-capability snapshot and the Trial-slot configuration
+ *  The application-start machine-capability snapshot and the trial-slot configuration
  *  used by this session and the next session.
  */
 export type ResponseOfMachineSettings_Serialize = {

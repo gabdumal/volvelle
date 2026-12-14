@@ -192,7 +192,7 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
   const contentOfTrialSlotUsage = (() => {
     switch (stateOfQueueStatus.kind) {
       case "loading":
-        return <StateOfPendingContent label="Loading Trial-slot status…" size="sm" tone="muted" />;
+        return <StateOfPendingContent label="Loading trial-slot status…" size="sm" tone="muted" />;
 
       case "error":
         return (
@@ -229,7 +229,7 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
 
       case "idle":
       default:
-        throw new Error("Unexpected Trial-slot usage query state.", {
+        throw new Error("Unexpected trial-slot usage query state.", {
           cause: stateOfQueueStatus,
         });
     }

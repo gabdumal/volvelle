@@ -134,7 +134,7 @@ async fn deletes_nested_terminal_simulations_and_their_trial_history_atomically(
         .bind(id_of_prototype.to_string())
         .execute(&database).await.unwrap();
     sqlx::query(
-        "INSERT INTO simulations          (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, json_of_configuration, count_of_trials_requested)          VALUES (?, 'Simulation', '', ?, 1, 'queued', 'configuration-fingerprint', '{}', 1)",
+        "INSERT INTO simulations          (id, name, notes, id_of_variant, status, fingerprint_of_configuration, json_of_configuration, count_of_trials_requested)          VALUES (?, 'Simulation', '', ?, 'queued', 'configuration-fingerprint', '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())
@@ -142,7 +142,7 @@ async fn deletes_nested_terminal_simulations_and_their_trial_history_atomically(
     .await
     .unwrap();
     sqlx::query(
-        "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, status)          VALUES (?, ?, 1, 'pending')",
+        "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, seed_of_game, status)          VALUES (?, ?, 1, 101, 'pending')",
     )
     .bind(id_of_trial.to_string())
     .bind(id_of_simulation.to_string())

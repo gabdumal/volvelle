@@ -3,7 +3,7 @@
  * LayoutOfFormOfEntity. Keep the IDs aligned with the corresponding mutation keys.
  */
 const REGISTRY_OF_DEVELOPMENT_MUTATIONS = {
-  "machine:update-trial-slot-preference": "Save simulation Trial-slot preference",
+  "machine:update-trial-slot-preference": "Save simulation trial-slot preference",
   "projects:create": "Create project",
   "projects:update": "Update project",
   "prototypes:create": "Create prototype",

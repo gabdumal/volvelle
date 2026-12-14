@@ -1,33 +1,35 @@
 # Volvelle Backend Execution Redesign RFC
 
-- **Status:** Phases 1–4 are implemented in source, with their focused validation status recorded below. Phase 5's runtime memory-pressure admission policy, resource diagnostics, and final topology rules are implemented in source; focused Rust/frontend validation and the maintainer's identifiable freeze commit remain pending. The architecture is not yet declared frozen. The 2026-12-13 fixed-work and saturation campaigns remain historical process-per-worker references. The Phase 6 test/benchmark harness and instrumentation are implemented; real certification campaigns remain gated until the Phase 5 architecture freeze is recorded and validated.
-- **Priority:** Concurrent Trial execution and parallel throughput first; memory efficiency and fault isolation are co-equal constraints
+- **Status:** Phases 1–4 are implemented in source, with their focused validation status recorded below. Phase 5's runtime memory-pressure admission policy, resource diagnostics, and final topology rules are implemented in source; the Phase 5 architecture-freeze marker records all five focused validation gates as passed. The architecture freeze is recorded; Phase 6 certification and performance conclusions remain outstanding. The 2026-12-13 fixed-work and saturation campaigns remain historical process-per-worker references. The Phase 6 test/benchmark harness and instrumentation are implemented and operate from that recorded freeze marker.
+- **Priority:** Concurrent trial execution and parallel throughput first; memory efficiency and fault isolation are co-equal constraints
 - **Compatibility baseline:** Current Volvelle source snapshot and unmodified Ludii 1.3.14
 - **Hard licensing boundary:** Volvelle must not modify Ludii source, bytecode, or distributed artifacts, and must not maintain a derivative Ludii build
 
 ## 1. Decision summary
 
-Volvelle should move from a process-per-concurrent-Trial model toward **a coroutine-managed execution service that can run multiple independent Trials concurrently inside each supervised JVM**. Rust remains the global scheduler and resource authority. Kotlin becomes the owner of the long-lived Ludii runtime and its bounded concurrent execution slots.
+Volvelle should move from a process-per-concurrent-trial model toward **a coroutine-managed execution service that can run multiple independent Trials concurrently inside each supervised JVM**. Rust remains the global scheduler and resource authority. Kotlin becomes the owner of the long-lived Ludii runtime and its bounded concurrent execution slots.
 
-The target is not “one JVM at any cost”. The production topology will be selected from measured alternatives:
+The target is not “one JVM at any cost”, but the preferred direction is to avoid process sharding when a single JVM can safely meet the required throughput and resource budget. Compare these alternatives in order:
 
-1. One JVM with multiple coroutine-managed execution slots.
-2. A small number of supervised JVM shards, each with multiple slots.
-3. Separate JVMs for workloads that cannot safely execute concurrently in one process through supported Ludii APIs.
+1. One JVM with one execution slot as the conservative baseline.
+2. One JVM with multiple coroutine-managed execution slots as the preferred scaling candidate for certified workloads.
+3. Multiple supervised JVM shards only when process isolation, failure containment, or measured resource/throughput results justify the additional processes.
+
+Keep the sharded topology as an experimental comparator; do not make it the default merely because it is implemented.
 
 The number of JVM processes and the number of concurrent Trials become separate configuration and scheduling dimensions.
 
-**Concurrency is the primary optimization target.** The success metric is useful parallel throughput under a safe memory budget, not simply fewer JVM processes. A shared JVM reduces duplicated runtime memory, but it does not remove Trial-specific search trees, Contexts, game state, or AI allocations.
+**Concurrency is the primary optimization target.** The success metric is useful parallel throughput under a safe memory budget, not simply fewer JVM processes. A shared JVM reduces duplicated runtime memory, but it does not remove trial-specific search trees, Contexts, game state, or AI allocations.
 
-No concurrent Trial execution is enabled merely by introducing coroutines. A workload is eligible for shared-JVM parallelism only after its Ludii state ownership, random-source behavior, agent lifecycle, and RPC concurrency have passed the certification tests in this document.
+No concurrent trial execution is enabled merely by introducing coroutines. A workload is eligible for shared-JVM parallelism only after its Ludii state ownership, random-source behavior, agent lifecycle, and RPC concurrency have passed the certification tests in this document.
 
 ## 2. Objectives and non-negotiable invariants
 
 ### 2.1 Objectives, in priority order
 
-1. Increase useful concurrent Trial execution and improve throughput scaling.
+1. Increase useful concurrent trial execution and improve throughput scaling.
 2. Reduce duplicated JVM/runtime memory by sharing a long-lived runtime across independent execution slots.
-3. Preserve independent Trial state and seed assignment regardless of worker count, coroutine scheduling, process ID, or completion order.
+3. Preserve independent trial state and seed assignment regardless of worker count, coroutine scheduling, process ID, or completion order.
 4. Prevent CPU, heap, native memory, and nested AI parallelism from oversubscribing the host.
 5. Preserve fault containment and the existing Rust-owned Simulation lifecycle.
 6. Reduce repeated game preparation and compilation where the public Ludii APIs allow it.
@@ -45,17 +47,17 @@ Ludii is licensed CC BY-ND-NC. Volvelle must:
 
 Adapter-side wrappers, request preparation, object ownership, synchronization, scheduling, and supported public API calls are permitted. Every API relied upon must be verified against the exact Ludii 1.3.14 artifact. If an isolation or seeding requirement cannot be satisfied through supported APIs, Volvelle must use a safer execution topology; it must not modify Ludii to make the design work.
 
-### 2.3 Each Trial owns an independent seed
+### 2.3 Each trial owns an independent seed
 
-Every Trial receives its own persisted game seed. Seed derivation depends only on the Simulation master seed and the Trial number, never on worker index, shard ID, process ID, coroutine, dispatcher thread, dispatch order, or completion order. The application has one canonical game-seed derivation; it does not persist or select among algorithm versions or purpose-specific streams.
+Every trial receives a fresh signed 64-bit game seed directly from the operating system's cryptographically secure random source. There is no Simulation master seed and no derivation from trial number, configuration fingerprint, identifiers, worker index, shard ID, process ID, coroutine, dispatcher thread, dispatch order, completion order, or wall-clock time. SQLite persists the seed on the logical trial before dispatch, enforces uniqueness within that Simulation, and makes it immutable. Different Simulations may use the same numeric seed.
 
-The adapter applies the Trial game seed through the supported Ludii Context RNG API. The execution contract has no separate playout or per-agent seed fields. A game seed is not a promise that every registered Ludii AI is deterministic: some agents use randomness not controlled by Volvelle's public API, including `RandomAI` using `ThreadLocalRandom`. Reports and UI must describe this limitation accurately.
+The adapter applies the exact persisted trial seed through the supported Ludii Context RNG API and records the applied seed in the worker trace. The execution contract has no separate playout or per-agent seed fields. A game seed is not a promise that every registered Ludii AI is deterministic: some agents use randomness not controlled by Volvelle's public API, including `RandomAI` using `ThreadLocalRandom`. Reports and UI must describe this limitation accurately; Volvelle does not promise deterministic replay.
 
-No `ThreadLocal`, `ThreadLocalRandom`, coroutine identity, or dispatcher thread is a substitute for an explicit Trial-owned random source. Coroutines may resume on different worker threads; Trial identity and seeds must remain ordinary immutable request/execution data.
+No `ThreadLocal`, `ThreadLocalRandom`, coroutine identity, or dispatcher thread is a substitute for an explicit trial-owned random source. Coroutines may resume on different worker threads; trial identity and seeds must remain ordinary immutable request/execution data.
 
 ### 2.4 Trial state is isolated
 
-Each active Trial owns its mutable:
+Each active trial owns its mutable:
 
 - `Game` instance initially, until any broader reuse contract is proven;
 - `Context` and `Trial`;
@@ -70,33 +72,33 @@ A mutable `Game` instance must not be used by two active Trials concurrently. Lu
 Two historical process-per-worker campaigns are complete and retained:
 
 - **Saturation:** nine workloads × 1/2/4 JVMs × five repetitions, 50 measured Trials per worker (135 points, 15,750 measured Trials).
-- **Fixed work:** the same nine workloads × 1/2/4 JVMs × five repetitions, 120 measured Trials per point (135 points, 16,200 measured Trials), with stable Trial indexes and seed assignments across worker counts.
+- **Fixed work:** the same nine workloads × 1/2/4 JVMs × five repetitions, 120 measured Trials per point (135 points, 16,200 measured Trials), with stable trial indexes and seed assignments across worker counts.
 
-Both campaigns execute one Trial at a time per JVM. They characterize only the old process-per-worker topology; they do not prove same-JVM concurrency safety or represent the final Rust/Kotlin application path. Their reports, complete environment metadata, limitations, and fixed-work timing distinctions are recorded in [Backend execution baseline](backend-execution-baseline.md).
+Both campaigns execute one trial at a time per JVM. They characterize only the old process-per-worker topology; they do not prove same-JVM concurrency safety or represent the final Rust/Kotlin application path. Their reports, complete environment metadata, limitations, and fixed-work timing distinctions are recorded in [Backend execution baseline](backend-execution-baseline.md).
 
 The completed evidence reinforces three observations:
 
 - More JVM processes can improve selected search-heavy or larger workloads, but short/simple workloads regress or flatten. There is no universal CPU-derived worker-count optimum.
-- Peak aggregate RSS, p95 Trial latency, and host memory pressure rise with process count. The old campaigns used no explicit `-Xmx` and therefore do not validate the implemented 1,536 MiB heap default or Rust memory-admission policy.
+- Peak aggregate RSS, p95 trial latency, and host memory pressure rise with process count. The old campaigns used no explicit `-Xmx` and therefore do not validate the implemented 1,536 MiB heap default or Rust memory-admission policy.
 - Fixed-work and saturation answer different questions. In the fixed-work campaign, the geometric mean of per-workload measured-execution speedup was 1.242× at two JVMs and 0.970× at four; full-run timing including startup/preflight/warm-up yielded 1.045× and 0.750× respectively. Keep those measures distinct.
 
 **Decision:** preserve these campaigns as historical references, but do not spend more time extending or rerunning the old process-per-worker harness. They are not gates for implementing the redesigned architecture. The final architecture will receive a replacement test and measurement system after Phases 2–5 are complete; that system will validate actual same-JVM concurrency, process sharding, Rust scheduling/RPC/persistence, and the final resource policy. See [Post-Architecture Testing, Benchmark, and Diagnostics Redesign](backend-testing-redesign.md).
 
 ## 4. Current implementation and remaining bottlenecks
 
-The Phase 3 application path now separates supervised JVM process capacity from logical Trial-slot capacity:
+The Phase 3 application path now separates supervised JVM process capacity from logical trial-slot capacity:
 
-- Rust owns the durable Simulation FIFO, lifecycle, Trial assignment, result persistence, JVM shard pool, global and per-shard Trial-slot admission, and one memory-admission controller shared by the inspection sidecar and simulation JVMs.
-- `client/src-tauri/src/features/simulations/worker_pool.rs` retains a process permit for each JVM shard's lifetime and independent global/local slot permits for each in-flight Trial. The process permit and memory reservation remain held until the process is retired and its final Trial lease is released.
+- Rust owns the durable Simulation FIFO, lifecycle, trial assignment, result persistence, JVM shard pool, global and per-shard trial-slot admission, and one memory-admission controller shared by the inspection sidecar and simulation JVMs.
+- `client/src-tauri/src/features/simulations/worker_pool.rs` retains a process permit for each JVM shard's lifetime and independent global/local slot permits for each in-flight trial. The process permit and memory reservation remain held until the process is retired and its final trial lease is released.
 - `client/src-tauri/src/infrastructure/jvm_memory.rs` derives the startup heap and aggregate memory budget, accounts for native/JVM and OS/application headroom, and atomically reserves a process slot before launch.
 - `client/src-tauri/src/integrations/ludii.rs` launches sidecar and simulation-worker JVMs with the same explicit `-Xmx` and memory reservation. Each simulation shard owns one bidirectional Content-Length JSON-RPC connection.
 - `ApplicationOfSimulationWorker` composes one coroutine-managed execution service per JVM. The local slot count is one by default and two only when `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS=2` is inherited by the desktop process and its child JVMs.
-- Kotlin's `ImplementationOfLudiiSimulationService` owns a `SupervisorJob` scope, a bounded non-suspending admission gate, tracked lazy Trial jobs, and a dedicated fixed-size CPU dispatcher. It bridges `Deferred` completions to the unchanged LSP4J `CompletableFuture` contract.
+- Kotlin's `ImplementationOfLudiiSimulationService` owns a `SupervisorJob` scope, a bounded non-suspending admission gate, tracked lazy trial jobs, and a dedicated fixed-size CPU dispatcher. It bridges `Deferred` completions to the unchanged LSP4J `CompletableFuture` contract.
 - Rust and Kotlin independently classify the narrowly reviewed Tic-Tac-Toe/Random-vs-Random workload for same-JVM sharing. Other valid workloads remain supported through an exclusive lease on an otherwise-idle JVM shard; they are not rejected merely because two-slot mode is enabled.
-- Admission is checked and the request is registered under one short lock before its lazy coroutine starts. Duplicate in-flight Trial IDs, incompatible overlap, and over-capacity/shutdown requests complete exceptionally; there is no hidden coroutine or executor queue.
+- Admission is checked and the request is registered under one short lock before its lazy coroutine starts. Duplicate in-flight trial IDs, incompatible overlap, and over-capacity/shutdown requests complete exceptionally; there is no hidden coroutine or executor queue.
 - Shutdown stops admission, drains accepted jobs, requests cancellation after the drain deadline, and closes the owned dispatcher only after accepted work has completed. A synchronous Ludii operation that misses cooperative checkpoints requires process-level retirement rather than unsafe concurrent dispatcher closure.
-- A transport failure retires the entire affected JVM shard. Every in-flight request on that connection resolves through its own Trial result path; unrelated shards continue independently.
-- `ExecutorOfLudiiTrial` creates an independent Game, Context/Trial, RNG, agent set, playback state, and result for each Trial. `LoaderOfLudiiGame` writes source to a temporary file and may compile a configured Game after mapping structured Option–Item selections.
+- A transport failure retires the entire affected JVM shard. Every in-flight request on that connection resolves through its own trial result path; unrelated shards continue independently.
+- `ExecutorOfLudiiTrial` creates an independent Game, Context/trial, RNG, agent set, playback state, and result for each trial. `LoaderOfLudiiGame` writes source to a temporary file and may compile a configured Game after mapping structured Option–Item selections.
 
 The implementation now removes duplicated JVM/runtime state for the allowlisted workload, while preserving process isolation for every other workload. Its remaining constraints are the deliberately narrow same-JVM eligibility gate, per-process search/memory costs, and the absence of final target-architecture performance certification; those are addressed by Phases 4–6 rather than by extending the legacy benchmark harness.
 
@@ -107,7 +109,7 @@ The implementation now removes duplicated JVM/runtime state for the allowlisted 
 **Rust remains the global authority:**
 
 - Persistent Simulation FIFO and lifecycle transitions.
-- Stable Trial IDs and per-Trial seeds.
+- Stable trial IDs and per-trial seeds.
 - Global admission control and machine-wide memory/CPU budget.
 - Selection of JVM process shards and concurrent execution slots.
 - Worker health, process supervision, restart, and recovery.
@@ -118,12 +120,12 @@ The implementation now removes duplicated JVM/runtime state for the allowlisted 
 - JSON-RPC request handling and bounded in-flight request admission.
 - Coroutine lifecycle and bounded execution dispatcher.
 - Game source materialization and Ludii loading/compilation.
-- Context/Trial/agent construction and disposal.
-- Applying Trial seeds through supported Ludii APIs.
+- Context/trial/agent construction and disposal.
+- Applying trial seeds through supported Ludii APIs.
 - Playback, result extraction, and adapter-side caches with explicit ownership.
 - Runtime telemetry needed to report JVM-local memory, GC, thread, and execution metrics.
 
-Do not move rule evaluation, legal move generation, Ludii Context/Trial semantics, or AI execution into Rust. Reimplementing them would amount to building another engine and would jeopardize compatibility.
+Do not move rule evaluation, legal move generation, Ludii Context/trial semantics, or AI execution into Rust. Reimplementing them would amount to building another engine and would jeopardize compatibility.
 
 ### 5.2 Separate process count from execution concurrency
 
@@ -131,7 +133,7 @@ The redesigned scheduler must represent three independent values:
 
 - **JVM shard count:** number of supervised Kotlin/Ludii processes.
 - **Slots per JVM:** maximum number of concurrent Trials admitted to one process.
-- **Global Trial concurrency:** aggregate number of active Trials across all shards.
+- **Global trial concurrency:** aggregate number of active Trials across all shards.
 
 `globalTrialConcurrency = sum(slots currently admitted across healthy shards)`; it is not necessarily `shardCount × configuredSlots` during startup, degradation, or memory pressure.
 
@@ -141,14 +143,14 @@ Initial candidates to benchmark are:
 | --- | ---: | ---: | ---: |
 | Current isolation baseline | N | 1 | N |
 | Shared runtime | 1 | N | N |
-| Two-shard hybrid | 2 | N/2 each | N |
+| Optional two-shard isolation comparator | 2 | N/2 each | N |
 | General sharded runtime | P | S each | P × S |
 
-Phase 3 now implements the isolation baseline and a two-slot sharded hybrid behind `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS=2`. Same-JVM sharing is restricted to the reviewed workload allowlist; the fully shared-runtime and general sharded configurations remain future architecture options, not certified behavior.
+Phase 3 implements a one-slot-per-JVM isolation baseline and an experimental two-slot single-JVM path behind `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS=2`. Same-JVM sharing is restricted to the reviewed workload allowlist. Prefer measuring the single-JVM path before adding process shards; multiple single-slot JVMs remain an experimental process-isolation comparator/fallback. Neither multi-slot production defaults nor generalized sharding are certified merely because the code paths exist.
 
 ### 5.3 Kotlin coroutine execution model
 
-Coroutines are the preferred orchestration abstraction for the Kotlin worker. They make request lifetimes, failure supervision, cancellation, and bounded concurrency explicit. They do **not** make CPU-bound Ludii code run faster by themselves: on the JVM, coroutines execute on OS threads. Performance improves only if a safe number of Trial computations can run in parallel while sharing one runtime.
+Coroutines are the preferred orchestration abstraction for the Kotlin worker. They make request lifetimes, failure supervision, cancellation, and bounded concurrency explicit. They do **not** make CPU-bound Ludii code run faster by themselves: on the JVM, coroutines execute on OS threads. Performance improves only if a safe number of trial computations can run in parallel while sharing one runtime.
 
 The selected design separates a service-owned orchestration scope from a **dedicated, bounded CPU dispatcher** for Ludii execution. `Dispatchers.Default` coordinates request coroutines; `withContext(executionDispatcher)` moves the synchronous game/search call onto the owned fixed-size pool. This prevents long Ludii calls from occupying unrelated orchestration workers. The fixed thread executor is only the JVM thread resource backing the dispatcher; request lifecycle, supervision, bounded admission, and cancellation use coroutine APIs. The synchronous admission lock protects only the short stop-admission/register-future critical section; it is never held while Ludii executes.
 
@@ -172,7 +174,7 @@ class ServiceOfConcurrentTrials(
         val task = synchronized(admissionLock) {
             when {
                 !accepting -> return rejectedFuture("The Ludii service is shutting down.")
-                requestId in inFlight -> return rejectedFuture("The Trial request is already in flight.")
+                requestId in inFlight -> return rejectedFuture("The trial request is already in flight.")
                 !admission.tryAcquire() -> return rejectedFuture("Ludii execution capacity is unavailable.")
             }
 
@@ -200,20 +202,19 @@ class ServiceOfConcurrentTrials(
 }
 ```
 
-`RequestId`, `ResponseOfLudiiTrialExecution`, and `rejectedFuture` above are illustrative Volvelle types/helpers, not existing declarations. The important ordering is: reserve capacity and register a lazy `Deferred` under the lock; create the `CompletableFuture` bridge and completion hook; only then start the coroutine. This prevents a very short Trial from completing before its in-flight record and permit-release hook are installed. The implementation must release a permit exactly once, reject duplicate request IDs, and never hold the lock during Ludii work.
-
+`RequestId`, `ResponseOfLudiiTrialExecution`, and `rejectedFuture` above are illustrative Volvelle types/helpers, not existing declarations. The important ordering is: reserve capacity and register a lazy `Deferred` under the lock; create the `CompletableFuture` bridge and completion hook; only then start the coroutine. This prevents a very short trial from completing before its in-flight record and permit-release hook are installed. The implementation must release a permit exactly once, reject duplicate request IDs, and never hold the lock during Ludii work.
 
 This is a design sketch, not code to paste verbatim. The final implementation must validate `parallelism`, bound accepted requests before creating coroutine jobs, track request IDs, stop admission before draining, and close the owned dispatcher only after active work has completed. The LSP4J adapter continues to expose `CompletableFuture`; `Deferred.asCompletableFuture()` is the bridge at that boundary.
 
-A dedicated `Executors.newFixedThreadPool(...).asCoroutineDispatcher()` is the selected starting point because it gives Volvelle an owned, fixed-size thread pool and an explicit shutdown handle. The executor's internal queue is technically unbounded, so the design is safe only in combination with the synchronous admission gate: at most `parallelism` Trial requests may be accepted, and no separate unbounded coroutine backlog is allowed. The benchmark must compare this dispatcher with `Dispatchers.Default.limitedParallelism(N)` before deciding whether dedicated threads justify their lifecycle and memory overhead. Do not use `Dispatchers.IO` for CPU-bound Ludii search.
+A dedicated `Executors.newFixedThreadPool(...).asCoroutineDispatcher()` is the selected starting point because it gives Volvelle an owned, fixed-size thread pool and an explicit shutdown handle. The executor's internal queue is technically unbounded, so the design is safe only in combination with the synchronous admission gate: at most `parallelism` trial requests may be accepted, and no separate unbounded coroutine backlog is allowed. The benchmark must compare this dispatcher with `Dispatchers.Default.limitedParallelism(N)` before deciding whether dedicated threads justify their lifecycle and memory overhead. Do not use `Dispatchers.IO` for CPU-bound Ludii search.
 
 #### Required coroutine conventions
 
 - One long-lived service-owned `CoroutineScope`; never use `GlobalScope`.
 - Adopt coroutines in the **execution service, RPC adapter, admission, lifecycle, shutdown, and asynchronous coordination layers**. Keep ordinary domain logic and the synchronous Ludii adapter functions synchronous unless suspension is actually needed; do not turn every function into `suspend` for stylistic reasons.
-- `SupervisorJob` so one independent Trial failure does not cancel sibling Trials.
+- `SupervisorJob` so one independent trial failure does not cancel sibling Trials.
 - Use `kotlinx.coroutines.sync.Semaphore.tryAcquire()` (or an equivalent non-suspending bounded gate) before creating a request coroutine. A short synchronized admission section must atomically check `accepting`, acquire capacity, and register the returned future so shutdown cannot miss a just-accepted request.
-- One service-owned dedicated dispatcher backed by a fixed-size executor for CPU-bound Trial execution. Its threads are created once per JVM service and closed after draining. Benchmark it against a shared `Dispatchers.Default.limitedParallelism(N)` view; do not create multiple independent limited views and assume their parallelism is globally additive or coordinated.
+- One service-owned dedicated dispatcher backed by a fixed-size executor for CPU-bound trial execution. Its threads are created once per JVM service and closed after draining. Benchmark it against a shared `Dispatchers.Default.limitedParallelism(N)` view; do not create multiple independent limited views and assume their parallelism is globally additive or coordinated.
 - A non-suspending admission check (`tryAcquire` or an equivalent bounded channel) before creating a request coroutine. Do not create an unbounded set of coroutines that merely wait for a semaphore. Rust should already dispatch only up to the advertised slot count; the Kotlin gate is a defensive invariant, not a queue.
 - `withContext` for moving synchronous CPU-bound Ludii work to the selected dispatcher.
 - `CompletableFuture` remains the LSP4J transport contract. Kotlin adapts with the `kotlinx.coroutines.future.future` bridge at the RPC boundary rather than rewriting the transport interfaces as suspend APIs.
@@ -239,7 +240,6 @@ The current user lifecycle does not require force-cancelling an active Trial whe
 The repository pins `kotlinx.coroutines` and `kotlinx-coroutines-test` at 1.11.0 with Kotlin 2.5.0. The Phase 1 dependency is declared directly in each module that imports coroutine APIs (`service` and `simulation-worker`); `transport` remains coroutine-free and its LSP4J service contract remains `CompletableFuture`. The maintainer reports that the complete Gradle test task passes on the required JDK 25 toolchain. References for the selected compatibility baseline: [Kotlin’s coroutines compatibility entry](https://kotlinlang.org/docs/configure-build-for-eap.html), [coroutines 1.11.0 changelog](https://github.com/Kotlin/kotlinx.coroutines/blob/master/CHANGES.md), [Kotlin 2.5.0 release](https://kotlinlang.org/docs/whatsnew25.html).
 
 References: [Kotlin coroutines basics](https://kotlinlang.org/docs/coroutines-basics.html), [Coroutine context and dispatchers](https://kotlinlang.org/docs/coroutine-context-and-dispatchers.html), [coroutines releases](https://github.com/Kotlin/kotlinx.coroutines/releases), and [JVM `future` bridge](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.future/future.html).
-
 
 ### 5.4 Kotlin concurrency primitives and their ownership
 
@@ -363,13 +363,13 @@ Rust must refactor the current worker-pool abstraction so it no longer equates p
 - Pause stops dispatch globally and drains all in-flight requests before releasing the Simulation lease.
 - Orderly shutdown stops admission, drains work, then terminates the coroutine scope and JVM.
 
-The existing durable FIFO, Simulation status rules, immutable execution configuration, Trial ID/seed derivation, and no-automatic-retry policy remain unchanged unless separately designed and tested.
+The existing durable FIFO, Simulation status rules, immutable execution configuration, per-Trial random seed identity, and no-automatic-retry policy remain unchanged unless separately designed and tested.
 
 ## 10. Benchmark and decision protocol
 
 The former schema-6 diagnostics runner was a historical process-per-worker harness and has been deleted. Its saturation and fixed-work campaign results remain documented in [backend-execution-baseline.md](backend-execution-baseline.md). Do not recreate the runner or add a compatibility reader for its report formats; do not run additional legacy process-per-worker benchmarks or profiling campaigns to satisfy superseded Phase 0/0.5 exit checklists.
 
-The full test procedure, target-topology benchmark matrix, seed contract, concurrency event trace, runtime/resource metrics, statistical analysis, stress/fault controls, artifact schema, runner, and post-freeze execution order are implemented and documented in [backend-testing-redesign.md](backend-testing-redesign.md). Synthetic tests and dry-runs are available during development; real campaigns are blocked until Phases 0.5, 3, 3.5, 4, and 5 have passed focused validation and the Phase 5 freeze commit is an ancestor of a clean `HEAD`. Production multi-slot concurrency remains disabled until certification passes.
+The full test procedure, target-topology benchmark matrix, seed contract, concurrency event trace, runtime/resource metrics, statistical analysis, stress/fault controls, artifact schema, runner, and post-freeze execution order are implemented and documented in [backend-testing-redesign.md](backend-testing-redesign.md). Synthetic tests and dry-runs are available during development; real campaigns require Phases 0.5, 3, 3.5, 4, and 5 to be marked passed in the Phase 5 freeze marker. The recorded architecture commit is provenance only; Git ancestry and worktree cleanliness are not campaign gates. Production multi-slot concurrency remains disabled until certification passes.
 
 ## 11. Acceptance gates
 
@@ -416,7 +416,7 @@ The full test procedure, target-topology benchmark matrix, seed contract, concur
 
 **Exit:** complete. The old architecture has enough historical evidence to explain its broad trade-offs. Its results must not be presented as proof of target-architecture performance or concurrency safety.
 
-### Phase 0.5 — JVM and aggregate memory guardrails (implemented; final validation deferred)
+### Phase 0.5 — JVM and aggregate memory guardrails (implemented; focused validation passed; final resource acceptance deferred)
 
 **Implemented in source:**
 
@@ -453,9 +453,9 @@ Do not run another capped-heap benchmark against the legacy process-per-worker b
 - Added focused tests for configuration validation, actual two-Trial overlap through the real Ludii executor, separate Game/Context/Trial/AI-facing RNG/agent identities, root game-seed application, over-admission rejection, failure/cancellation isolation, mandatory allowlist composition, modified-source rejection, search-agent rejection, and two concurrent RPC requests through one worker process.
 - Production remains at one slot. Do not choose a slot optimum, claim a performance improvement, or enable the experimental setting in normal application launches.
 
-**Exit:** the narrow prototype and the Phase 2 RNG-isolation correction are reported passing on the maintainer's JDK 25 toolchain. Final workload certification, complete agent/game eligibility, resource qualification, and performance comparison are deferred to Phase 6. The current public Ludii adapter does not expose deterministic per-agent seed control; Phase 6 must document uncontrolled agent randomness rather than imply a seed contract that does not exist. Uncertified workloads must retain an exclusive process-slot path.
+**Exit:** the narrow prototype and the Phase 2 RNG-isolation correction are reported passing on the maintainer's JDK 25 toolchain. Final workload certification, complete agent/game eligibility, resource qualification, and performance comparison are deferred to Phase 6. The current public Ludii adapter does not expose deterministic per-agent seed control; the Phase 6 seed contract and workload metadata explicitly document uncontrolled agent randomness rather than implying a guarantee that does not exist. Uncertified workloads must retain an exclusive process-slot path.
 
-### Phase 3 — Rust process/slot separation (implemented in source; validation pending)
+### Phase 3 — Rust process/slot separation (implemented; focused validation passed)
 
 - `ConfigurationOfLudiiExecutionTopology` reads `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS` in Rust. The default is one logical slot per JVM; two is the opt-in experimental topology. The JVM worker reads the same inherited environment variable and constructs the matching coroutine dispatcher.
 - `PoolOfLudiiSimulationWorkers` now owns two independent limits: process permits, which bound JVM count and memory reservations, and global Trial-slot permits, which bound concurrently admitted requests. Each process entry owns a local slot semaphore. An isolated lease reserves every local slot exclusively; shared leases may coexist only on a shard when the request passed the same-JVM workload gate.
@@ -469,22 +469,22 @@ Do not run another capped-heap benchmark against the legacy process-per-worker b
 
 The two-slot topology remains experimental and production-disabled by default. A request is shared only when both Rust and Kotlin independently classify it as eligible; all other requests execute exclusively. The full workload and resource certification remains deferred to Phase 6.
 
-**Exit:** process count and logical Trial concurrency are separate in the application path; the source implementation is present. Run focused Rust and Kotlin tests on the required local toolchains before closing Phase 3. Production multi-slot defaults remain disabled pending Phase 6.
+**Exit:** process count and logical Trial concurrency are separate in the application path, and the focused Rust/Kotlin validation is recorded as passed in the Phase 5 freeze marker. Production multi-slot defaults remain disabled pending Phase 6 certification.
 
-### Phase 3.5 — Persistence and artifact model redesign (implemented in source; validation pending)
+### Phase 3.5 — Persistence and artifact model redesign (implemented; focused validation passed)
 
 - Implement the database bottom-up from durable domain entities and the new process/slot execution architecture. The implemented target is specified in [Persistence and artifact storage redesign](persistence-redesign.md).
 - Keep live JVM handles, process/slot semaphores, in-flight RPCs, coroutine jobs, memory reservations, and instantaneous telemetry in runtime memory. Keep durable Simulation/Trial history and the cross-process single-Simulation lease in SQLite.
 - Split logical Trials from physical execution attempts. Move worker-process and slot attribution to `trial_attempts`; a JVM instance can execute many Trial attempts, and a logical Trial can retain multiple attempts if a future explicit recovery policy permits retry.
-- Split immutable Simulation configuration snapshots from mutable Simulation lifecycle rows. Preserve stable identifiers, seed metadata, configuration fingerprints, results, and historical timestamps during migration.
+- Split immutable Simulation configuration snapshots from mutable Simulation lifecycle rows. Preserve stable identifiers, each Trial's persisted game seed, configuration fingerprints, results, and historical timestamps during migration.
 - Keep immutable `.lud` source text in SQLite for atomic Prototype inspection. Materialized `.lud` files remain request-private temporary files. Put high-volume diagnostics, profiling traces, and any future large replay streams in files with a content-addressed manifest; do not persist live resource samples as one database row per sample.
-- The fresh canonical schema and Rust persistence/domain refactor are present in source. Do not rewrite migrations 001/002, delete the user's database, or apply piecemeal renames. Focused migration-upgrade tests and `PRAGMA foreign_key_check` validation remain outstanding.
+- The fresh canonical schema and Rust persistence/domain refactor are present in source. The focused persistence/schema validation is recorded as passed in the Phase 5 freeze marker. This is a fresh-schema development project, not a forward-migration policy; see [Development](development.md) and [Persistence and artifact storage redesign](persistence-redesign.md).
 - Keep artifact catalog tables deferred until the first durable file-backed diagnostic/replay output exists. Machine preferences stay in Tauri Store; live telemetry remains in memory/Tauri events.
 - Keep the Cargo build-script migration-directory watch and exact migration-history/index assertions introduced with the schema-test correction.
 
-**Exit:** the target relational model and ownership boundary are documented and the coordinated schema/persistence implementation is present in source; focused migration validation remains pending. No application behavior depends on a Trial owning a single JVM worker ID. This phase does not run the deferred full performance campaign.
+**Exit:** the target relational model and ownership boundary are documented, the coordinated schema/persistence implementation is present, and the focused persistence validation is recorded as passed. No application behavior depends on a Trial owning a single JVM worker ID. This phase does not run the deferred full performance campaign.
 
-### Phase 4 — Preparation reuse and memory optimization (implemented in source; validation pending)
+### Phase 4 — Preparation reuse and memory optimization (implemented; focused validation passed)
 
 - Implemented a per-JVM bounded LRU for immutable Option mapping metadata keyed by exact source SHA-256. The default limits are 32 entries and an estimated 4 MiB; entries larger than the byte budget are not retained.
 - Cache only deep-copied immutable Volvelle metadata. Every request still receives its own fresh Ludii `Game`; `Context`, `Trial`, agent instances, search state, and execution resources remain Trial-owned.
@@ -493,27 +493,27 @@ The two-slot topology remains experimental and production-disabled by default. A
 - Split Trial timing into source materialization, source-metadata preparation, Option configuration, Game compilation, and per-Trial initialization.
 - Add focused tests for cache hits, source-identity invalidation, explicit invalidation, LRU eviction, active-use safety, immutable snapshots, and retained-byte bounds, plus integration coverage that two preparations reuse metadata but produce different Game instances.
 
-**Exit for implementation:** bounded reuse mechanisms, deterministic source identity, eviction, and ownership rules are implemented in source. **Validation:** run the focused Kotlin tests on the required JDK 25 toolchain. Their performance value and actual retained-heap effect are measured later in Phase 6.
+**Exit:** bounded reuse mechanisms, deterministic source identity, eviction, and ownership rules are implemented, and focused Kotlin validation is recorded as passed in the Phase 5 freeze marker. Their performance value and actual retained-heap effect are measured later in Phase 6.
 
-### Phase 5 — Architecture completion and freeze (implementation present; validation and commit pending)
+### Phase 5 — Architecture completion and freeze (implementation, focused validation, and freeze marker recorded)
 
 - Complete the process/slot topology, Rust scheduling, RPC multiplexing, JVM supervision, global resource admission, bounded preparation reuse, diagnostics, and safe fallback paths. The implementation retains process permits for JVM lifetime, releases Trial-slot permits only after result persistence, retires a complete shard after transport failure, and keeps non-certified workloads on exclusive process leases.
 - Keep the startup-resolved topology as a hard upper bound. Production remains one slot per JVM by default. The opt-in two-slot topology remains experimental and shares a JVM only for the exact reviewed default Tic-Tac-Toe source with no Option–Item selections and two Random agents assigned to players 1 and 2. All other workloads use an otherwise-idle exclusive JVM shard.
 - Apply a runtime memory-pressure policy to **new Trial admission**, not to running Trials. The threshold is the startup plan's OS/application reserve plus one estimated JVM-process reservation. Two consecutive samples below that threshold reduce the effective Trial ceiling by one; if either sample in the confirmed pressure streak is below half the threshold, the transition closes admission (zero new slots). Three consecutive samples at or above the recovery threshold restore one slot, where the recovery threshold is the pressure threshold plus the greater of 25% of that threshold or 256 MiB. Samples in the hysteresis band reset both streaks. Missing measurements do not imply recovery.
 - Sample the same memory source used by startup admission. Host-based plans use current host-available memory; cgroup plans re-read the selected cgroup hierarchy and conservatively bound it by host-available memory when that measurement is available. A failed cgroup sample stays unknown rather than falling back to host RAM. Existing Trials are never preempted, and a Simulation with pending Trials but zero effective admission retains its FIFO lease while waiting for memory recovery or a lifecycle directive. Process capacity itself remains a startup maximum; the pool starts shards lazily and does not kill healthy shards merely to chase a changing memory sample.
 - Publish the configured maximum and current effective Trial-slot limit with machine-resource events. Record adaptive reductions/recoveries as structured logs. This is operational admission feedback, not the detailed per-JVM event trace and resource campaign reserved for Phase 6.
-- Document the final supported topologies and workload eligibility rules. Freeze the architecture at a clean, identifiable commit before beginning Phase 6 certification campaigns.
+- Document the final supported topologies and workload eligibility rules. Record the Phase 5 freeze marker and the five passed focused validation gates before beginning Phase 6 certification campaigns; the commit hash is informational provenance, not a Git-ancestry gate.
 - Do not add benchmark-only shortcuts that bypass the production Rust/Kotlin execution path.
 
-**Implementation exit:** the runtime policy, coordinator wake-up path, machine-resource diagnostics, and topology documentation are present in source. **Freeze exit remains pending:** run the focused Rust and frontend checks on their required toolchains, resolve any findings, review the final diff, and create a clean, identifiable maintainer commit. Phase 6 certification campaigns are not allowed to start until that commit exists and the remaining Phase 0.5/3/3.5/4 focused validation requirements have been closed. Phase 6 tooling may be implemented and its synthetic tests may run before the freeze. This source patch does not itself claim that the architecture is frozen.
+**Implementation and freeze exit:** the runtime policy, coordinator wake-up path, machine-resource diagnostics, and topology documentation are present in source. The freeze marker records Phase 0.5, 3, 3.5, 4, and 5 as passed. The architecture commit is informational provenance; campaign eligibility does not require Git ancestry or a clean worktree. Final capped-heap/resource acceptance, production multi-slot certification, and packaged fault/lifecycle tests remain Phase 6 work.
 
-### Phase 6 — Replacement test system, final certification, and performance evaluation (tooling implemented; campaigns gated)
+### Phase 6 — Replacement test system, final certification, and performance evaluation (smoke and fixed-work screening complete; certification in progress)
 
 - Implemented `scripts/run_backend_validation.py` with one canonical campaign/report schema, safe resume, fixed-work and saturation matrix expansion, resource guardrails, bounded abort/drain behavior, validation, analysis, and architecture-decision reporting.
 - Implemented a Rust integration driver that executes through the production coordinator, worker supervisor, JSON-RPC path, Kotlin/Ludii workers, and SQLite Attempt persistence.
 - Implemented per-JVM execution/runtime traces and Rust coordinator/lease/persistence traces. Validators prove same-JVM overlap from execution events, not process count or periodic samples.
 - Added a reviewed workload registry. The exact Tic-Tac-Toe/two-Random workload is currently executable; the other historical candidate workloads remain blocked until their exact source/configuration details are reviewed.
-- Added synthetic runner/trace/resource tests. Real smoke, correctness, Ludii concurrency, fixed-work, saturation, resource, fault, profiling, and packaged lifecycle campaigns remain gated by the Phase 5 architecture-freeze marker.
+- Added synthetic runner/trace/resource tests. The real single-JVM smoke campaign and the 15-point fixed-work topology screening have completed and validated. Saturation, broader workload correctness, resource stress, fault injection, JFR/NMT profiling, and packaged lifecycle campaigns remain outstanding.
 - Use campaign results to select certified slot/shard defaults and consider adaptive production tuning. Retain all legacy campaign files as historical evidence.
 
 **Exit:** all correctness, concurrency, resource, lifecycle, performance, and reproducibility gates in `backend-testing-redesign.md` pass. Until then, production concurrency remains at one slot and uncertified workloads use safe isolation. The current snapshot does not claim Phase 6 certification.

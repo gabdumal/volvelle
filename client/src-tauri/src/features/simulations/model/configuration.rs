@@ -12,7 +12,6 @@ use crate::{
 pub const DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT: &[u8] = b"volvelle-ludii-source\0";
 pub const DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT: &[u8] =
     b"volvelle-simulation-configuration\0";
-pub const DOMAIN_SEPARATOR_OF_TRIAL_SEED: &[u8] = b"volvelle-trial-seed\0";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,8 +77,6 @@ pub struct SnapshotOfVariant {
 pub struct ConfigurationOfSimulation {
     pub variant: SnapshotOfVariant,
     pub count_of_trials_requested: u32,
-    /// OS-generated master seed. Never supplied or selected by the frontend.
-    pub master_seed: i64,
     pub max_turns_per_player: Option<i32>,
     pub assignments: Vec<AssignmentOfAgentToPlayer>,
     pub assessment_of_game_randomness: AssessmentOfRandomSource,
@@ -244,7 +241,6 @@ pub(crate) fn fingerprint_of_configuration(
 ) -> Result<FingerprintOfSimulationConfiguration, ErrorOfSimulation> {
     let mut payload = serde_json::to_value(configuration)?;
     if let Some(object) = payload.as_object_mut() {
-        object.remove("masterSeed");
         if let Some(variant) = object.get_mut("variant").and_then(Value::as_object_mut) {
             // Variant IDs are database identities. The source and structured Option–Item
             // selections identify the game data, even across duplicate imports.

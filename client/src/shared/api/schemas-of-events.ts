@@ -29,7 +29,7 @@ const SCHEMA_OF_MACHINE_RESOURCE_USAGE = z
     { error: "Used and available memory must add up to total memory." },
   )
   .refine((usage) => usage.effectiveTrialSlotCapacity <= usage.maximumTrialSlotCapacity, {
-    error: "Effective Trial-slot capacity cannot exceed its maximum.",
+    error: "Effective trial-slot capacity cannot exceed its maximum.",
     path: ["effectiveTrialSlotCapacity"],
   }) satisfies z.ZodType<EventOfMachineResourceUsage>;
 

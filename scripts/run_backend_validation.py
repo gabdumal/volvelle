@@ -16,6 +16,7 @@ import math
 import os
 import platform
 import re
+import secrets
 import shutil
 import signal
 import statistics
@@ -50,6 +51,39 @@ REQUIRED_WORKER_EVENTS = {
     "response_completed",
     "slot_released",
 }
+BUILD_TOOL_PROCESS_NAMES = {
+    "cargo",
+    "cargo.exe",
+    "rustc",
+    "rust-lld",
+    "ld.lld",
+    "ld",
+    "cc",
+    "gcc",
+    "g++",
+    "clang",
+    "cc1",
+    "cc1plus",
+    "as",
+    "collect2",
+    "ar",
+    "ranlib",
+    "cmake",
+    "make",
+    "ninja",
+    "rustdoc",
+}
+BUILD_TOOL_COMMAND_MARKERS = (
+    "org.gradle.launcher.daemon.bootstrap.gradledaemon",
+    "org.gradle.wrapper.gradlewrappermain",
+    "org.gradle.process.internal.worker.gradleworkermain",
+    "org.jetbrains.kotlin.daemon.kotlindaemon",
+    "org.jetbrains.kotlin.daemon.kotlinkompiledaemon",
+)
+SIMULATION_WORKER_COMMAND_MARKERS = (
+    "com.gabdumal.volvelle.simulation.worker.mainkt",
+    "ludii-simulation-worker",
+)
 
 
 class ValidationError(RuntimeError):
@@ -76,14 +110,134 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def derive_trial_game_seed(master_seed: int, trial_number: int) -> int:
-    payload = (
-        b"volvelle-trial-seed\0"
-        + int(master_seed).to_bytes(8, byteorder="big", signed=True)
-        + int(trial_number).to_bytes(4, byteorder="big", signed=False)
-    )
-    value = int.from_bytes(hashlib.sha256(payload).digest()[:8], byteorder="big", signed=False)
-    return value if value < (1 << 63) else value - (1 << 64)
+def generate_unique_game_seeds(count: int) -> list[int]:
+    """Generate distinct signed 64-bit game seeds directly from the OS CSPRNG."""
+    if count < 0:
+        raise ValidationError("The requested Trial seed count cannot be negative.")
+    seeds: list[int] = []
+    seen: set[int] = set()
+    while len(seeds) < count:
+        value = secrets.randbits(64)
+        seed = value if value < (1 << 63) else value - (1 << 64)
+        if seed not in seen:
+            seen.add(seed)
+            seeds.append(seed)
+    return seeds
+
+
+def validate_campaign_manifest_schema(manifest: Any) -> dict[str, Any]:
+    if not isinstance(manifest, dict) or manifest.get("schemaVersion") != SCHEMA_VERSION:
+        found = manifest.get("schemaVersion") if isinstance(manifest, dict) else None
+        raise ValidationError(
+            f"Existing campaign manifest schema version {found!r} is incompatible with "
+            f"the current version {SCHEMA_VERSION}; start a new campaign."
+        )
+
+    # Keep the canonical artifact schema at v1, but do not attempt to interpret
+    # earlier v1 campaign manifests that stored a Simulation-level master seed.
+    # Per-Trial seed plans are now mandatory and are persisted in each point.
+    points = manifest.get("points")
+    if not isinstance(points, list) or any(
+        not isinstance(point, dict)
+        or "trialSeeds" not in point
+        or "warmupTrialSeeds" not in point
+        or "masterSeed" in point
+        for point in points
+    ):
+        raise ValidationError(
+            "Existing campaign manifest does not use the current per-Trial seed contract; "
+            "start a new campaign rather than attempting compatibility with a Simulation-level master seed."
+        )
+
+    seed_policy = manifest.get("seedPolicy")
+    if not isinstance(seed_policy, dict) or seed_policy.get("representation") != (
+        "signed 64-bit integer persisted on each Trial"
+    ):
+        raise ValidationError(
+            "Existing campaign manifest does not declare the current per-Trial seed policy; "
+            "start a new campaign."
+        )
+    return manifest
+
+
+def validate_seed_plan(seeds: Any, expected_count: int, description: str) -> list[int]:
+    if not isinstance(seeds, list) or len(seeds) != expected_count:
+        raise ValidationError(
+            f"{description} must contain exactly {expected_count} per-Trial game seeds."
+        )
+    if any(
+        not isinstance(seed, int)
+        or isinstance(seed, bool)
+        or seed < -(1 << 63)
+        or seed >= (1 << 63)
+        for seed in seeds
+    ):
+        raise ValidationError(f"{description} contains a seed outside the signed 64-bit range.")
+    if len(set(seeds)) != len(seeds):
+        raise ValidationError(f"{description} contains duplicate seeds within one Simulation.")
+    return list(seeds)
+
+
+def attach_trial_seed_plans(points: list[dict[str, Any]]) -> None:
+    """Pair topology comparisons with fresh random seeds, while keeping each Simulation unique."""
+    grouped: dict[tuple[str, str, int], list[dict[str, Any]]] = defaultdict(list)
+    for point in points:
+        key = (point["workloadId"], point["mode"], int(point["repetition"]))
+        grouped[key].append(point)
+
+    for key, related_points in grouped.items():
+        warmup_counts = {int(point["warmupTrialCount"]) for point in related_points}
+        if len(warmup_counts) != 1:
+            raise ValidationError(f"Topologies in seed-plan group {key} disagree on warm-up count.")
+        warmup_count = next(iter(warmup_counts))
+        maximum_measured_count = max(int(point["measuredTrialCount"]) for point in related_points)
+        generated = generate_unique_game_seeds(warmup_count + maximum_measured_count)
+        warmup_seeds = generated[:warmup_count]
+        measured_seeds = generated[warmup_count:]
+        for point in related_points:
+            measured_count = int(point["measuredTrialCount"])
+            point["warmupTrialSeeds"] = list(warmup_seeds)
+            point["trialSeeds"] = list(measured_seeds[:measured_count])
+
+    validate_paired_seed_plans(points)
+
+
+def validate_paired_seed_plans(points: list[dict[str, Any]]) -> None:
+    """Require comparable topologies to consume the same random Trial-seed plan."""
+    grouped: dict[tuple[str, str, int], list[dict[str, Any]]] = defaultdict(list)
+    for point in points:
+        key = (point["workloadId"], point["mode"], int(point["repetition"]))
+        grouped[key].append(point)
+
+    for key, related_points in grouped.items():
+        warmup_counts = {int(point["warmupTrialCount"]) for point in related_points}
+        if len(warmup_counts) != 1:
+            raise ValidationError(f"Topologies in seed-plan group {key} disagree on warm-up count.")
+        warmup_count = next(iter(warmup_counts))
+        reference_warmup_seeds = validate_seed_plan(
+            related_points[0].get("warmupTrialSeeds"), warmup_count, f"{key} warm-up seed plan"
+        )
+        maximum_measured_count = max(int(point["measuredTrialCount"]) for point in related_points)
+        reference_measured_seeds = validate_seed_plan(
+            max(related_points, key=lambda point: int(point["measuredTrialCount"])).get("trialSeeds"),
+            maximum_measured_count,
+            f"{key} measured seed plan",
+        )
+        if set(reference_warmup_seeds).intersection(reference_measured_seeds):
+            raise ValidationError(f"Seed plans in {key} reuse a seed between warm-up and measured Trials.")
+
+        for point in related_points:
+            measured_count = int(point["measuredTrialCount"])
+            warmup_seeds = validate_seed_plan(
+                point.get("warmupTrialSeeds"), warmup_count, f"{key} warm-up seed plan"
+            )
+            measured_seeds = validate_seed_plan(
+                point.get("trialSeeds"), measured_count, f"{key} measured seed plan"
+            )
+            if warmup_seeds != reference_warmup_seeds:
+                raise ValidationError(f"Topologies in {key} do not share the same warm-up seed plan.")
+            if measured_seeds != reference_measured_seeds[:measured_count]:
+                raise ValidationError(f"Topologies in {key} do not share the same paired measured seed plan.")
 
 
 def atomic_write_json(path: Path, value: Any) -> None:
@@ -440,7 +594,26 @@ def parse_proc_stat(pid: int) -> dict[str, Any] | None:
         system_ticks = int(fields[12])
         rss_pages = int(fields[21])
         page_size = os.sysconf("SC_PAGE_SIZE")
-        return {"pid": pid, "ppid": parent, "name": name, "rssBytes": rss_pages * page_size, "cpuTimeNanoseconds": int((user_ticks + system_ticks) * 1_000_000_000 / os.sysconf("SC_CLK_TCK"))}
+        command_line_path = Path(f"/proc/{pid}/cmdline")
+        try:
+            command_line_parts = command_line_path.read_bytes().split(b"\0")
+            command_line = " ".join(
+                os.fsdecode(part) for part in command_line_parts if part
+            )
+        except OSError:
+            command_line = ""
+        return {
+            "pid": pid,
+            "ppid": parent,
+            "name": name,
+            "commandLine": command_line,
+            "rssBytes": rss_pages * page_size,
+            "cpuTimeNanoseconds": int(
+                (user_ticks + system_ticks)
+                * 1_000_000_000
+                / os.sysconf("SC_CLK_TCK")
+            ),
+        }
     except (OSError, ValueError, IndexError):
         return None
 
@@ -493,12 +666,16 @@ class TraceMonitor:
         self.partial_lines: dict[Path, bytes] = {}
         self.active_trials_by_process: dict[int, set[str]] = defaultdict(set)
         self.coordinator_active_trials: set[str] = set()
+        self.worker_process_ids: set[int] = set()
         self.phase = "warmup-or-preflight"
 
     def sample(self) -> tuple[dict[int, int], int, str]:
         if not self.events_directory.is_dir():
             return {}, len(self.coordinator_active_trials), self.phase
         for path in sorted(self.events_directory.glob("*.jsonl")):
+            worker_path = re.fullmatch(r"jvm-(\d+)\.jsonl", path.name)
+            if worker_path:
+                self.worker_process_ids.add(int(worker_path.group(1)))
             try:
                 with path.open("rb") as stream:
                     stream.seek(self.offsets.get(path, 0))
@@ -524,6 +701,7 @@ class TraceMonitor:
                     process_id = event.get("processId")
                     if not isinstance(process_id, int):
                         continue
+                    self.worker_process_ids.add(process_id)
                     active_trials = self.active_trials_by_process[process_id]
                     trial_id = event.get("trialId")
                     if not isinstance(trial_id, str):
@@ -551,44 +729,117 @@ class TraceMonitor:
         )
 
 
+def process_role(process: dict[str, Any], worker_process_ids: set[int]) -> str:
+    process_id = process.get("pid")
+    process_name = str(process.get("name") or "").lower()
+    command_line = str(process.get("commandLine") or "").lower()
+    if process_id in worker_process_ids or any(
+        marker in command_line for marker in SIMULATION_WORKER_COMMAND_MARKERS
+    ):
+        return "simulation-worker"
+    if (
+        process_name in BUILD_TOOL_PROCESS_NAMES
+        or process_name.startswith(
+            ("rustc", "cargo", "build-script-", "ld.lld", "rust-lld")
+        )
+        or any(marker in command_line for marker in BUILD_TOOL_COMMAND_MARKERS)
+    ):
+        return "build-tool"
+    if process_name.startswith("volvelle_lib") or "volvelle_lib-" in command_line:
+        return "validation-harness"
+    return "other"
+
+
+def process_resource_totals(
+    processes: list[dict[str, Any]], worker_process_ids: set[int]
+) -> dict[str, int]:
+    """Separate JVM worker memory from build tools and the Rust validation harness."""
+    totals = {
+        "aggregateProcessTreeRssBytes": 0,
+        "simulationWorkerRssBytes": 0,
+        "buildToolRssBytes": 0,
+        "validationHarnessRssBytes": 0,
+        "otherProcessRssBytes": 0,
+        "aggregateProcessTreeCpuTimeNanoseconds": 0,
+        "simulationWorkerCpuTimeNanoseconds": 0,
+        "buildToolCpuTimeNanoseconds": 0,
+        "validationHarnessCpuTimeNanoseconds": 0,
+        "otherProcessCpuTimeNanoseconds": 0,
+    }
+    for process in processes:
+        role = process_role(process, worker_process_ids)
+        rss = process.get("rssBytes")
+        cpu_time = process.get("cpuTimeNanoseconds")
+        if isinstance(rss, int) and rss >= 0:
+            totals["aggregateProcessTreeRssBytes"] += rss
+            role_field = {
+                "simulation-worker": "simulationWorkerRssBytes",
+                "build-tool": "buildToolRssBytes",
+                "validation-harness": "validationHarnessRssBytes",
+                "other": "otherProcessRssBytes",
+            }[role]
+            totals[role_field] += rss
+        if isinstance(cpu_time, int) and cpu_time >= 0:
+            totals["aggregateProcessTreeCpuTimeNanoseconds"] += cpu_time
+            cpu_role_field = {
+                "simulation-worker": "simulationWorkerCpuTimeNanoseconds",
+                "build-tool": "buildToolCpuTimeNanoseconds",
+                "validation-harness": "validationHarnessCpuTimeNanoseconds",
+                "other": "otherProcessCpuTimeNanoseconds",
+            }[role]
+            totals[cpu_role_field] += cpu_time
+    return totals
+
+
 def collect_sample(
     process: subprocess.Popen[Any],
-    started: float,
+    started_nanoseconds: int,
     sample_id: int,
     run_directory: Path,
     slots_per_process: int,
     global_slots: int,
     trace_monitor: TraceMonitor,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    active_by_process, coordinator_active, phase = trace_monitor.sample()
     processes = process_tree(process.pid)
-    aggregate_rss = sum(item["rssBytes"] for item in processes if isinstance(item.get("rssBytes"), int))
-    aggregate_cpu_time = sum(item["cpuTimeNanoseconds"] for item in processes if isinstance(item.get("cpuTimeNanoseconds"), int))
+    if not processes:
+        processes = [{"pid": process.pid, "ppid": None, "name": "cargo", "rssBytes": None, "vmHwmBytes": None, "cpuTimeNanoseconds": None, "threadCount": None}]
+    totals = process_resource_totals(processes, trace_monitor.worker_process_ids)
+    root_process_present = any(item.get("pid") == process.pid for item in processes)
+    process_tree_rss_sample_complete = root_process_present and all(
+        isinstance(item.get("rssBytes"), int) and item["rssBytes"] >= 0
+        for item in processes
+    )
+    process_tree_cpu_sample_complete = root_process_present and all(
+        isinstance(item.get("cpuTimeNanoseconds"), int)
+        and item["cpuTimeNanoseconds"] >= 0
+        for item in processes
+    )
     aggregate_thread_count = sum(item["threadCount"] for item in processes if isinstance(item.get("threadCount"), int))
     resources = current_resource_snapshot()
     cgroup = resources["cgroup"]
     rows = []
-    elapsed_ms = int((time.monotonic() - started) * 1000)
-    if not processes:
-        processes = [{"pid": process.pid, "ppid": None, "name": "cargo", "rssBytes": None, "vmHwmBytes": None, "cpuTimeNanoseconds": None, "threadCount": None}]
-    active_by_process, coordinator_active, phase = trace_monitor.sample()
+    elapsed_nanoseconds = time.monotonic_ns() - started_nanoseconds
     cpu_stats = cgroup.get("cpuStats", {})
     for item in processes:
         process_id = item.get("pid")
         is_worker_process = process_id in active_by_process
         rows.append({
             "sampleId": sample_id,
-            "elapsedMilliseconds": elapsed_ms,
+            "elapsedNanoseconds": elapsed_nanoseconds,
             "pid": item.get("pid"),
             "parentPid": item.get("ppid"),
             "processName": item.get("name"),
+            "processRole": process_role(item, trace_monitor.worker_process_ids),
             "rssBytes": item.get("rssBytes"),
             "vmHwmBytes": item.get("vmHwmBytes"),
             "cpuTimeNanoseconds": item.get("cpuTimeNanoseconds"),
             "threadCount": item.get("threadCount"),
-            "aggregateTreeRssBytes": aggregate_rss,
-            "aggregateTreeCpuTimeNanoseconds": aggregate_cpu_time,
-            "aggregateTreeThreadCount": aggregate_thread_count,
+            **totals,
+            "aggregateProcessTreeThreadCount": aggregate_thread_count,
             "processCount": len(processes),
+            "processTreeRssSampleComplete": process_tree_rss_sample_complete,
+            "processTreeCpuSampleComplete": process_tree_cpu_sample_complete,
             "systemAvailableMemoryBytes": resources.get("hostMemoryAvailableBytes"),
             "effectiveAvailableMemoryBytes": resources.get("effectiveMemoryAvailableBytes"),
             "cgroupMemoryCurrentBytes": cgroup.get("memoryCurrentBytes"),
@@ -604,7 +855,8 @@ def collect_sample(
             "phase": phase,
         })
     threshold = {
-        "aggregateTreeRssBytes": aggregate_rss,
+        "aggregateProcessTreeRssBytes": totals["aggregateProcessTreeRssBytes"],
+        "processTreeRssSampleComplete": process_tree_rss_sample_complete,
         "hostMemoryAvailableBytes": resources.get("hostMemoryAvailableBytes"),
         "effectiveAvailableMemoryBytes": resources.get("effectiveMemoryAvailableBytes"),
         "cgroupMemoryEvents": cgroup.get("memoryEvents", {}),
@@ -615,10 +867,14 @@ def collect_sample(
 
 def write_resource_samples(path: Path, rows: list[dict[str, Any]]) -> None:
     fields = [
-        "sampleId", "elapsedMilliseconds", "pid", "parentPid", "processName", "rssBytes", "vmHwmBytes",
-        "cpuTimeNanoseconds", "threadCount", "aggregateTreeRssBytes", "aggregateTreeCpuTimeNanoseconds",
-        "aggregateTreeThreadCount", "processCount", "systemAvailableMemoryBytes", "effectiveAvailableMemoryBytes",
-        "cgroupMemoryCurrentBytes", "cgroupMemoryLimitBytes", "cgroupCpuThrottledUsec", "systemLoadAverage1",
+        "sampleId", "elapsedNanoseconds", "pid", "parentPid", "processName", "processRole", "rssBytes", "vmHwmBytes",
+        "cpuTimeNanoseconds", "threadCount", "aggregateProcessTreeRssBytes", "simulationWorkerRssBytes",
+        "buildToolRssBytes", "validationHarnessRssBytes", "otherProcessRssBytes",
+        "aggregateProcessTreeCpuTimeNanoseconds", "simulationWorkerCpuTimeNanoseconds",
+        "buildToolCpuTimeNanoseconds", "validationHarnessCpuTimeNanoseconds", "otherProcessCpuTimeNanoseconds",
+        "aggregateProcessTreeThreadCount", "processCount", "systemAvailableMemoryBytes", "effectiveAvailableMemoryBytes",
+        "processTreeRssSampleComplete", "processTreeCpuSampleComplete", "cgroupMemoryCurrentBytes",
+        "cgroupMemoryLimitBytes", "cgroupCpuThrottledUsec", "systemLoadAverage1",
         "systemLoadAverage5", "systemLoadAverage15", "activeTrialCount", "coordinatorActiveTrialCount",
         "configuredExecutionSlots", "configuredGlobalExecutionSlots", "phase",
     ]
@@ -629,6 +885,280 @@ def write_resource_samples(path: Path, rows: list[dict[str, Any]]) -> None:
         writer.writeheader()
         writer.writerows(rows)
     os.replace(temporary, path)
+
+
+RESOURCE_SAMPLE_REQUIRED_FIELDS = {
+    "sampleId",
+    "elapsedNanoseconds",
+    "pid",
+    "processCount",
+    "rssBytes",
+    "cpuTimeNanoseconds",
+    "processRole",
+    "aggregateProcessTreeRssBytes",
+    "simulationWorkerRssBytes",
+    "buildToolRssBytes",
+    "validationHarnessRssBytes",
+    "otherProcessRssBytes",
+    "aggregateProcessTreeCpuTimeNanoseconds",
+    "simulationWorkerCpuTimeNanoseconds",
+    "buildToolCpuTimeNanoseconds",
+    "validationHarnessCpuTimeNanoseconds",
+    "otherProcessCpuTimeNanoseconds",
+    "processTreeRssSampleComplete",
+    "processTreeCpuSampleComplete",
+    "cgroupMemoryCurrentBytes",
+    "cgroupMemoryLimitBytes",
+    "phase",
+}
+RESOURCE_TOTAL_FIELDS = {
+    "aggregateProcessTreeRssBytes",
+    "simulationWorkerRssBytes",
+    "buildToolRssBytes",
+    "validationHarnessRssBytes",
+    "otherProcessRssBytes",
+    "aggregateProcessTreeCpuTimeNanoseconds",
+    "simulationWorkerCpuTimeNanoseconds",
+    "buildToolCpuTimeNanoseconds",
+    "validationHarnessCpuTimeNanoseconds",
+    "otherProcessCpuTimeNanoseconds",
+}
+PROCESS_ROLES = {"simulation-worker", "build-tool", "validation-harness", "other"}
+RESOURCE_PHASES = {"warmup-or-preflight", "measured", "post-measurement"}
+
+
+def validate_resource_sample_csv(path: Path, errors: list[str]) -> None:
+    with path.open("r", encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        missing_fields = RESOURCE_SAMPLE_REQUIRED_FIELDS - set(reader.fieldnames or [])
+        if missing_fields:
+            errors.append(
+                f"{path.name}: resource samples are missing required fields: "
+                f"{', '.join(sorted(missing_fields))}."
+            )
+            return
+        rows = list(reader)
+
+    if not rows:
+        errors.append(f"{path.name}: no process resource samples were recorded.")
+        return
+
+    sample_metadata: dict[int, dict[str, str]] = {}
+    process_ids_by_sample: dict[int, set[int]] = defaultdict(set)
+    process_rows_by_sample: dict[int, list[dict[str, str]]] = defaultdict(list)
+    sample_error_counts: Counter[int] = Counter()
+    sample_fields = RESOURCE_TOTAL_FIELDS | {
+        "elapsedNanoseconds",
+        "phase",
+        "processCount",
+        "processTreeRssSampleComplete",
+        "processTreeCpuSampleComplete",
+    }
+    for row in rows:
+        try:
+            sample_id = int(row["sampleId"])
+            elapsed_nanoseconds = int(row["elapsedNanoseconds"])
+            process_id = int(row["pid"])
+            process_count = int(row["processCount"])
+            if sample_id < 1 or elapsed_nanoseconds < 0 or process_id <= 0 or process_count < 1:
+                raise ValueError("sample identity, process count, PID, or elapsed time is out of range")
+            if row["processRole"] not in PROCESS_ROLES:
+                raise ValueError(f"unknown process role {row['processRole']!r}")
+            if row["phase"] not in RESOURCE_PHASES:
+                raise ValueError(f"unknown resource phase {row['phase']!r}")
+            for field in RESOURCE_TOTAL_FIELDS:
+                value = int(row[field])
+                if value < 0:
+                    raise ValueError(f"{field} cannot be negative")
+            for field in ("processTreeRssSampleComplete", "processTreeCpuSampleComplete"):
+                if row[field] not in {"True", "False", "true", "false"}:
+                    raise ValueError(f"{field} must be a boolean")
+            rss_complete = row["processTreeRssSampleComplete"].lower() == "true"
+            cpu_complete = row["processTreeCpuSampleComplete"].lower() == "true"
+            if rss_complete:
+                rss_value = int(row["rssBytes"])
+                if rss_value < 0:
+                    raise ValueError("rssBytes cannot be negative in a complete RSS sample")
+            if cpu_complete:
+                cpu_value = int(row["cpuTimeNanoseconds"])
+                if cpu_value < 0:
+                    raise ValueError("cpuTimeNanoseconds cannot be negative in a complete CPU sample")
+        except (KeyError, TypeError, ValueError) as error:
+            errors.append(f"{path.name}: invalid resource sample row: {error}.")
+            continue
+
+        previous_metadata = sample_metadata.setdefault(
+            sample_id, {field: row[field] for field in sample_fields}
+        )
+        if any(previous_metadata[field] != row[field] for field in sample_fields):
+            errors.append(
+                f"{path.name}: sample-level totals or metadata differ between process rows "
+                f"for sample {sample_id}."
+            )
+        if process_id in process_ids_by_sample[sample_id]:
+            errors.append(f"{path.name}: duplicate PID {process_id} in sample {sample_id}.")
+        process_ids_by_sample[sample_id].add(process_id)
+        process_rows_by_sample[sample_id].append(row)
+
+    rss_by_role = {
+        "simulation-worker": "simulationWorkerRssBytes",
+        "build-tool": "buildToolRssBytes",
+        "validation-harness": "validationHarnessRssBytes",
+        "other": "otherProcessRssBytes",
+    }
+    cpu_by_role = {
+        "simulation-worker": "simulationWorkerCpuTimeNanoseconds",
+        "build-tool": "buildToolCpuTimeNanoseconds",
+        "validation-harness": "validationHarnessCpuTimeNanoseconds",
+        "other": "otherProcessCpuTimeNanoseconds",
+    }
+    for sample_id, process_rows in process_rows_by_sample.items():
+        metadata = sample_metadata[sample_id]
+        if len(process_rows) != int(metadata["processCount"]):
+            errors.append(
+                f"{path.name}: sample {sample_id} declares {metadata['processCount']} processes "
+                f"but contains {len(process_rows)} process rows."
+            )
+
+        if metadata["processTreeRssSampleComplete"].lower() == "true":
+            role_totals = {field: 0 for field in rss_by_role.values()}
+            for row in process_rows:
+                role_totals[rss_by_role[row["processRole"]]] += int(row["rssBytes"])
+            if any(int(metadata[field]) != value for field, value in role_totals.items()):
+                errors.append(
+                    f"{path.name}: per-process RSS does not reconcile with role totals "
+                    f"for complete sample {sample_id}."
+                )
+            if int(metadata["aggregateProcessTreeRssBytes"]) != sum(role_totals.values()):
+                errors.append(
+                    f"{path.name}: process-tree RSS does not reconcile with role totals "
+                    f"for complete sample {sample_id}."
+                )
+
+        if metadata["processTreeCpuSampleComplete"].lower() == "true":
+            role_totals = {field: 0 for field in cpu_by_role.values()}
+            for row in process_rows:
+                role_totals[cpu_by_role[row["processRole"]]] += int(row["cpuTimeNanoseconds"])
+            if any(int(metadata[field]) != value for field, value in role_totals.items()):
+                errors.append(
+                    f"{path.name}: per-process CPU time does not reconcile with role totals "
+                    f"for complete sample {sample_id}."
+                )
+            if int(metadata["aggregateProcessTreeCpuTimeNanoseconds"]) != sum(role_totals.values()):
+                errors.append(
+                    f"{path.name}: process-tree CPU time does not reconcile with role totals "
+                    f"for complete sample {sample_id}."
+                )
+
+
+def unique_resource_samples(resource_rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    samples_by_id: dict[int, dict[str, str]] = {}
+    for row in resource_rows:
+        try:
+            samples_by_id[int(row["sampleId"])] = row
+        except (KeyError, ValueError):
+            continue
+    return [samples_by_id[key] for key in sorted(samples_by_id)]
+
+
+def peak_resource_value(samples: list[dict[str, str]], field: str) -> int | None:
+    values = [int(sample[field]) for sample in samples if sample.get(field, "").isdigit()]
+    return max(values) if values else None
+
+
+def mean_resource_value(samples: list[dict[str, str]], field: str) -> float | None:
+    values = [int(sample[field]) for sample in samples if sample.get(field, "").isdigit()]
+    return statistics.mean(values) if values else None
+
+
+def summarize_process_resources(resource_rows: list[dict[str, str]]) -> dict[str, int | float | None]:
+    """Summarize only complete process-tree samples and keep cgroup data separate."""
+    samples = unique_resource_samples(resource_rows)
+    complete_rss_samples = [
+        sample for sample in samples
+        if sample.get("processTreeRssSampleComplete", "").lower() == "true"
+    ]
+    complete_cpu_samples = [
+        sample for sample in samples
+        if sample.get("processTreeCpuSampleComplete", "").lower() == "true"
+    ]
+    measured = [sample for sample in complete_rss_samples if sample.get("phase") == "measured"]
+    before_measurement = [
+        sample for sample in complete_rss_samples if sample.get("phase") == "warmup-or-preflight"
+    ]
+    complete_measured_cpu_samples = [
+        sample for sample in complete_cpu_samples if sample.get("phase") == "measured"
+    ]
+    measured_cgroup = [sample for sample in samples if sample.get("phase") == "measured"]
+    return {
+        "resourceSampleCount": len(samples),
+        "completeProcessTreeRssSampleCount": len(complete_rss_samples),
+        "incompleteProcessTreeRssSampleCount": len(samples) - len(complete_rss_samples),
+        "completeProcessTreeCpuSampleCount": len(complete_cpu_samples),
+        "incompleteProcessTreeCpuSampleCount": len(samples) - len(complete_cpu_samples),
+        "peakSimulationWorkerRssBytesDuringMeasurement": peak_resource_value(
+            measured, "simulationWorkerRssBytes"
+        ),
+        "meanSimulationWorkerRssBytesDuringMeasurement": mean_resource_value(
+            measured, "simulationWorkerRssBytes"
+        ),
+        "peakBuildToolRssBytes": peak_resource_value(complete_rss_samples, "buildToolRssBytes"),
+        "peakBuildToolRssBytesBeforeMeasurement": peak_resource_value(
+            before_measurement, "buildToolRssBytes"
+        ),
+        "peakValidationHarnessRssBytesDuringMeasurement": peak_resource_value(
+            measured, "validationHarnessRssBytes"
+        ),
+        "peakOtherProcessRssBytesDuringMeasurement": peak_resource_value(
+            measured, "otherProcessRssBytes"
+        ),
+        "peakAggregateProcessTreeRssBytes": peak_resource_value(
+            complete_rss_samples, "aggregateProcessTreeRssBytes"
+        ),
+        "peakAggregateProcessTreeRssBytesDuringMeasurement": peak_resource_value(
+            measured, "aggregateProcessTreeRssBytes"
+        ),
+        "meanAggregateProcessTreeRssBytesDuringMeasurement": mean_resource_value(
+            measured, "aggregateProcessTreeRssBytes"
+        ),
+        "peakCgroupMemoryCurrentBytesDuringMeasurement": peak_resource_value(
+            measured_cgroup, "cgroupMemoryCurrentBytes"
+        ),
+        "cgroupMemoryLimitBytesDuringMeasurement": peak_resource_value(
+            measured_cgroup, "cgroupMemoryLimitBytes"
+        ),
+    }
+
+
+def saturation_execution_policy_errors(config: dict[str, Any], snapshot: dict[str, Any]) -> list[str]:
+    """Require bounded, observable resource conditions before launching saturation work."""
+    if "saturation" not in config.get("matrix", {}).get("modes", []):
+        return []
+
+    resources = config.get("resources", {})
+    errors: list[str] = []
+    max_rss = resources.get("maxAggregateRssBytes")
+    if not isinstance(max_rss, int) or isinstance(max_rss, bool) or max_rss <= 0:
+        errors.append("set a positive --max-aggregate-rss abort threshold")
+
+    max_throttling = resources.get("maxCpuThrottledUsecDelta")
+    if not isinstance(max_throttling, int) or isinstance(max_throttling, bool) or max_throttling <= 0:
+        errors.append("set a positive --max-cpu-throttled-usec-delta abort threshold")
+
+    cgroup = snapshot.get("cgroup", {})
+    cgroup_status = cgroup.get("status") if isinstance(cgroup, dict) else None
+    memory_limit = cgroup.get("memoryLimitBytes") if isinstance(cgroup, dict) else None
+    if cgroup_status != "readable" or not isinstance(memory_limit, int) or memory_limit <= 0:
+        errors.append("run saturation inside a readable cgroup/container with a finite memory limit")
+    elif isinstance(max_rss, int) and max_rss > 0:
+        reserve = resources.get("applicationReserveBytes", 0)
+        if not isinstance(reserve, int) or isinstance(reserve, bool) or reserve < 0:
+            errors.append("resources.applicationReserveBytes must be a non-negative integer")
+        elif max_rss + reserve > memory_limit:
+            errors.append(
+                "the aggregate RSS abort threshold plus application reserve exceeds the finite cgroup memory limit"
+            )
+    return errors
 
 
 def planned_resource_budget(config: dict[str, Any], topology: dict[str, Any], snapshot: dict[str, Any]) -> dict[str, Any]:
@@ -725,8 +1255,14 @@ def ensure_campaign_config(config: dict[str, Any]) -> None:
     if runtime.get("profilingMode", "unprofiled") not in {"unprofiled", "jfr", "nmt", "jfr+nmt"}:
         raise ValidationError("runtime.profilingMode must be unprofiled, jfr, nmt, or jfr+nmt.")
     for name in ("applicationReserveBytes", "nativeOverheadPerJvmBytes", "minimumAvailableMemoryBytes"):
-        if not isinstance(resources.get(name), int) or resources[name] < 0:
+        if not isinstance(resources.get(name), int) or isinstance(resources.get(name), bool) or resources[name] < 0:
             raise ValidationError(f"resources.{name} must be a non-negative integer byte count.")
+    for name in ("maxAggregateRssBytes", "maxCpuThrottledUsecDelta"):
+        value = resources.get(name)
+        if value is not None and (
+            not isinstance(value, int) or isinstance(value, bool) or value <= 0
+        ):
+            raise ValidationError(f"resources.{name} must be null or a positive integer.")
 
 
 def load_and_resolve_config(config_path: Path, root: Path, overrides: argparse.Namespace) -> tuple[dict[str, Any], Path]:
@@ -751,8 +1287,6 @@ def load_and_resolve_config(config_path: Path, root: Path, overrides: argparse.N
         matrix["repetitions"] = overrides.repetitions
     if overrides.trials is not None:
         matrix["fixedTrialCount"] = overrides.trials
-    if overrides.seed_base is not None:
-        matrix["seedBase"] = overrides.seed_base
     if overrides.topologies:
         selected = set(overrides.topologies.split(","))
         matrix["topologies"] = [item for item in matrix["topologies"] if item["id"] in selected]
@@ -833,7 +1367,6 @@ def expand_matrix(config: dict[str, Any]) -> list[dict[str, Any]]:
             for topology in matrix["topologies"]:
                 measured_count = int(matrix["fixedTrialCount"] if mode == "fixed-work" else matrix["trialsPerSlot"] * topology["globalExecutionSlots"])
                 for repetition in range(1, int(matrix["repetitions"]) + 1):
-                    master_seed = int(matrix["seedBase"]) + repetition - 1
                     points.append({
                         "workloadId": workload["id"],
                         "mode": mode,
@@ -844,7 +1377,6 @@ def expand_matrix(config: dict[str, Any]) -> list[dict[str, Any]]:
                         "repetition": repetition,
                         "measuredTrialCount": measured_count,
                         "warmupTrialCount": int(matrix.get("warmupTrialCount", 0)),
-                        "masterSeed": master_seed,
                     })
     return points
 
@@ -882,7 +1414,8 @@ def build_driver_configuration(
         },
         "countOfTrials": point["measuredTrialCount"],
         "warmupTrialCount": point["warmupTrialCount"],
-        "masterSeed": point["masterSeed"],
+        "trialSeeds": point["trialSeeds"],
+        "warmupTrialSeeds": point["warmupTrialSeeds"],
         "mode": point["mode"],
         "repetition": point["repetition"],
         "processCapacity": point["processCapacity"],
@@ -910,6 +1443,16 @@ def make_campaign_manifest(config: dict[str, Any], config_fingerprint: str, poin
         "expectedPointCount": len(points),
         "attemptCount": 0,
         "resumeHistory": [],
+        "seedPolicy": {
+            "generator": "operating-system cryptographically secure random source",
+            "representation": "signed 64-bit integer persisted on each Trial",
+            "uniqueness": "each Simulation has distinct game seeds for all of its Trials",
+            "applicationSimulations": "each newly persisted application Simulation receives its own OS-generated seed set; uniqueness is enforced within that Simulation, not globally",
+            "comparisonPairing": "within each workload/mode/repetition, separate topology Simulations deliberately reuse the same warm-up seeds and corresponding measured-seed prefixes",
+            "resume": "the campaign manifest persists the random seed plan so resumed points use their original seeds",
+            "newCampaign": "a newly created campaign generates a fresh random seed plan",
+            "replay": "the stored game seed controls Ludii Context RNG only and does not guarantee deterministic agent decisions or replay",
+        },
         "points": [
             {**point, "status": "pending", "attempts": 0, "runDirectory": None, "configurationFingerprint": None, "artifactHashes": {}, "failure": None}
             for point in points
@@ -988,11 +1531,19 @@ def run_campaign(config: dict[str, Any], config_path: Path, dry_run: bool, no_re
             print(f"  {topology_id}: APPROVED — {budget['processCount']} JVM(s), {budget['globalExecutionSlots']} slot(s), planned {budget['plannedTotalBytes']:,} B")
         else:
             print(f"  {topology_id}: REFUSED — {budget['reason']}")
+    policy_errors = saturation_execution_policy_errors(config, resource_snapshot)
+    if policy_errors:
+        print("Saturation execution policy: BLOCKED — " + "; ".join(policy_errors))
+    elif "saturation" in config["matrix"]["modes"]:
+        print("Saturation execution policy: APPROVED — finite cgroup memory limit and RSS/CPU abort thresholds configured")
     if dry_run:
         for point in points:
             print("  " + json.dumps(point, sort_keys=True))
         print("Architecture freeze and runtime build artifacts: not required for dry-run; no workload was launched.")
         return None
+
+    if policy_errors:
+        raise ValidationError("Saturation execution refused: " + "; ".join(policy_errors) + ".")
 
     freeze = ensure_architecture_freeze(root)
     output_root.mkdir(parents=True, exist_ok=True)
@@ -1014,12 +1565,30 @@ def run_campaign(config: dict[str, Any], config_path: Path, dry_run: bool, no_re
             raise ValidationError(f"Campaign directory already exists; refusing to overwrite: {campaign_directory}")
         if not manifest_path.is_file():
             raise ValidationError(f"Existing campaign directory has no manifest and cannot be resumed: {campaign_directory}")
-        manifest = load_json(manifest_path)
+        manifest = validate_campaign_manifest_schema(load_json(manifest_path))
         if manifest.get("configurationFingerprint") != config_hash:
             raise ValidationError("Existing campaign configuration fingerprint differs; use a new campaign ID or inspect the manifest.")
-        manifest["resumeHistory"].append({"at": utc_now(), "reason": "operator resumed campaign"})
+        manifest_points = manifest.get("points")
+        if not isinstance(manifest_points, list) or len(manifest_points) != len(points):
+            raise ValidationError("Existing campaign manifest does not contain the expected seed-plan points; start a new campaign.")
+        identity_fields = (
+            "workloadId", "mode", "topologyId", "processCapacity", "slotsPerProcess",
+            "globalExecutionSlots", "repetition", "measuredTrialCount", "warmupTrialCount",
+        )
+        for point, entry in zip(points, manifest_points, strict=True):
+            if any(entry.get(field) != point.get(field) for field in identity_fields):
+                raise ValidationError("Existing campaign point matrix differs; start a new campaign.")
+            point["trialSeeds"] = validate_seed_plan(
+                entry.get("trialSeeds"), int(point["measuredTrialCount"]), "Persisted measured seed plan"
+            )
+            point["warmupTrialSeeds"] = validate_seed_plan(
+                entry.get("warmupTrialSeeds"), int(point["warmupTrialCount"]), "Persisted warm-up seed plan"
+            )
+        validate_paired_seed_plans(points)
+        manifest["resumeHistory"].append({"at": utc_now(), "reason": "operator resumed campaign with persisted random seed plan"})
         manifest["updatedAt"] = utc_now()
     else:
+        attach_trial_seed_plans(points)
         campaign_directory.mkdir(parents=True, exist_ok=False)
         manifest = make_campaign_manifest(config, config_hash, points)
     manifest["sourceHashes"] = source_hashes
@@ -1135,8 +1704,8 @@ def execute_one_run(root: Path, cargo_manifest: Path, driver_config: dict[str, A
     forced_termination = False
     baseline_oom = read_oom_events()
     baseline_throttled = read_cpu_throttled_usec()
-    start = time.monotonic()
-    last_sample = start
+    start_nanoseconds = time.monotonic_ns()
+    last_sample = time.monotonic()
     sample_id = 0
     process_exit_code = None
     trace_monitor = TraceMonitor(run_directory / "events")
@@ -1146,7 +1715,7 @@ def execute_one_run(root: Path, cargo_manifest: Path, driver_config: dict[str, A
         process = subprocess.Popen(command, cwd=root, env=environment, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         sample_id += 1
         rows, metrics = collect_sample(
-            process, start, sample_id, run_directory, point["slotsPerProcess"], point["globalExecutionSlots"], trace_monitor,
+            process, start_nanoseconds, sample_id, run_directory, point["slotsPerProcess"], point["globalExecutionSlots"], trace_monitor,
         )
         sample_rows.extend(rows)
         abort_reason = evaluate_abort_thresholds(metrics, resource_config, baseline_oom, baseline_throttled)
@@ -1157,12 +1726,12 @@ def execute_one_run(root: Path, cargo_manifest: Path, driver_config: dict[str, A
                 if now - last_sample >= SAMPLE_INTERVAL_SECONDS:
                     sample_id += 1
                     rows, metrics = collect_sample(
-                        process, start, sample_id, run_directory, point["slotsPerProcess"], point["globalExecutionSlots"], trace_monitor,
+                        process, start_nanoseconds, sample_id, run_directory, point["slotsPerProcess"], point["globalExecutionSlots"], trace_monitor,
                     )
                     sample_rows.extend(rows)
                     last_sample = now
                     abort_reason = abort_reason or evaluate_abort_thresholds(metrics, resource_config, baseline_oom, baseline_throttled)
-                if now - start > timeout_seconds and abort_reason is None:
+                if (time.monotonic_ns() - start_nanoseconds) / 1_000_000_000 > timeout_seconds and abort_reason is None:
                     abort_reason = f"Maximum run duration exceeded ({timeout_seconds:.0f} s)."
                 if abort_reason and abort_started is None:
                     abort_started = now
@@ -1238,8 +1807,12 @@ def read_oom_events() -> int | None:
 
 def evaluate_abort_thresholds(metrics: dict[str, Any], config: dict[str, Any], baseline_oom: int | None, baseline_throttled: int | None) -> str | None:
     max_rss = config.get("maxAggregateRssBytes")
-    if max_rss is not None and metrics["aggregateTreeRssBytes"] > int(max_rss):
-        return f"Aggregate campaign process RSS {metrics['aggregateTreeRssBytes']} B exceeded {max_rss} B."
+    if (
+        max_rss is not None
+        and metrics.get("processTreeRssSampleComplete") is True
+        and metrics["aggregateProcessTreeRssBytes"] > int(max_rss)
+    ):
+        return f"Complete aggregate campaign process-tree RSS {metrics['aggregateProcessTreeRssBytes']} B exceeded {max_rss} B."
     minimum_available = int(config.get("minimumAvailableMemoryBytes", 0))
     available = metrics.get("effectiveAvailableMemoryBytes")
     if available is not None and available < minimum_available:
@@ -1304,6 +1877,7 @@ def validate_worker_trace(path: Path, configured_slots: int, errors: list[str], 
     shard_ids: set[str] = set()
     seed_applications: dict[str, str] = {}
     runtime_samples: list[dict[str, Any]] = []
+    execution_durations_nanoseconds: dict[str, int] = {}
     for event in events:
         sequence = event.get("seq")
         monotonic = event.get("monotonicNanoseconds")
@@ -1419,6 +1993,30 @@ def validate_worker_trace(path: Path, configured_slots: int, errors: list[str], 
                 errors.append(f"{path.name}: request {request_id} applied its game seed after execution became terminal.")
             if event_types["execution_completed"] == 1 and request_id not in seed_applications:
                 errors.append(f"{path.name}: successful Trial {request_id} has no game_seed_applied event.")
+            execution_started = next(
+                (event for event in request_events if event.get("eventType") == "execution_started"),
+                None,
+            )
+            execution_terminal = next(
+                (event for event in request_events if event.get("eventType") in TERMINAL_WORKER_EVENTS),
+                None,
+            )
+            if execution_started is not None and execution_terminal is not None:
+                started_at = execution_started.get("monotonicNanoseconds")
+                finished_at = execution_terminal.get("monotonicNanoseconds")
+                started_process = execution_started.get("processId")
+                finished_process = execution_terminal.get("processId")
+                if (
+                    isinstance(started_at, int)
+                    and isinstance(finished_at, int)
+                    and started_process == finished_process
+                    and finished_at > started_at
+                ):
+                    execution_durations_nanoseconds[request_id] = finished_at - started_at
+                else:
+                    errors.append(
+                        f"{path.name}: Trial {request_id} has invalid monotonic execution timing."
+                    )
         else:
             for forbidden in ("execution_started", "response_completed", "slot_released"):
                 if event_types[forbidden]:
@@ -1450,6 +2048,7 @@ def validate_worker_trace(path: Path, configured_slots: int, errors: list[str], 
         "runtimeSampleCount": len(runtime_samples),
         "runtimeSamples": runtime_samples,
         "gameSeedApplications": seed_applications,
+        "executionDurationsNanoseconds": execution_durations_nanoseconds,
         "processId": next(iter(process_ids), None),
         "shardId": next(iter(shard_ids), None),
     }
@@ -1590,26 +2189,75 @@ def validate_coordinator_trace(path: Path, errors: list[str], global_slots: int 
     }
 
 
-def validate_trial_csv(path: Path, driver_result: dict[str, Any], run: dict[str, Any], errors: list[str]) -> dict[str, Any]:
+def validate_trial_csv(
+    path: Path,
+    driver_result: dict[str, Any],
+    run: dict[str, Any],
+    errors: list[str],
+    expected_seed_field: str = "trialSeeds",
+    expected_count_field: str = "requestedTrials",
+) -> dict[str, Any]:
     with path.open("r", encoding="utf-8", newline="") as stream:
-        rows = list(csv.DictReader(stream))
+        reader = csv.DictReader(stream)
+        required_fields = {
+            "trialId",
+            "trialIndex",
+            "gameSeed",
+            "status",
+            "workerExecutionDurationNanoseconds",
+            "playbackDurationMilliseconds",
+        }
+        missing_fields = required_fields - set(reader.fieldnames or [])
+        if missing_fields:
+            errors.append(
+                f"{path.name}: Trial artifacts are missing required fields: "
+                f"{', '.join(sorted(missing_fields))}."
+            )
+        rows = list(reader)
     ids = [row.get("trialId", "") for row in rows]
-    seeds = [row.get("gameSeed", "") for row in rows]
+    seed_values = [row.get("gameSeed", "") for row in rows]
     if len(ids) != len(set(ids)):
         errors.append(f"{path.name}: duplicate Trial IDs were found.")
-    if len(rows) != int(driver_result.get("requestedTrials", -1)):
-        errors.append(f"{path.name}: expected {driver_result.get('requestedTrials')} Trial rows, found {len(rows)}.")
-    if not all(ids) or not all(seeds):
-        errors.append(f"{path.name}: every Trial must have an ID and a derived game seed.")
-    master_seed = driver_result.get("masterSeed")
-    if isinstance(master_seed, int):
-        for row in rows:
-            try:
-                expected_seed = derive_trial_game_seed(master_seed, int(row["trialIndex"]))
-                if row.get("gameSeed") != str(expected_seed):
-                    errors.append(f"{path.name}: Trial {row.get('trialIndex')} game seed differs from the canonical derivation.")
-            except (KeyError, TypeError, ValueError, OverflowError):
-                errors.append(f"{path.name}: Trial {row.get('trialIndex')} has an invalid Trial number or seed.")
+    expected_count = int(driver_result.get(expected_count_field, -1))
+    if len(rows) != expected_count:
+        errors.append(f"{path.name}: expected {expected_count} Trial rows, found {len(rows)}.")
+    if not all(ids) or not all(seed_values):
+        errors.append(f"{path.name}: every Trial must have an ID and a persisted game seed.")
+
+    configuration = run.get("configuration", {})
+    expected_seeds = configuration.get(expected_seed_field) if isinstance(configuration, dict) else None
+    point_seeds = run.get(expected_seed_field)
+    if point_seeds != expected_seeds:
+        errors.append(f"{path.name}: run record and driver configuration disagree on the seed plan.")
+    try:
+        expected_seeds = validate_seed_plan(expected_seeds, expected_count, f"{path.name} expected seed plan")
+    except ValidationError as error:
+        errors.append(str(error))
+        expected_seeds = []
+
+    parsed_seeds: list[int] = []
+    execution_durations_nanoseconds: dict[str, int] = {}
+    for row in rows:
+        try:
+            index = int(row["trialIndex"])
+            seed = int(row["gameSeed"])
+            if seed < -(1 << 63) or seed >= (1 << 63):
+                raise ValueError("seed is outside signed 64-bit range")
+            if index < 1 or index > len(expected_seeds) or expected_seeds[index - 1] != seed:
+                errors.append(f"{path.name}: Trial {row.get('trialIndex')} game seed differs from its persisted seed plan.")
+            parsed_seeds.append(seed)
+        except (KeyError, TypeError, ValueError):
+            errors.append(f"{path.name}: Trial {row.get('trialIndex')} has an invalid Trial number or signed 64-bit game seed.")
+        duration_text = row.get("workerExecutionDurationNanoseconds", "")
+        if duration_text.isdigit() and int(duration_text) > 0:
+            execution_durations_nanoseconds[row.get("trialId", "")] = int(duration_text)
+        elif row.get("status") in {"completed", "truncated"} and driver_result.get("abortRequested") is False:
+            errors.append(
+                f"{path.name}: completed Trial {row.get('trialIndex')} has no positive worker execution duration in nanoseconds."
+            )
+    if len(parsed_seeds) != len(set(parsed_seeds)):
+        errors.append(f"{path.name}: duplicate game seeds were found within one Simulation.")
+
     required_hashes = {
         "sourceSha256": driver_result.get("sourceSha256"),
         "optionConfigurationSha256": driver_result.get("optionConfigurationSha256"),
@@ -1629,7 +2277,13 @@ def validate_trial_csv(path: Path, driver_result: dict[str, Any], run: dict[str,
     missing_attempts = [row.get("trialIndex") for row in rows if not row.get("attemptId")]
     if driver_result.get("abortRequested") is False and missing_attempts:
         errors.append(f"{path.name}: successful run has Trials without Attempt identity: {missing_attempts}.")
-    return {"trialCount": len(rows), "trialIds": ids, "gameSeeds": seeds, "statuses": dict(Counter(row.get("status") for row in rows)), "durationsMilliseconds": [int(row["durationMilliseconds"]) for row in rows if row.get("durationMilliseconds", "").isdigit()]}
+    return {
+        "trialCount": len(rows),
+        "trialIds": ids,
+        "gameSeeds": seed_values,
+        "statuses": dict(Counter(row.get("status") for row in rows)),
+        "workerExecutionDurationsNanoseconds": execution_durations_nanoseconds,
+    }
 
 
 def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str, Any]:
@@ -1644,7 +2298,23 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
     if partials:
         return {"eligibleForAnalysis": False, "errors": errors, "missingArtifacts": partials, "workerTraces": [], "coordinatorTraces": []}
     driver_result = load_json(driver_result_path)
+    validate_resource_sample_csv(resources_path, errors)
     trial_report = validate_trial_csv(trials_path, driver_result, run, errors)
+    warmup_trial_report = None
+    warmup_count = int(driver_result.get("requestedWarmupTrials", 0))
+    if warmup_count > 0:
+        warmup_path = run_directory / "warmup" / "trials.csv"
+        if not warmup_path.is_file():
+            partials.append("warmup/trials.csv")
+        else:
+            warmup_driver_result = {**driver_result, "requestedTrials": warmup_count}
+            warmup_trial_report = validate_trial_csv(
+                warmup_path,
+                warmup_driver_result,
+                run,
+                errors,
+                expected_seed_field="warmupTrialSeeds",
+            )
     measured_trial_ids = set(trial_report["trialIds"])
     configured_slots = int(run.get("globalExecutionSlots", run.get("configuration", {}).get("globalExecutionSlots", 1)))
     slots_per_process = int(run.get("slotsPerProcess", run.get("configuration", {}).get("slotsPerProcess", 1)))
@@ -1665,14 +2335,30 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
         for trace in worker_traces:
             if int(trace.get("runtimeSampleCount", 0)) < 1:
                 errors.append(f"{Path(trace['path']).name}: completed worker has no JVM runtime telemetry sample.")
+        trace_execution_durations = {
+            trial_id: duration
+            for trace in worker_traces
+            for trial_id, duration in trace.get("executionDurationsNanoseconds", {}).items()
+        }
+        all_trial_reports = [trial_report] + ([warmup_trial_report] if warmup_trial_report else [])
+        for report in all_trial_reports:
+            for trial_id in report["trialIds"]:
+                artifact_duration = report["workerExecutionDurationsNanoseconds"].get(trial_id)
+                trace_duration = trace_execution_durations.get(trial_id)
+                if artifact_duration != trace_duration:
+                    errors.append(
+                        f"Trial {trial_id} worker execution duration differs between trials.csv "
+                        "and the authoritative JVM monotonic trace."
+                    )
         seed_applications = {
             trial_id: seed
             for trace in worker_traces
             for trial_id, seed in trace.get("gameSeedApplications", {}).items()
         }
-        for trial_id, seed in zip(trial_report["trialIds"], trial_report["gameSeeds"], strict=True):
-            if seed_applications.get(trial_id) != seed:
-                errors.append(f"Trial {trial_id} applied seed does not match its persisted game seed.")
+        for report in all_trial_reports:
+            for trial_id, seed in zip(report["trialIds"], report["gameSeeds"], strict=True):
+                if seed_applications.get(trial_id) != seed:
+                    errors.append(f"Trial {trial_id} applied seed does not match its persisted game seed.")
     if not coordinator_traces:
         partials.append("events/coordinator-*.jsonl")
     coordinator_concurrency = max(
@@ -1722,6 +2408,7 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
         "errors": errors,
         "missingArtifacts": partials,
         "trialReport": trial_report,
+        "warmupTrialReport": warmup_trial_report,
         "workerTraces": worker_traces,
         "coordinatorTraces": coordinator_traces,
         "maximumConcurrentTrials": coordinator_concurrency,
@@ -1735,14 +2422,13 @@ def validate_campaign(campaign_directory: Path) -> dict[str, Any]:
     manifest_path = campaign_directory / "campaign-manifest.json"
     if not manifest_path.is_file():
         raise ValidationError(f"Campaign manifest not found: {manifest_path}")
-    manifest = load_json(manifest_path)
-    if manifest.get("schemaVersion") != SCHEMA_VERSION:
-        raise ValidationError("Campaign manifest does not use the canonical schema.")
+    manifest = validate_campaign_manifest_schema(load_json(manifest_path))
     points = manifest.get("points", [])
     errors: list[str] = []
     missing: list[str] = []
     validated_points = []
     trial_sets: dict[tuple[str, str, int], tuple[list[str], list[str]]] = {}
+    observed_profiling_modes: list[str] = []
     for point in points:
         relative = point.get("runDirectory")
         if not relative:
@@ -1756,6 +2442,7 @@ def validate_campaign(campaign_directory: Path) -> dict[str, Any]:
             validated_points.append({"point": point, "eligibleForAnalysis": False, "errors": ["Missing run.json"]})
             continue
         run = load_json(run_path)
+        observed_profiling_modes.append(str(run.get("profilingMode", "unprofiled")))
         result = validate_run_artifacts(run_directory, run)
         recorded_hashes = run.get("artifactHashes")
         if run.get("status") == "completed" and recorded_hashes != hash_run_artifacts(run_directory):
@@ -1778,6 +2465,12 @@ def validate_campaign(campaign_directory: Path) -> dict[str, Any]:
             "missingArtifacts": result.get("missingArtifacts", []),
             "coordinatorConcurrency": result.get("coordinatorConcurrency"),
         })
+    expected_profiling_mode = str(
+        manifest.get("runtime", {}).get("profilingMode", "unprofiled")
+    )
+    errors.extend(
+        validate_profiling_mode_consistency(expected_profiling_mode, observed_profiling_modes)
+    )
     all_complete = len(points) == manifest.get("expectedPointCount") and all(item.get("eligibleForAnalysis") for item in validated_points)
     eligible = all_complete and not errors and not missing and manifest.get("status") == "completed"
     return {
@@ -1947,26 +2640,149 @@ def summarize_jvm_runtime_metrics(samples: list[dict[str, Any]]) -> dict[str, An
     }
 
 
-def process_cpu_cores_during_measurement(resource_rows: list[dict[str, str]]) -> float | None:
-    samples_by_id: dict[int, dict[str, str]] = {}
-    for row in resource_rows:
-        if row.get("phase") == "measured":
-            try:
-                samples_by_id[int(row["sampleId"])] = row
-            except (KeyError, ValueError):
-                continue
-    samples = [samples_by_id[key] for key in sorted(samples_by_id)]
+def process_cpu_cores_during_measurement(
+    resource_rows: list[dict[str, str]],
+    cpu_time_field: str = "aggregateProcessTreeCpuTimeNanoseconds",
+) -> float | None:
+    samples = [
+        sample for sample in unique_resource_samples(resource_rows)
+        if sample.get("phase") == "measured"
+        and sample.get("processTreeCpuSampleComplete", "").lower() == "true"
+    ]
     if len(samples) < 2:
         return None
     first, last = samples[0], samples[-1]
     try:
-        cpu_delta = int(last["aggregateTreeCpuTimeNanoseconds"]) - int(first["aggregateTreeCpuTimeNanoseconds"])
-        elapsed_delta = int(last["elapsedMilliseconds"]) - int(first["elapsedMilliseconds"])
+        cpu_delta = int(last[cpu_time_field]) - int(first[cpu_time_field])
+        elapsed_delta = int(last["elapsedNanoseconds"]) - int(first["elapsedNanoseconds"])
     except (KeyError, ValueError):
         return None
     if elapsed_delta <= 0 or cpu_delta < 0:
         return None
-    return cpu_delta / (elapsed_delta * 1_000_000)
+    return cpu_delta / elapsed_delta
+
+
+def validate_profiling_mode_consistency(
+    expected_mode: str, observed_modes: Iterable[str]
+) -> list[str]:
+    modes = set(observed_modes)
+    errors = []
+    if len(modes) > 1:
+        errors.append(
+            "A campaign cannot mix profiling modes across points; run unprofiled, JFR, "
+            "and NMT measurements as separate campaigns."
+        )
+    if modes and modes != {expected_mode}:
+        errors.append(
+            f"Run profiling modes {sorted(modes)} disagree with the campaign mode {expected_mode!r}."
+        )
+    return errors
+
+
+def calculate_topology_comparisons(
+    rows: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Keep fixed-work completion-time ratios separate from saturation throughput scaling."""
+    baseline_rows = {
+        (row["workloadId"], row["mode"], row["repetition"]): row
+        for row in rows
+        if row["topologyId"] == "single-jvm-1-slot"
+    }
+    fixed_work_comparisons = []
+    saturation_comparisons = []
+    for row in rows:
+        baseline = baseline_rows.get((row["workloadId"], row["mode"], row["repetition"]))
+        if baseline is None or row["topologyId"] == "single-jvm-1-slot":
+            continue
+        common = {
+            "workloadId": row["workloadId"],
+            "topologyId": row["topologyId"],
+            "repetition": row["repetition"],
+            "baselineTopologyId": "single-jvm-1-slot",
+        }
+        if row["mode"] == "fixed-work":
+            measured_elapsed = row["measurementElapsedSeconds"]
+            end_to_end_elapsed = row["endToEndElapsedSeconds"]
+            baseline_measured_elapsed = baseline["measurementElapsedSeconds"]
+            baseline_end_to_end_elapsed = baseline["endToEndElapsedSeconds"]
+            if min(measured_elapsed, baseline_measured_elapsed, end_to_end_elapsed, baseline_end_to_end_elapsed) <= 0:
+                continue
+            fixed_work_comparisons.append({
+                **common,
+                "measurementCompletionTimeSpeedup": baseline_measured_elapsed / measured_elapsed,
+                "endToEndCompletionTimeSpeedup": baseline_end_to_end_elapsed / end_to_end_elapsed,
+            })
+        elif row["mode"] == "saturation":
+            throughput = row["throughputTrialsPerSecond"]
+            baseline_throughput = baseline["throughputTrialsPerSecond"]
+            baseline_slots = int(baseline["globalExecutionSlots"])
+            slot_scaling_factor = int(row["globalExecutionSlots"]) / baseline_slots
+            if (
+                throughput is None
+                or baseline_throughput is None
+                or throughput <= 0
+                or baseline_throughput <= 0
+                or slot_scaling_factor <= 0
+            ):
+                continue
+            throughput_speedup = throughput / baseline_throughput
+            saturation_comparisons.append({
+                **common,
+                "baselineGlobalExecutionSlots": baseline_slots,
+                "globalExecutionSlots": int(row["globalExecutionSlots"]),
+                "slotScalingFactor": slot_scaling_factor,
+                "throughputSpeedup": throughput_speedup,
+                "scalingEfficiency": throughput_speedup / slot_scaling_factor,
+            })
+
+    geometric_means = []
+    for topology in sorted({item["topologyId"] for item in fixed_work_comparisons}):
+        per_workload = []
+        for workload in sorted({item["workloadId"] for item in fixed_work_comparisons}):
+            ratios = [
+                item["measurementCompletionTimeSpeedup"]
+                for item in fixed_work_comparisons
+                if item["topologyId"] == topology and item["workloadId"] == workload
+            ]
+            if ratios and all(value > 0 for value in ratios):
+                per_workload.append(statistics.median(ratios))
+        if per_workload:
+            geometric_means.append({
+                "topologyId": topology,
+                "geometricMeanOfPerWorkloadMedianSpeedup": statistics.geometric_mean(per_workload),
+                "workloadCount": len(per_workload),
+            })
+    return fixed_work_comparisons, saturation_comparisons, geometric_means
+
+
+def comparison_summary_for_point(
+    point: dict[str, Any],
+    fixed_work_comparisons: list[dict[str, Any]],
+    saturation_comparisons: list[dict[str, Any]],
+) -> dict[str, Any]:
+    key = (point["workloadId"], point["topologyId"])
+    fixed = [
+        item for item in fixed_work_comparisons
+        if (item["workloadId"], item["topologyId"]) == key
+    ] if point["mode"] == "fixed-work" else []
+    saturation = [
+        item for item in saturation_comparisons
+        if (item["workloadId"], item["topologyId"]) == key
+    ] if point["mode"] == "saturation" else []
+    return {
+        "fixedWorkMeasurementCompletionTimeSpeedup": repetition_statistics(
+            [item["measurementCompletionTimeSpeedup"] for item in fixed]
+        ),
+        "fixedWorkEndToEndCompletionTimeSpeedup": repetition_statistics(
+            [item["endToEndCompletionTimeSpeedup"] for item in fixed]
+        ),
+        "saturationThroughputSpeedup": repetition_statistics(
+            [item["throughputSpeedup"] for item in saturation]
+        ),
+        "saturationScalingEfficiency": repetition_statistics(
+            [item["scalingEfficiency"] for item in saturation]
+        ),
+    }
 
 
 def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
@@ -1974,7 +2790,9 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
     validation = load_json(validation_path) if validation_path.is_file() else validate_campaign(campaign_directory)
     if not validation.get("eligibleForAnalysis"):
         raise ValidationError("Campaign is incomplete or failed validation; it is not eligible for analysis.")
-    manifest = load_json(campaign_directory / "campaign-manifest.json")
+    manifest = validate_campaign_manifest_schema(
+        load_json(campaign_directory / "campaign-manifest.json")
+    )
     validation_points = {
         item.get("point", {}).get("runDirectory"): item
         for item in validation.get("points", [])
@@ -1982,28 +2800,66 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
     }
     rows = []
     per_trial = []
+    observed_profiling_modes: list[str] = []
+    expected_profiling_mode = str(manifest.get("runtime", {}).get("profilingMode", "unprofiled"))
+
     for point in manifest["points"]:
         run_directory = campaign_directory / point["runDirectory"]
         run = load_json(run_directory / "run.json")
+        observed_profiling_mode = str(run.get("profilingMode", "unprofiled"))
+        observed_profiling_modes.append(observed_profiling_mode)
+        if observed_profiling_mode != expected_profiling_mode:
+            raise ValidationError(
+                f"Run {point['runDirectory']} uses profiling mode {observed_profiling_mode!r}; "
+                f"campaign mode is {expected_profiling_mode!r}."
+            )
+
         driver = load_json(run_directory / "driver-result.json")
         with (run_directory / "trials.csv").open("r", encoding="utf-8", newline="") as stream:
-            trials = list(csv.DictReader(stream))
+            trial_reader = csv.DictReader(stream)
+            required_trial_fields = {
+                "trialId", "trialIndex", "gameSeed", "workerExecutionDurationNanoseconds",
+                "playbackDurationMilliseconds",
+            }
+            missing_trial_fields = required_trial_fields - set(trial_reader.fieldnames or [])
+            if missing_trial_fields:
+                raise ValidationError(
+                    f"{point['runDirectory']}/trials.csv is missing current v1 fields: "
+                    f"{', '.join(sorted(missing_trial_fields))}."
+                )
+            trials = list(trial_reader)
+
         elapsed = float(driver["measurementElapsedNanoseconds"]) / 1_000_000_000
-        trial_durations = [float(item["durationMilliseconds"]) for item in trials if item.get("durationMilliseconds", "").isdigit()]
-        resource_rows = read_resource_samples(run_directory / "resources-50ms.csv")
-        by_sample: dict[int, dict[str, Any]] = {}
-        for resource in resource_rows:
-            by_sample[int(resource["sampleId"])] = resource
-        aggregate_rss = [float(item["aggregateTreeRssBytes"]) for item in by_sample.values() if item.get("aggregateTreeRssBytes", "").isdigit()]
+        worker_execution_durations_nanoseconds = [
+            int(item["workerExecutionDurationNanoseconds"])
+            for item in trials
+            if item.get("workerExecutionDurationNanoseconds", "").isdigit()
+        ]
+        playback_durations_milliseconds = [
+            int(item["playbackDurationMilliseconds"])
+            for item in trials
+            if item.get("playbackDurationMilliseconds", "").isdigit()
+        ]
+        resource_path = run_directory / "resources-50ms.csv"
+        resource_errors: list[str] = []
+        validate_resource_sample_csv(resource_path, resource_errors)
+        if resource_errors:
+            raise ValidationError(
+                f"Resource samples for {point['runDirectory']} are invalid: "
+                + " ".join(resource_errors)
+            )
+        resource_rows = read_resource_samples(resource_path)
+        process_resources = summarize_process_resources(resource_rows)
         runtime_samples = runtime_metrics_from_traces(run_directory / "events")
         jvm_runtime = summarize_jvm_runtime_metrics(runtime_samples)
         gc_summary = parse_gc_logs(run_directory / "logs")
-        native_memory_reports = sorted(str(path.relative_to(run_directory)) for path in run_directory.glob("logs/*.native-memory.txt"))
+        native_memory_reports = sorted(
+            str(path.relative_to(run_directory))
+            for path in run_directory.glob("logs/*.native-memory.txt")
+        )
         point_validation = validation_points.get(point["runDirectory"], {})
         coordinator_concurrency = point_validation.get("coordinatorConcurrency")
         if not isinstance(coordinator_concurrency, dict):
-            # Older validation.json files did not persist these derived metrics. Recompute
-            # them from immutable event traces rather than falling back to 50 ms snapshots.
             measured_trial_ids = {item.get("trialId", "") for item in trials if item.get("trialId")}
             coordinator_paths = sorted((run_directory / "events").glob("coordinator-*.jsonl"))
             if len(coordinator_paths) == 1:
@@ -2019,7 +2875,8 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
                 }
             else:
                 coordinator_concurrency = {}
-        rows.append({
+
+        row = {
             "workloadId": point["workloadId"],
             "mode": point["mode"],
             "topologyId": point["topologyId"],
@@ -2031,8 +2888,7 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
             "measurementElapsedSeconds": elapsed,
             "throughputTrialsPerSecond": point["measuredTrialCount"] / elapsed if elapsed > 0 else None,
             "endToEndElapsedSeconds": float(driver["elapsedNanoseconds"]) / 1_000_000_000,
-            "peakAggregateRssBytes": max(aggregate_rss) if aggregate_rss else None,
-            "meanAggregateRssBytes": statistics.mean(aggregate_rss) if aggregate_rss else None,
+            **process_resources,
             "peakHeapUsedBytes": jvm_runtime["peakHeapUsedBytes"],
             "peakHeapCommittedBytes": jvm_runtime["peakHeapCommittedBytes"],
             "peakNonHeapUsedBytes": jvm_runtime["peakNonHeapUsedBytes"],
@@ -2046,20 +2902,43 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
             "maximumCoordinatorActiveTrialCountDuringMeasurement": coordinator_concurrency.get("maximumActiveTrials"),
             "coordinatorConcurrencySource": coordinator_concurrency.get("source", "unavailable"),
             "processCpuCoresDuringMeasurement": process_cpu_cores_during_measurement(resource_rows),
+            "simulationWorkerCpuCoresDuringMeasurement": process_cpu_cores_during_measurement(
+                resource_rows, "simulationWorkerCpuTimeNanoseconds"
+            ),
             "gc": gc_summary,
             "nativeMemoryReports": native_memory_reports,
-            "profilingMode": run.get("profilingMode", "unprofiled"),
-            "trialDurationP50Milliseconds": percentile(trial_durations, 0.50),
-            "trialDurationP95Milliseconds": percentile(trial_durations, 0.95),
-            "trialDurationP99Milliseconds": percentile(trial_durations, 0.99),
-        })
+            "profilingMode": observed_profiling_mode,
+            "workerExecutionDurationP50Nanoseconds": percentile(worker_execution_durations_nanoseconds, 0.50),
+            "workerExecutionDurationP95Nanoseconds": percentile(worker_execution_durations_nanoseconds, 0.95),
+            "workerExecutionDurationP99Nanoseconds": percentile(worker_execution_durations_nanoseconds, 0.99),
+            "playbackDurationP50Milliseconds": percentile(playback_durations_milliseconds, 0.50),
+            "playbackDurationP95Milliseconds": percentile(playback_durations_milliseconds, 0.95),
+            "playbackDurationP99Milliseconds": percentile(playback_durations_milliseconds, 0.99),
+        }
+        rows.append(row)
         for trial in trials:
-            if trial.get("durationMilliseconds", "").isdigit():
-                per_trial.append({"workloadId": point["workloadId"], "mode": point["mode"], "topologyId": point["topologyId"], "repetition": point["repetition"], "trialIndex": int(trial["trialIndex"]), "durationMilliseconds": int(trial["durationMilliseconds"])})
+            worker_duration = trial.get("workerExecutionDurationNanoseconds", "")
+            playback_duration = trial.get("playbackDurationMilliseconds", "")
+            per_trial.append({
+                "workloadId": point["workloadId"],
+                "mode": point["mode"],
+                "topologyId": point["topologyId"],
+                "repetition": point["repetition"],
+                "trialIndex": int(trial["trialIndex"]),
+                "workerExecutionDurationNanoseconds": int(worker_duration) if worker_duration.isdigit() else None,
+                "playbackDurationMilliseconds": int(playback_duration) if playback_duration.isdigit() else None,
+            })
+
+    profiling_errors = validate_profiling_mode_consistency(
+        expected_profiling_mode, observed_profiling_modes
+    )
+    if profiling_errors:
+        raise ValidationError(" ".join(profiling_errors))
 
     grouped: dict[tuple[str, str, str, int], list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
         grouped[(row["workloadId"], row["mode"], row["topologyId"], row["globalExecutionSlots"])].append(row)
+
     point_summaries = []
     for (workload, mode, topology, slots), samples in sorted(grouped.items()):
         point_summaries.append({
@@ -2071,7 +2950,22 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
             "measurementElapsedSeconds": repetition_statistics([item["measurementElapsedSeconds"] for item in samples]),
             "throughputTrialsPerSecond": repetition_statistics([item["throughputTrialsPerSecond"] for item in samples if item["throughputTrialsPerSecond"] is not None]),
             "endToEndElapsedSeconds": repetition_statistics([item["endToEndElapsedSeconds"] for item in samples]),
-            "peakAggregateRssBytes": repetition_statistics([item["peakAggregateRssBytes"] for item in samples if item["peakAggregateRssBytes"] is not None]),
+            "peakSimulationWorkerRssBytesDuringMeasurement": repetition_statistics([item["peakSimulationWorkerRssBytesDuringMeasurement"] for item in samples if item["peakSimulationWorkerRssBytesDuringMeasurement"] is not None]),
+            "meanSimulationWorkerRssBytesDuringMeasurement": repetition_statistics([item["meanSimulationWorkerRssBytesDuringMeasurement"] for item in samples if item["meanSimulationWorkerRssBytesDuringMeasurement"] is not None]),
+            "peakBuildToolRssBytes": repetition_statistics([item["peakBuildToolRssBytes"] for item in samples if item["peakBuildToolRssBytes"] is not None]),
+            "peakBuildToolRssBytesBeforeMeasurement": repetition_statistics([item["peakBuildToolRssBytesBeforeMeasurement"] for item in samples if item["peakBuildToolRssBytesBeforeMeasurement"] is not None]),
+            "peakValidationHarnessRssBytesDuringMeasurement": repetition_statistics([item["peakValidationHarnessRssBytesDuringMeasurement"] for item in samples if item["peakValidationHarnessRssBytesDuringMeasurement"] is not None]),
+            "peakOtherProcessRssBytesDuringMeasurement": repetition_statistics([item["peakOtherProcessRssBytesDuringMeasurement"] for item in samples if item["peakOtherProcessRssBytesDuringMeasurement"] is not None]),
+            "resourceSampleCount": repetition_statistics([item["resourceSampleCount"] for item in samples]),
+            "completeProcessTreeRssSampleCount": repetition_statistics([item["completeProcessTreeRssSampleCount"] for item in samples]),
+            "incompleteProcessTreeRssSampleCount": repetition_statistics([item["incompleteProcessTreeRssSampleCount"] for item in samples]),
+            "completeProcessTreeCpuSampleCount": repetition_statistics([item["completeProcessTreeCpuSampleCount"] for item in samples]),
+            "incompleteProcessTreeCpuSampleCount": repetition_statistics([item["incompleteProcessTreeCpuSampleCount"] for item in samples]),
+            "peakAggregateProcessTreeRssBytes": repetition_statistics([item["peakAggregateProcessTreeRssBytes"] for item in samples if item["peakAggregateProcessTreeRssBytes"] is not None]),
+            "peakAggregateProcessTreeRssBytesDuringMeasurement": repetition_statistics([item["peakAggregateProcessTreeRssBytesDuringMeasurement"] for item in samples if item["peakAggregateProcessTreeRssBytesDuringMeasurement"] is not None]),
+            "meanAggregateProcessTreeRssBytesDuringMeasurement": repetition_statistics([item["meanAggregateProcessTreeRssBytesDuringMeasurement"] for item in samples if item["meanAggregateProcessTreeRssBytesDuringMeasurement"] is not None]),
+            "peakCgroupMemoryCurrentBytesDuringMeasurement": repetition_statistics([item["peakCgroupMemoryCurrentBytesDuringMeasurement"] for item in samples if item["peakCgroupMemoryCurrentBytesDuringMeasurement"] is not None]),
+            "cgroupMemoryLimitBytesDuringMeasurement": repetition_statistics([item["cgroupMemoryLimitBytesDuringMeasurement"] for item in samples if item["cgroupMemoryLimitBytesDuringMeasurement"] is not None]),
             "peakHeapUsedBytes": repetition_statistics([item["peakHeapUsedBytes"] for item in samples if item["peakHeapUsedBytes"] is not None]),
             "peakHeapCommittedBytes": repetition_statistics([item["peakHeapCommittedBytes"] for item in samples if item["peakHeapCommittedBytes"] is not None]),
             "peakNonHeapUsedBytes": repetition_statistics([item["peakNonHeapUsedBytes"] for item in samples if item["peakNonHeapUsedBytes"] is not None]),
@@ -2083,54 +2977,65 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
             "meanCoordinatorActiveTrialCountDuringMeasurement": repetition_statistics([item["meanCoordinatorActiveTrialCountDuringMeasurement"] for item in samples if item["meanCoordinatorActiveTrialCountDuringMeasurement"] is not None]),
             "maximumCoordinatorActiveTrialCountDuringMeasurement": repetition_statistics([item["maximumCoordinatorActiveTrialCountDuringMeasurement"] for item in samples if item["maximumCoordinatorActiveTrialCountDuringMeasurement"] is not None]),
             "processCpuCoresDuringMeasurement": repetition_statistics([item["processCpuCoresDuringMeasurement"] for item in samples if item["processCpuCoresDuringMeasurement"] is not None]),
+            "simulationWorkerCpuCoresDuringMeasurement": repetition_statistics([item["simulationWorkerCpuCoresDuringMeasurement"] for item in samples if item["simulationWorkerCpuCoresDuringMeasurement"] is not None]),
             "gcPauseMilliseconds": repetition_statistics([item["gc"]["totalPauseMilliseconds"] for item in samples]),
             "profilingModes": sorted({item["profilingMode"] for item in samples}),
-            "trialDurationMilliseconds": {
-                "p50AcrossTrials": percentile([item["trialDurationP50Milliseconds"] for item in samples if item["trialDurationP50Milliseconds"] is not None], 0.5),
-                "p95AcrossTrials": percentile([item["trialDurationP95Milliseconds"] for item in samples if item["trialDurationP95Milliseconds"] is not None], 0.5),
-                "p99AcrossTrials": percentile([item["trialDurationP99Milliseconds"] for item in samples if item["trialDurationP99Milliseconds"] is not None], 0.5),
+            "workerExecutionDurationNanoseconds": {
+                "p50AcrossRepetitions": percentile([item["workerExecutionDurationP50Nanoseconds"] for item in samples if item["workerExecutionDurationP50Nanoseconds"] is not None], 0.50),
+                "p95AcrossRepetitions": percentile([item["workerExecutionDurationP95Nanoseconds"] for item in samples if item["workerExecutionDurationP95Nanoseconds"] is not None], 0.50),
+                "p99AcrossRepetitions": percentile([item["workerExecutionDurationP99Nanoseconds"] for item in samples if item["workerExecutionDurationP99Nanoseconds"] is not None], 0.50),
+            },
+            "playbackDurationMilliseconds": {
+                "p50AcrossRepetitions": percentile([item["playbackDurationP50Milliseconds"] for item in samples if item["playbackDurationP50Milliseconds"] is not None], 0.50),
+                "p95AcrossRepetitions": percentile([item["playbackDurationP95Milliseconds"] for item in samples if item["playbackDurationP95Milliseconds"] is not None], 0.50),
+                "p99AcrossRepetitions": percentile([item["playbackDurationP99Milliseconds"] for item in samples if item["playbackDurationP99Milliseconds"] is not None], 0.50),
             },
             "samples": samples,
         })
 
-    baselines = {(row["workloadId"], row["mode"], row["repetition"]): row for row in rows if row["topologyId"] == "single-jvm-1-slot"}
-    speedups = []
-    for row in rows:
-        baseline = baselines.get((row["workloadId"], row["mode"], row["repetition"]))
-        if baseline and row["topologyId"] != "single-jvm-1-slot" and row["measurementElapsedSeconds"] > 0:
-            speedups.append({
-                "workloadId": row["workloadId"], "mode": row["mode"], "topologyId": row["topologyId"],
-                "repetition": row["repetition"],
-                "pairedSpeedup": baseline["measurementElapsedSeconds"] / row["measurementElapsedSeconds"],
-            })
-    geometric_means = []
-    for topology in sorted({item["topologyId"] for item in speedups}):
-        per_workload = []
-        for workload in sorted({item["workloadId"] for item in speedups}):
-            ratios = [item["pairedSpeedup"] for item in speedups if item["topologyId"] == topology and item["workloadId"] == workload and item["mode"] == "fixed-work"]
-            if ratios:
-                per_workload.append(statistics.median(ratios))
-        if per_workload and all(value > 0 for value in per_workload):
-            geometric_means.append({"topologyId": topology, "geometricMeanOfPerWorkloadMedianSpeedup": statistics.geometric_mean(per_workload), "workloadCount": len(per_workload)})
+    fixed_work_comparisons, saturation_scaling, geometric_mean_fixed_work_speedups = calculate_topology_comparisons(rows)
+    for point_summary in point_summaries:
+        point_summary["comparison"] = comparison_summary_for_point(
+            point_summary, fixed_work_comparisons, saturation_scaling
+        )
+
+    verified_workloads = sorted({row["workloadId"] for row in rows})
+    workload_scope = (
+        "Single-workload screening only; topology conclusions must not be generalized to other games or agents."
+        if len(verified_workloads) == 1
+        else "Results apply only to the listed verified workloads; review per-workload regressions before drawing a topology conclusion."
+    )
     return {
         "schemaVersion": SCHEMA_VERSION,
         "campaignId": manifest["campaignId"],
         "analyzedAt": utc_now(),
         "eligibleForAnalysis": True,
         "sampleUnit": "repetition",
+        "workloadCoverage": {
+            "verifiedWorkloadCount": len(verified_workloads),
+            "workloads": verified_workloads,
+            "scope": workload_scope,
+        },
         "pointSummaries": point_summaries,
-        "pairedSpeedups": speedups,
-        "geometricMeanSpeedups": geometric_means,
+        "fixedWorkPairedSpeedups": fixed_work_comparisons,
+        "saturationScaling": saturation_scaling,
+        "geometricMeanFixedWorkSpeedups": geometric_mean_fixed_work_speedups,
         "rawRepetitions": rows,
         "perTrialDistributions": {
             "count": len(per_trial),
-            "durationP50Milliseconds": percentile([item["durationMilliseconds"] for item in per_trial], 0.50),
-            "durationP95Milliseconds": percentile([item["durationMilliseconds"] for item in per_trial], 0.95),
-            "durationP99Milliseconds": percentile([item["durationMilliseconds"] for item in per_trial], 0.99),
+            "workerExecutionDurationNanoseconds": {
+                "p50": percentile([item["workerExecutionDurationNanoseconds"] for item in per_trial if item["workerExecutionDurationNanoseconds"] is not None], 0.50),
+                "p95": percentile([item["workerExecutionDurationNanoseconds"] for item in per_trial if item["workerExecutionDurationNanoseconds"] is not None], 0.95),
+                "p99": percentile([item["workerExecutionDurationNanoseconds"] for item in per_trial if item["workerExecutionDurationNanoseconds"] is not None], 0.99),
+            },
+            "playbackDurationMilliseconds": {
+                "p50": percentile([item["playbackDurationMilliseconds"] for item in per_trial if item["playbackDurationMilliseconds"] is not None], 0.50),
+                "p95": percentile([item["playbackDurationMilliseconds"] for item in per_trial if item["playbackDurationMilliseconds"] is not None], 0.95),
+                "p99": percentile([item["playbackDurationMilliseconds"] for item in per_trial if item["playbackDurationMilliseconds"] is not None], 0.99),
+            },
         },
-        "interpretation": "Descriptive screening statistics only. Five repetitions are the minimum screening set; this output does not certify architecture safety or recommend a topology by itself.",
+        "interpretation": "Descriptive screening statistics only. Five repetitions are the minimum screening set; a single verified workload does not certify a general topology choice. This output does not certify architecture safety or recommend a topology by itself.",
     }
-
 
 def read_resource_samples(path: Path) -> list[dict[str, str]]:
     with path.open("r", encoding="utf-8", newline="") as stream:
@@ -2138,92 +3043,221 @@ def read_resource_samples(path: Path) -> list[dict[str, str]]:
 
 
 def write_summary_csv(path: Path, summary: dict[str, Any]) -> None:
-    fields = ["workloadId", "mode", "topologyId", "globalExecutionSlots", "repetitions", "measurementMedianSeconds", "measurementMinSeconds", "measurementMaxSeconds", "measurementStdevSeconds", "measurementMadSeconds", "measurementCv", "throughputMedian", "throughputMin", "throughputMax", "throughputStdev", "throughputMad", "throughputCv", "coordinatorMeanActiveTrialsMedian", "coordinatorMaximumActiveTrialsMedian", "peakRssMedianBytes", "peakHeapUsedMedianBytes", "peakHeapCommittedMedianBytes", "peakNonHeapUsedMedianBytes", "peakThreadsMedian", "gcCollectionsMedian", "gcTimeMedianMilliseconds", "trialP50Milliseconds", "trialP95Milliseconds", "trialP99Milliseconds"]
+    fields = [
+        "workloadId", "mode", "topologyId", "globalExecutionSlots", "repetitions",
+        "measurementMedianSeconds", "measurementMinSeconds", "measurementMaxSeconds",
+        "measurementStdevSeconds", "measurementMadSeconds", "measurementCv",
+        "throughputMedianTrialsPerSecond", "throughputMinTrialsPerSecond",
+        "throughputMaxTrialsPerSecond", "throughputStdevTrialsPerSecond",
+        "throughputMadTrialsPerSecond", "throughputCv",
+        "coordinatorMeanActiveTrialsMedian", "coordinatorMaximumActiveTrialsMedian",
+        "peakSimulationWorkerRssMedianBytesDuringMeasurement",
+        "meanSimulationWorkerRssMedianBytesDuringMeasurement",
+        "peakBuildToolRssMedianBytes", "peakBuildToolRssBeforeMeasurementMedianBytes",
+        "peakValidationHarnessRssMedianBytesDuringMeasurement",
+        "peakOtherProcessRssMedianBytesDuringMeasurement",
+        "completeProcessTreeRssSamplesMedian", "incompleteProcessTreeRssSamplesMedian",
+        "completeProcessTreeCpuSamplesMedian", "incompleteProcessTreeCpuSamplesMedian",
+        "peakAggregateProcessTreeRssMedianBytes",
+        "peakAggregateProcessTreeRssDuringMeasurementMedianBytes",
+        "peakCgroupMemoryCurrentMedianBytesDuringMeasurement", "cgroupMemoryLimitMedianBytesDuringMeasurement",
+        "peakHeapUsedMedianBytes", "peakHeapCommittedMedianBytes", "peakNonHeapUsedMedianBytes",
+        "peakThreadsMedian", "gcCollectionsMedian", "gcTimeMedianMilliseconds",
+        "workerExecutionP50Nanoseconds", "workerExecutionP95Nanoseconds", "workerExecutionP99Nanoseconds",
+        "playbackP50Milliseconds", "playbackP95Milliseconds", "playbackP99Milliseconds",
+        "processCpuCoresMedian", "simulationWorkerCpuCoresMedian",
+        "fixedWorkMeasurementCompletionTimeSpeedupMedian",
+        "fixedWorkEndToEndCompletionTimeSpeedupMedian",
+        "saturationThroughputSpeedupMedian", "saturationScalingEfficiencyMedian",
+    ]
     with path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         for item in summary["pointSummaries"]:
             elapsed = item["measurementElapsedSeconds"]
             throughput = item["throughputTrialsPerSecond"]
+            comparison = item["comparison"]
+            execution = item["workerExecutionDurationNanoseconds"]
+            playback = item["playbackDurationMilliseconds"]
             writer.writerow({
-                "workloadId": item["workloadId"], "mode": item["mode"], "topologyId": item["topologyId"], "globalExecutionSlots": item["globalExecutionSlots"], "repetitions": item["repetitions"],
-                "measurementMedianSeconds": elapsed["median"], "measurementMinSeconds": elapsed["minimum"], "measurementMaxSeconds": elapsed["maximum"], "measurementStdevSeconds": elapsed["sampleStandardDeviation"], "measurementMadSeconds": elapsed["medianAbsoluteDeviation"], "measurementCv": elapsed["coefficientOfVariation"],
-                "throughputMedian": throughput["median"], "throughputMin": throughput["minimum"], "throughputMax": throughput["maximum"], "throughputStdev": throughput["sampleStandardDeviation"], "throughputMad": throughput["medianAbsoluteDeviation"], "throughputCv": throughput["coefficientOfVariation"],
+                "workloadId": item["workloadId"], "mode": item["mode"], "topologyId": item["topologyId"],
+                "globalExecutionSlots": item["globalExecutionSlots"], "repetitions": item["repetitions"],
+                "measurementMedianSeconds": elapsed["median"], "measurementMinSeconds": elapsed["minimum"],
+                "measurementMaxSeconds": elapsed["maximum"], "measurementStdevSeconds": elapsed["sampleStandardDeviation"],
+                "measurementMadSeconds": elapsed["medianAbsoluteDeviation"], "measurementCv": elapsed["coefficientOfVariation"],
+                "throughputMedianTrialsPerSecond": throughput["median"], "throughputMinTrialsPerSecond": throughput["minimum"],
+                "throughputMaxTrialsPerSecond": throughput["maximum"], "throughputStdevTrialsPerSecond": throughput["sampleStandardDeviation"],
+                "throughputMadTrialsPerSecond": throughput["medianAbsoluteDeviation"], "throughputCv": throughput["coefficientOfVariation"],
                 "coordinatorMeanActiveTrialsMedian": item["meanCoordinatorActiveTrialCountDuringMeasurement"]["median"],
                 "coordinatorMaximumActiveTrialsMedian": item["maximumCoordinatorActiveTrialCountDuringMeasurement"]["median"],
-                "peakRssMedianBytes": item["peakAggregateRssBytes"]["median"],
+                "peakSimulationWorkerRssMedianBytesDuringMeasurement": item["peakSimulationWorkerRssBytesDuringMeasurement"]["median"],
+                "meanSimulationWorkerRssMedianBytesDuringMeasurement": item["meanSimulationWorkerRssBytesDuringMeasurement"]["median"],
+                "peakBuildToolRssMedianBytes": item["peakBuildToolRssBytes"]["median"],
+                "peakBuildToolRssBeforeMeasurementMedianBytes": item["peakBuildToolRssBytesBeforeMeasurement"]["median"],
+                "peakValidationHarnessRssMedianBytesDuringMeasurement": item["peakValidationHarnessRssBytesDuringMeasurement"]["median"],
+                "peakOtherProcessRssMedianBytesDuringMeasurement": item["peakOtherProcessRssBytesDuringMeasurement"]["median"],
+                "completeProcessTreeRssSamplesMedian": item["completeProcessTreeRssSampleCount"]["median"],
+                "incompleteProcessTreeRssSamplesMedian": item["incompleteProcessTreeRssSampleCount"]["median"],
+                "completeProcessTreeCpuSamplesMedian": item["completeProcessTreeCpuSampleCount"]["median"],
+                "incompleteProcessTreeCpuSamplesMedian": item["incompleteProcessTreeCpuSampleCount"]["median"],
+                "peakAggregateProcessTreeRssMedianBytes": item["peakAggregateProcessTreeRssBytes"]["median"],
+                "peakAggregateProcessTreeRssDuringMeasurementMedianBytes": item["peakAggregateProcessTreeRssBytesDuringMeasurement"]["median"],
+                "peakCgroupMemoryCurrentMedianBytesDuringMeasurement": item["peakCgroupMemoryCurrentBytesDuringMeasurement"]["median"],
+                "cgroupMemoryLimitMedianBytesDuringMeasurement": item["cgroupMemoryLimitBytesDuringMeasurement"]["median"],
                 "peakHeapUsedMedianBytes": item["peakHeapUsedBytes"]["median"],
                 "peakHeapCommittedMedianBytes": item["peakHeapCommittedBytes"]["median"],
                 "peakNonHeapUsedMedianBytes": item["peakNonHeapUsedBytes"]["median"],
                 "peakThreadsMedian": item["peakLiveThreadCount"]["median"],
                 "gcCollectionsMedian": item["totalGarbageCollectionCount"]["median"],
                 "gcTimeMedianMilliseconds": item["totalGarbageCollectionTimeMilliseconds"]["median"],
-                "trialP50Milliseconds": item["trialDurationMilliseconds"]["p50AcrossTrials"],
-                "trialP95Milliseconds": item["trialDurationMilliseconds"]["p95AcrossTrials"],
-                "trialP99Milliseconds": item["trialDurationMilliseconds"]["p99AcrossTrials"],
+                "workerExecutionP50Nanoseconds": execution["p50AcrossRepetitions"],
+                "workerExecutionP95Nanoseconds": execution["p95AcrossRepetitions"],
+                "workerExecutionP99Nanoseconds": execution["p99AcrossRepetitions"],
+                "playbackP50Milliseconds": playback["p50AcrossRepetitions"],
+                "playbackP95Milliseconds": playback["p95AcrossRepetitions"],
+                "playbackP99Milliseconds": playback["p99AcrossRepetitions"],
+                "processCpuCoresMedian": item["processCpuCoresDuringMeasurement"]["median"],
+                "simulationWorkerCpuCoresMedian": item["simulationWorkerCpuCoresDuringMeasurement"]["median"],
+                "fixedWorkMeasurementCompletionTimeSpeedupMedian": comparison["fixedWorkMeasurementCompletionTimeSpeedup"]["median"],
+                "fixedWorkEndToEndCompletionTimeSpeedupMedian": comparison["fixedWorkEndToEndCompletionTimeSpeedup"]["median"],
+                "saturationThroughputSpeedupMedian": comparison["saturationThroughputSpeedup"]["median"],
+                "saturationScalingEfficiencyMedian": comparison["saturationScalingEfficiency"]["median"],
             })
 
 
 def write_architecture_decision_report(path: Path, summary: dict[str, Any], manifest: dict[str, Any]) -> None:
+    format_value = lambda value, divisor=1.0, digits=3: "—" if value is None else f"{value / divisor:.{digits}f}"
     lines = [
         f"# Backend architecture decision report: {summary['campaignId']}",
         "",
         f"Generated: {summary['analyzedAt']}",
-        f"Campaign repetitions are summarized as independent samples; Trial-level percentiles are descriptive.",
+        "Repetitions are the independent samples for throughput and peak process memory; Trial-level percentiles are descriptive.",
         "",
-        "> This report is a screening artifact, not an architecture certification or a production-topology recommendation. "
-        "Production multi-slot defaults remain disabled until all explicit correctness, resource, and repeatability gates pass.",
+        "> This report is a screening artifact, not an architecture certification or production-topology recommendation. "
+        "Production multi-slot defaults remain disabled until correctness, resource, and repeatability gates pass.",
         "",
         "## Repetition summaries",
         "",
-        "| Workload | Mode | Topology | Repetitions | Median throughput (Trials/s) | Median elapsed (s) | Coordinator mean/max active Trials | Median peak RSS (GiB) | Median peak heap (GiB) | Median GC time (ms) | Median peak threads |",
-        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Workload | Mode | Topology | Repetitions | Median throughput (Trials/s) | Median elapsed (s) | Coordinator mean/max active Trials | Worker peak RSS during measurement (GiB) | Build-tool peak RSS before measurement (GiB) | Other-process peak RSS during measurement (GiB) | Full process-tree peak RSS (all phases, GiB) | Peak cgroup memory (GiB) | Peak heap (GiB) | GC time (ms) | Peak threads | Complete/incomplete RSS samples | Complete/incomplete CPU samples | Worker execution p50/p95/p99 (ms) |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for item in summary["pointSummaries"]:
         throughput = item["throughputTrialsPerSecond"].get("median")
         elapsed = item["measurementElapsedSeconds"].get("median")
-        rss = item["peakAggregateRssBytes"].get("median")
+        worker_rss = item["peakSimulationWorkerRssBytesDuringMeasurement"].get("median")
+        build_rss = item["peakBuildToolRssBytesBeforeMeasurement"].get("median")
+        other_rss = item["peakOtherProcessRssBytesDuringMeasurement"].get("median")
+        tree_rss = item["peakAggregateProcessTreeRssBytes"].get("median")
+        cgroup_rss = item["peakCgroupMemoryCurrentBytesDuringMeasurement"].get("median")
         heap = item["peakHeapUsedBytes"].get("median")
         gc_time = item["totalGarbageCollectionTimeMilliseconds"].get("median")
         threads = item["peakLiveThreadCount"].get("median")
         coordinator_mean = item["meanCoordinatorActiveTrialCountDuringMeasurement"].get("median")
         coordinator_maximum = item["maximumCoordinatorActiveTrialCountDuringMeasurement"].get("median")
-        fmt = lambda value, divisor=1.0: "—" if value is None else f"{value / divisor:.3f}"
-        coordinator_occupancy = f"{fmt(coordinator_mean)} / {fmt(coordinator_maximum)}"
+        complete_rss_samples = item["completeProcessTreeRssSampleCount"].get("median")
+        incomplete_rss_samples = item["incompleteProcessTreeRssSampleCount"].get("median")
+        complete_cpu_samples = item["completeProcessTreeCpuSampleCount"].get("median")
+        incomplete_cpu_samples = item["incompleteProcessTreeCpuSampleCount"].get("median")
+        execution = item["workerExecutionDurationNanoseconds"]
+        execution_percentiles = " / ".join(
+            format_value(execution[key], 1_000_000, 3)
+            for key in ("p50AcrossRepetitions", "p95AcrossRepetitions", "p99AcrossRepetitions")
+        )
+        coordinator_occupancy = f"{format_value(coordinator_mean)} / {format_value(coordinator_maximum)}"
         lines.append(
-            "| {workload} | {mode} | {topology} | {repetitions} | {throughput} | {elapsed} | {coordinator_occupancy} | {rss} | {heap} | {gc_time} | {threads} |".format(
-                workload=item["workloadId"],
-                mode=item["mode"],
-                topology=item["topologyId"],
-                repetitions=item["repetitions"],
-                throughput=fmt(throughput),
-                elapsed=fmt(elapsed),
-                coordinator_occupancy=coordinator_occupancy,
-                rss=fmt(rss, 1024**3),
-                heap=fmt(heap, 1024**3),
-                gc_time=fmt(gc_time),
-                threads=fmt(threads),
+            f"| {item['workloadId']} | {item['mode']} | {item['topologyId']} | {item['repetitions']} | "
+            f"{format_value(throughput)} | {format_value(elapsed)} | {coordinator_occupancy} | "
+            f"{format_value(worker_rss, 1024**3)} | {format_value(build_rss, 1024**3)} | "
+            f"{format_value(other_rss, 1024**3)} | {format_value(tree_rss, 1024**3)} | "
+            f"{format_value(cgroup_rss, 1024**3)} | "
+            f"{format_value(heap, 1024**3)} | "
+            f"{format_value(gc_time)} | {format_value(threads)} | "
+            f"{format_value(complete_rss_samples, digits=0)}/{format_value(incomplete_rss_samples, digits=0)} | "
+            f"{format_value(complete_cpu_samples, digits=0)}/{format_value(incomplete_cpu_samples, digits=0)} | "
+            f"{execution_percentiles} |"
+        )
+
+    lines.extend([
+        "",
+        "Worker peak RSS is sampled only from JVM simulation-worker processes during the measured phase. "
+        "Build-tool RSS is reported separately and is not attributed to the simulation worker. "
+        "Unclassified child processes remain in an explicit other-process category rather than being guessed to be workers. "
+        "Full process-tree RSS remains a whole-run diagnostic and includes every process role. "
+        "Only samples explicitly marked complete contribute to process-tree or role-specific RSS/CPU peaks; sample completeness counts are included in summary.csv.",
+        "",
+        "## Resource sample completeness",
+        "",
+        "The CSV and report show complete/incomplete process-tree RSS and CPU sample counts for every repetition. "
+        "A peak is left unavailable when no complete sample exists; incomplete totals are never presented as a complete process-tree measurement. "
+        "The RSS abort threshold is evaluated only against complete process-tree samples; cgroup memory and OOM counters remain independent safeguards.",
+        "",
+        "## Saturation execution safety policy",
+        "",
+        "Real saturation execution requires a readable finite cgroup/container memory limit, a positive aggregate process-tree RSS abort threshold, "
+        "and a positive cumulative cgroup CPU-throttling abort threshold. The RSS threshold plus application reserve must fit within the cgroup memory limit. "
+        "Dry-runs display policy blockers without launching work; real runs are refused until the policy is satisfied.",
+        "",
+        "## Workload scope",
+        "",
+        summary["workloadCoverage"]["scope"],
+        "",
+        "The single-JVM/multi-slot topology is the preferred scaling candidate; sharded JVM execution is retained only as an experimental process-isolation comparator.",
+        "",
+        "## Fixed-work paired completion-time speedups",
+        "",
+        "Fixed-work points execute the same amount of work. Ratios compare the single-JVM/one-slot baseline "
+        "with the candidate topology within the same workload and repetition.",
+        "",
+        "| Workload | Topology | Repetition | Measurement completion-time speedup | End-to-end completion-time speedup |",
+        "|---|---|---:|---:|---:|",
+    ])
+    if summary["fixedWorkPairedSpeedups"]:
+        for item in summary["fixedWorkPairedSpeedups"]:
+            lines.append(
+                f"| {item['workloadId']} | {item['topologyId']} | {item['repetition']} | "
+                f"{item['measurementCompletionTimeSpeedup']:.3f}× | "
+                f"{item['endToEndCompletionTimeSpeedup']:.3f}× |"
             )
-        )
-    lines.extend(["", "## Paired fixed-work speedups", "", "| Workload | Mode | Topology | Repetition | Paired speedup |", "|---|---|---|---:|---:|"])
-    for item in summary["pairedSpeedups"]:
-        lines.append(
-            f"| {item['workloadId']} | {item['mode']} | {item['topologyId']} | {item['repetition']} | {item['pairedSpeedup']:.3f}× |"
-        )
+    else:
+        lines.append("| No fixed-work topology comparisons in this campaign | — | — | — | — |")
+
+    lines.extend([
+        "",
+        "## Saturation throughput scaling",
+        "",
+        "Saturation total work increases with global execution slots. These ratios are throughput multipliers, "
+        "not fixed-work completion-time speedups. Scaling efficiency is throughput multiplier divided by the slot-scaling factor.",
+        "",
+        "| Workload | Topology | Repetition | Slots | Slot scaling factor | Throughput multiplier | Scaling efficiency |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ])
+    if summary["saturationScaling"]:
+        for item in summary["saturationScaling"]:
+            lines.append(
+                f"| {item['workloadId']} | {item['topologyId']} | {item['repetition']} | "
+                f"{item['globalExecutionSlots']} | {item['slotScalingFactor']:.3f}× | "
+                f"{item['throughputSpeedup']:.3f}× | {item['scalingEfficiency']:.1%} |"
+            )
+    else:
+        lines.append("| No saturation scaling comparisons in this campaign | — | — | — | — | — | — |")
+
+    workload_coverage = summary["workloadCoverage"]
     lines.extend([
         "",
         "## Evidence and limitations",
         "",
         f"- Architecture-freeze commit: `{manifest.get('architectureFreezeCommit', 'not recorded')}`.",
-        f"- Verified workload count: {len(manifest.get('sourceHashes', {}))}.",
-        f"- Profiling modes: {', '.join(manifest.get('runtime', {}).get('profilingMode', []) if isinstance(manifest.get('runtime', {}).get('profilingMode'), list) else [str(manifest.get('runtime', {}).get('profilingMode', 'unknown'))])}.",
-        "- Unprofiled measurements and intrusive JFR/NMT measurements must be interpreted separately.",
-        "- Agent randomness is only reproducible where the workload registry explicitly confirms supported seed control.",
+        f"- Verified workload count: {workload_coverage['verifiedWorkloadCount']}.",
+        f"- Workloads measured: {', '.join(workload_coverage['workloads'])}.",
+        f"- Scope: {workload_coverage['scope']}",
+        f"- Profiling mode: `{manifest.get('runtime', {}).get('profilingMode', 'unknown')}`.",
+        "- Unprofiled measurements and intrusive JFR/NMT measurements must be interpreted separately and belong to separate campaigns.",
+        "- Agent randomness is only reproducible where the workload registry explicitly confirms supported seed control; per-Trial seeds alone do not guarantee deterministic agent decisions.",
         "- A topology is not certified merely because it completed a benchmark; review trace invariants, memory admission, fault behavior, and per-workload regressions.",
+        "- The full process-tree peak RSS is diagnostic; compare JVM worker RSS during the measured phase when evaluating simulation memory.",
         "",
     ])
     atomic_write_text(path, "\n".join(lines))
-
 
 def command_run(args: argparse.Namespace) -> int:
     root = Path(__file__).resolve().parents[1]
@@ -2258,7 +3292,9 @@ def command_analyze(args: argparse.Namespace) -> int:
     summary = analyze_campaign(campaign)
     atomic_write_json(campaign / "summary.json", summary)
     write_summary_csv(campaign / "summary.csv", summary)
-    manifest = load_json(campaign / "campaign-manifest.json")
+    manifest = validate_campaign_manifest_schema(
+        load_json(campaign / "campaign-manifest.json")
+    )
     write_architecture_decision_report(campaign / "architecture-decision.md", summary, manifest)
     print(f"Analysis written to {campaign / 'summary.json'}")
     return 0
@@ -2274,14 +3310,13 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--modes")
     run.add_argument("--repetitions", type=int)
     run.add_argument("--trials", type=int)
-    run.add_argument("--seed-base", type=int)
     run.add_argument("--heap", help="override heap size, e.g. 1536MiB")
     run.add_argument("--profiling-mode", choices=("unprofiled", "jfr", "nmt", "jfr+nmt"))
     run.add_argument("--jvm-arg", action="append", default=[], help="append one JVM argument; repeat as needed")
     run.add_argument("--application-reserve", help="override application memory reserve, e.g. 1GiB")
     run.add_argument("--native-overhead-per-jvm", help="override per-JVM native memory allowance")
     run.add_argument("--minimum-available-memory", help="override required remaining memory")
-    run.add_argument("--max-aggregate-rss", help="abort when the measured process tree exceeds this RSS")
+    run.add_argument("--max-aggregate-rss", help="abort when a complete campaign process-tree RSS sample exceeds this limit")
     run.add_argument("--max-cpu-throttled-usec-delta", type=int, help="abort after this cgroup CPU throttling delta")
     run.add_argument("--output-dir")
     run.add_argument("--run-label")

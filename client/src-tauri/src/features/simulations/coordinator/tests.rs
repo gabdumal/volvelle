@@ -860,7 +860,7 @@ async fn dispatcher_runs_trials_on_distinct_workers_and_replenishes_freed_capaci
         }
     })
     .await
-    .expect("trial 2 did not complete before trial 1");
+    .expect("rial 2 did not complete before trial 1");
     second_worker.wait_for_call(2).await;
 
     first_worker.release();
@@ -2049,7 +2049,7 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_jvm_shard() {
         }
     })
     .await
-    .expect("two same-JVM Trial requests were not in flight concurrently");
+    .expect("two same-JVM trial requests were not in flight concurrently");
     assert_eq!(
         trials_with_two_requests_in_flight
             .iter()
@@ -2099,7 +2099,7 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_jvm_shard() {
             }
         })
         .await
-        .expect("the released same-JVM Trial did not persist its result");
+        .expect("the released same-JVM trial did not persist its result");
     }
 
     wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
@@ -2160,7 +2160,7 @@ async fn dispatcher_drains_active_trials_and_waits_for_memory_recovery_before_ne
         coordinator.execution_slot_capacity()
     );
 
-    // Confirmed pressure closes future admission but does not cancel the running Trial.
+    // Confirmed pressure closes future admission but does not cancel the running trial.
     coordinator.observe_available_memory_for_admission(Some(1));
     coordinator.observe_available_memory_for_admission(Some(1));
     assert_eq!(coordinator.effective_execution_slot_capacity(), 0);
@@ -2188,7 +2188,7 @@ async fn dispatcher_drains_active_trials_and_waits_for_memory_recovery_before_ne
         }
     })
     .await
-    .expect("the in-flight Trial should finish while new admission is closed");
+    .expect("the in-flight trial should finish while new admission is closed");
 
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 1);

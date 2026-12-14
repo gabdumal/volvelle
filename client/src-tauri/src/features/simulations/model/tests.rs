@@ -107,18 +107,13 @@ fn execution_limits_must_fit_the_signed_32_bit_ludii_api() {
 }
 
 #[test]
-fn internal_validation_builder_preserves_its_supplied_master_seed() {
-    let expected_master_seed = 20_261_214;
-    let simulation = Simulation::build_with_master_seed(
-        attributes(
-            SeedabilityOfRandomSource::Guaranteed,
-            SeedabilityOfRandomSource::Guaranteed,
-        ),
-        expected_master_seed,
-    )
-    .unwrap();
-
-    assert_eq!(simulation.configuration().master_seed, expected_master_seed);
+fn generated_trial_seeds_are_unique_signed_64_bit_values() {
+    let seeds = generate_unique_trial_seeds(512).unwrap();
+    assert_eq!(seeds.len(), 512);
+    assert_eq!(
+        seeds.iter().collect::<std::collections::HashSet<_>>().len(),
+        512
+    );
 }
 
 #[test]
@@ -162,14 +157,8 @@ fn invalid_annotation_update_does_not_partially_modify_the_simulation() {
 }
 
 #[test]
-fn derives_stable_trial_game_seeds_without_using_entity_identifiers() {
-    assert_eq!(derive_seed_of_trial(42, 1), -904_118_214_436_853_041);
-    assert_ne!(derive_seed_of_trial(42, 1), derive_seed_of_trial(42, 2));
-    assert_eq!(derive_seed_of_trial(42, 1), derive_seed_of_trial(42, 1));
-}
-#[test]
 fn cancelled_trial_can_be_persisted_without_a_result_after_worker_termination() {
-    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1).unwrap();
+    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1, 987_654_321).unwrap();
     trial.start().unwrap();
     trial.cancel(None).unwrap();
     assert_eq!(trial.status(), StatusOfTrial::Cancelled);
@@ -183,7 +172,7 @@ fn cancelled_trial_can_be_persisted_without_a_result_after_worker_termination() 
 
 #[test]
 fn skipped_trials_are_terminal_but_not_completed() {
-    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1).unwrap();
+    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1, 987_654_321).unwrap();
     trial
         .skip(TerminationReasonOfTrial::SimulationStopped)
         .unwrap();
@@ -192,18 +181,13 @@ fn skipped_trials_are_terminal_but_not_completed() {
 }
 
 #[test]
-fn each_simulation_gets_an_independent_master_seed_and_keeps_seedability_diagnostics() {
+fn simulation_keeps_seedability_diagnostics_without_a_simulation_level_seed() {
     let attributes = attributes(
         SeedabilityOfRandomSource::Guaranteed,
         SeedabilityOfRandomSource::NotGuaranteed,
     );
-    let first = Simulation::build(attributes.clone()).unwrap();
-    let second = Simulation::build(attributes).unwrap();
+    let first = Simulation::build(attributes).unwrap();
 
-    assert_ne!(
-        first.configuration().master_seed,
-        second.configuration().master_seed
-    );
     assert_eq!(
         first.configuration().assignments[0]
             .assessment_of_randomness
@@ -263,7 +247,7 @@ fn configuration_identity_does_not_depend_on_option_selection_order() {
 }
 
 #[test]
-fn fingerprint_excludes_master_seed_but_includes_the_effective_variant_and_agent_configuration() {
+fn fingerprint_includes_the_effective_variant_and_agent_configuration() {
     let first = Simulation::build(attributes(
         SeedabilityOfRandomSource::Guaranteed,
         SeedabilityOfRandomSource::Guaranteed,
@@ -393,7 +377,7 @@ fn failure_wins_a_race_with_a_pending_pause_and_completion_can_win_when_all_tria
 
 #[test]
 fn a_trial_cannot_be_counted_as_completed_when_it_reaches_the_turn_cap() {
-    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1).unwrap();
+    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1, 987_654_321).unwrap();
     trial.start().unwrap();
     let result = ResultOfTrial {
         termination_reason: TerminationReasonOfTrial::MaxTurnLimitReached,

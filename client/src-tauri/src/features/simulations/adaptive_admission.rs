@@ -1,4 +1,4 @@
-//! Runtime downshift of new Trial admission when measured memory headroom is low.
+//! Runtime downshift of new trial admission when measured memory headroom is low.
 //!
 //! The configured topology is an upper bound, not a promise to keep every slot busy.
 //! Existing Trials are never preempted: this policy only controls whether the coordinator
@@ -241,7 +241,7 @@ mod tests {
         policy.observe_available_memory(Some(severe_pressure));
         let change = policy
             .observe_available_memory(Some(severe_pressure))
-            .expect("confirmed severe pressure should stop new Trial admission");
+            .expect("confirmed severe pressure should stop new trial admission");
 
         assert_eq!(change.current_capacity, 0);
         assert_eq!(policy.maximum_capacity(), MAXIMUM_CAPACITY);

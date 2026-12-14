@@ -36,7 +36,7 @@ const apiOfMachine = {
     await executeMachineCommand<ResponseOfMachineSettings_Serialize>({
       command: async () => await commands.updateTrialSlotPreference({ preference }),
       commandIdentifier: "update_trial_slot_preference",
-      commandName: "save Trial-slot preference",
+      commandName: "save trial-slot preference",
       nameOfResource: "machine settings",
       schema: SCHEMA_OF_MACHINE_SETTINGS,
     }),

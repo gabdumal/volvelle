@@ -46,9 +46,9 @@ async fn deletes_terminal_simulations_and_their_trial_history_with_variant() {
 
     sqlx::query(
         "INSERT INTO simulations \
-         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+         (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
           json_of_configuration, count_of_trials_requested) \
-         VALUES (?, 'Simulation to delete', '', ?, 42, 'queued', 'fingerprint', '{}', 1)",
+         VALUES (?, 'Simulation to delete', '', ?, 'queued', 'fingerprint', '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())
@@ -56,8 +56,8 @@ async fn deletes_terminal_simulations_and_their_trial_history_with_variant() {
     .await
     .unwrap();
     sqlx::query(
-        "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, status) \
-         VALUES (?, ?, 1, 'pending')",
+        "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, seed_of_game, status) \
+         VALUES (?, ?, 1, 101, 'pending')",
     )
     .bind(id_of_trial.to_string())
     .bind(id_of_simulation.to_string())
@@ -107,9 +107,9 @@ async fn refuses_variant_deletion_while_a_simulation_is_non_terminal() {
 
     sqlx::query(
         "INSERT INTO simulations \
-         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+         (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
           json_of_configuration, count_of_trials_requested) \
-         VALUES (?, 'Queued simulation', '', ?, 42, 'queued', 'fingerprint', '{}', 1)",
+         VALUES (?, 'Queued simulation', '', ?, 'queued', 'fingerprint', '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())

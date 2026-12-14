@@ -1,7 +1,7 @@
-//! Bounded supervision of reusable Ludii JVM shards and their logical Trial slots.
+//! Bounded supervision of reusable Ludii JVM shards and their logical trial slots.
 //!
 //! Process permits account for JVM memory/lifecycle. Global and per-process slot permits
-//! account for Trial concurrency. An isolated lease occupies an otherwise-idle process
+//! account for trial concurrency. An isolated lease occupies an otherwise-idle process
 //! exclusively; a shared lease may overlap only with other requests classified as safe by
 //! the Rust coordinator and independently validated by the Kotlin adapter.
 
@@ -28,7 +28,7 @@ pub type FactoryOfLudiiTrialWorker =
 pub enum ModeOfLudiiTrialSlot {
     /// The Simulation's configuration passed the adapter-side concurrent-workload gate.
     Shared,
-    /// The Trial must be the only active request in its JVM process.
+    /// The trial must be the only active request in its JVM process.
     Isolated,
 }
 
@@ -61,11 +61,11 @@ struct EntryOfWorker {
     slot_indices_in_use: Mutex<HashSet<u32>>,
     is_exclusive: AtomicBool,
     is_shutdown: AtomicBool,
-    /// Retained for the full process-state lifetime, including outstanding Trial leases.
+    /// Retained for the full process-state lifetime, including outstanding trial leases.
     _process_permit: OwnedSemaphorePermit,
 }
 
-/// A logical Trial-slot lease. The process remains registered after this lease is dropped;
+/// A logical trial-slot lease. The process remains registered after this lease is dropped;
 /// only the per-process and global execution-slot permits are returned.
 pub struct LeaseOfLudiiSimulationWorker {
     pool: Arc<InnerOfWorkerPool>,
@@ -78,7 +78,7 @@ pub struct LeaseOfLudiiSimulationWorker {
 
 impl PoolOfLudiiSimulationWorkers {
     /// Creates a process-sharded pool. Process count controls JVM lifecycle/memory admission;
-    /// execution-slot capacity controls global Trial concurrency and may be smaller than the
+    /// execution-slot capacity controls global trial concurrency and may be smaller than the
     /// theoretical `process_capacity * slots_per_process` product.
     pub fn new_with_topology(
         factory: Arc<FactoryOfLudiiTrialWorker>,
@@ -108,7 +108,7 @@ impl PoolOfLudiiSimulationWorkers {
         }
     }
 
-    /// Acquires a logical Trial slot, waiting until a healthy shard has capacity.
+    /// Acquires a logical trial slot, waiting until a healthy shard has capacity.
     pub async fn acquire(
         &self,
         mode: ModeOfLudiiTrialSlot,
@@ -118,7 +118,7 @@ impl PoolOfLudiiSimulationWorkers {
             .ok_or_else(|| "The Ludii worker pool did not return an execution slot.".to_owned())
     }
 
-    /// Attempts to acquire a logical Trial slot without waiting for a process shard.
+    /// Attempts to acquire a logical trial slot without waiting for a process shard.
     /// The coordinator uses this while it has completed requests to persist: waiting here
     /// while holding a process-capacity waiter could otherwise prevent those completions
     /// from being processed and their leases from being released.
@@ -319,7 +319,7 @@ impl PoolOfLudiiSimulationWorkers {
         }
     }
 
-    /// Terminates every process, including shards currently held by logical Trial leases.
+    /// Terminates every process, including shards currently held by logical trial leases.
     /// After shutdown, new acquisitions fail and returned leases are discarded.
     pub fn shutdown_all(&self) {
         self.inner.execution_slot_permits.close();
@@ -344,7 +344,7 @@ impl PoolOfLudiiSimulationWorkers {
         tracing::info!("Shut down all registered Ludii JVM shards");
     }
 
-    /// Maximum number of concurrent Trial leases admitted by the application scheduler.
+    /// Maximum number of concurrent trial leases admitted by the application scheduler.
     pub fn execution_slot_capacity(&self) -> usize {
         self.inner.execution_slot_capacity
     }
@@ -365,7 +365,7 @@ impl PoolOfLudiiSimulationWorkers {
     }
 
     /// Counts acquired global execution permits, including startup and acquisitions waiting
-    /// for a free shard slot. The scheduler claims a Trial only after acquisition succeeds.
+    /// for a free shard slot. The scheduler claims a trial only after acquisition succeeds.
     pub fn count_of_leased_trial_slots(&self) -> usize {
         self.inner
             .execution_slot_capacity
@@ -454,7 +454,7 @@ impl LeaseOfLudiiSimulationWorker {
         self.slot_index
     }
 
-    /// Retires the entire JVM shard after a transport failure. Other Trial leases on the
+    /// Retires the entire JVM shard after a transport failure. Other trial leases on the
     /// same shard observe the closed connection and are independently persisted as failed.
     pub fn retire(&mut self) {
         let should_shutdown = if let Ok(mut state) = self.pool.state.lock() {
@@ -530,7 +530,7 @@ mod tests {
             &self,
             _request: &RequestToExecuteLudiiTrial,
         ) -> Result<ResponseOfLudiiTrialExecution, String> {
-            Err("trial execution is not used by pool tests".to_owned())
+            Err("Trial execution is not used by pool tests".to_owned())
         }
     }
 
@@ -800,7 +800,7 @@ mod tests {
             .try_acquire(ModeOfLudiiTrialSlot::Isolated)
             .await
             .unwrap()
-            .expect("an idle shard should admit an isolated Trial");
+            .expect("an idle shard should admit an isolated trial");
         assert_eq!(isolated_after_shared_drains.id(), shared_worker_id);
         assert_eq!(pool.count_of_leased_trial_slots(), 1);
     }
@@ -816,13 +816,13 @@ mod tests {
             .try_acquire(ModeOfLudiiTrialSlot::Isolated)
             .await
             .unwrap()
-            .expect("the second JVM shard should admit an isolated Trial");
+            .expect("the second JVM shard should admit an isolated trial");
         assert_ne!(isolated.id(), first_shared.id());
         assert_eq!(pool.count_of_processes(), 2);
         assert_eq!(count_of_creations.load(Ordering::SeqCst), 2);
 
         // Both processes are occupied: one by two shared Trials, the other by an
-        // exclusive Trial. The coordinator must receive `None`, not wait while holding
+        // exclusive trial. The coordinator must receive `None`, not wait while holding
         // a global slot that would prevent it from persisting completed work.
         let unavailable = pool
             .try_acquire(ModeOfLudiiTrialSlot::Shared)

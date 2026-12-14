@@ -1,6 +1,6 @@
 # Persistence and artifact storage architecture
 
-**Status:** Phase 3.5 fresh-schema implementation is in source. The database was intentionally dropped before this phase, so migration `001_initial_schema.sql` is the canonical schema for new installations. Focused Rust validation is still required. The Phase 6 benchmark, stress, and packaged-acceptance harness is implemented; live acceptance campaigns remain gated on the Phase 5 architecture freeze.
+**Status:** Phase 3.5 fresh-schema implementation and focused persistence/schema validation are recorded as passed in the Phase 5 freeze marker. The database was intentionally dropped before this phase, so migration `001_initial_schema.sql` is the canonical schema for new installations. The Phase 6 benchmark, stress, and packaged-acceptance harness is implemented; live acceptance campaigns are underway.
 
 This document describes the implemented storage boundaries and the decisions that govern future persistence work. SQLite is the durable domain store; it is not the live execution scheduler or a high-frequency event log.
 
@@ -93,6 +93,7 @@ This is the execution redesign's most important distinction.
 `trials_of_simulation` stores logical work:
 - Stable Trial ID and owning Simulation.
 - Trial number and logical status.
+- The Trial's signed 64-bit `seed_of_game`, generated independently from the OS CSPRNG, immutable after insert, and unique within the owning Simulation.
 - Termination reason, compact result JSON, and failure summary.
 - Creation/start/finish timestamps.
 
@@ -112,7 +113,8 @@ Constraints:
 - There is deliberately no unique index on `worker_instance_id` alone: many active Attempts may reference one JVM process UUID.
 - A physical Attempt's identity, process, slot, and start time are immutable.
 - Attempt history is deleted only with its logical Trial through the parent lifecycle cascade.
-- No retry policy is enabled by the schema. A future retry creates another Attempt for the same logical Trial and must reuse the Trial's stable seed inputs.
+- No retry policy is enabled by the schema. A future retry creates another Attempt for the same logical Trial and must reuse that Trial's immutable `seed_of_game`; the retry does not generate a new logical Trial seed.
+- A composite unique constraint on `(id_of_simulation, seed_of_game)` rejects duplicate game seeds inside one Simulation without requiring global uniqueness across separate Simulations. The Trial identity trigger protects the seed from updates.
 
 Trial has no worker/process identity in its domain model or response. The atomic claim returns a `ClaimOfTrial` containing the logical Trial and exact Attempt ID; finish, interruption, and recovery operations address that Attempt ID directly. Read models that need execution attribution query Attempt history.
 

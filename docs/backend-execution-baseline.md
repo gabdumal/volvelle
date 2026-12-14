@@ -6,19 +6,18 @@ The old reports were produced by a Kotlin benchmark application coordinated by a
 
 ## 1. Historical experiment boundaries
 
-The historical harness launched one independent JVM per benchmark worker. Each JVM reused its Ludii runtime but executed one Trial at a time. It invoked the Kotlin Ludii executor directly and did not include Rust scheduling, production JSON-RPC multiplexing, SQLite persistence, Tauri events, or frontend rendering. Ludii 1.3.14 was used as an unmodified dependency.
+The historical harness launched one independent JVM per benchmark worker. Each JVM reused its Ludii runtime but executed one trial at a time. It invoked the Kotlin Ludii executor directly and did not include Rust scheduling, production JSON-RPC multiplexing, SQLite persistence, Tauri events, or frontend rendering. Ludii 1.3.14 was used as an unmodified dependency.
 
 The two campaign modes answered different questions:
 
 - **Saturation:** each worker executed the same number of measured Trials, so total work grew with worker count. This measured throughput and resource pressure.
-- **Fixed work:** every process-count point executed the same measured Trial count and stable Trial identities. This measured completion time for equivalent work.
+- **Fixed work:** every process-count point executed the same measured trial count and stable trial identities. This measured completion time for equivalent work.
 
 The historical workload set comprised Tic-Tac-Toe Random, Tic-Tac-Toe UCT, Gavalata Random, Hex Random, Hex UCT, Minesweeper Random, Rock-Paper-Scissors simultaneous, Bajr Default, and Fox and Geese Default. The source archive did not include the separately supplied raw report bundle. The tables below preserve the reviewed aggregate results and recorded environment metadata.
 
 The historical report format included fields that are not part of Volvelle's current execution contract, including unused playout/per-agent seed values and a report schema marker. Those fields describe the old harness and are not current reproducibility guarantees or application API requirements.
 
 ## 2. Completed saturation campaign (2026-12-13)
-
 
 The campaign `4bc9ef6d2288e127` completed all **135 benchmark points**: nine workloads × three worker counts (1/2/4) × five repetitions. Every point completed on its first attempt; the 27 workload/worker groups each contain five repetitions. At 50 measured Trials per worker, this represents **15,750 measured Trials** across the campaign. The saved reports were revalidated with `--require-repetitions 5 --require-trials 50`; the analyzer produced 27 comparable groups. No rerun is needed to reproduce the aggregate from the saved JSON reports.
 
@@ -58,7 +57,7 @@ The table reports median measured-phase throughput in Trials/second and median p
 
 From two to four workers, throughput rose materially for Hex Random (+35.1%), Hex UCT (+73.8%), and Minesweeper Random (+36.5%). Gavalata (+6.9%) and Fox and Geese (+6.6%) improved modestly. Tic-Tac-Toe Random (-2.1%), Tic-Tac-Toe UCT (-16.2%), and Bajr (-1.5%) regressed; Rock-Paper-Scissors was effectively flat (+0.2%). Across all nine workloads, peak aggregate RSS grew by approximately 1.95×–2.49× from two to four workers.
 
-Four workers increased p95 Trial duration in **every** workload:
+Four workers increased p95 trial duration in **every** workload:
 
 | Workload | p95 at 2 workers | p95 at 4 workers |
 | --- | ---: | ---: |
@@ -72,7 +71,7 @@ Four workers increased p95 Trial duration in **every** workload:
 | Bajr Default | 107.6 ms | 218.3 ms |
 | Fox and Geese Default | 108.0 ms | 235.6 ms |
 
-Higher aggregate throughput therefore came with worse per-Trial tail latency and increased resource consumption.
+Higher aggregate throughput therefore came with worse per-trial tail latency and increased resource consumption.
 
 Four-worker host free-memory minima, aggregated across the five repetitions:
 
@@ -90,9 +89,9 @@ Four-worker host free-memory minima, aggregated across the five repetitions:
 
 These are host-level free-memory observations under the recorded machine state, not per-process limits. They show that Hex UCT and Hex Random four-worker runs approached host-memory exhaustion on this run host.
 
-The report's process CPU-time metric includes all JVM threads, not just the Trial-executing thread. One single-worker Tic-Tac-Toe Random result reported unexpectedly high process CPU consumption (about 4.26 cores); verify CPU accounting against OS-level process/thread measurements before using it to drive an adaptive scheduler. Some resource samples near process startup/exit are partial because a worker may disappear during `/proc` sampling. The analyzer preserves completeness information and does not treat a partial worker sample as a complete aggregate RSS sample; these edge samples are a small minority and do not invalidate the repeated campaign.
+The report's process CPU-time metric includes all JVM threads, not just the trial-executing thread. One single-worker Tic-Tac-Toe Random result reported unexpectedly high process CPU consumption (about 4.26 cores); verify CPU accounting against OS-level process/thread measurements before using it to drive an adaptive scheduler. Some resource samples near process startup/exit are partial because a worker may disappear during `/proc` sampling. The analyzer preserves completeness information and does not treat a partial worker sample as a complete aggregate RSS sample; these edge samples are a small minority and do not invalidate the repeated campaign.
 
-In a representative Hex UCT four-worker report, the summed `GAME_PREPARATION` phase was about 34.24 seconds and summed `PLAYBACK` was about 69.95 seconds across the 200 Trials. These are accumulated per-Trial phase durations across workers, not wall-clock phase times. Game preparation is therefore a candidate for optimization, but any cache/reuse proposal must preserve per-Trial mutable `Game`/`Context`/AI isolation.
+In a representative Hex UCT four-worker report, the summed `GAME_PREPARATION` phase was about 34.24 seconds and summed `PLAYBACK` was about 69.95 seconds across the 200 Trials. These are accumulated per-trial phase durations across workers, not wall-clock phase times. Game preparation is therefore a candidate for optimization, but any cache/reuse proposal must preserve per-trial mutable `Game`/`Context`/AI isolation.
 `GAME_PREPARATION` is the historical phase name in these retained reports. Current execution instrumentation separates source-metadata preparation, Option configuration, and configured Game compilation; the historical measurements and report bundles are unchanged.
 
 ### 2.3 JVM heap ceiling: an immediate resource-policy gap
@@ -105,13 +104,13 @@ A representative Hex UCT worker's sampled RSS grew from about 61 MiB after JVM b
 
 ### 2.4 Interpretation and decision
 
-- **Do not use logical CPU count alone to choose worker count.** Four processes improve throughput only for selected workloads; some regress or flatten, and all nine show worse p95 Trial latency.
+- **Do not use logical CPU count alone to choose worker count.** Four processes improve throughput only for selected workloads; some regress or flatten, and all nine show worse p95 trial latency.
 - **Do not infer safe production process/slot limits from this campaign.** It captured the pre-guardrail process-per-worker topology with no explicit heap cap or aggregate admission. Phase 0.5 adds source-level guardrails; validation of the final policy is deferred to the post-architecture campaign in `backend-testing-redesign.md`.
-- **Do not infer shared-JVM savings from aggregate RSS alone.** Some runtime/class-loading cost may be shared by a JVM, but Trial-specific Game/Context/AI/search state remains. The current campaign measures only one Trial per JVM at a time.
-- **Preserve two separate benchmark questions.** Saturation measures sustained throughput as work grows with concurrency. The completed fixed-work campaign in Section 9.5 compares the same stable Trial IDs and seeds across worker counts.
+- **Do not infer shared-JVM savings from aggregate RSS alone.** Some runtime/class-loading cost may be shared by a JVM, but trial-specific Game/Context/AI/search state remains. The current campaign measures only one trial per JVM at a time.
+- **Preserve two separate benchmark questions.** Saturation measures sustained throughput as work grows with concurrency. The completed fixed-work campaign in Section 9.5 compares the same stable trial IDs and seeds across worker counts.
 - **Keep tail latency visible.** Throughput by itself hides the observed p95 regressions.
 
-The complete report bundle contained the per-run JSON, Trial CSVs, logs, resource timelines, manifest, and aggregated `summary.csv`, under campaign fingerprint `4bc9ef6d2288e127`. It was supplied separately from the source archive; only the reviewed measurements and methodology are retained here. See [the redesign RFC](backend-execution-redesign.md) for the current implementation sequence.
+The complete report bundle contained the per-run JSON, trial CSVs, logs, resource timelines, manifest, and aggregated `summary.csv`, under campaign fingerprint `4bc9ef6d2288e127`. It was supplied separately from the source archive; only the reviewed measurements and methodology are retained here. See [the redesign RFC](backend-execution-redesign.md) for the current implementation sequence.
 
 ## 3. Completed fixed-work campaign — 2026-12-13
 
@@ -135,14 +134,14 @@ The following values are the median `wallDurationMilliseconds` across five repet
 | Tic-Tac-Toe Random | 2.579 | 2.531 | 3.408 |
 | Tic-Tac-Toe UCT | 3.381 | 3.235 | 4.510 |
 
-Across the nine workloads, the geometric mean of per-workload speedup calculated from full-run wall duration was **1.045× for 2 JVMs** and **0.750× for 4 JVMs**, relative to 1 JVM. The corresponding geometric means using only the common measured-execution interval were **1.242×** and **0.970×**. These are different metrics: process startup/warm-up overhead affects the former, while the latter isolates the measured Trial batch. Preserve both when interpreting this historical campaign; do not collapse them into one speedup number.
+Across the nine workloads, the geometric mean of per-workload speedup calculated from full-run wall duration was **1.045× for 2 JVMs** and **0.750× for 4 JVMs**, relative to 1 JVM. The corresponding geometric means using only the common measured-execution interval were **1.242×** and **0.970×**. These are different metrics: process startup/warm-up overhead affects the former, while the latter isolates the measured trial batch. Preserve both when interpreting this historical campaign; do not collapse them into one speedup number.
 
-The median across workload-level median resource values was approximately 0.73/1.24/2.40 GiB peak sampled aggregate worker RSS for 1/2/4 JVMs, respectively. The corresponding median workload p95 Trial durations were approximately 61/105/251 ms. The workload results are heterogeneous: Hex UCT benefits strongly from four processes, while several short workloads regress. There is no universal worker-count optimum in this campaign.
+The median across workload-level median resource values was approximately 0.73/1.24/2.40 GiB peak sampled aggregate worker RSS for 1/2/4 JVMs, respectively. The corresponding median workload p95 trial durations were approximately 61/105/251 ms. The workload results are heterogeneous: Hex UCT benefits strongly from four processes, while several short workloads regress. There is no universal worker-count optimum in this campaign.
 
 The summary report and manifest were the source of truth for full precision and all additional metrics. The report bundle was supplied separately from the repository; retain the original ZIP with the other campaign artifacts.
 
 ## 4. Interpretation for current work
 
-The historical evidence supports two durable conclusions: process count and logical execution concurrency are different resource dimensions, and higher throughput can come with materially worse Trial tail latency and memory pressure. It does not certify current resource admission, preparation reuse, same-JVM concurrency, or the production Rust/Kotlin lifecycle.
+The historical evidence supports two durable conclusions: process count and logical execution concurrency are different resource dimensions, and higher throughput can come with materially worse trial tail latency and memory pressure. It does not certify current resource admission, preparation reuse, same-JVM concurrency, or the production Rust/Kotlin lifecycle.
 
 Use the current architecture and [Phase 6 validation specification](backend-testing-redesign.md) for all new correctness, concurrency, resource, and performance claims. The legacy runner is deleted; no command in this document is intended to be executable.

@@ -3,8 +3,8 @@ use specta::Type;
 
 use super::{
     AttributesOfSimulation, ConfigurationOfSimulation, ErrorOfSimulation,
-    FingerprintOfSimulationConfiguration, fingerprint_of_configuration, generate_master_seed,
-    validate_attributes, validate_configuration,
+    FingerprintOfSimulationConfiguration, fingerprint_of_configuration, validate_attributes,
+    validate_configuration,
 };
 use crate::{
     features::simulations::validation::{NameOfSimulation, NotesOfSimulation},
@@ -72,16 +72,6 @@ pub struct Simulation {
 
 impl Simulation {
     pub fn build(attributes: AttributesOfSimulation) -> Result<Self, ErrorOfSimulation> {
-        let master_seed = generate_master_seed()?;
-        Self::build_with_master_seed(attributes, master_seed)
-    }
-
-    /// Builds an immutable Simulation with a caller-supplied seed for internal,
-    /// reproducible validation workflows. The frontend-facing creation path uses `build`.
-    pub(crate) fn build_with_master_seed(
-        attributes: AttributesOfSimulation,
-        master_seed: i64,
-    ) -> Result<Self, ErrorOfSimulation> {
         validate_attributes(&attributes)?;
 
         let mut assignments = attributes.assignments;
@@ -94,7 +84,6 @@ impl Simulation {
         let configuration = ConfigurationOfSimulation {
             variant: attributes.variant,
             count_of_trials_requested: attributes.count_of_trials_requested,
-            master_seed,
             max_turns_per_player: attributes.max_turns_per_player,
             assignments,
             assessment_of_game_randomness: attributes.assessment_of_game_randomness,

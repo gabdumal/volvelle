@@ -124,7 +124,7 @@ pub enum ErrorOfLudiiTrialExecution {
 ///
 /// Each request runs on Tokio's blocking pool without blocking a runtime thread.
 /// The caller may await multiple independent requests concurrently. Rust leases
-/// logical Trial slots from a process-sharded pool; several requests may share one
+/// logical trial slots from a process-sharded pool; several requests may share one
 /// process only when the coordinator and Kotlin adapter both allow the workload.
 /// Forceful process retirement releases every blocking RPC wait on that shard. This
 /// helper does not create, schedule, or supervise workers.

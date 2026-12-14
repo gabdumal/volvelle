@@ -7,7 +7,7 @@ pub async fn list_trials_of_simulation(
     id_of_simulation: IdOfSimulation,
 ) -> Result<Vec<Trial>, ErrorOfSimulationPersistence> {
     let rows = sqlx::query_as::<_, RowOfTrial>(
-        "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, json_of_result, \
+        "SELECT id, id_of_simulation, number_of_trial, seed_of_game, status, termination_reason, json_of_result, \
          message_of_failure, created_at, started_at, finished_at \
          FROM trials_of_simulation WHERE id_of_simulation = ? ORDER BY number_of_trial",
     )
@@ -85,7 +85,7 @@ pub async fn claim_next_pending_trial(
     .await?;
 
     let row = sqlx::query_as::<_, RowOfTrial>(
-        "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, json_of_result, \n         message_of_failure, created_at, started_at, finished_at \n         FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?",
+        "SELECT id, id_of_simulation, number_of_trial, seed_of_game, status, termination_reason, json_of_result, \n         message_of_failure, created_at, started_at, finished_at \n         FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?",
     )
     .bind(id_of_simulation.to_string())
     .bind(number_of_trial)
@@ -200,7 +200,7 @@ async fn finish_trial_with_attempt_status(
     }
 
     let row = sqlx::query_as::<_, RowOfTrial>(
-        "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, json_of_result, \
+        "SELECT id, id_of_simulation, number_of_trial, seed_of_game, status, termination_reason, json_of_result, \
          message_of_failure, created_at, started_at, finished_at \
          FROM trials_of_simulation WHERE id_of_simulation = ? AND number_of_trial = ?",
     )

@@ -1,7 +1,7 @@
 //! Machine-local preferences that affect Volvelle's simulation execution.
 //!
 //! Hardware capabilities are detected at runtime and are deliberately not persisted.
-//! Only application-controlled preferences, currently the global concurrent Trial-slot
+//! Only application-controlled preferences, currently the global concurrent trial-slot
 //! ceiling, are stored in Tauri's local Store.
 
 use std::sync::{Arc, RwLock};
@@ -57,13 +57,13 @@ impl PreferenceOfTrialSlots {
         match self {
             Self::AllAvailable => Ok(()),
             Self::Limited { limit: 0 } => {
-                Err("The concurrent Trial-slot limit must be at least one.".to_owned())
+                Err("The concurrent trial-slot limit must be at least one.".to_owned())
             }
             Self::Limited { limit } => {
                 let limit = usize::try_from(limit).unwrap_or(usize::MAX);
                 if limit > available_parallelism {
                     Err(format!(
-                        "The concurrent Trial-slot limit cannot exceed the {available_parallelism} execution slots currently available."
+                        "The concurrent trial-slot limit cannot exceed the {available_parallelism} execution slots currently available."
                     ))
                 } else {
                     Ok(())
@@ -72,7 +72,7 @@ impl PreferenceOfTrialSlots {
         }
     }
 
-    /// A persisted preference must never request zero Trial slots.
+    /// A persisted preference must never request zero trial slots.
     fn is_valid(self) -> bool {
         match self {
             Self::AllAvailable => true,
@@ -84,7 +84,7 @@ impl PreferenceOfTrialSlots {
 /// Rust-owned access to machine settings persisted outside the SQLite database.
 ///
 /// The in-memory preference is loaded once at startup and is the source used to
-/// configure the initial JVM process and Trial-slot pool. Saving a later preference does not resize the
+/// configure the initial JVM process and trial-slot pool. Saving a later preference does not resize the
 /// already-created pool; the next application launch applies it.
 pub struct StateOfMachineSettings {
     store: Option<Arc<Store<Wry>>>,
@@ -112,7 +112,7 @@ impl StateOfMachineSettings {
             .map_or_else(|_| PreferenceOfTrialSlots::default(), |value| *value)
     }
 
-    /// Saves a preference immediately. The running JVM process and Trial-slot pool are
+    /// Saves a preference immediately. The running JVM process and trial-slot pool are
     /// intentionally not resized; the saved value is applied when Volvelle is restarted.
     pub fn save_preference(
         &self,
@@ -138,7 +138,7 @@ fn load_preference_from_store(store: &Store<Wry>) -> PreferenceOfTrialSlots {
     if store.is_empty() {
         let preference = PreferenceOfTrialSlots::default();
         if let Err(error) = write_preference_to_store(store, preference) {
-            tracing::warn!(%error, "Could not initialize machine settings; using automatic Trial-slot allocation");
+            tracing::warn!(%error, "Could not initialize machine settings; using automatic trial-slot allocation");
         }
         return preference;
     }
@@ -146,7 +146,7 @@ fn load_preference_from_store(store: &Store<Wry>) -> PreferenceOfTrialSlots {
     match parse_preference(store.get(KEY_OF_TRIAL_SLOT_PREFERENCE)) {
         Ok(preference) => preference,
         Err(error) => {
-            tracing::warn!(%error, "Machine settings are invalid; using automatic Trial-slot allocation");
+            tracing::warn!(%error, "Machine settings are invalid; using automatic trial-slot allocation");
             PreferenceOfTrialSlots::default()
         }
     }
@@ -157,7 +157,7 @@ fn write_preference_to_store(
     preference: PreferenceOfTrialSlots,
 ) -> Result<(), String> {
     let value = serde_json::to_value(preference)
-        .map_err(|error| format!("Could not serialize the Trial-slot preference: {error}"))?;
+        .map_err(|error| format!("Could not serialize the trial-slot preference: {error}"))?;
     store.set(KEY_OF_TRIAL_SLOT_PREFERENCE, value);
     store
         .save()
@@ -166,11 +166,11 @@ fn write_preference_to_store(
 
 /// Parses the one canonical machine preference shape.
 fn parse_preference(value: Option<Value>) -> Result<PreferenceOfTrialSlots, String> {
-    let value = value.ok_or_else(|| "The Trial-slot preference is missing.".to_owned())?;
+    let value = value.ok_or_else(|| "The trial-slot preference is missing.".to_owned())?;
     let preference = serde_json::from_value::<PreferenceOfTrialSlots>(value)
-        .map_err(|error| format!("Could not parse the Trial-slot preference: {error}"))?;
+        .map_err(|error| format!("Could not parse the trial-slot preference: {error}"))?;
     if !preference.is_valid() {
-        return Err("The saved concurrent Trial-slot limit must be at least one.".to_owned());
+        return Err("The saved concurrent trial-slot limit must be at least one.".to_owned());
     }
     Ok(preference)
 }

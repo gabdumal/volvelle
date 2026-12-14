@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 describe("SectionOfPerformance", () => {
-  it("shows read-only machine information and the active Trial-slot allocation", async () => {
+  it("shows read-only machine information and the active trial-slot allocation", async () => {
     apiMocks.getSettings.mockResolvedValue(SETTINGS_OF_MACHINE);
 
     renderSectionOfPerformance();
@@ -71,9 +71,9 @@ describe("SectionOfPerformance", () => {
     expect(screen.getByText("Test OS")).toBeInTheDocument();
     expect(screen.getByText("30.6 GiB")).toBeInTheDocument();
     expect(screen.getByText("13.5 GiB")).toBeInTheDocument();
-    expect(screen.getByText("Current Trial-slot capacity")).toBeInTheDocument();
-    expect(screen.getByText("Saved Trial-slot capacity after restart")).toBeInTheDocument();
-    expect(screen.getAllByText("16 Trial slots")).toHaveLength(COUNT_OF_EXPECTED_CAPACITY_LABELS);
+    expect(screen.getByText("Current trial-slot capacity")).toBeInTheDocument();
+    expect(screen.getByText("Saved trial-slot capacity after restart")).toBeInTheDocument();
+    expect(screen.getAllByText("16 trial slots")).toHaveLength(COUNT_OF_EXPECTED_CAPACITY_LABELS);
     expect(screen.getByRole("radio", { name: /All available slots/u })).toBeChecked();
   });
 
@@ -87,16 +87,16 @@ describe("SectionOfPerformance", () => {
     renderSectionOfPerformance();
 
     await screen.findByText("Test CPU");
-    expect(screen.getAllByText("0 Trial slots")).toHaveLength(COUNT_OF_EXPECTED_CAPACITY_LABELS);
+    expect(screen.getAllByText("0 trial slots")).toHaveLength(COUNT_OF_EXPECTED_CAPACITY_LABELS);
     expect(
-      screen.getByText(/The current JVM memory budget leaves no Trial execution slots/u),
+      screen.getByText(/The current JVM memory budget leaves no trial execution slots/u),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/VOLVELLE_JVM_MAX_HEAP_MIB or free system memory/u),
     ).toBeInTheDocument();
   });
 
-  it("saves a lower custom Trial-slot preference without implying a live pool resize", async () => {
+  it("saves a lower custom trial-slot preference without implying a live pool resize", async () => {
     apiMocks.getSettings.mockResolvedValue(SETTINGS_OF_MACHINE);
     apiMocks.updateTrialSlotPreference.mockImplementation((preference: TrialSlotPreference) => ({
       ...SETTINGS_OF_MACHINE,
@@ -109,7 +109,7 @@ describe("SectionOfPerformance", () => {
 
     await screen.findByText("Test CPU");
     fireEvent.click(screen.getByRole("radio", { name: /Custom limit/u }));
-    fireEvent.change(screen.getByLabelText("Maximum concurrent Trial slots"), {
+    fireEvent.change(screen.getByLabelText("Maximum concurrent trial slots"), {
       target: { value: String(COUNT_OF_CUSTOM_TRIAL_SLOTS) },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -123,10 +123,10 @@ describe("SectionOfPerformance", () => {
     });
     expect(
       await screen.findByText(
-        "Saved locally. Restart Volvelle for the saved Trial-slot limit to take effect.",
+        "Saved locally. Restart Volvelle for the saved trial-slot limit to take effect.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("16 Trial slots")).toBeInTheDocument();
-    expect(screen.getByText("4 Trial slots")).toBeInTheDocument();
+    expect(screen.getByText("16 trial slots")).toBeInTheDocument();
+    expect(screen.getByText("4 trial slots")).toBeInTheDocument();
   });
 });

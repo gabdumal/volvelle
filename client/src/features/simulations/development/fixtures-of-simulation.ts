@@ -405,7 +405,7 @@ const REGISTERED_AGENTS = [
     registeredName: "Random",
     seedability: "NOT_GUARANTEED",
     seedabilityDetails:
-      "Ludii RandomAI uses ThreadLocalRandom, which is not controlled by the Trial game seed.",
+      "Ludii RandomAI uses ThreadLocalRandom, which is not controlled by the trial game seed.",
   },
   {
     className: "other.AI.UCT",

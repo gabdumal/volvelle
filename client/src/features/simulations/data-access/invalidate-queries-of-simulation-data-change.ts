@@ -49,7 +49,7 @@ const getQueryKeyPrefixesOfSimulationDataChanges = (
   };
 
   const addTrialsScope = (event: EventOfSimulationDataChanged): void => {
-    // Trial state drives detail status, progress summary, trial history, and Trial-slot occupancy.
+    // Trial state drives detail status, progress summary, trial history, and trial-slot occupancy.
     addSimulationScope(event);
     addSummaryScope(event);
     addPrefix(keysOfSimulation.queueStatus());

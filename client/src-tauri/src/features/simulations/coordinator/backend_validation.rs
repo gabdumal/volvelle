@@ -5,6 +5,7 @@
 //! client. It intentionally remains ignored during ordinary `cargo test` runs.
 
 use std::{
+    collections::BTreeMap,
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
@@ -28,7 +29,7 @@ use crate::{
         model::{
             AssessmentOfRandomSource, AssignmentOfAgentToPlayer, AttributesOfSimulation,
             ConfigurationOfAgent, DefaultsOfAgent, SeedabilityOfRandomSource, Simulation,
-            SnapshotOfVariant, StatusOfSimulation, derive_seed_of_trial,
+            SnapshotOfVariant, StatusOfSimulation,
         },
         operations, persistence,
         test_support::database_with_variant_using_source,
@@ -58,7 +59,8 @@ struct ConfigurationOfBackendValidationRun {
     workload: WorkloadOfBackendValidation,
     count_of_trials: u32,
     warmup_trial_count: u32,
-    master_seed: i64,
+    trial_seeds: Vec<i64>,
+    warmup_trial_seeds: Vec<i64>,
     mode: String,
     repetition: u32,
     process_capacity: usize,
@@ -117,7 +119,6 @@ struct ResultOfBackendValidationRun {
     completed_trials: u32,
     requested_warmup_trials: u32,
     completed_warmup_trials: u32,
-    master_seed: i64,
     source_sha256: String,
     option_configuration_sha256: String,
     agent_configuration_sha256: String,
@@ -189,6 +190,7 @@ impl WorkerOfBackendValidationProcess {
     fn start(
         configuration: &ConfigurationOfBackendValidationRun,
         shard_number: usize,
+        worker_trace_directory: &Path,
     ) -> Result<Arc<Self>, String> {
         let log_directory = configuration.run_directory.join("logs");
         fs::create_dir_all(&log_directory)
@@ -197,7 +199,6 @@ impl WorkerOfBackendValidationProcess {
         let stderr = File::create(&stderr_path)
             .map_err(|error| format!("Could not create worker stderr log: {error}"))?;
         let class_path = configuration.worker_library_directory.join("*");
-        let trace_directory = configuration.run_directory.join("events");
         if matches!(configuration.profiling_mode.as_str(), "jfr" | "jfr+nmt") {
             fs::create_dir_all(configuration.run_directory.join("profiles"))
                 .map_err(|error| format!("Could not create worker profile directory: {error}"))?;
@@ -228,7 +229,10 @@ impl WorkerOfBackendValidationProcess {
                 "VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS",
                 configuration.slots_per_process.to_string(),
             )
-            .env("VOLVELLE_BACKEND_TRACE_DIRECTORY", trace_directory)
+            .env(
+                "VOLVELLE_BACKEND_TRACE_DIRECTORY",
+                worker_trace_directory.as_os_str(),
+            )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::from(stderr));
@@ -313,12 +317,12 @@ impl ServiceForLudiiTrialExecution for WorkerOfBackendValidationProcess {
         let call = self
             .peer
             .request_typed(METHOD_OF_EXECUTE_LUDII_TRIAL, request)
-            .map_err(|error| format!("Could not dispatch Trial through JSON-RPC: {error}"))?;
+            .map_err(|error| format!("Could not dispatch trial through JSON-RPC: {error}"))?;
         let response = call
             .wait()
-            .map_err(|error| format!("The JSON-RPC Trial request failed: {error:?}"))?;
+            .map_err(|error| format!("The JSON-RPC trial request failed: {error:?}"))?;
         serde_json::from_str(response.as_str())
-            .map_err(|error| format!("Could not decode the Kotlin Trial response: {error}"))
+            .map_err(|error| format!("Could not decode the Kotlin trial response: {error}"))
     }
 }
 
@@ -409,7 +413,7 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     assert!(
         configuration.global_execution_slots
             <= configuration.process_capacity * configuration.slots_per_process,
-        "global Trial capacity cannot exceed the process/slot topology",
+        "global trial capacity cannot exceed the process/slot topology",
     );
     assert!(!configuration.workload.assignments.is_empty());
     assert!(
@@ -431,19 +435,26 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     );
     fs::create_dir_all(&configuration.run_directory)
         .expect("the per-run artifact directory must be creatable");
-    fs::create_dir_all(configuration.run_directory.join("events"))
-        .expect("the event directory must be creatable");
+    // The worker pool is shared by warm-up and measured Simulations, so all JVM
+    // lifecycle events belong to the campaign-level trace directory. Warm-up CSV
+    // artifacts are nested under `warmup/`, but their worker events are not.
+    let worker_trace_directory = configuration.run_directory.join("events");
+    fs::create_dir_all(&worker_trace_directory).expect("the event directory must be creatable");
 
     let started_at_unix_milliseconds = unix_time_milliseconds();
     let started_at = Instant::now();
     let (_database_directory, database, id_of_variant) =
         database_with_variant_using_source(&source).await;
     let configuration_for_factory = Arc::new(configuration.clone());
+    let worker_trace_directory_for_factory = worker_trace_directory.clone();
     let next_shard_number = Arc::new(AtomicUsize::new(1));
     let factory: Arc<FactoryOfLudiiTrialWorker> = Arc::new(move || {
         let shard_number = next_shard_number.fetch_add(1, Ordering::Relaxed);
-        let worker =
-            WorkerOfBackendValidationProcess::start(&configuration_for_factory, shard_number)?;
+        let worker = WorkerOfBackendValidationProcess::start(
+            &configuration_for_factory,
+            shard_number,
+            &worker_trace_directory_for_factory,
+        )?;
         Ok(worker as Arc<dyn WorkerOfLudiiTrialExecution>)
     });
     let coordinator = CoordinatorOfSimulations::with_worker_pool_topology(
@@ -471,7 +482,8 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         warmup_configuration.run_directory = configuration.run_directory.join("warmup");
         warmup_configuration.count_of_trials = configuration.warmup_trial_count;
         warmup_configuration.warmup_trial_count = 0;
-        warmup_configuration.master_seed = configuration.master_seed.wrapping_add(1);
+        warmup_configuration.trial_seeds = configuration.warmup_trial_seeds.clone();
+        warmup_configuration.warmup_trial_seeds.clear();
         fs::create_dir_all(&warmup_configuration.run_directory)
             .expect("the warm-up artifact directory must be creatable");
         let id_of_warmup_simulation = create_validation_simulation(
@@ -495,8 +507,13 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         abort_requested = warmup_simulation.status() == StatusOfSimulation::Paused
             || configuration.abort_file.exists();
         simulation_status = format!("{:?}", warmup_simulation.status());
-        let counts =
-            write_trial_artifacts(&database, id_of_warmup_simulation, &warmup_configuration).await;
+        let counts = write_trial_artifacts(
+            &database,
+            id_of_warmup_simulation,
+            &warmup_configuration,
+            &worker_trace_directory,
+        )
+        .await;
         completed_warmup_trials = counts.completed_trials;
         if !abort_requested {
             assert_eq!(
@@ -553,7 +570,13 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
                 measured_simulation.message_of_failure(),
             );
         }
-        let counts = write_trial_artifacts(&database, id_of_simulation, &configuration).await;
+        let counts = write_trial_artifacts(
+            &database,
+            id_of_simulation,
+            &configuration,
+            &worker_trace_directory,
+        )
+        .await;
         completed_trials = counts.completed_trials;
         if !abort_requested {
             assert_eq!(completed_trials, configuration.count_of_trials);
@@ -607,7 +630,6 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         completed_trials,
         requested_warmup_trials: configuration.warmup_trial_count,
         completed_warmup_trials,
-        master_seed: configuration.master_seed,
         source_sha256: source_hash,
         option_configuration_sha256,
         agent_configuration_sha256,
@@ -712,29 +734,40 @@ async fn create_validation_simulation(
             },
         })
         .collect();
-    let simulation = Simulation::build_with_master_seed(
-        AttributesOfSimulation {
-            name: name.to_owned(),
-            notes: "Generated by the Phase 6 backend validation driver.".to_owned(),
-            variant: SnapshotOfVariant {
-                id: stored_variant.id,
-                content_of_source: stored_variant.content_of_source,
-                fingerprint_of_source_content: stored_variant.fingerprint_of_source_content,
-                fingerprint: stored_variant.fingerprint,
-                selections: stored_variant.selections,
-            },
-            count_of_trials_requested: configuration.count_of_trials,
-            max_turns_per_player: configuration.workload.max_turns_per_player,
-            assignments,
-            assessment_of_game_randomness: AssessmentOfRandomSource {
-                seedability: configuration.workload.game_randomness_seedability,
-                details: configuration.workload.game_randomness_details.clone(),
-            },
-            version_of_ludii: configuration.expected_ludii_version.clone(),
-            version_of_java: configuration.expected_java_version.clone(),
+    assert_eq!(
+        configuration.trial_seeds.len(),
+        configuration.count_of_trials as usize,
+        "the validation seed plan must contain one seed per trial",
+    );
+    assert_eq!(
+        configuration
+            .trial_seeds
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        configuration.trial_seeds.len(),
+        "the validation seed plan must contain unique seeds within the Simulation",
+    );
+    let simulation = Simulation::build(AttributesOfSimulation {
+        name: name.to_owned(),
+        notes: "Generated by the Phase 6 backend validation driver.".to_owned(),
+        variant: SnapshotOfVariant {
+            id: stored_variant.id,
+            content_of_source: stored_variant.content_of_source,
+            fingerprint_of_source_content: stored_variant.fingerprint_of_source_content,
+            fingerprint: stored_variant.fingerprint,
+            selections: stored_variant.selections,
         },
-        configuration.master_seed,
-    )
+        count_of_trials_requested: configuration.count_of_trials,
+        max_turns_per_player: configuration.workload.max_turns_per_player,
+        assignments,
+        assessment_of_game_randomness: AssessmentOfRandomSource {
+            seedability: configuration.workload.game_randomness_seedability,
+            details: configuration.workload.game_randomness_details.clone(),
+        },
+        version_of_ludii: configuration.expected_ludii_version.clone(),
+        version_of_java: configuration.expected_java_version.clone(),
+    })
     .expect("the configured validation Simulation must be constructible");
 
     let identity_scope = format!(
@@ -748,17 +781,17 @@ async fn create_validation_simulation(
         .collect::<Vec<_>>();
 
     let id_of_simulation = *simulation.id();
-    persistence::insert_simulation_with_trial_ids(database, &simulation, &trial_ids)
-        .await
-        .expect("the validation Simulation and immutable Trial identities must be persisted");
-    let persisted_simulation = operations::get_simulation(database, id_of_simulation)
+    persistence::insert_simulation_with_trial_ids_and_seeds(
+        database,
+        &simulation,
+        &trial_ids,
+        &configuration.trial_seeds,
+    )
+    .await
+    .expect("the validation Simulation and immutable trial identities and seeds must be persisted");
+    operations::get_simulation(database, id_of_simulation)
         .await
         .expect("the validation Simulation must be readable after insertion");
-    assert_eq!(
-        persisted_simulation.configuration().master_seed,
-        configuration.master_seed,
-        "the configured validation master seed must be stored in the immutable snapshot",
-    );
     id_of_simulation
 }
 
@@ -789,16 +822,19 @@ fn deterministic_trial_id(campaign_id: &str, workload_id: &str, number_of_trial:
         bytes[15],
     );
     id.parse()
-        .expect("the deterministic UUID must be a valid Trial ID")
+        .expect("the deterministic UUID must be a valid trial ID")
 }
 
 async fn write_trial_artifacts(
     database: &sqlx::SqlitePool,
     id_of_simulation: IdOfSimulation,
     configuration: &ConfigurationOfBackendValidationRun,
+    worker_trace_directory: &Path,
 ) -> ResultOfBackendValidationRunCounts {
+    let execution_durations_nanoseconds =
+        read_worker_execution_durations_nanoseconds(worker_trace_directory);
     let rows = sqlx::query(
-        "SELECT trial.id, trial.number_of_trial, trial.status, trial.json_of_result, \
+        "SELECT trial.id, trial.number_of_trial, trial.seed_of_game, trial.status, trial.json_of_result, \
          attempt.id AS id_of_attempt, attempt.worker_instance_id, attempt.slot_index \
          FROM trials_of_simulation AS trial \
          LEFT JOIN trial_attempts AS attempt ON attempt.id_of_trial = trial.id \
@@ -807,9 +843,9 @@ async fn write_trial_artifacts(
     .bind(id_of_simulation.to_string())
     .fetch_all(database)
     .await
-    .expect("the validation Trial records must be queryable");
+    .expect("the validation trial records must be queryable");
     let mut csv = String::from(
-        "trialId,trialIndex,gameSeed,status,attemptId,workerInstanceId,slotIndex,durationMilliseconds,sourceSha256,optionConfigurationSha256,agentConfigurationSha256,ludiiJarSha256\n",
+        "trialId,trialIndex,gameSeed,status,attemptId,workerInstanceId,slotIndex,workerExecutionDurationNanoseconds,playbackDurationMilliseconds,sourceSha256,optionConfigurationSha256,agentConfigurationSha256,ludiiJarSha256\n",
     );
     let option_configuration_sha256 = hexadecimal_sha256(
         &serde_json::to_vec(&configuration.workload.option_selections)
@@ -831,6 +867,7 @@ async fn write_trial_artifacts(
     for row in rows {
         let id_of_trial: String = row.get("id");
         let number_of_trial: i64 = row.get("number_of_trial");
+        let seed_of_game: i64 = row.get("seed_of_game");
         let status: String = row.get("status");
         let result: Option<String> = row.get("json_of_result");
         let id_of_attempt: Option<String> = row.get("id_of_attempt");
@@ -839,20 +876,22 @@ async fn write_trial_artifacts(
         if status == "completed" || status == "truncated" {
             completed_trials += 1;
         }
-        let seed = derive_seed_of_trial(configuration.master_seed, number_of_trial as u32);
         let duration = result
             .as_deref()
             .and_then(|value| serde_json::from_str::<Value>(value).ok())
             .and_then(|value| value.get("durationInMilliseconds").and_then(Value::as_u64));
         csv.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
             csv_field(&id_of_trial),
             number_of_trial,
-            seed,
+            seed_of_game,
             csv_field(&status),
             csv_field(id_of_attempt.as_deref().unwrap_or("")),
             csv_field(worker_instance_id.as_deref().unwrap_or("")),
             slot_index.map_or_else(String::new, |value| value.to_string()),
+            execution_durations_nanoseconds
+                .get(&id_of_trial)
+                .map_or_else(String::new, u64::to_string),
             duration.map_or_else(String::new, |value| value.to_string()),
             configuration.workload.source_sha256,
             option_configuration_sha256,
@@ -861,8 +900,61 @@ async fn write_trial_artifacts(
         ));
     }
     let path = configuration.run_directory.join("trials.csv");
-    fs::write(path, csv).expect("the Trial artifact must be persisted");
+    fs::write(path, csv).expect("the trial artifact must be persisted");
     ResultOfBackendValidationRunCounts { completed_trials }
+}
+
+/// Reads worker execution intervals using monotonic timestamps from each JVM's own trace.
+/// The interval includes request execution from `execution_started` through its terminal
+/// event, but excludes coordinator admission and persistence time.
+fn read_worker_execution_durations_nanoseconds(events_directory: &Path) -> BTreeMap<String, u64> {
+    let mut started: BTreeMap<String, (u64, u64)> = BTreeMap::new();
+    let mut durations = BTreeMap::new();
+    let Ok(entries) = fs::read_dir(events_directory) else {
+        return durations;
+    };
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("jvm-") && name.ends_with(".jsonl"))
+        {
+            continue;
+        }
+        let Ok(contents) = fs::read_to_string(path) else {
+            continue;
+        };
+        for line in contents.lines() {
+            let Ok(event) = serde_json::from_str::<Value>(line) else {
+                continue;
+            };
+            let (Some(trial_id), Some(process_id), Some(monotonic_nanoseconds)) = (
+                event.get("trialId").and_then(Value::as_str),
+                event.get("processId").and_then(Value::as_u64),
+                event.get("monotonicNanoseconds").and_then(Value::as_u64),
+            ) else {
+                continue;
+            };
+
+            match event.get("eventType").and_then(Value::as_str) {
+                Some("execution_started") => {
+                    started.insert(trial_id.to_owned(), (process_id, monotonic_nanoseconds));
+                }
+                Some("execution_completed" | "execution_failed" | "execution_cancelled") => {
+                    if let Some((started_process_id, started_at)) = started.remove(trial_id)
+                        && started_process_id == process_id
+                        && let Some(duration) = monotonic_nanoseconds.checked_sub(started_at)
+                    {
+                        durations.insert(trial_id.to_owned(), duration);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    durations
 }
 
 struct ResultOfBackendValidationRunCounts {
@@ -944,9 +1036,14 @@ fn feed_stdout_bytes_into_endpoint(
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, time::SystemTime};
+
     use crate::shared::domain::text::{MAX_GRAPHEMES_OF_NAME, count_graphemes};
 
-    use super::{NAME_OF_MEASURED_VALIDATION_SIMULATION, NAME_OF_WARMUP_VALIDATION_SIMULATION};
+    use super::{
+        NAME_OF_MEASURED_VALIDATION_SIMULATION, NAME_OF_WARMUP_VALIDATION_SIMULATION,
+        read_worker_execution_durations_nanoseconds,
+    };
 
     #[test]
     fn generated_simulation_names_respect_the_domain_name_limit() {
@@ -959,5 +1056,76 @@ mod tests {
                 "validation simulation name exceeds the domain limit: {name}"
             );
         }
+    }
+
+    #[test]
+    fn worker_execution_duration_uses_one_jvms_monotonic_clock() {
+        let nonce = SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock must be after the Unix epoch")
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "volvelle-worker-duration-{}-{nonce}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&directory).expect("the temporary trace directory must be created");
+        let trace = directory.join("jvm-41.jsonl");
+        fs::write(
+            &trace,
+            concat!(
+                "{\"processId\":41,\"trialId\":\"trial-1\",\"eventType\":\"execution_started\",\"monotonicNanoseconds\":100}\n",
+                "{\"processId\":42,\"trialId\":\"trial-2\",\"eventType\":\"execution_started\",\"monotonicNanoseconds\":200}\n",
+                "{\"processId\":41,\"trialId\":\"trial-1\",\"eventType\":\"execution_completed\",\"monotonicNanoseconds\":123556}\n",
+                "{\"processId\":43,\"trialId\":\"trial-2\",\"eventType\":\"execution_completed\",\"monotonicNanoseconds\":300000}\n"
+            ),
+        )
+        .expect("the temporary trace must be written");
+
+        let durations = read_worker_execution_durations_nanoseconds(&directory);
+
+        assert_eq!(durations.get("trial-1"), Some(&123_456));
+        assert!(!durations.contains_key("trial-2"));
+        fs::remove_dir_all(directory).expect("the temporary trace directory must be removed");
+    }
+
+    #[test]
+    fn shared_worker_trace_contains_warmup_and_measured_trial_durations() {
+        let nonce = SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock must be after the Unix epoch")
+            .as_nanos();
+        let run_directory = std::env::temp_dir().join(format!(
+            "volvelle-shared-worker-trace-{}-{nonce}",
+            std::process::id()
+        ));
+        let worker_trace_directory = run_directory.join("events");
+        let warmup_artifact_directory = run_directory.join("warmup");
+        fs::create_dir_all(&worker_trace_directory)
+            .expect("the campaign worker trace directory must be created");
+        fs::create_dir_all(&warmup_artifact_directory)
+            .expect("the warm-up artifact directory must be created");
+        let trace = worker_trace_directory.join("jvm-41.jsonl");
+        fs::write(
+            &trace,
+            concat!(
+                "{\"processId\":41,\"trialId\":\"warmup-trial-1\",\"eventType\":\"execution_started\",\"monotonicNanoseconds\":100}\n",
+                "{\"processId\":41,\"trialId\":\"warmup-trial-1\",\"eventType\":\"execution_completed\",\"monotonicNanoseconds\":200}\n",
+                "{\"processId\":41,\"trialId\":\"measured-trial-1\",\"eventType\":\"execution_started\",\"monotonicNanoseconds\":300}\n",
+                "{\"processId\":41,\"trialId\":\"measured-trial-1\",\"eventType\":\"execution_completed\",\"monotonicNanoseconds\":500}\n"
+            ),
+        )
+        .expect("the shared worker trace must be written");
+
+        let durations = read_worker_execution_durations_nanoseconds(&worker_trace_directory);
+
+        assert_eq!(durations.get("warmup-trial-1"), Some(&100));
+        assert_eq!(durations.get("measured-trial-1"), Some(&200));
+        assert!(
+            read_worker_execution_durations_nanoseconds(&warmup_artifact_directory.join("events"))
+                .is_empty(),
+            "warm-up artifact directories do not own separate worker event traces"
+        );
+        fs::remove_dir_all(run_directory)
+            .expect("the temporary campaign directory must be removed");
     }
 }

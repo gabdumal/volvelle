@@ -14,7 +14,7 @@ use super::{
     errors::CommandErrorOfMachineSettings,
 };
 
-/// Returns the startup machine-capability snapshot and the saved/running Trial-slot settings.
+/// Returns the startup machine-capability snapshot and the saved/running trial-slot settings.
 #[tauri::command]
 pub fn get_machine_settings(
     capabilities: State<'_, CapabilitiesOfMachine>,
@@ -31,7 +31,7 @@ pub fn get_machine_settings(
     )
 }
 
-/// Persists a machine-local Trial-slot preference for the next application launch.
+/// Persists a machine-local trial-slot preference for the next application launch.
 /// The running JVM shard pool is not resized during the current session.
 #[tauri::command]
 pub fn update_trial_slot_preference(

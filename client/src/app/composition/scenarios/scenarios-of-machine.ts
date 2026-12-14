@@ -38,7 +38,7 @@ export const SCENARIOS_OF_MACHINE_SETTINGS = {
     mutations: {
       "machine:update-trial-slot-preference": {
         delayMs: MILLISECONDS_OF_TRIAL_SLOT_PREFERENCE_SAVE_ERROR_DELAY,
-        error: { message: "The Trial-slot preference could not be saved." },
+        error: { message: "The trial-slot preference could not be saved." },
         state: "error",
       },
     },

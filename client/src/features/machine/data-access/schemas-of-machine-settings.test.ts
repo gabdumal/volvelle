@@ -29,7 +29,7 @@ const MACHINE_SETTINGS = {
 };
 
 describe("machine settings schemas", () => {
-  it("accepts machine capabilities and automatic Trial-slot allocation", () => {
+  it("accepts machine capabilities and automatic trial-slot allocation", () => {
     expect(SCHEMA_OF_MACHINE_SETTINGS.safeParse(MACHINE_SETTINGS).success).toBe(true);
   });
 
@@ -96,7 +96,7 @@ describe("machine settings schemas", () => {
     ).toBe(false);
   });
 
-  it("accepts a custom Trial-slot limit", () => {
+  it("accepts a custom trial-slot limit", () => {
     expect(
       SCHEMA_OF_TRIAL_SLOT_PREFERENCE.safeParse({
         limit: COUNT_OF_CUSTOM_TRIAL_SLOTS,
@@ -105,13 +105,13 @@ describe("machine settings schemas", () => {
     ).toBe(true);
   });
 
-  it("rejects a zero custom Trial-slot limit", () => {
+  it("rejects a zero custom trial-slot limit", () => {
     expect(SCHEMA_OF_TRIAL_SLOT_PREFERENCE.safeParse({ limit: 0, mode: "limited" }).success).toBe(
       false,
     );
   });
 
-  it("accepts zero Trial-slot capacity when memory admission rejects JVM processes", () => {
+  it("accepts zero trial-slot capacity when memory admission rejects JVM processes", () => {
     expect(
       SCHEMA_OF_MACHINE_SETTINGS.safeParse({
         ...MACHINE_SETTINGS,
@@ -121,7 +121,7 @@ describe("machine settings schemas", () => {
     ).toBe(true);
   });
 
-  it("rejects a negative Trial-slot capacity", () => {
+  it("rejects a negative trial-slot capacity", () => {
     expect(
       SCHEMA_OF_MACHINE_SETTINGS.safeParse({
         ...MACHINE_SETTINGS,

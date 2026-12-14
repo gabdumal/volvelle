@@ -9,7 +9,6 @@ pub(super) struct RowOfSimulation {
     id: String,
     name: String,
     notes: String,
-    master_seed: i64,
     json_of_configuration: String,
     fingerprint_of_configuration: String,
     status: String,
@@ -34,6 +33,7 @@ pub(super) struct RowOfTrial {
     id: String,
     id_of_simulation: String,
     number_of_trial: i64,
+    seed_of_game: i64,
     status: String,
     termination_reason: Option<String>,
     json_of_result: Option<String>,
@@ -89,12 +89,6 @@ pub(super) fn build_simulation_from_row(
     })?;
     let configuration: ConfigurationOfSimulation =
         serde_json::from_str(&row.json_of_configuration)?;
-    if configuration.master_seed != row.master_seed {
-        return Err(ErrorOfSimulationPersistence::InvalidStoredData(
-            "The stored master seed column does not match the immutable configuration snapshot"
-                .to_owned(),
-        ));
-    }
     let fingerprint = FingerprintOfSimulationConfiguration(row.fingerprint_of_configuration);
     let status = parse_simulation_status(&row.status)?;
     Ok(Simulation::reconstitute(
@@ -142,6 +136,7 @@ pub(super) fn build_trial_from_row(row: RowOfTrial) -> Result<Trial, ErrorOfSimu
         AttributesOfReconstitutedTrial {
             id_of_simulation,
             number,
+            seed_of_game: row.seed_of_game,
             status: parse_trial_status(&row.status)?,
             termination_reason: row
                 .termination_reason

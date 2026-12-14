@@ -1,6 +1,6 @@
 //! Read-only hardware capabilities and live system resource measurements.
 //!
-//! CPU measurements are informational. Volvelle configures global Trial-slot capacity
+//! CPU measurements are informational. Volvelle configures global trial-slot capacity
 //! through its machine preference, derives JVM shard count separately, and applies a
 //! Rust-owned estimated process-memory admission budget; CPU scheduling and actual RSS
 //! remain under OS control.
@@ -20,7 +20,7 @@ pub fn available_parallelism_of_process() -> usize {
         .max(1)
 }
 
-/// Hardware facts used to describe the machine and choose an automatic Trial-slot ceiling.
+/// Hardware facts used to describe the machine and choose an automatic trial-slot ceiling.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapabilitiesOfMachine {
     pub cpu_model: String,
@@ -84,7 +84,7 @@ pub struct UsageOfMachineResources {
     pub total_memory_bytes: u64,
     #[serde(serialize_with = "serialize_memory_bytes_as_decimal_string")]
     pub available_memory_bytes: u64,
-    /// The current runtime-admitted Trial ceiling and its immutable startup maximum.
+    /// The current runtime-admitted trial ceiling and its immutable startup maximum.
     pub effective_trial_slot_capacity: u32,
     pub maximum_trial_slot_capacity: u32,
     /// Internal signal quality; it is intentionally not part of the frontend event.

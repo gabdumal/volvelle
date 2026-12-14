@@ -311,7 +311,7 @@ pub fn run() {
             let store_of_machine_settings = match application.store(FILE_NAME_OF_MACHINE_SETTINGS) {
                 Ok(store) => Some(store),
                 Err(error) => {
-                    tracing::warn!(%error, "Could not open machine settings store; automatic Trial-slot allocation will be used");
+                    tracing::warn!(%error, "Could not open machine settings store; automatic trial-slot allocation will be used");
                     None
                 }
             };
@@ -351,7 +351,7 @@ pub fn run() {
                     requested_execution_slot_capacity,
                     process_capacity = capacity_of_ludii_workers.process_capacity,
                     execution_slot_capacity = capacity_of_ludii_workers.execution_slot_capacity,
-                    "The global JVM memory budget reduced the requested Trial-slot capacity"
+                    "The global JVM memory budget reduced the requested trial-slot capacity"
                 );
             }
             application.manage(capabilities_of_machine);

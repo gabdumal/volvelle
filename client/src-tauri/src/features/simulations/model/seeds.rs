@@ -1,8 +1,8 @@
+use std::collections::HashSet;
+
 use sha2::{Digest, Sha256};
 
-use super::{
-    DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT, DOMAIN_SEPARATOR_OF_TRIAL_SEED, ErrorOfSimulation,
-};
+use super::{DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT, ErrorOfSimulation};
 
 /// Hashes the exact immutable `.lud` source content using a domain-separated digest.
 pub fn fingerprint_of_ludii_source(content: &str) -> String {
@@ -18,26 +18,26 @@ pub fn fingerprint_of_ludii_source(content: &str) -> String {
     format!("sha256:{hexadecimal_digest}")
 }
 
-/// Generate a fresh master seed from the operating system random source.
-/// This value is internal to a simulation and is never accepted from the GUI.
-pub(super) fn generate_master_seed() -> Result<i64, ErrorOfSimulation> {
-    let mut bytes = [0_u8; 8];
-    getrandom::fill(&mut bytes)
-        .map_err(|error| ErrorOfSimulation::MasterSeedGenerationFailed(error.to_string()))?;
-    Ok(i64::from_be_bytes(bytes))
-}
+/// Generates a fresh, unique signed 64-bit game seed for every trial in one Simulation.
+/// Seeds come directly from the OS CSPRNG and are not derived from configuration,
+/// Trial number, entity IDs, time, or worker topology.
+pub(crate) fn generate_unique_trial_seeds(
+    count_of_trials: u32,
+) -> Result<Vec<i64>, ErrorOfSimulation> {
+    let capacity = usize::try_from(count_of_trials)
+        .map_err(|_| ErrorOfSimulation::InvalidRequestedTrialCount)?;
+    let mut seeds = Vec::with_capacity(capacity);
+    let mut unique_seeds = HashSet::with_capacity(capacity);
 
-/// Derives a stable Ludii game seed from the master seed and Trial number.
-/// Derivation is independent of worker identity, execution order and entity IDs.
-pub fn derive_seed_of_trial(master_seed: i64, number_of_trial: u32) -> i64 {
-    let mut digest = Sha256::new();
-    digest.update(DOMAIN_SEPARATOR_OF_TRIAL_SEED);
-    digest.update(master_seed.to_be_bytes());
-    digest.update(number_of_trial.to_be_bytes());
-    let digest = digest.finalize();
-    i64::from_be_bytes(
-        digest[..8]
-            .try_into()
-            .expect("SHA-256 contains at least eight bytes"),
-    )
+    while seeds.len() < capacity {
+        let mut bytes = [0_u8; 8];
+        getrandom::fill(&mut bytes)
+            .map_err(|error| ErrorOfSimulation::TrialSeedGenerationFailed(error.to_string()))?;
+        let seed = i64::from_be_bytes(bytes);
+        if unique_seeds.insert(seed) {
+            seeds.push(seed);
+        }
+    }
+
+    Ok(seeds)
 }

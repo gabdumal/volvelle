@@ -6,9 +6,9 @@ The desktop application uses React, TypeScript, TanStack Router/Query/Form, Taur
 
 ## Application overview
 
-The root route (`/`) is a lightweight Overview page. The global simulation queue is at `/simulations/`; its Usage section shows system CPU and memory measurements and current Trial-slot utilization. Exactly one Simulation runs at a time. Rust dispatches its Trials across reusable, supervised JVM shards with independent process and logical-slot limits. Same-JVM sharing is experimental and restricted to a narrowly reviewed workload; other workloads receive exclusive JVM-shard leases.
+The root route (`/`) is a lightweight Overview page. The global simulation queue is at `/simulations/`; its Usage section shows system CPU and memory measurements and current Trial-slot utilization. Exactly one Simulation runs at a time. Rust dispatches its Trials through reusable JVM workers with separate process and logical-slot limits. The preferred scaling candidate is multiple eligible Trial slots in one JVM; supervised JVM shards remain an experimental process-isolation comparator, not the preferred production topology.
 
-The workspace includes project, prototype, and variant workflows; simulation creation with player-to-agent assignments; simulation details, results, and trial history; lifecycle actions; and editable simulation names and notes. Simulation execution configuration is immutable after creation. The application derives an internal game seed but does not expose it or promise deterministic replay.
+The workspace includes project, prototype, and variant workflows; simulation creation with player-to-agent assignments; simulation details, results, and trial history; lifecycle actions; and editable simulation names and notes. Simulation execution configuration is immutable after creation. Every Trial receives its own fresh signed 64-bit game seed from the operating system's cryptographically secure random source; seeds are persisted, unique within their Simulation, and not exposed in the UI. This controls Ludii's root Context RNG only and does not promise deterministic agent decisions or replay.
 
 ## Documentation
 
@@ -21,7 +21,7 @@ The workspace includes project, prototype, and variant workflows; simulation cre
 - [Backend execution redesign](docs/backend-execution-redesign.md) — architecture decisions, memory guardrails, Ludii compatibility constraints, and Phases 0–6 migration plan.
 - [Post-architecture testing redesign](docs/backend-testing-redesign.md) — implemented Phase 6 production-path harness, trace validation, resource telemetry, campaign analysis, and freeze-gated certification procedure.
 
-The baseline document preserves historical results and methodology. The redesign RFC is authoritative for architecture and phase sequencing. The post-architecture testing plan documents the implemented Phase 6 harness; real certification and performance campaigns remain disabled until Phase 5 is validated and frozen. The architecture and machine-resource guides describe current behavior and its limits.
+The baseline document preserves historical results and methodology. The redesign RFC is authoritative for architecture and phase sequencing. The post-architecture testing plan documents the implemented Phase 6 harness; the Phase 5 freeze marker and focused gates are recorded, while full correctness, concurrency, resource, fault, profiling, and packaged acceptance campaigns remain in progress. The architecture and machine-resource guides describe current behavior and its limits.
 
 ## Repository layout
 

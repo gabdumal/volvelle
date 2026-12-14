@@ -43,7 +43,7 @@ fn count_for_typescript(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 
-/// The application-start machine-capability snapshot and the Trial-slot configuration
+/// The application-start machine-capability snapshot and the trial-slot configuration
 /// used by this session and the next session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]

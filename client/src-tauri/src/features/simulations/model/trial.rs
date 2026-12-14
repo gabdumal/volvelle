@@ -89,6 +89,7 @@ pub struct ResultOfTrial {
 pub(crate) struct AttributesOfReconstitutedTrial {
     pub(crate) id_of_simulation: IdOfSimulation,
     pub(crate) number: u32,
+    pub(crate) seed_of_game: i64,
     pub(crate) status: StatusOfTrial,
     pub(crate) termination_reason: Option<TerminationReasonOfTrial>,
     pub(crate) result: Option<ResultOfTrial>,
@@ -104,6 +105,7 @@ pub struct Trial {
     id: IdOfTrial,
     id_of_simulation: IdOfSimulation,
     number: u32,
+    seed_of_game: i64,
     status: StatusOfTrial,
     termination_reason: Option<TerminationReasonOfTrial>,
     result: Option<ResultOfTrial>,
@@ -114,7 +116,12 @@ pub struct Trial {
 }
 
 impl Trial {
-    pub fn build(id_of_simulation: IdOfSimulation, number: u32) -> Result<Self, ErrorOfSimulation> {
+    #[cfg(test)]
+    pub(crate) fn build(
+        id_of_simulation: IdOfSimulation,
+        number: u32,
+        seed_of_game: i64,
+    ) -> Result<Self, ErrorOfSimulation> {
         if number == 0 {
             return Err(ErrorOfSimulation::InvalidTrialNumber);
         }
@@ -122,6 +129,7 @@ impl Trial {
             id: IdOfTrial::new_v4(),
             id_of_simulation,
             number,
+            seed_of_game,
             status: StatusOfTrial::Pending,
             termination_reason: None,
             result: None,
@@ -139,6 +147,7 @@ impl Trial {
         let AttributesOfReconstitutedTrial {
             id_of_simulation,
             number,
+            seed_of_game,
             status,
             termination_reason,
             result,
@@ -151,6 +160,7 @@ impl Trial {
             id,
             id_of_simulation,
             number,
+            seed_of_game,
             status,
             termination_reason,
             result,
@@ -270,6 +280,9 @@ impl Trial {
     }
     pub fn number(&self) -> u32 {
         self.number
+    }
+    pub fn seed_of_game(&self) -> i64 {
+        self.seed_of_game
     }
     pub fn status(&self) -> StatusOfTrial {
         self.status

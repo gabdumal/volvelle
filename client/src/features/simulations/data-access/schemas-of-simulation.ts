@@ -79,7 +79,7 @@ const SCHEMA_OF_SIMULATION_QUEUE_STATUS = z
   })
   .refine(
     (status) => status.countOfLeasedTrialSlots <= status.trialSlotCapacity,
-    "The number of leased Trial slots cannot exceed the Trial-slot capacity.",
+    "The number of leased trial slots cannot exceed the trial-slot capacity.",
   ) satisfies z.ZodType<ResponseOfSimulationQueueStatus_Serialize>;
 
 const SCHEMA_OF_SIMULATION_IN_QUEUE = z.object({

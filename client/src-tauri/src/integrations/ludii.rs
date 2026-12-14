@@ -110,7 +110,7 @@ impl RuntimeOfLudii {
     }
 
     /// Starts one separately supervised simulation JVM shard. The application-wide pool
-    /// may reuse it for subsequent Trials and Simulations and may multiplex eligible Trial
+    /// may reuse it for subsequent Trials and Simulations and may multiplex eligible trial
     /// requests over its single RPC connection. Killing it cannot affect other shards or the
     /// shared prototype inspection/compilation sidecar.
     pub fn start_simulation_worker(

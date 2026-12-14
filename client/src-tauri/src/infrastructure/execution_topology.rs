@@ -1,4 +1,4 @@
-//! Separates the global Trial concurrency ceiling from the JVM shard count.
+//! Separates the global trial concurrency ceiling from the JVM shard count.
 //!
 //! The user preference is a ceiling on concurrently executing Trials. JVM process count is
 //! derived from the memory-admitted process budget and is independent of the number of slots
@@ -51,8 +51,8 @@ impl ConfigurationOfLudiiExecutionTopology {
         Ok(Self { slots_per_process })
     }
 
-    /// Resolves the user/CPU Trial ceiling against the global JVM process budget.
-    /// `process_capacity` deliberately allows up to one process per Trial so an uncertified
+    /// Resolves the user/CPU trial ceiling against the global JVM process budget.
+    /// `process_capacity` deliberately allows up to one process per trial so an uncertified
     /// workload can use an isolated JVM even when other workloads use shared-JVM slots.
     pub fn capacity_for(
         self,

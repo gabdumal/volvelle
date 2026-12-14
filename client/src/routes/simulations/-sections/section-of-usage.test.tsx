@@ -57,7 +57,7 @@ afterEach(() => {
 });
 
 describe("SectionOfUsage", () => {
-  it("renders system resource and Trial-slot utilization from the event and queue status", async () => {
+  it("renders system resource and trial-slot utilization from the event and queue status", async () => {
     const handlerOfMachineResourceUsage = {
       current: null as HandlerOfMachineResourceUsage | null,
     };
@@ -99,7 +99,7 @@ describe("SectionOfUsage", () => {
     expect(screen.queryByText(/Memory pressure is temporarily limiting/u)).not.toBeInTheDocument();
   });
 
-  it("explains when memory pressure temporarily reduces the Trial admission limit", async () => {
+  it("explains when memory pressure temporarily reduces the trial admission limit", async () => {
     const handlerOfMachineResourceUsage = {
       current: null as HandlerOfMachineResourceUsage | null,
     };

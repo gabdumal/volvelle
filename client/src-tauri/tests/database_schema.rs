@@ -384,7 +384,7 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
     }
     assert!(
         !indexes.contains("ux_running_trial_per_worker"),
-        "the obsolete one-running-Trial-per-JVM uniqueness index must be absent",
+        "the obsolete one-running-trial-per-JVM uniqueness index must be absent",
     );
     let is_unique_worker_index = sqlx::query_scalar::<_, i64>(
         r#"SELECT "unique" FROM pragma_index_list('trial_attempts') WHERE name = 'ix_trial_attempts_by_worker'"#,
@@ -401,6 +401,10 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
     .unwrap();
     assert_eq!(is_unique_worker_slot_index, 1);
     let trial_columns = names_of_table_columns(&database, "trials_of_simulation").await;
+    assert!(
+        trial_columns.contains("seed_of_game"),
+        "each logical trial must persist its own game seed",
+    );
     assert!(
         !trial_columns.contains("worker_id"),
         "JVM identity belongs to physical attempts, not logical Trials",
@@ -437,6 +441,7 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
         "prevent_deletion_of_nonterminal_simulation",
         "require_new_attempt_for_running_trial",
         "prevent_update_of_trial_attempt_identity",
+        "prevent_update_of_identity_of_trial",
         "prevent_direct_deletion_of_trial_attempt",
         "require_completed_attempt_to_have_terminal_trial",
     ] {
@@ -1103,9 +1108,9 @@ async fn simulation_queue_and_worker_safeguards_remain_in_the_new_baseline() {
 
     sqlx::query(
         "INSERT INTO simulations \
-         (id, name, id_of_variant, master_seed, status, fingerprint_of_configuration, \
+         (id, name, id_of_variant, status, fingerprint_of_configuration, \
           json_of_configuration, count_of_trials_requested) \
-         VALUES ('simulation-1', 'Simulation', 'variant-1', 1, 'queued', 'snapshot', '{}', 1)",
+         VALUES ('simulation-1', 'Simulation', 'variant-1', 'queued', 'snapshot', '{}', 2)",
     )
     .execute(&database)
     .await
@@ -1116,6 +1121,71 @@ async fn simulation_queue_and_worker_safeguards_remain_in_the_new_baseline() {
         .await
         .unwrap();
     assert_eq!(queue_count, 1);
+
+    let another_active_simulation = sqlx::query(
+        "INSERT INTO simulations \
+         (id, name, id_of_variant, status, fingerprint_of_configuration, \
+          json_of_configuration, count_of_trials_requested) \
+         VALUES ('simulation-2', 'Another simulation', 'variant-1', 'queued', 'snapshot-2', '{}', 1)",
+    )
+    .execute(&database)
+    .await;
+    assert!(another_active_simulation.is_ok());
+
+    // Trial game seeds are unique within a Simulation, but may be reused by a
+    // separate Simulation. Once inserted, a trial's seed is immutable.
+    sqlx::query(
+        "INSERT INTO trials_of_simulation \
+         (id, id_of_simulation, number_of_trial, seed_of_game, status) VALUES (?, ?, 1, ?, 'pending')",
+    )
+    .bind("trial-1-1")
+    .bind("simulation-1")
+    .bind(i64::MIN)
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let duplicate_seed_within_simulation = sqlx::query(
+        "INSERT INTO trials_of_simulation \
+         (id, id_of_simulation, number_of_trial, seed_of_game, status) VALUES (?, ?, 2, ?, 'pending')",
+    )
+    .bind("trial-1-2")
+    .bind("simulation-1")
+    .bind(i64::MIN)
+    .execute(&database)
+    .await;
+    assert!(duplicate_seed_within_simulation.is_err());
+
+    let non_integer_seed = sqlx::query(
+        "INSERT INTO trials_of_simulation \
+         (id, id_of_simulation, number_of_trial, seed_of_game, status) VALUES (?, ?, 2, ?, 'pending')",
+    )
+    .bind("trial-1-non-integer-seed")
+    .bind("simulation-1")
+    .bind(1.5_f64)
+    .execute(&database)
+    .await;
+    assert!(
+        non_integer_seed.is_err(),
+        "Trial seeds must be signed 64-bit integers"
+    );
+
+    sqlx::query(
+        "INSERT INTO trials_of_simulation \
+         (id, id_of_simulation, number_of_trial, seed_of_game, status) VALUES (?, ?, 1, ?, 'pending')",
+    )
+    .bind("trial-2-1")
+    .bind("simulation-2")
+    .bind(i64::MIN)
+    .execute(&database)
+    .await
+    .expect("a different Simulation may independently use the same seed");
+
+    let attempt_to_change_trial_seed =
+        sqlx::query("UPDATE trials_of_simulation SET seed_of_game = 42 WHERE id = 'trial-1-1'")
+            .execute(&database)
+            .await;
+    assert!(attempt_to_change_trial_seed.is_err());
 
     sqlx::query("UPDATE simulations SET status = 'running' WHERE id = 'simulation-1'")
         .execute(&database)
@@ -1129,15 +1199,6 @@ async fn simulation_queue_and_worker_safeguards_remain_in_the_new_baseline() {
     .unwrap();
     assert_eq!(lease_owner, "simulation-1");
 
-    let another_active_simulation = sqlx::query(
-        "INSERT INTO simulations \
-         (id, name, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-          json_of_configuration, count_of_trials_requested) \
-         VALUES ('simulation-2', 'Another simulation', 'variant-1', 2, 'queued', 'snapshot-2', '{}', 1)",
-    )
-    .execute(&database)
-    .await;
-    assert!(another_active_simulation.is_ok());
     let attempt_to_start_another_simulation =
         sqlx::query("UPDATE simulations SET status = 'running' WHERE id = 'simulation-2'")
             .execute(&database)

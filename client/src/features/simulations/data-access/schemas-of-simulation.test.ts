@@ -125,10 +125,12 @@ describe("Simulation API response schemas", () => {
     );
   });
 
-  it("validates the simulation DTO without exposing a master seed", () => {
+  it("validates the simulation DTO without exposing internal trial game seeds", () => {
     expect(SCHEMA_OF_SIMULATION_DETAILS.safeParse(simulation).success).toBe(true);
     const configuration: unknown = JSON.parse(simulation.configurationJson);
     expect(configuration).not.toHaveProperty("masterSeed");
+    expect(configuration).not.toHaveProperty("trialSeeds");
+    expect(configuration).not.toHaveProperty("seedOfGame");
     expect(SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY.safeParse(configuration).success).toBe(
       true,
     );
@@ -188,7 +190,7 @@ describe("Simulation API response schemas", () => {
     ).toBe(false);
   });
 
-  it("validates Trial-slot utilization and rejects occupancy above slot capacity", () => {
+  it("validates trial-slot utilization and rejects occupancy above slot capacity", () => {
     const status = {
       countOfLeasedTrialSlots: 2,
       countOfQueuedSimulations: 2,

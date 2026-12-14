@@ -66,8 +66,543 @@ def coordinator_measurement_event(sequence: int, event_type: str) -> dict[str, o
 
 
 class TestBackendValidationStatistics(unittest.TestCase):
-    def test_trial_seed_matches_rust_seed_derivation(self) -> None:
-        self.assertEqual(validation.derive_trial_game_seed(42, 1), -904118214436853041)
+    def test_trial_seeds_are_fresh_signed_64_bit_values_and_unique_within_a_simulation(self) -> None:
+        with mock.patch.object(validation.secrets, "randbits", side_effect=[0, 0, (1 << 64) - 1, 1]):
+            self.assertEqual(validation.generate_unique_game_seeds(3), [0, -1, 1])
+
+    def test_campaign_manifest_uses_v1_for_the_per_trial_seed_contract(self) -> None:
+        current = {
+            "schemaVersion": 1,
+            "seedPolicy": {
+                "representation": "signed 64-bit integer persisted on each Trial",
+            },
+            "points": [{"trialSeeds": [11, 12], "warmupTrialSeeds": [10]}],
+        }
+        self.assertEqual(validation.SCHEMA_VERSION, 1)
+        self.assertEqual(validation.validate_campaign_manifest_schema(current), current)
+
+    def test_campaign_manifest_rejects_previous_v1_master_seed_contract(self) -> None:
+        previous_v1 = {
+            "schemaVersion": 1,
+            "points": [{"masterSeed": 20261214}],
+        }
+        with self.assertRaisesRegex(validation.ValidationError, "current per-Trial seed contract"):
+            validation.validate_campaign_manifest_schema(previous_v1)
+
+    def test_campaign_manifest_rejects_schema_versions_other_than_v1(self) -> None:
+        with self.assertRaisesRegex(validation.ValidationError, "schema version 2"):
+            validation.validate_campaign_manifest_schema({"schemaVersion": 2})
+
+    def test_campaign_config_rejects_non_positive_abort_thresholds(self) -> None:
+        configuration = json.loads(
+            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        configuration["resources"]["maxAggregateRssBytes"] = 0
+        with self.assertRaisesRegex(validation.ValidationError, "maxAggregateRssBytes"):
+            validation.ensure_campaign_config(configuration)
+
+        configuration["resources"]["maxAggregateRssBytes"] = None
+        configuration["resources"]["maxCpuThrottledUsecDelta"] = -1
+        with self.assertRaisesRegex(validation.ValidationError, "maxCpuThrottledUsecDelta"):
+            validation.ensure_campaign_config(configuration)
+
+    def test_canonical_campaign_configuration_uses_schema_v1(self) -> None:
+        configuration = json.loads(
+            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(configuration["schemaVersion"], 1)
+
+    def test_seed_plan_rejects_duplicate_or_out_of_range_values(self) -> None:
+        with self.assertRaisesRegex(validation.ValidationError, "duplicate seeds"):
+            validation.validate_seed_plan([7, 7], 2, "test plan")
+        with self.assertRaisesRegex(validation.ValidationError, "signed 64-bit"):
+            validation.validate_seed_plan([1 << 63], 1, "test plan")
+
+    def test_seed_plans_pair_topologies_but_are_unique_within_each_simulation(self) -> None:
+        points = [
+            {"workloadId": "game", "mode": "fixed-work", "repetition": 1,
+             "topologyId": topology, "measuredTrialCount": 3, "warmupTrialCount": 2}
+            for topology in ("single-jvm", "sharded-jvm")
+        ]
+        points += [
+            {"workloadId": "game", "mode": "saturation", "repetition": 1,
+             "topologyId": "single-jvm", "measuredTrialCount": 2, "warmupTrialCount": 2},
+            {"workloadId": "game", "mode": "saturation", "repetition": 1,
+             "topologyId": "sharded-jvm", "measuredTrialCount": 4, "warmupTrialCount": 2},
+        ]
+        validation.attach_trial_seed_plans(points)
+        fixed = points[:2]
+        self.assertEqual(fixed[0]["trialSeeds"], fixed[1]["trialSeeds"])
+        self.assertEqual(fixed[0]["warmupTrialSeeds"], fixed[1]["warmupTrialSeeds"])
+        saturation = points[2:]
+        self.assertEqual(saturation[0]["trialSeeds"], saturation[1]["trialSeeds"][:2])
+        self.assertTrue(set(fixed[0]["warmupTrialSeeds"]).isdisjoint(fixed[0]["trialSeeds"]))
+        for point in points:
+            self.assertEqual(len(point["trialSeeds"]), point["measuredTrialCount"])
+            self.assertEqual(len(set(point["trialSeeds"])), len(point["trialSeeds"]))
+            self.assertEqual(len(point["warmupTrialSeeds"]), point["warmupTrialCount"])
+            self.assertEqual(len(set(point["warmupTrialSeeds"])), len(point["warmupTrialSeeds"]))
+            self.assertTrue(all(-(1 << 63) <= seed < (1 << 63) for seed in point["trialSeeds"]))
+
+    def test_seed_plan_pair_validation_rejects_topology_drift(self) -> None:
+        points = [
+            {
+                "workloadId": "game",
+                "mode": "fixed-work",
+                "repetition": 1,
+                "topologyId": topology,
+                "measuredTrialCount": 2,
+                "warmupTrialCount": 1,
+                "trialSeeds": [11, 12],
+                "warmupTrialSeeds": [10],
+            }
+            for topology in ("single-jvm", "sharded-jvm")
+        ]
+        validation.validate_paired_seed_plans(points)
+        points[1]["trialSeeds"] = [11, 13]
+        with self.assertRaisesRegex(validation.ValidationError, "paired measured seed plan"):
+            validation.validate_paired_seed_plans(points)
+
+    def test_trial_csv_validates_persisted_random_seeds_without_derivation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "trials.csv"
+            path.write_text(
+                "trialId,trialIndex,gameSeed,status,attemptId,workerExecutionDurationNanoseconds,playbackDurationMilliseconds,sourceSha256,optionConfigurationSha256,agentConfigurationSha256,ludiiJarSha256\n"
+                "trial-1,1,-17,completed,attempt-1,1234567,0," + "a" * 64 + "," + "b" * 64 + "," + "c" * 64 + "," + "d" * 64 + "\n"
+                "trial-2,2,9223372036854775807,completed,attempt-2,2345678,1," + "a" * 64 + "," + "b" * 64 + "," + "c" * 64 + "," + "d" * 64 + "\n",
+                encoding="utf-8",
+            )
+            run = {"trialSeeds": [-17, (1 << 63) - 1], "configuration": {"trialSeeds": [-17, (1 << 63) - 1]}}
+            result = {"requestedTrials": 2, "abortRequested": False,
+                      "sourceSha256": "a" * 64,
+                      "optionConfigurationSha256": "b" * 64,
+                      "agentConfigurationSha256": "c" * 64,
+                      "ludiiJarSha256": "d" * 64}
+            errors = []
+            report = validation.validate_trial_csv(path, result, run, errors)
+        self.assertEqual(report["gameSeeds"], ["-17", str((1 << 63) - 1)])
+        self.assertEqual(
+            report["workerExecutionDurationsNanoseconds"],
+            {"trial-1": 1234567, "trial-2": 2345678},
+        )
+        self.assertEqual(errors, [])
+
+    def test_process_resource_totals_separate_worker_gradle_and_other_java_processes(self) -> None:
+        processes = [
+            {"pid": 10, "name": "cargo", "rssBytes": 100, "cpuTimeNanoseconds": 10},
+            {"pid": 11, "name": "rust-lld", "rssBytes": 600, "cpuTimeNanoseconds": 20},
+            {"pid": 12, "name": "cc1plus", "rssBytes": 200, "cpuTimeNanoseconds": 30},
+            {"pid": 41, "name": "java", "rssBytes": 300, "cpuTimeNanoseconds": 40},
+            {"pid": 42, "name": "java", "commandLine": "java org.gradle.launcher.daemon.bootstrap.GradleDaemon", "rssBytes": 120, "cpuTimeNanoseconds": 25},
+            {"pid": 43, "name": "java", "commandLine": "java -jar unrelated-tool.jar", "rssBytes": 30, "cpuTimeNanoseconds": 5},
+            {"pid": 13, "name": "volvelle_lib", "rssBytes": 80, "cpuTimeNanoseconds": 50},
+        ]
+
+        totals = validation.process_resource_totals(processes, {41})
+
+        self.assertEqual(totals["aggregateProcessTreeRssBytes"], 1430)
+        self.assertEqual(totals["simulationWorkerRssBytes"], 300)
+        self.assertEqual(totals["buildToolRssBytes"], 1020)
+        self.assertEqual(totals["validationHarnessRssBytes"], 80)
+        self.assertEqual(totals["otherProcessRssBytes"], 30)
+        self.assertEqual(totals["simulationWorkerCpuTimeNanoseconds"], 40)
+        self.assertEqual(totals["buildToolCpuTimeNanoseconds"], 85)
+        self.assertEqual(totals["otherProcessCpuTimeNanoseconds"], 5)
+
+    def test_java_worker_is_identified_by_its_worker_entry_point_before_trace_arrives(self) -> None:
+        process = {
+            "pid": 77,
+            "name": "java",
+            "commandLine": "java -cp worker.jar com.gabdumal.volvelle.simulation.worker.MainKt",
+        }
+
+        self.assertEqual(validation.process_role(process, set()), "simulation-worker")
+
+    def test_process_resource_summary_excludes_linker_peak_from_worker_rss(self) -> None:
+        rows = [
+            {
+                "sampleId": "1", "phase": "warmup-or-preflight",
+                "aggregateProcessTreeRssBytes": "1900", "simulationWorkerRssBytes": "0",
+                "buildToolRssBytes": "1500", "validationHarnessRssBytes": "400",
+                "otherProcessRssBytes": "0", "processTreeRssSampleComplete": "True",
+                "processTreeCpuSampleComplete": "True", "aggregateProcessTreeCpuTimeNanoseconds": "100",
+                "simulationWorkerCpuTimeNanoseconds": "0", "buildToolCpuTimeNanoseconds": "90",
+                "validationHarnessCpuTimeNanoseconds": "10", "otherProcessCpuTimeNanoseconds": "0",
+                "cgroupMemoryCurrentBytes": "2100", "cgroupMemoryLimitBytes": "5000",
+            },
+            {
+                "sampleId": "2", "phase": "measured",
+                "aggregateProcessTreeRssBytes": "900", "simulationWorkerRssBytes": "550",
+                "buildToolRssBytes": "0", "validationHarnessRssBytes": "350",
+                "otherProcessRssBytes": "0", "processTreeRssSampleComplete": "True",
+                "processTreeCpuSampleComplete": "True", "aggregateProcessTreeCpuTimeNanoseconds": "300",
+                "simulationWorkerCpuTimeNanoseconds": "200", "buildToolCpuTimeNanoseconds": "0",
+                "validationHarnessCpuTimeNanoseconds": "100", "otherProcessCpuTimeNanoseconds": "0",
+                "cgroupMemoryCurrentBytes": "1200", "cgroupMemoryLimitBytes": "5000",
+            },
+            {
+                "sampleId": "3", "phase": "measured",
+                "aggregateProcessTreeRssBytes": "2500", "simulationWorkerRssBytes": "1800",
+                "buildToolRssBytes": "0", "validationHarnessRssBytes": "700",
+                "otherProcessRssBytes": "0", "processTreeRssSampleComplete": "False",
+                "processTreeCpuSampleComplete": "False", "aggregateProcessTreeCpuTimeNanoseconds": "900",
+                "simulationWorkerCpuTimeNanoseconds": "600", "buildToolCpuTimeNanoseconds": "0",
+                "validationHarnessCpuTimeNanoseconds": "300", "otherProcessCpuTimeNanoseconds": "0",
+                "cgroupMemoryCurrentBytes": "2600", "cgroupMemoryLimitBytes": "5000",
+            },
+        ]
+
+        summary = validation.summarize_process_resources(rows)
+
+        self.assertEqual(summary["peakSimulationWorkerRssBytesDuringMeasurement"], 550)
+        self.assertEqual(summary["peakBuildToolRssBytesBeforeMeasurement"], 1500)
+        self.assertEqual(summary["peakAggregateProcessTreeRssBytes"], 1900)
+        self.assertEqual(summary["peakAggregateProcessTreeRssBytesDuringMeasurement"], 900)
+        self.assertEqual(summary["incompleteProcessTreeRssSampleCount"], 1)
+        self.assertEqual(summary["incompleteProcessTreeCpuSampleCount"], 1)
+        self.assertEqual(summary["peakCgroupMemoryCurrentBytesDuringMeasurement"], 2600)
+
+    def test_process_cpu_cores_use_nanosecond_elapsed_time(self) -> None:
+        rows = [
+            {
+                "sampleId": "1", "phase": "measured", "elapsedNanoseconds": "100000000",
+                "aggregateProcessTreeCpuTimeNanoseconds": "50000000",
+                "simulationWorkerCpuTimeNanoseconds": "25000000",
+                "processTreeCpuSampleComplete": "True",
+            },
+            {
+                "sampleId": "2", "phase": "measured", "elapsedNanoseconds": "200000000",
+                "aggregateProcessTreeCpuTimeNanoseconds": "225000000",
+                "simulationWorkerCpuTimeNanoseconds": "125000000",
+                "processTreeCpuSampleComplete": "True",
+            },
+        ]
+
+        self.assertAlmostEqual(validation.process_cpu_cores_during_measurement(rows), 1.75)
+        self.assertAlmostEqual(
+            validation.process_cpu_cores_during_measurement(
+                rows, "simulationWorkerCpuTimeNanoseconds"
+            ),
+            1.0,
+        )
+
+    def test_saturation_execution_requires_explicit_abort_limits_and_finite_cgroup(self) -> None:
+        config = {
+            "matrix": {"modes": ["saturation"]},
+            "resources": {
+                "maxAggregateRssBytes": None,
+                "maxCpuThrottledUsecDelta": None,
+                "applicationReserveBytes": 1024,
+            },
+        }
+
+        errors = validation.saturation_execution_policy_errors(
+            config, {"cgroup": {"status": "not-mounted", "memoryLimitBytes": None}}
+        )
+
+        self.assertEqual(len(errors), 3)
+        self.assertTrue(any("--max-aggregate-rss" in error for error in errors))
+        self.assertTrue(any("--max-cpu-throttled-usec-delta" in error for error in errors))
+        self.assertTrue(any("finite memory limit" in error for error in errors))
+
+    def test_saturation_execution_policy_accepts_safe_finite_cgroup_budget(self) -> None:
+        config = {
+            "matrix": {"modes": ["saturation"]},
+            "resources": {
+                "maxAggregateRssBytes": 4 * 1024**3,
+                "maxCpuThrottledUsecDelta": 5_000_000,
+                "applicationReserveBytes": 1024**3,
+            },
+        }
+
+        errors = validation.saturation_execution_policy_errors(
+            config,
+            {"cgroup": {"status": "readable", "memoryLimitBytes": 6 * 1024**3}},
+        )
+
+        self.assertEqual(errors, [])
+
+    def test_saturation_execution_policy_rejects_budget_larger_than_cgroup(self) -> None:
+        config = {
+            "matrix": {"modes": ["saturation"]},
+            "resources": {
+                "maxAggregateRssBytes": 5 * 1024**3,
+                "maxCpuThrottledUsecDelta": 5_000_000,
+                "applicationReserveBytes": 2 * 1024**3,
+            },
+        }
+
+        errors = validation.saturation_execution_policy_errors(
+            config,
+            {"cgroup": {"status": "readable", "memoryLimitBytes": 6 * 1024**3}},
+        )
+
+        self.assertTrue(any("exceeds the finite cgroup memory limit" in error for error in errors))
+
+    def test_fixed_work_does_not_require_saturation_abort_policy(self) -> None:
+        config = {
+            "matrix": {"modes": ["fixed-work"]},
+            "resources": {},
+        }
+
+        self.assertEqual(
+            validation.saturation_execution_policy_errors(config, {"cgroup": {"status": "not-mounted"}}),
+            [],
+        )
+
+    def test_incomplete_process_tree_rss_cannot_trigger_rss_abort_threshold(self) -> None:
+        config = {"maxAggregateRssBytes": 1000}
+
+        self.assertIsNone(
+            validation.evaluate_abort_thresholds(
+                {
+                    "aggregateProcessTreeRssBytes": 10_000,
+                    "processTreeRssSampleComplete": False,
+                    "effectiveAvailableMemoryBytes": None,
+                    "cgroupMemoryEvents": {},
+                    "cgroupCpuThrottledUsec": None,
+                },
+                config,
+                baseline_oom=None,
+                baseline_throttled=None,
+            )
+        )
+
+    def test_complete_process_tree_rss_triggers_rss_abort_threshold(self) -> None:
+        reason = validation.evaluate_abort_thresholds(
+            {
+                "aggregateProcessTreeRssBytes": 10_000,
+                "processTreeRssSampleComplete": True,
+                "effectiveAvailableMemoryBytes": None,
+                "cgroupMemoryEvents": {},
+                "cgroupCpuThrottledUsec": None,
+            },
+            {"maxAggregateRssBytes": 1000},
+            baseline_oom=None,
+            baseline_throttled=None,
+        )
+
+        self.assertIn("Complete aggregate campaign process-tree RSS", reason or "")
+
+    def test_saturation_comparison_reports_throughput_scaling_efficiency(self) -> None:
+        rows = [
+            {
+                "workloadId": "game", "mode": "saturation", "topologyId": "single-jvm-1-slot",
+                "repetition": 1, "measurementElapsedSeconds": 10.0,
+                "endToEndElapsedSeconds": 12.0, "throughputTrialsPerSecond": 50.0,
+                "globalExecutionSlots": 1,
+            },
+            {
+                "workloadId": "game", "mode": "saturation", "topologyId": "single-jvm-multi-slot",
+                "repetition": 1, "measurementElapsedSeconds": 12.0,
+                "endToEndElapsedSeconds": 14.0, "throughputTrialsPerSecond": 83.3333333333,
+                "globalExecutionSlots": 2,
+            },
+        ]
+
+        fixed_work, saturation, geometric = validation.calculate_topology_comparisons(rows)
+
+        self.assertEqual(fixed_work, [])
+        self.assertEqual(len(saturation), 1)
+        self.assertAlmostEqual(saturation[0]["throughputSpeedup"], 83.3333333333 / 50.0)
+        self.assertAlmostEqual(saturation[0]["slotScalingFactor"], 2.0)
+        self.assertAlmostEqual(saturation[0]["scalingEfficiency"], 0.833333333333)
+        self.assertEqual(geometric, [])
+
+    def test_saturation_reports_separate_scaling_metrics_and_resource_attribution(self) -> None:
+        statistic = lambda value: {
+            "median": value,
+            "minimum": value,
+            "maximum": value,
+            "sampleStandardDeviation": 0.0,
+            "medianAbsoluteDeviation": 0.0,
+            "coefficientOfVariation": 0.0,
+        }
+        point = {
+            "workloadId": "tic-tac-toe-random",
+            "mode": "saturation",
+            "topologyId": "single-jvm-multi-slot",
+            "globalExecutionSlots": 2,
+            "repetitions": 5,
+            "measurementElapsedSeconds": statistic(10.0),
+            "throughputTrialsPerSecond": statistic(100.0),
+            "endToEndElapsedSeconds": statistic(12.0),
+            "meanCoordinatorActiveTrialCountDuringMeasurement": statistic(1.6),
+            "maximumCoordinatorActiveTrialCountDuringMeasurement": statistic(2),
+            "peakSimulationWorkerRssBytesDuringMeasurement": statistic(500),
+            "meanSimulationWorkerRssBytesDuringMeasurement": statistic(400),
+            "peakBuildToolRssBytes": statistic(1500),
+            "peakBuildToolRssBytesBeforeMeasurement": statistic(1200),
+            "peakValidationHarnessRssBytesDuringMeasurement": statistic(200),
+            "peakOtherProcessRssBytesDuringMeasurement": statistic(100),
+            "resourceSampleCount": statistic(20),
+            "completeProcessTreeRssSampleCount": statistic(18),
+            "incompleteProcessTreeRssSampleCount": statistic(2),
+            "completeProcessTreeCpuSampleCount": statistic(19),
+            "incompleteProcessTreeCpuSampleCount": statistic(1),
+            "peakAggregateProcessTreeRssBytes": statistic(2000),
+            "peakAggregateProcessTreeRssBytesDuringMeasurement": statistic(1800),
+            "peakCgroupMemoryCurrentBytesDuringMeasurement": statistic(2500),
+            "cgroupMemoryLimitBytesDuringMeasurement": statistic(8000),
+            "peakHeapUsedBytes": statistic(300),
+            "peakHeapCommittedBytes": statistic(600),
+            "peakNonHeapUsedBytes": statistic(100),
+            "peakLiveThreadCount": statistic(12),
+            "totalGarbageCollectionCount": statistic(3),
+            "totalGarbageCollectionTimeMilliseconds": statistic(5),
+            "processCpuCoresDuringMeasurement": statistic(1.5),
+            "simulationWorkerCpuCoresDuringMeasurement": statistic(1.2),
+            "workerExecutionDurationNanoseconds": {
+                "p50AcrossRepetitions": 1_000_000,
+                "p95AcrossRepetitions": 2_000_000,
+                "p99AcrossRepetitions": 3_000_000,
+            },
+            "playbackDurationMilliseconds": {
+                "p50AcrossRepetitions": 1,
+                "p95AcrossRepetitions": 2,
+                "p99AcrossRepetitions": 3,
+            },
+            "comparison": {
+                "fixedWorkMeasurementCompletionTimeSpeedup": statistic(None),
+                "fixedWorkEndToEndCompletionTimeSpeedup": statistic(None),
+                "saturationThroughputSpeedup": statistic(1.8),
+                "saturationScalingEfficiency": statistic(0.9),
+            },
+        }
+        summary = {
+            "campaignId": "report-fixture",
+            "analyzedAt": "2026-12-14T00:00:00Z",
+            "pointSummaries": [point],
+            "fixedWorkPairedSpeedups": [],
+            "saturationScaling": [{
+                "workloadId": "tic-tac-toe-random",
+                "topologyId": "single-jvm-multi-slot",
+                "repetition": 1,
+                "globalExecutionSlots": 2,
+                "slotScalingFactor": 2.0,
+                "throughputSpeedup": 1.8,
+                "scalingEfficiency": 0.9,
+            }],
+            "workloadCoverage": {
+                "verifiedWorkloadCount": 1,
+                "workloads": ["tic-tac-toe-random"],
+                "scope": "Single-workload screening only.",
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            csv_path = root / "summary.csv"
+            report_path = root / "architecture-decision.md"
+            validation.write_summary_csv(csv_path, summary)
+            validation.write_architecture_decision_report(
+                report_path, summary, {"runtime": {"profilingMode": "unprofiled"}}
+            )
+            with csv_path.open("r", encoding="utf-8", newline="") as stream:
+                csv_rows = list(__import__("csv").DictReader(stream))
+            report = report_path.read_text(encoding="utf-8")
+
+        self.assertEqual(len(csv_rows), 1)
+        self.assertEqual(csv_rows[0]["saturationThroughputSpeedupMedian"], "1.8")
+        self.assertEqual(csv_rows[0]["saturationScalingEfficiencyMedian"], "0.9")
+        self.assertEqual(csv_rows[0]["peakOtherProcessRssMedianBytesDuringMeasurement"], "100")
+        self.assertEqual(csv_rows[0]["incompleteProcessTreeRssSamplesMedian"], "2")
+        self.assertIn("Saturation throughput scaling", report)
+        self.assertIn("throughput multiplier", report)
+        self.assertIn("Other-process peak RSS during measurement", report)
+        self.assertIn("Unclassified child processes remain in an explicit other-process category", report)
+
+    def test_fixed_work_comparison_reports_completion_time_speedups_only(self) -> None:
+        rows = [
+            {
+                "workloadId": "game", "mode": "fixed-work", "topologyId": "single-jvm-1-slot",
+                "repetition": 1, "measurementElapsedSeconds": 10.0,
+                "endToEndElapsedSeconds": 12.0, "throughputTrialsPerSecond": 50.0,
+                "globalExecutionSlots": 1,
+            },
+            {
+                "workloadId": "game", "mode": "fixed-work", "topologyId": "single-jvm-multi-slot",
+                "repetition": 1, "measurementElapsedSeconds": 5.0,
+                "endToEndElapsedSeconds": 7.0, "throughputTrialsPerSecond": 100.0,
+                "globalExecutionSlots": 2,
+            },
+        ]
+
+        fixed_work, saturation, geometric = validation.calculate_topology_comparisons(rows)
+
+        self.assertEqual(saturation, [])
+        self.assertEqual(len(fixed_work), 1)
+        self.assertAlmostEqual(fixed_work[0]["measurementCompletionTimeSpeedup"], 2.0)
+        self.assertAlmostEqual(fixed_work[0]["endToEndCompletionTimeSpeedup"], 12.0 / 7.0)
+        self.assertEqual(geometric[0]["topologyId"], "single-jvm-multi-slot")
+        self.assertAlmostEqual(geometric[0]["geometricMeanOfPerWorkloadMedianSpeedup"], 2.0)
+
+    def test_campaign_rejects_mixed_profiling_modes(self) -> None:
+        errors = validation.validate_profiling_mode_consistency(
+            "unprofiled", ["unprofiled", "jfr", "unprofiled"]
+        )
+
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(any("cannot mix profiling modes" in error for error in errors))
+
+    def test_campaign_accepts_a_single_consistent_profiling_mode(self) -> None:
+        self.assertEqual(
+            validation.validate_profiling_mode_consistency("jfr", ["jfr", "jfr"]),
+            [],
+        )
+
+    def test_resource_samples_require_role_and_nanosecond_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resources-50ms.csv"
+            fields = [
+                "sampleId", "elapsedNanoseconds", "pid", "processCount", "rssBytes", "cpuTimeNanoseconds",
+                "processRole", "aggregateProcessTreeRssBytes", "simulationWorkerRssBytes", "buildToolRssBytes",
+                "validationHarnessRssBytes", "otherProcessRssBytes", "aggregateProcessTreeCpuTimeNanoseconds",
+                "simulationWorkerCpuTimeNanoseconds", "buildToolCpuTimeNanoseconds",
+                "validationHarnessCpuTimeNanoseconds", "otherProcessCpuTimeNanoseconds",
+                "processTreeRssSampleComplete", "processTreeCpuSampleComplete", "cgroupMemoryCurrentBytes",
+                "cgroupMemoryLimitBytes", "phase",
+            ]
+            values = [
+                "1", "1000000", "41", "1", "100", "1000", "simulation-worker", "100", "100", "0", "0", "0",
+                "1000", "1000", "0", "0", "0", "True", "True", "1000", "2000", "measured",
+            ]
+            path.write_text(
+                ",".join(fields) + "\n" + ",".join(values) + "\n",
+                encoding="utf-8",
+            )
+            errors: list[str] = []
+            validation.validate_resource_sample_csv(path, errors)
+
+        self.assertEqual(errors, [])
+
+    def test_incomplete_process_tree_samples_do_not_validate_as_complete(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resources-50ms.csv"
+            fields = [
+                "sampleId", "elapsedNanoseconds", "pid", "processCount", "rssBytes", "cpuTimeNanoseconds",
+                "processRole", "aggregateProcessTreeRssBytes", "simulationWorkerRssBytes", "buildToolRssBytes",
+                "validationHarnessRssBytes", "otherProcessRssBytes", "aggregateProcessTreeCpuTimeNanoseconds",
+                "simulationWorkerCpuTimeNanoseconds", "buildToolCpuTimeNanoseconds",
+                "validationHarnessCpuTimeNanoseconds", "otherProcessCpuTimeNanoseconds",
+                "processTreeRssSampleComplete", "processTreeCpuSampleComplete", "cgroupMemoryCurrentBytes",
+                "cgroupMemoryLimitBytes", "phase",
+            ]
+            values = [
+                "1", "1000000", "41", "1", "", "", "simulation-worker", "100", "100", "0", "0", "0",
+                "1000", "1000", "0", "0", "0", "False", "False", "1000", "2000", "measured",
+            ]
+            path.write_text(
+                ",".join(fields) + "\n" + ",".join(values) + "\n",
+                encoding="utf-8",
+            )
+            errors: list[str] = []
+            validation.validate_resource_sample_csv(path, errors)
+
+        self.assertEqual(errors, [])
 
     def test_percentile_interpolates_between_observations(self) -> None:
         self.assertEqual(validation.percentile([10, 20, 30, 40], 0.5), 25.0)
@@ -198,7 +733,6 @@ class TestCampaignOutputSafety(unittest.TestCase):
                 "fixedTrialCount": 17,
                 "trialsPerSlot": 5,
                 "warmupTrialCount": 3,
-                "seedBase": 100,
                 "topologies": [
                     {"id": "one", "processCapacity": 1, "slotsPerProcess": 1, "globalExecutionSlots": 1},
                     {"id": "two", "processCapacity": 1, "slotsPerProcess": 2, "globalExecutionSlots": 2},
@@ -211,7 +745,10 @@ class TestCampaignOutputSafety(unittest.TestCase):
         saturation = [point for point in points if point["mode"] == "saturation"]
         self.assertTrue(all(point["measuredTrialCount"] == 17 for point in fixed))
         self.assertEqual(sorted(point["measuredTrialCount"] for point in saturation), [5, 5, 10, 10])
-        self.assertEqual({point["masterSeed"] for point in fixed if point["repetition"] == 1}, {100})
+        validation.attach_trial_seed_plans(points)
+        fixed_repetition = [point for point in fixed if point["repetition"] == 1]
+        self.assertEqual(fixed_repetition[0]["trialSeeds"], fixed_repetition[1]["trialSeeds"])
+        self.assertEqual(fixed_repetition[0]["warmupTrialSeeds"], fixed_repetition[1]["warmupTrialSeeds"])
 
 
 class TestArchitectureFreezeGate(unittest.TestCase):
@@ -283,6 +820,7 @@ class TestBackendValidationTrace(unittest.TestCase):
             errors: list[str] = []
             report = validation.validate_worker_trace(path, 1, errors)
         self.assertEqual(errors, [])
+        self.assertEqual(report["executionDurationsNanoseconds"], {"trial-1": 400})
         self.assertEqual(report["maximumActiveSlots"], 1)
         self.assertEqual(report["phasePairs"], 1)
 

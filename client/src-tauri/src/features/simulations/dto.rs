@@ -287,17 +287,12 @@ impl From<super::operations::SummaryOfSimulation> for ResponseOfSimulationSummar
     }
 }
 
-/// Serializes the immutable configuration for UI diagnostics without exposing
-/// the internal master seed. The seed remains persisted in the trusted backend
-/// snapshot and is used only to derive trial seeds.
+/// Serializes the immutable Simulation configuration for UI diagnostics. Trial
+/// game seeds are persisted on trial records and are not part of this configuration.
 fn serialize_configuration_for_frontend(
     configuration: &ConfigurationOfSimulation,
 ) -> Result<String, serde_json::Error> {
-    let mut value = serde_json::to_value(configuration)?;
-    if let Some(object) = value.as_object_mut() {
-        object.remove("masterSeed");
-    }
-    serde_json::to_string(&value)
+    serde_json::to_string(configuration)
 }
 
 trait ToLowerCamelCase {
@@ -421,7 +416,7 @@ mod tests {
     }
 
     #[test]
-    fn diagnostic_configuration_json_does_not_expose_the_internal_master_seed() {
+    fn diagnostic_configuration_json_does_not_include_per_trial_game_seeds() {
         let configuration = ConfigurationOfSimulation {
             variant: SnapshotOfVariant {
                 id: IdOfVariant::new_v4(),
@@ -431,7 +426,6 @@ mod tests {
                 selections: vec![],
             },
             count_of_trials_requested: 1,
-            master_seed: i64::MAX,
             max_turns_per_player: None,
             assignments: vec![],
             assessment_of_game_randomness: AssessmentOfRandomSource {
@@ -445,6 +439,8 @@ mod tests {
         let serialized = super::serialize_configuration_for_frontend(&configuration).unwrap();
         let value: serde_json::Value = serde_json::from_str(&serialized).unwrap();
         assert!(value.get("masterSeed").is_none());
+        assert!(value.get("trialSeeds").is_none());
+        assert!(value.get("seedOfGame").is_none());
         assert!(value.get("countOfTrialsRequested").is_some());
     }
 }

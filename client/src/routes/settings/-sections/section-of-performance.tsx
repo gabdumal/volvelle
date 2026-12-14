@@ -144,7 +144,7 @@ const SectionOfPerformance = () => {
       <FieldSet>
         <FieldLegend>Simulation execution</FieldLegend>
         <FieldDescription>
-          Choose the maximum number of Trials Volvelle may execute at the same time. A Trial slot is
+          Choose the maximum number of Trials Volvelle may execute at the same time. A trial slot is
           scheduled onto a supervised JVM shard; eligible workloads may share a shard, while
           uncertified workloads occupy a shard exclusively. JVM memory admission can reduce the
           effective slot capacity below this preference.
@@ -161,7 +161,7 @@ const SectionOfPerformance = () => {
               <FieldContent>
                 <FieldTitle>All available slots</FieldTitle>
                 <FieldDescription>
-                  Request up to {capabilities.availableParallelism} concurrent Trial slots, subject
+                  Request up to {capabilities.availableParallelism} concurrent trial slots, subject
                   to JVM process and memory admission.
                 </FieldDescription>
               </FieldContent>
@@ -173,7 +173,7 @@ const SectionOfPerformance = () => {
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldTitle>Custom limit</FieldTitle>
-                <FieldDescription>Choose a lower maximum concurrent Trial count.</FieldDescription>
+                <FieldDescription>Choose a lower maximum concurrent trial count.</FieldDescription>
               </FieldContent>
               <RadioGroupItem id="trial-slots-limited" value="limited" />
             </Field>
@@ -183,7 +183,7 @@ const SectionOfPerformance = () => {
         {modeOfTrialSlots === "limited" ? (
           <Field>
             <FieldContent>
-              <FieldLabel htmlFor="trial-slot-limit">Maximum concurrent Trial slots</FieldLabel>
+              <FieldLabel htmlFor="trial-slot-limit">Maximum concurrent trial slots</FieldLabel>
               <FieldDescription>
                 Choose between {MINIMUM_COUNT_OF_TRIAL_SLOTS} and{" "}
                 {capabilities.availableParallelism}.
@@ -206,7 +206,7 @@ const SectionOfPerformance = () => {
             settings.preference.limit > capabilities.availableParallelism ? (
               <FieldError>
                 The saved limit exceeds the parallelism currently available. Choose a lower limit or
-                switch to all available Trial slots.
+                switch to all available trial slots.
               </FieldError>
             ) : null}
           </Field>
@@ -222,30 +222,30 @@ const SectionOfPerformance = () => {
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">
-                Current Trial-slot capacity
+                Current trial-slot capacity
               </span>
             }
             valueClassName="font-medium wrap-anywhere"
           >
-            {settings.activeTrialSlotCapacity} Trial slots
+            {settings.activeTrialSlotCapacity} trial slots
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">
-                Saved Trial-slot capacity after restart
+                Saved trial-slot capacity after restart
               </span>
             }
             valueClassName="font-medium wrap-anywhere"
           >
-            {settings.trialSlotCapacityAfterRestart} Trial slots
+            {settings.trialSlotCapacityAfterRestart} trial slots
           </EntryOfDescriptionList>
         </ListOfDescriptionEntries>
 
         {settings.activeTrialSlotCapacity === NO_ACTIVE_TRIAL_SLOT_CAPACITY ? (
           <FieldError>
-            The current JVM memory budget leaves no Trial execution slots after reserving one JVM
+            The current JVM memory budget leaves no trial execution slots after reserving one JVM
             for game inspection and compilation. Reduce the configured heap with
             VOLVELLE_JVM_MAX_HEAP_MIB or free system memory, then restart Volvelle. The backend log
             records the effective memory assumptions.
@@ -254,7 +254,7 @@ const SectionOfPerformance = () => {
 
         {mutationOfTrialSlotPreference.isSuccess ? (
           <p className="text-sm text-muted-foreground" role="status">
-            Saved locally. Restart Volvelle for the saved Trial-slot limit to take effect.
+            Saved locally. Restart Volvelle for the saved trial-slot limit to take effect.
           </p>
         ) : null}
 

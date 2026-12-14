@@ -32,7 +32,7 @@ use super::{
     adaptive_admission::{PolicyOfAdaptiveTrialAdmission, ReasonOfAdaptiveTrialAdmissionChange},
     model::{
         ConfigurationOfSimulation, EventOfSimulationLifecycle, MappingOfPlayerToAgent,
-        ResultOfTrial, StatusOfSimulation, StatusOfTrial, Trial, derive_seed_of_trial,
+        ResultOfTrial, StatusOfSimulation, StatusOfTrial, Trial,
     },
     operations::{self, ErrorOfSimulationOperation},
     persistence::ErrorOfSimulationPersistence,
@@ -205,14 +205,14 @@ impl CoordinatorOfSimulations {
         }
     }
 
-    /// Maximum global Trial concurrency configured for the current application session.
+    /// Maximum global trial concurrency configured for the current application session.
     /// This is the immutable upper bound; runtime resource pressure may temporarily lower
     /// the number of Trials that the coordinator is allowed to admit.
     pub fn execution_slot_capacity(&self) -> usize {
         self.worker_pool.execution_slot_capacity()
     }
 
-    /// Current resource-admitted Trial limit, never greater than the startup capacity.
+    /// Current resource-admitted trial limit, never greater than the startup capacity.
     pub fn effective_execution_slot_capacity(&self) -> usize {
         self.adaptive_trial_admission.current_capacity()
     }
@@ -230,7 +230,7 @@ impl CoordinatorOfSimulations {
                         previous_execution_slot_capacity = change.previous_capacity,
                         effective_execution_slot_capacity = change.current_capacity,
                         available_memory_bytes = ?available_memory_bytes,
-                        "Reduced new Trial admission after sustained memory pressure"
+                        "Reduced new trial admission after sustained memory pressure"
                     );
                 }
                 ReasonOfAdaptiveTrialAdmissionChange::MemoryRecovered => {
@@ -238,7 +238,7 @@ impl CoordinatorOfSimulations {
                         previous_execution_slot_capacity = change.previous_capacity,
                         effective_execution_slot_capacity = change.current_capacity,
                         available_memory_bytes = ?available_memory_bytes,
-                        "Restored one Trial admission slot after sustained memory recovery"
+                        "Restored one trial admission slot after sustained memory recovery"
                     );
                 }
             }
