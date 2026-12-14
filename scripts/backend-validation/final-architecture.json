@@ -15,7 +15,8 @@
         "concurrency-certification",
         "performance"
       ],
-      "review": "Exact source fingerprint and two-player Random assignment configuration are documented by the existing same-JVM allowlist and coordinator fixture."
+      "review": "Exact source fingerprint and two-player Random assignment configuration are documented by the existing same-JVM allowlist and coordinator fixture.",
+      "concurrencyPolicy": "bounded-concurrent"
     },
     {
       "id": "gavalata-random",
@@ -25,7 +26,8 @@
         "correctness",
         "performance"
       ],
-      "review": "Named by the historical campaign plan, but a complete approved configuration and source hash are not present in this snapshot."
+      "review": "Named by the historical campaign plan, but a complete approved configuration and source hash are not present in this snapshot.",
+      "concurrencyPolicy": "exclusive"
     },
     {
       "id": "hex-random",
@@ -35,7 +37,8 @@
         "correctness",
         "performance"
       ],
-      "review": "Named by the historical campaign plan, but a complete approved configuration and source hash are not present in this snapshot."
+      "review": "Named by the historical campaign plan, but a complete approved configuration and source hash are not present in this snapshot.",
+      "concurrencyPolicy": "exclusive"
     },
     {
       "id": "hex-uct",
@@ -44,7 +47,8 @@
         "correctness",
         "performance"
       ],
-      "review": "Named by the historical campaign plan, but exact UCT parameters, time/iteration limits, and approved source hash are not present in this snapshot."
+      "review": "Named by the historical campaign plan, but exact UCT parameters, time/iteration limits, and approved source hash are not present in this snapshot.",
+      "concurrencyPolicy": "exclusive"
     },
     {
       "id": "minesweeper-random",
@@ -54,7 +58,8 @@
         "correctness",
         "performance"
       ],
-      "review": "Named by the historical campaign plan, but a complete approved configuration and source hash are not present in this snapshot."
+      "review": "Named by the historical campaign plan, but a complete approved configuration and source hash are not present in this snapshot.",
+      "concurrencyPolicy": "exclusive"
     },
     {
       "id": "tic-tac-toe-uct",
@@ -63,7 +68,8 @@
         "correctness",
         "performance"
       ],
-      "review": "The game source is available, but the historical UCT agent configuration is not specified in the current documentation."
+      "review": "The game source is available, but the historical UCT agent configuration is not specified in the current documentation.",
+      "concurrencyPolicy": "exclusive"
     },
     {
       "id": "rock-paper-scissors-simultaneous",
@@ -72,7 +78,8 @@
         "correctness",
         "performance"
       ],
-      "review": "The source is available, but simultaneous-move agent mapping and approved execution settings are not fully specified."
+      "review": "The source is available, but simultaneous-move agent mapping and approved execution settings are not fully specified.",
+      "concurrencyPolicy": "exclusive"
     },
     {
       "id": "bajr-default",
@@ -81,7 +88,8 @@
         "correctness",
         "performance"
       ],
-      "review": "The source is available, but exact Default-origin configuration and approved agent settings are not specified."
+      "review": "The source is available, but exact Default-origin configuration and approved agent settings are not specified.",
+      "concurrencyPolicy": "exclusive"
     },
     {
       "id": "fox-and-geese-default",
@@ -90,7 +98,206 @@
         "correctness",
         "performance"
       ],
-      "review": "The source is available, but exact Default-origin configuration and approved agent settings are not specified."
+      "review": "The source is available, but exact Default-origin configuration and approved agent settings are not specified.",
+      "concurrencyPolicy": "exclusive"
+    },
+    {
+      "id": "connect-four-uct-vs-random",
+      "status": "prepared",
+      "roles": [
+        "correctness",
+        "concurrency-certification"
+      ],
+      "concurrencyPolicy": "exclusive",
+      "sourceSha256": "669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72",
+      "profile": {
+        "sourcePath": "ludii-service/modules/service/src/test/resources/games/Connect Four.lud",
+        "sourceSha256": "669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72",
+        "maxTurnsPerPlayer": 21,
+        "gameRandomnessSeedability": "guaranteed",
+        "gameRandomnessDetails": [
+          "Connect Four is a deterministic alternating game. Volvelle applies a distinct signed 64-bit SplitMix64 seed to the initial Ludii Context RNG before game.start; agent-internal randomness is documented separately and is not claimed to be deterministic."
+        ],
+        "optionSelections": [
+          {
+            "nameOfOption": "Modelisation",
+            "nameOfItem": "2D"
+          }
+        ],
+        "assignments": [
+          {
+            "numberOfPlayer": 1,
+            "registeredAgentName": "UCT",
+            "configuration": {
+              "maxSecondsPerMove": 30.0,
+              "maxIterationsPerMove": 128,
+              "maxSearchDepthPerMove": null,
+              "leniency": null
+            },
+            "defaults": {
+              "maxSecondsPerMove": 1.0,
+              "maxIterationsPerMove": -1,
+              "maxSearchDepthPerMove": -1,
+              "leniency": 0.0
+            },
+            "seedability": "notGuaranteed",
+            "randomnessDetails": [
+              "The registered search.mcts.MCTS implementation uses ThreadLocalRandom in its RandomPlayout strategy; the per-Trial Context seed does not control this agent-internal random source."
+            ]
+          },
+          {
+            "numberOfPlayer": 2,
+            "registeredAgentName": "Random",
+            "configuration": {
+              "maxSecondsPerMove": null,
+              "maxIterationsPerMove": null,
+              "maxSearchDepthPerMove": null,
+              "leniency": null
+            },
+            "defaults": {
+              "maxSecondsPerMove": 1.0,
+              "maxIterationsPerMove": -1,
+              "maxSearchDepthPerMove": -1,
+              "leniency": 0.0
+            },
+            "seedability": "notGuaranteed",
+            "randomnessDetails": [
+              "The built-in utils.RandomAI uses randomness independent of the Ludii Context RNG; the per-Trial Context seed does not guarantee replay of agent decisions."
+            ]
+          }
+        ],
+        "concurrencyPolicy": "exclusive",
+        "certificationStatus": "prepared-single-slot-validation-pending",
+        "searchConfiguration": {
+          "implementationClass": "search.mcts.MCTS",
+          "registeredAgentName": "UCT",
+          "numThreads": 1,
+          "numThreadsSource": "Ludii 1.3.14 MCTS constructor default; no numThreads field is exposed by the agent configuration RPC.",
+          "treeReuse": true,
+          "selection": "UCB1",
+          "explorationConstant": 1.4142135623730951,
+          "playout": "RandomPlayout",
+          "maximumRandomPlayoutMoves": 200,
+          "backpropagation": "MonteCarloBackprop",
+          "moveSelection": "RobustChild",
+          "stopCondition": "The MCTS search loop continues while both completed iterations are below 128 and the 30-second deadline has not elapsed; whichever limit is reached first stops the search.",
+          "maxSearchDepthPerMove": {
+            "configuredValue": null,
+            "inspectedDefault": -1,
+            "semantics": "MCTS 1.3.14 accepts maxDepth in the AI API but does not use it to bound this MCTS search loop."
+          },
+          "randomness": "NOT_GUARANTEED",
+          "randomnessDetails": "The registered search.mcts.MCTS implementation uses ThreadLocalRandom in its RandomPlayout strategy; the per-Trial Context seed does not control this agent-internal random source."
+        },
+        "stoppingConditions": [
+          "A natural Ludii terminal state ends the Trial.",
+          "Each player is limited to 21 turns; the 6x7 board has at most 42 playable cells.",
+          "Each UCT move stops after 128 MCTS iterations or 30 seconds, whichever occurs first."
+        ],
+        "replayGuarantee": "The game Context seed is applied and guaranteed; complete decision replay is not guaranteed because UCT and Random use ThreadLocalRandom.",
+        "ludiiVersion": "1.3.14",
+        "ludiiJarSha256": "248a8bde801f347bc380a4957fdb48012b4bdf234a5591c9bf7479913d73068e"
+      },
+      "review": "Prepared from the exact Connect Four.lud embedded in the official Ludii 1.3.14 distribution; the fixture is byte-identical to that source. Exact Modelisation/2D option and registered UCT/Random names were inspected through the existing Ludii service RPC methods. One-slot correctness and isolation acceptance tests are included; status remains prepared until the Kotlin acceptance suite passes."
+    },
+    {
+      "id": "connect-four-uct-self-play",
+      "status": "prepared",
+      "roles": [
+        "correctness",
+        "concurrency-certification"
+      ],
+      "concurrencyPolicy": "exclusive",
+      "sourceSha256": "669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72",
+      "profile": {
+        "sourcePath": "ludii-service/modules/service/src/test/resources/games/Connect Four.lud",
+        "sourceSha256": "669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72",
+        "maxTurnsPerPlayer": 21,
+        "gameRandomnessSeedability": "guaranteed",
+        "gameRandomnessDetails": [
+          "Connect Four is a deterministic alternating game. Volvelle applies a distinct signed 64-bit SplitMix64 seed to the initial Ludii Context RNG before game.start; agent-internal randomness is documented separately and is not claimed to be deterministic."
+        ],
+        "optionSelections": [
+          {
+            "nameOfOption": "Modelisation",
+            "nameOfItem": "2D"
+          }
+        ],
+        "assignments": [
+          {
+            "numberOfPlayer": 1,
+            "registeredAgentName": "UCT",
+            "configuration": {
+              "maxSecondsPerMove": 30.0,
+              "maxIterationsPerMove": 128,
+              "maxSearchDepthPerMove": null,
+              "leniency": null
+            },
+            "defaults": {
+              "maxSecondsPerMove": 1.0,
+              "maxIterationsPerMove": -1,
+              "maxSearchDepthPerMove": -1,
+              "leniency": 0.0
+            },
+            "seedability": "notGuaranteed",
+            "randomnessDetails": [
+              "The registered search.mcts.MCTS implementation uses ThreadLocalRandom in its RandomPlayout strategy; the per-Trial Context seed does not control this agent-internal random source."
+            ]
+          },
+          {
+            "numberOfPlayer": 2,
+            "registeredAgentName": "UCT",
+            "configuration": {
+              "maxSecondsPerMove": 30.0,
+              "maxIterationsPerMove": 128,
+              "maxSearchDepthPerMove": null,
+              "leniency": null
+            },
+            "defaults": {
+              "maxSecondsPerMove": 1.0,
+              "maxIterationsPerMove": -1,
+              "maxSearchDepthPerMove": -1,
+              "leniency": 0.0
+            },
+            "seedability": "notGuaranteed",
+            "randomnessDetails": [
+              "The registered search.mcts.MCTS implementation uses ThreadLocalRandom in its RandomPlayout strategy; the per-Trial Context seed does not control this agent-internal random source."
+            ]
+          }
+        ],
+        "concurrencyPolicy": "exclusive",
+        "certificationStatus": "prepared-single-slot-validation-pending",
+        "searchConfiguration": {
+          "implementationClass": "search.mcts.MCTS",
+          "registeredAgentName": "UCT",
+          "numThreads": 1,
+          "numThreadsSource": "Ludii 1.3.14 MCTS constructor default; no numThreads field is exposed by the agent configuration RPC.",
+          "treeReuse": true,
+          "selection": "UCB1",
+          "explorationConstant": 1.4142135623730951,
+          "playout": "RandomPlayout",
+          "maximumRandomPlayoutMoves": 200,
+          "backpropagation": "MonteCarloBackprop",
+          "moveSelection": "RobustChild",
+          "stopCondition": "The MCTS search loop continues while both completed iterations are below 128 and the 30-second deadline has not elapsed; whichever limit is reached first stops the search.",
+          "maxSearchDepthPerMove": {
+            "configuredValue": null,
+            "inspectedDefault": -1,
+            "semantics": "MCTS 1.3.14 accepts maxDepth in the AI API but does not use it to bound this MCTS search loop."
+          },
+          "randomness": "NOT_GUARANTEED",
+          "randomnessDetails": "The registered search.mcts.MCTS implementation uses ThreadLocalRandom in its RandomPlayout strategy; the per-Trial Context seed does not control this agent-internal random source."
+        },
+        "stoppingConditions": [
+          "A natural Ludii terminal state ends the Trial.",
+          "Each player is limited to 21 turns; the 6x7 board has at most 42 playable cells.",
+          "Each UCT move stops after 128 MCTS iterations or 30 seconds, whichever occurs first."
+        ],
+        "replayGuarantee": "The game Context seed is applied and guaranteed; complete decision replay is not guaranteed because UCT and Random use ThreadLocalRandom.",
+        "ludiiVersion": "1.3.14",
+        "ludiiJarSha256": "248a8bde801f347bc380a4957fdb48012b4bdf234a5591c9bf7479913d73068e"
+      },
+      "review": "Prepared as two independent UCT assignments using the exact registered name UCT. Both assignments are supported by the Connect Four-filtered registry; the profile remains exclusive and non-executable until one-slot MCTS state and executor cleanup tests pass."
     }
   ],
   "workloads": [

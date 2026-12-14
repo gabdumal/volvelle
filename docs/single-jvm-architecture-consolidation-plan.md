@@ -285,32 +285,35 @@ The source already uses `val`, nullable types, immutable DTOs, data/sealed types
 - Runtime executor threads are bounded by configured slots; no nested/unbounded Volvelle thread pool is introduced.
 - Gradle wrapper, Kotlin plugin, Detekt, ktlint, and JDK versions are recorded as one tested toolchain set.
 
-### Phase 6 — Certify Connect Four with UCT before allowing concurrent slots
+### Phase 6 — Prepare and certify Connect Four with UCT before allowing concurrent slots
 
-The uploaded repository's test-game directory does **not** currently contain Connect Four. Do not add a guessed fixture or assume an unpinned game description from the latest portal is identical to the installed Ludii 1.3.14 artifact.
+**Implementation status: prepared; acceptance suite and multi-slot certification remain gated.** No Connect Four performance campaign runs in this phase, and the prepared workloads remain `exclusive` at one Trial slot.
 
-**Fixture and agent preparation**
+**Fixture and agent evidence**
 
-1. Obtain the Connect Four game description (`Connect Four.lud`) from the official Ludii materials corresponding to Ludii 1.3.14, or create an explicitly reviewed local fixture. Verify its licence/provenance, exact source bytes, SHA-256, two-player alternating rules, and any default options. The Ludii Portal identifies Connect Four as a two-player 7×6 connection game and names its game-description file `Connect Four.lud`; the 1.3.14 download page is the authoritative version anchor. Links: [Connect Four entry](https://ludii.games/details.php?keyword=Connect+Four) and [Ludii downloads/version archive](https://ludii.games/download.php).
-2. Use the existing Ludii agent-listing and agent-inspection RPCs to discover the exact registered UCT/MCTS agent name and supported configuration parameters. Do not assume a display name or invent parameter names.
-3. Define explicit workload profiles in the v1 registry. At minimum prepare:
-   - `connect-four-uct-vs-random` for a bounded correctness and game-result baseline;
-   - `connect-four-uct-self-play` for a representative search-heavy load if the registered UCT agent supports the required two-player assignment.
-4. Prefer an iteration-capped UCT setup for the initial workload definition. Record exact iterations, maximum search depth, time-limit semantics, exploration/selection parameters if exposed, player assignments, and stopping conditions. Avoid combining a wall-clock time cap with an iteration cap unless Ludii's precedence semantics are verified.
-5. Configure the UCT agent's own internal thread count to one, if supported, for the first concurrency tests. This isolates outer Trial-slot scaling from nested MCTS parallelism. Measure nested thread creation separately before considering a different setting.
-6. Record `sourceSha256`, normalized agent configuration, selected options, per-player assignments, maximum turns, iteration/depth/time limits, and the randomness guarantees/limitations in the workload registry.
+- Added `ludii-service/modules/service/src/test/resources/games/Connect Four.lud` from the exact member `lud/board/space/line/Connect Four.lud` in the Ludii 1.3.14 distribution. The committed file is byte-identical; SHA-256 is `669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72`. The fixture declares version 1.3.14. Source provenance and the Ludii download/license links are recorded beside the fixture.
+- The default `Modelisation` item is `1D`; the prepared workload explicitly selects `Modelisation/2D` to use the 6×7 board.
+- The existing agent-listing and inspection service methods were exercised against that source and option. Ludii's compatible registry reports `UCT`, `UCT (Uncapped)`, and `Random`. Both UCT names instantiate `search.mcts.MCTS`; the prepared profiles use the exact registered name `UCT`.
+- The inspected defaults for UCT and Random are 1.0 second, unlimited iterations (`-1`), unlimited depth (`-1`), and zero leniency. Both agent paths are `NOT_GUARANTEED` for deterministic replay because their random sources are not controlled by the Context RNG.
 
-**Concurrency certification**
+**Prepared v1 workload profiles**
 
-- Start with one slot and verify complete game outcomes and seed application.
-- Verify each Trial owns a distinct Game, Context, Trial, UCT agent, and search tree.
-- Verify a completed/failed/cancelled search cannot mutate or cancel a sibling Trial.
-- Inspect MCTS executor/thread-pool lifecycle: no thread pool may leak across Trials or remain active after a Trial terminates.
-- Check whether UCT uses the Context RNG or any independent Java randomness. Distinct Volvelle game seeds are required, but do not claim deterministic replay unless the agent's random sources are also controlled through supported APIs.
-- Run two-slot correctness/overlap tests only after one-slot correctness passes. Increase to four/eight only after the previous concurrency level passes isolation, shutdown, resource, and result-consistency tests.
-- If UCT cannot safely share one JVM, mark it `exclusive` and keep it at one Trial at a time in the same JVM. Do not reintroduce a shard fallback.
+The v1 `workloadRegistry` now records `connect-four-uct-vs-random` and `connect-four-uct-self-play`. Each has the pinned source hash, explicit `Modelisation/2D` selection, max 21 turns per player, exact player assignments, inspected defaults, explicit UCT limits, MCTS strategy details, and randomness caveats. Both are `status: prepared` with `concurrencyPolicy: exclusive`; they are not in the executable workload list and the campaign command continues to reject every registry entry that is not `verified`.
 
-No Connect Four performance benchmark is run during this phase. Fixture preparation, agent inspection, and deterministic/synthetic tests may be developed, but all live benchmark campaigns remain deferred to Phase 7.
+The UCT assignments use 128 iterations with a 30-second safety deadline. This combination is based on inspected Ludii 1.3.14 MCTS source: its loop continues only while both the iteration count is below the cap and the deadline has not elapsed, so whichever limit is reached first stops search. Depth remains unset because MCTS does not use the AI API's `maxDepth` argument to bound its search loop. The inspected MCTS constructor default is one internal thread; no RPC configuration field exposes `numThreads`, so the registry records the default rather than inventing a parameter. The profile records UCB1 with exploration constant √2, `RandomPlayout(200)`, `MonteCarloBackprop`, `RobustChild`, and tree reuse.
+
+**One-slot acceptance and isolation**
+
+- Added existing-service-method tests for exact game-filtered agent discovery and agent inspection.
+- Added production `ExecutorOfLudiiTrial` one-slot tests for UCT versus Random and UCT self-play.
+- The self-play test records distinct UCT AI instances and root search trees, verifies distinct Game/Context/Trial objects between two sequential Trials, checks the applied Context seed, and confirms each MCTS executor terminates after `closeAI()`.
+- Added a guard test proving Connect Four/UCT is not on the current same-JVM concurrent-workload allowlist.
+- Added a campaign-matrix policy: `exclusive` profiles expand only at slot count 1 even when the global slot ladder includes 1, 2, 4, and 8. The exclusive policy rejects a configured ladder that omits slot 1.
+- A direct Ludii 1.3.14 JAR API probe completed UCT-versus-Random and UCT self-play with these limits and found no live MCTS pool threads after close. This is preliminary Ludii API evidence, not a substitute for the Kotlin production-path acceptance suite.
+
+The full Kotlin acceptance suite must pass on the project's JDK 25 toolchain before either Connect Four profile can be marked `verified`. Multi-slot overlap, sibling failure/cancellation isolation, and resource tests have **not** been certified. Therefore both profiles remain exclusive at one active Trial in the same JVM; no shard or separate-process fallback is permitted.
+
+No Connect Four performance benchmark is run during this phase. All live benchmark campaigns remain deferred to Phase 7.
 
 ### Phase 7 — Final unprofiled benchmarks on one JVM, then profiling and fault campaigns
 

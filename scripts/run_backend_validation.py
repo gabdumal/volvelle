@@ -1269,6 +1269,54 @@ def ensure_campaign_config(config: dict[str, Any]) -> None:
     if len(workload_ids) != len(config["workloads"]) or len(workload_ids) != len(set(workload_ids)):
         raise ValidationError("workloads must contain unique workload IDs.")
     by_registry = {item["id"]: item for item in registry}
+    for registry_entry in registry:
+        policy = registry_entry.get("concurrencyPolicy", "exclusive")
+        if not isinstance(policy, str) or policy not in {"exclusive", "bounded-concurrent"}:
+            raise ValidationError(
+                f"Workload {registry_entry['id']} concurrencyPolicy must be exclusive or bounded-concurrent."
+            )
+        prepared_profile = registry_entry.get("profile")
+        if prepared_profile is not None:
+            if not isinstance(prepared_profile, dict):
+                raise ValidationError(f"Workload {registry_entry['id']} profile must be an object.")
+            if prepared_profile.get("concurrencyPolicy") != policy:
+                raise ValidationError(
+                    f"Workload {registry_entry['id']} profile concurrencyPolicy must match its registry entry."
+                )
+            if not isinstance(prepared_profile.get("sourcePath"), str) or not prepared_profile["sourcePath"].strip():
+                raise ValidationError(f"Workload {registry_entry['id']} profile must declare sourcePath.")
+            max_turns = prepared_profile.get("maxTurnsPerPlayer")
+            if not isinstance(max_turns, int) or isinstance(max_turns, bool) or max_turns < 1:
+                raise ValidationError(f"Workload {registry_entry['id']} profile maxTurnsPerPlayer must be positive.")
+            if not isinstance(prepared_profile.get("gameRandomnessDetails"), list):
+                raise ValidationError(
+                    f"Workload {registry_entry['id']} profile must declare gameRandomnessDetails."
+                )
+            if not re.fullmatch(r"[0-9a-f]{64}", str(prepared_profile.get("sourceSha256", ""))):
+                raise ValidationError(
+                    f"Workload {registry_entry['id']} profile must declare a lowercase SHA-256 source fingerprint."
+                )
+            if prepared_profile.get("sourceSha256") != registry_entry.get("sourceSha256"):
+                raise ValidationError(
+                    f"Workload {registry_entry['id']} profile sourceSha256 must match its registry fingerprint."
+                )
+            if prepared_profile.get("ludiiVersion") != runtime.get("ludiiVersion"):
+                raise ValidationError(
+                    f"Workload {registry_entry['id']} profile Ludii version must match runtime.ludiiVersion."
+                )
+            if not re.fullmatch(r"[0-9a-f]{64}", str(prepared_profile.get("ludiiJarSha256", ""))):
+                raise ValidationError(
+                    f"Workload {registry_entry['id']} profile must declare the Ludii JAR SHA-256 fingerprint."
+                )
+            if not isinstance(prepared_profile.get("optionSelections"), list):
+                raise ValidationError(f"Workload {registry_entry['id']} profile must declare optionSelections.")
+            if not isinstance(prepared_profile.get("assignments"), list) or not prepared_profile["assignments"]:
+                raise ValidationError(f"Workload {registry_entry['id']} profile must declare player assignments.")
+        elif "sourceSha256" in registry_entry:
+            if not re.fullmatch(r"[0-9a-f]{64}", str(registry_entry["sourceSha256"])):
+                raise ValidationError(
+                    f"Workload {registry_entry['id']} registry sourceSha256 must be a lowercase SHA-256 fingerprint."
+                )
     for workload in config["workloads"]:
         if workload["id"] not in by_registry:
             raise ValidationError(f"Workload {workload['id']} is missing from workloadRegistry.")
@@ -1405,9 +1453,29 @@ def parse_bytes(value: str) -> int:
 def expand_matrix(config: dict[str, Any]) -> list[dict[str, Any]]:
     points = []
     matrix = config["matrix"]
+    registry = {
+        item["id"]: item
+        for item in config.get("workloadRegistry", [])
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    configured_slots = matrix["trialSlotCounts"]
     for workload in config["workloads"]:
+        registry_entry = registry.get(workload["id"], {})
+        concurrency_policy = registry_entry.get("concurrencyPolicy", "exclusive")
+        if concurrency_policy == "exclusive":
+            if 1 not in configured_slots:
+                raise ValidationError(
+                    f"Exclusive workload {workload['id']} requires trialSlotCounts to include 1."
+                )
+            workload_slot_counts = [1]
+        elif concurrency_policy == "bounded-concurrent":
+            workload_slot_counts = configured_slots
+        else:
+            raise ValidationError(
+                f"Workload {workload['id']} has unsupported concurrencyPolicy {concurrency_policy!r}."
+            )
         for mode in matrix["modes"]:
-            for trial_slot_count in matrix["trialSlotCounts"]:
+            for trial_slot_count in workload_slot_counts:
                 measured_count = int(
                     matrix["fixedTrialCount"]
                     if mode == "fixed-work"

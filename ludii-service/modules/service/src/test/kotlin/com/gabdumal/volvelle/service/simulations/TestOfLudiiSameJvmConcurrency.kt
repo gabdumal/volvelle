@@ -1,6 +1,7 @@
 package com.gabdumal.volvelle.service.simulations
 
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
+import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ConfigurationOfAgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
@@ -114,6 +115,98 @@ class TestOfLudiiSameJvmConcurrency :
             executionThreadsUsed.all { thread -> thread.name.startsWith("ludii-trial-") } shouldBe true
             executionThreadsUsed.forEach { thread -> thread.join(WORKER_SHUTDOWN_TIMEOUT_MILLISECONDS) }
             executionThreadsUsed.none { thread -> thread.isAlive } shouldBe true
+        }
+
+        test("admits only one Connect Four UCT Trial at a time on the shared runtime") {
+            val source =
+                requireNotNull(javaClass.getResourceAsStream("/games/Connect Four.lud")) {
+                    "Missing reviewed Ludii fixture: Connect Four.lud"
+                }.bufferedReader().use { it.readText() }
+            val firstTrialEnteredAgent = CountDownLatch(1)
+            val releaseFirstTrial = CountDownLatch(1)
+            val executor =
+                ExecutorOfLudiiTrial(
+                    loader = LoaderOfLudiiGame(),
+                    allowExperimentalConcurrentWorkloads = true,
+                    resolveAgent = {
+                        BlockingAgent { _, _ ->
+                            firstTrialEnteredAgent.countDown()
+                            check(releaseFirstTrial.await(10, TimeUnit.SECONDS)) {
+                                "The exclusive Connect Four Trial was not released."
+                            }
+                        }
+                    },
+                )
+            val service = ImplementationOfLudiiSimulationService(executor, experimentalParallelism = 2)
+            val baseRequest = request(source, "connect-four-exclusive-first", 48L)
+            val template =
+                baseRequest.copy(
+                    selections = listOf(SelectionOfOption("Modelisation", "2D")),
+                    maxTurnsPerPlayer = 21,
+                    assignments =
+                        baseRequest.assignments.map { assignment ->
+                            assignment.copy(registeredAgentName = "UCT")
+                        },
+                )
+
+            val firstResponse = service.executeLudiiTrial(template)
+            try {
+                check(firstTrialEnteredAgent.await(10, TimeUnit.SECONDS)) {
+                    "The first Connect Four Trial did not enter agent execution."
+                }
+                service.snapshot().activeSlotCount shouldBe 1
+
+                val secondResponse =
+                    service.executeLudiiTrial(
+                        template.copy(
+                            idOfTrial = "connect-four-exclusive-second",
+                            idOfSimulation = "connect-four-exclusive-second",
+                        ),
+                    )
+                secondResponse.isCompletedExceptionally shouldBe true
+                service.snapshot().activeSlotCount shouldBe 1
+
+                releaseFirstTrial.countDown()
+                val firstOutcome = firstResponse.get(30, TimeUnit.SECONDS).outcome
+                (
+                    firstOutcome is OutcomeOfLudiiTrialExecution.Completed ||
+                        firstOutcome is OutcomeOfLudiiTrialExecution.Truncated
+                ) shouldBe true
+            } finally {
+                releaseFirstTrial.countDown()
+                service.shutdown()
+            }
+        }
+
+        test("keeps Connect Four UCT outside the same-JVM concurrent workload allowlist") {
+            val source =
+                requireNotNull(javaClass.getResourceAsStream("/games/Connect Four.lud")) {
+                    "Missing reviewed Ludii fixture: Connect Four.lud"
+                }.bufferedReader().use { it.readText() }
+            val executor =
+                ExecutorOfLudiiTrial(
+                    LoaderOfLudiiGame(),
+                    allowExperimentalConcurrentWorkloads = true,
+                )
+            val randomRequest = request(source, "connect-four-uct", 47L)
+            val uctAssignments =
+                randomRequest.assignments.map { assignment ->
+                    assignment.copy(registeredAgentName = "UCT")
+                }
+            val configuredUctRequest =
+                randomRequest.copy(
+                    selections = listOf(SelectionOfOption("Modelisation", "2D")),
+                    maxTurnsPerPlayer = 21,
+                    assignments = uctAssignments,
+                )
+            val unconfiguredUctRequest =
+                randomRequest.copy(
+                    maxTurnsPerPlayer = 21,
+                    assignments = uctAssignments,
+                )
+
+            executor.isEligibleForSameJvmConcurrency(configuredUctRequest) shouldBe false
+            executor.isEligibleForSameJvmConcurrency(unconfiguredUctRequest) shouldBe false
         }
 
         test("requires the workload allowlist before composing a two-slot service") {

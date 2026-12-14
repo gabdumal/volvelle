@@ -799,6 +799,7 @@ class TestCampaignOutputSafety(unittest.TestCase):
                 "trialSlotCounts": [1, 2, 4, 8],
             },
             "workloads": [{"id": "workload-a"}],
+            "workloadRegistry": [{"id": "workload-a", "concurrencyPolicy": "bounded-concurrent"}],
         }
         points = validation.expand_matrix(config)
         fixed = [point for point in points if point["mode"] == "fixed-work"]
@@ -811,6 +812,148 @@ class TestCampaignOutputSafety(unittest.TestCase):
         fixed_repetition = [point for point in fixed if point["repetition"] == 1]
         self.assertEqual(fixed_repetition[0]["trialSeeds"], fixed_repetition[1]["trialSeeds"])
         self.assertEqual(fixed_repetition[0]["warmupTrialSeeds"], fixed_repetition[1]["warmupTrialSeeds"])
+
+
+    def test_exclusive_workload_matrix_is_pinned_to_one_slot(self) -> None:
+        config = {
+            "matrix": {
+                "modes": ["fixed-work", "saturation"],
+                "repetitions": 2,
+                "fixedTrialCount": 17,
+                "trialsPerSlot": 5,
+                "warmupTrialCount": 1,
+                "trialSlotCounts": [1, 2, 4, 8],
+            },
+            "workloads": [{"id": "connect-four-uct-vs-random"}],
+            "workloadRegistry": [
+                {"id": "connect-four-uct-vs-random", "concurrencyPolicy": "exclusive"},
+            ],
+        }
+
+        points = validation.expand_matrix(config)
+
+        self.assertEqual(len(points), 4)
+        self.assertEqual({point["trialSlotCount"] for point in points}, {1})
+        self.assertEqual({point["runtimeProcessCount"] for point in points}, {1})
+
+    def test_exclusive_workload_requires_single_slot_in_configured_ladder(self) -> None:
+        config = {
+            "matrix": {
+                "modes": ["fixed-work"],
+                "repetitions": 1,
+                "fixedTrialCount": 1,
+                "trialsPerSlot": 1,
+                "trialSlotCounts": [2, 4, 8],
+            },
+            "workloads": [{"id": "connect-four-uct-self-play"}],
+            "workloadRegistry": [
+                {"id": "connect-four-uct-self-play", "concurrencyPolicy": "exclusive"},
+            ],
+        }
+
+        with self.assertRaisesRegex(validation.ValidationError, "requires trialSlotCounts to include 1"):
+            validation.expand_matrix(config)
+
+    def test_connect_four_profiles_are_prepared_exclusive_and_fingerprint_pinned(self) -> None:
+        config = json.loads(
+            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
+                encoding="utf-8",
+            ),
+        )
+        validation.ensure_campaign_config(config)
+        registry = {item["id"]: item for item in config["workloadRegistry"]}
+        fixture = (
+            SCRIPT_DIRECTORY.parent
+            / "ludii-service"
+            / "modules"
+            / "service"
+            / "src"
+            / "test"
+            / "resources"
+            / "games"
+            / "Connect Four.lud"
+        )
+        expected_sha256 = "669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72"
+        self.assertEqual(validation.sha256_file(fixture), expected_sha256)
+        for workload_id in ("connect-four-uct-vs-random", "connect-four-uct-self-play"):
+            entry = registry[workload_id]
+            self.assertEqual(entry["status"], "prepared")
+            self.assertEqual(entry["concurrencyPolicy"], "exclusive")
+            self.assertEqual(entry["sourceSha256"], expected_sha256)
+            self.assertEqual(entry["profile"]["sourceSha256"], expected_sha256)
+            self.assertEqual(entry["profile"]["ludiiVersion"], "1.3.14")
+            self.assertEqual(
+                entry["profile"]["ludiiJarSha256"],
+                "248a8bde801f347bc380a4957fdb48012b4bdf234a5591c9bf7479913d73068e",
+            )
+            self.assertEqual(entry["profile"]["optionSelections"], [
+                {"nameOfOption": "Modelisation", "nameOfItem": "2D"},
+            ])
+            self.assertEqual(entry["profile"]["maxTurnsPerPlayer"], 21)
+            self.assertEqual(entry["profile"]["concurrencyPolicy"], "exclusive")
+        self.assertNotIn(
+            "connect-four-uct-vs-random",
+            {item["id"] for item in config["workloads"]},
+        )
+        self.assertNotIn(
+            "connect-four-uct-self-play",
+            {item["id"] for item in config["workloads"]},
+        )
+        self.assertEqual(
+            registry["connect-four-uct-vs-random"]["profile"]["assignments"][0]["configuration"],
+            {
+                "maxSecondsPerMove": 30.0,
+                "maxIterationsPerMove": 128,
+                "maxSearchDepthPerMove": None,
+                "leniency": None,
+            },
+        )
+        self.assertEqual(
+            registry["connect-four-uct-vs-random"]["profile"]["assignments"][0]["defaults"],
+            {
+                "maxSecondsPerMove": 1.0,
+                "maxIterationsPerMove": -1,
+                "maxSearchDepthPerMove": -1,
+                "leniency": 0.0,
+            },
+        )
+        self.assertEqual(
+            registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["selection"],
+            "UCB1",
+        )
+        self.assertEqual(
+            registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["explorationConstant"],
+            2**0.5,
+        )
+        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["numThreads"], 1)
+        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["playout"], "RandomPlayout")
+        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["maximumRandomPlayoutMoves"], 200)
+        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["backpropagation"], "MonteCarloBackprop")
+        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["moveSelection"], "RobustChild")
+        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["assignments"][0]["registeredAgentName"], "UCT")
+        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["assignments"][1]["registeredAgentName"], "Random")
+        self.assertEqual(
+            [assignment["registeredAgentName"] for assignment in registry["connect-four-uct-self-play"]["profile"]["assignments"]],
+            ["UCT", "UCT"],
+        )
+        self.assertEqual(
+            registry["connect-four-uct-self-play"]["profile"]["searchConfiguration"]["numThreads"],
+            1,
+        )
+
+    def test_invalid_workload_concurrency_policy_is_rejected(self) -> None:
+        config = json.loads(
+            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
+                encoding="utf-8",
+            ),
+        )
+        next(item for item in config["workloadRegistry"] if item["id"] == "tic-tac-toe-random")[
+            "concurrencyPolicy"
+        ] = "multi-process"
+
+        with self.assertRaisesRegex(validation.ValidationError, "concurrencyPolicy must be exclusive or bounded-concurrent"):
+            validation.ensure_campaign_config(config)
+
 
 
 class TestArchitectureFreezeGate(unittest.TestCase):
