@@ -61,7 +61,7 @@ describe("Simulation query reconciliation", () => {
     }
   });
 
-  it("refreshes queue status periodically for live worker utilization", () => {
+  it("refreshes queue status periodically for live Trial-slot utilization", () => {
     expect(queriesOfSimulation.queueStatus().refetchInterval).toBe(
       MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES,
     );

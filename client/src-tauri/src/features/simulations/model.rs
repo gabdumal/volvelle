@@ -12,8 +12,7 @@ pub use configuration::{
     ConfigurationOfAgent, ConfigurationOfSimulation, DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT,
     DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT, DOMAIN_SEPARATOR_OF_TRIAL_SEED,
     DefaultsOfAgent, FingerprintOfSimulationConfiguration, SeedabilityOfRandomSource,
-    SnapshotOfVariant, VERSION_OF_LUDII_TRIAL_SERIALIZATION,
-    VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT, VERSION_OF_TRIAL_SEED_DERIVATION,
+    SnapshotOfVariant,
 };
 use configuration::{validate_attributes, validate_configuration};
 
@@ -28,8 +27,8 @@ pub use simulation::{EventOfSimulationLifecycle, Simulation, StatusOfSimulation}
 pub(super) use trial::AttributesOfReconstitutedTrial;
 pub(crate) use trial::validate_result_for_configuration;
 pub use trial::{
-    MappingOfPlayerToAgent, PurposeOfTrialSeed, RankOfPlayer, ResultOfTrial, StatusOfTrial,
-    TerminationReasonOfTrial, TimingOfAgent, Trial, TurnsOfPlayer,
+    MappingOfPlayerToAgent, RankOfPlayer, ResultOfTrial, StatusOfTrial, TerminationReasonOfTrial,
+    TimingOfAgent, Trial, TurnsOfPlayer,
 };
 
 #[cfg(test)]

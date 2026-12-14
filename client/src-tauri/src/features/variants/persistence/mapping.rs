@@ -2,7 +2,6 @@ use sqlx::FromRow;
 
 use crate::{
     features::variants::{
-        fingerprint::VERSION_OF_CONFIGURATION_FINGERPRINT,
         inspection::{
             InspectionOfPrototype, KindOfOriginDefinition, OptionSelection, OriginOfVariant,
             SelectionModeOfOriginDefinition,
@@ -25,7 +24,6 @@ pub(super) struct RowOfVariant {
     pub(super) key_of_name: Option<String>,
     pub(super) notes: String,
     pub(super) fingerprint: String,
-    pub(super) version_of_fingerprint: i64,
     pub(super) is_active: i64,
 }
 
@@ -91,11 +89,6 @@ pub(super) fn variant_from_row(
     origins: Vec<OriginOfVariant>,
     inspection: &InspectionOfPrototype,
 ) -> Result<Variant, ErrorOfVariantPersistence> {
-    if row.version_of_fingerprint != VERSION_OF_CONFIGURATION_FINGERPRINT {
-        return Err(ErrorOfVariantPersistence::UnsupportedVersionOfFingerprint(
-            row.version_of_fingerprint,
-        ));
-    }
     inspection
         .validate_selection(&option_selections)
         .map_err(|error| ErrorOfVariantPersistence::InvalidStoredData(error.to_string()))?;

@@ -47,9 +47,9 @@ Adapter-side wrappers, request preparation, object ownership, synchronization, s
 
 ### 2.3 Each Trial owns an independent seed
 
-Every Trial receives its own persisted game seed. Seed derivation must depend on stable experiment identity (master seed, Trial number/ID, derivation version, and purpose), never on worker index, process ID, coroutine, dispatcher thread, dispatch order, or completion order.
+Every Trial receives its own persisted game seed. Seed derivation depends only on the Simulation master seed and the Trial number, never on worker index, shard ID, process ID, coroutine, dispatcher thread, dispatch order, or completion order. The application has one canonical game-seed derivation; it does not persist or select among algorithm versions or purpose-specific streams.
 
-The adapter must apply the Trial game seed through the supported Ludii Context RNG API. A seed is not a promise that every registered Ludii AI is deterministic: the current adapter does not consume all request playout/per-agent seed fields, and some registered agents use randomness not controlled by Volvelle's public API. Reports and UI must describe this limitation accurately.
+The adapter applies the Trial game seed through the supported Ludii Context RNG API. The execution contract has no separate playout or per-agent seed fields. A game seed is not a promise that every registered Ludii AI is deterministic: some agents use randomness not controlled by Volvelle's public API, including `RandomAI` using `ThreadLocalRandom`. Reports and UI must describe this limitation accurately.
 
 No `ThreadLocal`, `ThreadLocalRandom`, coroutine identity, or dispatcher thread is a substitute for an explicit Trial-owned random source. Coroutines may resume on different worker threads; Trial identity and seeds must remain ordinary immutable request/execution data.
 
@@ -367,7 +367,7 @@ The existing durable FIFO, Simulation status rules, immutable execution configur
 
 ## 10. Benchmark and decision protocol
 
-The existing schema-6 diagnostics runner is a historical process-per-worker harness. Its saturation and fixed-work campaigns are complete and documented in [backend-execution-baseline.md](backend-execution-baseline.md). Do not extend that runner with partial support for the target architecture, and do not run additional legacy process-per-worker benchmarks or profiling campaigns to satisfy superseded Phase 0/0.5 exit checklists.
+The former schema-6 diagnostics runner was a historical process-per-worker harness and has been deleted. Its saturation and fixed-work campaign results remain documented in [backend-execution-baseline.md](backend-execution-baseline.md). Do not recreate the runner or add a compatibility reader for its report formats; do not run additional legacy process-per-worker benchmarks or profiling campaigns to satisfy superseded Phase 0/0.5 exit checklists.
 
 The full test procedure, target-topology benchmark matrix, seed contract, concurrency event trace, runtime/resource metrics, statistical analysis, stress/fault controls, artifact schema, runner interface, and post-freeze execution order are specified in [backend-testing-redesign.md](backend-testing-redesign.md). Implement and run that replacement system only in **Phase 6**, after Phases 2–5 have completed and the architecture is frozen. Focused deterministic tests and small integration tests remain required while implementation is in progress; deferring the full campaign does not permit shipping untested code or enabling production concurrency early.
 
@@ -412,7 +412,7 @@ The full test procedure, target-topology benchmark matrix, seed contract, concur
 - **Complete:** nine-workload saturation campaign at 1/2/4 process-per-worker JVMs, five repetitions, 50 measured Trials per worker.
 - **Complete:** nine-workload fixed-work campaign at 1/2/4 process-per-worker JVMs, five repetitions, 120 measured Trials per point, 16,200 measured Trials in total.
 - Retain both report bundles and their manifests unchanged. They are comparison references only; they are not gates for the new architecture.
-- Do not rerun the legacy matrix, add JFR/NMT/thread-allocation points to it, or spend more work on its schema-6 topology coverage.
+- Do not rerun the legacy matrix, add JFR/NMT/thread-allocation points to it, or recreate its report-schema compatibility machinery.
 
 **Exit:** complete. The old architecture has enough historical evidence to explain its broad trade-offs. Its results must not be presented as proof of target-architecture performance or concurrency safety.
 
@@ -422,7 +422,7 @@ The full test procedure, target-topology benchmark matrix, seed contract, concur
 
 - Explicit configurable `-Xmx` is passed to both the inspection sidecar and simulation-worker JVMs; the default is 1,536 MiB through `VOLVELLE_JVM_MAX_HEAP_MIB`.
 - Rust owns the aggregate process admission calculation and atomic reservations shared by sidecar and worker launches.
-- The estimate includes native/JVM overhead, system/application reserve, cgroup v1/v2 or host-memory inputs, a conservative unknown-limit fallback, and startup worker-capacity clamping.
+- The estimate includes native/JVM overhead, system/application reserve, cgroup v1/v2 or host-memory inputs, a conservative unknown-limit fallback, and startup JVM-process-capacity clamping.
 - Diagnostics expose the effective heap, memory source/limit, reserve, per-process estimate, and maximum process count.
 
 Do not run another capped-heap benchmark against the legacy process-per-worker benchmark harness. The full memory-policy validation belongs to the post-architecture campaign: measure the final shard/slot topology, verify process reservation lifetime in packaged operation, and stress bounded host/cgroup environments. The admission estimate remains a guardrail, not an OS-enforced RSS cap.
@@ -453,7 +453,7 @@ Do not run another capped-heap benchmark against the legacy process-per-worker b
 - Added focused tests for configuration validation, actual two-Trial overlap through the real Ludii executor, separate Game/Context/Trial/AI-facing RNG/agent identities, root game-seed application, over-admission rejection, failure/cancellation isolation, mandatory allowlist composition, modified-source rejection, search-agent rejection, and two concurrent RPC requests through one worker process.
 - Production remains at one slot. Do not choose a slot optimum, claim a performance improvement, or enable the experimental setting in normal application launches.
 
-**Exit:** the narrow prototype and the Phase 2 RNG-isolation correction are reported passing on the maintainer's JDK 25 toolchain. Final workload certification, complete agent/game eligibility, deterministic per-agent seeding, resource qualification, and performance comparison are deferred to Phase 6. Uncertified workloads must retain an exclusive process-slot path.
+**Exit:** the narrow prototype and the Phase 2 RNG-isolation correction are reported passing on the maintainer's JDK 25 toolchain. Final workload certification, complete agent/game eligibility, resource qualification, and performance comparison are deferred to Phase 6. The current public Ludii adapter does not expose deterministic per-agent seed control; Phase 6 must document uncontrolled agent randomness rather than imply a seed contract that does not exist. Uncertified workloads must retain an exclusive process-slot path.
 
 ### Phase 3 — Rust process/slot separation (implemented in source; validation pending)
 
@@ -464,7 +464,7 @@ Do not run another capped-heap benchmark against the legacy process-per-worker b
 - The coordinator uses non-blocking slot acquisition while it has completed work awaiting persistence. It commits each Trial result before dropping that Trial's lease and returning the process-local/global slot permits. Pause and orderly shutdown stop new claims, drain all in-flight RPCs, persist their results, and only then release the Simulation lease and process resources.
 - A failed transport retires the complete JVM shard. Every in-flight Trial on that shard resolves as failed through its own request/lease path; unrelated shards continue independently. Interrupted work is not automatically retried. The per-process memory reservation remains held until the last outstanding lease reference to the retired process is released.
 - Rust remains authoritative for CPU-requested global Trial capacity and aggregate JVM memory admission. The machine preference is now a global concurrent-Trial ceiling; process capacity is separately derived from the memory-admitted JVM process budget, with one process reserved for the lazy inspection sidecar. With `S` requested Trial slots, `Pmax` simulation JVMs admitted by memory, and `N` configured slots per process: `process_capacity = min(S, Pmax)` and `execution_slot_capacity = min(S, process_capacity * N)`. The process capacity deliberately permits one process per Trial so uncertified workloads can use isolated JVMs even when two-slot sharing is enabled.
-- The Settings and Usage presentation now describes Trial slots rather than JVM worker count. The existing persisted `simulationWorkers` key and generated response field names are retained to avoid an unnecessary wire/storage migration; their values represent the global Trial-slot preference/capacity.
+- The Settings and Usage presentation, persisted preference contract, Tauri commands, generated bindings, and frontend consumers now use Trial-slot terminology. JVM process and shard terminology is reserved for actual process lifecycle and memory admission.
 - Added focused Rust coverage for global and local slot bounds, isolated fallback, process-retirement reservation lifetime, strict allowlist classification, and real coordinator dispatch of two Trial requests through one JVM shard. Existing Kotlin tests cover local shared/exclusive admission, request-ID correlation under out-of-order responses, and a real worker process receiving concurrent requests through one connection.
 
 The two-slot topology remains experimental and production-disabled by default. A request is shared only when both Rust and Kotlin independently classify it as eligible; all other requests execute exclusively. The full workload and resource certification remains deferred to Phase 6.
@@ -510,7 +510,7 @@ The two-slot topology remains experimental and production-disabled by default. A
 ### Phase 6 — Replacement test system, final certification, and performance evaluation (deferred)
 
 - Implement the full testing, benchmark, diagnostics, stress, fault, and packaged-acceptance system specified in [backend-testing-redesign.md](backend-testing-redesign.md).
-- Introduce a new report schema and runner that exercise the frozen production topology through Rust scheduling, JSON-RPC, Kotlin slots, and persistence.
+- Introduce one canonical report format and runner that exercise the frozen production topology through Rust scheduling, JSON-RPC, Kotlin slots, and persistence. Do not add report-schema version negotiation or historical-format readers.
 - Add exact per-JVM execution event traces and Rust coordinator/lease traces; validate actual same-JVM overlap rather than inferring it from process count or periodic samples.
 - Run correctness and Ludii concurrency certification first, then paired fixed-work, saturation, resource, stress/fault, profiling, and packaged lifecycle campaigns.
 - Use the results to select certified slot/shard defaults and activate adaptive production tuning. Retain all legacy campaign files as historical evidence.

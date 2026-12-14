@@ -37,7 +37,7 @@ async fn load_variants(
     inspection: &InspectionOfPrototype,
 ) -> Result<Vec<Variant>, ErrorOfVariantPersistence> {
     let rows = sqlx::query_as::<_, RowOfVariant>(
-        "SELECT variant.id, variant.id_of_prototype, variant.name, variant.key_of_name, variant.notes, variant.fingerprint, variant.version_of_fingerprint, variant.is_active FROM variants_of_prototype AS variant WHERE variant.id_of_prototype = ? ORDER BY variant.key_of_name IS NULL, variant.key_of_name, variant.id",
+        "SELECT variant.id, variant.id_of_prototype, variant.name, variant.key_of_name, variant.notes, variant.fingerprint, variant.is_active FROM variants_of_prototype AS variant WHERE variant.id_of_prototype = ? ORDER BY variant.key_of_name IS NULL, variant.key_of_name, variant.id",
     )
     .bind(id_of_prototype.to_string())
     .fetch_all(&mut *connection)

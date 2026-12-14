@@ -409,12 +409,12 @@ pub async fn get_simulation_queue_status(
         .map_err(|error| {
             CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
         })?;
-    let (count_of_leased_workers, worker_pool_capacity) = coordinator.worker_pool_occupancy();
+    let (count_of_leased_trial_slots, trial_slot_capacity) = coordinator.trial_slot_occupancy();
     Ok(ResponseOfSimulationQueueStatus {
         id_of_active_simulation: status.id_of_active_simulation.map(|id| id.to_string()),
         count_of_queued_simulations: status.count_of_queued_simulations,
-        count_of_leased_workers,
-        worker_pool_capacity,
+        count_of_leased_trial_slots,
+        trial_slot_capacity,
     })
 }
 

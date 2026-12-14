@@ -68,7 +68,7 @@ pub async fn create_simulation(
                 slot_of_agent: assignment.number_of_player,
                 registered_agent_name: assignment.registered_agent_name,
                 configuration: assignment.configuration,
-                defaults_of_agent: Some(defaults_of_agent),
+                defaults_of_agent,
                 assessment_of_randomness,
             })
         })

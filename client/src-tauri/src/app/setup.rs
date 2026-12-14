@@ -65,7 +65,7 @@ fn builder_with_variant_commands() -> BuilderOfSpecta {
 fn builder_with_machine_commands() -> BuilderOfSpecta {
     Builder::<tauri::Wry>::new().commands(collect_commands![
         machine::commands::get_machine_settings,
-        machine::commands::update_simulation_worker_preference,
+        machine::commands::update_trial_slot_preference,
     ])
 }
 
@@ -126,7 +126,7 @@ fn commands_builder() -> BuilderOfSpecta {
             simulations::commands::resume_simulation,
             simulations::commands::cancel_simulation,
             machine::commands::get_machine_settings,
-            machine::commands::update_simulation_worker_preference,
+            machine::commands::update_trial_slot_preference,
         ])
         .error_handling(ErrorHandlingMode::Result)
 }
@@ -311,7 +311,7 @@ pub fn run() {
             let store_of_machine_settings = match application.store(FILE_NAME_OF_MACHINE_SETTINGS) {
                 Ok(store) => Some(store),
                 Err(error) => {
-                    tracing::warn!(%error, "Could not open machine settings store; automatic simulation worker allocation will be used");
+                    tracing::warn!(%error, "Could not open machine settings store; automatic Trial-slot allocation will be used");
                     None
                 }
             };

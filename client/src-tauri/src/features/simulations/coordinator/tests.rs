@@ -21,7 +21,7 @@ use crate::{
             AssessmentOfRandomSource, ConfigurationOfAgent, EventOfSimulationLifecycle,
             MappingOfPlayerToAgent, RankOfPlayer, ResultOfTrial, SeedabilityOfRandomSource,
             StatusOfSimulation, StatusOfTrial, TerminationReasonOfTrial, TimingOfAgent,
-            TurnsOfPlayer, VERSION_OF_LUDII_TRIAL_SERIALIZATION,
+            TurnsOfPlayer,
         },
         operations::{
             self, AssessmentOfExecutionEnvironment, AssignmentRequestedByUser,
@@ -272,7 +272,6 @@ fn completed_result() -> ResultOfTrial {
             },
         ],
         duration_in_milliseconds: 25,
-        version_of_move_serialization: VERSION_OF_LUDII_TRIAL_SERIALIZATION,
         serialized_moves: vec!["move-1".to_owned()],
     }
 }
@@ -371,6 +370,23 @@ async fn wait_for_status(
     })
     .await
     .expect("Simulation did not reach its expected lifecycle state");
+}
+
+async fn worker_instance_id_for_trial(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+    number_of_trial: u32,
+) -> Option<String> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT attempt.worker_instance_id FROM trial_attempts AS attempt \
+         INNER JOIN trials_of_simulation AS trial ON trial.id = attempt.id_of_trial \
+         WHERE trial.id_of_simulation = ? AND trial.number_of_trial = ? ORDER BY attempt.attempt_number DESC LIMIT 1",
+    )
+    .bind(id_of_simulation.to_string())
+    .bind(i64::from(number_of_trial))
+    .fetch_optional(database)
+    .await
+    .unwrap()
 }
 
 #[tokio::test]
@@ -743,12 +759,15 @@ async fn scheduler_runs_trials_sequentially_and_persists_each_result_and_summary
             .iter()
             .all(|trial| trial.status() == StatusOfTrial::Completed)
     );
-    let id_of_worker = trials[0].worker_id().unwrap();
-    assert!(
-        trials
-            .iter()
-            .all(|trial| trial.worker_id() == Some(id_of_worker))
-    );
+    let count_of_workers = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(DISTINCT worker_instance_id) FROM trial_attempts \
+         WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?)",
+    )
+    .bind(id_of_simulation.to_string())
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(count_of_workers, 1);
     assert!(trials.iter().all(|trial| trial.result().is_some()));
     assert_eq!(summary.count_of_completed_trials, 3);
     assert_eq!(summary.count_of_pending_trials, 0);
@@ -771,7 +790,7 @@ async fn dispatcher_runs_trials_on_distinct_workers_and_replenishes_freed_capaci
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_worker_pool_capacity(
+    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
         2,
@@ -817,15 +836,13 @@ async fn dispatcher_runs_trials_on_distinct_workers_and_replenishes_freed_capaci
             .count(),
         1,
     );
-    let first_worker_id = trials_while_both_workers_are_blocked[0]
-        .worker_id()
-        .unwrap()
-        .to_owned();
-    let second_worker_id = trials_while_both_workers_are_blocked[1]
-        .worker_id()
-        .unwrap()
-        .to_owned();
-    assert_ne!(first_worker_id, second_worker_id);
+    let first_worker_instance_id = worker_instance_id_for_trial(&database, id_of_simulation, 1)
+        .await
+        .unwrap();
+    let second_worker_instance_id = worker_instance_id_for_trial(&database, id_of_simulation, 2)
+        .await
+        .unwrap();
+    assert_ne!(first_worker_instance_id, second_worker_instance_id);
 
     // Complete trial 2 first. The dispatcher should immediately reuse the freed
     // second worker for trial 3 while trial 1 remains blocked on worker 1.
@@ -857,7 +874,12 @@ async fn dispatcher_runs_trials_on_distinct_workers_and_replenishes_freed_capaci
             .iter()
             .all(|trial| trial.status() == StatusOfTrial::Completed)
     );
-    assert_eq!(trials[2].worker_id(), Some(second_worker_id.as_str()));
+    assert_eq!(
+        worker_instance_id_for_trial(&database, id_of_simulation, 3)
+            .await
+            .as_deref(),
+        Some(second_worker_instance_id.as_str())
+    );
     assert_eq!(
         first_worker.count_of_calls.load(Ordering::SeqCst)
             + second_worker.count_of_calls.load(Ordering::SeqCst),
@@ -884,7 +906,7 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_worker_pool_capacity(
+    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
         2,
@@ -984,7 +1006,7 @@ async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_res
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_worker_pool_capacity(
+    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
         2,
@@ -1070,7 +1092,7 @@ async fn cancelling_a_paused_simulation_does_not_terminate_pool_workers() {
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_worker_pool_capacity(
+    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
         COUNT_OF_WORKERS_IN_POOL,
@@ -1505,7 +1527,7 @@ async fn application_shutdown_pauses_active_simulation_and_preserves_queue() {
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_worker_pool_capacity(
+    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
         2,
@@ -1758,7 +1780,7 @@ async fn startup_recovery_releases_an_interrupted_lease_before_the_scheduler_res
     )
     .await
     .unwrap();
-    operations::start_trial(&database, id_of_interrupted_simulation, 1, None)
+    operations::claim_trial_for_test(&database, id_of_interrupted_simulation, 1, "test-worker")
         .await
         .unwrap();
 
@@ -1861,10 +1883,10 @@ async fn startup_recovery_marks_interrupted_execution_failed_and_skips_pending_t
     )
     .await
     .unwrap();
-    operations::start_trial(&database, id_of_simulation, 1, Some("interrupted-worker-1"))
+    operations::claim_trial_for_test(&database, id_of_simulation, 1, "interrupted-worker-1")
         .await
         .unwrap();
-    operations::start_trial(&database, id_of_simulation, 2, Some("interrupted-worker-2"))
+    operations::claim_trial_for_test(&database, id_of_simulation, 2, "interrupted-worker-2")
         .await
         .unwrap();
     let factory: Arc<FactoryOfLudiiTrialWorker> =
@@ -1881,9 +1903,19 @@ async fn startup_recovery_marks_interrupted_execution_failed_and_skips_pending_t
         .unwrap();
     assert_eq!(simulation.status(), StatusOfSimulation::Failed);
     assert_eq!(trials[0].status(), StatusOfTrial::Failed);
-    assert_eq!(trials[0].worker_id(), Some("interrupted-worker-1"));
+    assert_eq!(
+        worker_instance_id_for_trial(&database, id_of_simulation, 1)
+            .await
+            .as_deref(),
+        Some("interrupted-worker-1")
+    );
     assert_eq!(trials[1].status(), StatusOfTrial::Failed);
-    assert_eq!(trials[1].worker_id(), Some("interrupted-worker-2"));
+    assert_eq!(
+        worker_instance_id_for_trial(&database, id_of_simulation, 2)
+            .await
+            .as_deref(),
+        Some("interrupted-worker-2")
+    );
     assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
     let interrupted_attempts = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM trial_attempts \
@@ -1907,10 +1939,10 @@ async fn startup_recovery_fails_an_interrupted_pause_without_retrying_active_tri
     )
     .await
     .unwrap();
-    operations::start_trial(&database, id_of_simulation, 1, Some("interrupted-worker-1"))
+    operations::claim_trial_for_test(&database, id_of_simulation, 1, "interrupted-worker-1")
         .await
         .unwrap();
-    operations::start_trial(&database, id_of_simulation, 2, Some("interrupted-worker-2"))
+    operations::claim_trial_for_test(&database, id_of_simulation, 2, "interrupted-worker-2")
         .await
         .unwrap();
     operations::transition_simulation(
@@ -2018,13 +2050,22 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_jvm_shard() {
     })
     .await
     .expect("two same-JVM Trial requests were not in flight concurrently");
-
-    let id_of_worker = trials_with_two_requests_in_flight[0]
-        .worker_id()
-        .expect("the first running Trial should have a JVM shard owner");
     assert_eq!(
-        trials_with_two_requests_in_flight[1].worker_id(),
-        Some(id_of_worker),
+        trials_with_two_requests_in_flight
+            .iter()
+            .filter(|trial| trial.status() == StatusOfTrial::Running)
+            .count(),
+        2,
+    );
+
+    let id_of_worker = worker_instance_id_for_trial(&database, id_of_simulation, 1)
+        .await
+        .expect("the first running Attempt should have a JVM shard owner");
+    assert_eq!(
+        worker_instance_id_for_trial(&database, id_of_simulation, 2)
+            .await
+            .as_deref(),
+        Some(id_of_worker.as_str()),
         "both concurrent Trials must be multiplexed through one JVM shard",
     );
     assert_eq!(coordinator.count_of_processes(), 1);
@@ -2034,7 +2075,7 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_jvm_shard() {
         "SELECT slot_index FROM trial_attempts \
          WHERE worker_instance_id = ? AND status = 'running' ORDER BY slot_index",
     )
-    .bind(id_of_worker)
+    .bind(&id_of_worker)
     .fetch_all(&database)
     .await
     .unwrap();
@@ -2070,11 +2111,15 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_jvm_shard() {
             .iter()
             .all(|trial| trial.status() == StatusOfTrial::Completed)
     );
-    assert!(
-        completed_trials
-            .iter()
-            .all(|trial| trial.worker_id() == Some(id_of_worker))
-    );
+    let distinct_worker_count = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(DISTINCT worker_instance_id) FROM trial_attempts \
+         WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?)",
+    )
+    .bind(id_of_simulation.to_string())
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(distinct_worker_count, 1);
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
     coordinator.shutdown_all().await;
 }

@@ -11,7 +11,6 @@ import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecut
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ResultOfLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
-import com.google.gson.JsonObject
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -57,15 +56,14 @@ class IntegrationTestOfLudiiTrialExecutor :
 
         fun execute(
             nameOfFixture: String,
-            maxTurnsPerPlayer: Long? = null,
+            maxTurnsPerPlayer: Int? = null,
             executorOfTest: ExecutorOfLudiiTrial = executor,
             configurationOfAgent: ConfigurationOfAgentForTrial =
                 ConfigurationOfAgentForTrial(
                     maxSecondsPerMove = 1.0,
-                    maxIterationsPerMove = 100L,
-                    maxSearchDepthPerMove = 10L,
+                    maxIterationsPerMove = 100,
+                    maxSearchDepthPerMove = 10,
                     leniency = null,
-                    parameters = JsonObject(),
                 ),
         ) = loader.withMaterializedSource(loadSource(nameOfFixture)) { file ->
             val game = loader.loadDefault(file)
@@ -94,7 +92,6 @@ class IntegrationTestOfLudiiTrialExecutor :
                     contentOfSource = loadSource(nameOfFixture),
                     selections = selections,
                     seedOfGame = 1234L,
-                    seedOfPlayout = 5678L,
                     maxTurnsPerPlayer = maxTurnsPerPlayer,
                     mappingsOfPlayersToAgentsAtInitialization = mapping,
                     assignments =
@@ -104,7 +101,6 @@ class IntegrationTestOfLudiiTrialExecutor :
                                 slotOfAgent = entry.slotOfAgent,
                                 registeredAgentName = agentName,
                                 configuration = configurationOfAgent,
-                                seed = 1000L + entry.slotOfAgent,
                             )
                         },
                 ),
@@ -123,7 +119,6 @@ class IntegrationTestOfLudiiTrialExecutor :
                     contentOfSource = "",
                     selections = emptyList(),
                     seedOfGame = 1L,
-                    seedOfPlayout = 2L,
                     maxTurnsPerPlayer = null,
                     mappingsOfPlayersToAgentsAtInitialization = emptyList(),
                     assignments = emptyList(),
@@ -250,10 +245,9 @@ class IntegrationTestOfLudiiTrialExecutor :
             val configurationWithLeniency =
                 ConfigurationOfAgentForTrial(
                     maxSecondsPerMove = 1.0,
-                    maxIterationsPerMove = 100L,
-                    maxSearchDepthPerMove = 10L,
+                    maxIterationsPerMove = 100,
+                    maxSearchDepthPerMove = 10,
                     leniency = 0.5,
-                    parameters = JsonObject(),
                 )
 
             shouldBeFailed(
@@ -341,7 +335,7 @@ class IntegrationTestOfLudiiTrialExecutor :
         }
 
         test("records a maximum-turn stop as truncated without a game ranking") {
-            val result = truncatedResult(execute("Gavalata.lud", maxTurnsPerPlayer = 1L).outcome)
+            val result = truncatedResult(execute("Gavalata.lud", maxTurnsPerPlayer = 1).outcome)
 
             result.terminationReason shouldBe TerminationReasonOfTrial.MAX_TURN_LIMIT_REACHED
             result.ranking.shouldBeEmpty()
@@ -378,7 +372,7 @@ class IntegrationTestOfLudiiTrialExecutor :
                 completedResult(
                     execute(
                         "Broken Line.lud",
-                        maxTurnsPerPlayer = 100L,
+                        maxTurnsPerPlayer = 100,
                         executorOfTest = executorThatForcesSwap,
                     ).outcome,
                 )
@@ -397,7 +391,7 @@ class IntegrationTestOfLudiiTrialExecutor :
         }
 
         test("rejects a non-positive per-player turn limit") {
-            shouldBeFailed(execute("Tic-Tac-Toe.lud", maxTurnsPerPlayer = 0L).outcome)
+            shouldBeFailed(execute("Tic-Tac-Toe.lud", maxTurnsPerPlayer = 0).outcome)
         }
 
         test("rejects non-finite per-agent thinking-time limits") {
@@ -407,7 +401,6 @@ class IntegrationTestOfLudiiTrialExecutor :
                     maxIterationsPerMove = null,
                     maxSearchDepthPerMove = null,
                     leniency = null,
-                    parameters = JsonObject(),
                 )
 
             shouldBeFailed(
@@ -418,28 +411,18 @@ class IntegrationTestOfLudiiTrialExecutor :
             )
         }
 
-        test("rejects per-player turn limits outside Ludii's signed 32-bit range") {
-            shouldBeFailed(
-                execute(
-                    "Tic-Tac-Toe.lud",
-                    maxTurnsPerPlayer = Int.MAX_VALUE.toLong() + 1L,
-                ).outcome,
-            )
-        }
-
-        test("rejects per-agent iteration and search-depth limits outside Ludii's signed 32-bit range") {
+        test("rejects non-positive iteration and search-depth limits") {
             val invalidIterationLimit =
                 ConfigurationOfAgentForTrial(
                     maxSecondsPerMove = null,
-                    maxIterationsPerMove = Int.MAX_VALUE.toLong() + 1L,
+                    maxIterationsPerMove = 0,
                     maxSearchDepthPerMove = null,
                     leniency = null,
-                    parameters = JsonObject(),
                 )
             val invalidSearchDepthLimit =
                 invalidIterationLimit.copy(
                     maxIterationsPerMove = null,
-                    maxSearchDepthPerMove = Int.MAX_VALUE.toLong() + 1L,
+                    maxSearchDepthPerMove = 0,
                 )
 
             shouldBeFailed(
@@ -469,7 +452,6 @@ class IntegrationTestOfLudiiTrialExecutor :
                         contentOfSource = loadSource("Tic-Tac-Toe.lud"),
                         selections = emptyList(),
                         seedOfGame = 1234L,
-                        seedOfPlayout = 5678L,
                         maxTurnsPerPlayer = null,
                         mappingsOfPlayersToAgentsAtInitialization = mapping,
                         assignments =
@@ -478,8 +460,7 @@ class IntegrationTestOfLudiiTrialExecutor :
                                     entry.numberOfPlayer,
                                     entry.slotOfAgent,
                                     agentName,
-                                    ConfigurationOfAgentForTrial(null, null, null, null, JsonObject()),
-                                    1000L + entry.slotOfAgent,
+                                    ConfigurationOfAgentForTrial(null, null, null, null),
                                 )
                             },
                     )

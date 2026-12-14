@@ -24,7 +24,7 @@ Exactly one Simulation can own the global execution lease at a time. Its Trials 
 
 ## 2. Trial-slot preference and persistence
 
-The Rust preference type is `PreferenceOfSimulationWorkers`, defined in `client/src-tauri/src/infrastructure/machine_settings.rs`. Its serialized modes are retained for storage compatibility:
+The Rust preference type is `PreferenceOfTrialSlots`, defined in `client/src-tauri/src/infrastructure/machine_settings.rs`. Its serialized modes are the canonical machine-settings contract:
 
 ```json
 {"mode":"all_available"}
@@ -34,19 +34,18 @@ The Rust preference type is `PreferenceOfSimulationWorkers`, defined in `client/
 {"mode":"limited","limit":4}
 ```
 
-The versioned Tauri Store file is `machine-settings.json`. It stores a top-level `version` and `simulationWorkers` key; the preference examples above show the value of `simulationWorkers`.
+The Tauri Store file `machine-settings.json` stores the preference under the canonical `trialSlots` key. No application-level schema version or legacy-key fallback is maintained.
 
 ```json
 {
-  "version": 1,
-  "simulationWorkers": {
+  "trialSlots": {
     "mode": "limited",
     "limit": 4
   }
 }
 ```
 
-This is machine-local application configuration, not domain data. The existing `simulationWorkers` storage key and `PreferenceOfSimulationWorkers` type name are retained to avoid an unnecessary storage migration; their values now mean the maximum number of concurrent Trial slots, not JVM processes. The preference is persisted through `tauri-plugin-store` outside SQLite and does not add a database table or migration.
+This is machine-local application configuration, not domain data. `trialSlots` is the canonical storage key and represents the maximum number of concurrent Trial slots, not JVM processes. The preference is persisted through `tauri-plugin-store` outside SQLite and does not add a database table or migration.
 
 Let `S_requested` be the requested Trial-slot ceiling, `P_memory` be the maximum number of JVM processes admitted for simulation workers after reserving one process for the lazy inspection/compilation sidecar, and `N` be the configured slots per JVM process (`1` by default, `2` experimentally). The startup capacities are:
 
@@ -68,7 +67,7 @@ S_{effective} = \min(S_{requested}, P_{process} \times N)
 
 `P_available` is process-available parallelism from `std::thread::available_parallelism()`, with a fallback of one. `S_configured` is the saved positive custom limit. `P_process` is the maximum number of concurrently admitted simulation JVM shards; it deliberately can reach one process per requested Trial so a workload that is not eligible for same-JVM sharing can still run exclusively. `S_effective` is the global Trial-slot ceiling enforced by Rust. Both process and slot capacities can be zero when the detected memory budget cannot admit a simulation JVM; the capacity is not forced to one.
 
-At startup, Tauri opens the Store, detects machine capabilities, creates one shared `AdmissionOfJvmProcesses`, loads the preference and `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS`, and calculates the process and Trial-slot capacities. The same atomic admission controller is passed to the lazy inspection sidecar and simulation-worker factory. Every JVM start reserves against this shared process counter before Java is spawned. One admitted process slot is kept available for the sidecar, whether or not the sidecar has started yet. An unavailable Store, unsupported settings version, malformed preference, or invalid saved limit falls back to all available Trial slots and does not prevent application startup. Saving a new preference validates it against the startup capability snapshot and updates the Store; it does not resize the running coordinator.
+At startup, Tauri opens the Store, detects machine capabilities, creates one shared `AdmissionOfJvmProcesses`, loads the preference and `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS`, and calculates the process and Trial-slot capacities. The same atomic admission controller is passed to the lazy inspection sidecar and simulation-worker factory. Every JVM start reserves against this shared process counter before Java is spawned. One admitted process slot is kept available for the sidecar, whether or not the sidecar has started yet. An unavailable Store, malformed preference, or invalid saved limit falls back to all available Trial slots and does not prevent application startup. Saving a new preference validates it against the startup capability snapshot and updates the Store; it does not resize the running coordinator.
 
 ## 3. Machine capabilities and live resource usage
 
@@ -124,18 +123,18 @@ This conservative controller is a safety/admission mechanism, not proof of a saf
 | `client/src-tauri/src/app/setup.rs` | Opens the local Store, detects capabilities, reads the per-JVM slot setting, resolves process/slot capacities, initializes the coordinator, and publishes resource measurements |
 | `client/src-tauri/src/infrastructure/execution_topology.rs` | Parses `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS` and computes the process and global Trial-slot capacities independently |
 | `client/src-tauri/src/features/simulations/adaptive_admission.rs` | Applies memory-pressure downshift and hysteretic slot recovery without preempting active Trials |
-| `client/src-tauri/src/infrastructure/machine_settings.rs` | Versioned Trial-slot preference (retaining the historical worker naming), Store loading/saving, validation, fallback, and requested-capacity calculation |
+| `client/src-tauri/src/infrastructure/machine_settings.rs` | Canonical Trial-slot preference, Store loading/saving, validation, fallback, and requested-capacity calculation |
 | `client/src-tauri/src/infrastructure/machine_resources.rs` | Process parallelism, startup capability snapshot, resource sampling, adaptive-capacity diagnostics, and event payload serialization |
 | `client/src-tauri/src/infrastructure/jvm_memory.rs` | Explicit heap configuration, cgroup/host memory detection, JVM process admission budget, current memory-source sampling, reservations, and diagnostics |
-| `client/src-tauri/src/features/machine/commands.rs` | `get_machine_settings` and `update_simulation_worker_preference` Tauri commands |
-| `client/src-tauri/src/features/machine/dto.rs` | TypeScript-safe machine-settings projection; existing `activeWorkerCapacity` and `workerCapacityAfterRestart` wire names now carry Trial-slot counts |
+| `client/src-tauri/src/features/machine/commands.rs` | `get_machine_settings` and `update_trial_slot_preference` Tauri commands |
+| `client/src-tauri/src/features/machine/dto.rs` | TypeScript-safe machine-settings projection with canonical Trial-slot capacity fields |
 | `client/src-tauri/src/features/machine/errors.rs` | Machine-settings command errors |
 | `client/src-tauri/src/features/simulations/coordinator.rs` and `coordinator/dispatch.rs` | Global Simulation scheduling, Trial claiming/persistence, workload classification, adaptive admission wake-up, and dispatch over logical slots |
 | `client/src-tauri/src/features/simulations/worker_pool.rs` | Owns reusable JVM process shards, per-process slot semaphores, global Trial-slot admission, exclusive leases, retirement, and process-permit lifetime |
 | `client/src-tauri/src/integrations/ludii.rs` | Starts and supervises one JSON-RPC peer per JVM process shard |
 | `client/src-tauri/src/integrations/ludii_simulation.rs` | Rust-facing Trial RPC contract and blocking execution bridge |
 | `client/src/features/machine/data-access/` | Generated-command API calls and runtime schemas for machine settings/resources |
-| `client/src/features/simulations/data-access/` | Runtime validation for queue status; historical `countOfLeasedWorkers` and `workerPoolCapacity` wire names carry Trial-slot counts |
+| `client/src/features/simulations/data-access/` | Runtime validation for queue status using the canonical `countOfLeasedTrialSlots` and `trialSlotCapacity` fields |
 | `client/src/routes/settings/-sections/section-of-performance.tsx` | Trial-slot preference controls and read-only capability details |
 | `client/src/routes/simulations/-sections/section-of-usage.tsx` | Resource-event subscription and Trial-slot usage indicators |
 
@@ -146,7 +145,7 @@ The Rust command/DTO declarations are authoritative. After changing a machine co
 The machine feature exposes two Tauri commands:
 
 - `get_machine_settings` returns the startup capability snapshot, saved Trial-slot preference, current global Trial-slot capacity, and capacity that would apply after restart.
-- `update_simulation_worker_preference` validates and saves a new preference, then returns the same settings projection. It does not resize the active scheduler or worker pool.
+- `update_trial_slot_preference` validates and saves a new preference, then returns the same settings projection. It does not resize the active scheduler or worker pool.
 
 Runtime `CapabilitiesOfMachine` contains platform-sized counts and `u64` byte values and is not a Specta-exported type. `CapabilitiesOfMachineForSettings` is the API-safe projection: counts use `u32`, and memory byte quantities use decimal strings. The frontend aliases the generated serialized contracts and checks its Zod schemas against those types.
 

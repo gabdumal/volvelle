@@ -6,7 +6,7 @@
 
 use std::env;
 
-use crate::infrastructure::machine_settings::PreferenceOfSimulationWorkers;
+use crate::infrastructure::machine_settings::PreferenceOfTrialSlots;
 
 pub const ENVIRONMENT_VARIABLE_OF_EXPERIMENTAL_TRIAL_SLOTS: &str =
     "VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS";
@@ -56,7 +56,7 @@ impl ConfigurationOfLudiiExecutionTopology {
     /// workload can use an isolated JVM even when other workloads use shared-JVM slots.
     pub fn capacity_for(
         self,
-        preference: PreferenceOfSimulationWorkers,
+        preference: PreferenceOfTrialSlots,
         available_parallelism: usize,
         maximum_simulation_process_count: usize,
     ) -> CapacityOfLudiiExecutionTopology {
@@ -106,8 +106,7 @@ mod tests {
         let topology = ConfigurationOfLudiiExecutionTopology {
             slots_per_process: 2,
         };
-        let capacity =
-            topology.capacity_for(PreferenceOfSimulationWorkers::Limited { limit: 4 }, 16, 2);
+        let capacity = topology.capacity_for(PreferenceOfTrialSlots::Limited { limit: 4 }, 16, 2);
         assert_eq!(capacity.process_capacity, 2);
         assert_eq!(capacity.execution_slot_capacity, 4);
     }
@@ -117,8 +116,7 @@ mod tests {
         let topology = ConfigurationOfLudiiExecutionTopology {
             slots_per_process: 2,
         };
-        let capacity =
-            topology.capacity_for(PreferenceOfSimulationWorkers::Limited { limit: 4 }, 16, 4);
+        let capacity = topology.capacity_for(PreferenceOfTrialSlots::Limited { limit: 4 }, 16, 4);
         assert_eq!(capacity.process_capacity, 4);
         assert_eq!(capacity.execution_slot_capacity, 4);
     }
@@ -128,7 +126,7 @@ mod tests {
         let topology = ConfigurationOfLudiiExecutionTopology {
             slots_per_process: 2,
         };
-        let capacity = topology.capacity_for(PreferenceOfSimulationWorkers::AllAvailable, 8, 0);
+        let capacity = topology.capacity_for(PreferenceOfTrialSlots::AllAvailable, 8, 0);
         assert_eq!(capacity.process_capacity, 0);
         assert_eq!(capacity.execution_slot_capacity, 0);
     }

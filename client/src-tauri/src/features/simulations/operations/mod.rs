@@ -4,7 +4,7 @@ use thiserror::Error;
 
 use crate::shared::domain::ids::{IdOfSimulation, IdOfVariant};
 
-pub use super::persistence::SimulationWithAncestry;
+pub use super::persistence::{ClaimOfTrial, RunningTrialAttempt, SimulationWithAncestry};
 
 use super::{
     model::{AssessmentOfRandomSource, ConfigurationOfAgent, DefaultsOfAgent},
@@ -24,7 +24,7 @@ pub struct RequestToCreateSimulation {
     pub name: String,
     pub notes: String,
     pub count_of_trials_requested: u32,
-    pub max_turns_per_player: Option<u32>,
+    pub max_turns_per_player: Option<i32>,
     pub assignments: Vec<AssignmentRequestedByUser>,
 }
 
@@ -94,9 +94,11 @@ mod reads;
 mod tests;
 
 pub use creation::{create_simulation, delete_simulation, update_annotations_of_simulation};
+#[cfg(test)]
+pub use lifecycle::claim_trial_for_test;
 pub use lifecycle::{
     claim_next_pending_trial, finish_trial, has_pending_trial, interrupt_trial,
-    skip_pending_trials, start_trial, transition_simulation,
+    skip_pending_trials, transition_simulation,
 };
 pub use queue::{
     QueuedSimulation, activate_next_queued_simulation, get_simulation_queue_status,
@@ -105,5 +107,5 @@ pub use queue::{
 pub use reads::{
     get_simulation, get_simulation_details, get_simulation_summary,
     list_ids_of_simulations_of_project, list_ids_of_simulations_of_variant,
-    list_simulations_of_variant, list_trials_of_simulation,
+    list_running_trial_attempts, list_simulations_of_variant, list_trials_of_simulation,
 };

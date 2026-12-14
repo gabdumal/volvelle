@@ -75,7 +75,6 @@ class IntegrationTestOfSimulationWorkerProcess :
                               "contentOfSource": ${fixture.asJsonString()},
                               "selections": [],
                               "seedOfGame": 1234,
-                              "seedOfPlayout": 5678,
                               "maxTurnsPerPlayer": null,
                               "mappingsOfPlayersToAgentsAtInitialization": [
                                 { "numberOfPlayer": 1, "slotOfAgent": 1 },
@@ -90,10 +89,8 @@ class IntegrationTestOfSimulationWorkerProcess :
                                     "maxSecondsPerMove": null,
                                     "maxIterationsPerMove": null,
                                     "maxSearchDepthPerMove": null,
-                                    "leniency": null,
-                                    "parameters": {}
-                                  },
-                                  "seed": 1001
+                                    "leniency": null
+                                  }
                                 },
                                 {
                                   "numberOfPlayer": 2,
@@ -103,10 +100,8 @@ class IntegrationTestOfSimulationWorkerProcess :
                                     "maxSecondsPerMove": null,
                                     "maxIterationsPerMove": null,
                                     "maxSearchDepthPerMove": null,
-                                    "leniency": null,
-                                    "parameters": {}
-                                  },
-                                  "seed": 1002
+                                    "leniency": null
+                                  }
                                 }
                               ]
                             }
@@ -317,7 +312,6 @@ private fun trialRequest(
       "contentOfSource": ${fixture.asJsonString()},
       "selections": [],
       "seedOfGame": 1234,
-      "seedOfPlayout": 5678,
       "maxTurnsPerPlayer": null,
       "mappingsOfPlayersToAgentsAtInitialization": [
         { "numberOfPlayer": 1, "slotOfAgent": 1 },
@@ -332,10 +326,8 @@ private fun trialRequest(
             "maxSecondsPerMove": null,
             "maxIterationsPerMove": null,
             "maxSearchDepthPerMove": null,
-            "leniency": null,
-            "parameters": {}
-          },
-          "seed": 1001
+            "leniency": null
+          }
         },
         {
           "numberOfPlayer": 2,
@@ -345,10 +337,8 @@ private fun trialRequest(
             "maxSecondsPerMove": null,
             "maxIterationsPerMove": null,
             "maxSearchDepthPerMove": null,
-            "leniency": null,
-            "parameters": {}
-          },
-          "seed": 1002
+            "leniency": null
+          }
         }
       ]
     }

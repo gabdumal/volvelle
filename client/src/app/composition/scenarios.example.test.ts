@@ -21,7 +21,7 @@ const IDS_OF_SCENARIOS_WITH_DETERMINISTIC_LOADING_AND_ERROR_STATES = [
   "settings:performance-information-loading",
   "settings:performance-information-populated",
   "settings:performance-information-refresh-error",
-  "settings:worker-preference-save-error",
+  "settings:trial-slot-preference-save-error",
   "simulation-queue:system-resource-usage-error",
   "simulation-queue:system-resource-usage-loading",
   "simulation-queue:system-resource-usage-populated",

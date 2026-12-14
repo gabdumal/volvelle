@@ -35,7 +35,7 @@ Accordingly, UCT variants and all other search/registered agents are excluded fr
 
 `utils/RandomAI.java` stores its player and last returned move on the AI instance, and chooses moves using `ThreadLocalRandom.current().nextInt(...)`. Volvelle's factory creates a fresh AI delegate for each player assignment in each Trial.
 
-This avoids sharing a mutable RandomAI instance between Trials. In the experimental same-JVM path, the Volvelle wrapper also requests Ludii's seeded Context-copy mode, preventing AI-facing Context copies from using Ludii's process-wide shared RNG. `RandomAI` still chooses moves using `ThreadLocalRandom`, however, and that randomness is not seeded from Volvelle's Trial identity. Therefore RandomAI's choices are not reproducible from `seedOfGame` or the per-agent seed fields. The prototype verifies independent root and AI-facing Context RNG objects; it does not claim end-to-end deterministic AI behavior.
+This avoids sharing a mutable RandomAI instance between Trials. In the experimental same-JVM path, the Volvelle wrapper also requests Ludii's seeded Context-copy mode, preventing AI-facing Context copies from using Ludii's process-wide shared RNG. `RandomAI` still chooses moves using `ThreadLocalRandom`, however, and that randomness is not seeded from Volvelle's Trial identity. Therefore RandomAI's choices are not reproducible from Volvelle's per-Trial game seed. The RPC contract does not expose per-agent seed fields. The prototype verifies independent root and AI-facing Context RNG objects; it does not claim end-to-end deterministic AI behavior.
 
 ### AI registry
 
@@ -68,7 +68,7 @@ Ludii execution and AI selection are synchronous calls. Coroutine cancellation i
 
 The following are deliberately not claimed by Phase 2:
 
-- Reproducible per-agent RandomAI seeds.
+- Deterministic RandomAI output is not currently supported because Ludii exposes no supported per-agent seed control for this path.
 - Thread safety of UCT/MCTS or other search agents.
 - Safety of arbitrary game descriptions, stochastic start rules, custom ludemes, or third-party agents.
 - Memory/CPU qualification of two Trials within one JVM.

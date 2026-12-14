@@ -14,7 +14,7 @@ import { IDS_OF_DEVELOPMENT_FIXTURES } from "@/shared/development/ids-of-develop
 const DATE_OF_FIXTURE = "2026-01-15T12:00:00.000Z";
 const VERSION_OF_LUDII = "1.3.14";
 const VERSION_OF_JAVA = "25";
-const WORKER_POOL_CAPACITY = 2;
+const TRIAL_SLOT_CAPACITY = 2;
 const COUNT_OF_TRIALS_OF_RUNNING_SIMULATION = 5;
 const COUNT_OF_TRIALS_OF_COMPLETED_SIMULATION = 1;
 
@@ -128,31 +128,31 @@ const QUEUED_SIMULATIONS = [
 const EMPTY_QUEUED_SIMULATIONS: SimulationInQueue_Serialize[] = [];
 
 const SIMULATION_QUEUE_STATUS_WITH_ACTIVE_AND_WAITING = {
-  countOfLeasedWorkers: 1,
+  countOfLeasedTrialSlots: 1,
   countOfQueuedSimulations: QUEUED_SIMULATIONS.length,
   idOfActiveSimulation: SIMULATION.id,
-  workerPoolCapacity: WORKER_POOL_CAPACITY,
+  trialSlotCapacity: TRIAL_SLOT_CAPACITY,
 } satisfies ResponseOfSimulationQueueStatus_Serialize;
 
 const SIMULATION_QUEUE_STATUS_ACTIVE = {
-  countOfLeasedWorkers: 1,
+  countOfLeasedTrialSlots: 1,
   countOfQueuedSimulations: 0,
   idOfActiveSimulation: SIMULATION.id,
-  workerPoolCapacity: WORKER_POOL_CAPACITY,
+  trialSlotCapacity: TRIAL_SLOT_CAPACITY,
 } satisfies ResponseOfSimulationQueueStatus_Serialize;
 
 const SIMULATION_QUEUE_STATUS_EMPTY = {
-  countOfLeasedWorkers: 0,
+  countOfLeasedTrialSlots: 0,
   countOfQueuedSimulations: 0,
   idOfActiveSimulation: null,
-  workerPoolCapacity: WORKER_POOL_CAPACITY,
+  trialSlotCapacity: TRIAL_SLOT_CAPACITY,
 } satisfies ResponseOfSimulationQueueStatus_Serialize;
 
 const SIMULATION_QUEUE_STATUS_WITH_WAITING_SIMULATIONS = {
-  countOfLeasedWorkers: 0,
+  countOfLeasedTrialSlots: 0,
   countOfQueuedSimulations: QUEUED_SIMULATIONS.length,
   idOfActiveSimulation: null,
-  workerPoolCapacity: WORKER_POOL_CAPACITY,
+  trialSlotCapacity: TRIAL_SLOT_CAPACITY,
 } satisfies ResponseOfSimulationQueueStatus_Serialize;
 
 const SUMMARY_OF_SIMULATION = {
@@ -403,8 +403,9 @@ const REGISTERED_AGENTS = [
     error: null,
     friendlyName: "Random",
     registeredName: "Random",
-    seedability: "GUARANTEED",
-    seedabilityDetails: "The agent uses its supplied random seed.",
+    seedability: "NOT_GUARANTEED",
+    seedabilityDetails:
+      "Ludii RandomAI uses ThreadLocalRandom, which is not controlled by the Trial game seed.",
   },
   {
     className: "other.AI.UCT",
@@ -415,8 +416,9 @@ const REGISTERED_AGENTS = [
     error: null,
     friendlyName: "UCT",
     registeredName: "UCT",
-    seedability: "GUARANTEED",
-    seedabilityDetails: "The agent uses its supplied random seed.",
+    seedability: "NOT_GUARANTEED",
+    seedabilityDetails:
+      "The built-in search strategy uses random sources outside Volvelle's seeded game Context.",
   },
 ] satisfies LudiiRegisteredAgent_Serialize[];
 

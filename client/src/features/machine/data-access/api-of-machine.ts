@@ -2,7 +2,7 @@ import { SCHEMA_OF_MACHINE_SETTINGS } from "@/features/machine/data-access/schem
 import { ErrorFromCommandApi, createValidatedCommandExecutor } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfMachineSettings,
-  type PreferenceOfSimulationWorkers,
+  type PreferenceOfTrialSlots,
   type ResponseOfMachineSettings_Serialize,
   commands,
 } from "@/shared/api/generated/machine/commands";
@@ -30,13 +30,13 @@ const apiOfMachine = {
       nameOfResource: "machine settings",
       schema: SCHEMA_OF_MACHINE_SETTINGS,
     }),
-  updateSimulationWorkerPreference: async (
-    preference: PreferenceOfSimulationWorkers,
+  updateTrialSlotPreference: async (
+    preference: PreferenceOfTrialSlots,
   ): Promise<ResponseOfMachineSettings_Serialize> =>
     await executeMachineCommand<ResponseOfMachineSettings_Serialize>({
-      command: async () => await commands.updateSimulationWorkerPreference({ preference }),
-      commandIdentifier: "update_simulation_worker_preference",
-      commandName: "save simulation worker preference",
+      command: async () => await commands.updateTrialSlotPreference({ preference }),
+      commandIdentifier: "update_trial_slot_preference",
+      commandName: "save Trial-slot preference",
       nameOfResource: "machine settings",
       schema: SCHEMA_OF_MACHINE_SETTINGS,
     }),

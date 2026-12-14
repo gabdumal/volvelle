@@ -89,26 +89,25 @@ const PlayerAssignmentsOfSimulation = ({
                 </TableCell>
                 <TableCell className="text-right">
                   {renderPlayerAssignmentValue(
-                    assignment.configuration.maxSecondsPerMove ??
-                      defaultsOfAgent?.maxSecondsPerMove,
+                    assignment.configuration.maxSecondsPerMove ?? defaultsOfAgent.maxSecondsPerMove,
                     " s",
                   )}
                 </TableCell>
                 <TableCell className="text-right">
                   {renderPlayerAssignmentValue(
                     assignment.configuration.maxIterationsPerMove ??
-                      defaultsOfAgent?.maxIterationsPerMove,
+                      defaultsOfAgent.maxIterationsPerMove,
                   )}
                 </TableCell>
                 <TableCell className="text-right">
                   {renderPlayerAssignmentValue(
                     assignment.configuration.maxSearchDepthPerMove ??
-                      defaultsOfAgent?.maxSearchDepthPerMove,
+                      defaultsOfAgent.maxSearchDepthPerMove,
                   )}
                 </TableCell>
                 <TableCell className="text-right">
                   {renderPlayerAssignmentValue(
-                    assignment.configuration.leniency ?? defaultsOfAgent?.leniency,
+                    assignment.configuration.leniency ?? defaultsOfAgent.leniency,
                   )}
                 </TableCell>
               </TableRow>

@@ -69,7 +69,7 @@ const OverviewOfSimulationQueue = () => {
 const PageToViewSimulationQueue = () => (
   <Page
     subtitle="Simulations execute in FIFO order. One simulation runs at a time, while its trials use the
-      available worker pool."
+      available Trial-slot capacity."
     title="Simulation queue"
     width="full"
   >

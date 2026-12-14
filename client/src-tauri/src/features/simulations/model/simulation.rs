@@ -3,9 +3,8 @@ use specta::Type;
 
 use super::{
     AttributesOfSimulation, ConfigurationOfSimulation, ErrorOfSimulation,
-    FingerprintOfSimulationConfiguration, VERSION_OF_TRIAL_SEED_DERIVATION,
-    fingerprint_of_configuration, generate_master_seed, validate_attributes,
-    validate_configuration,
+    FingerprintOfSimulationConfiguration, fingerprint_of_configuration, generate_master_seed,
+    validate_attributes, validate_configuration,
 };
 use crate::{
     features::simulations::validation::{NameOfSimulation, NotesOfSimulation},
@@ -93,7 +92,6 @@ impl Simulation {
             assessment_of_game_randomness: attributes.assessment_of_game_randomness,
             version_of_ludii: attributes.version_of_ludii,
             version_of_java: attributes.version_of_java,
-            version_of_trial_seed_derivation: VERSION_OF_TRIAL_SEED_DERIVATION,
         };
 
         let fingerprint_of_configuration = fingerprint_of_configuration(&configuration)?;

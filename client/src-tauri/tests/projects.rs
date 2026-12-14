@@ -116,7 +116,7 @@ async fn deletes_nested_terminal_simulations_and_their_trial_history_atomically(
         .bind(id_of_prototype.to_string())
         .execute(&database).await.unwrap();
     sqlx::query(
-        "INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) VALUES (?, ?, NULL, NULL, '', 'sha256:v2:b452ff32de79105070365f5e7632a21f9abd29f57e0522bd488b022625a53e23', 2)",
+        "INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint) VALUES (?, ?, NULL, NULL, '', 'sha256:b452ff32de79105070365f5e7632a21f9abd29f57e0522bd488b022625a53e23')",
     )
     .bind(id_of_variant.to_string())
     .bind(id_of_prototype.to_string())
@@ -134,7 +134,7 @@ async fn deletes_nested_terminal_simulations_and_their_trial_history_atomically(
         .bind(id_of_prototype.to_string())
         .execute(&database).await.unwrap();
     sqlx::query(
-        "INSERT INTO simulations          (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration,           version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested)          VALUES (?, 'Simulation', '', ?, 1, 'queued', 'configuration-fingerprint', 5, '{}', 1)",
+        "INSERT INTO simulations          (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, json_of_configuration, count_of_trials_requested)          VALUES (?, 'Simulation', '', ?, 1, 'queued', 'configuration-fingerprint', '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())

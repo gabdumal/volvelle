@@ -25,10 +25,6 @@ pub enum ErrorOfSimulation {
         "Agent resource limits must be positive values supported by Ludii's signed 32-bit API."
     )]
     InvalidAgentLimit,
-    #[error("Agent-specific parameters must be a JSON object.")]
-    AgentParametersMustBeObject,
-    #[error("This Ludii executor does not support arbitrary agent parameters yet.")]
-    AgentParametersNotSupported,
     #[error("A game or agent randomness assessment contains an invalid detail.")]
     InvalidRandomnessAssessment,
     #[error("Ludii and Java runtime versions are required.")]
@@ -54,8 +50,6 @@ pub enum ErrorOfSimulation {
     InvalidTrialRanking,
     #[error("An incomplete trial cannot contain a winner or final ranking.")]
     IncompleteTrialCannotHaveOutcome,
-    #[error("The move serialization version must be greater than zero.")]
-    InvalidMoveSerializationVersion,
     #[error(
         "Per-player turn counts must contain at most one entry per valid player number and respect the configured cap."
     )]

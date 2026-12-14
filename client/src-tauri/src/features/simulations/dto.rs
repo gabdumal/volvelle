@@ -31,7 +31,7 @@ pub struct RequestToCreateSimulation {
     pub name: String,
     pub notes: String,
     pub count_of_trials_requested: u32,
-    pub max_turns_per_player: Option<u32>,
+    pub max_turns_per_player: Option<i32>,
     pub assignments: Vec<AssignmentOfAgentForSimulation>,
 }
 
@@ -41,11 +41,9 @@ pub struct AssignmentOfAgentForSimulation {
     pub number_of_player: u32,
     pub registered_agent_name: String,
     pub max_seconds_per_move: Option<f64>,
-    pub max_iterations_per_move: Option<u32>,
-    pub max_search_depth_per_move: Option<u32>,
+    pub max_iterations_per_move: Option<i32>,
+    pub max_search_depth_per_move: Option<i32>,
     pub leniency: Option<f64>,
-    /// Arbitrary Ludii-specific parameters are supplied as a JSON object string.
-    pub parameters_json: Option<String>,
 }
 
 impl TryFrom<RequestToCreateSimulation> for RequestToCreateSimulationDomain {
@@ -55,25 +53,17 @@ impl TryFrom<RequestToCreateSimulation> for RequestToCreateSimulationDomain {
         let assignments = request
             .assignments
             .into_iter()
-            .map(|assignment| {
-                let parameters = match assignment.parameters_json {
-                    Some(json) => serde_json::from_str(&json)
-                        .map_err(|error| format!("Invalid agent parameters JSON: {error}"))?,
-                    None => serde_json::json!({}),
-                };
-                Ok(AssignmentRequestedByUser {
-                    number_of_player: assignment.number_of_player,
-                    registered_agent_name: assignment.registered_agent_name,
-                    configuration: super::model::ConfigurationOfAgent {
-                        max_seconds_per_move: assignment.max_seconds_per_move,
-                        max_iterations_per_move: assignment.max_iterations_per_move,
-                        max_search_depth_per_move: assignment.max_search_depth_per_move,
-                        leniency: assignment.leniency,
-                        parameters,
-                    },
-                })
+            .map(|assignment| AssignmentRequestedByUser {
+                number_of_player: assignment.number_of_player,
+                registered_agent_name: assignment.registered_agent_name,
+                configuration: super::model::ConfigurationOfAgent {
+                    max_seconds_per_move: assignment.max_seconds_per_move,
+                    max_iterations_per_move: assignment.max_iterations_per_move,
+                    max_search_depth_per_move: assignment.max_search_depth_per_move,
+                    leniency: assignment.leniency,
+                },
             })
-            .collect::<Result<Vec<_>, String>>()?;
+            .collect();
 
         Ok(RequestToCreateSimulationDomain {
             id_of_variant: request
@@ -201,8 +191,8 @@ pub struct SimulationInQueue {
 pub struct ResponseOfSimulationQueueStatus {
     pub id_of_active_simulation: Option<String>,
     pub count_of_queued_simulations: u32,
-    pub count_of_leased_workers: u32,
-    pub worker_pool_capacity: u32,
+    pub count_of_leased_trial_slots: u32,
+    pub trial_slot_capacity: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -355,7 +345,6 @@ mod tests {
                 max_iterations_per_move: None,
                 max_search_depth_per_move: None,
                 leniency: None,
-                parameters_json: Some("{}".to_owned()),
             }],
         }
     }
@@ -413,7 +402,6 @@ mod tests {
                 "maxIterationsPerMove": null,
                 "maxSearchDepthPerMove": null,
                 "leniency": null,
-                "parametersJson": "{}"
             }]
         });
         let mut with_seed = valid.clone();
@@ -426,9 +414,10 @@ mod tests {
     }
 
     #[test]
-    fn create_request_parses_optional_agent_parameters_as_json_object() {
+    fn create_request_maps_only_supported_agent_execution_limits() {
         let domain = RequestToCreateSimulationDomain::try_from(request()).unwrap();
-        assert!(domain.assignments[0].configuration.parameters.is_object());
+        assert_eq!(domain.assignments.len(), 1);
+        assert_eq!(domain.assignments[0].configuration, Default::default());
     }
 
     #[test]
@@ -451,7 +440,6 @@ mod tests {
             },
             version_of_ludii: "1.3.14".to_owned(),
             version_of_java: "25".to_owned(),
-            version_of_trial_seed_derivation: 1,
         };
 
         let serialized = super::serialize_configuration_for_frontend(&configuration).unwrap();

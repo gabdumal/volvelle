@@ -6,7 +6,6 @@ import com.gabdumal.volvelle.transport.simulations.dto.ConfigurationOfAgentForTr
 import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
-import com.google.gson.JsonObject
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -188,7 +187,7 @@ private fun request(
             MappingOfPlayerToAgent(1L, 1L),
             MappingOfPlayerToAgent(2L, 2L),
         )
-    val configuration = ConfigurationOfAgentForTrial(null, null, null, null, JsonObject())
+    val configuration = ConfigurationOfAgentForTrial(null, null, null, null)
     return RequestToExecuteLudiiTrial(
         idOfSimulation = "simulation-$id",
         idOfTrial = id,
@@ -198,8 +197,7 @@ private fun request(
         contentOfSource = source,
         selections = emptyList(),
         seedOfGame = seed,
-        seedOfPlayout = seed + 100L,
-        maxTurnsPerPlayer = 100L,
+        maxTurnsPerPlayer = 100,
         mappingsOfPlayersToAgentsAtInitialization = mappings,
         assignments =
             mappings.map { mapping ->
@@ -208,7 +206,6 @@ private fun request(
                     slotOfAgent = mapping.slotOfAgent,
                     registeredAgentName = "Random",
                     configuration = configuration,
-                    seed = seed + mapping.slotOfAgent,
                 )
             },
     )

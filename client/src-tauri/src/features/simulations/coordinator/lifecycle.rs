@@ -243,17 +243,15 @@ impl CoordinatorOfSimulations {
                 .await
                 .map_err(message_of_operation)?;
             let id_of_variant = simulation.configuration().variant.id;
-            let trials = operations::list_trials_of_simulation(&self.database, id)
+            let attempts = operations::list_running_trial_attempts(&self.database, id)
                 .await
                 .map_err(message_of_operation)?;
-            for trial in trials
-                .into_iter()
-                .filter(|trial| trial.status() == StatusOfTrial::Running)
-            {
+            for attempt in attempts {
                 self.interrupt_trial_and_publish(
                     id,
                     Some(id_of_variant),
-                    trial.number(),
+                    attempt.id_of_attempt,
+                    attempt.number_of_trial,
                     "Volvelle closed before the active trial finished.",
                 )
                 .await

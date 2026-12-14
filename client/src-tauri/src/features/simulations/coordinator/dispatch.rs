@@ -29,7 +29,7 @@ impl CoordinatorOfSimulations {
         let configuration = simulation.configuration().clone();
         let mut executions = tokio::task::JoinSet::new();
         let mut receiver_of_adaptive_admission = self.adaptive_trial_admission.subscribe();
-        let failure_message = (self.worker_pool.capacity() == 0).then(|| {
+        let failure_message = (self.worker_pool.execution_slot_capacity() == 0).then(|| {
             self.memory_admission.as_ref().map_or_else(
                 || "No simulation execution slots are configured.".to_owned(),
                 |admission| admission.message_when_no_simulation_worker_is_admissible(),
@@ -99,7 +99,7 @@ impl CoordinatorOfSimulations {
                     break;
                 }
 
-                let trial = match self
+                let claim = match self
                     .claim_next_pending_trial_and_publish(
                         id,
                         configuration.variant.id,
@@ -108,7 +108,7 @@ impl CoordinatorOfSimulations {
                     )
                     .await
                 {
-                    Ok(Some(trial)) => trial,
+                    Ok(Some(claim)) => claim,
                     Ok(None) => {
                         drop(lease);
                         dispatch_enabled = false;
@@ -124,11 +124,13 @@ impl CoordinatorOfSimulations {
                     }
                 };
 
+                let trial = claim.trial;
+                let id_of_attempt = claim.id_of_attempt;
                 let request = request_of_trial(id, &configuration, &trial);
                 executions.spawn(async move {
                     let response =
                         execute_ludii_trial_on_blocking_pool(Arc::clone(&worker), request).await;
-                    (trial.number(), id_of_worker, response, lease)
+                    (trial.number(), id_of_attempt, response, lease)
                 });
             }
 
@@ -163,7 +165,6 @@ impl CoordinatorOfSimulations {
                         }
                         Err(error) => {
                             failure_message = Some(message_of_operation(error));
-                            dispatch_enabled = false;
                             break;
                         }
                     }
@@ -175,44 +176,56 @@ impl CoordinatorOfSimulations {
             tokio::select! {
                 joined = executions.join_next() => {
                     match joined {
-                        Some(Ok((number_of_trial, _id_of_worker, response, mut lease))) => {
+                        Some(Ok((number_of_trial, id_of_attempt, response, mut lease))) => {
                             match response {
                                 Ok(response) => match response.outcome {
                                     OutcomeOfLudiiTrialExecution::Completed { result } => {
-                                        if let Err(error) = self.finish_trial_and_publish(
-                                            id,
-                                            Some(configuration.variant.id),
-                                            number_of_trial,
-                                            StatusOfTrial::Completed,
-                                            Some(result),
-                                            None,
-                                        ).await {
+                                        if let Err(error) = self
+                                            .finish_trial_and_publish(UpdateOfTrialExecution {
+                                                id_of_simulation: id,
+                                                id_of_variant: Some(configuration.variant.id),
+                                                id_of_attempt,
+                                                number_of_trial,
+                                                status: StatusOfTrial::Completed,
+                                                result: Some(result),
+                                                message_of_failure: None,
+                                            })
+                                            .await
+                                        {
                                             failure_message
                                                 .get_or_insert_with(|| message_of_operation(error));
                                         }
                                     }
                                     OutcomeOfLudiiTrialExecution::Truncated { result } => {
-                                        if let Err(error) = self.finish_trial_and_publish(
-                                            id,
-                                            Some(configuration.variant.id),
-                                            number_of_trial,
-                                            StatusOfTrial::Truncated,
-                                            Some(result),
-                                            None,
-                                        ).await {
+                                        if let Err(error) = self
+                                            .finish_trial_and_publish(UpdateOfTrialExecution {
+                                                id_of_simulation: id,
+                                                id_of_variant: Some(configuration.variant.id),
+                                                id_of_attempt,
+                                                number_of_trial,
+                                                status: StatusOfTrial::Truncated,
+                                                result: Some(result),
+                                                message_of_failure: None,
+                                            })
+                                            .await
+                                        {
                                             failure_message
                                                 .get_or_insert_with(|| message_of_operation(error));
                                         }
                                     }
                                     OutcomeOfLudiiTrialExecution::Failed { message_of_failure } => {
-                                        if let Err(error) = self.finish_trial_and_publish(
-                                            id,
-                                            Some(configuration.variant.id),
-                                            number_of_trial,
-                                            StatusOfTrial::Failed,
-                                            None,
-                                            Some(message_of_failure.clone()),
-                                        ).await {
+                                        if let Err(error) = self
+                                            .finish_trial_and_publish(UpdateOfTrialExecution {
+                                                id_of_simulation: id,
+                                                id_of_variant: Some(configuration.variant.id),
+                                                id_of_attempt,
+                                                number_of_trial,
+                                                status: StatusOfTrial::Failed,
+                                                result: None,
+                                                message_of_failure: Some(message_of_failure.clone()),
+                                            })
+                                            .await
+                                        {
                                             failure_message
                                                 .get_or_insert_with(|| message_of_operation(error));
                                         } else {
@@ -223,14 +236,18 @@ impl CoordinatorOfSimulations {
                                 Err(error) => {
                                     lease.retire();
                                     let message = error.to_string();
-                                    if let Err(persistence_error) = self.finish_trial_and_publish(
-                                        id,
-                                        Some(configuration.variant.id),
-                                        number_of_trial,
-                                        StatusOfTrial::Failed,
-                                        None,
-                                        Some(message.clone()),
-                                    ).await {
+                                    if let Err(persistence_error) = self
+                                        .finish_trial_and_publish(UpdateOfTrialExecution {
+                                            id_of_simulation: id,
+                                            id_of_variant: Some(configuration.variant.id),
+                                            id_of_attempt,
+                                            number_of_trial,
+                                            status: StatusOfTrial::Failed,
+                                            result: None,
+                                            message_of_failure: Some(message.clone()),
+                                        })
+                                        .await
+                                    {
                                         failure_message.get_or_insert_with(|| {
                                             message_of_operation(persistence_error)
                                         });
@@ -390,28 +407,27 @@ impl CoordinatorOfSimulations {
         status: StatusOfTrial,
         message: &str,
     ) {
-        match operations::list_trials_of_simulation(&self.database, id).await {
-            Ok(trials) => {
-                for trial in trials
-                    .into_iter()
-                    .filter(|trial| trial.status() == StatusOfTrial::Running)
-                {
+        match operations::list_running_trial_attempts(&self.database, id).await {
+            Ok(attempts) => {
+                for attempt in attempts {
                     if let Err(error) = self
-                        .finish_trial_and_publish(
-                            id,
-                            Some(id_of_variant),
-                            trial.number(),
+                        .finish_trial_and_publish(UpdateOfTrialExecution {
+                            id_of_simulation: id,
+                            id_of_variant: Some(id_of_variant),
+                            id_of_attempt: attempt.id_of_attempt,
+                            number_of_trial: attempt.number_of_trial,
                             status,
-                            None,
-                            Some(message.to_owned()),
-                        )
+                            result: None,
+                            message_of_failure: Some(message.to_owned()),
+                        })
                         .await
                     {
                         tracing::error!(
                             simulation_id = %id,
-                            trial_number = trial.number(),
+                            trial_number = attempt.number_of_trial,
+                            attempt_id = %attempt.id_of_attempt,
                             %error,
-                            "Could not resolve an interrupted running trial"
+                            "Could not resolve an interrupted running trial attempt"
                         );
                     }
                 }
@@ -419,7 +435,7 @@ impl CoordinatorOfSimulations {
             Err(error) => tracing::error!(
                 simulation_id = %id,
                 %error,
-                "Could not load trials while resolving interrupted execution"
+                "Could not load running trial attempts while resolving interrupted execution"
             ),
         }
     }
@@ -481,13 +497,6 @@ fn request_of_trial(
             slot_of_agent: assignment.slot_of_agent,
             registered_agent_name: assignment.registered_agent_name.clone(),
             configuration: ConfigurationOfAgentForTrial::from(&assignment.configuration),
-            seed: derive_seed_of_trial(
-                configuration.master_seed,
-                trial.number(),
-                PurposeOfTrialSeed::Agent {
-                    slot_of_agent: assignment.slot_of_agent,
-                },
-            ),
         })
         .collect();
     // Assignment validation guarantees one assignment for every contiguous player number.
@@ -502,16 +511,7 @@ fn request_of_trial(
         expected_java_version: configuration.version_of_java.clone(),
         content_of_source: configuration.variant.content_of_source.clone(),
         selections: configuration.variant.selections.clone(),
-        seed_of_game: derive_seed_of_trial(
-            configuration.master_seed,
-            trial.number(),
-            PurposeOfTrialSeed::Game,
-        ),
-        seed_of_playout: derive_seed_of_trial(
-            configuration.master_seed,
-            trial.number(),
-            PurposeOfTrialSeed::Playout,
-        ),
+        seed_of_game: derive_seed_of_trial(configuration.master_seed, trial.number()),
         max_turns_per_player: configuration.max_turns_per_player,
         mappings_of_players_to_agents_at_initialization: (1..=count_of_players)
             .map(|number_of_player| MappingOfPlayerToAgent {
@@ -566,7 +566,6 @@ mod tests {
         features::simulations::model::{
             AssessmentOfRandomSource, AssignmentOfAgentToPlayer, ConfigurationOfAgent,
             ConfigurationOfSimulation, SeedabilityOfRandomSource, SnapshotOfVariant,
-            VERSION_OF_TRIAL_SEED_DERIVATION,
         },
         shared::domain::ids::IdOfVariant,
     };
@@ -584,7 +583,12 @@ mod tests {
             slot_of_agent,
             registered_agent_name: "Random".to_owned(),
             configuration: ConfigurationOfAgent::default(),
-            defaults_of_agent: None,
+            defaults_of_agent: crate::features::simulations::model::DefaultsOfAgent {
+                max_seconds_per_move: None,
+                max_iterations_per_move: None,
+                max_search_depth_per_move: None,
+                leniency: None,
+            },
             assessment_of_randomness: AssessmentOfRandomSource {
                 seedability: SeedabilityOfRandomSource::NotGuaranteed,
                 details: Vec::new(),
@@ -611,7 +615,6 @@ mod tests {
             },
             version_of_ludii: "1.3.14".to_owned(),
             version_of_java: "25".to_owned(),
-            version_of_trial_seed_derivation: VERSION_OF_TRIAL_SEED_DERIVATION,
         }
     }
 

@@ -5,12 +5,12 @@ use crate::{
     infrastructure::{
         jvm_memory::AdmissionOfJvmProcesses,
         machine_resources::CapabilitiesOfMachine,
-        machine_settings::{PreferenceOfSimulationWorkers, StateOfMachineSettings},
+        machine_settings::{PreferenceOfTrialSlots, StateOfMachineSettings},
     },
 };
 
 use super::{
-    dto::{RequestToUpdateSimulationWorkerPreference, ResponseOfMachineSettings},
+    dto::{RequestToUpdateTrialSlotPreference, ResponseOfMachineSettings},
     errors::CommandErrorOfMachineSettings,
 };
 
@@ -32,10 +32,10 @@ pub fn get_machine_settings(
 }
 
 /// Persists a machine-local Trial-slot preference for the next application launch.
-/// The existing worker pool is not resized during the current session.
+/// The running JVM shard pool is not resized during the current session.
 #[tauri::command]
-pub fn update_simulation_worker_preference(
-    request: RequestToUpdateSimulationWorkerPreference,
+pub fn update_trial_slot_preference(
+    request: RequestToUpdateTrialSlotPreference,
     capabilities: State<'_, CapabilitiesOfMachine>,
     coordinator: State<'_, CoordinatorOfSimulations>,
     settings: State<'_, StateOfMachineSettings>,
@@ -44,7 +44,7 @@ pub fn update_simulation_worker_preference(
     request
         .preference
         .validate_for_available_parallelism(capabilities.available_parallelism)
-        .map_err(CommandErrorOfMachineSettings::invalid_worker_preference)?;
+        .map_err(CommandErrorOfMachineSettings::invalid_trial_slot_preference)?;
 
     settings
         .save_preference(request.preference, capabilities.available_parallelism)
@@ -61,15 +61,15 @@ pub fn update_simulation_worker_preference(
 
 fn response_of_machine_settings(
     capabilities: CapabilitiesOfMachine,
-    active_worker_capacity: usize,
-    preference: PreferenceOfSimulationWorkers,
+    active_trial_slot_capacity: usize,
+    preference: PreferenceOfTrialSlots,
     maximum_worker_process_count: usize,
     slots_per_process: usize,
 ) -> ResponseOfMachineSettings {
     ResponseOfMachineSettings::new(
         capabilities,
         preference,
-        active_worker_capacity,
+        active_trial_slot_capacity,
         maximum_worker_process_count,
         slots_per_process,
     )

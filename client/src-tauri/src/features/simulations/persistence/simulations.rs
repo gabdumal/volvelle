@@ -6,8 +6,8 @@ pub async fn get_variant_snapshot(
     id_of_variant: IdOfVariant,
 ) -> Result<SnapshotOfVariantFromDatabase, ErrorOfSimulationPersistence> {
     let mut transaction = database.begin().await?;
-    let row = sqlx::query_as::<_, (String, String, i64)>(
-        "SELECT variants.fingerprint, prototypes.content, variants.version_of_fingerprint \
+    let row = sqlx::query_as::<_, (String, String)>(
+        "SELECT variants.fingerprint, prototypes.content \
          FROM variants_of_prototype AS variants \
          INNER JOIN prototypes ON prototypes.id = variants.id_of_prototype \
          WHERE variants.id = ?",
@@ -16,13 +16,6 @@ pub async fn get_variant_snapshot(
     .fetch_optional(&mut *transaction)
     .await?
     .ok_or(ErrorOfSimulationPersistence::VariantNotFound)?;
-    if row.2 != crate::features::variants::fingerprint::VERSION_OF_CONFIGURATION_FINGERPRINT {
-        return Err(ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "Variant uses unsupported Option–Item fingerprint version {}",
-            row.2
-        )));
-    }
-
     let selection_rows = sqlx::query_as::<_, (String, String)>(
         "SELECT option.name, item.name \
          FROM option_selections_of_variant AS selection \
@@ -73,8 +66,8 @@ pub async fn insert_simulation(
     sqlx::query(
         "INSERT INTO simulations \
          (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-          version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          json_of_configuration, count_of_trials_requested) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(simulation.id().to_string())
     .bind(simulation.name().as_ref())
@@ -83,7 +76,6 @@ pub async fn insert_simulation(
     .bind(simulation.configuration().master_seed)
     .bind(database_status_of_simulation(simulation.status()))
     .bind(simulation.fingerprint_of_configuration().0.as_str())
-    .bind(super::super::model::VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT)
     .bind(json_of_configuration)
     .bind(i64::from(
         simulation.configuration().count_of_trials_requested,
@@ -114,7 +106,7 @@ pub async fn get_simulation(
 ) -> Result<Simulation, ErrorOfSimulationPersistence> {
     let row = sqlx::query_as::<_, RowOfSimulation>(
         "SELECT id, name, notes, master_seed, json_of_configuration, fingerprint_of_configuration, \
-         version_of_fingerprint_algorithm, status, message_of_failure, created_at, updated_at, started_at, finished_at \
+         status, message_of_failure, created_at, updated_at, started_at, finished_at \
          FROM simulations WHERE id = ?",
     )
     .bind(id_of_simulation.to_string())
@@ -131,7 +123,7 @@ pub async fn get_simulation_with_ancestry(
     let row = sqlx::query_as::<_, RowOfSimulationWithAncestry>(
         "SELECT simulations.id, simulations.name, simulations.notes, simulations.master_seed, \
          simulations.json_of_configuration, simulations.fingerprint_of_configuration, \
-         simulations.version_of_fingerprint_algorithm, simulations.status, \
+         simulations.status, \
          simulations.message_of_failure, simulations.created_at, simulations.updated_at, \
          simulations.started_at, simulations.finished_at, \
          variants.id AS id_of_variant, variants.id_of_prototype, prototypes.id_of_project \
@@ -261,7 +253,7 @@ pub async fn list_simulations_of_variant(
 ) -> Result<Vec<Simulation>, ErrorOfSimulationPersistence> {
     let rows = sqlx::query_as::<_, RowOfSimulation>(
         "SELECT id, name, notes, master_seed, json_of_configuration, fingerprint_of_configuration, \
-         version_of_fingerprint_algorithm, status, message_of_failure, created_at, updated_at, started_at, finished_at \
+         status, message_of_failure, created_at, updated_at, started_at, finished_at \
          FROM simulations WHERE id_of_variant = ? ORDER BY created_at DESC, id",
     )
     .bind(id_of_variant.to_string())

@@ -12,7 +12,6 @@ pub(super) struct RowOfSimulation {
     master_seed: i64,
     json_of_configuration: String,
     fingerprint_of_configuration: String,
-    version_of_fingerprint_algorithm: i64,
     status: String,
     message_of_failure: Option<String>,
     created_at: String,
@@ -39,7 +38,6 @@ pub(super) struct RowOfTrial {
     termination_reason: Option<String>,
     json_of_result: Option<String>,
     message_of_failure: Option<String>,
-    worker_id: Option<String>,
     created_at: String,
     started_at: Option<String>,
     finished_at: Option<String>,
@@ -89,15 +87,6 @@ pub(super) fn build_simulation_from_row(
             "invalid simulation identifier: {error}"
         ))
     })?;
-    if row.version_of_fingerprint_algorithm
-        != super::super::model::VERSION_OF_SIMULATION_CONFIGURATION_FINGERPRINT
-    {
-        return Err(
-            ErrorOfSimulationPersistence::UnsupportedVersionOfFingerprint(
-                row.version_of_fingerprint_algorithm,
-            ),
-        );
-    }
     let configuration: ConfigurationOfSimulation =
         serde_json::from_str(&row.json_of_configuration)?;
     if configuration.master_seed != row.master_seed {
@@ -161,7 +150,6 @@ pub(super) fn build_trial_from_row(row: RowOfTrial) -> Result<Trial, ErrorOfSimu
                 .transpose()?,
             result,
             message_of_failure: row.message_of_failure,
-            worker_id: row.worker_id,
             created_at: row.created_at,
             started_at: row.started_at,
             finished_at: row.finished_at,

@@ -4,10 +4,7 @@ use specta::Type;
 
 use super::inspection::OptionSelection;
 
-/// Current canonical Option–Item configuration fingerprint version.
-pub const VERSION_OF_CONFIGURATION_FINGERPRINT: i64 = 2;
-
-/// Versioned identity derived only from the complete set of Option–Item pairs.
+/// Identity derived only from the complete set of Option–Item pairs.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(transparent)]
 pub struct FingerprintOfConfiguration(String);
@@ -23,7 +20,7 @@ impl FingerprintOfConfiguration {
         });
 
         let mut hasher = Sha256::new();
-        hasher.update(b"volvelle-variant-configuration-v2\0");
+        hasher.update(b"volvelle-variant-configuration\0");
         hasher.update((canonical_selections.len() as u64).to_be_bytes());
         for selection in canonical_selections {
             let id_of_option = selection.id_of_option.to_string();
@@ -37,7 +34,7 @@ impl FingerprintOfConfiguration {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
-        Self(format!("sha256:v2:{hexadecimal_digest}"))
+        Self(format!("sha256:{hexadecimal_digest}"))
     }
 }
 
@@ -62,7 +59,7 @@ impl std::fmt::Display for FingerprintOfConfiguration {
 mod tests {
     use crate::shared::domain::ids::{IdOfOption, IdOfOptionItem};
 
-    use super::{FingerprintOfConfiguration, VERSION_OF_CONFIGURATION_FINGERPRINT};
+    use super::FingerprintOfConfiguration;
     use crate::features::variants::inspection::OptionSelection;
 
     fn selection(id_of_option: IdOfOption, id_of_item: IdOfOptionItem) -> OptionSelection {
@@ -73,14 +70,13 @@ mod tests {
     }
 
     #[test]
-    fn fingerprint_v2_is_independent_of_selection_order() {
+    fn fingerprint_is_independent_of_selection_order() {
         let first = selection(IdOfOption::new_v4(), IdOfOptionItem::new_v4());
         let second = selection(IdOfOption::new_v4(), IdOfOptionItem::new_v4());
         assert_eq!(
             FingerprintOfConfiguration::from_selections(&[first.clone(), second.clone()]),
             FingerprintOfConfiguration::from_selections(&[second, first]),
         );
-        assert_eq!(VERSION_OF_CONFIGURATION_FINGERPRINT, 2);
     }
 
     #[test]

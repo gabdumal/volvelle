@@ -637,10 +637,7 @@ fn parse_java_major_version(output_of_java_version: &str) -> Option<u32> {
             continue;
         };
 
-        let normalized_version = quoted_or_numeric_version
-            .strip_prefix("1.")
-            .unwrap_or(quoted_or_numeric_version);
-        let major_version_digits: String = normalized_version
+        let major_version_digits: String = quoted_or_numeric_version
             .chars()
             .take_while(|character| character.is_ascii_digit())
             .collect();
@@ -809,14 +806,6 @@ mod tests {
         assert_eq!(
             parse_java_major_version("openjdk version \"25.0.1\" 2025-10-21"),
             Some(25)
-        );
-    }
-
-    #[test]
-    fn parses_legacy_java_version() {
-        assert_eq!(
-            parse_java_major_version("java version \"1.8.0_432\""),
-            Some(8)
         );
     }
 

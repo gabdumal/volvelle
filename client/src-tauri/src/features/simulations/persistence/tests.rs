@@ -8,8 +8,8 @@ async fn deletes_terminal_simulation_and_cascades_its_trial_history() {
     sqlx::query(
         "INSERT INTO simulations \
          (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-          version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-         VALUES (?, 'Simulation to delete', '', ?, 42, 'queued', 'fingerprint', 5, '{}', 1)",
+          json_of_configuration, count_of_trials_requested) \
+         VALUES (?, 'Simulation to delete', '', ?, 42, 'queued', 'fingerprint', '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())
@@ -118,8 +118,8 @@ async fn refuses_to_delete_a_queued_simulation_before_lifecycle_cancellation() {
     sqlx::query(
         "INSERT INTO simulations \
          (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-          version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-         VALUES (?, 'Queued simulation', '', ?, 42, 'queued', 'fingerprint', 5, '{}', 1)",
+          json_of_configuration, count_of_trials_requested) \
+         VALUES (?, 'Queued simulation', '', ?, 42, 'queued', 'fingerprint', '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())
@@ -164,8 +164,8 @@ async fn schema_enqueues_simulations_in_fifo_order() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \
         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-         version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', 5, '{}', 1)";
+         json_of_configuration, count_of_trials_requested) \
+        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', '{}', 1)";
     let first = IdOfSimulation::new_v4();
     let second = IdOfSimulation::new_v4();
 
@@ -198,8 +198,8 @@ async fn database_rejects_removed_simulation_lifecycle_states_and_has_valid_fore
         let result = sqlx::query(
             "INSERT INTO simulations \
              (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-              version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-             VALUES (?, 'Invalid lifecycle state', '', ?, 42, ?, 'fingerprint', 5, '{}', 1)",
+              json_of_configuration, count_of_trials_requested) \
+             VALUES (?, 'Invalid lifecycle state', '', ?, 42, ?, 'fingerprint', '{}', 1)",
         )
         .bind(IdOfSimulation::new_v4().to_string())
         .bind(id_of_variant.to_string())
@@ -225,8 +225,8 @@ async fn database_requires_new_simulations_to_enter_through_the_queue() {
     let direct_active_insert = sqlx::query(
         "INSERT INTO simulations \
          (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-          version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-         VALUES (?, 'Simulation', '', ?, 42, 'running', 'fingerprint', 5, '{}', 1)",
+          json_of_configuration, count_of_trials_requested) \
+         VALUES (?, 'Simulation', '', ?, 42, 'running', 'fingerprint', '{}', 1)",
     )
     .bind(IdOfSimulation::new_v4().to_string())
     .bind(id_of_variant.to_string())
@@ -240,8 +240,8 @@ async fn database_rejects_starting_a_later_simulation_before_the_fifo_head() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \
         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-         version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', 5, '{}', 1)";
+         json_of_configuration, count_of_trials_requested) \
+        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', '{}', 1)";
     let first = IdOfSimulation::new_v4();
     let second = IdOfSimulation::new_v4();
     for id in [first, second] {
@@ -273,8 +273,8 @@ async fn paused_simulation_reenters_the_queue_at_the_tail() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \
         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-         version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, ?, 'same-configuration', 5, '{}', 1)";
+         json_of_configuration, count_of_trials_requested) \
+        VALUES (?, 'Simulation', '', ?, 42, ?, 'same-configuration', '{}', 1)";
     let first = IdOfSimulation::new_v4();
     let second = IdOfSimulation::new_v4();
     for (id, status) in [(first, "queued"), (second, "queued")] {
@@ -337,8 +337,8 @@ async fn database_enforces_a_single_active_simulation_lease() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \
         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-         version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', 5, '{}', 1)";
+         json_of_configuration, count_of_trials_requested) \
+        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', '{}', 1)";
     let first = IdOfSimulation::new_v4();
     let second = IdOfSimulation::new_v4();
     for id in [first, second] {
@@ -387,8 +387,8 @@ async fn independent_process_pools_racing_to_activate_the_queue_acquire_only_one
 
     let insert = "INSERT INTO simulations \
         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-         version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', 5, '{}', 1)";
+         json_of_configuration, count_of_trials_requested) \
+        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', '{}', 1)";
     let first = IdOfSimulation::new_v4();
     let second = IdOfSimulation::new_v4();
     for id in [first, second] {
@@ -433,8 +433,8 @@ async fn database_records_multiple_trial_attempts_on_the_same_worker_process() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let insert = "INSERT INTO simulations \
         (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-         version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', 5, '{}', 4)";
+         json_of_configuration, count_of_trials_requested) \
+        VALUES (?, 'Simulation', '', ?, 42, 'queued', 'same-configuration', '{}', 4)";
     let id_of_simulation = IdOfSimulation::new_v4();
     sqlx::query(insert)
         .bind(id_of_simulation.to_string())
@@ -461,7 +461,7 @@ async fn database_records_multiple_trial_attempts_on_the_same_worker_process() {
         .unwrap();
     }
 
-    for (number, worker_id, slot_index) in [
+    for (number, worker_instance_id, slot_index) in [
         (1_i64, "worker-1", 0_i64),
         (2_i64, "worker-2", 0_i64),
         (3_i64, "worker-1", 1_i64),
@@ -491,7 +491,7 @@ async fn database_records_multiple_trial_attempts_on_the_same_worker_process() {
         )
         .bind(format!("attempt-{number}"))
         .bind(id_of_trial)
-        .bind(worker_id)
+        .bind(worker_instance_id)
         .bind(slot_index)
         .execute(&database)
         .await

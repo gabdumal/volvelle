@@ -47,8 +47,8 @@ async fn deletes_terminal_simulations_and_their_trial_history_with_variant() {
     sqlx::query(
         "INSERT INTO simulations \
          (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-          version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-         VALUES (?, 'Simulation to delete', '', ?, 42, 'queued', 'fingerprint', 5, '{}', 1)",
+          json_of_configuration, count_of_trials_requested) \
+         VALUES (?, 'Simulation to delete', '', ?, 42, 'queued', 'fingerprint', '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())
@@ -108,8 +108,8 @@ async fn refuses_variant_deletion_while_a_simulation_is_non_terminal() {
     sqlx::query(
         "INSERT INTO simulations \
          (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-          version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-         VALUES (?, 'Queued simulation', '', ?, 42, 'queued', 'fingerprint', 5, '{}', 1)",
+          json_of_configuration, count_of_trials_requested) \
+         VALUES (?, 'Queued simulation', '', ?, 42, 'queued', 'fingerprint', '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())
@@ -161,8 +161,8 @@ async fn classifies_variant_name_fingerprint_and_identifier_conflicts_separately
 
     let duplicate_name_error = sqlx::query(
         "INSERT INTO variants_of_prototype \
-         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) \
-         VALUES (?, ?, 'CHESS', 'chess', '', 'fingerprint-for-name-conflict', 2)",
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint) \
+         VALUES (?, ?, 'CHESS', 'chess', '', 'fingerprint-for-name-conflict')",
     )
     .bind(IdOfVariant::new_v4().to_string())
     .bind(id_of_prototype.to_string())
@@ -176,8 +176,8 @@ async fn classifies_variant_name_fingerprint_and_identifier_conflicts_separately
 
     let duplicate_fingerprint_error = sqlx::query(
         "INSERT INTO variants_of_prototype \
-         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) \
-         VALUES (?, ?, NULL, NULL, '', ?, 2)",
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint) \
+         VALUES (?, ?, NULL, NULL, '', ?)",
     )
     .bind(IdOfVariant::new_v4().to_string())
     .bind(id_of_prototype.to_string())
@@ -192,8 +192,8 @@ async fn classifies_variant_name_fingerprint_and_identifier_conflicts_separately
 
     let duplicate_identifier_error = sqlx::query(
         "INSERT INTO variants_of_prototype \
-         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) \
-         VALUES (?, ?, NULL, NULL, '', 'different-fingerprint', 2)",
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint) \
+         VALUES (?, ?, NULL, NULL, '', 'different-fingerprint')",
     )
     .bind(id_of_variant.to_string())
     .bind(id_of_prototype.to_string())

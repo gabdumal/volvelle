@@ -137,7 +137,6 @@ const createRequestOfSimulation = (
     maxSearchDepthPerMove: parseOptionalInteger(assignment.maxSearchDepthPerMove),
     maxSecondsPerMove: parseOptionalNumber(assignment.maxSecondsPerMove),
     numberOfPlayer: index + PLAYER_NUMBER_OFFSET,
-    parametersJson: null,
     registeredAgentName: assignment.registeredAgentName,
   })),
   countOfTrialsRequested: Number(values.countOfTrialsRequested),

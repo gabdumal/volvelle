@@ -29,7 +29,7 @@ const OVERRIDE_OF_ERROR_MUTATION = {
 } as const;
 
 const OVERRIDES_OF_ALL_FORM_SUBMISSIONS_ERROR = {
-  "machine:update-worker-preference": OVERRIDE_OF_ERROR_MUTATION,
+  "machine:update-trial-slot-preference": OVERRIDE_OF_ERROR_MUTATION,
   "projects:create": OVERRIDE_OF_ERROR_MUTATION,
   "projects:update": OVERRIDE_OF_ERROR_MUTATION,
   "prototypes:create": OVERRIDE_OF_ERROR_MUTATION,

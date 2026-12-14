@@ -4,7 +4,6 @@ import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ConfigurationOfAgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
-import com.google.gson.JsonObject
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -17,14 +16,13 @@ class TestOfLudiiTrialRequestValidator :
             val request =
                 createRequest(
                     numberOfTrial = 4_294_967_295L,
-                    maxTurnsPerPlayer = Int.MAX_VALUE.toLong(),
+                    maxTurnsPerPlayer = Int.MAX_VALUE,
                     configuration =
                         ConfigurationOfAgentForTrial(
                             maxSecondsPerMove = 0.25,
-                            maxIterationsPerMove = Int.MAX_VALUE.toLong(),
-                            maxSearchDepthPerMove = Int.MAX_VALUE.toLong(),
+                            maxIterationsPerMove = Int.MAX_VALUE,
+                            maxSearchDepthPerMove = Int.MAX_VALUE,
                             leniency = null,
-                            parameters = JsonObject(),
                         ),
                 )
 
@@ -64,9 +62,9 @@ class TestOfLudiiTrialRequestValidator :
             }
         }
 
-        test("rejects missing source, invalid turn limits, and invalid agent limits") {
+        test("rejects missing source, non-positive turn limits, and invalid agent limits") {
             val blankSource = createRequest().copy(contentOfSource = "  ")
-            val invalidTurns = createRequest(maxTurnsPerPlayer = Int.MAX_VALUE.toLong() + 1L)
+            val invalidTurns = createRequest(maxTurnsPerPlayer = 0)
             val invalidSeconds =
                 createRequest(
                     configuration =
@@ -75,7 +73,6 @@ class TestOfLudiiTrialRequestValidator :
                             maxIterationsPerMove = null,
                             maxSearchDepthPerMove = null,
                             leniency = null,
-                            parameters = JsonObject(),
                         ),
                 )
 
@@ -90,17 +87,16 @@ class TestOfLudiiTrialRequestValidator :
             }
         }
 
-        test("rejects every Ludii Int limit before any narrowing conversion") {
-            val invalidTurnLimit = createRequest(maxTurnsPerPlayer = Int.MAX_VALUE.toLong() + 1L)
+        test("rejects non-positive Ludii Int limits") {
+            val invalidTurnLimit = createRequest(maxTurnsPerPlayer = 0)
             val invalidIterations =
                 createRequest(
                     configuration =
                         ConfigurationOfAgentForTrial(
                             maxSecondsPerMove = null,
-                            maxIterationsPerMove = Int.MAX_VALUE.toLong() + 1L,
+                            maxIterationsPerMove = 0,
                             maxSearchDepthPerMove = null,
                             leniency = null,
-                            parameters = JsonObject(),
                         ),
                 )
             val invalidSearchDepth =
@@ -109,9 +105,8 @@ class TestOfLudiiTrialRequestValidator :
                         ConfigurationOfAgentForTrial(
                             maxSecondsPerMove = null,
                             maxIterationsPerMove = null,
-                            maxSearchDepthPerMove = Int.MAX_VALUE.toLong() + 1L,
+                            maxSearchDepthPerMove = 0,
                             leniency = null,
-                            parameters = JsonObject(),
                         ),
                 )
 
@@ -140,7 +135,7 @@ class TestOfLudiiTrialRequestValidator :
 
 private fun createRequest(
     numberOfTrial: Long = 1L,
-    maxTurnsPerPlayer: Long? = null,
+    maxTurnsPerPlayer: Int? = null,
     contentOfSource: String = "(game \"test\")",
     configuration: ConfigurationOfAgentForTrial = emptyConfigurationOfAgent(),
 ): RequestToExecuteLudiiTrial {
@@ -154,7 +149,6 @@ private fun createRequest(
         contentOfSource = contentOfSource,
         selections = emptyList(),
         seedOfGame = 1L,
-        seedOfPlayout = 2L,
         maxTurnsPerPlayer = maxTurnsPerPlayer,
         mappingsOfPlayersToAgentsAtInitialization = mapping,
         assignments = listOf(agent(1L, 1L, configuration), agent(2L, 2L, configuration)),
@@ -165,6 +159,6 @@ private fun agent(
     player: Long,
     slot: Long,
     configuration: ConfigurationOfAgentForTrial = emptyConfigurationOfAgent(),
-) = AgentForTrial(player, slot, "Random", configuration, slot)
+) = AgentForTrial(player, slot, "Random", configuration)
 
-private fun emptyConfigurationOfAgent() = ConfigurationOfAgentForTrial(null, null, null, null, JsonObject())
+private fun emptyConfigurationOfAgent() = ConfigurationOfAgentForTrial(null, null, null, null)

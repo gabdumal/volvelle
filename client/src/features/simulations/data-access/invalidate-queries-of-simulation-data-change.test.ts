@@ -98,7 +98,7 @@ describe("Simulation data-change invalidation", () => {
     );
   });
 
-  it("invalidates worker occupancy, summary, and trial history for the identified Simulation", async () => {
+  it("invalidates Trial-slot occupancy, summary, and trial history for the identified Simulation", async () => {
     const queryClient = createQueryClient();
     seedQueryCache(queryClient);
 
@@ -125,7 +125,7 @@ describe("Simulation data-change invalidation", () => {
     );
   });
 
-  it("refreshes status, progress, history, and worker occupancy for a trial-only event", async () => {
+  it("refreshes status, progress, history, and Trial-slot occupancy for a Trial-only event", async () => {
     const queryClient = createQueryClient();
     seedQueryCache(queryClient);
 

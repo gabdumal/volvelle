@@ -44,8 +44,8 @@ internal class ValidatorOfLudiiTrialRequest(
         request.assignments.forEach(::validateAgentLimits)
     }
 
-    private fun validateTurnLimit(maxTurnsPerPlayer: Long?) {
-        require(maxTurnsPerPlayer == null || maxTurnsPerPlayer in 1..Int.MAX_VALUE.toLong()) {
+    private fun validateTurnLimit(maxTurnsPerPlayer: Int?) {
+        require(maxTurnsPerPlayer == null || maxTurnsPerPlayer > 0) {
             "maxTurnsPerPlayer must be a positive signed 32-bit integer when supplied."
         }
     }
@@ -57,11 +57,11 @@ internal class ValidatorOfLudiiTrialRequest(
         require(maxSecondsPerMove == null || (maxSecondsPerMove.isFinite() && maxSecondsPerMove > 0.0)) {
             "Agent thinking-time limits must be finite and positive."
         }
-        require(maxIterationsPerMove == null || maxIterationsPerMove in 1..Int.MAX_VALUE.toLong()) {
+        require(maxIterationsPerMove == null || maxIterationsPerMove > 0) {
             "Agent iteration limits must be positive 32-bit integers."
         }
         require(
-            maxSearchDepthPerMove == null || maxSearchDepthPerMove in 1..Int.MAX_VALUE.toLong(),
+            maxSearchDepthPerMove == null || maxSearchDepthPerMove > 0,
         ) {
             "Agent search-depth limits must be positive 32-bit integers."
         }

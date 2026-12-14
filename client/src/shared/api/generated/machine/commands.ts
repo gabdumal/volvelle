@@ -10,9 +10,9 @@ export const commands = {
 	getMachineSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ResponseOfMachineSettings_Serialize>("get_machine_settings", undefined, options),
 	/**
 	 * Persists a machine-local Trial-slot preference for the next application launch.
-	 * The existing worker pool is not resized during the current session.
+	 * The running JVM shard pool is not resized during the current session.
 	 */
-	updateSimulationWorkerPreference: (request: RequestToUpdateSimulationWorkerPreference, options?: InvokeOptions) => typedError<ResponseOfMachineSettings_Serialize, CommandErrorOfMachineSettings>(__TAURI_INVOKE("update_simulation_worker_preference", { request }, options)),
+	updateTrialSlotPreference: (request: RequestToUpdateTrialSlotPreference, options?: InvokeOptions) => typedError<ResponseOfMachineSettings_Serialize, CommandErrorOfMachineSettings>(__TAURI_INVOKE("update_trial_slot_preference", { request }, options)),
 };
 
 /** Built-in Tauri events */
@@ -112,41 +112,38 @@ export type CommandErrorOfMachineSettings = {
  *  CPU-utilization, or memory-allocation limit. Rust separately derives shard count
  *  from the admitted process budget and the configured number of slots per JVM.
  */
-export type PreferenceOfSimulationWorkers = { mode: "all_available" } | { mode: "limited"; limit: number };
+export type PreferenceOfTrialSlots = { mode: "all_available" } | { mode: "limited"; limit: number };
 
-export type RequestToUpdateSimulationWorkerPreference = {
-	preference: PreferenceOfSimulationWorkers,
+export type RequestToUpdateTrialSlotPreference = {
+	preference: PreferenceOfTrialSlots,
 };
 
 /**
  *  The application-start machine-capability snapshot and the Trial-slot configuration
- *  used by this session and the next session. The wire field names retain their original
- *  worker-capacity spelling for compatibility with the generated frontend contract.
+ *  used by this session and the next session.
  */
 export type ResponseOfMachineSettings = ResponseOfMachineSettings_Serialize | ResponseOfMachineSettings_Deserialize;
 
 /**
  *  The application-start machine-capability snapshot and the Trial-slot configuration
- *  used by this session and the next session. The wire field names retain their original
- *  worker-capacity spelling for compatibility with the generated frontend contract.
+ *  used by this session and the next session.
  */
 export type ResponseOfMachineSettings_Deserialize = {
 	capabilities: CapabilitiesOfMachineForSettings_Deserialize,
-	preference: PreferenceOfSimulationWorkers,
-	activeWorkerCapacity: number,
-	workerCapacityAfterRestart: number,
+	preference: PreferenceOfTrialSlots,
+	activeTrialSlotCapacity: number,
+	trialSlotCapacityAfterRestart: number,
 };
 
 /**
  *  The application-start machine-capability snapshot and the Trial-slot configuration
- *  used by this session and the next session. The wire field names retain their original
- *  worker-capacity spelling for compatibility with the generated frontend contract.
+ *  used by this session and the next session.
  */
 export type ResponseOfMachineSettings_Serialize = {
 	capabilities: CapabilitiesOfMachineForSettings_Serialize,
-	preference: PreferenceOfSimulationWorkers,
-	activeWorkerCapacity: number,
-	workerCapacityAfterRestart: number,
+	preference: PreferenceOfTrialSlots,
+	activeTrialSlotCapacity: number,
+	trialSlotCapacityAfterRestart: number,
 };
 
 /* Tauri Specta runtime */

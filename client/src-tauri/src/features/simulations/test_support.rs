@@ -45,7 +45,7 @@ pub(crate) async fn database_with_variant_using_source(
     sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order) VALUES (?, ?, 'defaultGame', 'Default game', 0)")
         .bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
 
-    sqlx::query("INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) VALUES (?, ?, NULL, NULL, '', 'sha256:v2:b452ff32de79105070365f5e7632a21f9abd29f57e0522bd488b022625a53e23', 2)")
+    sqlx::query("INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint) VALUES (?, ?, NULL, NULL, '', 'sha256:479f372864e163c3579b4bdb1e3ce4abd64f89cc78180e12ed5340a989fd271d')")
         .bind(id_of_variant.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
     sqlx::query("UPDATE variants_of_prototype SET is_active = 1 WHERE id = ?")
         .bind(id_of_variant.to_string())

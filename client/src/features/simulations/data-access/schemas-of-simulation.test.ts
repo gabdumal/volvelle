@@ -56,6 +56,16 @@ describe("Simulation creation requirements response schema", () => {
 const COUNT_OF_ONE = 1;
 const NUMBER_OF_PLAYER_ONE = 1;
 
+const isRecord = function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+};
+
+const isNonEmptyArrayOfRecords = function isNonEmptyArrayOfRecords(
+  value: unknown,
+): value is [Record<string, unknown>, ...Record<string, unknown>[]] {
+  return Array.isArray(value) && value.length >= COUNT_OF_ONE && value.every(isRecord);
+};
+
 describe("Simulation API response schemas", () => {
   const simulationSnapshot = {
     configurationJson: JSON.stringify({
@@ -67,7 +77,6 @@ describe("Simulation API response schemas", () => {
             maxIterationsPerMove: null,
             maxSearchDepthPerMove: null,
             maxSecondsPerMove: null,
-            parameters: {},
           },
           defaultsOfAgent: {
             leniency: 0.25,
@@ -136,6 +145,23 @@ describe("Simulation API response schemas", () => {
     ]);
   });
 
+  it("rejects assignment snapshots without captured agent defaults", () => {
+    const configuration: unknown = JSON.parse(simulationSnapshot.configurationJson);
+    if (!isRecord(configuration)) {
+      throw new Error("The Simulation configuration snapshot must be an object.");
+    }
+    const { assignments } = configuration;
+    if (!isNonEmptyArrayOfRecords(assignments)) {
+      throw new Error("The Simulation configuration must contain assignment objects.");
+    }
+    const [firstAssignment] = assignments;
+    delete firstAssignment.defaultsOfAgent;
+
+    expect(SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY.safeParse(configuration).success).toBe(
+      false,
+    );
+  });
+
   it("validates separate operation response schemas with the same snapshot fields", () => {
     expect(SCHEMA_OF_SIMULATION_CREATION.safeParse(simulationSnapshot).success).toBe(true);
     expect(SCHEMA_OF_SIMULATION_UPDATE.safeParse(simulationSnapshot).success).toBe(true);
@@ -162,16 +188,17 @@ describe("Simulation API response schemas", () => {
     ).toBe(false);
   });
 
-  it("validates worker utilization and rejects occupancy above pool capacity", () => {
+  it("validates Trial-slot utilization and rejects occupancy above slot capacity", () => {
     const status = {
-      countOfLeasedWorkers: 2,
+      countOfLeasedTrialSlots: 2,
       countOfQueuedSimulations: 2,
       idOfActiveSimulation: "simulation-1",
-      workerPoolCapacity: 4,
+      trialSlotCapacity: 4,
     };
     expect(SCHEMA_OF_SIMULATION_QUEUE_STATUS.safeParse(status).success).toBe(true);
     expect(
-      SCHEMA_OF_SIMULATION_QUEUE_STATUS.safeParse({ ...status, countOfLeasedWorkers: 5 }).success,
+      SCHEMA_OF_SIMULATION_QUEUE_STATUS.safeParse({ ...status, countOfLeasedTrialSlots: 5 })
+        .success,
     ).toBe(false);
   });
 
@@ -195,7 +222,6 @@ describe("Simulation API response schemas", () => {
         { countOfDecisions: 1, slotOfAgent: 0, totalThinkingTimeInMilliseconds: 12 },
       ],
       turnsOfPlayers: [{ countOfTurns: 1, numberOfPlayer: NUMBER_OF_PLAYER_ONE }],
-      versionOfMoveSerialization: 1,
     };
     expect(SCHEMA_OF_RESULT_OF_TRIAL.safeParse(result).success).toBe(true);
     expect(parseResultOfTrial(JSON.stringify(result))?.numberOfWinningPlayer).toBe(

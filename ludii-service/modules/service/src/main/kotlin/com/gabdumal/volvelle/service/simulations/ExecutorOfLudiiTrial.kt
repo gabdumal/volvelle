@@ -17,8 +17,8 @@ import java.util.concurrent.CancellationException
 
 /**
  * Loads and executes exactly one Ludii trial. It owns no queue, lifecycle, or persistence.
- * Registered Ludii AIs currently expose no supported seed setter; their child seeds are
- * carried for future adapters but cannot control ThreadLocalRandom-backed strategies.
+ * Registered Ludii AIs do not expose a supported seed setter. The game seed controls the
+ * Context RNG; agent-internal randomness such as ThreadLocalRandom remains outside that guarantee.
  */
 enum class PhaseOfLudiiTrialExecution {
     SOURCE_MATERIALIZATION,
@@ -150,7 +150,7 @@ class ExecutorOfLudiiTrial(
                                 context = initializedTrial.context,
                                 countOfPlayers = countOfPlayers,
                                 agents = agents,
-                                maxTurnsPerPlayer = request.maxTurnsPerPlayer?.toInt(),
+                                maxTurnsPerPlayer = request.maxTurnsPerPlayer,
                                 checkpoint = checkpoint,
                             )
                         }

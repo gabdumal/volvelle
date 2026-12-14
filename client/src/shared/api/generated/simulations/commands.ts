@@ -72,8 +72,6 @@ export type AssignmentOfAgentForSimulation_Deserialize = {
 	maxIterationsPerMove?: number | null,
 	maxSearchDepthPerMove?: number | null,
 	leniency?: number | null,
-	/**  Arbitrary Ludii-specific parameters are supplied as a JSON object string. */
-	parametersJson?: string | null,
 };
 
 export type AssignmentOfAgentForSimulation_Serialize = {
@@ -83,8 +81,6 @@ export type AssignmentOfAgentForSimulation_Serialize = {
 	maxIterationsPerMove: number | null,
 	maxSearchDepthPerMove: number | null,
 	leniency: number | null,
-	/**  Arbitrary Ludii-specific parameters are supplied as a JSON object string. */
-	parametersJson: string | null,
 };
 
 export type CommandErrorOfSimulation = {
@@ -280,15 +276,15 @@ export type ResponseOfSimulationQueueStatus = ResponseOfSimulationQueueStatus_Se
 export type ResponseOfSimulationQueueStatus_Deserialize = {
 	idOfActiveSimulation?: string | null,
 	countOfQueuedSimulations: number,
-	countOfLeasedWorkers: number,
-	workerPoolCapacity: number,
+	countOfLeasedTrialSlots: number,
+	trialSlotCapacity: number,
 };
 
 export type ResponseOfSimulationQueueStatus_Serialize = {
 	idOfActiveSimulation: string | null,
 	countOfQueuedSimulations: number,
-	countOfLeasedWorkers: number,
-	workerPoolCapacity: number,
+	countOfLeasedTrialSlots: number,
+	trialSlotCapacity: number,
 };
 
 export type ResponseOfSimulationSummary = ResponseOfSimulationSummary_Serialize | ResponseOfSimulationSummary_Deserialize;

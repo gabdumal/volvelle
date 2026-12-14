@@ -36,13 +36,6 @@ pub enum TerminationReasonOfTrial {
     SimulationFailed,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PurposeOfTrialSeed {
-    Game,
-    Playout,
-    Agent { slot_of_agent: u32 },
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RankOfPlayer {
@@ -89,7 +82,6 @@ pub struct ResultOfTrial {
     pub timings_of_agents: Vec<TimingOfAgent>,
     pub turns_of_players: Vec<TurnsOfPlayer>,
     pub duration_in_milliseconds: u64,
-    pub version_of_move_serialization: u32,
     pub serialized_moves: Vec<String>,
 }
 
@@ -101,7 +93,6 @@ pub(crate) struct AttributesOfReconstitutedTrial {
     pub(crate) termination_reason: Option<TerminationReasonOfTrial>,
     pub(crate) result: Option<ResultOfTrial>,
     pub(crate) message_of_failure: Option<String>,
-    pub(crate) worker_id: Option<String>,
     pub(crate) created_at: String,
     pub(crate) started_at: Option<String>,
     pub(crate) finished_at: Option<String>,
@@ -117,9 +108,6 @@ pub struct Trial {
     termination_reason: Option<TerminationReasonOfTrial>,
     result: Option<ResultOfTrial>,
     message_of_failure: Option<String>,
-    /// Read-model projection of the most recent physical Trial attempt. The durable
-    /// logical Trial row does not own a JVM process identity.
-    worker_id: Option<String>,
     created_at: String,
     started_at: Option<String>,
     finished_at: Option<String>,
@@ -138,7 +126,6 @@ impl Trial {
             termination_reason: None,
             result: None,
             message_of_failure: None,
-            worker_id: None,
             created_at: String::new(),
             started_at: None,
             finished_at: None,
@@ -156,7 +143,6 @@ impl Trial {
             termination_reason,
             result,
             message_of_failure,
-            worker_id,
             created_at,
             started_at,
             finished_at,
@@ -169,7 +155,6 @@ impl Trial {
             termination_reason,
             result,
             message_of_failure,
-            worker_id,
             created_at,
             started_at,
             finished_at,
@@ -249,14 +234,6 @@ impl Trial {
     }
 
     fn validate_state(&mut self) -> Result<(), ErrorOfSimulation> {
-        if self
-            .worker_id
-            .as_ref()
-            .is_some_and(|worker_id| worker_id.trim().is_empty())
-            || (self.status == StatusOfTrial::Pending && self.worker_id.is_some())
-        {
-            return Err(ErrorOfSimulation::InvalidStoredTrialState);
-        }
         match (self.status, self.termination_reason, self.result.as_ref()) {
             (StatusOfTrial::Pending | StatusOfTrial::Running, None, None) => Ok(()),
             (StatusOfTrial::Failed, Some(TerminationReasonOfTrial::ExecutionFailure), None) => {
@@ -302,9 +279,6 @@ impl Trial {
     }
     pub fn result(&self) -> Option<&ResultOfTrial> {
         self.result.as_ref()
-    }
-    pub fn worker_id(&self) -> Option<&str> {
-        self.worker_id.as_deref()
     }
     pub fn message_of_failure(&self) -> Option<&str> {
         self.message_of_failure.as_deref()
@@ -374,9 +348,6 @@ fn validate_result_for_status(
             .any(|turns| turns.number_of_player == 0)
     {
         return Err(ErrorOfSimulation::InvalidTrialTurnCounts);
-    }
-    if result.version_of_move_serialization == 0 {
-        return Err(ErrorOfSimulation::InvalidMoveSerializationVersion);
     }
     Ok(())
 }
@@ -464,7 +435,7 @@ pub(crate) fn validate_result_for_configuration(
         if result
             .turns_of_players
             .iter()
-            .any(|turns| turns.count_of_turns > max_turns_per_player)
+            .any(|turns| turns.count_of_turns > max_turns_per_player as u32)
         {
             return Err(ErrorOfSimulation::InvalidTrialTurnCounts);
         }
@@ -472,7 +443,7 @@ pub(crate) fn validate_result_for_configuration(
             && !result
                 .turns_of_players
                 .iter()
-                .any(|turns| turns.count_of_turns == max_turns_per_player)
+                .any(|turns| turns.count_of_turns == max_turns_per_player as u32)
         {
             return Err(ErrorOfSimulation::InvalidTrialTurnCounts);
         }

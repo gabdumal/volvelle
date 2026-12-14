@@ -2,7 +2,7 @@ import type { ScenarioOfDevelopment } from "@/shared/development/types-of-develo
 
 import {
   MACHINE_SETTINGS,
-  MILLISECONDS_OF_WORKER_PREFERENCE_SAVE_ERROR_DELAY,
+  MILLISECONDS_OF_TRIAL_SLOT_PREFERENCE_SAVE_ERROR_DELAY,
 } from "@/features/machine/development/fixtures-of-machine";
 
 import {
@@ -34,11 +34,11 @@ export const SCENARIOS_OF_MACHINE_SETTINGS = {
       ),
     },
   },
-  "settings:worker-preference-save-error": {
+  "settings:trial-slot-preference-save-error": {
     mutations: {
-      "machine:update-worker-preference": {
-        delayMs: MILLISECONDS_OF_WORKER_PREFERENCE_SAVE_ERROR_DELAY,
-        error: { message: "The worker preference could not be saved." },
+      "machine:update-trial-slot-preference": {
+        delayMs: MILLISECONDS_OF_TRIAL_SLOT_PREFERENCE_SAVE_ERROR_DELAY,
+        error: { message: "The Trial-slot preference could not be saved." },
         state: "error",
       },
     },

@@ -122,7 +122,6 @@ describe("Simulation creation form schema", () => {
           maxSearchDepthPerMove: null,
           maxSecondsPerMove: null,
           numberOfPlayer: PLAYER_NUMBER_OFFSET,
-          parametersJson: null,
           registeredAgentName: "Random",
         },
         {
@@ -131,7 +130,6 @@ describe("Simulation creation form schema", () => {
           maxSearchDepthPerMove: null,
           maxSecondsPerMove: SECONDS_PER_MOVE,
           numberOfPlayer: NUMBER_OF_SECOND_PLAYER,
-          parametersJson: null,
           registeredAgentName: "UCT",
         },
       ],

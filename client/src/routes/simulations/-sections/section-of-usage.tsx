@@ -189,7 +189,7 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
     await Promise.resolve();
   };
 
-  const contentOfWorkerPool = (() => {
+  const contentOfTrialSlotUsage = (() => {
     switch (stateOfQueueStatus.kind) {
       case "loading":
         return <StateOfPendingContent label="Loading Trial-slot status…" size="sm" tone="muted" />;
@@ -219,17 +219,17 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
             <UsageIndicator
               label="Trial execution slots"
               percentage={percentageOfTotal(
-                stateOfQueueStatus.data.countOfLeasedWorkers,
-                stateOfQueueStatus.data.workerPoolCapacity,
+                stateOfQueueStatus.data.countOfLeasedTrialSlots,
+                stateOfQueueStatus.data.trialSlotCapacity,
               )}
-              value={`${stateOfQueueStatus.data.countOfLeasedWorkers.toLocaleString()} / ${stateOfQueueStatus.data.workerPoolCapacity.toLocaleString()}`}
+              value={`${stateOfQueueStatus.data.countOfLeasedTrialSlots.toLocaleString()} / ${stateOfQueueStatus.data.trialSlotCapacity.toLocaleString()}`}
             />
           </>
         );
 
       case "idle":
       default:
-        throw new Error("Unexpected simulation worker query state.", {
+        throw new Error("Unexpected Trial-slot usage query state.", {
           cause: stateOfQueueStatus,
         });
     }
@@ -306,7 +306,7 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
     <Section title="Usage">
       <div className="flex flex-col gap-x-6 gap-y-3">
         {indicatorsOfMachineResources}
-        {contentOfWorkerPool}
+        {contentOfTrialSlotUsage}
       </div>
     </Section>
   );

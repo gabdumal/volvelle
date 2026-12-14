@@ -4,7 +4,7 @@ use sqlx::SqlitePool;
 use thiserror::Error;
 
 use crate::shared::domain::ids::{
-    IdOfProject, IdOfPrototype, IdOfSimulation, IdOfTrial, IdOfVariant,
+    IdOfProject, IdOfPrototype, IdOfSimulation, IdOfTrial, IdOfTrialAttempt, IdOfVariant,
 };
 
 use super::model::{
@@ -34,6 +34,18 @@ pub struct SimulationWithAncestry {
     pub id_of_prototype: IdOfPrototype,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClaimOfTrial {
+    pub trial: Trial,
+    pub id_of_attempt: IdOfTrialAttempt,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunningTrialAttempt {
+    pub number_of_trial: u32,
+    pub id_of_attempt: IdOfTrialAttempt,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusOfSimulationQueue {
     pub id_of_active_simulation: Option<IdOfSimulation>,
@@ -60,8 +72,6 @@ pub enum ErrorOfSimulationPersistence {
     ConcurrentModification,
     #[error("A simulation cannot pause or finalize while trial execution is unresolved.")]
     InvalidFinalization,
-    #[error("Stored simulation uses unsupported configuration fingerprint version {0}.")]
-    UnsupportedVersionOfFingerprint(i64),
     #[error("The simulation domain operation failed: {0}")]
     Domain(#[from] super::model::ErrorOfSimulation),
 }
@@ -80,8 +90,8 @@ pub use simulations::{
     list_simulations_of_variant, update_annotations_of_simulation, update_lifecycle_status,
 };
 pub use trials::{
-    claim_next_pending_trial, finish_trial, get_trial_of_simulation, has_pending_trial,
-    interrupt_trial, list_trials_of_simulation, skip_pending_trials, start_trial,
+    claim_next_pending_trial, finish_trial, has_pending_trial, interrupt_trial,
+    list_running_trial_attempts, list_trials_of_simulation, skip_pending_trials,
 };
 
 #[cfg(test)]

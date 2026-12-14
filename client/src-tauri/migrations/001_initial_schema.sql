@@ -102,7 +102,6 @@ CREATE TABLE variants_of_prototype (
     key_of_name            TEXT,
     notes                  TEXT NOT NULL,
     fingerprint            TEXT NOT NULL,
-    version_of_fingerprint INTEGER NOT NULL CHECK (version_of_fingerprint > 0),
     is_active               INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)),
     CHECK (
         (name IS NULL AND key_of_name IS NULL)
@@ -155,7 +154,6 @@ CREATE TABLE simulations (
         'completed', 'cancelled', 'failed'
     )),
     fingerprint_of_configuration    TEXT NOT NULL,
-    version_of_fingerprint_algorithm INTEGER NOT NULL CHECK (version_of_fingerprint_algorithm > 0),
     json_of_configuration            TEXT NOT NULL,
     count_of_trials_requested        INTEGER NOT NULL CHECK (count_of_trials_requested > 0),
     message_of_failure               TEXT,
@@ -501,8 +499,7 @@ CREATE TRIGGER prevent_update_of_compiled_data_of_variant
 BEFORE UPDATE OF
     id,
     id_of_prototype,
-    fingerprint,
-    version_of_fingerprint
+    fingerprint
 ON variants_of_prototype
 BEGIN SELECT RAISE(ABORT, 'Compiled variant data is immutable'); END;
 
@@ -664,7 +661,6 @@ BEFORE UPDATE OF
     id_of_variant,
     master_seed,
     fingerprint_of_configuration,
-    version_of_fingerprint_algorithm,
     json_of_configuration,
     count_of_trials_requested
 ON simulations

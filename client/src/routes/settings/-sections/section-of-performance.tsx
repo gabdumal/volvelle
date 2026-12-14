@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import type { SimulationWorkerPreference } from "@/features/machine/data-access/schemas-of-machine-settings";
+import type { TrialSlotPreference } from "@/features/machine/data-access/schemas-of-machine-settings";
 
 import { apiOfMachine } from "@/features/machine/data-access/api-of-machine";
 import { keysOfMachine, queriesOfMachine } from "@/features/machine/data-access/queries-of-machine";
@@ -30,40 +30,40 @@ import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
 import { formatMemoryInGibibytes } from "@/shared/lib/format-memory-in-gibibytes";
 import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 
-const NO_ACTIVE_WORKER_CAPACITY = 0;
-const MINIMUM_COUNT_OF_SIMULATION_WORKERS = 1;
+const NO_ACTIVE_TRIAL_SLOT_CAPACITY = 0;
+const MINIMUM_COUNT_OF_TRIAL_SLOTS = 1;
 
-type ModeOfSimulationWorkers = SimulationWorkerPreference["mode"];
+type ModeOfTrialSlots = TrialSlotPreference["mode"];
 
-const isModeOfSimulationWorkers = (value: unknown): value is ModeOfSimulationWorkers =>
+const isModeOfTrialSlots = (value: unknown): value is ModeOfTrialSlots =>
   value === "all_available" || value === "limited";
 
 const SectionOfPerformance = () => {
   const queryClient = useQueryClient();
   const queryOfMachineSettings = useQuery(queriesOfMachine.settings());
-  const mutationOfWorkerPreference = useMutation({
+  const mutationOfTrialSlotPreference = useMutation({
     mutationFn: mutationFunctionWithDevelopmentState(
-      "machine:update-worker-preference",
-      apiOfMachine.updateSimulationWorkerPreference,
+      "machine:update-trial-slot-preference",
+      apiOfMachine.updateTrialSlotPreference,
     ),
     onSuccess: (settings) => {
       queryClient.setQueryData(keysOfMachine.settings(), settings);
     },
   });
 
-  const [modeOfWorkers, setModeOfWorkers] = useState<ModeOfSimulationWorkers>("all_available");
-  const [limitOfWorkers, setLimitOfWorkers] = useState("1");
-  const hasInitializedWorkerForm = useRef(false);
+  const [modeOfTrialSlots, setModeOfTrialSlots] = useState<ModeOfTrialSlots>("all_available");
+  const [limitOfTrialSlots, setLimitOfTrialSlots] = useState("1");
+  const hasInitializedTrialSlotForm = useRef(false);
 
   useEffect(() => {
     const settings = queryOfMachineSettings.data;
-    if (typeof settings === "undefined" || hasInitializedWorkerForm.current) {
+    if (typeof settings === "undefined" || hasInitializedTrialSlotForm.current) {
       return;
     }
 
-    hasInitializedWorkerForm.current = true;
-    setModeOfWorkers(settings.preference.mode);
-    setLimitOfWorkers(
+    hasInitializedTrialSlotForm.current = true;
+    setModeOfTrialSlots(settings.preference.mode);
+    setLimitOfTrialSlots(
       settings.preference.mode === "limited"
         ? String(settings.preference.limit)
         : String(settings.capabilities.availableParallelism),
@@ -97,36 +97,36 @@ const SectionOfPerformance = () => {
 
   const settings = queryOfMachineSettings.data;
   const { capabilities } = settings;
-  const numericLimitOfWorkers = Number(limitOfWorkers);
-  const isValidLimitOfWorkers =
-    Number.isInteger(numericLimitOfWorkers) &&
-    numericLimitOfWorkers >= MINIMUM_COUNT_OF_SIMULATION_WORKERS &&
-    numericLimitOfWorkers <= capabilities.availableParallelism;
+  const numericLimitOfTrialSlots = Number(limitOfTrialSlots);
+  const isValidLimitOfTrialSlots =
+    Number.isInteger(numericLimitOfTrialSlots) &&
+    numericLimitOfTrialSlots >= MINIMUM_COUNT_OF_TRIAL_SLOTS &&
+    numericLimitOfTrialSlots <= capabilities.availableParallelism;
 
-  let preferenceToSave: SimulationWorkerPreference | null = null;
-  if (modeOfWorkers === "all_available") {
-    preferenceToSave = { mode: "all_available" };
-  } else if (isValidLimitOfWorkers) {
-    preferenceToSave = { limit: numericLimitOfWorkers, mode: "limited" };
+  let preferenceOfTrialSlotsToSave: TrialSlotPreference | null = null;
+  if (modeOfTrialSlots === "all_available") {
+    preferenceOfTrialSlotsToSave = { mode: "all_available" };
+  } else if (isValidLimitOfTrialSlots) {
+    preferenceOfTrialSlotsToSave = { limit: numericLimitOfTrialSlots, mode: "limited" };
   }
 
   const hasUnsavedChanges =
-    preferenceToSave !== null &&
-    (preferenceToSave.mode !== settings.preference.mode ||
-      (preferenceToSave.mode === "limited" &&
+    preferenceOfTrialSlotsToSave !== null &&
+    (preferenceOfTrialSlotsToSave.mode !== settings.preference.mode ||
+      (preferenceOfTrialSlotsToSave.mode === "limited" &&
         settings.preference.mode === "limited" &&
-        preferenceToSave.limit !== settings.preference.limit));
+        preferenceOfTrialSlotsToSave.limit !== settings.preference.limit));
 
-  const saveWorkerPreference = (): void => {
-    if (preferenceToSave !== null) {
-      mutationOfWorkerPreference.mutate(preferenceToSave);
+  const saveTrialSlotPreference = (): void => {
+    if (preferenceOfTrialSlotsToSave !== null) {
+      mutationOfTrialSlotPreference.mutate(preferenceOfTrialSlotsToSave);
     }
   };
 
-  const handleModeOfWorkersChange = (value: unknown): void => {
-    if (isModeOfSimulationWorkers(value)) {
-      setModeOfWorkers(value);
-      mutationOfWorkerPreference.reset();
+  const handleModeOfTrialSlotsChange = (value: unknown): void => {
+    if (isModeOfTrialSlots(value)) {
+      setModeOfTrialSlots(value);
+      mutationOfTrialSlotPreference.reset();
     }
   };
 
@@ -153,13 +153,10 @@ const SectionOfPerformance = () => {
         <RadioGroup
           aria-label="Trial-slot allocation"
           className="flex flex-wrap gap-3"
-          onValueChange={handleModeOfWorkersChange}
-          value={modeOfWorkers}
+          onValueChange={handleModeOfTrialSlotsChange}
+          value={modeOfTrialSlots}
         >
-          <FieldLabel
-            className="min-w-0 flex-1 basis-92"
-            htmlFor="simulation-workers-all-available"
-          >
+          <FieldLabel className="min-w-0 flex-1 basis-92" htmlFor="trial-slots-all-available">
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldTitle>All available slots</FieldTitle>
@@ -168,43 +165,41 @@ const SectionOfPerformance = () => {
                   to JVM process and memory admission.
                 </FieldDescription>
               </FieldContent>
-              <RadioGroupItem id="simulation-workers-all-available" value="all_available" />
+              <RadioGroupItem id="trial-slots-all-available" value="all_available" />
             </Field>
           </FieldLabel>
 
-          <FieldLabel className="min-w-0 flex-1 basis-92" htmlFor="simulation-workers-limited">
+          <FieldLabel className="min-w-0 flex-1 basis-92" htmlFor="trial-slots-limited">
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldTitle>Custom limit</FieldTitle>
                 <FieldDescription>Choose a lower maximum concurrent Trial count.</FieldDescription>
               </FieldContent>
-              <RadioGroupItem id="simulation-workers-limited" value="limited" />
+              <RadioGroupItem id="trial-slots-limited" value="limited" />
             </Field>
           </FieldLabel>
         </RadioGroup>
 
-        {modeOfWorkers === "limited" ? (
+        {modeOfTrialSlots === "limited" ? (
           <Field>
             <FieldContent>
-              <FieldLabel htmlFor="simulation-worker-limit">
-                Maximum concurrent Trial slots
-              </FieldLabel>
+              <FieldLabel htmlFor="trial-slot-limit">Maximum concurrent Trial slots</FieldLabel>
               <FieldDescription>
-                Choose between {MINIMUM_COUNT_OF_SIMULATION_WORKERS} and{" "}
+                Choose between {MINIMUM_COUNT_OF_TRIAL_SLOTS} and{" "}
                 {capabilities.availableParallelism}.
               </FieldDescription>
             </FieldContent>
 
             <Input
-              id="simulation-worker-limit"
+              id="trial-slot-limit"
               max={capabilities.availableParallelism}
-              min={MINIMUM_COUNT_OF_SIMULATION_WORKERS}
+              min={MINIMUM_COUNT_OF_TRIAL_SLOTS}
               onChange={(event) => {
-                setLimitOfWorkers(event.currentTarget.value);
-                mutationOfWorkerPreference.reset();
+                setLimitOfTrialSlots(event.currentTarget.value);
+                mutationOfTrialSlotPreference.reset();
               }}
               type="number"
-              value={limitOfWorkers}
+              value={limitOfTrialSlots}
             />
 
             {settings.preference.mode === "limited" &&
@@ -217,8 +212,8 @@ const SectionOfPerformance = () => {
           </Field>
         ) : null}
 
-        {mutationOfWorkerPreference.error === null ? null : (
-          <FieldError>{mutationOfWorkerPreference.error.message}</FieldError>
+        {mutationOfTrialSlotPreference.error === null ? null : (
+          <FieldError>{mutationOfTrialSlotPreference.error.message}</FieldError>
         )}
 
         <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-2">
@@ -232,7 +227,7 @@ const SectionOfPerformance = () => {
             }
             valueClassName="font-medium wrap-anywhere"
           >
-            {settings.activeWorkerCapacity} Trial slots
+            {settings.activeTrialSlotCapacity} Trial slots
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
@@ -244,11 +239,11 @@ const SectionOfPerformance = () => {
             }
             valueClassName="font-medium wrap-anywhere"
           >
-            {settings.workerCapacityAfterRestart} Trial slots
+            {settings.trialSlotCapacityAfterRestart} Trial slots
           </EntryOfDescriptionList>
         </ListOfDescriptionEntries>
 
-        {settings.activeWorkerCapacity === NO_ACTIVE_WORKER_CAPACITY ? (
+        {settings.activeTrialSlotCapacity === NO_ACTIVE_TRIAL_SLOT_CAPACITY ? (
           <FieldError>
             The current JVM memory budget leaves no Trial execution slots after reserving one JVM
             for game inspection and compilation. Reduce the configured heap with
@@ -257,7 +252,7 @@ const SectionOfPerformance = () => {
           </FieldError>
         ) : null}
 
-        {mutationOfWorkerPreference.isSuccess ? (
+        {mutationOfTrialSlotPreference.isSuccess ? (
           <p className="text-sm text-muted-foreground" role="status">
             Saved locally. Restart Volvelle for the saved Trial-slot limit to take effect.
           </p>
@@ -265,10 +260,10 @@ const SectionOfPerformance = () => {
 
         <ContainerOfPills>
           <Button
-            disabled={!hasUnsavedChanges || mutationOfWorkerPreference.isPending}
-            onClick={saveWorkerPreference}
+            disabled={!hasUnsavedChanges || mutationOfTrialSlotPreference.isPending}
+            onClick={saveTrialSlotPreference}
           >
-            {mutationOfWorkerPreference.isPending ? "Saving…" : "Save changes"}
+            {mutationOfTrialSlotPreference.isPending ? "Saving…" : "Save changes"}
           </Button>
         </ContainerOfPills>
       </FieldSet>

@@ -2,18 +2,18 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   SCHEMA_OF_MACHINE_SETTINGS,
-  SCHEMA_OF_SIMULATION_WORKER_PREFERENCE,
+  SCHEMA_OF_TRIAL_SLOT_PREFERENCE,
 } from "@/features/machine/data-access/schemas-of-machine-settings";
 
 const COUNT_OF_AVAILABLE_PARALLELISM = 16;
-const COUNT_OF_ACTIVE_WORKERS = 16;
-const COUNT_OF_CUSTOM_WORKERS = 4;
+const COUNT_OF_ACTIVE_TRIAL_SLOTS = 16;
+const COUNT_OF_CUSTOM_TRIAL_SLOTS = 4;
 const BYTES_OF_TOTAL_MEMORY = "32000";
 const BYTES_OF_AVAILABLE_MEMORY = "12000";
 const NUMERIC_MEMORY_BYTES_FOR_REJECTION = 32_000;
 const MEMORY_BYTE_COUNT_ABOVE_UNSIGNED_64_BIT_MAXIMUM = "18446744073709551616";
 const MACHINE_SETTINGS = {
-  activeWorkerCapacity: COUNT_OF_ACTIVE_WORKERS,
+  activeTrialSlotCapacity: COUNT_OF_ACTIVE_TRIAL_SLOTS,
   capabilities: {
     architecture: "x86_64",
     availableMemoryBytes: BYTES_OF_AVAILABLE_MEMORY,
@@ -25,11 +25,11 @@ const MACHINE_SETTINGS = {
     totalMemoryBytes: BYTES_OF_TOTAL_MEMORY,
   },
   preference: { mode: "all_available" },
-  workerCapacityAfterRestart: COUNT_OF_AVAILABLE_PARALLELISM,
+  trialSlotCapacityAfterRestart: COUNT_OF_AVAILABLE_PARALLELISM,
 };
 
 describe("machine settings schemas", () => {
-  it("accepts machine capabilities and automatic worker allocation", () => {
+  it("accepts machine capabilities and automatic Trial-slot allocation", () => {
     expect(SCHEMA_OF_MACHINE_SETTINGS.safeParse(MACHINE_SETTINGS).success).toBe(true);
   });
 
@@ -96,36 +96,36 @@ describe("machine settings schemas", () => {
     ).toBe(false);
   });
 
-  it("accepts a custom worker limit", () => {
+  it("accepts a custom Trial-slot limit", () => {
     expect(
-      SCHEMA_OF_SIMULATION_WORKER_PREFERENCE.safeParse({
-        limit: COUNT_OF_CUSTOM_WORKERS,
+      SCHEMA_OF_TRIAL_SLOT_PREFERENCE.safeParse({
+        limit: COUNT_OF_CUSTOM_TRIAL_SLOTS,
         mode: "limited",
       }).success,
     ).toBe(true);
   });
 
-  it("rejects a zero custom worker limit", () => {
-    expect(
-      SCHEMA_OF_SIMULATION_WORKER_PREFERENCE.safeParse({ limit: 0, mode: "limited" }).success,
-    ).toBe(false);
+  it("rejects a zero custom Trial-slot limit", () => {
+    expect(SCHEMA_OF_TRIAL_SLOT_PREFERENCE.safeParse({ limit: 0, mode: "limited" }).success).toBe(
+      false,
+    );
   });
 
-  it("accepts zero worker capacity when memory admission rejects JVM processes", () => {
+  it("accepts zero Trial-slot capacity when memory admission rejects JVM processes", () => {
     expect(
       SCHEMA_OF_MACHINE_SETTINGS.safeParse({
         ...MACHINE_SETTINGS,
-        activeWorkerCapacity: 0,
-        workerCapacityAfterRestart: 0,
+        activeTrialSlotCapacity: 0,
+        trialSlotCapacityAfterRestart: 0,
       }).success,
     ).toBe(true);
   });
 
-  it("rejects a negative worker capacity", () => {
+  it("rejects a negative Trial-slot capacity", () => {
     expect(
       SCHEMA_OF_MACHINE_SETTINGS.safeParse({
         ...MACHINE_SETTINGS,
-        workerCapacityAfterRestart: -1,
+        trialSlotCapacityAfterRestart: -1,
       }).success,
     ).toBe(false);
   });

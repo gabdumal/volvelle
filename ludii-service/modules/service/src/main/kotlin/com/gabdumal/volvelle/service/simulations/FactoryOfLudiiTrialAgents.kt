@@ -2,7 +2,6 @@ package com.gabdumal.volvelle.service.simulations
 
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
-import com.google.gson.JsonObject
 import other.AI
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -89,11 +88,6 @@ internal class FactoryOfLudiiTrialAgents(
         metrics: MetricsOfAgent,
         useSeededContextCopies: Boolean,
     ): AgentForExecution {
-        val parameters = assignment.configuration.parameters
-        require(parameters is JsonObject && parameters.size() == 0) {
-            "Agent '${assignment.registeredAgentName}' has parameters that this Ludii adapter " +
-                "does not support yet."
-        }
         val delegate =
             requireNotNull(resolveAgent(assignment.registeredAgentName)) {
                 "Ludii no longer registers agent '${assignment.registeredAgentName}'."
@@ -158,11 +152,11 @@ private class AgentForExecution(
         val configuredMaxSearchDepthPerMove = assignment.configuration.maxSearchDepthPerMove
         val seconds = configuredMaxSecondsPerMove ?: maxSeconds
         val iterations =
-            configuredMaxIterationsPerMove?.toInt()
+            configuredMaxIterationsPerMove
                 ?: defaultLimit(delegate, "maxIterationsPerMove")
                 ?: maxIterations
         val depth =
-            configuredMaxSearchDepthPerMove?.toInt()
+            configuredMaxSearchDepthPerMove
                 ?: defaultLimit(delegate, "maxSearchDepthPerMove")
                 ?: maxDepth
         metrics.countOfDecisions.incrementAndGet()

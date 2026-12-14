@@ -12,7 +12,6 @@ import com.gabdumal.volvelle.transport.simulations.dto.ResultOfLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TimingOfAgent
 import com.gabdumal.volvelle.transport.simulations.dto.TurnsOfPlayer
-import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import io.kotest.core.spec.style.FunSpec
 
@@ -30,7 +29,6 @@ class TestOfSimulationTrialContract :
                     contentOfSource = "(game \"Chess\")",
                     selections = listOf(SelectionOfOption("Board Size", "5x5")),
                     seedOfGame = Long.MIN_VALUE,
-                    seedOfPlayout = Long.MAX_VALUE,
                     maxTurnsPerPlayer = null,
                     mappingsOfPlayersToAgentsAtInitialization = listOf(MappingOfPlayerToAgent(1L, 1L)),
                     assignments =
@@ -45,9 +43,7 @@ class TestOfSimulationTrialContract :
                                         maxIterationsPerMove = null,
                                         maxSearchDepthPerMove = null,
                                         leniency = null,
-                                        parameters = JsonObject(),
                                     ),
-                                seed = 13L,
                             ),
                         ),
                 )
@@ -57,7 +53,6 @@ class TestOfSimulationTrialContract :
             check(json.contains("\"slotOfAgent\""))
             check(json.contains("\"numberOfTrial\":4294967295"))
             check(json.contains("\"seedOfGame\":-9223372036854775808"))
-            check(json.contains("\"seedOfPlayout\":9223372036854775807"))
             val requestObject = JsonParser.parseString(json).asJsonObject
             check(
                 requestObject.keySet() - setOf("maxTurnsPerPlayer") ==
@@ -70,7 +65,6 @@ class TestOfSimulationTrialContract :
                         "contentOfSource",
                         "selections",
                         "seedOfGame",
-                        "seedOfPlayout",
                         "mappingsOfPlayersToAgentsAtInitialization",
                         "assignments",
                     ),
@@ -98,7 +92,6 @@ class TestOfSimulationTrialContract :
                     timingsOfAgents = listOf(TimingOfAgent(1L, 1L, 12L)),
                     turnsOfPlayers = listOf(TurnsOfPlayer(1L, 1L)),
                     durationInMilliseconds = 12L,
-                    versionOfMoveSerialization = 1L,
                     serializedMoves = listOf("move"),
                 )
             val response =
@@ -172,7 +165,7 @@ class TestOfSimulationTrialContract :
             check(decodedTruncated.outcome is OutcomeOfLudiiTrialExecution.Truncated)
         }
 
-        test("full Rust unsigned values survive Kotlin Long transport without narrowing") {
+        test("unsigned identities and signed Ludii limits retain their distinct protocol ranges") {
             val maximumOfU32 = 4_294_967_295L
             val request =
                 RequestToExecuteLudiiTrial(
@@ -184,8 +177,7 @@ class TestOfSimulationTrialContract :
                     contentOfSource = "(game \"Chess\")",
                     selections = listOf(SelectionOfOption("Board Size", "5x5")),
                     seedOfGame = Long.MIN_VALUE,
-                    seedOfPlayout = Long.MAX_VALUE,
-                    maxTurnsPerPlayer = maximumOfU32,
+                    maxTurnsPerPlayer = Int.MAX_VALUE,
                     mappingsOfPlayersToAgentsAtInitialization =
                         listOf(MappingOfPlayerToAgent(maximumOfU32, maximumOfU32)),
                     assignments =
@@ -197,12 +189,10 @@ class TestOfSimulationTrialContract :
                                 configuration =
                                     ConfigurationOfAgentForTrial(
                                         maxSecondsPerMove = null,
-                                        maxIterationsPerMove = maximumOfU32,
-                                        maxSearchDepthPerMove = maximumOfU32,
+                                        maxIterationsPerMove = Int.MAX_VALUE,
+                                        maxSearchDepthPerMove = Int.MAX_VALUE,
                                         leniency = null,
-                                        parameters = JsonObject(),
                                     ),
-                                seed = Long.MIN_VALUE,
                             ),
                         ),
                 )
@@ -212,16 +202,14 @@ class TestOfSimulationTrialContract :
             val decodedMapping = decoded.mappingsOfPlayersToAgentsAtInitialization.single()
 
             check(decoded.numberOfTrial == maximumOfU32)
-            check(decoded.maxTurnsPerPlayer == maximumOfU32)
+            check(decoded.maxTurnsPerPlayer == Int.MAX_VALUE)
             check(decodedMapping.numberOfPlayer == maximumOfU32)
             check(decodedMapping.slotOfAgent == maximumOfU32)
             check(decodedAssignment.numberOfPlayer == maximumOfU32)
             check(decodedAssignment.slotOfAgent == maximumOfU32)
-            check(decodedAssignment.configuration.maxIterationsPerMove == maximumOfU32)
-            check(decodedAssignment.configuration.maxSearchDepthPerMove == maximumOfU32)
-            check(decodedAssignment.seed == Long.MIN_VALUE)
+            check(decodedAssignment.configuration.maxIterationsPerMove == Int.MAX_VALUE)
+            check(decodedAssignment.configuration.maxSearchDepthPerMove == Int.MAX_VALUE)
             check(decoded.seedOfGame == Long.MIN_VALUE)
-            check(decoded.seedOfPlayout == Long.MAX_VALUE)
 
             val result =
                 ResultOfLudiiTrial(
@@ -238,7 +226,6 @@ class TestOfSimulationTrialContract :
                     timingsOfAgents = listOf(TimingOfAgent(maximumOfU32, maximumOfU32, Long.MAX_VALUE)),
                     turnsOfPlayers = listOf(TurnsOfPlayer(maximumOfU32, maximumOfU32)),
                     durationInMilliseconds = Long.MAX_VALUE,
-                    versionOfMoveSerialization = maximumOfU32,
                     serializedMoves = emptyList(),
                 )
             val resultResponse =
@@ -259,7 +246,6 @@ class TestOfSimulationTrialContract :
             check(decodedResult.timingsOfAgents.single().countOfDecisions == maximumOfU32)
             check(decodedResult.turnsOfPlayers.single().numberOfPlayer == maximumOfU32)
             check(decodedResult.turnsOfPlayers.single().countOfTurns == maximumOfU32)
-            check(decodedResult.versionOfMoveSerialization == maximumOfU32)
             check(decodedResult.durationInMilliseconds == Long.MAX_VALUE)
             check(decodedResult.timingsOfAgents.single().totalThinkingTimeInMilliseconds == Long.MAX_VALUE)
         }
@@ -276,7 +262,6 @@ class TestOfSimulationTrialContract :
                     contentOfSource = "(game \"Chess\")",
                     selections = listOf(SelectionOfOption("Board Size", "5x5")),
                     seedOfGame = 1L,
-                    seedOfPlayout = 2L,
                     maxTurnsPerPlayer = null,
                     mappingsOfPlayersToAgentsAtInitialization = listOf(MappingOfPlayerToAgent(1L, 1L)),
                     assignments =
@@ -286,8 +271,7 @@ class TestOfSimulationTrialContract :
                                 slotOfAgent = 1L,
                                 registeredAgentName = "Random",
                                 configuration =
-                                    ConfigurationOfAgentForTrial(null, null, null, null, JsonObject()),
-                                seed = 13L,
+                                    ConfigurationOfAgentForTrial(null, null, null, null),
                             ),
                         ),
                 )
@@ -310,29 +294,6 @@ class TestOfSimulationTrialContract :
                 }.isFailure,
             )
 
-            val missingAgentSeed =
-                requestJson.deepCopy().apply {
-                    getAsJsonArray("assignments").single().asJsonObject.remove("seed")
-                }
-            check(
-                runCatching {
-                    gson.fromJson(missingAgentSeed, RequestToExecuteLudiiTrial::class.java)
-                }.isFailure,
-            )
-
-            val missingParameters =
-                requestJson.deepCopy().apply {
-                    getAsJsonArray("assignments")
-                        .single()
-                        .asJsonObject
-                        .getAsJsonObject("configuration")
-                        .remove("parameters")
-                }
-            check(
-                runCatching {
-                    gson.fromJson(missingParameters, RequestToExecuteLudiiTrial::class.java)
-                }.isFailure,
-            )
             check(gson.fromJson(requestJson, RequestToExecuteLudiiTrial::class.java).maxTurnsPerPlayer == null)
         }
 

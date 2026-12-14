@@ -210,6 +210,17 @@ mod binding_tests {
         }
         assert!(simulation_commands.contains("RequestToUpdateSimulationAnnotations"));
         assert!(simulation_commands.contains("ResponseOfSimulationQueueStatus"));
+        assert!(simulation_commands.contains("countOfLeasedTrialSlots"));
+        assert!(simulation_commands.contains("trialSlotCapacity"));
+        assert!(
+            !simulation_commands.contains("countOfLeasedWorkers")
+                && !simulation_commands.contains("workerPoolCapacity"),
+            "obsolete worker-capacity fields must not be generated"
+        );
+        assert!(
+            !simulation_commands.contains("parametersJson"),
+            "unsupported agent-parameter scaffolding must not be generated"
+        );
         assert!(simulation_commands.contains("ResponseOfSimulationDetails"));
         let simulation_details = simulation_commands
             .split("export type ResponseOfSimulationDetails_Serialize = {")
@@ -278,13 +289,28 @@ mod binding_tests {
         let machine_commands =
             fs::read_to_string(directory.path().join("machine/commands.ts")).unwrap();
         assert!(machine_commands.contains("getMachineSettings"));
-        assert!(machine_commands.contains("updateSimulationWorkerPreference"));
+        assert!(machine_commands.contains("updateTrialSlotPreference"));
         assert!(machine_commands.contains("ResponseOfMachineSettings"));
-        assert!(machine_commands.contains("RequestToUpdateSimulationWorkerPreference"));
+        assert!(machine_commands.contains("RequestToUpdateTrialSlotPreference"));
+        assert!(machine_commands.contains("PreferenceOfTrialSlots"));
+        assert!(machine_commands.contains("activeTrialSlotCapacity"));
+        assert!(machine_commands.contains("trialSlotCapacityAfterRestart"));
+        for obsolete_name in [
+            "updateSimulationWorkerPreference",
+            "RequestToUpdateSimulationWorkerPreference",
+            "PreferenceOfSimulationWorkers",
+            "activeWorkerCapacity",
+            "workerCapacityAfterRestart",
+        ] {
+            assert!(
+                !machine_commands.contains(obsolete_name),
+                "obsolete machine contract name {obsolete_name} must not be generated"
+            );
+        }
         let machine_errors =
             fs::read_to_string(directory.path().join("machine/errors.ts")).unwrap();
         assert!(machine_errors.contains("ERROR_CODES_OF_MACHINE_SETTINGS"));
-        assert!(machine_errors.contains("invalidSimulationWorkerPreference"));
+        assert!(machine_errors.contains("invalidTrialSlotPreference"));
 
         let project_rules = fs::read_to_string(directory.path().join("projects/rules.ts")).unwrap();
         let prototype_rules =

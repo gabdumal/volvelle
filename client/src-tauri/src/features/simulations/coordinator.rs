@@ -25,15 +25,14 @@ use crate::{
             WorkerOfLudiiTrialExecution, execute_ludii_trial_on_blocking_pool,
         },
     },
-    shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfVariant},
+    shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfTrialAttempt, IdOfVariant},
 };
 
 use super::{
     adaptive_admission::{PolicyOfAdaptiveTrialAdmission, ReasonOfAdaptiveTrialAdmissionChange},
     model::{
         ConfigurationOfSimulation, EventOfSimulationLifecycle, MappingOfPlayerToAgent,
-        PurposeOfTrialSeed, ResultOfTrial, StatusOfSimulation, StatusOfTrial, Trial,
-        derive_seed_of_trial,
+        ResultOfTrial, StatusOfSimulation, StatusOfTrial, Trial, derive_seed_of_trial,
     },
     operations::{self, ErrorOfSimulationOperation},
     persistence::ErrorOfSimulationPersistence,
@@ -93,6 +92,16 @@ fn message_of_operation(error: ErrorOfSimulationOperation) -> String {
     error.to_string()
 }
 
+struct UpdateOfTrialExecution {
+    id_of_simulation: IdOfSimulation,
+    id_of_variant: Option<IdOfVariant>,
+    id_of_attempt: IdOfTrialAttempt,
+    number_of_trial: u32,
+    status: StatusOfTrial,
+    result: Option<ResultOfTrial>,
+    message_of_failure: Option<String>,
+}
+
 impl CoordinatorOfSimulations {
     pub fn new(
         application: AppHandle,
@@ -130,7 +139,7 @@ impl CoordinatorOfSimulations {
     ) -> Self {
         // Keep lifecycle-focused fixtures deterministic and sequential. The dedicated
         // parallel-dispatch test opts into a multi-worker pool explicitly.
-        Self::with_worker_pool_capacity(
+        Self::with_trial_slot_capacity(
             database,
             worker_factory,
             1,
@@ -140,19 +149,19 @@ impl CoordinatorOfSimulations {
     }
 
     #[cfg(test)]
-    fn with_worker_pool_capacity(
+    fn with_trial_slot_capacity(
         database: SqlitePool,
         worker_factory: Arc<FactoryOfLudiiTrialWorker>,
-        worker_capacity: usize,
+        trial_slot_capacity: usize,
         database_changes: PublisherOfDatabaseChanges,
         memory_admission: Option<AdmissionOfJvmProcesses>,
     ) -> Self {
         Self::with_worker_pool_topology(
             database,
             worker_factory,
-            worker_capacity,
+            trial_slot_capacity,
             1,
-            worker_capacity,
+            trial_slot_capacity,
             database_changes,
             memory_admission,
         )
@@ -200,7 +209,7 @@ impl CoordinatorOfSimulations {
     /// This is the immutable upper bound; runtime resource pressure may temporarily lower
     /// the number of Trials that the coordinator is allowed to admit.
     pub fn execution_slot_capacity(&self) -> usize {
-        self.worker_pool.capacity()
+        self.worker_pool.execution_slot_capacity()
     }
 
     /// Current resource-admitted Trial limit, never greater than the startup capacity.
@@ -295,11 +304,16 @@ impl CoordinatorOfSimulations {
         &self,
         id: IdOfSimulation,
         id_of_variant: IdOfVariant,
-        worker_id: &str,
+        worker_instance_id: &str,
         slot_index: u32,
-    ) -> Result<Option<Trial>, ErrorOfSimulationOperation> {
-        let result =
-            operations::claim_next_pending_trial(&self.database, id, worker_id, slot_index).await;
+    ) -> Result<Option<operations::ClaimOfTrial>, ErrorOfSimulationOperation> {
+        let result = operations::claim_next_pending_trial(
+            &self.database,
+            id,
+            worker_instance_id,
+            slot_index,
+        )
+        .await;
         if result.as_ref().is_ok_and(Option::is_some) {
             self.database_changes.publish_after_commit();
             self.database_changes.publish_simulation_data_after_commit(
@@ -317,30 +331,26 @@ impl CoordinatorOfSimulations {
         result
     }
 
-    pub(super) async fn finish_trial_and_publish(
+    async fn finish_trial_and_publish(
         &self,
-        id: IdOfSimulation,
-        id_of_variant: Option<IdOfVariant>,
-        number_of_trial: u32,
-        status: StatusOfTrial,
-        result_of_trial: Option<ResultOfTrial>,
-        message_of_failure: Option<String>,
+        update: UpdateOfTrialExecution,
     ) -> Result<(), ErrorOfSimulationOperation> {
         let result = operations::finish_trial(
             &self.database,
-            id,
-            number_of_trial,
-            status,
-            result_of_trial,
-            message_of_failure,
+            update.id_of_simulation,
+            update.id_of_attempt,
+            update.number_of_trial,
+            update.status,
+            update.result,
+            update.message_of_failure,
         )
         .await;
         if result.is_ok() {
             self.database_changes.publish_after_commit();
             self.database_changes.publish_simulation_data_after_commit(
                 EventOfSimulationDataChanged::new(
-                    Some(id.to_string()),
-                    id_of_variant.map(|id| id.to_string()),
+                    Some(update.id_of_simulation.to_string()),
+                    update.id_of_variant.map(|id| id.to_string()),
                     [
                         ScopeOfSimulationDataChange::Simulation,
                         ScopeOfSimulationDataChange::Trials,
@@ -356,12 +366,18 @@ impl CoordinatorOfSimulations {
         &self,
         id: IdOfSimulation,
         id_of_variant: Option<IdOfVariant>,
+        id_of_attempt: IdOfTrialAttempt,
         number_of_trial: u32,
         message_of_failure: &str,
     ) -> Result<(), ErrorOfSimulationOperation> {
-        let result =
-            operations::interrupt_trial(&self.database, id, number_of_trial, message_of_failure)
-                .await;
+        let result = operations::interrupt_trial(
+            &self.database,
+            id,
+            id_of_attempt,
+            number_of_trial,
+            message_of_failure,
+        )
+        .await;
         if result.is_ok() {
             self.database_changes.publish_after_commit();
             self.database_changes.publish_simulation_data_after_commit(

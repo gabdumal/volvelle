@@ -77,11 +77,6 @@ pub struct LeaseOfLudiiSimulationWorker {
 }
 
 impl PoolOfLudiiSimulationWorkers {
-    /// Compatibility constructor for a process-per-Trial pool (one logical slot per JVM).
-    pub fn new(factory: Arc<FactoryOfLudiiTrialWorker>, process_capacity: usize) -> Self {
-        Self::new_with_topology(factory, process_capacity, 1, process_capacity)
-    }
-
     /// Creates a process-sharded pool. Process count controls JVM lifecycle/memory admission;
     /// execution-slot capacity controls global Trial concurrency and may be smaller than the
     /// theoretical `process_capacity * slots_per_process` product.
@@ -350,7 +345,7 @@ impl PoolOfLudiiSimulationWorkers {
     }
 
     /// Maximum number of concurrent Trial leases admitted by the application scheduler.
-    pub fn capacity(&self) -> usize {
+    pub fn execution_slot_capacity(&self) -> usize {
         self.inner.execution_slot_capacity
     }
 
@@ -371,7 +366,7 @@ impl PoolOfLudiiSimulationWorkers {
 
     /// Counts acquired global execution permits, including startup and acquisitions waiting
     /// for a free shard slot. The scheduler claims a Trial only after acquisition succeeds.
-    pub fn count_of_leased_slots(&self) -> usize {
+    pub fn count_of_leased_trial_slots(&self) -> usize {
         self.inner
             .execution_slot_capacity
             .saturating_sub(self.inner.execution_slot_permits.available_permits())
@@ -635,7 +630,7 @@ mod tests {
             let worker: Worker = Arc::new(WorkerForPoolTest::new());
             Ok(worker)
         });
-        let pool = PoolOfLudiiSimulationWorkers::new(factory, 1);
+        let pool = PoolOfLudiiSimulationWorkers::new_with_topology(factory, 1, 1, 1);
 
         assert!(pool.acquire(ModeOfLudiiTrialSlot::Shared).await.is_err());
         let replacement = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
@@ -669,7 +664,7 @@ mod tests {
             let worker: Worker = worker;
             Ok(worker)
         });
-        let pool = PoolOfLudiiSimulationWorkers::new(factory, 1);
+        let pool = PoolOfLudiiSimulationWorkers::new_with_topology(factory, 1, 1, 1);
         let pool_for_acquisition = pool.clone();
         let acquisition = tokio::spawn(async move {
             pool_for_acquisition
@@ -742,13 +737,13 @@ mod tests {
         assert_eq!(first.id(), second.id());
         assert!(Arc::ptr_eq(&first.worker(), &second.worker()));
         assert_eq!(pool.count_of_processes(), 1);
-        assert_eq!(pool.count_of_leased_slots(), 2);
+        assert_eq!(pool.count_of_leased_trial_slots(), 2);
         assert_eq!(count_of_creations.load(Ordering::SeqCst), 1);
 
         let third = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
         assert_ne!(third.id(), first.id());
         assert_eq!(pool.count_of_processes(), 2);
-        assert_eq!(pool.capacity(), 4);
+        assert_eq!(pool.execution_slot_capacity(), 4);
     }
 
     #[tokio::test]
@@ -807,7 +802,7 @@ mod tests {
             .unwrap()
             .expect("an idle shard should admit an isolated Trial");
         assert_eq!(isolated_after_shared_drains.id(), shared_worker_id);
-        assert_eq!(pool.count_of_leased_slots(), 1);
+        assert_eq!(pool.count_of_leased_trial_slots(), 1);
     }
 
     #[tokio::test]
@@ -834,7 +829,7 @@ mod tests {
             .await
             .unwrap();
         assert!(unavailable.is_none());
-        assert_eq!(pool.count_of_leased_slots(), 3);
+        assert_eq!(pool.count_of_leased_trial_slots(), 3);
 
         let isolated_worker_id = isolated.id().to_owned();
         drop(isolated);
@@ -844,7 +839,7 @@ mod tests {
             .unwrap()
             .expect("the released isolated shard should become shareable again");
         assert_eq!(replacement_shared.id(), isolated_worker_id);
-        assert_eq!(pool.count_of_leased_slots(), 3);
+        assert_eq!(pool.count_of_leased_trial_slots(), 3);
 
         drop(replacement_shared);
         drop(first_shared);
@@ -915,16 +910,16 @@ mod tests {
     #[tokio::test]
     async fn leased_slot_count_reports_global_trial_utilization() {
         let (pool, _, _) = pool_with_topology(2, 2, 3);
-        assert_eq!(pool.count_of_leased_slots(), 0);
+        assert_eq!(pool.count_of_leased_trial_slots(), 0);
 
         let first = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
-        assert_eq!(pool.count_of_leased_slots(), 1);
+        assert_eq!(pool.count_of_leased_trial_slots(), 1);
         let second = pool.acquire(ModeOfLudiiTrialSlot::Shared).await.unwrap();
-        assert_eq!(pool.count_of_leased_slots(), 2);
+        assert_eq!(pool.count_of_leased_trial_slots(), 2);
         drop(first);
-        assert_eq!(pool.count_of_leased_slots(), 1);
+        assert_eq!(pool.count_of_leased_trial_slots(), 1);
         drop(second);
-        assert_eq!(pool.count_of_leased_slots(), 0);
+        assert_eq!(pool.count_of_leased_trial_slots(), 0);
     }
 
     #[tokio::test]
@@ -936,9 +931,9 @@ mod tests {
             let worker: Worker = Arc::new(WorkerForPoolTest::new());
             Ok(worker)
         });
-        let pool = PoolOfLudiiSimulationWorkers::new(factory, 0);
+        let pool = PoolOfLudiiSimulationWorkers::new_with_topology(factory, 0, 1, 0);
 
-        assert_eq!(pool.capacity(), 0);
+        assert_eq!(pool.execution_slot_capacity(), 0);
         assert!(pool.acquire(ModeOfLudiiTrialSlot::Shared).await.is_err());
         assert_eq!(count_of_creations.load(Ordering::SeqCst), 0);
     }
@@ -953,7 +948,7 @@ mod tests {
 
         assert_eq!(pool.process_capacity(), 4);
         assert_eq!(pool.slots_per_process(), 2);
-        assert_eq!(pool.capacity(), 3);
+        assert_eq!(pool.execution_slot_capacity(), 3);
     }
 
     #[tokio::test]

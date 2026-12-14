@@ -7,9 +7,9 @@
 
 ## 1. Why this work is deferred
 
-The current `scripts/benchmark_ludii.py` and Kotlin diagnostics runner measure the historical process-per-worker topology. They do not exercise the final Rust process/slot coordinator, same-JVM concurrent Trial execution, multi-request production RPC path, or final persistence lifecycle. Extending that harness now would optimize and certify an architecture that is being replaced.
+The deleted Python benchmark runner and Kotlin process-per-worker benchmark application measured only the historical topology. They did not exercise the final Rust process/slot coordinator, same-JVM concurrent Trial execution, multi-request production RPC path, or final persistence lifecycle. Their reports are retained as historical evidence; their compatibility reader and executable harness are not part of the current codebase.
 
-The existing saturation and fixed-work report bundles are retained as historical reference evidence. Do not delete them, rerun them, or use them as a gate for the architecture implementation. Do not spend further effort adding target-topology features to the legacy schema-6 runner.
+The existing saturation and fixed-work report bundles are retained as historical reference evidence. Do not delete them, rerun them, or use them as a gate for the architecture implementation. Do not recreate a compatibility reader for historical benchmark report formats.
 
 The replacement testing system is designed and implemented only after Phase 5 has completed and the architecture has been frozen at a commit. It then validates the actual target implementation end to end. The target campaign must not begin while its topology, slot scheduler, RPC contract, resource admission, or result lifecycle are still changing.
 
@@ -57,7 +57,7 @@ Use the unmodified Ludii 1.3.14 artifact. For each certified game/agent workload
 - run two independent Trials concurrently in one JVM, then increase slots only after the previous level passes;
 - verify distinct `Game`, `Context`, `Trial`, RNG, agent, search-tree, and result ownership;
 - verify that no mutable `Game` is used by more than one active Trial;
-- verify game, playout, and agent seed values are actually consumed through supported APIs, not merely recorded in a report;
+- verify that the per-Trial game seed is applied through the supported Ludii API, and identify any game or agent randomness that cannot be controlled through supported APIs;
 - compare each Trial's output with its single-slot execution using the same stable identity and seed, accounting for any agent whose supported behavior is nondeterministic;
 - verify that one Trial's failure/cancellation cannot corrupt, cancel, or change a sibling Trial;
 - identify and measure nested agent/MCTS thread pools and prevent accidental CPU oversubscription.
@@ -125,12 +125,12 @@ Seed derivation must be independent of topology, worker index, shard ID, process
 Persist or report, per Trial:
 
 - immutable Trial ID and global Trial index;
-- master seed and seed-derivation algorithm/version;
-- separate derived game, playout, and per-agent seeds, with an explicit purpose/agent identity;
-- whether each seed was actually applied through a supported Ludii API;
+- master seed and stable Trial number;
+- the single derived game seed applied to the Trial;
+- whether game and agent randomness is controlled by supported Ludii APIs;
 - game source hash, normalized Option–Item configuration hash, agent identity/configuration hash, and Ludii JAR hash.
 
-Before performance measurement, run a seed contract test that verifies every expected seed is unique where uniqueness is required, stable across slot/shard topologies, and applied to the relevant runtime component. If an agent's randomness cannot be controlled by supported APIs, mark its reproducibility level in the report and do not claim deterministic replay for that agent.
+Before performance measurement, run a seed contract test that verifies each derived game seed is stable across slot/shard topologies and is applied through the supported Context RNG API. Agent-specific seed streams are not part of the execution contract. If a game or agent uses randomness that cannot be controlled through supported APIs, record that limitation and do not claim deterministic replay for that workload.
 
 ## 6. Topology matrix
 
@@ -289,7 +289,7 @@ Automate controlled scenarios for:
 - duplicate request IDs and over-capacity requests;
 - slot release after result persistence and not before;
 - sidecar/worker simultaneous startup competing for the same memory budget;
-- no available worker capacity and safe queue/backpressure behavior;
+- no available Trial-slot or JVM-process capacity and safe queue/backpressure behavior;
 - application pause, graceful shutdown, timeout, forced process retirement, and restart;
 - one shard failure while another shard has unrelated active Trials;
 - cache hit/miss/eviction under concurrent access and active-use protection.
@@ -298,7 +298,7 @@ Use deterministic fault injection or bounded test processes. Do not use uncontro
 
 ## 14. Artifact layout and schema
 
-The first target-architecture campaign must use a new report schema (version 7 or later). The runner should create a unique immutable campaign directory and never overwrite or delete prior results:
+The target-architecture campaign uses one canonical report format. Each run creates a unique immutable campaign directory and never overwrites or deletes prior results:
 
 ```text
 backend-validation/<campaign-id>/
@@ -320,7 +320,7 @@ backend-validation/<campaign-id>/
     profiles/                 # only for separate diagnostic campaigns
 ```
 
-`campaign-manifest.json` must record configuration fingerprint, schema version, source/build hashes, expected matrix points, status and attempt count per point, artifact paths/hashes, start/end times, and resume history. Write manifests and individual report files atomically. A resumed campaign may skip a point only when its full configuration fingerprint and every required artifact validate.
+`campaign-manifest.json` must record the configuration fingerprint, source/build hashes, expected matrix points, status and attempt count per point, artifact paths/hashes, start/end times, and resume history. The replacement runner has one canonical manifest and report shape; it does not read or upgrade historical report schemas. Write manifests and individual report files atomically. A resumed campaign may skip a point only when its full configuration fingerprint and every required artifact validate.
 
 `validation.json` must list all invariants checked, counts, failures, missing/partial artifacts, event-trace validation, and whether the campaign is eligible for analysis. An incomplete campaign must not produce a success-labelled aggregate summary.
 
@@ -342,7 +342,7 @@ Keep orchestration, execution, validation, and analysis separate:
 - the production Rust/Kotlin path executes the end-to-end workload;
 - the JVM event tracer emits authoritative per-shard concurrency events;
 - Rust emits coordinator/lease/persistence events from its own monotonic clock;
-- analysis consumes only versioned artifacts and must not need to rerun Trials.
+- analysis consumes immutable artifacts and must not need to rerun Trials.
 
 Do not implement this runner, schema, or CLI as part of Phases 2–5. Implement it as Phase 6 after the architecture is complete.
 

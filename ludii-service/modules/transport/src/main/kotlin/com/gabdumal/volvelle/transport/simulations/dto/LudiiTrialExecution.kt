@@ -4,7 +4,6 @@ import com.gabdumal.volvelle.transport.RequiredJsonFields
 import com.gabdumal.volvelle.transport.ServerOfRpc
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import com.google.gson.GsonBuilder
-import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
@@ -13,24 +12,20 @@ import com.google.gson.annotations.JsonAdapter
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonWriter
 
-/** One-Trial JSON contract. Long represents every Rust u32 value and the supported non-negative i64 range. */
-@RequiredJsonFields("parameters")
+/** One-Trial JSON contract. Execution limits use Ludii's signed 32-bit integer type. */
 data class ConfigurationOfAgentForTrial(
     val maxSecondsPerMove: Double?,
-    val maxIterationsPerMove: Long?,
-    val maxSearchDepthPerMove: Long?,
+    val maxIterationsPerMove: Int?,
+    val maxSearchDepthPerMove: Int?,
     val leniency: Double?,
-    val parameters: JsonElement,
 )
 
-@RequiredJsonFields("numberOfPlayer", "slotOfAgent", "registeredAgentName", "configuration", "seed")
+@RequiredJsonFields("numberOfPlayer", "slotOfAgent", "registeredAgentName", "configuration")
 data class AgentForTrial(
     val numberOfPlayer: Long,
     val slotOfAgent: Long,
     val registeredAgentName: String,
     val configuration: ConfigurationOfAgentForTrial,
-    /** Reserved child seed for future explicitly seed-aware agent adapters. */
-    val seed: Long,
 )
 
 @RequiredJsonFields("numberOfPlayer", "slotOfAgent")
@@ -48,7 +43,6 @@ data class MappingOfPlayerToAgent(
     "contentOfSource",
     "selections",
     "seedOfGame",
-    "seedOfPlayout",
     "mappingsOfPlayersToAgentsAtInitialization",
     "assignments",
 )
@@ -61,8 +55,7 @@ data class RequestToExecuteLudiiTrial(
     val contentOfSource: String,
     val selections: List<SelectionOfOption>,
     val seedOfGame: Long,
-    val seedOfPlayout: Long,
-    val maxTurnsPerPlayer: Long?,
+    val maxTurnsPerPlayer: Int?,
     val mappingsOfPlayersToAgentsAtInitialization: List<MappingOfPlayerToAgent>,
     val assignments: List<AgentForTrial>,
 )
@@ -119,7 +112,6 @@ data class TurnsOfPlayer(
     "timingsOfAgents",
     "turnsOfPlayers",
     "durationInMilliseconds",
-    "versionOfMoveSerialization",
     "serializedMoves",
 )
 data class ResultOfLudiiTrial(
@@ -134,7 +126,6 @@ data class ResultOfLudiiTrial(
     val timingsOfAgents: List<TimingOfAgent>,
     val turnsOfPlayers: List<TurnsOfPlayer>,
     val durationInMilliseconds: Long,
-    val versionOfMoveSerialization: Long,
     val serializedMoves: List<String>,
 )
 

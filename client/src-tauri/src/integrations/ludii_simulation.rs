@@ -31,10 +31,9 @@ pub const METHOD_OF_EXECUTE_LUDII_TRIAL: &str = "simulation.executeTrial";
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConfigurationOfAgentForTrial {
     pub max_seconds_per_move: Option<f64>,
-    pub max_iterations_per_move: Option<u32>,
-    pub max_search_depth_per_move: Option<u32>,
+    pub max_iterations_per_move: Option<i32>,
+    pub max_search_depth_per_move: Option<i32>,
     pub leniency: Option<f64>,
-    pub parameters: serde_json::Value,
 }
 
 impl From<&ConfigurationOfAgent> for ConfigurationOfAgentForTrial {
@@ -44,7 +43,6 @@ impl From<&ConfigurationOfAgent> for ConfigurationOfAgentForTrial {
             max_iterations_per_move: configuration.max_iterations_per_move,
             max_search_depth_per_move: configuration.max_search_depth_per_move,
             leniency: configuration.leniency,
-            parameters: configuration.parameters.clone(),
         }
     }
 }
@@ -56,8 +54,6 @@ pub struct AgentForTrial {
     pub slot_of_agent: u32,
     pub registered_agent_name: String,
     pub configuration: ConfigurationOfAgentForTrial,
-    /// A deterministic child seed. Agents that do not expose seed control may ignore it.
-    pub seed: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -71,8 +67,7 @@ pub struct RequestToExecuteLudiiTrial {
     pub content_of_source: String,
     pub selections: Vec<SelectionOfOption>,
     pub seed_of_game: i64,
-    pub seed_of_playout: i64,
-    pub max_turns_per_player: Option<u32>,
+    pub max_turns_per_player: Option<i32>,
     pub mappings_of_players_to_agents_at_initialization: Vec<MappingOfPlayerToAgent>,
     pub assignments: Vec<AgentForTrial>,
 }
@@ -196,7 +191,6 @@ mod tests {
                 count_of_turns: 1,
             }],
             duration_in_milliseconds: 2,
-            version_of_move_serialization: 1,
             serialized_moves: vec!["move".to_owned()],
         }
     }
@@ -214,7 +208,6 @@ mod tests {
                 name_of_item: "5x5".to_owned(),
             }],
             seed_of_game: i64::MIN,
-            seed_of_playout: i64::MAX,
             max_turns_per_player: Some(100),
             mappings_of_players_to_agents_at_initialization: vec![MappingOfPlayerToAgent {
                 number_of_player: 1,
@@ -225,7 +218,6 @@ mod tests {
                 slot_of_agent: 1,
                 registered_agent_name: "Random".to_owned(),
                 configuration: ConfigurationOfAgentForTrial::from(&ConfigurationOfAgent::default()),
-                seed: -42,
             }],
         }
     }
@@ -238,10 +230,8 @@ mod tests {
         assert!(serialized.get("idOfSimulation").is_some());
         assert!(serialized.get("idOfTrial").is_some());
         assert!(serialized.get("seedOfGame").is_some());
-        assert!(serialized.get("seedOfPlayout").is_some());
         assert!(serialized.get("id_of_simulation").is_none());
         assert_eq!(serialized["seedOfGame"], i64::MIN);
-        assert_eq!(serialized["seedOfPlayout"], i64::MAX);
         assert_eq!(serialized["selections"][0]["nameOfOption"], "Board Size");
         assert_eq!(serialized["selections"][0]["nameOfItem"], "5x5");
         assert_eq!(
@@ -275,30 +265,26 @@ mod tests {
     }
 
     #[test]
-    fn full_unsigned_32_bit_values_are_preserved_by_the_trial_transport() {
+    fn trial_identity_fields_preserve_unsigned_32_bit_values_and_execution_limits_are_signed() {
         let mut request = request();
         request.number_of_trial = u32::MAX;
-        request.max_turns_per_player = Some(u32::MAX);
+        request.max_turns_per_player = Some(i32::MAX);
         request.seed_of_game = i64::MIN;
-        request.seed_of_playout = i64::MAX;
         request.assignments[0].number_of_player = u32::MAX;
         request.assignments[0].slot_of_agent = u32::MAX;
-        request.assignments[0].seed = i64::MIN;
         request.mappings_of_players_to_agents_at_initialization[0].number_of_player = u32::MAX;
         request.mappings_of_players_to_agents_at_initialization[0].slot_of_agent = u32::MAX;
-        request.assignments[0].configuration.max_iterations_per_move = Some(u32::MAX);
+        request.assignments[0].configuration.max_iterations_per_move = Some(i32::MAX);
         request.assignments[0]
             .configuration
-            .max_search_depth_per_move = Some(u32::MAX);
+            .max_search_depth_per_move = Some(i32::MAX);
 
         let serialized = serde_json::to_value(&request).unwrap();
         assert_eq!(serialized["numberOfTrial"], u32::MAX);
-        assert_eq!(serialized["maxTurnsPerPlayer"], u32::MAX);
+        assert_eq!(serialized["maxTurnsPerPlayer"], i32::MAX);
         assert_eq!(serialized["seedOfGame"], i64::MIN);
-        assert_eq!(serialized["seedOfPlayout"], i64::MAX);
         assert_eq!(serialized["assignments"][0]["numberOfPlayer"], u32::MAX);
         assert_eq!(serialized["assignments"][0]["slotOfAgent"], u32::MAX);
-        assert_eq!(serialized["assignments"][0]["seed"], i64::MIN);
         assert_eq!(
             serialized["mappingsOfPlayersToAgentsAtInitialization"][0]["numberOfPlayer"],
             u32::MAX
@@ -309,11 +295,11 @@ mod tests {
         );
         assert_eq!(
             serialized["assignments"][0]["configuration"]["maxIterationsPerMove"],
-            u32::MAX
+            i32::MAX
         );
         assert_eq!(
             serialized["assignments"][0]["configuration"]["maxSearchDepthPerMove"],
-            u32::MAX
+            i32::MAX
         );
 
         let decoded: RequestToExecuteLudiiTrial = serde_json::from_value(serialized).unwrap();
@@ -337,7 +323,6 @@ mod tests {
         result.turns_of_players[0].number_of_player = u32::MAX;
         result.turns_of_players[0].count_of_turns = u32::MAX;
         result.duration_in_milliseconds = i64::MAX as u64;
-        result.version_of_move_serialization = u32::MAX;
 
         let serialized = serde_json::to_value(&result).unwrap();
         assert_eq!(serialized["numberOfWinningPlayer"], u32::MAX);
@@ -368,15 +353,6 @@ mod tests {
             .remove("nameOfItem");
         assert!(
             serde_json::from_value::<RequestToExecuteLudiiTrial>(missing_selection_item).is_err()
-        );
-
-        let mut missing_agent_parameters = serde_json::to_value(&request).unwrap();
-        missing_agent_parameters["assignments"][0]["configuration"]
-            .as_object_mut()
-            .unwrap()
-            .remove("parameters");
-        assert!(
-            serde_json::from_value::<RequestToExecuteLudiiTrial>(missing_agent_parameters).is_err()
         );
 
         let mut serialized = serde_json::to_value(&request).unwrap();

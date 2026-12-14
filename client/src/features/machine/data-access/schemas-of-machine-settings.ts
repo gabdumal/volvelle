@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type {
-  PreferenceOfSimulationWorkers,
+  PreferenceOfTrialSlots,
   ResponseOfMachineSettings_Serialize,
 } from "@/shared/api/generated/machine/commands";
 
@@ -10,16 +10,16 @@ import {
   isMemoryByteCountAtMost,
 } from "@/shared/api/schemas-of-memory";
 
-const MINIMUM_COUNT_OF_SIMULATION_WORKERS = 1;
+const MINIMUM_COUNT_OF_TRIAL_SLOTS = 1;
 const MINIMUM_LENGTH_OF_NON_EMPTY_STRING = 1;
 
-const SCHEMA_OF_SIMULATION_WORKER_PREFERENCE = z.discriminatedUnion("mode", [
+const SCHEMA_OF_TRIAL_SLOT_PREFERENCE = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("all_available") }),
   z.object({
-    limit: z.number().int().min(MINIMUM_COUNT_OF_SIMULATION_WORKERS),
+    limit: z.number().int().min(MINIMUM_COUNT_OF_TRIAL_SLOTS),
     mode: z.literal("limited"),
   }),
-]) satisfies z.ZodType<PreferenceOfSimulationWorkers>;
+]) satisfies z.ZodType<PreferenceOfTrialSlots>;
 
 const SCHEMA_OF_MACHINE_CAPABILITIES = z
   .object({
@@ -39,18 +39,18 @@ const SCHEMA_OF_MACHINE_CAPABILITIES = z
   );
 
 const SCHEMA_OF_MACHINE_SETTINGS = z.object({
-  activeWorkerCapacity: z.number().int().nonnegative(),
+  activeTrialSlotCapacity: z.number().int().nonnegative(),
   capabilities: SCHEMA_OF_MACHINE_CAPABILITIES,
-  preference: SCHEMA_OF_SIMULATION_WORKER_PREFERENCE,
-  workerCapacityAfterRestart: z.number().int().nonnegative(),
+  preference: SCHEMA_OF_TRIAL_SLOT_PREFERENCE,
+  trialSlotCapacityAfterRestart: z.number().int().nonnegative(),
 }) satisfies z.ZodType<ResponseOfMachineSettings_Serialize>;
 
-type SimulationWorkerPreference = PreferenceOfSimulationWorkers;
+type TrialSlotPreference = PreferenceOfTrialSlots;
 type MachineSettings = ResponseOfMachineSettings_Serialize;
 
 export {
   SCHEMA_OF_MACHINE_CAPABILITIES,
   SCHEMA_OF_MACHINE_SETTINGS,
-  SCHEMA_OF_SIMULATION_WORKER_PREFERENCE,
+  SCHEMA_OF_TRIAL_SLOT_PREFERENCE,
 };
-export type { MachineSettings, SimulationWorkerPreference };
+export type { MachineSettings, TrialSlotPreference };

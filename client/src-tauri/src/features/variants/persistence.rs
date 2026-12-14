@@ -47,8 +47,6 @@ pub enum ErrorOfVariantPersistence {
     DuplicateUpdateOfActivation,
     #[error("The variant has simulations that must be torn down before deletion.")]
     SimulationsRequireTeardown,
-    #[error("Stored variant data uses unsupported fingerprint version {0}.")]
-    UnsupportedVersionOfFingerprint(i64),
     #[error("Variant annotations are invalid: {0}")]
     InvalidAnnotations(#[from] ErrorOfVariant),
 }

@@ -72,14 +72,14 @@ const SCHEMA_OF_DELETE_SIMULATION_RESPONSE = z.null();
 
 const SCHEMA_OF_SIMULATION_QUEUE_STATUS = z
   .object({
-    countOfLeasedWorkers: z.number().int().nonnegative(),
+    countOfLeasedTrialSlots: z.number().int().nonnegative(),
     countOfQueuedSimulations: z.number().int().nonnegative(),
     idOfActiveSimulation: z.string().nullable(),
-    workerPoolCapacity: z.number().int().positive(),
+    trialSlotCapacity: z.number().int().nonnegative(),
   })
   .refine(
-    (status) => status.countOfLeasedWorkers <= status.workerPoolCapacity,
-    "The number of leased workers cannot exceed the worker-pool capacity.",
+    (status) => status.countOfLeasedTrialSlots <= status.trialSlotCapacity,
+    "The number of leased Trial slots cannot exceed the Trial-slot capacity.",
   ) satisfies z.ZodType<ResponseOfSimulationQueueStatus_Serialize>;
 
 const SCHEMA_OF_SIMULATION_IN_QUEUE = z.object({
@@ -144,15 +144,12 @@ const SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY = z
               maxSecondsPerMove: z.number().nullable(),
             })
             .loose(),
-          defaultsOfAgent: z
-            .object({
-              leniency: z.number().nullable(),
-              maxIterationsPerMove: z.number().int().nullable(),
-              maxSearchDepthPerMove: z.number().int().nullable(),
-              maxSecondsPerMove: z.number().nullable(),
-            })
-            .nullable()
-            .optional(),
+          defaultsOfAgent: z.object({
+            leniency: z.number().nullable(),
+            maxIterationsPerMove: z.number().int().nullable(),
+            maxSearchDepthPerMove: z.number().int().nullable(),
+            maxSecondsPerMove: z.number().nullable(),
+          }),
           numberOfPlayer: z.number().int().positive(),
           registeredAgentName: z.string(),
         })
@@ -231,7 +228,6 @@ const SCHEMA_OF_RESULT_OF_TRIAL = z
         })
         .strict(),
     ),
-    versionOfMoveSerialization: z.number().int().nonnegative(),
   })
   .strict();
 

@@ -164,8 +164,8 @@ async fn refuses_project_deletion_without_removing_a_queued_descendant_simulatio
     sqlx::query(
         "INSERT INTO simulations \
          (id, name, notes, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-          version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-         VALUES (?, 'Queued simulation', '', ?, 42, 'queued', 'fingerprint', 5, '{}', 1)",
+          json_of_configuration, count_of_trials_requested) \
+         VALUES (?, 'Queued simulation', '', ?, 42, 'queued', 'fingerprint', '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())

@@ -25,7 +25,6 @@ mod persistence_tests {
     use super::*;
     use crate::features::simulations::model::{
         RankOfPlayer, SeedabilityOfRandomSource, TerminationReasonOfTrial,
-        VERSION_OF_LUDII_TRIAL_SERIALIZATION,
     };
     use crate::features::simulations::test_support::database_with_variant;
 
@@ -77,6 +76,61 @@ mod persistence_tests {
         }
     }
 
+    async fn finish_trial_for_test(
+        database: &sqlx::SqlitePool,
+        id_of_simulation: crate::shared::domain::ids::IdOfSimulation,
+        id_of_attempt: crate::shared::domain::ids::IdOfTrialAttempt,
+        number_of_trial: u32,
+        status: StatusOfTrial,
+        result: Option<ResultOfTrial>,
+        message_of_failure: Option<String>,
+    ) -> Result<(), ErrorOfSimulationOperation> {
+        super::finish_trial(
+            database,
+            id_of_simulation,
+            id_of_attempt,
+            number_of_trial,
+            status,
+            result,
+            message_of_failure,
+        )
+        .await
+    }
+
+    async fn attempt_id_for_trial(
+        database: &sqlx::SqlitePool,
+        id_of_simulation: crate::shared::domain::ids::IdOfSimulation,
+        number_of_trial: u32,
+    ) -> Option<String> {
+        sqlx::query_scalar::<_, String>(
+            "SELECT attempt.id FROM trial_attempts AS attempt \
+             INNER JOIN trials_of_simulation AS trial ON trial.id = attempt.id_of_trial \
+             WHERE trial.id_of_simulation = ? AND trial.number_of_trial = ? ORDER BY attempt.attempt_number DESC LIMIT 1",
+        )
+        .bind(id_of_simulation.to_string())
+        .bind(i64::from(number_of_trial))
+        .fetch_optional(database)
+        .await
+        .unwrap()
+    }
+
+    async fn worker_instance_id_for_trial(
+        database: &sqlx::SqlitePool,
+        id_of_simulation: crate::shared::domain::ids::IdOfSimulation,
+        number_of_trial: u32,
+    ) -> Option<String> {
+        sqlx::query_scalar::<_, String>(
+            "SELECT attempt.worker_instance_id FROM trial_attempts AS attempt \
+             INNER JOIN trials_of_simulation AS trial ON trial.id = attempt.id_of_trial \
+             WHERE trial.id_of_simulation = ? AND trial.number_of_trial = ? ORDER BY attempt.attempt_number DESC LIMIT 1",
+        )
+        .bind(id_of_simulation.to_string())
+        .bind(i64::from(number_of_trial))
+        .fetch_optional(database)
+        .await
+        .unwrap()
+    }
+
     fn completed_result() -> ResultOfTrial {
         ResultOfTrial {
             termination_reason: TerminationReasonOfTrial::GameEnded,
@@ -126,7 +180,6 @@ mod persistence_tests {
                 },
             ],
             duration_in_milliseconds: 25,
-            version_of_move_serialization: VERSION_OF_LUDII_TRIAL_SERIALIZATION,
             serialized_moves: vec!["move-1".to_owned()],
         }
     }
@@ -164,12 +217,12 @@ mod persistence_tests {
         assert_eq!(simulation.configuration().assignments[1].slot_of_agent, 2,);
         assert_eq!(
             simulation.configuration().assignments[0].defaults_of_agent,
-            Some(DefaultsOfAgent {
+            DefaultsOfAgent {
                 max_seconds_per_move: Some(3.5),
                 max_iterations_per_move: Some(7_500),
                 max_search_depth_per_move: Some(42),
                 leniency: Some(0.25),
-            }),
+            },
         );
         assert_eq!(
             simulation.configuration().assignments[0]
@@ -202,14 +255,7 @@ mod persistence_tests {
         let assignment = &reloaded.configuration().assignments[0];
 
         assert_eq!(assignment.configuration.max_seconds_per_move, Some(1.25));
-        assert_eq!(
-            assignment
-                .defaults_of_agent
-                .as_ref()
-                .unwrap()
-                .max_seconds_per_move,
-            Some(3.5),
-        );
+        assert_eq!(assignment.defaults_of_agent.max_seconds_per_move, Some(3.5),);
     }
 
     #[tokio::test]
@@ -324,7 +370,7 @@ mod persistence_tests {
     }
 
     #[tokio::test]
-    async fn multiple_trials_can_be_claimed_and_each_trial_can_only_be_claimed_once() {
+    async fn pending_trials_are_claimed_once_in_order_until_exhausted() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
         let simulation = create_simulation(
             &database,
@@ -342,10 +388,10 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        start_trial(&database, *simulation.id(), 2, Some("worker-2"))
+        claim_trial_for_test(&database, *simulation.id(), 1, "worker-1")
             .await
             .unwrap();
-        start_trial(&database, *simulation.id(), 1, Some("worker-1"))
+        claim_trial_for_test(&database, *simulation.id(), 2, "worker-2")
             .await
             .unwrap();
 
@@ -356,39 +402,129 @@ mod persistence_tests {
 
         let trial_1 = trials.iter().find(|trial| trial.number() == 1).unwrap();
         assert_eq!(trial_1.status(), StatusOfTrial::Running);
-        assert_eq!(trial_1.worker_id(), Some("worker-1"));
+        assert_eq!(
+            worker_instance_id_for_trial(&database, *simulation.id(), 1)
+                .await
+                .as_deref(),
+            Some("worker-1"),
+        );
 
         let trial_2 = trials.iter().find(|trial| trial.number() == 2).unwrap();
         assert_eq!(trial_2.status(), StatusOfTrial::Running);
-        assert_eq!(trial_2.worker_id(), Some("worker-2"));
+        assert_eq!(
+            worker_instance_id_for_trial(&database, *simulation.id(), 2)
+                .await
+                .as_deref(),
+            Some("worker-2"),
+        );
 
-        // Claiming two of three trials must leave the unclaimed trial pending.
-        let trial_3 = trials.iter().find(|trial| trial.number() == 3).unwrap();
-        assert_eq!(trial_3.status(), StatusOfTrial::Pending);
-        assert_eq!(trial_3.worker_id(), None);
+        // The third claim receives the only remaining Trial; a fourth claim is exhausted.
+        let third_attempt = claim_trial_for_test(&database, *simulation.id(), 3, "worker-3")
+            .await
+            .unwrap();
+        let exhausted_claim =
+            claim_next_pending_trial(&database, *simulation.id(), "worker-4", 0).await;
+        assert!(matches!(exhausted_claim, Ok(None)));
 
-        let duplicate_claim =
-            start_trial(&database, *simulation.id(), 1, Some("another-worker")).await;
+        let trials_after_all_claims = list_trials_of_simulation(&database, *simulation.id())
+            .await
+            .unwrap();
+        let third_trial = trials_after_all_claims
+            .iter()
+            .find(|trial| trial.number() == 3)
+            .unwrap();
+        assert_eq!(third_trial.status(), StatusOfTrial::Running);
+        assert_eq!(
+            worker_instance_id_for_trial(&database, *simulation.id(), 3)
+                .await
+                .as_deref(),
+            Some("worker-3"),
+        );
+        let persisted_third_attempt = attempt_id_for_trial(&database, *simulation.id(), 3).await;
+        assert_eq!(persisted_third_attempt, Some(third_attempt.to_string()));
+
+        // Later claims never alter the physical attribution of earlier Attempts.
+        let trial_1_after_later_claims = trials_after_all_claims
+            .iter()
+            .find(|trial| trial.number() == 1)
+            .unwrap();
+        assert_eq!(trial_1_after_later_claims.status(), StatusOfTrial::Running);
+        assert_eq!(
+            worker_instance_id_for_trial(&database, *simulation.id(), 1)
+                .await
+                .as_deref(),
+            Some("worker-1"),
+        );
+    }
+
+    #[tokio::test]
+    async fn finishing_a_trial_requires_the_exact_attempt_created_by_its_claim() {
+        let (_directory, database, id_of_variant) = database_with_variant().await;
+        let simulation = create_simulation(
+            &database,
+            request(id_of_variant, "ControlledAgent"),
+            assessment(SeedabilityOfRandomSource::Guaranteed),
+        )
+        .await
+        .unwrap();
+        let id_of_simulation = *simulation.id();
+        transition_simulation(
+            &database,
+            id_of_simulation,
+            EventOfSimulationLifecycle::Start,
+            None,
+        )
+        .await
+        .unwrap();
+
+        let first_attempt = claim_trial_for_test(&database, id_of_simulation, 1, "worker-1")
+            .await
+            .unwrap();
+        let second_attempt = claim_trial_for_test(&database, id_of_simulation, 2, "worker-2")
+            .await
+            .unwrap();
+
+        let result = finish_trial(
+            &database,
+            id_of_simulation,
+            second_attempt,
+            1,
+            StatusOfTrial::Completed,
+            Some(completed_result()),
+            None,
+        )
+        .await;
         assert!(matches!(
-            duplicate_claim,
+            result,
             Err(ErrorOfSimulationOperation::Persistence(
                 ErrorOfSimulationPersistence::ConcurrentModification
             ))
         ));
 
-        // A failed duplicate claim must not overwrite the original worker assignment.
-        let trials_after_duplicate_claim = list_trials_of_simulation(&database, *simulation.id())
+        let trials = list_trials_of_simulation(&database, id_of_simulation)
             .await
             .unwrap();
-        let trial_1_after_duplicate_claim = trials_after_duplicate_claim
-            .iter()
-            .find(|trial| trial.number() == 1)
-            .unwrap();
-        assert_eq!(
-            trial_1_after_duplicate_claim.status(),
-            StatusOfTrial::Running
-        );
-        assert_eq!(trial_1_after_duplicate_claim.worker_id(), Some("worker-1"));
+        assert_eq!(trials[0].status(), StatusOfTrial::Running);
+        assert_eq!(trials[1].status(), StatusOfTrial::Running);
+        let running_attempts = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM trial_attempts WHERE status = 'running'",
+        )
+        .fetch_one(&database)
+        .await
+        .unwrap();
+        assert_eq!(running_attempts, 2);
+
+        finish_trial(
+            &database,
+            id_of_simulation,
+            first_attempt,
+            1,
+            StatusOfTrial::Completed,
+            Some(completed_result()),
+            None,
+        )
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
@@ -429,20 +565,23 @@ mod persistence_tests {
             .await
             .unwrap();
 
-        let numbers_of_first_claims = [first.number(), second.number()]
+        let numbers_of_first_claims = [first.trial.number(), second.trial.number()]
             .into_iter()
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(
             numbers_of_first_claims,
             std::collections::BTreeSet::from([1_u32, 2_u32])
         );
-        assert_eq!(
-            first.worker_id(),
-            second.worker_id(),
-            "two concurrent Trial slots in one JVM share its process ID",
-        );
-        assert_eq!(third.number(), 3);
-        assert_eq!(third.worker_id(), Some("worker-shard-2"));
+        assert_eq!(third.trial.number(), 3);
+        let worker_of_first_trial =
+            worker_instance_id_for_trial(&database, *simulation.id(), first.trial.number()).await;
+        let worker_of_second_trial =
+            worker_instance_id_for_trial(&database, *simulation.id(), second.trial.number()).await;
+        let worker_of_third_trial =
+            worker_instance_id_for_trial(&database, *simulation.id(), third.trial.number()).await;
+        assert_eq!(worker_of_first_trial, Some("worker-shard-1".to_owned()));
+        assert_eq!(worker_of_second_trial, worker_of_first_trial);
+        assert_eq!(worker_of_third_trial, Some("worker-shard-2".to_owned()));
         assert!(exhausted.is_none());
         assert!(
             !has_pending_trial(&database, *simulation.id())
@@ -476,14 +615,17 @@ mod persistence_tests {
                 .iter()
                 .all(|trial| trial.status() == StatusOfTrial::Running)
         );
+        let distinct_workers = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(DISTINCT worker_instance_id) FROM trial_attempts \
+             WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?)",
+        )
+        .bind(simulation.id().to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
         assert_eq!(
-            trials
-                .iter()
-                .filter_map(|trial| trial.worker_id())
-                .collect::<std::collections::BTreeSet<_>>()
-                .len(),
-            2,
-            "three running Trials are attributed to two JVM process shards",
+            distinct_workers, 2,
+            "three running Trials use two JVM process shards"
         );
     }
 
@@ -506,12 +648,13 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        start_trial(&database, *simulation.id(), 1, None)
+        let id_of_attempt = claim_trial_for_test(&database, *simulation.id(), 1, "test-worker")
             .await
             .unwrap();
-        finish_trial(
+        finish_trial_for_test(
             &database,
             *simulation.id(),
+            id_of_attempt,
             1,
             StatusOfTrial::Completed,
             Some(ResultOfTrial {
@@ -562,7 +705,6 @@ mod persistence_tests {
                     },
                 ],
                 duration_in_milliseconds: 25,
-                version_of_move_serialization: VERSION_OF_LUDII_TRIAL_SERIALIZATION,
                 serialized_moves: vec!["move-1".to_owned()],
             }),
             None,
@@ -570,12 +712,13 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        start_trial(&database, *simulation.id(), 2, None)
+        let id_of_attempt = claim_trial_for_test(&database, *simulation.id(), 2, "test-worker")
             .await
             .unwrap();
-        finish_trial(
+        finish_trial_for_test(
             &database,
             *simulation.id(),
+            id_of_attempt,
             2,
             StatusOfTrial::Truncated,
             Some(ResultOfTrial {
@@ -617,7 +760,6 @@ mod persistence_tests {
                     },
                 ],
                 duration_in_milliseconds: 350,
-                version_of_move_serialization: VERSION_OF_LUDII_TRIAL_SERIALIZATION,
                 serialized_moves: Vec::new(),
             }),
             None,
@@ -654,12 +796,13 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        start_trial(&database, id_of_simulation, 1, None)
+        let id_of_attempt = claim_trial_for_test(&database, id_of_simulation, 1, "test-worker")
             .await
             .unwrap();
-        finish_trial(
+        finish_trial_for_test(
             &database,
             id_of_simulation,
+            id_of_attempt,
             1,
             StatusOfTrial::Completed,
             Some(completed_result()),
@@ -667,7 +810,7 @@ mod persistence_tests {
         )
         .await
         .unwrap();
-        start_trial(&database, id_of_simulation, 2, None)
+        let id_of_attempt = claim_trial_for_test(&database, id_of_simulation, 2, "test-worker")
             .await
             .unwrap();
         transition_simulation(
@@ -678,9 +821,10 @@ mod persistence_tests {
         )
         .await
         .unwrap();
-        finish_trial(
+        finish_trial_for_test(
             &database,
             id_of_simulation,
+            id_of_attempt,
             2,
             StatusOfTrial::Completed,
             Some(completed_result()),
@@ -798,12 +942,13 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        start_trial(&database, id_of_simulation, 1, None)
+        let id_of_attempt = claim_trial_for_test(&database, id_of_simulation, 1, "test-worker")
             .await
             .unwrap();
-        finish_trial(
+        finish_trial_for_test(
             &database,
             id_of_simulation,
+            id_of_attempt,
             1,
             StatusOfTrial::Completed,
             Some(completed_result()),
@@ -828,12 +973,13 @@ mod persistence_tests {
                 count_of_turns: 100,
             },
         ];
-        start_trial(&database, id_of_simulation, 2, None)
+        let id_of_attempt = claim_trial_for_test(&database, id_of_simulation, 2, "test-worker")
             .await
             .unwrap();
-        finish_trial(
+        finish_trial_for_test(
             &database,
             id_of_simulation,
+            id_of_attempt,
             2,
             StatusOfTrial::Truncated,
             Some(truncated_result),
@@ -956,12 +1102,13 @@ mod persistence_tests {
         )
         .await
         .unwrap();
-        start_trial(&database, id_of_simulation, 1, None)
+        let id_of_attempt = claim_trial_for_test(&database, id_of_simulation, 1, "test-worker")
             .await
             .unwrap();
-        finish_trial(
+        finish_trial_for_test(
             &database,
             id_of_simulation,
+            id_of_attempt,
             1,
             StatusOfTrial::Failed,
             None,
@@ -978,7 +1125,7 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let next_trial = start_trial(&database, id_of_simulation, 2, None).await;
+        let next_trial = claim_trial_for_test(&database, id_of_simulation, 2, "test-worker").await;
         assert!(matches!(
             next_trial,
             Err(ErrorOfSimulationOperation::Persistence(

@@ -158,8 +158,8 @@ async fn seed_origins(database: &SqlitePool) {
 async fn insert_variant(database: &SqlitePool, id: &str, fingerprint: &str) {
     sqlx::query(
         "INSERT INTO variants_of_prototype \
-         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) \
-         VALUES (?, 'prototype-1', NULL, NULL, '', ?, 2)",
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint) \
+         VALUES (?, 'prototype-1', NULL, NULL, '', ?)",
     )
     .bind(id)
     .bind(fingerprint)
@@ -325,7 +325,6 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
             "key_of_name",
             "notes",
             "fingerprint",
-            "version_of_fingerprint",
             "is_active",
         ]
         .into_iter()
@@ -725,8 +724,8 @@ async fn variant_creation_requires_complete_origin_options() {
 
     let incomplete_origin_variant = sqlx::query(
         "INSERT INTO variants_of_prototype \
-         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) \
-         VALUES ('variant-incomplete-origin', 'prototype-1', NULL, NULL, '', 'fingerprint', 2)",
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint) \
+         VALUES ('variant-incomplete-origin', 'prototype-1', NULL, NULL, '', 'fingerprint')",
     )
     .execute(&database)
     .await;
@@ -742,8 +741,8 @@ async fn variant_creation_requires_complete_origin_options() {
     .unwrap();
     sqlx::query(
         "INSERT INTO variants_of_prototype \
-         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) \
-         VALUES ('variant-complete-origin', 'prototype-1', NULL, NULL, '', 'fingerprint-complete', 2)",
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint) \
+         VALUES ('variant-complete-origin', 'prototype-1', NULL, NULL, '', 'fingerprint-complete')",
     )
     .execute(&database)
     .await
@@ -782,8 +781,8 @@ async fn variant_creation_requires_a_default_game_origin() {
 
     let missing_default_game_variant = sqlx::query(
         "INSERT INTO variants_of_prototype \
-         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) \
-         VALUES ('variant-no-default', 'prototype-1', NULL, NULL, '', 'fingerprint-no-default', 2)",
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint) \
+         VALUES ('variant-no-default', 'prototype-1', NULL, NULL, '', 'fingerprint-no-default')",
     )
     .execute(&database)
     .await;
@@ -799,8 +798,8 @@ async fn variants_require_complete_selections_and_only_matching_origin_attributi
 
     let inserted_active_variant = sqlx::query(
         "INSERT INTO variants_of_prototype \
-         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint, is_active) \
-         VALUES ('variant-inserted-active', 'prototype-1', NULL, NULL, '', 'fingerprint-inserted-active', 2, 1)",
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint, is_active) \
+         VALUES ('variant-inserted-active', 'prototype-1', NULL, NULL, '', 'fingerprint-inserted-active', 1)",
     )
     .execute(&database)
     .await;
@@ -890,8 +889,8 @@ async fn variants_require_complete_selections_and_only_matching_origin_attributi
 
     let duplicate_fingerprint = sqlx::query(
         "INSERT INTO variants_of_prototype \
-         (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint) \
-         VALUES ('variant-duplicate', 'prototype-1', NULL, NULL, '', 'fingerprint-incomplete', 2)",
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint) \
+         VALUES ('variant-duplicate', 'prototype-1', NULL, NULL, '', 'fingerprint-incomplete')",
     )
     .execute(&database)
     .await;
@@ -1105,8 +1104,8 @@ async fn simulation_queue_and_worker_safeguards_remain_in_the_new_baseline() {
     sqlx::query(
         "INSERT INTO simulations \
          (id, name, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-          version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-         VALUES ('simulation-1', 'Simulation', 'variant-1', 1, 'queued', 'snapshot', 2, '{}', 1)",
+          json_of_configuration, count_of_trials_requested) \
+         VALUES ('simulation-1', 'Simulation', 'variant-1', 1, 'queued', 'snapshot', '{}', 1)",
     )
     .execute(&database)
     .await
@@ -1133,8 +1132,8 @@ async fn simulation_queue_and_worker_safeguards_remain_in_the_new_baseline() {
     let another_active_simulation = sqlx::query(
         "INSERT INTO simulations \
          (id, name, id_of_variant, master_seed, status, fingerprint_of_configuration, \
-          version_of_fingerprint_algorithm, json_of_configuration, count_of_trials_requested) \
-         VALUES ('simulation-2', 'Another simulation', 'variant-1', 2, 'queued', 'snapshot-2', 2, '{}', 1)",
+          json_of_configuration, count_of_trials_requested) \
+         VALUES ('simulation-2', 'Another simulation', 'variant-1', 2, 'queued', 'snapshot-2', '{}', 1)",
     )
     .execute(&database)
     .await;

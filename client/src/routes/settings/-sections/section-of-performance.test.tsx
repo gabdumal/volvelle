@@ -4,43 +4,43 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type {
   MachineSettings,
-  SimulationWorkerPreference,
+  TrialSlotPreference,
 } from "@/features/machine/data-access/schemas-of-machine-settings";
 
 import { SectionOfPerformance } from "./section-of-performance";
 
 const apiMocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
-  updateSimulationWorkerPreference: vi.fn(),
+  updateTrialSlotPreference: vi.fn(),
 }));
 
 vi.mock("@/features/machine/data-access/api-of-machine", () => ({
   apiOfMachine: {
     getSettings: apiMocks.getSettings,
-    updateSimulationWorkerPreference: apiMocks.updateSimulationWorkerPreference,
+    updateTrialSlotPreference: apiMocks.updateTrialSlotPreference,
   },
 }));
 
-const COUNT_OF_WORKERS = 16;
+const COUNT_OF_TRIAL_SLOTS = 16;
 const COUNT_OF_PHYSICAL_CORES = 8;
-const COUNT_OF_CUSTOM_WORKERS = 4;
+const COUNT_OF_CUSTOM_TRIAL_SLOTS = 4;
 const COUNT_OF_EXPECTED_CAPACITY_LABELS = 2;
 const AVAILABLE_MEMORY_BYTES = "14500000000";
 const TOTAL_MEMORY_BYTES = "32900000000";
 const SETTINGS_OF_MACHINE: MachineSettings = {
-  activeWorkerCapacity: COUNT_OF_WORKERS,
+  activeTrialSlotCapacity: COUNT_OF_TRIAL_SLOTS,
   capabilities: {
     architecture: "x86_64",
     availableMemoryBytes: AVAILABLE_MEMORY_BYTES,
-    availableParallelism: COUNT_OF_WORKERS,
+    availableParallelism: COUNT_OF_TRIAL_SLOTS,
     cpuModel: "Test CPU",
-    logicalProcessorCount: COUNT_OF_WORKERS,
+    logicalProcessorCount: COUNT_OF_TRIAL_SLOTS,
     operatingSystem: "Test OS",
     physicalCoreCount: COUNT_OF_PHYSICAL_CORES,
     totalMemoryBytes: TOTAL_MEMORY_BYTES,
   },
   preference: { mode: "all_available" },
-  workerCapacityAfterRestart: COUNT_OF_WORKERS,
+  trialSlotCapacityAfterRestart: COUNT_OF_TRIAL_SLOTS,
 };
 
 const renderSectionOfPerformance = () => {
@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 describe("SectionOfPerformance", () => {
-  it("shows read-only machine information and the active worker allocation", async () => {
+  it("shows read-only machine information and the active Trial-slot allocation", async () => {
     apiMocks.getSettings.mockResolvedValue(SETTINGS_OF_MACHINE);
 
     renderSectionOfPerformance();
@@ -80,8 +80,8 @@ describe("SectionOfPerformance", () => {
   it("explains when memory admission prevents starting worker processes", async () => {
     apiMocks.getSettings.mockResolvedValue({
       ...SETTINGS_OF_MACHINE,
-      activeWorkerCapacity: 0,
-      workerCapacityAfterRestart: 0,
+      activeTrialSlotCapacity: 0,
+      trialSlotCapacityAfterRestart: 0,
     });
 
     renderSectionOfPerformance();
@@ -96,31 +96,29 @@ describe("SectionOfPerformance", () => {
     ).toBeInTheDocument();
   });
 
-  it("saves a lower custom worker preference without implying a live pool resize", async () => {
+  it("saves a lower custom Trial-slot preference without implying a live pool resize", async () => {
     apiMocks.getSettings.mockResolvedValue(SETTINGS_OF_MACHINE);
-    apiMocks.updateSimulationWorkerPreference.mockImplementation(
-      (preference: SimulationWorkerPreference) => ({
-        ...SETTINGS_OF_MACHINE,
-        preference,
-        workerCapacityAfterRestart:
-          preference.mode === "limited" ? preference.limit : COUNT_OF_WORKERS,
-      }),
-    );
+    apiMocks.updateTrialSlotPreference.mockImplementation((preference: TrialSlotPreference) => ({
+      ...SETTINGS_OF_MACHINE,
+      preference,
+      trialSlotCapacityAfterRestart:
+        preference.mode === "limited" ? preference.limit : COUNT_OF_TRIAL_SLOTS,
+    }));
 
     renderSectionOfPerformance();
 
     await screen.findByText("Test CPU");
     fireEvent.click(screen.getByRole("radio", { name: /Custom limit/u }));
     fireEvent.change(screen.getByLabelText("Maximum concurrent Trial slots"), {
-      target: { value: String(COUNT_OF_CUSTOM_WORKERS) },
+      target: { value: String(COUNT_OF_CUSTOM_TRIAL_SLOTS) },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => {
-      expect(apiMocks.updateSimulationWorkerPreference).toHaveBeenCalledOnce();
+      expect(apiMocks.updateTrialSlotPreference).toHaveBeenCalledOnce();
     });
-    expect(apiMocks.updateSimulationWorkerPreference.mock.calls[0]?.[0]).toEqual({
-      limit: COUNT_OF_CUSTOM_WORKERS,
+    expect(apiMocks.updateTrialSlotPreference.mock.calls[0]?.[0]).toEqual({
+      limit: COUNT_OF_CUSTOM_TRIAL_SLOTS,
       mode: "limited",
     });
     expect(

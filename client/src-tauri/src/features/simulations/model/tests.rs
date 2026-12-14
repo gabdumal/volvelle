@@ -28,12 +28,12 @@ fn attributes(
                 slot_of_agent: number_of_player,
                 registered_agent_name: format!("Agent {number_of_player}"),
                 configuration: ConfigurationOfAgent::default(),
-                defaults_of_agent: Some(DefaultsOfAgent {
+                defaults_of_agent: DefaultsOfAgent {
                     max_seconds_per_move: Some(3.5),
                     max_iterations_per_move: Some(7_500),
                     max_search_depth_per_move: Some(42),
                     leniency: Some(0.25),
-                }),
+                },
                 assessment_of_randomness: AssessmentOfRandomSource {
                     seedability: agent_seedability,
                     details: if agent_seedability == SeedabilityOfRandomSource::Guaranteed {
@@ -58,12 +58,24 @@ fn attributes(
 }
 
 #[test]
+fn randomness_assessments_require_the_current_details_field() {
+    let mut serialized = serde_json::to_value(AssessmentOfRandomSource {
+        seedability: SeedabilityOfRandomSource::Guaranteed,
+        details: Vec::new(),
+    })
+    .unwrap();
+    serialized.as_object_mut().unwrap().remove("details");
+
+    assert!(serde_json::from_value::<AssessmentOfRandomSource>(serialized).is_err());
+}
+
+#[test]
 fn execution_limits_must_fit_the_signed_32_bit_ludii_api() {
     let mut attributes_with_invalid_turn_limit = attributes(
         SeedabilityOfRandomSource::Guaranteed,
         SeedabilityOfRandomSource::Guaranteed,
     );
-    attributes_with_invalid_turn_limit.max_turns_per_player = Some(i32::MAX as u32 + 1);
+    attributes_with_invalid_turn_limit.max_turns_per_player = Some(-1);
     assert!(matches!(
         validate_attributes(&attributes_with_invalid_turn_limit),
         Err(ErrorOfSimulation::InvalidMaximumTurnLimit)
@@ -75,7 +87,7 @@ fn execution_limits_must_fit_the_signed_32_bit_ludii_api() {
     );
     attributes_with_invalid_iteration_limit.assignments[0]
         .configuration
-        .max_iterations_per_move = Some(i32::MAX as u32 + 1);
+        .max_iterations_per_move = Some(-1);
     assert!(matches!(
         validate_attributes(&attributes_with_invalid_iteration_limit),
         Err(ErrorOfSimulation::InvalidAgentLimit)
@@ -87,38 +99,11 @@ fn execution_limits_must_fit_the_signed_32_bit_ludii_api() {
     );
     attributes_with_invalid_search_depth.assignments[0]
         .configuration
-        .max_search_depth_per_move = Some(i32::MAX as u32 + 1);
+        .max_search_depth_per_move = Some(-1);
     assert!(matches!(
         validate_attributes(&attributes_with_invalid_search_depth),
         Err(ErrorOfSimulation::InvalidAgentLimit)
     ));
-}
-
-#[test]
-fn legacy_unsigned_execution_limits_remain_readable_when_reconstituting_simulations() {
-    let mut attributes = attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    );
-    attributes.max_turns_per_player = Some(i32::MAX as u32 + 1);
-    for assignment in &mut attributes.assignments {
-        assignment.configuration.max_iterations_per_move = Some(i32::MAX as u32 + 1);
-        assignment.configuration.max_search_depth_per_move = Some(i32::MAX as u32 + 1);
-    }
-
-    let configuration = ConfigurationOfSimulation {
-        variant: attributes.variant,
-        count_of_trials_requested: attributes.count_of_trials_requested,
-        master_seed: 1,
-        max_turns_per_player: attributes.max_turns_per_player,
-        assignments: attributes.assignments,
-        assessment_of_game_randomness: attributes.assessment_of_game_randomness,
-        version_of_ludii: attributes.version_of_ludii,
-        version_of_java: attributes.version_of_java,
-        version_of_trial_seed_derivation: VERSION_OF_TRIAL_SEED_DERIVATION,
-    };
-
-    assert!(validate_configuration(&configuration).is_ok());
 }
 
 #[test]
@@ -162,29 +147,11 @@ fn invalid_annotation_update_does_not_partially_modify_the_simulation() {
 }
 
 #[test]
-fn derives_stable_independent_trial_seeds_without_using_entity_identifiers() {
-    assert_eq!(
-        derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Game),
-        -3_370_389_678_513_401_167,
-    );
-    assert_eq!(
-        derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Playout),
-        -5_699_985_167_364_840_940,
-    );
-    assert_eq!(
-        derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Agent { slot_of_agent: 1 }),
-        -134_759_589_929_262_118,
-    );
-    assert_ne!(
-        derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Agent { slot_of_agent: 1 }),
-        derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Agent { slot_of_agent: 2 }),
-    );
-    assert_ne!(
-        derive_seed_of_trial(42, 1, PurposeOfTrialSeed::Game),
-        derive_seed_of_trial(42, 2, PurposeOfTrialSeed::Game),
-    );
+fn derives_stable_trial_game_seeds_without_using_entity_identifiers() {
+    assert_eq!(derive_seed_of_trial(42, 1), -904_118_214_436_853_041);
+    assert_ne!(derive_seed_of_trial(42, 1), derive_seed_of_trial(42, 2));
+    assert_eq!(derive_seed_of_trial(42, 1), derive_seed_of_trial(42, 1));
 }
-
 #[test]
 fn cancelled_trial_can_be_persisted_without_a_result_after_worker_termination() {
     let mut trial = Trial::build(IdOfSimulation::new_v4(), 1).unwrap();
@@ -425,41 +392,8 @@ fn a_trial_cannot_be_counted_as_completed_when_it_reaches_the_turn_cap() {
         timings_of_agents: vec![],
         turns_of_players: vec![],
         duration_in_milliseconds: 1200,
-        version_of_move_serialization: VERSION_OF_LUDII_TRIAL_SERIALIZATION,
         serialized_moves: vec![],
     };
     trial.truncate(result).unwrap();
     assert_eq!(trial.status(), StatusOfTrial::Truncated);
-}
-
-#[test]
-fn historical_agent_assignments_without_captured_defaults_remain_deserializable() {
-    let attributes = attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    );
-    let mut assignment = serde_json::to_value(attributes.assignments[0].clone()).unwrap();
-    assignment
-        .as_object_mut()
-        .unwrap()
-        .remove("defaultsOfAgent");
-
-    let restored = serde_json::from_value::<AssignmentOfAgentToPlayer>(assignment).unwrap();
-
-    assert_eq!(restored.defaults_of_agent, None);
-}
-
-#[test]
-fn absent_agent_defaults_are_omitted_to_preserve_legacy_configuration_fingerprints() {
-    let mut assignment = attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    )
-    .assignments[0]
-        .clone();
-    assignment.defaults_of_agent = None;
-
-    let serialized = serde_json::to_value(assignment).unwrap();
-
-    assert!(serialized.get("defaultsOfAgent").is_none());
 }

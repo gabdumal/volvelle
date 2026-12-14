@@ -19,7 +19,7 @@ This document describes the implemented storage boundaries and the decisions tha
 
 **Do not create a second semi-persistent database for an active Simulation.** The volatile execution state already belongs in Rust and Kotlin memory. SQLite receives only meaningful durable transitions.
 
-A Trial does not write every move, AI decision, search node, or playback step. It is claimed once, executed without an open SQLite transaction, and finalized once. Simulation lifecycle changes and explicit recovery transitions are also persisted. If later requirements demand periodic recovery checkpoints, introduce a versioned, bounded checkpoint at a deliberate safe boundary; do not turn the move loop into a write stream.
+A Trial does not write every move, AI decision, search node, or playback step. It is claimed once, executed without an open SQLite transaction, and finalized once. Simulation lifecycle changes and explicit recovery transitions are also persisted. If later requirements demand periodic recovery checkpoints, introduce one canonical, bounded checkpoint format at a deliberate safe boundary; do not turn the move loop into a write stream.
 
 This avoids a second consistency protocol between SQLite and an in-memory or temporary-file ledger. After a crash, durable `running` Trials and Attempts are recognizable and can be marked interrupted; stale semaphores and process handles are never reconstructed.
 
@@ -114,7 +114,7 @@ Constraints:
 - Attempt history is deleted only with its logical Trial through the parent lifecycle cascade.
 - No retry policy is enabled by the schema. A future retry creates another Attempt for the same logical Trial and must reuse the Trial's stable seed inputs.
 
-The existing Rust Trial response retains `workerId` as a read projection of the latest Attempt's `worker_instance_id` for compatibility. It is not a persisted Trial column and must not be used as a slot identity. New code that needs slot-level detail should query Attempt history.
+Trial has no worker/process identity in its domain model or response. The atomic claim returns a `ClaimOfTrial` containing the logical Trial and exact Attempt ID; finish, interruption, and recovery operations address that Attempt ID directly. Read models that need execution attribution query Attempt history.
 
 ### 3.5 Artifacts
 
@@ -125,7 +125,7 @@ When introduced:
 - SQLite stores metadata, relative storage keys, byte length, media type, and ownership links—not absolute paths or large file contents.
 - Writes use a temporary file, fsync/close as required, atomic rename into the content-addressed location, then a short metadata transaction.
 - Startup maintenance removes orphan temporary files and verifies missing/corrupt referenced artifacts; it never silently deletes a referenced artifact.
-- Small Trial result summaries remain in SQLite. Large replay/move payloads move to an artifact only after a measured size threshold and versioned serialization contract exist.
+- Small Trial result summaries remain in SQLite. Large replay/move payloads move to an artifact only after a measured size threshold and a concrete serialization contract exist.
 
 ## 4. What remains in memory or files
 
@@ -153,13 +153,13 @@ The previous database was dropped at the maintainer's direction. The current `00
 `client/src-tauri/build.rs` watches the migrations directory because `sqlx::migrate!` embeds migrations at compile time. Keep that directive whenever adding or removing a migration.
 
 Future changes must:
-1. Add a new forward migration; never rewrite an already-applied migration.
+1. Before public release, edit `001_initial_schema.sql` directly and reset disposable local databases when its shape changes. Do not add compatibility migrations or data-copy code to preserve development data.
 2. Update Rust persistence queries and row mappings in the same patch.
 3. Update schema integration tests to assert columns, indexes, triggers, foreign keys, and state constraints.
 4. Test clean creation through `connect_database`.
 5. Run `PRAGMA foreign_key_check` and verify queue/Trial query plans.
-6. Preserve immutable Prototype source, Variant selections, Simulation configuration, Trial results, and Attempt history according to the owning lifecycle.
-7. Never hold a write transaction across worker execution.
+6. Never hold a write transaction across worker execution.
+7. Introduce forward migrations only after a public release creates user data that must survive upgrades.
 
 ## 6. Phase 3.5 acceptance
 

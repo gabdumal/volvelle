@@ -4,7 +4,6 @@ use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::{
     features::variants::{
-        fingerprint::VERSION_OF_CONFIGURATION_FINGERPRINT,
         inspection::{InspectionOfPrototype, OptionSelection, OriginOfVariant},
         model::Variant,
     },
@@ -24,7 +23,7 @@ pub(super) async fn insert_variant(
     variant: &Variant,
 ) -> Result<(), ErrorOfVariantPersistence> {
     sqlx::query(
-        "INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, version_of_fingerprint, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+        "INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, is_active) VALUES (?, ?, ?, ?, ?, ?, 0)",
     )
     .bind(variant.id().to_string())
     .bind(variant.id_of_prototype().to_string())
@@ -32,7 +31,6 @@ pub(super) async fn insert_variant(
     .bind(variant.name().map(|name| key_of_canonical_name(name.as_ref())))
     .bind(variant.notes().as_ref())
     .bind(variant.fingerprint().as_ref())
-    .bind(VERSION_OF_CONFIGURATION_FINGERPRINT)
     .execute(&mut *connection)
     .await
     .map_err(map_write_error)?;

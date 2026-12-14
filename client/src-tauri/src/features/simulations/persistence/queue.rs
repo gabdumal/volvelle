@@ -58,7 +58,7 @@ pub async fn list_queued_simulations(
     let rows = sqlx::query_as::<_, RowOfSimulationWithAncestry>(
         "SELECT simulations.id, simulations.name, simulations.notes, simulations.master_seed, \
          simulations.json_of_configuration, simulations.fingerprint_of_configuration, \
-         simulations.version_of_fingerprint_algorithm, simulations.status, \
+         simulations.status, \
          simulations.message_of_failure, simulations.created_at, simulations.updated_at, \
          simulations.started_at, simulations.finished_at, \
          variants.id AS id_of_variant, variants.id_of_prototype, prototypes.id_of_project \

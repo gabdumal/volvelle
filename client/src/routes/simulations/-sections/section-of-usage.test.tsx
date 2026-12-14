@@ -17,9 +17,9 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 type HandlerOfMachineResourceUsage = (event: { payload: unknown }) => void;
 
-const COUNT_OF_LEASED_WORKERS = 6;
+const COUNT_OF_LEASED_TRIAL_SLOTS = 6;
 const COUNT_OF_QUEUED_SIMULATIONS = 0;
-const COUNT_OF_WORKER_POOL_CAPACITY = 16;
+const COUNT_OF_TRIAL_SLOT_CAPACITY = 16;
 const CPU_USAGE_PERCENT = 42;
 const COUNT_OF_EXPECTED_LISTENERS = 1;
 const COUNT_OF_EXPECTED_RETRY_LISTENERS = 2;
@@ -32,16 +32,16 @@ const USED_MEMORY_BYTES = "18400000000";
 const USAGE_OF_MACHINE_RESOURCES = {
   availableMemoryBytes: AVAILABLE_MEMORY_BYTES,
   cpuUsagePercent: CPU_USAGE_PERCENT,
-  effectiveTrialSlotCapacity: COUNT_OF_WORKER_POOL_CAPACITY,
-  maximumTrialSlotCapacity: COUNT_OF_WORKER_POOL_CAPACITY,
+  effectiveTrialSlotCapacity: COUNT_OF_TRIAL_SLOT_CAPACITY,
+  maximumTrialSlotCapacity: COUNT_OF_TRIAL_SLOT_CAPACITY,
   totalMemoryBytes: TOTAL_MEMORY_BYTES,
   usedMemoryBytes: USED_MEMORY_BYTES,
 };
 const STATUS_OF_SIMULATION_QUEUE: ResponseOfSimulationQueueStatus_Serialize = {
-  countOfLeasedWorkers: COUNT_OF_LEASED_WORKERS,
+  countOfLeasedTrialSlots: COUNT_OF_LEASED_TRIAL_SLOTS,
   countOfQueuedSimulations: COUNT_OF_QUEUED_SIMULATIONS,
   idOfActiveSimulation: "simulation-1",
-  workerPoolCapacity: COUNT_OF_WORKER_POOL_CAPACITY,
+  trialSlotCapacity: COUNT_OF_TRIAL_SLOT_CAPACITY,
 };
 
 const renderSection = () =>
@@ -57,7 +57,7 @@ afterEach(() => {
 });
 
 describe("SectionOfUsage", () => {
-  it("renders system resource and worker utilization from the event and queue status", async () => {
+  it("renders system resource and Trial-slot utilization from the event and queue status", async () => {
     const handlerOfMachineResourceUsage = {
       current: null as HandlerOfMachineResourceUsage | null,
     };
@@ -96,7 +96,7 @@ describe("SectionOfUsage", () => {
     expect(screen.getByText("17.1 / 30.6 GiB")).toBeInTheDocument();
     expect(screen.getByText("Trial execution slots")).toBeInTheDocument();
     expect(screen.getByText("6 / 16")).toBeInTheDocument();
-    expect(screen.queryByText(/Memory pressure is temporarily limiting/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Memory pressure is temporarily limiting/u)).not.toBeInTheDocument();
   });
 
   it("explains when memory pressure temporarily reduces the Trial admission limit", async () => {

@@ -61,7 +61,6 @@ internal class MapperOfLudiiTrialResult {
             timingsOfAgents = createTimings(agents.metricsByAgent),
             turnsOfPlayers = createTurnCounts(playback.turnsOfPlayers),
             durationInMilliseconds = playback.durationInMilliseconds,
-            versionOfMoveSerialization = VERSION_OF_MOVE_SERIALIZATION.toLong(),
             serializedMoves = (0 until trial.numMoves()).map { trial.getMove(it).toTrialFormat(null) },
         )
     }
@@ -102,7 +101,6 @@ internal class MapperOfLudiiTrialResult {
         }
 
     private companion object {
-        const val VERSION_OF_MOVE_SERIALIZATION = 1
         const val NANOS_PER_MILLISECOND = 1_000_000L
     }
 }

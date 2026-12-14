@@ -11,8 +11,8 @@ use crate::{
 };
 
 use super::{
-    ErrorOfSimulationOperation, SimulationWithAncestry, StatisticsOfPlayerInSimulation,
-    SummaryOfSimulation,
+    ErrorOfSimulationOperation, RunningTrialAttempt, SimulationWithAncestry,
+    StatisticsOfPlayerInSimulation, SummaryOfSimulation,
 };
 
 pub async fn get_simulation(
@@ -55,6 +55,13 @@ pub async fn list_trials_of_simulation(
     id_of_simulation: IdOfSimulation,
 ) -> Result<Vec<Trial>, ErrorOfSimulationOperation> {
     Ok(persistence::list_trials_of_simulation(database, id_of_simulation).await?)
+}
+
+pub async fn list_running_trial_attempts(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+) -> Result<Vec<RunningTrialAttempt>, ErrorOfSimulationOperation> {
+    Ok(persistence::list_running_trial_attempts(database, id_of_simulation).await?)
 }
 
 pub async fn get_simulation_summary(

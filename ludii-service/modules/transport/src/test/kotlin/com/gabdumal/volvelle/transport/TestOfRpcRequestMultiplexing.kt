@@ -115,7 +115,6 @@ private fun request(id: String): RequestToExecuteLudiiTrial =
         contentOfSource = "",
         selections = emptyList(),
         seedOfGame = 1L,
-        seedOfPlayout = 2L,
         maxTurnsPerPlayer = null,
         mappingsOfPlayersToAgentsAtInitialization = emptyList(),
         assignments = emptyList(),
