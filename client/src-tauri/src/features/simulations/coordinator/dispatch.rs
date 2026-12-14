@@ -681,7 +681,7 @@ mod tests {
 
     const SOURCE_OF_REVIEWED_TIC_TAC_TOE: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../ludii-service/modules/service/src/test/resources/games/Tic-Tac-Toe.lud"
+        "/../../ludii-service/modules/test-fixtures/src/main/resources/games/Tic-Tac-Toe.lud"
     ));
 
     fn assignment(number_of_player: u32, slot_of_agent: u32) -> AssignmentOfAgentToPlayer {

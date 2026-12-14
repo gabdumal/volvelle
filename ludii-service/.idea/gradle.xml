@@ -1,21 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
-    <component name="GradleMigrationSettings" migrationVersion="1" />
-    <component name="GradleSettings">
-        <option name="linkedExternalProjectsSettings">
-            <GradleProjectSettings>
-                <option name="externalProjectPath" value="$PROJECT_DIR$" />
-                <option name="gradleJvm" value="temurin-25" />
-                <option name="modules">
-                    <set>
-                        <option value="$PROJECT_DIR$" />
-                        <option value="$PROJECT_DIR$/modules/service" />
-                        <option value="$PROJECT_DIR$/modules/runtime" />
-                        <option value="$PROJECT_DIR$/modules/diagnostics" />
-                        <option value="$PROJECT_DIR$/modules/transport" />
-                    </set>
-                </option>
-            </GradleProjectSettings>
+  <component name="GradleMigrationSettings" migrationVersion="1" />
+  <component name="GradleSettings">
+    <option name="linkedExternalProjectsSettings">
+      <GradleProjectSettings>
+        <option name="externalProjectPath" value="$PROJECT_DIR$" />
+        <option name="gradleJvm" value="temurin-25" />
+        <option name="modules">
+          <set>
+            <option value="$USER_HOME$/Projects/volvelle/ludii-service" />
+            <option value="$USER_HOME$/Projects/volvelle/ludii-service/modules/diagnostics" />
+            <option value="$USER_HOME$/Projects/volvelle/ludii-service/modules/runtime" />
+            <option value="$USER_HOME$/Projects/volvelle/ludii-service/modules/service" />
+            <option value="$USER_HOME$/Projects/volvelle/ludii-service/modules/test-fixtures" />
+            <option value="$USER_HOME$/Projects/volvelle/ludii-service/modules/transport" />
+          </set>
         </option>
-    </component>
+      </GradleProjectSettings>
+    </option>
+  </component>
 </project>

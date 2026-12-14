@@ -411,7 +411,7 @@ To apply Kotlin formatting fixes, run:
 
 Kotlin code must follow the [Kotlin conventions](development.md#kotlin-conventions) in this guide: use Kotlin language and standard-library idioms rather than translating Java patterns line by line.
 
-The Gradle build has four modules:
+The Gradle build has five modules:
 
 | Module | Responsibility |
 | --- | --- |
@@ -419,6 +419,9 @@ The Gradle build has four modules:
 | `:service` | Ludii source loading, inspection, compilation, agent discovery/inspection, and trial execution implementation |
 | `:diagnostics` | Focused Ludii diagnostic probes and tests; not a production application distribution |
 | `:runtime` | Single Ludii application entry point for game inspection/compilation, agent discovery, and Trial execution |
+| `:test-fixtures` | Shared Ludii `.lud` game resources consumed by service and diagnostics tests; not a production dependency |
+
+The `:test-fixtures` module is the single source of truth for Ludii game files under `modules/test-fixtures/src/main/resources/games/`. The `:service` and `:diagnostics` test classpaths consume that resource-only module; do not keep copies under either module's `src/test/resources/`. Runtime tests that pass a fixture path to a child process use the same canonical directory.
 
 Historical process-per-worker reports are not a current architecture baseline. The Kotlin simulation-worker application module has been removed, and the Python Phase 6 validation runner now builds and launches the unified `:runtime` distribution. Phase 4 removed the legacy campaign topology matrix: every current campaign point declares exactly one runtime process and varies only `trialSlotCount`. The current runtime build executes slot counts one and two; four- and eight-slot points remain configuration targets but are refused until a later runtime build and workload certification support them. The diagnostics module contains focused probes for Ludii capabilities and behavior. The Phase 6 production-path runner, v1 artifact contract, resource metrics, and certification order are documented in [Testing and performance](testing-and-performance.md).
 

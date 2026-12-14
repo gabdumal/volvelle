@@ -111,7 +111,7 @@
       "concurrencyPolicy": "exclusive",
       "sourceSha256": "669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72",
       "profile": {
-        "sourcePath": "ludii-service/modules/service/src/test/resources/games/Connect Four.lud",
+        "sourcePath": "ludii-service/modules/test-fixtures/src/main/resources/games/Connect Four.lud",
         "sourceSha256": "669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72",
         "maxTurnsPerPlayer": 21,
         "gameRandomnessSeedability": "guaranteed",
@@ -210,7 +210,7 @@
       "concurrencyPolicy": "exclusive",
       "sourceSha256": "669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72",
       "profile": {
-        "sourcePath": "ludii-service/modules/service/src/test/resources/games/Connect Four.lud",
+        "sourcePath": "ludii-service/modules/test-fixtures/src/main/resources/games/Connect Four.lud",
         "sourceSha256": "669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72",
         "maxTurnsPerPlayer": 21,
         "gameRandomnessSeedability": "guaranteed",
@@ -303,7 +303,7 @@
   "workloads": [
     {
       "id": "tic-tac-toe-random",
-      "sourcePath": "ludii-service/modules/service/src/test/resources/games/Tic-Tac-Toe.lud",
+      "sourcePath": "ludii-service/modules/test-fixtures/src/main/resources/games/Tic-Tac-Toe.lud",
       "sourceSha256": "1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab",
       "maxTurnsPerPlayer": 100,
       "gameRandomnessSeedability": "guaranteed",

@@ -45,7 +45,7 @@ const COUNT_OF_TRIAL_SLOTS_TO_OCCUPY: usize = 3;
 const COUNT_OF_TRIALS_TO_FILL_SLOTS_AND_LEAVE_ONE_PENDING: u32 = 4;
 const SOURCE_OF_REVIEWED_TIC_TAC_TOE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../ludii-service/modules/service/src/test/resources/games/Tic-Tac-Toe.lud"
+    "/../../ludii-service/modules/test-fixtures/src/main/resources/games/Tic-Tac-Toe.lud"
 ));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

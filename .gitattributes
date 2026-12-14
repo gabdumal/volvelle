@@ -18,4 +18,4 @@ client/client.zip export-ignore
 tree.txt export-ignore
 
 # Preserve the exact upstream Ludii description, including its whitespace.
-"ludii-service/modules/service/src/test/resources/games/Connect Four.lud" whitespace=-blank-at-eol
+"ludii-service/modules/test-fixtures/src/main/resources/games/Connect Four.lud" whitespace=-blank-at-eol

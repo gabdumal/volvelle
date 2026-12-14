@@ -9,7 +9,7 @@ dependencies {
 }
 
 val installedLibraryDirectory = layout.buildDirectory.dir("install/ludii-runtime/lib")
-val fixtureOfTicTacToe = rootProject.file("modules/service/src/test/resources/games/Tic-Tac-Toe.lud")
+val fixtureOfTicTacToe = rootProject.file("modules/test-fixtures/src/main/resources/games/Tic-Tac-Toe.lud")
 
 tasks.test {
     dependsOn(tasks.named("installDist"))

@@ -41,7 +41,7 @@ Connect Four is now prepared as an exclusive one-slot workload. It is **not a pe
 
 **Fixture provenance**
 
-- Fixture: `ludii-service/modules/service/src/test/resources/games/Connect Four.lud`.
+- Fixture: `ludii-service/modules/test-fixtures/src/main/resources/games/Connect Four.lud`.
 - Source member: `lud/board/space/line/Connect Four.lud` in the Ludii 1.3.14 distribution JAR.
 - Declared game-file version: `1.3.14`.
 - SHA-256: `669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72`.

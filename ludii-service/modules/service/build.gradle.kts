@@ -17,6 +17,7 @@ check(jarOfLudii.isFile) {
 
 dependencies {
     implementation(project(":transport"))
+    testImplementation(project(":test-fixtures"))
     implementation(libs.lsp4j.jsonrpc)
     implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.kotlinx.coroutines.test)

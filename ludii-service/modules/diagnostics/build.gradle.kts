@@ -13,15 +13,10 @@ check(jarOfLudii.isFile) {
     """.trimIndent()
 }
 
-sourceSets {
-    test {
-        resources.srcDir(rootProject.file("modules/service/src/test/resources"))
-    }
-}
-
 dependencies {
     implementation(project(":service"))
     implementation(project(":transport"))
     implementation(files(jarOfLudii))
     testImplementation(libs.lsp4j.jsonrpc)
+    testImplementation(project(":test-fixtures"))
 }

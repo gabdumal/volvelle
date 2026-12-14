@@ -125,7 +125,7 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 5. Add a Kotlin runtime admission gate. Trial requests acquire bounded slot leases. Inspection/compile/agent-registry operations acquire an exclusive lease that prevents new Trial admission and waits for active Trials to drain. Ensure waiting exclusive operations cannot starve behind a continuous stream of Trials.
 6. Make loader/cache thread-safety explicit. If a Ludii 1.3.14 loader operation is not safe concurrently with Trial setup, serialize that narrow operation; do not serialize the entire Trial once a per-Trial object graph is independent and certified.
 7. Preserve `CompletableFuture` only at the LSP4J/JSON-RPC boundary. Keep coroutine orchestration inside Volvelle's Kotlin service layer.
-8. Delete the separate sidecar and simulation-worker application modules after the unified runtime tests replace their coverage. Keep shared `:service`, `:transport`, and `:diagnostics` modules.
+8. Delete the separate sidecar and simulation-worker application modules after the unified runtime tests replace their coverage. Keep shared `:service`, `:transport`, `:diagnostics`, and the test-only `:test-fixtures` module.
 9. Change `client/prepare-ludii-service.sh` to build and stage one `:runtime:installDist` distribution.
 
 **Implementation record**
@@ -291,7 +291,7 @@ The source already uses `val`, nullable types, immutable DTOs, data/sealed types
 
 **Fixture and agent evidence**
 
-- Added `ludii-service/modules/service/src/test/resources/games/Connect Four.lud` from the exact member `lud/board/space/line/Connect Four.lud` in the Ludii 1.3.14 distribution. The committed file is byte-identical; SHA-256 is `669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72`. The fixture declares version 1.3.14. Source provenance and the Ludii download/license links are recorded beside the fixture.
+- Added `ludii-service/modules/test-fixtures/src/main/resources/games/Connect Four.lud` from the exact member `lud/board/space/line/Connect Four.lud` in the Ludii 1.3.14 distribution. The committed file is byte-identical; SHA-256 is `669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72`. The fixture declares version 1.3.14. Source provenance and the Ludii download/license links are recorded beside the fixture.
 - The default `Modelisation` item is `1D`; the prepared workload explicitly selects `Modelisation/2D` to use the 6×7 board.
 - The existing agent-listing and inspection service methods were exercised against that source and option. Ludii's compatible registry reports `UCT`, `UCT (Uncapped)`, and `Random`. Both UCT names instantiate `search.mcts.MCTS`; the prepared profiles use the exact registered name `UCT`.
 - The inspected defaults for UCT and Random are 1.0 second, unlimited iterations (`-1`), unlimited depth (`-1`), and zero leniency. Both agent paths are `NOT_GUARANTEED` for deterministic replay because their random sources are not controlled by the Context RNG.

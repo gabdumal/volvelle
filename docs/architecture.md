@@ -49,6 +49,7 @@ The Kotlin composition root is consolidated in `:runtime`: one process entry poi
 | SQLite | Durable entities, immutable Simulation configuration, logical Trials, physical Attempts, FIFO queue and execution lease | `client/src-tauri/migrations/` |
 | Kotlin runtime | Ludii loading/inspection/compilation, agent discovery, bounded Trial execution, runtime gate and resource lifecycle | `ludii-service/modules/runtime/` with shared adapters in `modules/service/` and RPC contracts in `modules/transport/` |
 | Kotlin service | Ludii adapters and per-Trial orchestration | `ludii-service/modules/service/` |
+| Kotlin test fixtures | Shared Ludii game resources for service and diagnostics tests; excluded from production distributions | `ludii-service/modules/test-fixtures/src/main/resources/games/` |
 | Kotlin transport | JSON-RPC interfaces and DTOs | `ludii-service/modules/transport/` |
 | Ludii | Game rules, initialization, player/turn progression, registered agents and Trial mechanics | Unmodified external `Ludii-1.3.14.jar` |
 

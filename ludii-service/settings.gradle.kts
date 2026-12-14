@@ -20,9 +20,11 @@ include(
     ":service",
     ":diagnostics",
     ":runtime",
+    ":test-fixtures",
 )
 
 project(":transport").projectDir = file("modules/transport")
 project(":service").projectDir = file("modules/service")
 project(":diagnostics").projectDir = file("modules/diagnostics")
 project(":runtime").projectDir = file("modules/runtime")
+project(":test-fixtures").projectDir = file("modules/test-fixtures")
