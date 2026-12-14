@@ -16,6 +16,8 @@ const EVENT_OF_SIMULATION_DATA_CHANGED = "simulation-data-changed" as const;
 interface EventOfMachineResourceUsage {
   availableMemoryBytes: string;
   cpuUsagePercent: number;
+  effectiveTrialSlotCapacity: number;
+  maximumTrialSlotCapacity: number;
   totalMemoryBytes: string;
   usedMemoryBytes: string;
 }

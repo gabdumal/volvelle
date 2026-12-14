@@ -243,6 +243,35 @@ impl AdmissionOfJvmProcesses {
         &self.inner.plan
     }
 
+    /// Reads current free memory from the same source used by the startup admission plan.
+    /// A cgroup sample is bounded by host headroom when available. A failed cgroup read
+    /// remains unknown instead of silently switching to host memory.
+    pub fn current_available_memory_bytes(
+        &self,
+        available_host_memory_bytes: Option<u64>,
+    ) -> Option<u64> {
+        match self.inner.plan.source_of_memory_limit {
+            SourceOfJvmMemoryLimit::HostAvailableMemory => available_host_memory_bytes,
+            SourceOfJvmMemoryLimit::CgroupV1 | SourceOfJvmMemoryLimit::CgroupV2 => {
+                #[cfg(target_os = "linux")]
+                {
+                    detect_current_cgroup_memory_snapshot(self.inner.plan.source_of_memory_limit)
+                        .map(|snapshot| {
+                            minimum_of_host_and_cgroup_memory_headroom(
+                                snapshot.available_bytes,
+                                available_host_memory_bytes,
+                            )
+                        })
+                }
+                #[cfg(not(target_os = "linux"))]
+                {
+                    None
+                }
+            }
+            SourceOfJvmMemoryLimit::ConservativeFallback => None,
+        }
+    }
+
     /// Maximum simulation workers after keeping one process slot available for the
     /// lazily started inspection/compilation sidecar.
     pub fn maximum_simulation_worker_process_count(&self) -> usize {
@@ -323,6 +352,16 @@ impl AdmissionOfJvmProcesses {
                 .describe_capacity(self.active_process_count())
         )
     }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn minimum_of_host_and_cgroup_memory_headroom(
+    available_cgroup_memory_bytes: u64,
+    available_host_memory_bytes: Option<u64>,
+) -> u64 {
+    available_host_memory_bytes.map_or(available_cgroup_memory_bytes, |host_available| {
+        available_cgroup_memory_bytes.min(host_available)
+    })
 }
 
 fn resolve_maximum_heap_configuration(
@@ -487,6 +526,82 @@ fn read_cgroup_memory_snapshot_for_hierarchy(
 }
 
 #[cfg(target_os = "linux")]
+fn detect_current_cgroup_memory_snapshot(
+    source: SourceOfJvmMemoryLimit,
+) -> Option<SnapshotOfCgroupMemory> {
+    let contents_of_cgroup = fs::read_to_string("/proc/self/cgroup").ok()?;
+    let (cgroup_mount, group_path, name_of_limit_file, name_of_usage_file) = match source {
+        SourceOfJvmMemoryLimit::CgroupV2 => (
+            Path::new("/sys/fs/cgroup"),
+            path_of_cgroup_v2(&contents_of_cgroup)?,
+            "memory.max",
+            "memory.current",
+        ),
+        SourceOfJvmMemoryLimit::CgroupV1 => (
+            Path::new("/sys/fs/cgroup/memory"),
+            path_of_cgroup_v1_memory(&contents_of_cgroup)?,
+            "memory.limit_in_bytes",
+            "memory.usage_in_bytes",
+        ),
+        SourceOfJvmMemoryLimit::HostAvailableMemory
+        | SourceOfJvmMemoryLimit::ConservativeFallback => return None,
+    };
+
+    read_current_cgroup_memory_snapshot_for_hierarchy(
+        cgroup_mount,
+        group_path,
+        name_of_limit_file,
+        name_of_usage_file,
+        source,
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn read_current_cgroup_memory_snapshot_for_hierarchy(
+    cgroup_mount: &Path,
+    group_path: &str,
+    name_of_limit_file: &str,
+    name_of_usage_file: &str,
+    source: SourceOfJvmMemoryLimit,
+) -> Option<SnapshotOfCgroupMemory> {
+    let mut directory = cgroup_mount.join(group_path.trim_start_matches('/'));
+    let mut most_restrictive_snapshot: Option<SnapshotOfCgroupMemory> = None;
+
+    loop {
+        // An explicitly unlimited ancestor does not impose a memory bound. Any
+        // unreadable limit or finite-limit usage sample makes the whole reading
+        // unknown rather than allowing a less restrictive partial hierarchy.
+        let limit_contents = fs::read_to_string(directory.join(name_of_limit_file)).ok()?;
+        if let Some(limit_bytes) = parse_finite_cgroup_limit(&limit_contents) {
+            let current_usage_bytes = fs::read_to_string(directory.join(name_of_usage_file))
+                .ok()?
+                .trim()
+                .parse::<u64>()
+                .ok()?;
+            let snapshot = SnapshotOfCgroupMemory {
+                source,
+                limit_bytes,
+                available_bytes: limit_bytes.saturating_sub(current_usage_bytes),
+            };
+            most_restrictive_snapshot = Some(match most_restrictive_snapshot {
+                Some(previous) => SnapshotOfCgroupMemory {
+                    source,
+                    limit_bytes: previous.limit_bytes.min(snapshot.limit_bytes),
+                    available_bytes: previous.available_bytes.min(snapshot.available_bytes),
+                },
+                None => snapshot,
+            });
+        }
+
+        if directory == cgroup_mount || !directory.pop() {
+            break;
+        }
+    }
+
+    most_restrictive_snapshot
+}
+
+#[cfg(target_os = "linux")]
 fn read_cgroup_memory_snapshot(
     directory: &Path,
     name_of_memory_limit_file: &str,
@@ -558,6 +673,106 @@ mod tests {
             usable_memory_budget_bytes,
             maximum_process_count,
         }
+    }
+
+    #[test]
+    fn runtime_memory_sampling_uses_the_startup_memory_source() {
+        let mut host_plan = plan_for_capacity(2_304 * BYTES_PER_MEBIBYTE, 1);
+        host_plan.source_of_memory_limit = SourceOfJvmMemoryLimit::HostAvailableMemory;
+        let host_admission = AdmissionOfJvmProcesses {
+            inner: Arc::new(InnerOfJvmProcessAdmission {
+                plan: host_plan,
+                active_process_count: AtomicUsize::new(0),
+            }),
+        };
+        assert_eq!(
+            host_admission.current_available_memory_bytes(Some(123)),
+            Some(123)
+        );
+
+        let mut fallback_plan = plan_for_capacity(2_304 * BYTES_PER_MEBIBYTE, 1);
+        fallback_plan.source_of_memory_limit = SourceOfJvmMemoryLimit::ConservativeFallback;
+        let fallback_admission = AdmissionOfJvmProcesses {
+            inner: Arc::new(InnerOfJvmProcessAdmission {
+                plan: fallback_plan,
+                active_process_count: AtomicUsize::new(0),
+            }),
+        };
+        assert_eq!(
+            fallback_admission.current_available_memory_bytes(Some(123)),
+            None
+        );
+        assert_eq!(host_admission.current_available_memory_bytes(None), None);
+    }
+
+    #[test]
+    fn cgroup_headroom_is_never_greater_than_measured_host_headroom() {
+        assert_eq!(
+            minimum_of_host_and_cgroup_memory_headroom(500, Some(300)),
+            300
+        );
+        assert_eq!(
+            minimum_of_host_and_cgroup_memory_headroom(300, Some(500)),
+            300
+        );
+        assert_eq!(minimum_of_host_and_cgroup_memory_headroom(300, None), 300);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn runtime_cgroup_sampling_uses_the_most_restrictive_ancestor_headroom() {
+        let directory = tempfile::tempdir().expect("a temporary cgroup hierarchy should exist");
+        let child = directory.path().join("child");
+        std::fs::create_dir_all(&child).expect("the child cgroup directory should be created");
+        std::fs::write(child.join("memory.max"), "1024")
+            .expect("the child memory limit should be written");
+        std::fs::write(child.join("memory.current"), "256")
+            .expect("the child memory usage should be written");
+        std::fs::write(directory.path().join("memory.max"), "2048")
+            .expect("the parent memory limit should be written");
+        std::fs::write(directory.path().join("memory.current"), "1800")
+            .expect("the parent memory usage should be written");
+
+        assert_eq!(
+            read_current_cgroup_memory_snapshot_for_hierarchy(
+                directory.path(),
+                "child",
+                "memory.max",
+                "memory.current",
+                SourceOfJvmMemoryLimit::CgroupV2,
+            ),
+            Some(SnapshotOfCgroupMemory {
+                source: SourceOfJvmMemoryLimit::CgroupV2,
+                limit_bytes: 1_024,
+                available_bytes: 248,
+            }),
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn runtime_cgroup_sampling_returns_unknown_when_a_finite_limit_usage_read_fails() {
+        let directory = tempfile::tempdir().expect("a temporary cgroup hierarchy should exist");
+        let child = directory.path().join("child");
+        std::fs::create_dir_all(&child).expect("the child cgroup directory should be created");
+        std::fs::write(child.join("memory.max"), "1024")
+            .expect("the child memory limit should be written");
+        std::fs::write(directory.path().join("memory.max"), "2048")
+            .expect("the parent memory limit should be written");
+        std::fs::write(directory.path().join("memory.current"), "256")
+            .expect("the parent memory usage should be written");
+
+        assert_eq!(
+            read_current_cgroup_memory_snapshot_for_hierarchy(
+                directory.path(),
+                "child",
+                "memory.max",
+                "memory.current",
+                SourceOfJvmMemoryLimit::CgroupV2,
+            ),
+            None,
+            "a missing usage sample must not be replaced with a less restrictive parent reading",
+        );
     }
 
     #[test]

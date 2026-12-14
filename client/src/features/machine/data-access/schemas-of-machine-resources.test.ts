@@ -6,6 +6,8 @@ const MEMORY_BYTE_COUNT_ABOVE_UNSIGNED_64_BIT_MAXIMUM = "18446744073709551616";
 const USAGE_OF_MACHINE_RESOURCES = {
   availableMemoryBytes: "13600",
   cpuUsagePercent: 42.5,
+  effectiveTrialSlotCapacity: 4,
+  maximumTrialSlotCapacity: 4,
   totalMemoryBytes: "32000",
   usedMemoryBytes: "18400",
 };
@@ -60,6 +62,31 @@ describe("machine resource usage schema", () => {
       SCHEMA_OF_MACHINE_RESOURCE_USAGE.safeParse({
         ...USAGE_OF_MACHINE_RESOURCES,
         totalMemoryBytes: 32_000,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects an effective Trial-slot capacity above its maximum", () => {
+    expect(
+      SCHEMA_OF_MACHINE_RESOURCE_USAGE.safeParse({
+        ...USAGE_OF_MACHINE_RESOURCES,
+        effectiveTrialSlotCapacity: 5,
+        maximumTrialSlotCapacity: 4,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects negative or fractional adaptive Trial-slot capacities", () => {
+    expect(
+      SCHEMA_OF_MACHINE_RESOURCE_USAGE.safeParse({
+        ...USAGE_OF_MACHINE_RESOURCES,
+        effectiveTrialSlotCapacity: -1,
+      }).success,
+    ).toBe(false);
+    expect(
+      SCHEMA_OF_MACHINE_RESOURCE_USAGE.safeParse({
+        ...USAGE_OF_MACHINE_RESOURCES,
+        maximumTrialSlotCapacity: 1.5,
       }).success,
     ).toBe(false);
   });

@@ -84,6 +84,28 @@ pub struct UsageOfMachineResources {
     pub total_memory_bytes: u64,
     #[serde(serialize_with = "serialize_memory_bytes_as_decimal_string")]
     pub available_memory_bytes: u64,
+    /// The current runtime-admitted Trial ceiling and its immutable startup maximum.
+    pub effective_trial_slot_capacity: u32,
+    pub maximum_trial_slot_capacity: u32,
+    /// Internal signal quality; it is intentionally not part of the frontend event.
+    #[serde(skip)]
+    pub(crate) memory_measurement_is_available: bool,
+}
+
+impl UsageOfMachineResources {
+    pub fn set_trial_slot_capacities(
+        &mut self,
+        effective_trial_slot_capacity: usize,
+        maximum_trial_slot_capacity: usize,
+    ) {
+        let maximum_trial_slot_capacity =
+            u32::try_from(maximum_trial_slot_capacity).unwrap_or(u32::MAX);
+        let effective_trial_slot_capacity =
+            u32::try_from(effective_trial_slot_capacity).unwrap_or(u32::MAX);
+        self.effective_trial_slot_capacity =
+            effective_trial_slot_capacity.min(maximum_trial_slot_capacity);
+        self.maximum_trial_slot_capacity = maximum_trial_slot_capacity;
+    }
 }
 
 fn serialize_memory_bytes_as_decimal_string<S>(
@@ -138,6 +160,9 @@ impl MonitorOfMachineResources {
                 used_memory_bytes: 0,
                 total_memory_bytes,
                 available_memory_bytes: total_memory_bytes,
+                effective_trial_slot_capacity: 0,
+                maximum_trial_slot_capacity: 0,
+                memory_measurement_is_available: false,
             };
         };
 
@@ -151,6 +176,9 @@ impl MonitorOfMachineResources {
             used_memory_bytes: total_memory_bytes - available_memory_bytes,
             total_memory_bytes,
             available_memory_bytes,
+            effective_trial_slot_capacity: 0,
+            maximum_trial_slot_capacity: 0,
+            memory_measurement_is_available: total_memory_bytes > 0,
         }
     }
 }
@@ -187,12 +215,24 @@ mod tests {
     }
 
     #[test]
+    fn memory_measurement_is_unavailable_when_total_memory_could_not_be_detected() {
+        let monitor = MonitorOfMachineResources::new(0);
+        let usage = monitor.sample();
+
+        assert_eq!(usage.total_memory_bytes, 0);
+        assert!(!usage.memory_measurement_is_available);
+    }
+
+    #[test]
     fn serializes_memory_byte_counts_as_exact_decimal_strings() {
         let usage = UsageOfMachineResources {
             cpu_usage_percent: 0.0,
             used_memory_bytes: u64::MAX,
             total_memory_bytes: u64::MAX,
             available_memory_bytes: 0,
+            effective_trial_slot_capacity: 0,
+            maximum_trial_slot_capacity: 0,
+            memory_measurement_is_available: true,
         };
 
         let serialized = serde_json::to_value(usage).expect("resource usage should serialize");
@@ -200,5 +240,23 @@ mod tests {
         assert_eq!(serialized["usedMemoryBytes"], u64::MAX.to_string());
         assert_eq!(serialized["totalMemoryBytes"], u64::MAX.to_string());
         assert_eq!(serialized["availableMemoryBytes"], "0");
+        assert_eq!(serialized["effectiveTrialSlotCapacity"], 0);
+        assert_eq!(serialized["maximumTrialSlotCapacity"], 0);
+        assert!(serialized.get("memoryMeasurementIsAvailable").is_none());
+    }
+
+    #[test]
+    fn trial_slot_capacity_conversion_is_saturating_and_preserves_the_upper_bound() {
+        let capabilities = CapabilitiesOfMachine::detect();
+        let monitor = MonitorOfMachineResources::new(capabilities.total_memory_bytes);
+        let mut usage = monitor.sample();
+        usage.set_trial_slot_capacities(2, 4);
+
+        assert_eq!(usage.effective_trial_slot_capacity, 2);
+        assert_eq!(usage.maximum_trial_slot_capacity, 4);
+
+        usage.set_trial_slot_capacities(5, 4);
+        assert_eq!(usage.effective_trial_slot_capacity, 4);
+        assert_eq!(usage.maximum_trial_slot_capacity, 4);
     }
 }

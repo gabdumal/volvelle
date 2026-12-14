@@ -29,6 +29,7 @@ use crate::{
 };
 
 use super::{
+    adaptive_admission::{PolicyOfAdaptiveTrialAdmission, ReasonOfAdaptiveTrialAdmissionChange},
     model::{
         ConfigurationOfSimulation, EventOfSimulationLifecycle, MappingOfPlayerToAgent,
         PurposeOfTrialSeed, ResultOfTrial, StatusOfSimulation, StatusOfTrial, Trial,
@@ -85,6 +86,7 @@ pub struct CoordinatorOfSimulations {
     controls: Arc<Mutex<HashMap<String, ControlOfSimulationWorker>>>,
     scheduler: Arc<ControlOfSimulationScheduler>,
     memory_admission: Option<AdmissionOfJvmProcesses>,
+    adaptive_trial_admission: PolicyOfAdaptiveTrialAdmission,
 }
 
 fn message_of_operation(error: ErrorOfSimulationOperation) -> String {
@@ -165,6 +167,19 @@ impl CoordinatorOfSimulations {
         database_changes: PublisherOfDatabaseChanges,
         memory_admission: Option<AdmissionOfJvmProcesses>,
     ) -> Self {
+        let minimum_available_memory_bytes = memory_admission.as_ref().and_then(|admission| {
+            admission
+                .plan()
+                .system_application_reserve_bytes
+                .map(|reserve| {
+                    reserve.saturating_add(admission.plan().reservation_per_process_bytes)
+                })
+        });
+        let adaptive_trial_admission = PolicyOfAdaptiveTrialAdmission::new(
+            execution_slot_capacity,
+            minimum_available_memory_bytes,
+        );
+
         Self {
             database,
             database_changes,
@@ -177,12 +192,48 @@ impl CoordinatorOfSimulations {
             controls: Arc::new(Mutex::new(HashMap::new())),
             scheduler: Arc::new(ControlOfSimulationScheduler::new()),
             memory_admission,
+            adaptive_trial_admission,
         }
     }
 
     /// Maximum global Trial concurrency configured for the current application session.
+    /// This is the immutable upper bound; runtime resource pressure may temporarily lower
+    /// the number of Trials that the coordinator is allowed to admit.
     pub fn execution_slot_capacity(&self) -> usize {
         self.worker_pool.capacity()
+    }
+
+    /// Current resource-admitted Trial limit, never greater than the startup capacity.
+    pub fn effective_execution_slot_capacity(&self) -> usize {
+        self.adaptive_trial_admission.current_capacity()
+    }
+
+    /// Feeds a memory sample into the adaptive admission controller. Unknown samples do not
+    /// modify capacity, and the startup topology remains the hard upper bound.
+    pub fn observe_available_memory_for_admission(&self, available_memory_bytes: Option<u64>) {
+        if let Some(change) = self
+            .adaptive_trial_admission
+            .observe_available_memory(available_memory_bytes)
+        {
+            match change.reason {
+                ReasonOfAdaptiveTrialAdmissionChange::MemoryPressure => {
+                    tracing::warn!(
+                        previous_execution_slot_capacity = change.previous_capacity,
+                        effective_execution_slot_capacity = change.current_capacity,
+                        available_memory_bytes = ?available_memory_bytes,
+                        "Reduced new Trial admission after sustained memory pressure"
+                    );
+                }
+                ReasonOfAdaptiveTrialAdmissionChange::MemoryRecovered => {
+                    tracing::info!(
+                        previous_execution_slot_capacity = change.previous_capacity,
+                        effective_execution_slot_capacity = change.current_capacity,
+                        available_memory_bytes = ?available_memory_bytes,
+                        "Restored one Trial admission slot after sustained memory recovery"
+                    );
+                }
+            }
+        }
     }
 
     pub fn process_capacity(&self) -> usize {

@@ -16,6 +16,7 @@ use tokio::sync::watch;
 
 use crate::{
     features::simulations::{
+        adaptive_admission::PolicyOfAdaptiveTrialAdmission,
         model::{
             AssessmentOfRandomSource, ConfigurationOfAgent, EventOfSimulationLifecycle,
             MappingOfPlayerToAgent, RankOfPlayer, ResultOfTrial, SeedabilityOfRandomSource,
@@ -2073,6 +2074,95 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_jvm_shard() {
         completed_trials
             .iter()
             .all(|trial| trial.worker_id() == Some(id_of_worker))
+    );
+    assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
+    coordinator.shutdown_all().await;
+}
+
+#[tokio::test]
+async fn dispatcher_drains_active_trials_and_waits_for_memory_recovery_before_new_claims() {
+    let (_directory, database, id_of_variant) = database_with_variant().await;
+    let id_of_simulation =
+        create_queued_simulation_with_trial_count(&database, id_of_variant, 3).await;
+    let worker = Arc::new(WorkerForCoordinatorTest::new(
+        BehaviorOfTestWorker::GateFirstTrial,
+    ));
+    let worker_for_factory: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
+    let factory: Arc<FactoryOfLudiiTrialWorker> =
+        Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
+    let mut coordinator = CoordinatorOfSimulations::with_worker_pool_topology(
+        database.clone(),
+        factory,
+        1,
+        1,
+        1,
+        crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
+        None,
+    );
+
+    const MINIMUM_AVAILABLE_MEMORY_BYTES: u64 = 2 * 1_073_741_824;
+    const RECOVERY_MARGIN_BYTES: u64 = 512 * 1_073_741_824;
+    const RECOVERY_THRESHOLD_BYTES: u64 = MINIMUM_AVAILABLE_MEMORY_BYTES + RECOVERY_MARGIN_BYTES;
+    coordinator.adaptive_trial_admission = PolicyOfAdaptiveTrialAdmission::new(
+        coordinator.execution_slot_capacity(),
+        Some(MINIMUM_AVAILABLE_MEMORY_BYTES),
+    );
+
+    coordinator.start_scheduler();
+    worker.wait_for_call(1).await;
+    assert_eq!(
+        coordinator.effective_execution_slot_capacity(),
+        coordinator.execution_slot_capacity()
+    );
+
+    // Confirmed pressure closes future admission but does not cancel the running Trial.
+    coordinator.observe_available_memory_for_admission(Some(1));
+    coordinator.observe_available_memory_for_admission(Some(1));
+    assert_eq!(coordinator.effective_execution_slot_capacity(), 0);
+    let running_trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+        .await
+        .unwrap();
+    assert_eq!(
+        running_trials
+            .iter()
+            .filter(|trial| trial.status() == StatusOfTrial::Running)
+            .count(),
+        1
+    );
+
+    worker.release();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+                .await
+                .unwrap();
+            if trials[0].status() == StatusOfTrial::Completed {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the in-flight Trial should finish while new admission is closed");
+
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 1);
+
+    // Three healthy samples reopen one slot, waking the dispatcher without polling.
+    for _ in 0..3 {
+        coordinator.observe_available_memory_for_admission(Some(RECOVERY_THRESHOLD_BYTES));
+    }
+    assert_eq!(coordinator.effective_execution_slot_capacity(), 1);
+    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
+
+    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+        .await
+        .unwrap();
+    assert_eq!(trials.len(), 3);
+    assert!(
+        trials
+            .iter()
+            .all(|trial| trial.status() == StatusOfTrial::Completed)
     );
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
     coordinator.shutdown_all().await;

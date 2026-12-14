@@ -1,3 +1,4 @@
+pub mod adaptive_admission;
 pub mod commands;
 pub mod coordinator;
 pub mod dto;

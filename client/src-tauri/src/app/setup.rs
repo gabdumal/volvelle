@@ -375,6 +375,13 @@ pub fn run() {
                 admission_of_jvm_processes.clone(),
             ));
 
+            // Prime sysinfo's CPU counters before the first published measurement and
+            // seed the adaptive admission policy from the same current memory source
+            // that produced the startup admission plan (host or cgroup).
+            let monitor_of_machine_resources = MonitorOfMachineResources::new(total_memory_bytes);
+            let initial_usage = monitor_of_machine_resources.sample();
+            let admission_for_monitor = admission_of_jvm_processes.clone();
+
             let coordinator = CoordinatorOfSimulations::new(
                 application.handle().clone(),
                 database.clone(),
@@ -384,14 +391,17 @@ pub fn run() {
                 capacity_of_ludii_workers.execution_slot_capacity,
                 admission_of_jvm_processes,
             );
+            let initial_available_memory = admission_for_monitor.current_available_memory_bytes(
+                initial_usage
+                    .memory_measurement_is_available
+                    .then_some(initial_usage.available_memory_bytes),
+            );
+            coordinator.observe_available_memory_for_admission(initial_available_memory);
             tauri::async_runtime::block_on(coordinator.recover_interrupted())?;
             application.manage(coordinator.clone());
 
-            // Prime sysinfo's CPU counters before the first published measurement.
-            // System CPU utilization is derived from two successive samples.
-            let monitor_of_machine_resources = MonitorOfMachineResources::new(total_memory_bytes);
-            monitor_of_machine_resources.sample();
             let handle_of_application = application.handle().clone();
+            let coordinator_for_monitor = coordinator.clone();
             tauri::async_runtime::spawn(async move {
                 let mut interval = tokio::time::interval(Duration::from_secs(
                     INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS,
@@ -402,7 +412,19 @@ pub fn run() {
 
                 loop {
                     interval.tick().await;
-                    let usage = monitor_of_machine_resources.sample();
+                    let mut usage = monitor_of_machine_resources.sample();
+                    let available_memory_for_admission =
+                        admission_for_monitor.current_available_memory_bytes(
+                            usage
+                                .memory_measurement_is_available
+                                .then_some(usage.available_memory_bytes),
+                        );
+                    coordinator_for_monitor
+                        .observe_available_memory_for_admission(available_memory_for_admission);
+                    usage.set_trial_slot_capacities(
+                        coordinator_for_monitor.effective_execution_slot_capacity(),
+                        coordinator_for_monitor.execution_slot_capacity(),
+                    );
                     if let Err(error) =
                         handle_of_application.emit(EVENT_OF_MACHINE_RESOURCE_USAGE, usage)
                     {

@@ -32,6 +32,8 @@ const USED_MEMORY_BYTES = "18400000000";
 const USAGE_OF_MACHINE_RESOURCES = {
   availableMemoryBytes: AVAILABLE_MEMORY_BYTES,
   cpuUsagePercent: CPU_USAGE_PERCENT,
+  effectiveTrialSlotCapacity: COUNT_OF_WORKER_POOL_CAPACITY,
+  maximumTrialSlotCapacity: COUNT_OF_WORKER_POOL_CAPACITY,
   totalMemoryBytes: TOTAL_MEMORY_BYTES,
   usedMemoryBytes: USED_MEMORY_BYTES,
 };
@@ -94,6 +96,39 @@ describe("SectionOfUsage", () => {
     expect(screen.getByText("17.1 / 30.6 GiB")).toBeInTheDocument();
     expect(screen.getByText("Trial execution slots")).toBeInTheDocument();
     expect(screen.getByText("6 / 16")).toBeInTheDocument();
+    expect(screen.queryByText(/Memory pressure is temporarily limiting/)).not.toBeInTheDocument();
+  });
+
+  it("explains when memory pressure temporarily reduces the Trial admission limit", async () => {
+    const handlerOfMachineResourceUsage = {
+      current: null as HandlerOfMachineResourceUsage | null,
+    };
+    listenMock.mockImplementation(
+      async (_event: string, handler: HandlerOfMachineResourceUsage) => {
+        handlerOfMachineResourceUsage.current = handler;
+        return await Promise.resolve(vi.fn());
+      },
+    );
+
+    renderSection();
+    await waitFor(() => {
+      expect(handlerOfMachineResourceUsage.current).not.toBeNull();
+    });
+
+    act(() => {
+      handlerOfMachineResourceUsage.current?.({
+        payload: {
+          ...USAGE_OF_MACHINE_RESOURCES,
+          effectiveTrialSlotCapacity: 2,
+        },
+      });
+    });
+
+    expect(
+      await screen.findByText(
+        "Memory pressure is temporarily limiting new Trials to 2 of 16 slots. Running Trials will finish normally.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("shows a retryable error when the resource event listener cannot be registered", async () => {

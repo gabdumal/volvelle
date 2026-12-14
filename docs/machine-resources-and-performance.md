@@ -1,6 +1,6 @@
 # Machine resources and performance settings
 
-**Status:** Phase 3 process/slot separation is implemented in source; focused Rust and Kotlin validation is pending. Phase 0.5 capped-heap and packaged resource certification remain deferred to Phase 6.
+**Status:** Phase 5's adaptive Trial-admission policy and its machine-resource diagnostics are implemented in source; focused Rust/frontend validation and the architecture freeze commit remain pending. Phase 0.5 capped-heap and packaged resource certification remain deferred to Phase 6.
 **Scope:** Local machine capability detection, the global Trial-slot preference, JVM heap configuration and process-memory admission, JVM shard/slot startup configuration, and the Settings/Usage interfaces.
 
 This document records the implementation that exists in the repository and distinguishes admission estimates from operating-system enforcement. The general system boundaries and simulation scheduling rules remain in the [Architecture guide](architecture.md). Toolchain and acceptance commands are in the [Development guide](development.md). Historical measurements and remaining Phase 0.5 evidence are kept separately in the [backend execution baseline](backend-execution-baseline.md) and [redesign RFC](backend-execution-redesign.md). The comprehensive replacement test and benchmark system is deferred until Phase 6, after the execution architecture is frozen.
@@ -17,7 +17,8 @@ Volvelle exposes one machine-wide setting: the maximum number of concurrently ex
 - `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS` defaults to `1`. Setting it to `2` opts into two coroutine slots per JVM. This remains experimental and production-disabled by default pending Phase 6 certification.
 - Two Trials may share a JVM only when both Rust and Kotlin independently accept the request under the same narrow allowlist: the exact reviewed default Tic-Tac-Toe source, no Option–Item selections, and Random agents assigned to players 1 and 2. Every other workload uses an exclusive process lease and remains the only active Trial in its JVM.
 - The JVM maximum heap is configured separately through `VOLVELLE_JVM_MAX_HEAP_MIB`; the default is 1,536 MiB. The variable accepts a whole-number MiB value from 512 through 65,536.
-- CPU and memory measurements remain read-only. Volvelle does not expose CPU-utilization, thread-count, or CPU-affinity controls.
+- CPU measurements remain informational. Runtime memory headroom additionally gates new Trial admissions: two consecutive samples below the safety threshold reduce the effective slot ceiling by one, severe pressure can close new admission, and three healthy samples above the recovery threshold restore one slot. Running Trials are never preempted.
+- CPU utilization, thread-count, and CPU-affinity controls are not exposed. CPU available parallelism is a startup ceiling; the Phase 5 runtime controller adapts to memory pressure, not transient CPU utilization.
 
 Exactly one Simulation can own the global execution lease at a time. Its Trials are claimed and dispatched by Rust up to the global Trial-slot ceiling. Rust's pool separates the number of JVM processes from the number of logical Trial slots: an allowlisted Simulation may use multiple slots in a JVM, while an unverified Simulation requires a separate otherwise-idle JVM for each active Trial. A Simulation uses one immutable configuration, so all its Trials follow the same classification.
 
@@ -83,27 +84,53 @@ At startup, Tauri opens the Store, detects machine capabilities, creates one sha
 | Operating-system version | `sysinfo`, with the platform name as fallback; shown in Settings |
 | Architecture | Rust's compile-time target architecture; shown in Settings |
 
-The capability snapshot is held in Tauri application state for the session and is not persisted. Available parallelism is an estimate of process-available execution capacity; it is not a physical-core count or a guarantee of CPU throughput. The same startup memory snapshot is used to construct the JVM admission plan; it is not refreshed to rebalance process or slot capacity later in the session.
+The capability snapshot is held in Tauri application state for the session and is not persisted. Available parallelism is an estimate of process-available execution capacity; it is not a physical-core count or a guarantee of CPU throughput. The startup memory snapshot constructs the immutable JVM process-admission maximum. Current host/cgroup memory is sampled separately to downshift or restore the effective Trial-admission ceiling within that maximum; process capacity itself is not resized during the session.
 
 `MonitorOfMachineResources` maintains the `sysinfo::System` sampling state. Tauri primes the CPU counters during setup and then emits `machine-resource-usage` every two seconds. The first sample establishes the CPU baseline and is not sent as a measurement. Subsequent samples contain system-wide CPU utilization and memory measurements. The monitor reuses the startup total-memory value so the Settings and Usage totals remain consistent during the session.
 
-The event payload uses `cpuUsagePercent` as a number and represents `usedMemoryBytes`, `totalMemoryBytes`, and `availableMemoryBytes` as decimal strings. Settings command responses use the same decimal-string representation for 64-bit memory quantities. This avoids losing byte precision when values cross the Rust/TypeScript boundary. The frontend validates event payloads with Zod and formats memory using integer arithmetic in GiB (1 GiB = 1,073,741,824 bytes).
+The event payload uses `cpuUsagePercent`, `effectiveTrialSlotCapacity`, and `maximumTrialSlotCapacity` as numbers and represents `usedMemoryBytes`, `totalMemoryBytes`, and `availableMemoryBytes` as decimal strings. Settings command responses use the same decimal-string representation for 64-bit memory quantities. This avoids losing byte precision when values cross the Rust/TypeScript boundary. The frontend validates event payloads with Zod and formats memory using integer arithmetic in GiB (1 GiB = 1,073,741,824 bytes).
 
-The Usage section combines the live resource event with queue status. It displays system CPU, system memory, and active Trial-slot leases versus the configured global Trial-slot capacity. Queue status refreshes every two seconds to keep slot occupancy current. Other Simulation queries are reconciled by committed-change invalidation and focus/reconnect behavior rather than a recurring polling interval.
+The Usage section combines the live resource event with queue status. It displays system CPU, system memory, the effective-versus-maximum admission limit when memory pressure reduces capacity, and active Trial-slot leases versus the configured global Trial-slot capacity. Queue status refreshes every two seconds to keep slot occupancy current. Other Simulation queries are reconciled by committed-change invalidation and focus/reconnect behavior rather than a recurring polling interval.
 
-## 4. Implementation map
+## 4. Adaptive runtime Trial admission
+
+The startup topology remains fixed for the application session. Its effective Trial capacity is the upper bound supplied by the machine preference, process-available parallelism, configured slots per JVM, and memory-admitted process capacity. Phase 5 adds a runtime memory gate below that ceiling; it does not resize the worker pool or terminate healthy JVMs while a Simulation is running.
+
+The minimum safe headroom threshold is:
+
+```text
+minimum available memory = OS/application reserve + one estimated JVM-process reservation
+recovery threshold = minimum available memory + max(25% of minimum, 256 MiB)
+```
+
+The policy uses current measurements from the same source selected by the startup memory-admission plan. Host-based admission uses current host-available memory. Cgroup v1/v2 admission rereads the selected cgroup hierarchy and uses its current available bytes, bounded by host-available memory when that independent measurement is available. If the selected cgroup measurement fails, the sample is unknown; host RAM is not substituted. When no reliable dynamic source exists, the startup capacity remains unchanged and the existing conservative one-process fallback still applies.
+
+| Observation | Admission action |
+| --- | --- |
+| Two consecutive samples below the minimum threshold | Reduce the effective Trial ceiling by one |
+| Two consecutive pressure samples, with at least one below half the minimum threshold | Set the effective ceiling to zero |
+| Three consecutive samples at or above the recovery threshold | Restore one slot, up to the startup maximum |
+| Sample in the hysteresis band | Reset both sample streaks; do not change capacity |
+| Missing/invalid sample | Preserve current capacity, break both streaks, and do not infer recovery |
+
+The existing two-second machine-resource sampling interval feeds the controller. A capacity reduction only blocks **new** Trial claims. Already-running Trials complete and persist normally. If all active Trials have drained while the effective ceiling is zero, the coordinator waits without holding a Trial/process slot and wakes on a later capacity change or Simulation lifecycle directive. The Simulation retains its place in the FIFO execution lease, so a temporary resource pause does not reorder experiments. The event `machine-resource-usage` reports both `effectiveTrialSlotCapacity` and `maximumTrialSlotCapacity`; the Usage section explains when the effective ceiling is lower. Structured logs record each downshift and recovery.
+
+This conservative controller is a safety/admission mechanism, not proof of a safe heap/RSS envelope or a throughput optimum. Phase 6 must measure aggregate RSS, cgroup behavior, Trial-specific allocation, GC, and useful throughput before any broader same-JVM concurrency default is enabled.
+
+## 5. Implementation map
 
 | Existing path | Responsibility |
 | --- | --- |
 | `client/src-tauri/src/app/setup.rs` | Opens the local Store, detects capabilities, reads the per-JVM slot setting, resolves process/slot capacities, initializes the coordinator, and publishes resource measurements |
 | `client/src-tauri/src/infrastructure/execution_topology.rs` | Parses `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS` and computes the process and global Trial-slot capacities independently |
+| `client/src-tauri/src/features/simulations/adaptive_admission.rs` | Applies memory-pressure downshift and hysteretic slot recovery without preempting active Trials |
 | `client/src-tauri/src/infrastructure/machine_settings.rs` | Versioned Trial-slot preference (retaining the historical worker naming), Store loading/saving, validation, fallback, and requested-capacity calculation |
-| `client/src-tauri/src/infrastructure/machine_resources.rs` | Process parallelism, startup capability snapshot, resource sampling, and event payload serialization |
-| `client/src-tauri/src/infrastructure/jvm_memory.rs` | Explicit heap configuration, cgroup/host memory detection, JVM process admission budget, reservations, and diagnostics |
+| `client/src-tauri/src/infrastructure/machine_resources.rs` | Process parallelism, startup capability snapshot, resource sampling, adaptive-capacity diagnostics, and event payload serialization |
+| `client/src-tauri/src/infrastructure/jvm_memory.rs` | Explicit heap configuration, cgroup/host memory detection, JVM process admission budget, current memory-source sampling, reservations, and diagnostics |
 | `client/src-tauri/src/features/machine/commands.rs` | `get_machine_settings` and `update_simulation_worker_preference` Tauri commands |
 | `client/src-tauri/src/features/machine/dto.rs` | TypeScript-safe machine-settings projection; existing `activeWorkerCapacity` and `workerCapacityAfterRestart` wire names now carry Trial-slot counts |
 | `client/src-tauri/src/features/machine/errors.rs` | Machine-settings command errors |
-| `client/src-tauri/src/features/simulations/coordinator.rs` and `coordinator/dispatch.rs` | Global Simulation scheduling, Trial claiming/persistence, workload classification, and dispatch over logical slots |
+| `client/src-tauri/src/features/simulations/coordinator.rs` and `coordinator/dispatch.rs` | Global Simulation scheduling, Trial claiming/persistence, workload classification, adaptive admission wake-up, and dispatch over logical slots |
 | `client/src-tauri/src/features/simulations/worker_pool.rs` | Owns reusable JVM process shards, per-process slot semaphores, global Trial-slot admission, exclusive leases, retirement, and process-permit lifetime |
 | `client/src-tauri/src/integrations/ludii.rs` | Starts and supervises one JSON-RPC peer per JVM process shard |
 | `client/src-tauri/src/integrations/ludii_simulation.rs` | Rust-facing Trial RPC contract and blocking execution bridge |
@@ -114,7 +141,7 @@ The Usage section combines the live resource event with queue status. It display
 
 The Rust command/DTO declarations are authoritative. After changing a machine command or exported type, regenerate the bindings with the exporter described in the [Development guide](development.md#tauri-api-contracts-and-generated-bindings); do not hand-edit `client/src/shared/api/generated/machine/`.
 
-## 5. API and presentation boundaries
+## 6. API and presentation boundaries
 
 The machine feature exposes two Tauri commands:
 
@@ -135,20 +162,22 @@ The detailed memory assumptions are emitted through backend diagnostics at appli
 
 The Usage section is intentionally separate. It reports live measurements and Trial-slot activity; it is not another settings surface. Both sections avoid implying that Volvelle can enforce CPU or RAM utilization limits.
 
-## 6. Test coverage and remaining validation
+## 7. Test coverage and remaining validation
 
 The source contains focused coverage for the implemented feature:
 
 | Area | Test coverage location |
 | --- | --- |
 | Execution topology parsing and independent process/slot capacity | `client/src-tauri/src/infrastructure/execution_topology.rs` |
-| Parallelism detection and resource measurements | Unit tests in `client/src-tauri/src/infrastructure/machine_resources.rs` |
+| Parallelism detection, resource measurements, and lossless adaptive-capacity diagnostics | Unit tests in `client/src-tauri/src/infrastructure/machine_resources.rs` |
+| Memory-pressure confirmation, severe-pressure stop, hysteretic recovery, and policy notifications | Unit tests in `client/src-tauri/src/features/simulations/adaptive_admission.rs` |
+| Same-source host/cgroup runtime memory sampling | Unit tests in `client/src-tauri/src/infrastructure/jvm_memory.rs` |
 | JVM heap parsing, cgroup/host budgeting, ancestor limits, and atomic process reservations | Unit tests in `client/src-tauri/src/infrastructure/jvm_memory.rs` |
 | Trial-slot preference defaults, validation, clamping, persistence fallback, and serialization | Unit tests in `client/src-tauri/src/infrastructure/machine_settings.rs` |
 | Settings response projection and Trial-slot capacity after restart | Tests in `client/src-tauri/src/features/machine/dto.rs` |
 | Global/local slot bounds, isolated fallback, process-retirement reservation lifetime, and process reuse | Tests in `client/src-tauri/src/features/simulations/worker_pool.rs` |
 | Strict allowlist classification and assignment validation | Tests in `client/src-tauri/src/features/simulations/coordinator/dispatch.rs` |
-| Two Trial requests sharing one JVM shard, with persistence before slot reuse | Coordinator test in `client/src-tauri/src/features/simulations/coordinator/tests.rs` |
+| Two Trial requests sharing one JVM shard, with persistence before slot reuse; zero-admission pause and memory-recovery wake-up | Coordinator tests in `client/src-tauri/src/features/simulations/coordinator/tests.rs` |
 | Resource-event and machine-settings schemas | Tests under `client/src/features/machine/data-access/` |
 | Performance section interactions | `client/src/routes/settings/-sections/section-of-performance.test.tsx` |
 | Usage subscription, rendering, retry, and cleanup | `client/src/routes/simulations/-sections/section-of-usage.test.tsx` |
@@ -158,7 +187,7 @@ The source contains focused coverage for the implemented feature:
 
 The existence of these tests does not imply that they have been executed in a particular environment. Use the frontend, Rust, and Kotlin checks in the [Development guide](development.md#checks-and-tests). Phase 3 source tests are intended to verify process/slot ownership, strict dual-side eligibility, RPC multiplexing, persistence ordering, and retirement semantics. The full replacement testing and performance campaign—including target-topology throughput, seed contract, event tracing, resource timelines, stress/fault controls, and artifact analysis—is deferred until Phase 6, after the architecture is frozen. Historical process-per-worker results are retained as reference evidence only and do not certify same-JVM sharing or the current Rust/Kotlin process/slot topology.
 
-## 7. Explicit limits of the implementation
+## 8. Explicit limits of the implementation
 
 The current feature does not provide:
 

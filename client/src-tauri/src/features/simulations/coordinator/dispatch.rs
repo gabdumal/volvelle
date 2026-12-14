@@ -28,6 +28,7 @@ impl CoordinatorOfSimulations {
         };
         let configuration = simulation.configuration().clone();
         let mut executions = tokio::task::JoinSet::new();
+        let mut receiver_of_adaptive_admission = self.adaptive_trial_admission.subscribe();
         let failure_message = (self.worker_pool.capacity() == 0).then(|| {
             self.memory_admission.as_ref().map_or_else(
                 || "No simulation execution slots are configured.".to_owned(),
@@ -42,7 +43,7 @@ impl CoordinatorOfSimulations {
             // A process shard may expose several logical slots. Non-eligible workloads
             // acquire an exclusive process lease and may temporarily use fewer slots
             // than the global ceiling when the process budget is smaller.
-            while dispatch_enabled && executions.len() < self.worker_pool.capacity() {
+            while dispatch_enabled && executions.len() < *receiver_of_adaptive_admission.borrow() {
                 if !self.is_dispatch_allowed(id, &receiver).await {
                     dispatch_enabled = false;
                     break;
@@ -90,6 +91,13 @@ impl CoordinatorOfSimulations {
                     dispatch_enabled = false;
                     break;
                 }
+                // Memory pressure may have changed while a JVM was starting. Recheck
+                // immediately before the durable Trial claim so no new work slips past
+                // a newly reduced admission ceiling.
+                if executions.len() >= *receiver_of_adaptive_admission.borrow() {
+                    drop(lease);
+                    break;
+                }
 
                 let trial = match self
                     .claim_next_pending_trial_and_publish(
@@ -125,7 +133,43 @@ impl CoordinatorOfSimulations {
             }
 
             if executions.is_empty() {
-                break;
+                if dispatch_enabled {
+                    match operations::has_pending_trial(&self.database, id).await {
+                        Ok(false) => break,
+                        Ok(true) => {
+                            let current_admission_capacity =
+                                *receiver_of_adaptive_admission.borrow_and_update();
+                            if current_admission_capacity == 0 {
+                                // Sustained pressure can temporarily close admission entirely.
+                                // Keep the Simulation lease but hold no Trial/process slot while
+                                // waiting for memory recovery or a lifecycle directive.
+                                tokio::select! {
+                                    changed = receiver_of_adaptive_admission.changed() => {
+                                        if changed.is_err() {
+                                            dispatch_enabled = false;
+                                        }
+                                    }
+                                    changed = receiver.changed() => {
+                                        if changed.is_err()
+                                            || *receiver.borrow() != DirectiveOfSimulationWorker::Continue
+                                        {
+                                            dispatch_enabled = false;
+                                        }
+                                    }
+                                }
+                                continue;
+                            }
+                            break;
+                        }
+                        Err(error) => {
+                            failure_message = Some(message_of_operation(error));
+                            dispatch_enabled = false;
+                            break;
+                        }
+                    }
+                } else {
+                    break;
+                }
             }
 
             tokio::select! {
@@ -216,6 +260,13 @@ impl CoordinatorOfSimulations {
                         // after a lifecycle directive has been observed.
                         dispatch_enabled = false;
                     }
+                }
+                changed = receiver_of_adaptive_admission.changed() => {
+                    if changed.is_err() {
+                        dispatch_enabled = false;
+                    }
+                    // A lower limit stops additional claims on the next pass. A higher
+                    // limit wakes the dispatcher so it can fill newly restored capacity.
                 }
             }
 

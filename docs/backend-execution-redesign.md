@@ -1,6 +1,6 @@
 # Volvelle Backend Execution Redesign RFC
 
-- **Status:** Phase 1 is complete and its tests are reported passing. Phase 2's experimental two-slot prototype and RNG-isolation fix are reported passing. Phase 3 process/slot separation is implemented in source; focused Rust validation is in progress. Phase 3.5's fresh SQLite schema and Trial Attempt persistence are implemented in source; focused Rust validation is pending. Phase 4's bounded immutable source-metadata cache and preparation timing split are implemented in source; focused Kotlin validation is pending. The 2026-12-13 fixed-work and saturation campaigns remain historical process-per-worker references. The comprehensive replacement test/benchmark system is deliberately deferred until after Phase 5 architecture freeze (Phase 6).
+- **Status:** Phases 1–4 are implemented in source, with their focused validation status recorded below. Phase 5's runtime memory-pressure admission policy, resource diagnostics, and final topology rules are implemented in source; focused Rust/frontend validation and the maintainer's identifiable freeze commit remain pending. The architecture is not yet declared frozen. The 2026-12-13 fixed-work and saturation campaigns remain historical process-per-worker references. The comprehensive replacement test/benchmark system is deliberately deferred until after Phase 5 architecture freeze (Phase 6).
 - **Priority:** Concurrent Trial execution and parallel throughput first; memory efficiency and fault isolation are co-equal constraints
 - **Compatibility baseline:** Current Volvelle source snapshot and unmodified Ludii 1.3.14
 - **Hard licensing boundary:** Volvelle must not modify Ludii source, bytecode, or distributed artifacts, and must not maintain a derivative Ludii build
@@ -323,8 +323,8 @@ The runtime portion can be shared within a JVM; Trial state and search allocatio
 - Set explicit JVM heap limits per process.
 - Keep heap limits distinct from process RSS limits; `-Xmx` does not cap metaspace, stacks, code cache, direct buffers, JNI/native allocations, or mapped files.
 - Reserve memory for the OS, frontend, Rust backend, and other applications.
-- Stop admitting new Trials under sustained pressure and use hysteresis before restoring slots.
-- Account for JVM shard health and process-specific memory.
+- Stop admitting new Trials under sustained pressure and use hysteresis before restoring slots. Phase 5 implements this as a memory-headroom controller over the same host/cgroup source used by startup admission; it downshifts only new admissions and never preempts active Trials.
+- Account for JVM shard health and process-specific memory. Process capacity remains the startup maximum; JVMs are started lazily and failed shards are retired as a whole.
 - Support separate JVM shards when a workload requires process isolation or a smaller failure radius.
 - Never increase concurrency solely because CPU logical processor count is high.
 
@@ -495,14 +495,17 @@ The two-slot topology remains experimental and production-disabled by default. A
 
 **Exit for implementation:** bounded reuse mechanisms, deterministic source identity, eviction, and ownership rules are implemented in source. **Validation:** run the focused Kotlin tests on the required JDK 25 toolchain. Their performance value and actual retained-heap effect are measured later in Phase 6.
 
-### Phase 5 — Architecture completion and freeze
+### Phase 5 — Architecture completion and freeze (implementation present; validation and commit pending)
 
-- Complete the process/slot topology, Rust scheduling, RPC multiplexing, JVM supervision, global resource admission, bounded preparation reuse, diagnostics, and safe fallback paths.
-- Implement the intended adaptive topology/resource policy, but keep production concurrency defaults conservative until final acceptance.
+- Complete the process/slot topology, Rust scheduling, RPC multiplexing, JVM supervision, global resource admission, bounded preparation reuse, diagnostics, and safe fallback paths. The implementation retains process permits for JVM lifetime, releases Trial-slot permits only after result persistence, retires a complete shard after transport failure, and keeps non-certified workloads on exclusive process leases.
+- Keep the startup-resolved topology as a hard upper bound. Production remains one slot per JVM by default. The opt-in two-slot topology remains experimental and shares a JVM only for the exact reviewed default Tic-Tac-Toe source with no Option–Item selections and two Random agents assigned to players 1 and 2. All other workloads use an otherwise-idle exclusive JVM shard.
+- Apply a runtime memory-pressure policy to **new Trial admission**, not to running Trials. The threshold is the startup plan's OS/application reserve plus one estimated JVM-process reservation. Two consecutive samples below that threshold reduce the effective Trial ceiling by one; if either sample in the confirmed pressure streak is below half the threshold, the transition closes admission (zero new slots). Three consecutive samples at or above the recovery threshold restore one slot, where the recovery threshold is the pressure threshold plus the greater of 25% of that threshold or 256 MiB. Samples in the hysteresis band reset both streaks. Missing measurements do not imply recovery.
+- Sample the same memory source used by startup admission. Host-based plans use current host-available memory; cgroup plans re-read the selected cgroup hierarchy and conservatively bound it by host-available memory when that measurement is available. A failed cgroup sample stays unknown rather than falling back to host RAM. Existing Trials are never preempted, and a Simulation with pending Trials but zero effective admission retains its FIFO lease while waiting for memory recovery or a lifecycle directive. Process capacity itself remains a startup maximum; the pool starts shards lazily and does not kill healthy shards merely to chase a changing memory sample.
+- Publish the configured maximum and current effective Trial-slot limit with machine-resource events. Record adaptive reductions/recoveries as structured logs. This is operational admission feedback, not the detailed per-JVM event trace and resource campaign reserved for Phase 6.
 - Document the final supported topologies and workload eligibility rules. Freeze the architecture at a clean, identifiable commit before beginning Phase 6.
 - Do not add benchmark-only shortcuts that bypass the production Rust/Kotlin execution path.
 
-**Exit:** architecture implementation and interfaces are complete, documented, and frozen. Phase 6 is not allowed to start until this exit is met.
+**Implementation exit:** the runtime policy, coordinator wake-up path, machine-resource diagnostics, and topology documentation are present in source. **Freeze exit remains pending:** run the focused Rust and frontend checks on their required toolchains, resolve any findings, review the final diff, and create a clean, identifiable maintainer commit. Phase 6 is not allowed to start until that commit exists and the remaining Phase 0.5/3/3.5/4 focused validation requirements have been closed. This source patch does not itself claim that the architecture is frozen.
 
 ### Phase 6 — Replacement test system, final certification, and performance evaluation (deferred)
 
