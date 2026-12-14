@@ -1,36 +1,56 @@
 # Architecture
 
-This document describes the architecture implemented by the current repository snapshot, the invariants the implementation must preserve, and the areas that remain intentionally out of scope. All paths are relative to the repository root.
+This document is the authoritative description of Volvelle's domain, ownership boundaries, persistence invariants, frontend composition, and approved execution architecture. It distinguishes the **approved target** from the transitional implementation currently present in the source tree. The ordered implementation phases and acceptance gates are maintained in [the single-JVM consolidation plan](single-jvm-architecture-consolidation-plan.md).
 
-The current domain model uses structured Option–Item selections across Kotlin/Ludii, SQLite, Rust/Tauri, and the TypeScript frontend. The frontend consumes checked-in Specta-generated contracts; Rust command and DTO declarations remain authoritative, and generated bindings must be regenerated with the documented exporter after any future contract change.
+## 1. Runtime architecture and ownership
 
-The central execution invariant is **one active Simulation at a time, with that Simulation's Trials dispatched through Rust-owned logical trial slots**. The preferred scaling candidate is to place eligible concurrent Trials in one reusable JVM. Separate supervised JVM shards remain available as an experimental isolation comparator or fallback, but sharding is not the preferred production topology. Simulations are serialized by a persistent FIFO queue; eligible Trials may overlap inside one JVM, while unverified workloads occupy an otherwise-idle JVM exclusively.
+### Approved architecture decision
 
-Process count and trial concurrency are separate limits. The default production topology remains one trial slot per JVM. `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS=2` opts into two local coroutine slots, but same-JVM overlap is allowed only for the exact reviewed default Tic-Tac-Toe source with no Option–Item selections and two Random agents mapped to players 1 and 2. Rust and Kotlin independently enforce this allowlist. All other workloads remain supported through exclusive process-slot leases. Production multi-slot defaults remain disabled pending Phase 6 certification. When comparing equal global slot counts, evaluate same-JVM multi-slot execution before adding JVM shards; retain sharding as a measured isolation option rather than an assumed target. Memory and concurrency safety gates are documented separately in the [backend execution redesign](backend-execution-redesign.md) and [Ludii 1.3.14 concurrency audit](ludii-1.3.14-concurrency-audit.md).
+Volvelle will run **one supervised Ludii JVM per desktop application process**. That one runtime serves game inspection, compilation, agent discovery/inspection, and Trial execution through one JSON-RPC endpoint and one connection. There is no JVM shard pool, process-per-Trial path, or isolated-process fallback.
 
-## 1. Application architecture and ownership
+Exactly one Simulation owns the global execution lease at a time. Its Trials use a bounded number of logical slots inside the same JVM. Workloads that have not passed same-JVM concurrency certification run exclusively in that JVM with one Trial active; they do not cause another JVM to start.
+
+Inspection, compilation, and agent-registry operations use an exclusive runtime lease: stop new Trial admission, drain active Trials, perform the operation, then reopen Trial admission. The gate must prevent starvation of waiting exclusive operations. Trial slots may overlap only when the workload has passed the required Ludii and application-level isolation tests.
+
+The single JVM is the failure boundary. If it exits or its RPC stream becomes unusable, all in-flight attempts belonging to that runtime generation are resolved as failed/indeterminate and persisted. Volvelle does not automatically retry a Trial. A later operation may start a new runtime generation.
+
+All application, transport, persistence, and campaign contracts remain **v1**. This is pre-release work: previous development databases and campaign artifacts may be discarded when the refactor changes their shape. Do not introduce v2 endpoints, version-specific DTOs, compatibility readers, forward migrations solely for development data, or fallback paths for old artifacts.
+
+### Target component flow
 
 ```mermaid
-flowchart LR
-    UI[React and TypeScript] -->|Tauri commands| APP[Rust application]
+flowchart TD
+    UI[React and TypeScript] --> APP[Rust and Tauri]
     APP <--> DB[(SQLite)]
-    APP <-->|Content-Length JSON-RPC, lazy startup| SIDE[Kotlin sidecar]
-    APP <-->|Multiplexed JSON-RPC, one connection per JVM shard| POOL[Reusable JVM shard pool + trial slots]
-    SIDE --> LUDII[Ludii 1.3.14]
-    POOL --> LUDII
+    APP <--> SUP[One lazy runtime supervisor]
+    SUP <--> RPC[One Content-Length JSON-RPC connection]
+    RPC <--> JVM[One Kotlin Ludii runtime]
+    JVM --> GATE[Runtime admission gate]
+    GATE -->|exclusive lease| INSPECT[Inspect / compile / agent discovery]
+    GATE -->|bounded leases| SLOTS[Trial slots 1..N]
+    SLOTS --> T1[Independent Game / Context / Trial / AI]
+    SLOTS --> T2[Independent Game / Context / Trial / AI]
+    SLOTS --> TN[Independent Game / Context / Trial / AI]
+    T1 --> STORE[Persist outcome before slot release]
+    T2 --> STORE
+    TN --> STORE
 ```
 
-| Layer | Owns | Code |
-| --- | --- | --- |
-| React/TypeScript | Routes, forms, rendering, UI state, query cache | `client/src/` |
-| Rust/Tauri | Validation, domain rules, commands, persistence, queue, scheduler, lifecycle, process supervision | `client/src-tauri/src/` |
-| SQLite | Durable entities, immutable Simulation configuration snapshots, logical Trials, physical trial Attempts, FIFO queue, and execution lease | `client/src-tauri/migrations/` |
-| Kotlin sidecar | Game source loading/inspection/compilation, game-filtered agent discovery, and selected-agent inspection | `ludii-service/modules/sidecar/` and `:service` |
-| Kotlin simulation worker | Executes bounded concurrent trial requests per JVM shard; the service enforces shared-workload eligibility and exclusive fallback | `ludii-service/modules/simulation-worker/` and `:service` |
-| Kotlin transport | Shared production JSON-RPC interfaces and DTOs | `ludii-service/modules/transport/` |
-| Ludii | Game rules, initialization, player/turn progression, registered agents, and trial mechanics | External `Ludii-1.3.14.jar`; do not modify the JAR |
+### Current source status
 
-Rust is authoritative for Volvelle state and workflow. Kotlin adapts Ludii; it does not create Volvelle domain entities, schedule simulations, persist application data, or aggregate results. The Ludii JAR is an external dependency and must not be modified. Integration behavior belongs in Volvelle's Rust/Kotlin code around Ludii's public APIs.
+The supplied source snapshot has **not yet completed this consolidation**. It still contains separate `:sidecar` and `:simulation-worker` application modules, Rust process-pool/topology abstractions, sidecar-specific memory reservations, and shard-oriented campaign fields. Those are transitional implementation details and removal targets, not approved architecture options. Documentation must not imply that the one-runtime refactor is already implemented.
+
+| Layer | Owns | Current source location / target |
+| --- | --- | --- |
+| React and TypeScript | Routes, forms, rendering, UI state, query cache | `client/src/` |
+| Rust and Tauri | Domain rules, commands, SQLite, FIFO, Trial claims, persistence, runtime supervision and resource admission | `client/src-tauri/src/`; replace the worker pool with one runtime supervisor |
+| SQLite | Durable entities, immutable Simulation configuration, logical Trials, physical Attempts, FIFO queue and execution lease | `client/src-tauri/migrations/` |
+| Kotlin runtime | Ludii loading/inspection/compilation, agent discovery, bounded Trial execution, runtime gate and resource lifecycle | Target `ludii-service/modules/runtime/`; currently split across `modules/sidecar/` and `modules/simulation-worker/` |
+| Kotlin service | Ludii adapters and per-Trial orchestration | `ludii-service/modules/service/` |
+| Kotlin transport | JSON-RPC interfaces and DTOs | `ludii-service/modules/transport/` |
+| Ludii | Game rules, initialization, player/turn progression, registered agents and Trial mechanics | Unmodified external `Ludii-1.3.14.jar` |
+
+Rust remains authoritative for Volvelle state and workflow. Kotlin adapts Ludii; it does not own the Simulation queue, durable persistence, or application-level scheduling. Do not modify Ludii source, bytecode, or its distributed JAR.
 
 ## 2. Domain model
 
@@ -53,7 +73,7 @@ Project
 - An **Origin definition** is a durable configuration source extracted from the Ludii description: either `Default game` or a named ruleset. It records one base Item for every Option and, for each Option, whether its selection is fixed or may vary among a declared set of Items. Every Default game definition is fixed. A fixed definition permits only its base Item. A variation definition permits its base Item and the Items declared by its variations. A ruleset's displayed name is its Ludii name; it is not expanded with variation combinations. Origin definitions are independent of compiled Variants and survive Variant deletion.
 - A **Variant** is one successfully compiled, complete Option–Item selection for a Prototype: exactly one Item per Option. It stores those selections, a canonical fingerprint, editable name/notes, and activation state. It can be associated with zero or more Origin definitions. Each Variant–Origin pair is unique; its associations are the complete set of definitions that allow that exact selection. Variant names are optional and unique within a Prototype.
 - A **simulation** is an independent experimental run associated with a variant. Its execution snapshot includes the variant's immutable source/options, player-to-agent assignments, requested trial count, turn cap, per-agent settings, runtime versions, and internal randomness assessments. Trial game seeds are separate immutable attributes of the individual trial rows, not Simulation configuration. Its name and notes are editable annotations; the execution snapshot is immutable after creation. Identical configurations are allowed and represent distinct runs.
-- A **trial** is the independently executable unit. Trials have stable identities/numbers and can finish in any order. Every trial receives a fresh signed 64-bit game seed directly from the operating-system CSPRNG; the seed is persisted before dispatch, immutable, and unique among the Trials belonging to the same Simulation. Separate Simulations may independently use the same 64-bit value. Exactly one logical trial-slot lease owns a running trial at a time; several leases may refer to one JVM process only for a workload admitted by both execution adapters.
+- A **trial** is the independently executable unit. Trials have stable identities/numbers and can finish in any order. Every trial receives a fresh signed 64-bit game seed directly from the operating-system CSPRNG; the seed is persisted before dispatch, immutable, and unique among the Trials belonging to the same Simulation. Separate Simulations may independently use the same 64-bit value. Exactly one logical Trial-slot lease owns a running Trial at a time. Multiple leases may refer to the one runtime only when the workload is admitted by both the Rust scheduler and Kotlin runtime gate.
 
 Rust validates names and notes by extended grapheme clusters. Project, prototype, variant, and simulation names use the shared name limit (40 graphemes); required names have a minimum of one grapheme. Notes allow 4,000 graphemes. Prototype source filenames are limited to 200 graphemes before normalization and 200 UTF-8 bytes afterward. Source text must be nonblank and is otherwise preserved exactly.
 
@@ -102,7 +122,7 @@ The project command performs an internal cooperative teardown sequence, distinct
 
 The persistence transaction contains no worker execution and remains short; cooperative worker teardown happens before it begins. The same internal process is used for Variant deletion.
 
-## API operations and response boundaries
+## 3. API operations and response boundaries
 
 API request/response types are contracts for operations, not DTO copies of domain entities. Rust/Tauri command declarations are authoritative; Specta generates the TypeScript transport bindings. Preserve generated `_Serialize`/`_Deserialize` names and use meaningful application-facing aliases only where they improve clarity. Prefer operation-specific request/response names and contextual list projections; do not create entity-mirror DTOs or collection wrappers. The [development guide](development.md#tauri-api-contracts-and-generated-bindings) documents the conventions, generation, and verification workflow.
 
@@ -119,7 +139,7 @@ Simulation route identity belongs to the details read projection, not the immuta
 
 Simulation business operations are exposed through `features/simulations/operations/mod.rs`, which keeps the shared request, summary, queue-status, and error types and re-exports the established operation names. Its implementation is divided by responsibility: `creation.rs` owns creation, annotation updates, and deletion; `reads.rs` owns entity/list/history reads and summary aggregation; `queue.rs` owns FIFO listing, activation, and queue status; and `lifecycle.rs` owns Simulation transitions and trial start/claim/finalization/skip operations. The preserved operation tests live in `operations/tests.rs`. These modules continue to delegate to the existing persistence API; SQL and transaction ownership remain in `features/simulations/persistence/`.
 
-## 3. Persistence and database invariants
+## 4. Persistence and database invariants
 
 SQLite runs in WAL mode with an eight-connection SQLx pool and a five-second busy timeout. WAL supports concurrent readers, while SQLite intentionally serializes writers. Volvelle therefore persists only meaningful domain boundaries: Simulation lifecycle changes, atomic trial claims plus Attempt creation, and trial result plus Attempt completion. No transaction is held across JSON-RPC, coroutine waits, Ludii execution, or move playback. Intermediate moves, AI decisions, search trees, slot occupancy, process handles, and live telemetry remain in Rust/Kotlin memory; large diagnostic outputs belong in files with a durable catalog only when that feature is introduced.
 
@@ -127,7 +147,7 @@ SQLite runs in WAL mode with an eight-connection SQLx pool and a five-second bus
 
 Rust owns validation and uniqueness. Names are normalized to Unicode NFD, full case-folded, and normalized again for canonical uniqueness keys. SQLite foreign keys and indexes enforce ownership and uniqueness. Triggers prevent updates and direct deletion of immutable prototype source, Options and Items, Origin definitions, Origin allowed-Item rows, Variant selections, and Variant–Origin attributions; they also enforce complete inspection/selection boundaries, simulation execution configuration, queue/lease consistency, and trial lifecycle constraints. Prototype inspection rows are inserted only through the atomic prototype-creation persistence operation; no separate completion marker or post-creation insertion workflow exists. Variant–origin associations are reconciled from the immutable definitions during every create-or-reuse operation.
 
-The current SQLx schema is created directly by `001_initial_schema.sql`; the previous database was dropped before Phase 3.5, and the obsolete second migration was removed. The logical trial row has no process/slot columns. `trial_attempts` records process-instance UUIDs and slot indexes, with a non-unique process lookup index and a partial unique index allowing at most one active Attempt per trial. Trial rows and responses contain no process identity. A claim returns the exact Attempt ID, and every terminal update targets that Attempt ID in the same transaction as the logical trial update. SQLite WAL and short claim/result transactions allow concurrent readers and bounded serialized writes; live execution state remains in Rust/Kotlin memory. The storage boundary and schema decisions are documented in [Persistence and artifact storage redesign](persistence-redesign.md).
+The current SQLx schema is created directly by `001_initial_schema.sql`; the previous database was dropped before Phase 3.5, and the obsolete second migration was removed. The logical Trial row has no process/slot columns. In the transitional source, `trial_attempts` records a process-instance UUID and slot index; the single-runtime target retains only a runtime-generation identity and slot index where execution provenance is useful. A partial unique index allows at most one active Attempt per logical Trial. Trial rows and responses contain no runtime identity. A claim returns the exact Attempt ID, and every terminal update targets that Attempt ID in the same transaction as the logical Trial update. SQLite WAL and short claim/result transactions allow concurrent readers and bounded serialized writes; live execution state remains in Rust/Kotlin memory.
 
 The current schema retains normalized Options, Items, Origin definitions, Variants, selections, and Origin associations. Inspection data is reconstructed from normalized relationships; Variant configuration is represented by selected Option–Item pairs, and default selections are derived from the Default game Origin. Before public release, `001_initial_schema.sql` is the only canonical schema and may be edited directly. Local databases are disposable and should be reset when the schema changes; do not add compatibility migrations or preserve development data. Introduce forward migrations only after released user data requires an upgrade path.
 
@@ -148,7 +168,7 @@ Project, Prototype, and Variant persistence use SQLx runtime query APIs with par
 
 Use short, atomic write transactions for lease changes, trial claims, finalization, prototype-plus-materialization insertion, and deletion. Never hold a SQLite transaction while a Kotlin worker executes a trial.
 
-## 4. Application routes and frontend composition
+## 5. Application routes and frontend composition
 
 The TanStack Router route tree is generated from `client/src/routes/`. The root route is a small, data-independent Overview page that provides a stable recovery destination. The global simulation queue has its own page at `/simulations/`, with a parent route that owns its development-aware queue-data loader.
 
@@ -340,287 +360,90 @@ Simulation creation loads compatible agents in the TanStack Router route loader 
 - Machine preferences are persisted locally through `tauri-plugin-store`, not SQLite. The machine commands expose the stored trial-slot preference, the application-start machine-capabilities snapshot, active global trial-slot capacity for the current session, and the effective capacity that will apply after restart. Saving a custom preference validates it against the startup available-parallelism snapshot and does not resize the running topology. The UI explicitly communicates the restart requirement. The runtime `CapabilitiesOfMachine` type is kept internal; `CapabilitiesOfMachineForSettings` is the Specta-safe command projection. Counts cross the API as `u32`, while 64-bit memory byte totals cross both command and event boundaries as decimal strings to preserve exact byte values. Both Settings and Usage format those strings with the same integer-arithmetic conversion to GiB.
 - The frontend machine data-access adapter calls the generated Specta `commands` functions and validates their responses against Zod schemas typed with the generated serialized contracts. Direct-response commands are wrapped in the validated executor's standard success result; typed-result commands retain their generated error contract. This keeps Settings queries fully typed rather than passing untyped `invoke<unknown>` results into TanStack Query.
 
-## 5. Simulation scheduling and execution
+## 6. Simulation scheduling and lifecycle
 
-### 5.1 Two scheduling levels
+There are two scheduling levels:
 
-The application has two distinct scheduling levels:
+1. **Simulation FIFO:** a persistent FIFO queue. Exactly one Simulation owns the global execution lease.
+2. **Trial dispatcher:** while that Simulation owns the lease, Rust claims pending Trials and dispatches them up to the effective global slot ceiling in the single Ludii runtime.
 
-1. **Simulation queue:** a persistent FIFO queue. Exactly one simulation may own the global execution lease at a time. Trials from different simulations do not overlap.
-2. **Trial dispatcher:** while a simulation owns the lease, the dispatcher sends its pending trials to available logical trial slots across reusable JVM shards. Multiple trials from that simulation may be in flight concurrently.
+The runtime also exposes an exclusive operation lease for inspection, compilation, and agent discovery. An exclusive operation first closes Trial admission, waits for all active Trial leases to drain, performs its Ludii operation, then releases the gate. Waiting exclusive operations must not starve behind new Trial requests.
 
 ```mermaid
 flowchart TD
-    CREATE[Create simulation] --> QUEUE[Persistent FIFO queue]
-    QUEUE --> SCHED[Global simulation scheduler]
-    SCHED --> LEASE[Acquire exclusive execution lease]
-    LEASE --> ACTIVE[One active simulation]
-    ACTIVE --> DISPATCH[Parallel trial dispatcher]
-    DISPATCH --> POOL[Reusable bounded JVM shard pool]
-    POOL --> SHARD1[JVM shard 1]
-    POOL --> SHARD2[JVM shard 2]
-    SHARD1 --> SLOT1[Trial slot 1]
-    SHARD1 --> SLOT2[Trial slot 2: allowlisted only]
-    SHARD2 --> SLOT3[Exclusive Trial slot]
-    SLOT1 --> RESULTS[Persist results and replenish free slots]
-    SLOT2 --> RESULTS
-    SLOT3 --> RESULTS
-    RESULTS --> DONE{Simulation resolved?}
+    CREATE[Create Simulation] --> FIFO[Persistent FIFO]
+    FIFO --> LEASE[Acquire one Simulation lease]
+    LEASE --> ACTIVE[One active Simulation]
+    ACTIVE --> DISPATCH[Dispatch up to N Trial slots]
+    DISPATCH --> JVM[One Ludii JVM]
+    JVM --> RESULT[Persist Trial result before slot release]
+    RESULT --> DONE{All Trials resolved?}
     DONE -->|No| DISPATCH
-    DONE -->|Yes| RELEASE[Release execution lease]
-    RELEASE --> QUEUE
+    DONE -->|Yes| RELEASE[Release Simulation lease]
+    RELEASE --> FIFO
 ```
 
-A newly created simulation is queued automatically. The scheduler activates the oldest eligible queued simulation when the execution lease is available. There is no manual Start action.
+A Trial slot is released only after its terminal outcome has been persisted. Trial claiming is atomic: verify the Simulation lease and dispatch state, select the next pending Trial in stable trial-number order, mark it running and create its Attempt, commit, then send the RPC request. Execution occurs outside a SQLite transaction. Completion/failure is persisted before the slot is made available again.
 
-### 5.2 Concurrency and parallelism
+Simulation states are `queued`, `running`, `pausing`, `paused`, `completed`, `cancelled`, and `failed`. Trial states are `pending`, `running`, `completed`, `truncated`, `cancelled`, `failed`, and `skipped`.
 
-- **Concurrent trials** are multiple trial executions in flight at the same time whose lifetimes overlap.
-- **Parallel trials** are trials physically executing at the same time on available CPU resources. They may run in separate JVM processes or, for an allowlisted workload, in separate execution threads within one JVM.
-- **Process capacity** is the maximum number of supervised JVM worker shards admitted by the process/memory budget.
-- **Trial-slot capacity** is the application-wide ceiling on simultaneously leased Trials, subject to the local slots available on the shard and the workload's shared/exclusive classification.
-- A **shared lease** consumes one global slot and one local shard slot; multiple shared leases can use one JVM only for the exact Kotlin/Rust-certified allowlist.
-- An **isolated lease** marks an otherwise-idle JVM shard exclusive for one trial. An unverified workload can run in parallel with other shards but never overlaps another trial in its own shard.
-- **Simulation queue** serializes simulations. Only one simulation may own the execution lease.
-
-Focused tests prove logical slot overlap and coordinator persistence ordering; they do not alone prove simultaneous CPU execution or useful throughput. The 2026-12-13 repeated process-per-worker saturation campaign measured the historical process-per-trial topology at 1/2/4 JVMs. Those reports are retained as reference evidence only; they do not validate same-JVM sharing or the current process/slot topology. The Phase 5 architecture-freeze marker records all focused gates as passed. Phase 6 production-path testing and performance campaigns are now in progress; production multi-slot defaults remain disabled until certification is complete.
-
-### 5.3 Reusable JVM shard pool and logical trial slots
-
-Rust currently owns one application-wide pool of supervised JVM workers, a global trial-slot semaphore, a per-process trial-slot semaphore, and the shared JVM memory-admission controller. A JVM process permit represents process lifetime and its heap-plus-native memory reservation; it is not a trial lease. A trial-slot lease represents one in-flight RPC request and is released only after its result has been persisted. The pool can supervise several JVMs, but the preferred scaling experiment is to admit multiple certified Trials to one JVM first; additional JVM shards are retained for isolation, failure containment, or a measured resource/throughput advantage, not as the default architectural goal.
-
-At startup, Volvelle detects process-available parallelism with `std::thread::available_parallelism()` (falling back to one when the platform cannot report it), creates the JVM memory plan, loads the machine-local trial-slot preference from Tauri Store, and reads `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS` (one local slot by default, two for the experimental topology). It reserves one process from the total memory-admitted JVM count for the lazy inspection/compilation sidecar. Given `S` requested global trial slots, `Pmax` simulation processes left by memory admission, and `N` slots per process, Rust resolves:
-
-```text
-process_capacity = min(S, Pmax)
-execution_slot_capacity = min(S, process_capacity * N)
-```
-
-The process count may therefore be greater than `ceil(execution_slot_capacity / N)` because it deliberately leaves enough process permits for non-shareable workloads to use one isolated JVM each. The user preference controls the global trial-slot ceiling; the JVM process count is controlled independently by memory admission. The effective trial-slot capacity can be zero when no worker JVM is admissible.
-
-| Property | Behavior |
+| Operation | Contract |
 | --- | --- |
-| User preference | Maximum global concurrently leased trial slots (`all_available` or `limited`) |
-| JVM process capacity | Requested slots clamped by JVM process/memory admission, after the sidecar reserve |
-| Slots per JVM | 1 by default; 2 only with `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS=2` |
-| Shared workload | Exact source/selection/assignment allowlist; consumes one local and one global slot per trial |
-| Other workloads | Valid workloads remain supported through exclusive process leases, one active trial per JVM shard |
-| Worker startup | Lazy; every JVM spawn reserves against the shared admission controller |
-| Worker lifetime | Reused until unhealthy, retired, or application shutdown |
+| Create | Persist the immutable execution snapshot and pending Trials, then append to the FIFO tail. |
+| Pause | Stop new dispatch, drain all in-flight Trial requests, persist outcomes, transition to `paused`, and release the Simulation lease. |
+| Resume | Change `paused` to `queued`; the Simulation returns at the FIFO tail. |
+| Cancel | User cancellation is available from `paused`; preserve completed results and skip remaining pending Trials. |
+| Complete | Complete only when all requested Trials are `completed` or `truncated`. |
+| Fail | Stop dispatch, drain other active Trials, preserve successful results, skip pending Trials, transition to `failed`. |
+| Delete | Delete only terminal Simulations after the runtime control entry is released; Trial history cascades. |
+| Runtime failure | Fail all in-flight attempts from that runtime generation, persist outcomes, retire the JVM, and do not automatically retry Trials. |
+| Shutdown | Stop admission, drain or resolve active work, persist it, leave the Simulation paused when appropriate, then stop the JVM. |
 
-The two-slot eligibility predicate is intentionally duplicated at the Rust dispatch and Kotlin service boundary. Rust uses it to select shared versus isolated leases; Kotlin independently validates the request and compiled game before it executes a request concurrently. The currently reviewed case is the exact Tic-Tac-Toe source fingerprint, no Option–Item selections, and exactly two Random assignments mapped to players 1 and 2. The Kotlin worker opts into per-trial seeded Context copies for that allowlisted path. This is not a general Ludii thread-safety certification. Other agents/games continue normally but receive an exclusive local process lease.
+The initial implementation should keep one slot as the conservative default. A workload receives additional slots only after its exact game source, Option–Item selections, agent assignments/configuration, random-source behavior, and mutable Ludii state ownership have been reviewed and tested. An uncertified workload remains exclusive in the same JVM.
 
-Each JVM shard owns one bidirectional Content-Length JSON-RPC connection. Rust clones the LSP peer to issue multiple requests concurrently; request identifiers correlate responses even when Trials complete out of order. The Kotlin worker's coroutine service applies its own bounded slot admission and exclusive-request gate as defense in depth. There is one `Peer` and stdout/event reader per process, not one process/connection per trial.
+## 7. Trial seeds and randomness
 
-The `trialSlots` value in `machine-settings.json` is the canonical persisted preference key. Settings/Usage and the Tauri contracts use trial-slot terminology consistently. The settings fields are `activeTrialSlotCapacity` and `trialSlotCapacityAfterRestart`; queue fields are `countOfLeasedTrialSlots` and `trialSlotCapacity`. These values count logical trial slots, not JVM processes. Process counts remain internal Rust supervision/resource-admission quantities.
+When a Simulation is persisted, Rust generates a fresh signed 64-bit game seed for every Trial directly from the operating system's cryptographically secure random source. The seed is independent per Trial; it is not derived from a Simulation master seed, Trial number, hash, process, runtime generation, slot, thread, coroutine, dispatch order, or clock.
 
-Available parallelism is an operating-system/runtime estimate and is not necessarily the physical core count. Preferences are stored in `machine-settings.json` through the Tauri Store plugin under the application data directory; they are not stored in SQLite. Changes are persisted immediately but affect the running topology after application restart. If the Store cannot be opened or its preference value is invalid, startup falls back to `all_available` rather than failing. The preference does not cap CPU utilization, JVM-internal threads, or CPU affinity. Every sidecar and worker JVM receives an explicit `-Xmx` from `VOLVELLE_JVM_MAX_HEAP_MIB` and reserves the estimated heap-plus-native memory cost through the same Rust admission controller. This budget is an admission estimate, not an OS-enforced RSS limit; see [Machine resources and performance settings](machine-resources-and-performance.md).
+The seed is stored in `trials_of_simulation.seed_of_game` before dispatch. SQLite requires a seed on every Trial, enforces uniqueness within one Simulation, and prevents changes after insertion. Different Simulations may reuse the same numeric seed. The Kotlin runtime applies the exact persisted seed to the initial Ludii Context RNG and records that applied value in its event trace.
 
-A JVM transport failure retires the complete shard. All active request leases on that process resolve through their own RPC futures and are persisted as failed; unrelated shards are not terminated. Trial requests are not automatically retried. The process's memory reservation remains retained until the final outstanding lease reference is dropped, even after the shard is removed from the reusable pool.
+This controls the root Context RNG, not every source of randomness in every Ludii agent. The built-in Random agent uses `ThreadLocalRandom`; its decisions are not reproducible from the Volvelle Trial seed. Volvelle does not promise deterministic replay or identical outcomes across runs.
 
-The `infrastructure::machine_resources` module provides read-only machine capability detection and system-wide resource sampling. Hardware facts include CPU model, physical and logical processor counts, available parallelism, memory capacity/availability, OS version, and architecture. The detected capability snapshot is managed in Tauri state for Settings reads, supplies the total-memory baseline to the live monitor, and is used to create the startup JVM memory plan; it is not persisted. The `infrastructure::jvm_memory` module uses finite cgroup v2/v1 limits on Linux when available, otherwise host available/physical memory, and uses a one-process fallback when no reliable limit is found. It reserves the configured `-Xmx` plus estimated native/JVM overhead and an OS/application reserve before each JVM spawn. The estimate and source assumptions are emitted in backend diagnostics, and the same atomic admission controller is shared by the inspection sidecar and simulation shards. This does not enforce actual RSS or dynamically rebalance the pool. Memory byte counts in both the Settings command and `machine-resource-usage` event cross the frontend boundary as exact decimal strings; the frontend uses one integer-arithmetic formatter to display GiB (1 GiB = 1,073,741,824 bytes). Live measurements report system-wide CPU utilization and memory usage. These measurements are observational and are not persisted in SQLite. A Rust background task primes the CPU counters, then publishes `machine-resource-usage` every two seconds. CPU utilization is derived from successive samples; the first sample is used only to establish the baseline and is not published.
+For fixed-work experiments, the harness creates a fresh random per-Trial seed plan and pairs that plan across slot counts within each workload/repetition. The plan is persisted for safe resume. A new campaign receives new seeds. Paired benchmark inputs do not imply deterministic agent decisions.
 
-### 5.4 Trial dispatch and persistence
+## 8. Ludii 1.3.14 integration and concurrency boundary
 
-The dispatcher fills every available worker slot with a pending trial from the active simulation. Whenever a worker finishes, its result is persisted and another pending trial is dispatched if the simulation still accepts work.
+Use the unmodified Ludii 1.3.14 artifact. All integration behavior belongs in Volvelle's Kotlin adapter around public Ludii APIs.
 
-Trial claiming is atomic:
+- **Per-Trial object ownership:** every active Trial owns its own `Game`, `Context`, `Trial`, RNG state, agent instances, search state, and result. Never share a mutable `Game` or agent instance between active Trials.
+- **Context RNG copies:** the audited Ludii `Context` copy constructor may use a process-wide static RNG. The adapter must use the supported seeded-copy path where required and test that Context copies created for concurrent Trials do not share mutable RNG state.
+- **Random agent:** Ludii's built-in Random agent uses `ThreadLocalRandom`; Volvelle's game seed does not seed that source. Record this limitation rather than claiming deterministic agent output.
+- **UCT/MCTS:** Ludii MCTS owns mutable search state and an executor; its default thread count is one but it supports nested parallelism. Start Connect Four UCT with one search thread per Trial so the Volvelle Trial-slot count is the only initial parallelism dimension. Increase nested agent threads only after separate measurement and oversubscription tests.
+- **AI registry:** the registry is static. Volvelle may read it and construct fresh agents, but must not mutate/register agents while Trials execute.
+- **Game loading:** `Game.start()` stores state on a Game instance. Load/compile a distinct Game for each Trial. Serialize only the narrow loader operation if the Ludii loader's static path is not concurrency-safe; do not serialize the entire Trial unnecessarily.
+- **Cancellation:** Ludii model/agent calls are synchronous. Coroutine cancellation cannot preempt a blocked call. Observe cancellation at safe adapter checkpoints; a call that does not return requires retiring the single runtime, which affects all in-flight Trials.
 
-1. Verify that the simulation owns the execution lease and accepts dispatch.
-2. Select one pending trial in stable trial-number order.
-3. Mark it running and associate it with the assigned worker.
-4. Commit the claim before sending the RPC request.
-5. Execute the trial outside the database transaction.
-6. Persist the result/failure and update progress before dropping the trial-slot lease; only then return the global and process-local permits and replenish capacity.
+The single runtime gate protects loader/global Ludii operations from Trial execution when required. Runtime tests must cover inspection before Trials, Trials before later inspection, and exclusive-operation starvation prevention.
 
-Multiple trials in one simulation may be `running` simultaneously. A trial must never be claimed by two workers. Aggregation uses stable trial identity/number, not execution or completion order. A simulation completes only when all requested trials have resolved successfully as `completed` or `truncated`.
+## 9. Machine settings and resource ownership
 
-## 6. Lifecycle, recovery, and shutdown
+The user-facing machine preference remains a global Trial-slot preference (`all_available` or a positive `limited` count), persisted in Tauri Store rather than SQLite. Hardware facts are a startup snapshot; live CPU/memory/slot usage belongs in the Usage view. Memory values crossing the Tauri boundary remain exact decimal byte strings and are formatted consistently in GiB.
 
-Simulation states:
+The approved target has one JVM memory reservation, not a process-count budget. Remove the sidecar reservation, process-capacity calculation, per-process semaphores, and process-count settings/diagnostics. The effective slot ceiling is the minimum of the user preference, OS-available parallelism, workload certification, and the memory budget for the one JVM plus application/OS headroom. The JVM heap must not be set equal to the cgroup hard limit.
 
-`queued`, `running`, `pausing`, `paused`, `completed`, `cancelled`, `failed`.
+Machine-settings implementation details, cgroup sampling, campaign resource attribution, and the planned 16 GiB / 8-vCPU benchmark environment are documented in [Testing and performance](testing-and-performance.md).
 
-Trial states:
+## 10. Consolidation acceptance boundary
 
-`pending`, `running`, `completed`, `truncated`, `cancelled`, `failed`, `skipped`.
+The following changes are required before the repository can be described as single-JVM-only:
 
-| Operation | Behavior |
-| --- | --- |
-| Create | Persist the immutable execution snapshot and pending trials, then enqueue automatically at the FIFO tail. |
-| Pause | Persist `pausing`, stop dispatching new trials, drain all already in-flight trial RPCs, persist their results, transition to `paused`, release the lease, and let the next queued simulation run. |
-| Resume | Change `paused -> queued`; the SQL trigger appends it to the FIFO tail. It dispatches Trials only when it reaches the head and acquires the global Simulation lease. |
-| Cancel | Available to the user only from `paused`; preserve completed results, skip remaining pending trials with `simulationCancelled`, and transition to `cancelled`. |
-| Complete | Transition to `completed` only when every requested trial is completed/truncated and none is unresolved. |
-| Fail | Stop new dispatch after a trial failure, drain other in-flight trials, preserve successful results, skip pending trials, transition to `failed`, and release the lease. |
-| Delete | Delete only `completed`, `cancelled`, or `failed` simulations after any worker-control entry has been released; trial history cascades with it. |
+1. Introduce one Kotlin runtime composition root and one distribution. It exposes existing inspection, compilation, agent, and Trial RPC operations through one endpoint. Delete the separate sidecar and simulation-worker application entry points after their tests are moved to the unified runtime.
+2. Replace Rust's worker/shard pool with one lazy runtime supervisor, one child process, one JSON-RPC peer, one runtime generation ID, one memory reservation, and one bounded Trial-slot allocator.
+3. Remove process-count/slot-per-process abstractions, shard IDs and shard artifacts, isolated-process fallback, sidecar process reserve, and `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS`. Keep the persisted Trial-slot preference as the only user-facing capacity setting.
+4. Preserve persistence-before-slot-release, unique immutable per-Trial seeds, out-of-order RPC correlation, pause/drain, crash handling, no automatic Trial retry, and v1 contracts.
+5. Reset disposable development databases and discard old campaign artifacts after breaking schema/artifact changes. Keep all schema/API/campaign labels at v1; do not add compatibility readers or migrations for pre-release artifacts.
+6. Run the complete frontend, Rust, Kotlin, runtime integration, and packaged lifecycle checks before starting new performance campaigns.
 
-`pausing` is a durable transitional state, not a user-selectable action. It keeps the Pause control disabled while already-running trials drain. The worker pool can execute several Trials concurrently across JVM shards and, for allowlisted workloads, within one JVM shard, so Pause is acknowledged only after **all** in-flight Trials have returned and their results have committed. If every requested trial resolves while Pause is draining, `completed` wins. If an in-flight trial fails, the Simulation becomes `failed` after the other in-flight trials are drained. If one JVM shard fails, every active request on that shard resolves as failed; other shards continue draining independently.
+The next representative workload is the supplied Connect Four Ludii description. It offers a `Modelisation` Option with 1D and 2D Items; the intended standard board is the 2D 6×7 configuration. Its metadata mentions `Connect Four_ai`, but that does not establish the exact registered UCT agent name or its parameters. Inspect the game through Ludii, confirm the selected Option–Item configuration, discover the exact UCT agent via the registry, capture its defaults/limits, and fingerprint the final `.lud` source before registering the fixture. Begin with UCT versus Random, then UCT self-play; keep UCT internal threads at one per Trial initially.
 
-Project and Variant deletion use an internal coordinator teardown operation rather than broadening the user-facing Cancel command: queued work is cancelled without starting; active work is paused cooperatively and then cancelled once paused; paused work is cancelled immediately. Parent rows are not deleted until all corresponding worker-control entries have been released.
-
-The initial failure policy is fail-fast for dispatch, not destructive cancellation of already-running trials. One failed trial stops new dispatch while other active trials are allowed to finish. A failed JVM process is retired and replaced; the pool and simulation are not automatically failed if the affected trial can be recorded and the remaining active trials resolved.
-
-Interrupted trials are not automatically retried. On abrupt startup recovery, persisted `running` trials are marked failed and the corresponding `running` or `pausing` Simulation becomes `failed`; this does not pretend an unfinished trial was paused. `queued` and `paused` Simulations remain persisted. Orderly shutdown requests Pause for active execution, drains and persists its results, leaves the Simulation `paused`, preserves queued work, and only then shuts down reusable JVM shards. A paused Simulation is resumed only by an explicit user action.
-
-## 7. Seeds, randomness, and repeated configurations
-
-When a Simulation is persisted, Rust generates a fresh signed 64-bit game seed for every trial directly from the operating system's cryptographically secure random source. Seed generation is independent per trial: no Simulation master seed, trial-number derivation, hash, worker identity, shard ID, process ID, dispatch order, completion order, or clock value is used as the seed source. The seed is stored in `trials_of_simulation.seed_of_game` before dispatch. SQLite requires a seed on every trial, enforces uniqueness within one Simulation, and prevents the seed from changing after insertion. Different Simulations may reuse the same numeric seed.
-
-The coordinator sends the exact persisted trial seed to the Kotlin worker. The worker applies it to the initial Ludii `Context` RNG through the supported API and records the applied value in its event trace. This is a per-trial game-RNG input, not an application-wide deterministic-replay feature. Some Ludii agents, including the built-in `Random` agent, use independent randomness that Volvelle cannot control through the public APIs in use; distinct trial seeds therefore do not guarantee repeatable agent decisions or identical outcomes.
-
-The Phase 6 harness also generates fresh per-trial seeds from the OS CSPRNG. For a fair topology comparison, it persists the seed plan in the campaign manifest and reuses the same warm-up seeds and corresponding measured-trial seeds across topologies within each workload/mode/repetition group. Saturation points with different work sizes use prefixes of the same measured seed list. Resuming a campaign reuses its persisted plan; a newly created Simulation or campaign receives fresh seeds. This pairing controls one benchmark input and does not claim deterministic game or agent replay.
-
-A repeated creation with identical visible settings creates a new Simulation ID and a new set of per-trial seeds. Do not deduplicate Simulations by configuration fingerprint or seed. Request idempotency for transport retries is separate from intentional repeated creation.
-
-## 8. Player assignments and Ludii integration
-
-The simulation configuration assigns one selected registered agent to each Ludii player position. The same registered algorithm may be assigned to multiple players, but each player/trial receives an independent agent instance. Assignments remain fixed across trials; Volvelle does not rotate player assignments or override Ludii's starting mover/turn progression.
-
-A game may itself change player-to-agent mappings during play (for example, through a swap action). Preserve Ludii behavior and record mappings at initialization and completion; player identity and agent identity must not be conflated when attributing outcomes. A per-move mapping timeline is not currently stored.
-
-### 8.1 Sidecar discovery and selected-agent inspection
-
-The sidecar is a separate, lazy-started JVM process. Its production JSON-RPC operations include:
-
-- `game.inspect`
-- `game.compile`
-- `ludii.listAgentsForGame`
-- `ludii.inspectAgents`
-
-Agent handling is deliberately split into two operations:
-
-1. `ludii.listAgentsForGame` materializes/loads the variant's game snapshot and obtains compatible registered names from Ludii's `AIRegistry.generateValidAgentNames(game)`. The Kotlin request carries structured Option–Item selections; Kotlin resolves them at the Ludii boundary. The result includes the configured game's name, player count, compatibility flags, randomness assessment, and registered agent names. These are runtime discovery details, not persisted game metadata, and the response is cached in a bounded sidecar cache keyed by source and canonicalized Option–Item selections. The Rust caller passes the immutable Option–Item name pairs from the Variant snapshot.
-2. `ludii.inspectAgents` instantiates only the selected registered names through `AIRegistry.fromRegistry(name)` to inspect defaults and internal diagnostics. Successful results are cached by registered name.
-
-Simulation creation repeats compatibility validation against the current game snapshot before persisting assignments. It stores the four inspected execution defaults (seconds/move, iterations/move, search depth, and leniency) beside each assignment in the immutable configuration snapshot. Explicit user overrides remain separate and continue to be the values passed as overrides to the trial worker. The details page resolves each column from the explicit override first, otherwise from the captured defaults, and displays the resulting value as ordinary cell text without distinguishing its source. It never re-reads defaults from the current registry for an existing Simulation. Every assignment has a required captured-defaults object, while each default value may be null when Ludii reports no value; the cell uses the same em-dash placeholder as other unavailable table values. Do not replace the game-filtered registry with classpath scanning, and do not exclude otherwise compatible agents because their complete random behavior cannot be classified. The frontend uses stable registered names as option labels; inspected friendly names/metadata do not change the selected value.
-
-The Rust commands that perform synchronous JSON-RPC waits run through Tauri's blocking pool. The sidecar's stdout response reader must remain schedulable on the async runtime; blocking that runtime thread while waiting for the response can make the first request time out even when Ludii work itself finishes quickly.
-
-### 8.2 Trial worker
-
-The simulation worker is a separate JVM application. It exposes `simulation.executeTrial`, receives one trial request, materializes/loads the source and structured Option–Item selections, creates fresh game/context/agent state, executes the trial, and returns one structured result. Rust observes child-process events for local liveness checks; no health-check RPC is exposed. The worker does not own the queue, lifecycle, persistence, or aggregation. The logical Trial row does not store a JVM identity. Each physical execution is recorded in `trial_attempts`, which stores a process-instance UUID and local slot index; multiple active Attempts may share one process UUID. Trial responses expose no worker/process ID. Consumers needing physical execution attribution query the Attempt identified by the claim result; database uniqueness applies to one active Attempt per logical trial, never one active trial per JVM.
-
-The worker enforces the requested maximum-turns-per-player limit in its execution loop. It supplies the configured per-agent timing/iteration/depth/leniency values through the Ludii APIs used by the executor. A turn-cap hit produces a `truncated` trial with no winner/ranking for that unfinished trial.
-
-Within the service module, `ExecutorOfLudiiTrial` is the orchestration façade for one trial. `ValidatorOfLudiiTrialRequest` checks runtime versions and request bounds before agent construction. `FactoryOfLudiiTrialAgents` creates the per-assignment adapters, tracks decision/time metrics, and closes initialized delegates in reverse order while preserving cleanup failures as suppressed exceptions. `ExecutorOfLudiiTrialPlayback` owns Ludii model-step progression and per-player turn-limit accounting. `MapperOfLudiiTrialResult` translates the final Ludii state and collected metrics into completed/truncated transport outcomes. These collaborators remain internal to the service module; they do not change the worker RPC or move queue, lifecycle, or persistence ownership into Kotlin.
-
-Both Kotlin applications use LSP4J JSON-RPC with Content-Length framing. Each process has an independent peer. The simulation worker multiplexes requests up to its configured trial-slot capacity; same-JVM execution is restricted by the adapter-side workload allowlist. Rust remains responsible for application-level scheduling across JVM shards.
-
-LSP4J's default Gson configuration serializes Kotlin enums as integer ordinals. The shared launcher must override that adapter for protocol enums and emit the explicit string values expected by Rust Serde (for example, `defaultGame`, `ruleset`, `fixed`, and `variation`). Test this through LSP4J's `MessageJsonHandler` Gson builder, not a standalone `Gson`, because standalone Gson does not reproduce LSP4J's enum adapter.
-
-Kotlin transport DTOs declare required, non-null JSON fields with `@RequiredJsonFields`; the production launcher installs `RequiredJsonFieldsTypeAdapterFactory` on the `MessageJsonHandler` Gson builder before decoding RPC payloads. Nullable fields are left outside the required-field declaration only when the corresponding Rust contract uses an `Option`. The custom trial-outcome adapter reuses the same configured Gson instance for nested result values, retaining required-field validation and strict string-enum decoding. Keep these annotations aligned with the actual Kotlin and Rust DTO types, and test omissions through the production Gson configuration.
-
-The finite cross-language enums are Origin kind, Origin selection mode, and trial termination reason. Pin every serialized string spelling in bidirectional tests on both sides. Trial outcome statuses (`completed`, `truncated`, and `failed`) are a separate tagged union and retain their `status` discriminator and status-specific required fields.
-
-Each JVM entry point captures stdout for JSON-RPC and redirects `System.out` to stderr before constructing any Ludii-backed services. Preserve this ordering: a library initialized before redirection could retain the original stdout stream and corrupt Content-Length response frames with diagnostic output.
-
-The launcher requires Java 25 or newer and packages the Ludii 1.3.14 JAR with each independent runtime distribution. The JAR itself is an external local dependency and must not be edited.
-
-### 8.3 Ludii behavior verified against 1.3.14
-
-The following findings come from runtime probes and inspection of the matching Ludii source archive. They describe tested fixtures, not guarantees for every game or agent.
-
-| Game | Tested behavior | Finding |
-| --- | --- | --- |
-| Tic-Tac-Toe | Alternating, deterministic | Same-seed controlled-agent and uniform-fallback traces replayed. |
-| Gavalata | Stochastic, four players | Same-seed traces replayed; the tested different seed changed the trace. |
-| Minesweeper | Randomized setup | Context seeding reproduced the initial state hash. |
-| Rock-Paper-Scissors | Simultaneous decisions | Both active players received decisions in one step. |
-| Broken Line | Player swap | Mapping changed from `1→1, 2→2` to `1→2, 2→1`. |
-
-Different seeds can legitimately produce the same outcome. A differing trace in one experiment is evidence, not a guarantee.
-
-`State.playerToAgent(playerId)` maps a player position to the agent slot currently controlling it. Ludii rankings are indexed by player ID (index zero is unused); rank `1.0` is best and shared ranks can be fractional. Map player outcomes to agent identities using the recorded initialization/completion mappings.
-
-`Move.toString()` is human-readable, not a structured trial format. `Move.toTrialFormat(null)` round-tripped through `Move(String)` for the tested fixtures. Validate serialized moves with the exact Ludii version used to write and read them.
-
-`Model.interruptAIs()` signals active agents through `wantsInterrupt` and waits for their threads to finish, but cannot forcibly stop an agent that ignores the signal. Ludii exposes `unpauseAgents()` but no matching public `pauseAgents()` API. Volvelle therefore pauses only between trials: it stops dispatching new trials, drains every in-flight RPC, persists the results, and then releases the Simulation lease. The public lifecycle has no forceful-cancellation path; reusable JVM workers remain alive across pause/resume and are shut down only after graceful application shutdown has drained active work.
-
-Diagnostic probes live in `:diagnostics` and are not included in the production sidecar or worker distributions. Production game/agent adapters live in `:service`.
-
-## 9. Established decisions and known follow-up
-
-The following decisions are established and should not be reopened without new requirements:
-
-- **Prototype source immutability:** a prototype's Ludii description never changes. Inspected Options, Items, and Origin definitions are immutable for that prototype's lifetime. A different description is represented by a new prototype, not a source revision or replacement operation.
-- **Randomness:** Volvelle does not guarantee deterministic replay. The game-context seed and internal randomness assessments remain useful metadata, but agent randomness may be independent and uncontrolled.
-- **Rust–Kotlin JSON-RPC contracts:** Rust and Kotlin remain co-developed and packaged together. Each side keeps its own serialization and contract tests; no separate shared JSON-fixture system is planned.
-- **Architecture boundaries:** document ownership and dependency direction and enforce them through review. No automated architecture-boundary verification script is planned.
-- **Execution settings:** the global trial-slot ceiling remains application-level configuration, not per-simulation execution data. Users configure the machine-wide trial-slot preference in Settings; per-simulation slot settings are not exposed.
-- **Manual variant activation:** New variants default to Included in the workspace. Users may choose Hidden before creating the variant; this default does not change the activation state of existing variants.
-
-The coordinated simulation creation, lifecycle, resource-cleanup, notification, and effective player-assignment defaults implementations are present in the repository. The remaining work described here is validation, not an unimplemented migration: run the complete toolchain checks and exercise packaged multi-window/two-process behavior using the procedure in the [Development guide](development.md#packaged-simulation-acceptance).
-
-## 10. Verification strategy and remaining validation
-
-The repository contains tests at the boundaries that own each behavior:
-
-- **Frontend:** focused tests for form schemas, API response validation, query/cache behavior, simulation status rules, resource loading, and critical submission/deletion flows. The suite intentionally does not attempt to test every presentational component or routine rendering detail.
-- **Rust:** domain rules, SQLite constraints/migrations, FIFO activation, exclusive Simulation lease acquisition, atomic trial claims, JVM process supervision, global and per-shard trial-slot acquisition/reuse/retirement, lifecycle transitions, concurrent dispatch, cancellation races, recovery, and shutdown.
-- **Kotlin:** Ludii source inspection/compilation, game-filtered agent discovery, selected-agent inspection, trial execution, JSON-RPC contracts, and real worker-process behavior.
-
-Concurrency and parallel execution have different proof requirements. A deterministic Rust fake-worker test blocks two trial requests concurrently, observes two `running` rows, releases results, and verifies that a freed logical slot receives the next trial. The Phase 3 coordinator test additionally proves that two allowlisted Trials are leased to one JVM shard and persist before those slots are reused. Kotlin tests cover local shared/exclusive admission, request-ID correlation for out-of-order RPC responses, and concurrent requests through one real worker process. Performance and speedup still require the Phase 6 campaign; concurrency tests are not performance evidence.
-
-Run the complete local checks from the [development guide](development.md) before merging or packaging. The repository includes focused coverage for persistent FIFO order, single-lease acquisition, idle scheduler wakeup, trial dispatch and pause draining, resume-to-tail, paused-only cancellation, shutdown/recovery, watcher coalescing/data-version detection, frontend listener cleanup/scoped invalidation, and Kotlin agent cleanup/worker reuse. These tests establish intended boundary behavior only when the suites are executed successfully. Also run the packaged acceptance procedure in the development guide: verify updates across windows and two app processes sharing one supported local database, confirm orderly shutdown leaves no child JVM, and measure idle IPC/database activity rather than inferring runtime behavior from source alone.
-
-## 11. Known limitations and deferred capabilities
-
-The following are not current product guarantees or implemented features:
-
-1. **Agent parameters:** the worker currently supports its explicit execution-limit/leniency fields, but does not expose arbitrary typed parameters from every Ludii agent.
-2. **Companion source assets:** prototypes preserve the `.lud` source text; a general manifest/materialization model for companion image/data assets is not implemented.
-3. **Per-move mapping history:** player-to-agent mappings are recorded at initialization and completion, not after every move.
-4. **Partial trial traces:** abrupt process termination may leave a failed trial without a partial move trace; cooperative checkpoints are not generally available. Normal Pause drains complete trial RPCs and does not interrupt an active trial.
-5. **Variant-list scaling:** large variant lists do not yet have a separately designed resource ceiling/pagination contract.
-6. **Deeper randomness diagnostics:** internal seedability assessments are best-effort observations, not an exhaustive proof of all random sources or deterministic replay.
-7. **Performance/resource policy:** a five-repetition saturation baseline covers nine workloads at 1/2/4 JVMs on one host. Explicit heap settings and Rust-owned aggregate JVM memory admission are now implemented, but the supplied baseline predates the heap cap and does not validate it. Fixed-work measurements, capped-heap GC/RSS/failure/tail-latency benchmarks, memory-admission stress tests, JFR/NMT/allocation diagnostics, additional host profiles, and shared-JVM measurements remain outstanding. The global trial-slot ceiling is still a CPU-parallelism preference clamped by a startup JVM process-memory estimate and the configured slots per shard, not a benchmark-derived optimum or an OS-enforced memory limit. Same-JVM sharing remains limited to the narrow experimental allowlist. End-to-end stage instrumentation and a narrower Kotlin–Ludii adapter are not implemented in this snapshot.
-8. **Simulation notifications:** Rust publishes scoped `simulation-data-changed` invalidations after commits and watches SQLite sidecar activity to detect commits made through other SQLite connections. Each frontend WebView subscribes once at app level, invalidates scoped query prefixes, and reconciles Simulation queries on focus/reconnect; simulation queries do not use recurring refetch intervals except for the global queue-status query, which refreshes every two seconds to keep trial-slot occupancy current for the Usage section. Automated tests cover listener cleanup, scoped invalidation, filesystem-event coalescing, and `data_version` change detection. Packaged multi-window/two-process acceptance and an idle IPC/database activity measurement remain outstanding; see the procedure in the Development guide. Native watcher behavior is intended for supported local filesystems, not arbitrary network filesystems.
-9. **Kotlin execution adapter:** agent default-limit reflection still occurs during action selection, and the Ludii `startNewStep(...)` call remains a direct positional invocation. These are current implementation details; isolating them further may be useful if future Ludii adapter requirements justify it.
-10. **Performance settings UI and API:** machine-local trial-slot preference persistence, startup application, memory-clamped trial-slot capacity (including zero), the trial-slot Usage presentation, system resource events, and the Settings Performance section are implemented. Rust exposes the machine settings commands through Specta, and the frontend validates their responses through its machine data-access layer. Effective heap and admission assumptions are reported through backend diagnostics. Regenerate the machine TypeScript bindings with the documented exporter after Rust contract changes; per-simulation worker settings are not planned.
-
-## 12. Code map
-
-The map below lists directories and files that exist in this source snapshot. Some optional feature folders (`model/`, `forms/`, `views/`, `hooks/`, or `state/`) exist only where the feature has that responsibility; they are not required scaffolding for every feature.
-
-```text
-client/src/routes/                              File-based TanStack routes and route-owned page composition
-client/src/routes/**/route.tsx                  Route/layout definitions
-client/src/routes/**/index.tsx                  Index-page definitions
-client/src/routes/**/-*/                       Colocated route-private components, hooks, and helpers
-client/src/app/composition/                     Development scenario registry and cross-route composition
-client/src/app/query/                            Application QueryClient configuration
-client/src/app/router/                           Router configuration and fallback adapters
-client/src/features/{machine,projects,prototypes,simulations,variants}/ Feature-owned domain/data-access code
-client/src/features/*/data-access/              Tauri adapters, queries, mutations, and response schemas
-client/src/features/*/development/              Feature-owned development fixtures
-client/src/features/*/forms/schemas/             Feature form schemas where present
-client/src/features/{simulations,variants}/model/ Framework-independent domain definitions where present
-client/src/features/simulations/views/            Reusable simulation views
-client/src/shared/api/                            Tauri command execution, generated bindings, and validation
-client/src/shared/api/generated/{machine,projects,prototypes,simulations,variants}/ Specta-generated command bindings
-client/src/shared/components/                     Reusable collections, feedback, layout, navigation, resources, and UI primitives
-client/src/shared/development/                    Development scenario runtime and validation
-client/src/shared/forms/                          Shared form fields, controls, layout, and schemas
-client/src/shared/{diagnostics,hooks,lib,mutation,providers,query,router}/ Shared application infrastructure
-client/src/test/                                  Frontend test setup and shared test helpers
-client/src/routeTree.gen.ts                       TanStack Router generated route tree
-client/src-tauri/src/app/                          Rust/Tauri setup, state, and database watcher
-client/src-tauri/src/features/{machine,projects,prototypes,simulations,variants}/ Rust feature commands, domain types, operations, validation, and persistence
-client/src-tauri/src/features/simulations/coordinator/ Simulation scheduler, dispatch, lifecycle, and tests
-client/src-tauri/src/features/simulations/operations/ Simulation operation façade and responsibility modules
-client/src-tauri/src/features/simulations/persistence/ Simulation SQL mapping and persistence responsibilities
-client/src-tauri/src/infrastructure/               SQLite, machine capabilities/settings, resource monitoring, and logging
-client/src-tauri/src/integrations/                 Kotlin process supervision and JSON-RPC adapters
-client/src-tauri/src/shared/                       Shared Rust domain and messaging helpers
-client/src-tauri/migrations/                       Append-only SQLx migrations for the relational model
-client/src-tauri/tests/                            Rust integration tests for schema and domain workflows
-ludii-service/modules/transport/                   Production JSON-RPC interfaces and DTO contracts
-ludii-service/modules/service/                     Ludii adapters, agent services, and trial executors
-ludii-service/modules/sidecar/                     Long-lived sidecar application entry point
-ludii-service/modules/simulation-worker/           Reusable one-trial JVM worker entry point
-ludii-service/modules/diagnostics/                 Diagnostic probes and integration tests, not production runtime code
-docs/                                               Architecture, development, machine-resource, persistence, and execution-redesign documentation
-```
-
-The build-time Ludii dependency directory `ludii-service/modules/service/libs/` is not included in the source archive. Restore `Ludii-1.3.14.jar` there before building the Kotlin service; the matching source JAR is optional reference material. Runtime JVM distributions and staged Tauri resources under `client/src-tauri/resources/ludii-service/` are generated by `client/prepare-ludii-service.sh` and are not checked-in source directories.
+No new benchmark campaign should run until the single-runtime consolidation, UCT fixture review, multi-slot correctness certification, resource admission, and lifecycle acceptance are complete. The final target slot ladder is 1, 2, 4, and 8 inside the same JVM; the planned larger host profile is 16 GiB cgroup memory and eight available virtual CPU cores, with the heap and abort thresholds selected from measured Connect Four UCT working-set evidence.

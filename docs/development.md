@@ -40,7 +40,7 @@ From `client/`:
 pnpm tauri dev
 ```
 
-The Tauri `beforeDevCommand` performs the full development preparation sequence:
+The Tauri `beforeDevCommand` performs the full development preparation sequence. The first step still builds the transitional split runtime; it will become one `:runtime` distribution after the approved consolidation:
 
 1. `prepare-ludii-service.sh` builds the Kotlin sidecar and simulation-worker distributions and stages their runtime libraries under `src-tauri/resources/ludii-service/`.
 2. The Rust `export_bindings` binary regenerates Specta TypeScript API bindings.
@@ -55,7 +55,7 @@ To build a desktop package, run from `client/`:
 pnpm tauri build
 ```
 
-The Tauri `beforeBuildCommand` stages the Kotlin distributions, regenerates API bindings, checks/builds the frontend, and then packages the app resources.
+The Tauri `beforeBuildCommand` currently stages both transitional Kotlin distributions, regenerates API bindings, checks/builds the frontend, and then packages the app resources. The consolidation will replace this with the single runtime distribution.
 
 ## Tauri API contracts and generated bindings
 
@@ -102,7 +102,7 @@ The current schema stores logical Trial state in `trials_of_simulation` and phys
 
 SQLite is configured for WAL mode, an eight-connection pool, and a five-second busy timeout. WAL allows readers to proceed alongside a writer, but SQLite still serializes writers. Keep write transactions short: claim a Trial and insert its Attempt atomically, then release the transaction before any worker RPC or Ludii execution; persist the result and finish the Attempt in another short transaction. Never persist individual moves, AI decisions, coroutine state, slot heartbeats, or high-frequency machine telemetry. Those belong in Kotlin/Rust memory or file-backed diagnostics when explicitly needed.
 
-The storage boundaries and schema decisions are defined in [Persistence and artifact storage redesign](persistence-redesign.md). Update Rust persistence queries, domain row mappings, and schema integration tests together whenever the schema changes. Focused tests must cover fresh initialization, concurrent claims, same-process multi-slot Attempts, Attempt completion/interruption, deletion cascades, foreign-key integrity, and WAL/busy-timeout configuration. The Phase 6 benchmark and stress harness is implemented; the Phase 5 freeze marker and focused validation statuses are recorded, and live campaigns provide the remaining production certification evidence.
+The storage boundaries and schema decisions are defined in [Architecture](architecture.md#4-persistence-and-database-invariants). Update Rust persistence queries, domain row mappings, and schema integration tests together whenever the schema changes. Focused tests must cover fresh initialization, concurrent claims, single-runtime multi-slot Attempts, Attempt completion/interruption, deletion cascades, foreign-key integrity, and WAL/busy-timeout configuration. The production-path validation harness is documented in [Testing and performance](testing-and-performance.md); new performance campaigns remain deferred until the single-runtime refactor is complete.
 
 Use `snake_case` SQL identifiers and keep names consistent with domain ownership. Rust persistence row types should describe mapped records rather than mirror table names mechanically. Preserve composite foreign keys where they establish that an Option, Item, Origin, or Variant belongs to the same Prototype. Prototype source and inspection remain atomic; do not store duplicate JSON copies of normalized inspection data or Ludii-native setting strings.
 
@@ -147,6 +147,8 @@ pnpm audit deprecations
 Review package names and install scripts with `pnpm approve`; do not blindly approve unknown scripts. Resolve peer warnings against the installed package versions and their documented compatibility rather than forcing a version with an override. A deprecation notice is distinct from a build failure: identify whether the deprecated package is direct or transitive and plan its supported replacement.
 
 ## Checks and tests
+
+The full test layers, benchmark artifact contract, resource policy, and post-refactor acceptance order are described in [Testing and performance](testing-and-performance.md).
 
 ### Frontend
 
@@ -366,7 +368,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-features
 ```
 
-The Rust toolchain is selected by `rust-toolchain.toml`. Rust owns application rules, Tauri commands, SQLite persistence and migrations, the global simulation scheduler, lifecycle coordination, and JVM worker/process plus Trial-slot supervision. The preferred architecture is one reusable JVM with multiple certified Trial slots; separate JVM shards remain an experimental isolation comparator or fallback, not the default target. The [backend execution baseline guide](backend-execution-baseline.md) records historical measurements of the previous process-per-Trial topology; the current production-path validation harness is implemented in the [backend testing redesign](backend-testing-redesign.md). The Phase 5 architecture-freeze marker and focused validation statuses are recorded; Phase 6 campaigns now provide the remaining production certification evidence.
+The Rust toolchain is selected by `rust-toolchain.toml`. Rust owns application rules, Tauri commands, SQLite persistence and migrations, the global Simulation scheduler, lifecycle coordination, Trial-slot supervision, and (in the transitional source) JVM process-pool supervision. The approved target is one reusable Ludii JVM with bounded Trial slots and no sharded or isolated-process execution. The current source still contains the older sidecar/worker split; see [Architecture](architecture.md#1-runtime-architecture-and-ownership) for the target and transitional boundary. The campaign runner and artifact contract are described in [Testing and performance](testing-and-performance.md).
 
 The Phase 6 harness's synthetic tests require only Python's standard library. Run them from the repository root:
 
@@ -377,9 +379,11 @@ python3 scripts/run_backend_validation.py --help
 python3 scripts/run_backend_validation.py run --config scripts/backend-validation/final-architecture.json --dry-run
 ```
 
-The dry-run prints the full matrix and marks topologies that fail the current memory preflight as `REFUSED`; it never launches workers. A real campaign additionally requires the JDK 25+ runtime, installed simulation-worker distribution, Ludii 1.3.14 JAR, Rust toolchain, reviewed workload, and Phase 5 freeze marker with `status: frozen` and all five focused validation statuses marked `passed`. The architecture commit field is informational provenance; campaign eligibility does not depend on Git ancestry or worktree cleanliness. Do not mark the freeze status complete until the listed focused validations have actually passed.
+The dry-run prints the configured matrix and marks points that fail the current memory preflight as `REFUSED`; it never launches runtime processes. A real campaign also requires the JDK 25+ runtime, the current Kotlin distributions, the Ludii 1.3.14 JAR, the Rust toolchain, a reviewed workload, and the Phase 5 freeze marker with `status: frozen` and all five focused validation gates marked `passed`. The architecture commit field is informational provenance; campaign eligibility does not depend on Git ancestry or worktree cleanliness. Regardless of the runner's freeze gate, project policy defers new performance campaigns until the single-runtime refactor and Connect Four UCT certification are complete.
 
 ### Kotlin and Ludii
+
+The commands and module descriptions in this section document the current transitional source layout. The approved single-runtime target is described in [Architecture](architecture.md); after the refactor, the separate sidecar and simulation-worker distributions will be replaced by one runtime distribution.
 
 Run from `ludii-service/`:
 
@@ -402,10 +406,10 @@ To apply Kotlin formatting fixes, run:
 - Detekt `TooGenericExceptionCaught` means the catch block handles more exception types than it can meaningfully recover from. Catch the narrow exceptions expected at that boundary (for example, `IOException`, `InterruptedException`, or a domain-specific exception). When the only reason for catching is cleanup followed by rethrowing, use `try/finally` instead; do not catch `Exception` or `Throwable` as a cleanup shortcut.
 - Detekt `CyclomaticComplexMethod` means a function owns too many independent branches or decisions. Extract cohesive steps into privately named functions or small result types (for example, argument validation, worker lifecycle, report construction, and report output). For wide serialization/reporting functions, keep the CSV/JSON schema in one explicit field definition, move one-record mapping into a dedicated row/DTO mapper, and extract repeated metric groups into focused helpers. Preserve field order and add/retain contract checks for field names and row widths. Keep the coordinator as a readable sequence of those operations; do not suppress the rule or split code into meaningless one-line wrappers.
 - Detekt `ThrowingExceptionFromFinally` means cleanup code can replace an exception already in flight. Do not throw from `finally`. Make cleanup operations non-throwing where appropriate (for example, complete process shutdown while recording interruptions, then restore the thread's interrupt status after cleanup), or preserve the primary failure and attach cleanup failures as suppressed exceptions when cleanup can genuinely fail.
-- Detekt `ForEachOnRange` means `(start..end).forEach { ... }` adds lambda overhead for a simple primitive-range traversal. Use `for (value in start..end)` instead. This is a deliberate exception to the general preference for collection operators; see the [Kotlin style guide](kotlin-style-guide.md).
+- Detekt `ForEachOnRange` means `(start..end).forEach { ... }` adds lambda overhead for a simple primitive-range traversal. Use `for (value in start..end)` instead. This is a deliberate exception to the general preference for collection operators; see [Kotlin conventions](development.md#kotlin-conventions).
 - Kotlin compiler warnings that mention `sun.misc.Unsafe::objectFieldOffset` from `kotlin-compiler-embeddable` originate in the Kotlin compiler's bundled IntelliJ implementation, not in Volvelle's Kotlin source. Do not add application-level Unsafe calls or suppress the warning. Track it with the Kotlin compiler/toolchain upgrade and distinguish it from Detekt or source compilation failures.
 
-The Kotlin implementation must follow the [Kotlin style guide](kotlin-style-guide.md): use Kotlin language and standard-library idioms instead of translating Java patterns line by line. That guide documents the production-code audit and the modernization expectations for all Kotlin modules.
+Kotlin code must follow the [Kotlin conventions](development.md#kotlin-conventions) in this guide: use Kotlin language and standard-library idioms rather than translating Java patterns line by line.
 
 The Gradle build has five modules:
 
@@ -417,9 +421,9 @@ The Gradle build has five modules:
 | `:sidecar` | Long-lived production process for game inspection/compilation and agent discovery |
 | `:simulation-worker` | Independent supervised worker executable; each JVM process hosts one or two bounded logical Trial slots |
 
-The historical process-per-worker saturation and fixed-work reports remain archival evidence in the documentation. Their runner, report compatibility reader, and process-per-worker benchmark application have been removed. Do not recreate that tooling: it bypassed Rust scheduling and the production RPC/slot path, so it could not certify same-JVM concurrency or current resource policy. The diagnostics module now contains only focused probes for Ludii capabilities and behavior. The Phase 6 replacement test/benchmark/diagnostics harness is implemented and specified in [Backend testing redesign](backend-testing-redesign.md). Synthetic tests and dry-runs remain available; the Phase 5 freeze marker is recorded, and Phase 6 campaigns provide the remaining production certification evidence.
+Historical process-per-worker reports are not a current architecture baseline. Their runner and benchmark application have been removed; do not recreate them. The diagnostics module contains focused probes for Ludii capabilities and behavior. The Phase 6 production-path runner, v1 artifact contract, resource metrics, and certification order are documented in [Testing and performance](testing-and-performance.md).
 
-The 2026-12-13 campaigns use one Trial per JVM and test only the historical process-per-worker topology. They do not exercise the current Rust process/slot coordinator or certify shared-JVM concurrency. See [Backend execution baseline](backend-execution-baseline.md) for the historical findings and [Backend testing redesign](backend-testing-redesign.md) for the post-architecture test system.
+Historical 2026-12-13 campaigns used one Trial per JVM and do not certify the current or target same-JVM execution path. Preserve their external archives only as historical evidence; use [Testing and performance](testing-and-performance.md) for current artifact and acceptance rules.
 
 Build the two production distributions with:
 
@@ -427,7 +431,7 @@ Build the two production distributions with:
 ./gradlew :sidecar:installDist :simulation-worker:installDist
 ```
 
-The sidecar and simulation worker are separate distributions and entry points. Do not combine them into one assumed application JAR. The Rust pool starts and supervises reusable instances of the simulation-worker distribution; each JVM process owns one bidirectional JSON-RPC peer. A process has one logical Trial slot by default and two only when `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS=2` is inherited by both the desktop process and child JVM. Two requests may share one JVM only for the exact reviewed Tic-Tac-Toe source with no selections and two Random assignments for players 1 and 2; Rust and Kotlin independently validate this allowlist. Other workloads use an exclusive lease and execute at most one Trial at a time in that JVM. Prefer proving and using the single-JVM multi-slot topology before increasing process count; retain multiple JVMs for measured process isolation/failure-containment needs and as a Phase 6 comparator. This is an architecture preference, not permission to enable production multi-slot defaults before certification.
+Transitional implementation note: the sidecar and simulation worker are currently separate distributions and entry points, and the Rust pool supervises reusable simulation-worker JVMs. The current narrow same-JVM allowlist is the exact reviewed Tic-Tac-Toe source with no selections and two Random assignments for players 1 and 2. This behavior is documented only to support builds and tests before consolidation. It is not an approved long-term fallback: the refactor replaces both applications with one runtime distribution, one process and one slot allocator. Uncertified workloads will execute exclusively in that same JVM; Volvelle will not spawn another process for them.
 
 Both JVM entry points must capture stdout for the JSON-RPC protocol and redirect `System.out` to stderr before constructing any Ludii-backed service. Keep diagnostics off stdout so they cannot corrupt Content-Length framed responses.
 
@@ -443,7 +447,7 @@ Exercise the following cases and record the result for each:
 2. **Foreign-process invalidation and wakeup:** leave process B's queue scheduler idle, then create or resume a queued Simulation from process A. Verify B observes the committed state, wakes, and re-reads SQLite without restarting. Make a lifecycle or trial-result change in A and verify B's open views reconcile.
 3. **Global FIFO and lease:** queue work from both processes. Confirm only one Simulation owns the global execution lease, successors start in persistent FIFO order, and simultaneous scheduler wakeups do not activate two Simulations. Resume a paused item and confirm it joins the queue tail.
 4. **Pause boundary and cancellation:** run with at least two Trial slots and enough trials to keep multiple trials in flight. Request Pause and verify no additional pending trial is claimed, every in-flight trial is persisted before `paused`, the lease is released for the next queue item, and completed results remain. Verify Cancel is rejected before `paused`, succeeds after `paused`, and skips only pending trials.
-5. **Shutdown and recovery:** close a process during active execution and verify orderly shutdown drains the in-flight work, leaves that Simulation paused, preserves queued work, and exits its child JVM shards. Separately terminate a process abruptly during active execution and verify startup recovery marks interrupted running trials/Simulation failed while retaining queued and paused entries.
+5. **Shutdown and recovery:** close the unified runtime during active execution and verify orderly shutdown drains in-flight work, leaves that Simulation paused, preserves queued work, and exits the one child JVM. Separately terminate the runtime abruptly during active execution and verify startup recovery marks interrupted running Trials/Simulation failed while retaining queued and paused entries.
 6. **Trial-scoped memory/resource handling:** verify the Kotlin integration tests pass for normal completion, failures, partial agent initialization, cleanup failures, and sequential worker reuse. Confirm Pause does not terminate the reusable JVM pool or interrupt an active trial. Do not use a lower JVM RSS after Pause as an acceptance condition: agent cleanup releases references/resources but does not guarantee immediate heap or process-RSS reduction.
 7. **Idle activity:** observe Tauri command/IPC calls and SQLite reads while queue, detail, summary, and trial screens remain open without database changes. Confirm there are no recurring queue/detail/summary/trial refetches; expected refreshes are initial loads, committed-change invalidations, and focus/reconnect reconciliation. Record the observation interval and the instrumentation used.
 
@@ -451,9 +455,9 @@ The automated Rust tests for SQLite pools, FIFO, lease acquisition, coordinator 
 
 ## Simulation execution configuration
 
-The Rust worker pool is lazy and reusable. During Tauri startup, Volvelle opens `machine-settings.json` through `tauri-plugin-store`, detects process-available parallelism with `std::thread::available_parallelism()` (falling back to one), creates the shared `AdmissionOfJvmProcesses`, loads the saved preference, and resolves the global requested Trial-slot ceiling. The default is `all_available`; `limited` mode uses the saved positive slot limit, clamped to current available parallelism. `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS` configures local capacity in each child JVM: one by default, two for the experimental allowlisted topology. There is no `VOLVELLE_SIMULATION_WORKER_COUNT` override.
+Transitional implementation note: the current worker pool is lazy and reusable. During Tauri startup, Volvelle opens `machine-settings.json` through `tauri-plugin-store`, detects process-available parallelism with `std::thread::available_parallelism()` (falling back to one), creates the current process-admission controller, loads the saved preference, and resolves the global requested Trial-slot ceiling. The default is `all_available`; `limited` mode uses the saved positive slot limit, clamped to current available parallelism. The hidden `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS` override and process-admission controller are removal targets. The target has one runtime and derives one effective Trial-slot capacity from the persisted preference, available parallelism, workload policy, and one-JVM memory budget.
 
-Rust keeps JVM process permits separate from Trial-slot permits. If `S` is the requested global Trial-slot ceiling, `Pmax` is the number of simulation JVMs admitted by the memory budget after reserving one process for the lazy inspection sidecar, and `N` is the configured local slots per JVM, startup resolves `process_capacity = min(S, Pmax)` and `execution_slot_capacity = min(S, process_capacity * N)`. Process capacity deliberately leaves enough room for unverified workloads to use an exclusive JVM rather than being forced to share a shard. The inspection sidecar and all simulation shards share the same Rust-owned admission counter; every JVM launch receives `-Xmx` from `VOLVELLE_JVM_MAX_HEAP_MIB` (default 1,536 MiB; accepted range 512–65,536 MiB). The memory controller estimates heap plus native/JVM overhead and an OS/application reserve, using cgroup v2/v1 memory limits on Linux when available and otherwise host available/physical memory. An unknown limit falls back to one total JVM process, reserved for the sidecar, so the simulation pool has zero process capacity. The estimate is not an OS-enforced RSS limit and is fixed at startup. See [Phase 0.5 of the redesign](backend-execution-redesign.md#phase-05-jvm-and-aggregate-memory-guardrails-required-before-production-concurrency-increases) and [Phase 3](backend-execution-redesign.md#phase-3--rust-processslot-separation-implemented-focused-validation-passed).
+Transitional implementation note: the current code still separates JVM process permits from Trial-slot permits, reserves a process for the lazy inspection sidecar, and uses `process_capacity`/per-process slot calculations. These are removal targets, not settings to extend. The approved target admits one runtime JVM and calculates only its heap/native reservation, application/OS headroom, workload policy, and effective Trial-slot ceiling. The admission estimate is not an OS-enforced RSS limit. See [Architecture](architecture.md#9-machine-settings-and-resource-ownership) and [Testing and performance](testing-and-performance.md#7-machine-settings-and-resource-policy).
 
 The global Trial-slot preference is persisted locally in Tauri Store, outside the SQLite database, under the single canonical `trialSlots` key. The preference has either `{ "mode": "all_available" }` or `{ "mode": "limited", "limit": N }` shape. A missing or invalid preference falls back to automatic mode; inability to open the Store does not prevent startup. The Rust persistence API validates a user-selected custom slot limit against current process-available parallelism. A saved custom value is clamped during startup if available parallelism has subsequently decreased. Saving a preference does not resize the running topology; it is applied after restarting Volvelle. The Settings route contains Appearance and Performance sections. The machine feature registers `get_machine_settings` and `update_trial_slot_preference` through Tauri Specta. The response includes the startup machine-capabilities snapshot, saved Trial-slot preference, active logical slot capacity, and capacity that will apply after restart. The frontend machine data-access layer validates command results with Zod and does not access the Store file directly. The Usage section consumes the `machine-resource-usage` event for system CPU/RAM and the periodically refreshed queue-status projection for leased Trial slots.
 
@@ -464,12 +468,11 @@ The `/settings` Performance section displays the read-only capability snapshot c
 
 The application has two separate JVM process roles:
 
-- **Sidecar:** starts lazily for game inspection, compilation, agent discovery, and selected-agent configuration inspection. Launching the application alone does not start it.
-- **Simulation JVM shards:** start lazily when the scheduler has an active Simulation with pending Trials. Healthy shards are reused across Trials and Simulations; eligible requests may multiplex over separate local Trial slots in one shard, while unverified workloads hold the shard exclusively. A shard whose process exits or whose Trial transport fails is retired and replaced on a later acquisition.
+The current runtime packaging is transitional: the inspection sidecar starts lazily for game inspection/compilation/agent discovery, while the simulation worker starts lazily when the scheduler has an active Simulation with pending Trials. The target starts one lazy runtime for the first inspection, compile, agent, or Trial request and reuses that same process for all operations.
 
-The sidecar's blocking JSON-RPC waits are moved to the Tauri blocking pool so the asynchronous runtime can continue processing the sidecar's stdout responses. Do not replace these calls with synchronous waits directly on an async executor thread.
+The current sidecar's blocking JSON-RPC waits use the Tauri blocking pool so the async runtime can continue reading responses. Preserve non-blocking response-reader scheduling when merging RPC endpoints into the unified runtime.
 
-The global scheduler allows exactly one Simulation to own the SQLite execution lease at a time. Trials of that Simulation are dispatched through logical slots across one or more JVM shards. A shared slot is used only for the narrow reviewed Tic-Tac-Toe/Random configuration; every other workload gets an exclusive shard lease. A failed shard is retired and each in-flight Trial on it is resolved without automatic retry; other shards remain available. See [Architecture](architecture.md) for FIFO, pause/resume/cancel, failure, recovery, and shutdown semantics.
+The global scheduler already allows exactly one Simulation to own the SQLite execution lease at a time. The target dispatches that Simulation's Trials through slots in the one runtime. Uncertified workloads take an exclusive runtime lease; they do not acquire a separate JVM. A runtime failure resolves all in-flight attempts from that runtime generation without automatic retry. See [Architecture](architecture.md) for target FIFO, pause/resume/cancel, failure, recovery, and shutdown semantics.
 
 ## Generated routes and build resources
 
@@ -490,7 +493,7 @@ The application database is `volvelle.sqlite3` in Tauri's platform-specific appl
 
 SQLx applies the canonical fresh schema in `client/src-tauri/migrations/001_initial_schema.sql` at startup. It separates logical Trials from physical Attempts: `trial_attempts` records the process-instance UUID and slot index, allows multiple active Attempts on one process, and enforces at most one active Attempt per logical Trial. SQLite runs in WAL mode; transactions persist claims and results only and never remain open during Ludii execution. The Tauri build script watches the migrations directory so adding a future migration rebuilds SQLx's compile-time embedded migrator.
 
-The current schema is the Phase 3.5 execution-aware schema. Logical Trial state is separate from physical `trial_attempts`; process-instance and slot attribution are stored only on Attempts. The storage boundary, SQLite concurrency policy, and artifact rules are specified in [Persistence and artifact storage redesign](persistence-redesign.md).
+The current schema separates logical Trial state from physical `trial_attempts`; transitional process-instance and slot attribution are stored only on Attempts. The single-runtime target will retain a runtime-generation identity only where it is useful for failure attribution. See [Architecture](architecture.md#4-persistence-and-database-invariants).
 
 Volvelle is pre-release and has no user data to preserve. `001_initial_schema.sql` is the canonical schema, not a compatibility baseline. During active development, change that file directly whenever the domain model changes; remove obsolete schema paths and reset disposable local databases when necessary. Do not add forward migrations, data-copy code, aliases, or fallback readers solely to preserve development data. Keep fresh-database schema tests comprehensive. Introduce upgrade migrations and a data-preservation policy only when a public release creates real user data that must survive upgrades.
 
@@ -503,11 +506,11 @@ Variant deletion follows the same lifecycle boundary at a narrower scope. The Ru
 
 ## Working in the codebase
 
-The [Architecture guide](architecture.md#4-application-routes-and-frontend-composition) is the source of truth for module ownership, import direction, route composition, query/loading boundaries, and collection/detail presentation. Keep route-specific UI beside its route, domain behavior inside its feature, and shared code limited to stable cross-feature infrastructure.
+The [Architecture guide](architecture.md#5-application-routes-and-frontend-composition) is the source of truth for module ownership, import direction, route composition, query/loading boundaries, and collection/detail presentation. Keep route-specific UI beside its route, domain behavior inside its feature, and shared code limited to stable cross-feature infrastructure.
 
 ### Naming and code style
 
-The [Kotlin style guide](kotlin-style-guide.md) is mandatory for Kotlin transport, service, sidecar, simulation-worker, and diagnostics code. In particular, prefer immutable Kotlin values and collection operations, use Java interop only at library boundaries, and retain imperative loops only for genuine state-driven work.
+The [Kotlin conventions](#kotlin-conventions) in this guide apply to transport, service, runtime, and diagnostics code. Write idiomatic Kotlin rather than Java translated into Kotlin; keep Java interop at library boundaries.
 
 - Use sentence case for all prose and user-facing or diagnostic copy, including headings, buttons, labels, helper text, accessibility names, API operation/resource descriptions, validation messages, and backend errors. Capitalize only the first word and proper names; write domain terms such as project, prototype, variant, simulation, option, item, origin definition, and ruleset as ordinary lowercase nouns elsewhere. Preserve exact casing for proper names and display labels supplied by Ludii. The designated default origin display name is `Default game`.
 - Use PascalCase for Rust/Kotlin types and TypeScript components/types; use `snake_case` for Rust fields/functions and `camelCase` for Kotlin/TypeScript fields/functions. Use `snake_case` for Rust source filenames, `PascalCase` for Kotlin source filenames, and kebab-case for frontend source filenames. A Kotlin file containing a single top-level class should be named after that class; files containing multiple declarations should use a descriptive PascalCase filename.
@@ -527,7 +530,41 @@ Test behavior at the boundary that owns it: frontend tests for schemas, API adap
 
 Prefer real boundary objects where practical (for example, a real QueryClient for query-state tests), deterministic fixtures, fake workers, barriers, and injectable dependencies. Avoid long sleeps, duplicated tests of shared aliases, and tests that assert only implementation details without protecting observable behavior. Keep tests beside the code they cover using `*.test.ts` or `*.test.tsx`; the `-` route convention keeps them out of route generation.
 
-Concurrency tests and parallel-execution tests prove different things: fake-worker barriers verify overlapping work and scheduler ordering, while separate JVM processes verify the process boundary. Benchmarks—not concurrency tests—are required to establish throughput or speedup.
+Concurrency tests and performance tests prove different things: fake-runtime barriers verify overlapping Trial work and scheduler ordering, while unified-runtime integration tests verify the single child-process boundary. Benchmarks—not concurrency tests—are required to establish throughput or speedup.
+
+## Kotlin conventions
+
+Kotlin code in this repository uses the Kotlin 2.5.0 toolchain, JDK 25, Gradle wrapper 9.6.1, and `kotlinx.coroutines` 1.11.0. Check the version declarations in `ludii-service/` before changing a dependency. Do not upgrade the Kotlin, Gradle, Detekt, or coroutine toolchain independently; validate the complete combination with the configured build and lint tasks.
+
+### Kotlin-first modelling
+
+- Prefer `val`, immutable data classes, sealed hierarchies, read-only collection interfaces, nullable types, and explicit result types. Use `var` only for real state transitions.
+- Use Kotlin collection operations and builders (`map`, `filter`, `associate`, `buildMap`, `buildList`) when they make transformations clearer. Keep imperative loops for protocol framing, state machines, playback, polling, and other genuinely sequential work.
+- Prefer top-level functions, extension functions, or naturally owned members over static utility classes. Use Kotlin properties rather than JavaBean accessors for Volvelle-owned types.
+- Avoid Java `Optional`, Streams, `Collections.unmodifiableList`, mutable no-argument DTOs followed by field assignment, and Java-style `new`/utility-class patterns in Volvelle-owned code.
+- Use domain-specific names. Do not introduce entity-mirror DTOs or collection wrappers; the package and contract should communicate the role.
+- Keep Java interop at the boundary for Ludii, LSP4J, Gson, JVM management APIs, and other Java libraries. Preserve exact signatures when overriding a Java API; adapt to Kotlin naming and modelling at Volvelle-owned call sites.
+
+### Coroutines and synchronous Ludii execution
+
+- Give each long-lived runtime service an owned `CoroutineScope` with `SupervisorJob` and a descriptive `CoroutineName`. Never use `GlobalScope`.
+- Bound Trial admission before launching request coroutines. Do not launch an unbounded set of `async` tasks that merely wait for a semaphore or dispatcher slot.
+- Use a dedicated, fixed-size CPU dispatcher for synchronous Ludii calls. Its capacity follows the effective Trial-slot limit; do not create one thread per Trial and do not use `Dispatchers.IO` for CPU-bound game search.
+- Keep `CompletableFuture` at the LSP4J/JSON-RPC boundary. Bridge to coroutines there; do not spread futures through the service layer.
+- Use `SupervisorJob` so one Trial failure does not cancel unrelated requests. Convert expected Trial outcomes into typed responses; preserve unexpected failures on the affected request.
+- Preserve `CancellationException` as cancellation and rethrow it before generic exception mapping. Coroutine cancellation cannot preempt a synchronous Ludii or agent call; observe it at safe adapter checkpoints and use runtime supervision as the final containment boundary for an unresponsive call.
+- Shut down in order: stop admission, drain or resolve active requests according to the Rust lifecycle contract, cancel the service job if required, then close the owned dispatcher.
+
+### Resource and cleanup conventions
+
+- Prefer `use` for `Closeable`/`AutoCloseable` resources and `try/finally` for lifecycle cleanup. Do not catch broad exceptions solely to release a resource and rethrow.
+- Make ownership of `Game`, `Context`, `Trial`, RNG, agent, and search state explicit per Trial. Do not use thread-local state or dispatcher thread identity as Trial identity.
+- Do not share mutable Ludii objects between active Trials. Shared caches must have explicit keys, concurrency guarantees, eviction, and active-use rules.
+- Keep functions small around Java interop and awkward Ludii APIs; isolate positional calls and mutable Java objects in named adapters.
+
+### Modernization policy
+
+Modernize touched Kotlin code when it improves ownership, null-safety, clarity, or resource lifetime. Do not perform mechanical repository-wide rewrites of loops, `var`, or imports merely to reduce counts. Avoid experimental language/library features, preview flags, and opt-ins unless a concrete requirement justifies them. No Kotlin feature choice authorizes a versioned application API: all Volvelle APIs and persisted/campaign contracts remain v1.
 
 ## Create an archive of the committed source revision
 
