@@ -2,7 +2,12 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::infrastructure::{
-    machine_resources::CapabilitiesOfMachine, machine_settings::PreferenceOfTrialSlots,
+    jvm_memory::PlanOfLudiiRuntimeMemory,
+    machine_resources::CapabilitiesOfMachine,
+    machine_settings::{
+        MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION, PreferenceOfTrialSlots,
+        resolve_trial_slot_capacity,
+    },
 };
 
 /// Machine capability values captured when the application starts and projected into
@@ -43,6 +48,50 @@ fn count_for_typescript(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 
+/// The startup memory-admission estimate for the one JVM and its logical Trial slots.
+/// Every byte count is serialized as a decimal string to preserve the full `u64` range.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryAdmissionForMachineSettings {
+    pub source_of_memory_limit: String,
+    pub source_of_heap_configuration: String,
+    pub effective_memory_limit_bytes: Option<String>,
+    pub available_memory_at_start_bytes: Option<String>,
+    pub system_application_reserve_bytes: Option<String>,
+    pub usable_memory_budget_bytes: String,
+    pub maximum_heap_bytes: String,
+    pub native_overhead_bytes: String,
+    pub estimated_jvm_memory_bytes: String,
+    pub per_trial_slot_memory_budget_bytes: String,
+    pub maximum_trial_slot_capacity_by_memory: u32,
+}
+
+impl From<&PlanOfLudiiRuntimeMemory> for MemoryAdmissionForMachineSettings {
+    fn from(plan: &PlanOfLudiiRuntimeMemory) -> Self {
+        Self {
+            source_of_memory_limit: plan.source_of_memory_limit.as_str().to_owned(),
+            source_of_heap_configuration: plan.source_of_heap_configuration.as_str().to_owned(),
+            effective_memory_limit_bytes: plan
+                .effective_memory_limit_bytes
+                .map(|bytes| bytes.to_string()),
+            available_memory_at_start_bytes: plan
+                .available_memory_at_start_bytes
+                .map(|bytes| bytes.to_string()),
+            system_application_reserve_bytes: plan
+                .system_application_reserve_bytes
+                .map(|bytes| bytes.to_string()),
+            usable_memory_budget_bytes: plan.usable_memory_budget_bytes.to_string(),
+            maximum_heap_bytes: plan.maximum_heap_bytes.to_string(),
+            native_overhead_bytes: plan.native_overhead_bytes.to_string(),
+            estimated_jvm_memory_bytes: plan.estimated_jvm_memory_bytes.to_string(),
+            per_trial_slot_memory_budget_bytes: plan.per_trial_slot_memory_budget_bytes.to_string(),
+            maximum_trial_slot_capacity_by_memory: count_for_typescript(
+                plan.maximum_trial_slot_capacity_by_memory,
+            ),
+        }
+    }
+}
+
 /// The application-start machine-capability snapshot and the trial-slot configuration
 /// used by this session and the next session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -52,6 +101,7 @@ pub struct ResponseOfMachineSettings {
     pub preference: PreferenceOfTrialSlots,
     pub active_trial_slot_capacity: u32,
     pub trial_slot_capacity_after_restart: u32,
+    pub memory_admission: MemoryAdmissionForMachineSettings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, Type)]
@@ -65,15 +115,14 @@ impl ResponseOfMachineSettings {
         capabilities: CapabilitiesOfMachine,
         preference: PreferenceOfTrialSlots,
         active_trial_slot_capacity: usize,
-        can_admit_ludii_runtime: bool,
+        memory_plan: &PlanOfLudiiRuntimeMemory,
     ) -> Self {
-        let trial_slot_capacity_after_restart = if can_admit_ludii_runtime {
-            preference
-                .effective_capacity(capabilities.available_parallelism)
-                .min(1)
-        } else {
-            0
-        };
+        let trial_slot_capacity_after_restart = resolve_trial_slot_capacity(
+            preference,
+            capabilities.available_parallelism,
+            memory_plan.maximum_trial_slot_capacity_by_memory,
+            MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION,
+        );
 
         Self {
             capabilities: capabilities.into(),
@@ -82,6 +131,7 @@ impl ResponseOfMachineSettings {
             trial_slot_capacity_after_restart: count_for_typescript(
                 trial_slot_capacity_after_restart,
             ),
+            memory_admission: memory_plan.into(),
         }
     }
 }
@@ -89,6 +139,7 @@ impl ResponseOfMachineSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::infrastructure::jvm_memory::{SourceOfJvmHeapConfiguration, SourceOfJvmMemoryLimit};
 
     fn capabilities(available_parallelism: usize) -> CapabilitiesOfMachine {
         CapabilitiesOfMachine {
@@ -103,42 +154,99 @@ mod tests {
         }
     }
 
+    fn memory_plan(maximum_trial_slot_capacity_by_memory: usize) -> PlanOfLudiiRuntimeMemory {
+        PlanOfLudiiRuntimeMemory {
+            maximum_heap_bytes: u64::MAX,
+            native_overhead_bytes: 512,
+            estimated_jvm_memory_bytes: u64::MAX,
+            per_trial_slot_memory_budget_bytes: u64::MAX,
+            source_of_heap_configuration: SourceOfJvmHeapConfiguration::Environment,
+            source_of_memory_limit: SourceOfJvmMemoryLimit::CgroupV2,
+            effective_memory_limit_bytes: Some(u64::MAX),
+            available_memory_at_start_bytes: Some(u64::MAX - 1),
+            system_application_reserve_bytes: Some(1_536),
+            usable_memory_budget_bytes: u64::MAX,
+            maximum_trial_slot_capacity_by_memory,
+        }
+    }
+
     #[test]
-    fn response_distinguishes_the_running_capacity_from_the_saved_preference() {
+    fn settings_response_reports_session_capacity_preference_and_memory_admission() {
         let response = ResponseOfMachineSettings::new(
             capabilities(16),
             PreferenceOfTrialSlots::Limited { limit: 4 },
             1,
-            true,
+            &memory_plan(8),
         );
 
         assert_eq!(response.active_trial_slot_capacity, 1);
         assert_eq!(response.trial_slot_capacity_after_restart, 1);
+        assert_eq!(
+            response.memory_admission.maximum_heap_bytes,
+            u64::MAX.to_string()
+        );
+        assert_eq!(response.memory_admission.native_overhead_bytes, "512");
+        assert_eq!(
+            response.memory_admission.source_of_memory_limit,
+            "cgroup_v2"
+        );
+        assert_eq!(
+            response.memory_admission.source_of_heap_configuration,
+            "environment"
+        );
+        assert_eq!(
+            response
+                .memory_admission
+                .maximum_trial_slot_capacity_by_memory,
+            8
+        );
     }
 
     #[test]
-    fn response_clamps_the_next_session_capacity_to_current_parallelism_and_one_runtime() {
+    fn response_clamps_next_session_capacity_to_cpu_preference_memory_and_workload_safety() {
         let response = ResponseOfMachineSettings::new(
             capabilities(2),
             PreferenceOfTrialSlots::Limited { limit: 4 },
             1,
-            true,
+            &memory_plan(8),
         );
 
         assert_eq!(response.trial_slot_capacity_after_restart, 1);
     }
 
     #[test]
-    fn response_reports_zero_trial_slots_when_runtime_memory_admission_denies_startup() {
+    fn response_reports_zero_trial_slots_when_memory_admission_rejects_runtime_startup() {
         let response = ResponseOfMachineSettings::new(
             capabilities(16),
             PreferenceOfTrialSlots::AllAvailable,
             0,
-            false,
+            &memory_plan(0),
         );
 
         assert_eq!(response.active_trial_slot_capacity, 0);
         assert_eq!(response.trial_slot_capacity_after_restart, 0);
+    }
+
+    #[test]
+    fn settings_response_serializes_memory_measurements_as_exact_decimal_strings() {
+        let response = ResponseOfMachineSettings::new(
+            capabilities(16),
+            PreferenceOfTrialSlots::AllAvailable,
+            1,
+            &memory_plan(8),
+        );
+
+        let serialized = serde_json::to_value(response)
+            .expect("machine settings should serialize for the Tauri response");
+        let memory_admission = &serialized["memoryAdmission"];
+
+        assert_eq!(memory_admission["maximumHeapBytes"], u64::MAX.to_string());
+        assert_eq!(
+            memory_admission["estimatedJvmMemoryBytes"],
+            u64::MAX.to_string()
+        );
+        assert_eq!(memory_admission["sourceOfMemoryLimit"], "cgroup_v2");
+        assert_eq!(memory_admission["maximumTrialSlotCapacityByMemory"], 8);
     }
 
     #[test]

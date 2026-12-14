@@ -15,7 +15,7 @@ use crate::{
         database_changes::{
             EventOfSimulationDataChanged, PublisherOfDatabaseChanges, ScopeOfSimulationDataChange,
         },
-        jvm_memory::AdmissionOfJvmProcesses,
+        jvm_memory::AdmissionOfLudiiRuntime,
     },
     integrations::{
         ludii::RuntimeOfLudii,
@@ -82,7 +82,7 @@ pub struct CoordinatorOfSimulations {
     runtime_supervisor: SupervisorOfLudiiRuntime,
     controls: Arc<Mutex<HashMap<String, ControlOfSimulationWorker>>>,
     scheduler: Arc<ControlOfSimulationScheduler>,
-    memory_admission: Option<AdmissionOfJvmProcesses>,
+    memory_admission: Option<AdmissionOfLudiiRuntime>,
     adaptive_trial_admission: PolicyOfAdaptiveTrialAdmission,
 }
 
@@ -106,7 +106,7 @@ impl CoordinatorOfSimulations {
         database: SqlitePool,
         database_changes: PublisherOfDatabaseChanges,
         execution_slot_capacity: usize,
-        admission_of_jvm_processes: AdmissionOfJvmProcesses,
+        admission_of_ludii_runtime: AdmissionOfLudiiRuntime,
     ) -> Self {
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = Arc::new(runtime);
         let worker_factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker)));
@@ -115,7 +115,7 @@ impl CoordinatorOfSimulations {
             worker_factory,
             execution_slot_capacity,
             database_changes,
-            Some(admission_of_jvm_processes),
+            Some(admission_of_ludii_runtime),
         )
     }
 
@@ -139,7 +139,7 @@ impl CoordinatorOfSimulations {
         worker_factory: Arc<FactoryOfLudiiRuntime>,
         trial_slot_capacity: usize,
         database_changes: PublisherOfDatabaseChanges,
-        memory_admission: Option<AdmissionOfJvmProcesses>,
+        memory_admission: Option<AdmissionOfLudiiRuntime>,
     ) -> Self {
         Self::with_runtime_factory(
             database,
@@ -155,19 +155,21 @@ impl CoordinatorOfSimulations {
         runtime_factory: Arc<FactoryOfLudiiRuntime>,
         execution_slot_capacity: usize,
         database_changes: PublisherOfDatabaseChanges,
-        memory_admission: Option<AdmissionOfJvmProcesses>,
+        memory_admission: Option<AdmissionOfLudiiRuntime>,
     ) -> Self {
-        let minimum_available_memory_bytes = memory_admission.as_ref().and_then(|admission| {
-            admission
-                .plan()
-                .system_application_reserve_bytes
-                .map(|reserve| {
-                    reserve.saturating_add(admission.plan().reservation_per_process_bytes)
-                })
-        });
+        // Live samples are taken while the supervised JVM may already occupy memory.
+        // Its baseline envelope is therefore reflected in available memory; adaptive
+        // admission preserves the OS/application reserve and budgets only extra Trial slots.
+        let minimum_memory_headroom_bytes = memory_admission
+            .as_ref()
+            .and_then(|admission| admission.plan().system_application_reserve_bytes);
+        let per_trial_slot_memory_budget_bytes = memory_admission
+            .as_ref()
+            .map(|admission| admission.plan().per_trial_slot_memory_budget_bytes);
         let adaptive_trial_admission = PolicyOfAdaptiveTrialAdmission::new(
             execution_slot_capacity,
-            minimum_available_memory_bytes,
+            minimum_memory_headroom_bytes,
+            per_trial_slot_memory_budget_bytes,
         );
 
         Self {

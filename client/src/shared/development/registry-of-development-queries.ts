@@ -1,4 +1,3 @@
-import type { ResponseOfMachineSettings_Serialize } from "@/shared/api/generated/machine/commands";
 import type {
   ProjectInListOfProjects,
   ResponseOfProjectDetails,
@@ -22,10 +21,11 @@ import type {
   ResponseOfVariantCreationRequirements_Serialize,
   VariantInPrototypeList_Serialize,
 } from "@/shared/api/generated/variants/commands";
+import type { ResponseOfMachineSettings } from "@/shared/api/types-of-machine-settings";
 
 /** The response data type associated with every query that can be overridden. */
 interface DataByIdOfDevelopmentQuery {
-  "machine:settings": ResponseOfMachineSettings_Serialize;
+  "machine:settings": ResponseOfMachineSettings;
   "projects:detail": ResponseOfProjectDetails;
   "projects:list": ProjectInListOfProjects[];
   "prototypes:detail": ResponseOfPrototypeDetails;

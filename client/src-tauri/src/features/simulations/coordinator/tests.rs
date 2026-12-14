@@ -2150,12 +2150,13 @@ async fn dispatcher_drains_active_trials_and_waits_for_memory_recovery_before_ne
         None,
     );
 
-    const MINIMUM_AVAILABLE_MEMORY_BYTES: u64 = 2 * 1_073_741_824;
+    const SYSTEM_APPLICATION_RESERVE_BYTES: u64 = 2 * 1_073_741_824;
     const RECOVERY_MARGIN_BYTES: u64 = 512 * 1_073_741_824;
-    const RECOVERY_THRESHOLD_BYTES: u64 = MINIMUM_AVAILABLE_MEMORY_BYTES + RECOVERY_MARGIN_BYTES;
+    const RECOVERY_THRESHOLD_BYTES: u64 = SYSTEM_APPLICATION_RESERVE_BYTES + RECOVERY_MARGIN_BYTES;
     coordinator.adaptive_trial_admission = PolicyOfAdaptiveTrialAdmission::new(
         coordinator.execution_slot_capacity(),
-        Some(MINIMUM_AVAILABLE_MEMORY_BYTES),
+        Some(SYSTEM_APPLICATION_RESERVE_BYTES),
+        Some(512 * 1_073_741_824),
     );
 
     coordinator.start_scheduler();

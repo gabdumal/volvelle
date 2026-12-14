@@ -2,6 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import type { TrialSlotPreference } from "@/features/machine/data-access/schemas-of-machine-settings";
+import type {
+  SourceOfJvmHeapConfiguration,
+  SourceOfJvmMemoryLimit,
+} from "@/shared/api/types-of-machine-settings";
 
 import { apiOfMachine } from "@/features/machine/data-access/api-of-machine";
 import { keysOfMachine, queriesOfMachine } from "@/features/machine/data-access/queries-of-machine";
@@ -32,6 +36,29 @@ import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation
 
 const NO_ACTIVE_TRIAL_SLOT_CAPACITY = 0;
 const MINIMUM_COUNT_OF_TRIAL_SLOTS = 1;
+
+const labelOfMemoryLimitSource = (source: SourceOfJvmMemoryLimit): string => {
+  switch (source) {
+    case "cgroup_v1":
+      return "cgroup v1";
+    case "cgroup_v2":
+      return "cgroup v2";
+    case "conservative_fallback":
+      return "Conservative fallback";
+    case "host_available_memory":
+      return "Host available memory";
+    default:
+      throw new Error("Unsupported JVM memory limit source");
+  }
+};
+
+const LABEL_OF_HEAP_CONFIGURATION_SOURCE: Record<SourceOfJvmHeapConfiguration, string> = {
+  default: "Application default",
+  environment: "Environment override",
+};
+
+const formatTrialSlotCount = (count: number): string =>
+  `${count} ${count === MINIMUM_COUNT_OF_TRIAL_SLOTS ? "trial slot" : "trial slots"}`;
 
 type ModeOfTrialSlots = TrialSlotPreference["mode"];
 
@@ -144,10 +171,11 @@ const SectionOfPerformance = () => {
       <FieldSet>
         <FieldLegend>Simulation execution</FieldLegend>
         <FieldDescription>
-          Choose the maximum number of Trials Volvelle may execute at the same time. A trial slot is
-          scheduled onto a supervised JVM shard; eligible workloads may share a shard, while
-          uncertified workloads occupy a shard exclusively. JVM memory admission can reduce the
-          effective slot capacity below this preference.
+          Choose the maximum number of Trials Volvelle may execute at the same time. All Trials,
+          inspection, and compilation use one supervised JVM. The effective slot capacity is the
+          minimum of this preference, available CPU parallelism, the estimated memory budget, and
+          the workload-safety certification limit. Until multi-slot certification is complete,
+          Trials run one at a time in that JVM.
         </FieldDescription>
 
         <RadioGroup
@@ -162,7 +190,8 @@ const SectionOfPerformance = () => {
                 <FieldTitle>All available slots</FieldTitle>
                 <FieldDescription>
                   Request up to {capabilities.availableParallelism} concurrent trial slots, subject
-                  to JVM process and memory admission.
+                  to memory admission and workload certification. This preference does not limit CPU
+                  utilization.
                 </FieldDescription>
               </FieldContent>
               <RadioGroupItem id="trial-slots-all-available" value="all_available" />
@@ -222,12 +251,12 @@ const SectionOfPerformance = () => {
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">
-                Current trial-slot capacity
+                Active session slot ceiling
               </span>
             }
             valueClassName="font-medium wrap-anywhere"
           >
-            {settings.activeTrialSlotCapacity} trial slots
+            {formatTrialSlotCount(settings.activeTrialSlotCapacity)}
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
             className="min-w-0 flex-1 basis-92"
@@ -239,16 +268,15 @@ const SectionOfPerformance = () => {
             }
             valueClassName="font-medium wrap-anywhere"
           >
-            {settings.trialSlotCapacityAfterRestart} trial slots
+            {formatTrialSlotCount(settings.trialSlotCapacityAfterRestart)}
           </EntryOfDescriptionList>
         </ListOfDescriptionEntries>
 
         {settings.activeTrialSlotCapacity === NO_ACTIVE_TRIAL_SLOT_CAPACITY ? (
           <FieldError>
-            The current JVM memory budget leaves no trial execution slots after reserving one JVM
-            for game inspection and compilation. Reduce the configured heap with
-            VOLVELLE_JVM_MAX_HEAP_MIB or free system memory, then restart Volvelle. The backend log
-            records the effective memory assumptions.
+            The available memory budget cannot admit the estimated heap and native envelope for the
+            unified Ludii runtime. Reduce the configured heap with VOLVELLE_JVM_MAX_HEAP_MIB or free
+            system memory, then restart Volvelle. The backend log records the admission assumptions.
           </FieldError>
         ) : null}
 
@@ -358,6 +386,135 @@ const SectionOfPerformance = () => {
             valueClassName="font-medium wrap-anywhere"
           >
             {capabilities.operatingSystem}
+          </EntryOfDescriptionList>
+        </ListOfDescriptionEntries>
+      </FieldSet>
+
+      <FieldSet>
+        <FieldLegend>Runtime memory admission</FieldLegend>
+        <FieldDescription>
+          Startup estimates for the single Ludii JVM. The per-additional-slot budget currently
+          equals one full runtime envelope until workload profiling supports a smaller estimate.
+          These values guide Trial-slot admission; they are not an operating-system memory limit or
+          a guarantee of actual resident memory.
+        </FieldDescription>
+
+        <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-4">
+          <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">Memory limit source</span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {labelOfMemoryLimitSource(settings.memoryAdmission.sourceOfMemoryLimit)}
+          </EntryOfDescriptionList>
+
+          <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">Heap configuration</span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {LABEL_OF_HEAP_CONFIGURATION_SOURCE[settings.memoryAdmission.sourceOfHeapConfiguration]}
+          </EntryOfDescriptionList>
+
+          <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">
+                Configured maximum JVM heap
+              </span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {formatMemoryInGibibytes(settings.memoryAdmission.maximumHeapBytes)} GiB
+          </EntryOfDescriptionList>
+
+          <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">
+                Estimated native overhead
+              </span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {formatMemoryInGibibytes(settings.memoryAdmission.nativeOverheadBytes)} GiB
+          </EntryOfDescriptionList>
+
+          <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">
+                Runtime memory envelope
+              </span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {formatMemoryInGibibytes(settings.memoryAdmission.estimatedJvmMemoryBytes)} GiB
+          </EntryOfDescriptionList>
+
+          <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">
+                Per additional Trial-slot budget
+              </span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {formatMemoryInGibibytes(settings.memoryAdmission.perTrialSlotMemoryBudgetBytes)} GiB
+          </EntryOfDescriptionList>
+
+          <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">
+                Memory-supported slot capacity
+              </span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {formatTrialSlotCount(settings.memoryAdmission.maximumTrialSlotCapacityByMemory)}
+          </EntryOfDescriptionList>
+
+          <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">
+                System/application reserve
+              </span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {settings.memoryAdmission.systemApplicationReserveBytes === null
+              ? "Unavailable"
+              : `${formatMemoryInGibibytes(
+                  settings.memoryAdmission.systemApplicationReserveBytes,
+                )} GiB`}
+          </EntryOfDescriptionList>
+
+          <EntryOfDescriptionList
+            className="min-w-0 flex-1 basis-92"
+            orientation="vertical"
+            term={
+              <span className="text-sm font-normal text-muted-foreground">
+                Usable memory budget
+              </span>
+            }
+            valueClassName="font-medium wrap-anywhere"
+          >
+            {formatMemoryInGibibytes(settings.memoryAdmission.usableMemoryBudgetBytes)} GiB
           </EntryOfDescriptionList>
         </ListOfDescriptionEntries>
       </FieldSet>

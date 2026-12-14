@@ -15,6 +15,23 @@ use tauri_plugin_store::Store;
 pub const FILE_NAME_OF_MACHINE_SETTINGS: &str = "machine-settings.json";
 const KEY_OF_TRIAL_SLOT_PREFERENCE: &str = "trialSlots";
 
+/// Uncertified workloads remain exclusive in the one JVM until multi-slot certification
+/// explicitly raises this safety ceiling. This is a workload policy, not a CPU limit.
+pub const MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION: usize = 1;
+
+/// Resolves the next-launch capacity from every independent admission constraint.
+pub fn resolve_trial_slot_capacity(
+    preference: PreferenceOfTrialSlots,
+    available_parallelism: usize,
+    maximum_capacity_by_memory: usize,
+    maximum_capacity_by_workload: usize,
+) -> usize {
+    preference
+        .effective_capacity(available_parallelism)
+        .min(maximum_capacity_by_memory)
+        .min(maximum_capacity_by_workload)
+}
+
 /// User preference for the maximum number of concurrently executing Trials.
 ///
 /// Trial slots are a concurrency ceiling in the single Ludii JVM, not a JVM process
@@ -84,8 +101,8 @@ impl PreferenceOfTrialSlots {
 /// Rust-owned access to machine settings persisted outside the SQLite database.
 ///
 /// The in-memory preference is loaded once at startup and is the source used to
-/// configure the initial JVM process and trial-slot pool. Saving a later preference does not resize the
-/// already-created pool; the next application launch applies it.
+/// configure the initial single-JVM runtime and its logical Trial-slot allocator. Saving a later
+/// preference does not resize the allocator; the next application launch applies it.
 pub struct StateOfMachineSettings {
     store: Option<Arc<Store<Wry>>>,
     preference: RwLock<PreferenceOfTrialSlots>,
@@ -112,7 +129,7 @@ impl StateOfMachineSettings {
             .map_or_else(|_| PreferenceOfTrialSlots::default(), |value| *value)
     }
 
-    /// Saves a preference immediately. The running JVM process and trial-slot pool are
+    /// Saves a preference immediately. The running JVM and Trial-slot allocator are
     /// intentionally not resized; the saved value is applied when Volvelle is restarted.
     pub fn save_preference(
         &self,
@@ -206,6 +223,35 @@ mod tests {
         assert_eq!(
             PreferenceOfTrialSlots::Limited { limit: 12 }.effective_capacity(4),
             4
+        );
+    }
+
+    #[test]
+    fn resolved_capacity_is_the_minimum_of_preference_cpu_memory_and_workload_safety() {
+        assert_eq!(
+            resolve_trial_slot_capacity(
+                PreferenceOfTrialSlots::AllAvailable,
+                16,
+                8,
+                MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION,
+            ),
+            1
+        );
+        assert_eq!(
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 4 }, 2, 8, 8,),
+            2
+        );
+        assert_eq!(
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 4 }, 16, 8, 8,),
+            4
+        );
+        assert_eq!(
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 4 }, 16, 3, 8,),
+            3
+        );
+        assert_eq!(
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::AllAvailable, 16, 0, 8,),
+            0
         );
     }
 

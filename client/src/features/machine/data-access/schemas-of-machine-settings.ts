@@ -1,9 +1,12 @@
 import { z } from "zod";
 
 import type {
+  MemoryAdmissionForMachineSettings,
   PreferenceOfTrialSlots,
-  ResponseOfMachineSettings_Serialize,
-} from "@/shared/api/generated/machine/commands";
+  ResponseOfMachineSettings,
+  SourceOfJvmHeapConfiguration,
+  SourceOfJvmMemoryLimit,
+} from "@/shared/api/types-of-machine-settings";
 
 import {
   SCHEMA_OF_MEMORY_BYTE_COUNT,
@@ -38,19 +41,47 @@ const SCHEMA_OF_MACHINE_CAPABILITIES = z
     { error: "Available memory cannot exceed total memory." },
   );
 
+const SCHEMA_OF_SOURCE_OF_JVM_MEMORY_LIMIT = z.enum([
+  "cgroup_v1",
+  "cgroup_v2",
+  "host_available_memory",
+  "conservative_fallback",
+]) satisfies z.ZodType<SourceOfJvmMemoryLimit>;
+
+const SCHEMA_OF_SOURCE_OF_JVM_HEAP_CONFIGURATION = z.enum([
+  "environment",
+  "default",
+]) satisfies z.ZodType<SourceOfJvmHeapConfiguration>;
+
+const SCHEMA_OF_MEMORY_ADMISSION = z.object({
+  availableMemoryAtStartBytes: SCHEMA_OF_MEMORY_BYTE_COUNT.nullable(),
+  effectiveMemoryLimitBytes: SCHEMA_OF_MEMORY_BYTE_COUNT.nullable(),
+  estimatedJvmMemoryBytes: SCHEMA_OF_MEMORY_BYTE_COUNT,
+  maximumHeapBytes: SCHEMA_OF_MEMORY_BYTE_COUNT,
+  maximumTrialSlotCapacityByMemory: z.number().int().nonnegative(),
+  nativeOverheadBytes: SCHEMA_OF_MEMORY_BYTE_COUNT,
+  perTrialSlotMemoryBudgetBytes: SCHEMA_OF_MEMORY_BYTE_COUNT,
+  sourceOfHeapConfiguration: SCHEMA_OF_SOURCE_OF_JVM_HEAP_CONFIGURATION,
+  sourceOfMemoryLimit: SCHEMA_OF_SOURCE_OF_JVM_MEMORY_LIMIT,
+  systemApplicationReserveBytes: SCHEMA_OF_MEMORY_BYTE_COUNT.nullable(),
+  usableMemoryBudgetBytes: SCHEMA_OF_MEMORY_BYTE_COUNT,
+}) satisfies z.ZodType<MemoryAdmissionForMachineSettings>;
+
 const SCHEMA_OF_MACHINE_SETTINGS = z.object({
   activeTrialSlotCapacity: z.number().int().nonnegative(),
   capabilities: SCHEMA_OF_MACHINE_CAPABILITIES,
+  memoryAdmission: SCHEMA_OF_MEMORY_ADMISSION,
   preference: SCHEMA_OF_TRIAL_SLOT_PREFERENCE,
   trialSlotCapacityAfterRestart: z.number().int().nonnegative(),
-}) satisfies z.ZodType<ResponseOfMachineSettings_Serialize>;
+}) satisfies z.ZodType<ResponseOfMachineSettings>;
 
 type TrialSlotPreference = PreferenceOfTrialSlots;
-type MachineSettings = ResponseOfMachineSettings_Serialize;
+type MachineSettings = z.infer<typeof SCHEMA_OF_MACHINE_SETTINGS>;
 
 export {
   SCHEMA_OF_MACHINE_CAPABILITIES,
   SCHEMA_OF_MACHINE_SETTINGS,
+  SCHEMA_OF_MEMORY_ADMISSION,
   SCHEMA_OF_TRIAL_SLOT_PREFERENCE,
 };
 export type { MachineSettings, TrialSlotPreference };

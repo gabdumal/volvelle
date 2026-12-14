@@ -1,40 +1,73 @@
 import type { EventOfMachineResourceUsage } from "@/shared/api/events";
-import type { ResponseOfMachineSettings_Serialize } from "@/shared/api/generated/machine/commands";
+import type { ResponseOfMachineSettings } from "@/shared/api/types-of-machine-settings";
 
 const BYTES_PER_GIBIBYTE = 1_073_741_824n;
+const BYTES_PER_MEBIBYTE = 1_048_576n;
+const DIVISOR_FOR_PROPORTIONAL_MEMORY_RESERVE = 20n;
+const MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES = 1_536n * BYTES_PER_MEBIBYTE;
 const CPU_USAGE_PERCENT = 42;
 const COUNT_OF_AVAILABLE_PARALLELISM = 16;
 const COUNT_OF_LOGICAL_PROCESSORS = 16;
 const COUNT_OF_PHYSICAL_CORES = 8;
-const COUNT_OF_TRIAL_SLOTS = 16;
+const COUNT_OF_TRIAL_SLOTS = 1;
+const INITIAL_RUNTIME_SLOT_CAPACITY = 1;
 const GIBIBYTES_OF_AVAILABLE_MEMORY = 14n;
 const GIBIBYTES_OF_TOTAL_MEMORY = 32n;
 const GIBIBYTES_OF_USED_MEMORY = 18n;
+const TOTAL_MEMORY_BYTES = GIBIBYTES_OF_TOTAL_MEMORY * BYTES_PER_GIBIBYTE;
+const AVAILABLE_MEMORY_BYTES = GIBIBYTES_OF_AVAILABLE_MEMORY * BYTES_PER_GIBIBYTE;
+const SYSTEM_APPLICATION_RESERVE_BYTES =
+  TOTAL_MEMORY_BYTES / DIVISOR_FOR_PROPORTIONAL_MEMORY_RESERVE >
+  MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES
+    ? TOTAL_MEMORY_BYTES / DIVISOR_FOR_PROPORTIONAL_MEMORY_RESERVE
+    : MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES;
+const USABLE_MEMORY_BUDGET_BYTES = AVAILABLE_MEMORY_BYTES - SYSTEM_APPLICATION_RESERVE_BYTES;
+const MAXIMUM_HEAP_BYTES = 1_536n * BYTES_PER_MEBIBYTE;
+const NATIVE_OVERHEAD_BYTES = 768n * BYTES_PER_MEBIBYTE;
+const ESTIMATED_JVM_MEMORY_BYTES = MAXIMUM_HEAP_BYTES + NATIVE_OVERHEAD_BYTES;
+const PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES = ESTIMATED_JVM_MEMORY_BYTES;
+const MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY =
+  Number(
+    (USABLE_MEMORY_BUDGET_BYTES - ESTIMATED_JVM_MEMORY_BYTES) / PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES,
+  ) + INITIAL_RUNTIME_SLOT_CAPACITY;
 const MILLISECONDS_OF_TRIAL_SLOT_PREFERENCE_SAVE_ERROR_DELAY = 500;
 
 const MACHINE_RESOURCE_USAGE: EventOfMachineResourceUsage = {
-  availableMemoryBytes: String(GIBIBYTES_OF_AVAILABLE_MEMORY * BYTES_PER_GIBIBYTE),
+  availableMemoryBytes: String(AVAILABLE_MEMORY_BYTES),
   cpuUsagePercent: CPU_USAGE_PERCENT,
   effectiveTrialSlotCapacity: COUNT_OF_TRIAL_SLOTS,
   maximumTrialSlotCapacity: COUNT_OF_TRIAL_SLOTS,
-  totalMemoryBytes: String(GIBIBYTES_OF_TOTAL_MEMORY * BYTES_PER_GIBIBYTE),
+  totalMemoryBytes: String(TOTAL_MEMORY_BYTES),
   usedMemoryBytes: String(GIBIBYTES_OF_USED_MEMORY * BYTES_PER_GIBIBYTE),
 };
 
-const MACHINE_SETTINGS: ResponseOfMachineSettings_Serialize = {
-  activeTrialSlotCapacity: COUNT_OF_AVAILABLE_PARALLELISM,
+const MACHINE_SETTINGS: ResponseOfMachineSettings = {
+  activeTrialSlotCapacity: COUNT_OF_TRIAL_SLOTS,
   capabilities: {
     architecture: "x86_64",
-    availableMemoryBytes: String(GIBIBYTES_OF_AVAILABLE_MEMORY * BYTES_PER_GIBIBYTE),
+    availableMemoryBytes: String(AVAILABLE_MEMORY_BYTES),
     availableParallelism: COUNT_OF_AVAILABLE_PARALLELISM,
     cpuModel: "Development CPU",
     logicalProcessorCount: COUNT_OF_LOGICAL_PROCESSORS,
     operatingSystem: "Linux",
     physicalCoreCount: COUNT_OF_PHYSICAL_CORES,
-    totalMemoryBytes: String(GIBIBYTES_OF_TOTAL_MEMORY * BYTES_PER_GIBIBYTE),
+    totalMemoryBytes: String(TOTAL_MEMORY_BYTES),
+  },
+  memoryAdmission: {
+    availableMemoryAtStartBytes: String(GIBIBYTES_OF_AVAILABLE_MEMORY * BYTES_PER_GIBIBYTE),
+    effectiveMemoryLimitBytes: String(GIBIBYTES_OF_TOTAL_MEMORY * BYTES_PER_GIBIBYTE),
+    estimatedJvmMemoryBytes: String(ESTIMATED_JVM_MEMORY_BYTES),
+    maximumHeapBytes: String(MAXIMUM_HEAP_BYTES),
+    maximumTrialSlotCapacityByMemory: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
+    nativeOverheadBytes: String(NATIVE_OVERHEAD_BYTES),
+    perTrialSlotMemoryBudgetBytes: String(PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES),
+    sourceOfHeapConfiguration: "default",
+    sourceOfMemoryLimit: "host_available_memory",
+    systemApplicationReserveBytes: String(SYSTEM_APPLICATION_RESERVE_BYTES),
+    usableMemoryBudgetBytes: String(USABLE_MEMORY_BUDGET_BYTES),
   },
   preference: { mode: "all_available" },
-  trialSlotCapacityAfterRestart: COUNT_OF_AVAILABLE_PARALLELISM,
+  trialSlotCapacityAfterRestart: COUNT_OF_TRIAL_SLOTS,
 };
 
 export {

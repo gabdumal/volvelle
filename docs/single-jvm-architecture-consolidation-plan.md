@@ -1,6 +1,6 @@
 # Single-JVM Architecture Consolidation Plan
 
-- **Status:** Architecture decision approved; Phases 0–2 are implemented. Phase 1 Kotlin validation and Phase 2 Rust compilation/tests remain unverified in this environment (JDK 25/Gradle distribution and Rust toolchain are unavailable). Phases 3–7 remain pending.
+- **Status:** Architecture decision approved; Phases 0–3 are implemented in source. Rust/frontend tests and Specta binding regeneration remain unverified in this environment because Cargo/Rust and PNPM are unavailable. Phases 4–7 remain pending.
 - **Decision:** Consolidate all Volvelle-owned Ludii operations into one supervised JVM and remove process sharding and alternate worker topologies.
 - **Compatibility:** Keep every application, transport, database, and campaign contract at **v1**. This is pre-release work: breaking compatibility with previous development databases and campaign artifacts is acceptable. Do not introduce v2 APIs, versioned endpoints, or compatibility readers.
 - **Benchmark policy:** Do not launch another performance or saturation campaign until every refactoring phase and its acceptance tests are complete.
@@ -185,6 +185,8 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 
 ### Phase 3 — Simplify memory admission and machine settings
 
+**Status: Implemented in Rust and frontend source.** The generated Specta machine binding must be regenerated with the documented exporter when the Rust toolchain is available; do not hand-edit generated TypeScript.
+
 **Primary code areas**
 
 - `client/src-tauri/src/infrastructure/jvm_memory.rs`
@@ -200,14 +202,14 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 
 1. Simplify the remaining process-count reservation model into a canonical single-JVM heap/native reservation plus OS/application headroom.
 2. Phase 2 already removed the reserved-process-for-sidecar rule and hidden `VOLVELLE_EXPERIMENTAL_TRIAL_SLOTS` override. Phase 3 should refine the single-runtime budget rather than reintroduce process-topology calculations.
-3. Derive the effective Trial-slot ceiling from the user's existing `all_available`/`limited` preference, process-available CPU parallelism, memory estimate, and per-slot memory budget. Use one canonical preference and make the effective capacity explicit.
-4. Keep memory admission honest: it is an admission estimate, while cgroup memory limits remain the kernel containment boundary. Expose the effective memory source and estimated JVM heap/native budget; do not imply that a slot count enforces CPU utilization.
+3. Derive the effective Trial-slot ceiling from the user's existing `all_available`/`limited` preference, process-available CPU parallelism, memory estimate, per-additional-slot memory budget, and workload certification. Use one canonical preference and make the effective capacity explicit.
+4. Keep memory admission honest: it is an admission estimate, while cgroup memory limits remain the kernel containment boundary. Expose memory-limit and heap-configuration sources, estimated JVM heap/native budget, per-additional-slot budget, and memory-supported capacity; do not imply that a slot count enforces CPU utilization.
 5. Keep machine settings focused on Trial-slot capacity. Remove only remaining process/shard-specific diagnostics or fields if any exist; do not add a process-count setting.
 6. Regenerate Specta bindings from authoritative Rust declarations if a serialized DTO changes. Do not hand-edit generated TypeScript.
 
 **Acceptance tests**
 
-- Effective slots are always at least one when runtime admission is possible and never exceed CPU, user preference, workload safety, or memory budget.
+- Effective slots are at least one when runtime admission is possible and never exceed CPU, user preference, workload safety, or memory budget. The current workload-safety ceiling is one until multi-slot certification is complete.
 - No sidecar reservation or process-capacity fields remain in settings/resource DTOs.
 - All memory values remain lossless across the Rust/TypeScript boundary.
 - Settings and Usage continue to distinguish desired capacity, effective capacity, and live slot usage.

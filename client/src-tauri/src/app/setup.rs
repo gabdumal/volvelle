@@ -16,13 +16,17 @@ use crate::{
     infrastructure::{
         database::connect_database,
         database_changes::PublisherOfDatabaseChanges,
-        jvm_memory::AdmissionOfJvmProcesses,
+        jvm_memory::AdmissionOfLudiiRuntime,
         logging::initialize_logging,
         machine_resources::{
             CapabilitiesOfMachine, EVENT_OF_MACHINE_RESOURCE_USAGE,
             INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS, MonitorOfMachineResources,
         },
-        machine_settings::{FILE_NAME_OF_MACHINE_SETTINGS, StateOfMachineSettings},
+        machine_settings::{
+            FILE_NAME_OF_MACHINE_SETTINGS,
+            MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION, StateOfMachineSettings,
+            resolve_trial_slot_capacity,
+        },
     },
     integrations::ludii::RuntimeOfLudii,
 };
@@ -316,34 +320,43 @@ pub fn run() {
             };
             let capabilities_of_machine = CapabilitiesOfMachine::detect();
             let total_memory_bytes = capabilities_of_machine.total_memory_bytes;
-            let admission_of_jvm_processes =
-                AdmissionOfJvmProcesses::detect(&capabilities_of_machine);
+            let admission_of_ludii_runtime =
+                AdmissionOfLudiiRuntime::detect(&capabilities_of_machine);
             let state_of_machine_settings =
                 StateOfMachineSettings::load(store_of_machine_settings);
             let requested_execution_slot_capacity = state_of_machine_settings
                 .preference()
                 .effective_capacity(capabilities_of_machine.available_parallelism);
-            let execution_slot_capacity = if admission_of_jvm_processes.can_admit_ludii_runtime() {
-                requested_execution_slot_capacity.min(1)
-            } else {
-                0
-            };
+            let maximum_capacity_by_memory =
+                admission_of_ludii_runtime.maximum_trial_slot_capacity_by_memory();
+            let execution_slot_capacity = resolve_trial_slot_capacity(
+                state_of_machine_settings.preference(),
+                capabilities_of_machine.available_parallelism,
+                maximum_capacity_by_memory,
+                MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION,
+            );
             tracing::info!(
                 available_parallelism = capabilities_of_machine.available_parallelism,
                 requested_execution_slot_capacity,
                 execution_slot_capacity,
-                runtime_memory_admission = admission_of_jvm_processes.can_admit_ludii_runtime(),
-                "Configured the single Ludii runtime and conservative Trial-slot capacity"
+                maximum_capacity_by_memory,
+                workload_certification_capacity =
+                    MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION,
+                runtime_memory_admission = admission_of_ludii_runtime.can_admit_ludii_runtime(),
+                "Configured the single Ludii runtime and constrained Trial-slot capacity"
             );
             if execution_slot_capacity < requested_execution_slot_capacity {
                 tracing::warn!(
                     requested_execution_slot_capacity,
                     execution_slot_capacity,
-                    "The single-runtime rollout is conservatively limited to one Trial slot"
+                    concat!(
+                        "The requested Trial-slot capacity was reduced by CPU, memory, ",
+                        "or workload-safety admission",
+                    )
                 );
             }
             application.manage(capabilities_of_machine);
-            application.manage(admission_of_jvm_processes.clone());
+            application.manage(admission_of_ludii_runtime.clone());
             application.manage(state_of_machine_settings);
 
             let database = tauri::async_runtime::block_on(connect_database(&path_of_database))?;
@@ -358,7 +371,7 @@ pub fn run() {
             // and Trial execution. Merely launching the desktop application does not start Java.
             let ludii_runtime = RuntimeOfLudii::start(
                 application.handle(),
-                admission_of_jvm_processes.clone(),
+                admission_of_ludii_runtime.clone(),
             );
             application.manage(ludii_runtime.clone());
 
@@ -367,14 +380,14 @@ pub fn run() {
             // that produced the startup admission plan (host or cgroup).
             let monitor_of_machine_resources = MonitorOfMachineResources::new(total_memory_bytes);
             let initial_usage = monitor_of_machine_resources.sample();
-            let admission_for_monitor = admission_of_jvm_processes.clone();
+            let admission_for_monitor = admission_of_ludii_runtime.clone();
 
             let coordinator = CoordinatorOfSimulations::new(
                 ludii_runtime,
                 database.clone(),
                 publisher_of_database_changes.clone(),
                 execution_slot_capacity,
-                admission_of_jvm_processes,
+                admission_of_ludii_runtime,
             );
             let initial_available_memory = admission_for_monitor.current_available_memory_bytes(
                 initial_usage

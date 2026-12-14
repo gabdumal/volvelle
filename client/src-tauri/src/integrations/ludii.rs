@@ -18,7 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::infrastructure::jvm_memory::{AdmissionOfJvmProcesses, ReservationOfJvmProcess};
+use crate::infrastructure::jvm_memory::{AdmissionOfLudiiRuntime, ReservationOfLudiiRuntime};
 use crate::integrations::ludii_simulation::{
     GenerationOfLudiiTrialExecution, METHOD_OF_EXECUTE_LUDII_TRIAL, RequestToExecuteLudiiTrial,
     ResponseOfLudiiTrialExecution, ServiceForLudiiTrialExecution, WorkerOfLudiiTrialExecution,
@@ -88,7 +88,7 @@ pub struct RuntimeOfLudii {
 
 struct InnerOfLudiiRuntime {
     application_handle: AppHandle,
-    admission_of_jvm_processes: AdmissionOfJvmProcesses,
+    admission_of_ludii_runtime: AdmissionOfLudiiRuntime,
     state: Mutex<Option<StateOfLudiiService>>,
     is_shutdown: AtomicBool,
 }
@@ -98,12 +98,12 @@ impl RuntimeOfLudii {
     /// agent discovery, and Trial execution all share this object and child process.
     pub fn start(
         application_handle: &AppHandle,
-        admission_of_jvm_processes: AdmissionOfJvmProcesses,
+        admission_of_ludii_runtime: AdmissionOfLudiiRuntime,
     ) -> Self {
         Self {
             inner: Arc::new(InnerOfLudiiRuntime {
                 application_handle: application_handle.clone(),
-                admission_of_jvm_processes,
+                admission_of_ludii_runtime,
                 state: Mutex::new(None),
                 is_shutdown: AtomicBool::new(false),
             }),
@@ -139,7 +139,7 @@ impl RuntimeOfLudii {
         let running_state = StateOfLudiiService::start(
             &self.inner.application_handle,
             TIMEOUT_OF_LUDII_RUNTIME_REQUEST,
-            self.inner.admission_of_jvm_processes.clone(),
+            self.inner.admission_of_ludii_runtime.clone(),
         )?;
         *state = Some(running_state.clone());
         Ok(running_state)
@@ -340,7 +340,7 @@ pub struct StateOfLudiiService {
     is_retiring: Arc<AtomicBool>,
     termination: Arc<(Mutex<bool>, std::sync::Condvar)>,
     runtime_instance_id: String,
-    _memory_reservation: Arc<Mutex<Option<ReservationOfJvmProcess>>>,
+    _memory_reservation: Arc<Mutex<Option<ReservationOfLudiiRuntime>>>,
 }
 
 type SharedProcessOfLudiiService = Arc<Mutex<Option<CommandChild>>>;
@@ -349,15 +349,15 @@ impl StateOfLudiiService {
     fn start(
         application_handle: &AppHandle,
         request_timeout: Duration,
-        admission_of_jvm_processes: AdmissionOfJvmProcesses,
+        admission_of_ludii_runtime: AdmissionOfLudiiRuntime,
     ) -> Result<Self, String> {
         let directory_of_ludii_service_library = resolve_ludii_service_library_directory(
             application_handle,
             LIBRARY_OF_LUDII_RUNTIME_RESOURCES,
         )?;
         let executable_of_java = resolve_java_executable()?;
-        let memory_reservation = admission_of_jvm_processes.try_reserve("runtime")?;
-        let maximum_heap_argument = admission_of_jvm_processes.plan().maximum_heap_argument();
+        let memory_reservation = admission_of_ludii_runtime.try_reserve_ludii_runtime()?;
+        let maximum_heap_argument = admission_of_ludii_runtime.plan().maximum_heap_argument();
 
         let working_directory_of_ludii_service =
             application_handle.path().app_data_dir().map_err(|error| {
@@ -492,8 +492,8 @@ impl StateOfLudiiService {
 
         tracing::info!(
             runtime_instance_id = %runtime_instance_id,
-            maximum_heap_bytes = admission_of_jvm_processes.plan().maximum_heap_bytes,
-            native_overhead_reservation_bytes = admission_of_jvm_processes
+            maximum_heap_bytes = admission_of_ludii_runtime.plan().maximum_heap_bytes,
+            native_overhead_reservation_bytes = admission_of_ludii_runtime
                 .plan()
                 .native_overhead_bytes,
             "Started the unified Ludii runtime JVM"

@@ -10,7 +10,7 @@ export const commands = {
 	getMachineSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ResponseOfMachineSettings_Serialize>("get_machine_settings", undefined, options),
 	/**
 	 * Persists a machine-local trial-slot preference for the next application launch.
-	 * The running JVM shard pool is not resized during the current session.
+	 * The running runtime's slot allocator is not resized during the current session.
 	 */
 	updateTrialSlotPreference: (request: RequestToUpdateTrialSlotPreference, options?: InvokeOptions) => typedError<ResponseOfMachineSettings_Serialize, CommandErrorOfMachineSettings>(__TAURI_INVOKE("update_trial_slot_preference", { request }, options)),
 };
@@ -106,11 +106,53 @@ export type CommandErrorOfMachineSettings = {
 };
 
 /**
+ *  The startup memory-admission estimate for the one JVM and its logical Trial slots.
+ *  Every byte count is serialized as a decimal string to preserve the full `u64` range.
+ */
+export type MemoryAdmissionForMachineSettings = MemoryAdmissionForMachineSettings_Serialize | MemoryAdmissionForMachineSettings_Deserialize;
+
+/**
+ *  The startup memory-admission estimate for the one JVM and its logical Trial slots.
+ *  Every byte count is serialized as a decimal string to preserve the full `u64` range.
+ */
+export type MemoryAdmissionForMachineSettings_Deserialize = {
+	sourceOfMemoryLimit: string,
+	sourceOfHeapConfiguration: string,
+	effectiveMemoryLimitBytes?: string | null,
+	availableMemoryAtStartBytes?: string | null,
+	systemApplicationReserveBytes?: string | null,
+	usableMemoryBudgetBytes: string,
+	maximumHeapBytes: string,
+	nativeOverheadBytes: string,
+	estimatedJvmMemoryBytes: string,
+	perTrialSlotMemoryBudgetBytes: string,
+	maximumTrialSlotCapacityByMemory: number,
+};
+
+/**
+ *  The startup memory-admission estimate for the one JVM and its logical Trial slots.
+ *  Every byte count is serialized as a decimal string to preserve the full `u64` range.
+ */
+export type MemoryAdmissionForMachineSettings_Serialize = {
+	sourceOfMemoryLimit: string,
+	sourceOfHeapConfiguration: string,
+	effectiveMemoryLimitBytes: string | null,
+	availableMemoryAtStartBytes: string | null,
+	systemApplicationReserveBytes: string | null,
+	usableMemoryBudgetBytes: string,
+	maximumHeapBytes: string,
+	nativeOverheadBytes: string,
+	estimatedJvmMemoryBytes: string,
+	perTrialSlotMemoryBudgetBytes: string,
+	maximumTrialSlotCapacityByMemory: number,
+};
+
+/**
  *  User preference for the maximum number of concurrently executing Trials.
  * 
- *  Trial slots are a concurrency ceiling, not a JVM process count, CPU-thread,
- *  CPU-utilization, or memory-allocation limit. Rust separately derives shard count
- *  from the admitted process budget and the configured number of slots per JVM.
+ *  Trial slots are a concurrency ceiling in the single Ludii JVM, not a JVM process
+ *  count, CPU-thread, CPU-utilization, or memory-allocation limit. Runtime admission
+ *  and workload certification may further reduce the effective slot capacity.
  */
 export type PreferenceOfTrialSlots = { mode: "all_available" } | { mode: "limited"; limit: number };
 
@@ -133,6 +175,7 @@ export type ResponseOfMachineSettings_Deserialize = {
 	preference: PreferenceOfTrialSlots,
 	activeTrialSlotCapacity: number,
 	trialSlotCapacityAfterRestart: number,
+	memoryAdmission: MemoryAdmissionForMachineSettings_Deserialize,
 };
 
 /**
@@ -144,6 +187,7 @@ export type ResponseOfMachineSettings_Serialize = {
 	preference: PreferenceOfTrialSlots,
 	activeTrialSlotCapacity: number,
 	trialSlotCapacityAfterRestart: number,
+	memoryAdmission: MemoryAdmissionForMachineSettings_Serialize,
 };
 
 /* Tauri Specta runtime */

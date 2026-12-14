@@ -6,26 +6,57 @@ import {
 } from "@/features/machine/data-access/schemas-of-machine-settings";
 
 const COUNT_OF_AVAILABLE_PARALLELISM = 16;
-const COUNT_OF_ACTIVE_TRIAL_SLOTS = 16;
+const COUNT_OF_ACTIVE_TRIAL_SLOTS = 1;
 const COUNT_OF_CUSTOM_TRIAL_SLOTS = 4;
-const BYTES_OF_TOTAL_MEMORY = "32000";
-const BYTES_OF_AVAILABLE_MEMORY = "12000";
+const BYTES_PER_MEBIBYTE = 1_048_576n;
+const DIVISOR_FOR_PROPORTIONAL_MEMORY_RESERVE = 20n;
+const MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES = 1_536n * BYTES_PER_MEBIBYTE;
+const BYTES_OF_TOTAL_MEMORY = 32_900_000_000n;
+const BYTES_OF_AVAILABLE_MEMORY = 14_500_000_000n;
+const SYSTEM_APPLICATION_RESERVE_BYTES =
+  BYTES_OF_TOTAL_MEMORY / DIVISOR_FOR_PROPORTIONAL_MEMORY_RESERVE >
+  MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES
+    ? BYTES_OF_TOTAL_MEMORY / DIVISOR_FOR_PROPORTIONAL_MEMORY_RESERVE
+    : MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES;
+const USABLE_MEMORY_BUDGET_BYTES = BYTES_OF_AVAILABLE_MEMORY - SYSTEM_APPLICATION_RESERVE_BYTES;
+const MAXIMUM_HEAP_BYTES = 1_536n * BYTES_PER_MEBIBYTE;
+const NATIVE_OVERHEAD_BYTES = 768n * BYTES_PER_MEBIBYTE;
+const ESTIMATED_JVM_MEMORY_BYTES = MAXIMUM_HEAP_BYTES + NATIVE_OVERHEAD_BYTES;
+const PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES = ESTIMATED_JVM_MEMORY_BYTES;
+const INITIAL_RUNTIME_SLOT_CAPACITY = 1;
+const MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY =
+  Number(
+    (USABLE_MEMORY_BUDGET_BYTES - ESTIMATED_JVM_MEMORY_BYTES) / PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES,
+  ) + INITIAL_RUNTIME_SLOT_CAPACITY;
 const NUMERIC_MEMORY_BYTES_FOR_REJECTION = 32_000;
 const MEMORY_BYTE_COUNT_ABOVE_UNSIGNED_64_BIT_MAXIMUM = "18446744073709551616";
 const MACHINE_SETTINGS = {
   activeTrialSlotCapacity: COUNT_OF_ACTIVE_TRIAL_SLOTS,
   capabilities: {
     architecture: "x86_64",
-    availableMemoryBytes: BYTES_OF_AVAILABLE_MEMORY,
+    availableMemoryBytes: String(BYTES_OF_AVAILABLE_MEMORY),
     availableParallelism: COUNT_OF_AVAILABLE_PARALLELISM,
     cpuModel: "Test CPU",
     logicalProcessorCount: COUNT_OF_AVAILABLE_PARALLELISM,
     operatingSystem: "Test OS",
     physicalCoreCount: 8,
-    totalMemoryBytes: BYTES_OF_TOTAL_MEMORY,
+    totalMemoryBytes: String(BYTES_OF_TOTAL_MEMORY),
+  },
+  memoryAdmission: {
+    availableMemoryAtStartBytes: String(BYTES_OF_AVAILABLE_MEMORY),
+    effectiveMemoryLimitBytes: String(BYTES_OF_TOTAL_MEMORY),
+    estimatedJvmMemoryBytes: String(ESTIMATED_JVM_MEMORY_BYTES),
+    maximumHeapBytes: String(MAXIMUM_HEAP_BYTES),
+    maximumTrialSlotCapacityByMemory: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
+    nativeOverheadBytes: String(NATIVE_OVERHEAD_BYTES),
+    perTrialSlotMemoryBudgetBytes: String(PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES),
+    sourceOfHeapConfiguration: "default",
+    sourceOfMemoryLimit: "cgroup_v2",
+    systemApplicationReserveBytes: String(SYSTEM_APPLICATION_RESERVE_BYTES),
+    usableMemoryBudgetBytes: String(USABLE_MEMORY_BUDGET_BYTES),
   },
   preference: { mode: "all_available" },
-  trialSlotCapacityAfterRestart: COUNT_OF_AVAILABLE_PARALLELISM,
+  trialSlotCapacityAfterRestart: 1,
 };
 
 describe("machine settings schemas", () => {
@@ -48,6 +79,32 @@ describe("machine settings schemas", () => {
     ).toBe(true);
   });
 
+  it("preserves exact 64-bit byte counts in the JVM memory-admission estimate", () => {
+    const maximumUnsigned64BitValue = "18446744073709551615";
+    expect(
+      SCHEMA_OF_MACHINE_SETTINGS.safeParse({
+        ...MACHINE_SETTINGS,
+        memoryAdmission: {
+          ...MACHINE_SETTINGS.memoryAdmission,
+          estimatedJvmMemoryBytes: maximumUnsigned64BitValue,
+          maximumHeapBytes: maximumUnsigned64BitValue,
+        },
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects non-string JVM memory-admission byte counts", () => {
+    expect(
+      SCHEMA_OF_MACHINE_SETTINGS.safeParse({
+        ...MACHINE_SETTINGS,
+        memoryAdmission: {
+          ...MACHINE_SETTINGS.memoryAdmission,
+          maximumHeapBytes: NUMERIC_MEMORY_BYTES_FOR_REJECTION,
+        },
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects memory byte counts outside the unsigned 64-bit range", () => {
     expect(
       SCHEMA_OF_MACHINE_SETTINGS.safeParse({
@@ -66,7 +123,7 @@ describe("machine settings schemas", () => {
         ...MACHINE_SETTINGS,
         capabilities: {
           ...MACHINE_SETTINGS.capabilities,
-          availableMemoryBytes: "32001",
+          availableMemoryBytes: "32900000001",
         },
       }).success,
     ).toBe(false);
@@ -111,11 +168,17 @@ describe("machine settings schemas", () => {
     );
   });
 
-  it("accepts zero trial-slot capacity when memory admission rejects JVM processes", () => {
+  it("accepts zero trial-slot capacity when memory admission rejects the runtime", () => {
     expect(
       SCHEMA_OF_MACHINE_SETTINGS.safeParse({
         ...MACHINE_SETTINGS,
         activeTrialSlotCapacity: 0,
+        memoryAdmission: {
+          ...MACHINE_SETTINGS.memoryAdmission,
+          availableMemoryAtStartBytes: "0",
+          maximumTrialSlotCapacityByMemory: 0,
+          usableMemoryBudgetBytes: "0",
+        },
         trialSlotCapacityAfterRestart: 0,
       }).success,
     ).toBe(true);

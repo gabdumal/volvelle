@@ -1,16 +1,16 @@
-//! JVM heap configuration and Rust-owned admission for every Ludii JVM process.
+//! JVM heap configuration and Rust-owned admission for the single Ludii runtime.
 //!
-//! A process reservation includes its configured maximum Java heap plus a conservative
-//! allowance for native/JVM memory (thread stacks, code cache, metaspace, direct buffers,
-//! native libraries, and allocator overhead). The global budget also keeps an explicit
-//! operating-system/application reserve. This is an admission estimate, not an OS-enforced
-//! RSS limit; the operating system remains the final containment boundary.
+//! The runtime memory envelope includes its configured maximum Java heap plus a
+//! conservative allowance for native/JVM memory (thread stacks, code cache, metaspace,
+//! direct buffers, native libraries, and allocator overhead). The global budget also keeps
+//! an explicit operating-system/application reserve. Memory admission is an estimate, not
+//! an OS-enforced RSS limit; cgroups and the operating system remain the containment boundary.
 
 use std::{
     env,
     sync::{
         Arc,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
 };
 
@@ -18,6 +18,9 @@ use std::{
 use std::{fs, path::Path};
 
 use crate::infrastructure::machine_resources::CapabilitiesOfMachine;
+
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 
 pub const ENV_OF_JVM_MAX_HEAP_MEBIBYTES: &str = "VOLVELLE_JVM_MAX_HEAP_MIB";
 pub const DEFAULT_JVM_MAX_HEAP_MEBIBYTES: u64 = 1_536;
@@ -29,7 +32,7 @@ const BYTES_PER_GIBIBYTE: u64 = 1_073_741_824;
 const MINIMUM_NATIVE_OVERHEAD_BYTES: u64 = 512 * BYTES_PER_MEBIBYTE;
 const NATIVE_OVERHEAD_DIVISOR: u64 = 2;
 const MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES: u64 = 1_536 * BYTES_PER_MEBIBYTE;
-const UNKNOWN_MEMORY_LIMIT_PROCESS_CAPACITY: usize = 1;
+const UNKNOWN_MEMORY_LIMIT_TRIAL_SLOT_CAPACITY: usize = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceOfJvmMemoryLimit {
@@ -66,20 +69,25 @@ impl SourceOfJvmHeapConfiguration {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlanOfJvmMemoryAdmission {
+pub struct PlanOfLudiiRuntimeMemory {
     pub maximum_heap_bytes: u64,
     pub native_overhead_bytes: u64,
-    pub reservation_per_process_bytes: u64,
+    /// Estimated whole-runtime heap plus native/JVM memory envelope.
+    pub estimated_jvm_memory_bytes: u64,
+    /// Conservative marginal memory estimate assigned to each additional Trial slot.
+    /// Until workload profiling establishes a smaller per-Trial increment, each slot is
+    /// budgeted one complete runtime memory envelope.
+    pub per_trial_slot_memory_budget_bytes: u64,
     pub source_of_heap_configuration: SourceOfJvmHeapConfiguration,
     pub source_of_memory_limit: SourceOfJvmMemoryLimit,
     pub effective_memory_limit_bytes: Option<u64>,
     pub available_memory_at_start_bytes: Option<u64>,
     pub system_application_reserve_bytes: Option<u64>,
     pub usable_memory_budget_bytes: u64,
-    pub maximum_process_count: usize,
+    pub maximum_trial_slot_capacity_by_memory: usize,
 }
 
-impl PlanOfJvmMemoryAdmission {
+impl PlanOfLudiiRuntimeMemory {
     pub fn maximum_heap_mebibytes(&self) -> u64 {
         self.maximum_heap_bytes / BYTES_PER_MEBIBYTE
     }
@@ -88,70 +96,68 @@ impl PlanOfJvmMemoryAdmission {
         format!("-Xmx{}m", self.maximum_heap_mebibytes())
     }
 
-    pub fn describe_capacity(&self, active_process_count: usize) -> String {
+    pub fn describe_admission(&self) -> String {
         format!(
-            "JVM memory admission allows {} process(es); {} of {} reservation(s) are active. Each process reserves {} bytes ({} bytes heap + {} bytes native/JVM overhead) against a {}-byte usable budget.",
-            self.maximum_process_count,
-            active_process_count,
-            self.maximum_process_count,
-            self.reservation_per_process_bytes,
+            concat!(
+                "The estimated Ludii runtime memory envelope is {} bytes ({} bytes heap + ",
+                "{} bytes native/JVM overhead). The per-additional-Trial-slot estimate is ",
+                "{} bytes; {} slots fit the {}-byte usable budget after system/application ",
+                "headroom.",
+            ),
+            self.estimated_jvm_memory_bytes,
             self.maximum_heap_bytes,
             self.native_overhead_bytes,
+            self.per_trial_slot_memory_budget_bytes,
+            self.maximum_trial_slot_capacity_by_memory,
             self.usable_memory_budget_bytes,
         )
     }
 }
 
 #[derive(Clone)]
-pub struct AdmissionOfJvmProcesses {
-    inner: Arc<InnerOfJvmProcessAdmission>,
+pub struct AdmissionOfLudiiRuntime {
+    inner: Arc<InnerOfLudiiRuntimeAdmission>,
 }
 
-struct InnerOfJvmProcessAdmission {
-    plan: PlanOfJvmMemoryAdmission,
-    active_process_count: AtomicUsize,
+struct InnerOfLudiiRuntimeAdmission {
+    plan: PlanOfLudiiRuntimeMemory,
+    is_runtime_reserved: AtomicBool,
 }
 
-/// A cloneable reservation that is released when the final process-state clone drops.
+/// A cloneable reservation held for the lifetime of the one supervised JVM generation.
 #[derive(Clone)]
-pub struct ReservationOfJvmProcess {
-    _inner: Arc<InnerOfJvmProcessReservation>,
+pub struct ReservationOfLudiiRuntime {
+    _inner: Arc<InnerOfLudiiRuntimeReservation>,
 }
 
-struct InnerOfJvmProcessReservation {
-    admission: AdmissionOfJvmProcesses,
+struct InnerOfLudiiRuntimeReservation {
+    admission: AdmissionOfLudiiRuntime,
 }
 
-impl Drop for InnerOfJvmProcessReservation {
+impl Drop for InnerOfLudiiRuntimeReservation {
     fn drop(&mut self) {
-        let previous_count = self
+        if !self
             .admission
             .inner
-            .active_process_count
-            .fetch_sub(1, Ordering::AcqRel);
-        if previous_count == 0 {
-            // This is an internal invariant violation. Restore the counter rather than
-            // allowing it to wrap and accidentally admit unbounded future processes.
-            self.admission
-                .inner
-                .active_process_count
-                .store(0, Ordering::Release);
-            tracing::error!("A JVM process memory reservation was released more than once");
+            .is_runtime_reserved
+            .swap(false, Ordering::AcqRel)
+        {
+            tracing::error!("The Ludii runtime memory reservation was released more than once");
         }
     }
 }
 
-impl AdmissionOfJvmProcesses {
-    /// Detects a memory limit once at application startup and creates the immutable
-    /// global reservation budget for the single Ludii runtime JVM.
+impl AdmissionOfLudiiRuntime {
+    /// Detects memory constraints once at application startup and creates the immutable
+    /// memory budget for one lazy Ludii runtime and its bounded Trial slots.
     pub fn detect(capabilities: &CapabilitiesOfMachine) -> Self {
         let (maximum_heap_mebibytes, source_of_heap_configuration) =
             resolve_maximum_heap_configuration(env::var(ENV_OF_JVM_MAX_HEAP_MEBIBYTES).ok());
         let maximum_heap_bytes = maximum_heap_mebibytes.saturating_mul(BYTES_PER_MEBIBYTE);
         let native_overhead_bytes =
             (maximum_heap_bytes / NATIVE_OVERHEAD_DIVISOR).max(MINIMUM_NATIVE_OVERHEAD_BYTES);
-        let reservation_per_process_bytes =
-            maximum_heap_bytes.saturating_add(native_overhead_bytes);
+        let estimated_jvm_memory_bytes = maximum_heap_bytes.saturating_add(native_overhead_bytes);
+        let per_trial_slot_memory_budget_bytes = estimated_jvm_memory_bytes;
 
         let detected_memory = detect_available_memory(capabilities);
         let (
@@ -160,47 +166,51 @@ impl AdmissionOfJvmProcesses {
             available_memory_at_start_bytes,
             system_application_reserve_bytes,
             usable_memory_budget_bytes,
-            maximum_process_count,
+            maximum_trial_slot_capacity_by_memory,
         ) = match detected_memory {
             Some((source, memory_limit_bytes, available_memory_bytes)) => {
                 let reserve_bytes = reserve_for_system_and_application(memory_limit_bytes);
                 let usable_bytes = available_memory_bytes.saturating_sub(reserve_bytes);
-                let process_count =
-                    process_count_admitted_by_budget(usable_bytes, reservation_per_process_bytes);
+                let trial_slot_capacity = trial_slot_capacity_admitted_by_budget(
+                    usable_bytes,
+                    estimated_jvm_memory_bytes,
+                    per_trial_slot_memory_budget_bytes,
+                );
                 (
                     source,
                     Some(memory_limit_bytes),
                     Some(available_memory_bytes),
                     Some(reserve_bytes),
                     usable_bytes,
-                    process_count,
+                    trial_slot_capacity,
                 )
             }
             None => {
-                // Never infer that all physical RAM is available when the effective
-                // limit cannot be measured. Permit at most one JVM process instead.
+                // Without a trustworthy host/cgroup sample, do not infer additional
+                // capacity. Keep the existing conservative one-runtime/one-slot fallback.
                 (
                     SourceOfJvmMemoryLimit::ConservativeFallback,
                     None,
                     None,
                     None,
-                    reservation_per_process_bytes,
-                    UNKNOWN_MEMORY_LIMIT_PROCESS_CAPACITY,
+                    estimated_jvm_memory_bytes,
+                    UNKNOWN_MEMORY_LIMIT_TRIAL_SLOT_CAPACITY,
                 )
             }
         };
 
-        let plan = PlanOfJvmMemoryAdmission {
+        let plan = PlanOfLudiiRuntimeMemory {
             maximum_heap_bytes,
             native_overhead_bytes,
-            reservation_per_process_bytes,
+            estimated_jvm_memory_bytes,
+            per_trial_slot_memory_budget_bytes,
             source_of_heap_configuration,
             source_of_memory_limit,
             effective_memory_limit_bytes,
             available_memory_at_start_bytes,
             system_application_reserve_bytes,
             usable_memory_budget_bytes,
-            maximum_process_count,
+            maximum_trial_slot_capacity_by_memory,
         };
 
         tracing::info!(
@@ -211,34 +221,37 @@ impl AdmissionOfJvmProcesses {
             available_memory_at_start_bytes = ?available_memory_at_start_bytes,
             system_application_reserve_bytes = ?system_application_reserve_bytes,
             usable_memory_budget_bytes,
-            native_overhead_reservation_bytes = native_overhead_bytes,
-            reservation_per_jvm_process_bytes = reservation_per_process_bytes,
-            maximum_jvm_process_count = maximum_process_count,
-            "Configured the global JVM memory admission budget"
+            estimated_jvm_memory_bytes,
+            per_trial_slot_memory_budget_bytes,
+            maximum_trial_slot_capacity_by_memory,
+            "Configured the single Ludii runtime memory-admission budget"
         );
 
         if source_of_memory_limit == SourceOfJvmMemoryLimit::ConservativeFallback {
             tracing::warn!(
-                maximum_jvm_process_count = maximum_process_count,
-                "Could not determine a reliable host or cgroup memory limit; using the conservative JVM process cap"
+                maximum_trial_slot_capacity_by_memory,
+                concat!(
+                    "Could not determine a reliable host or cgroup memory limit; using the ",
+                    "conservative one-slot runtime fallback",
+                )
             );
-        } else if maximum_process_count == 0 {
+        } else if maximum_trial_slot_capacity_by_memory == 0 {
             tracing::warn!(
                 usable_memory_budget_bytes,
-                reservation_per_jvm_process_bytes = reservation_per_process_bytes,
-                "The detected memory headroom cannot admit a Ludii JVM process"
+                estimated_jvm_memory_bytes,
+                "The detected memory headroom cannot admit the unified Ludii runtime"
             );
         }
 
         Self {
-            inner: Arc::new(InnerOfJvmProcessAdmission {
+            inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan,
-                active_process_count: AtomicUsize::new(0),
+                is_runtime_reserved: AtomicBool::new(false),
             }),
         }
     }
 
-    pub fn plan(&self) -> &PlanOfJvmMemoryAdmission {
+    pub fn plan(&self) -> &PlanOfLudiiRuntimeMemory {
         &self.inner.plan
     }
 
@@ -271,74 +284,44 @@ impl AdmissionOfJvmProcesses {
         }
     }
 
-    /// Whether the single unified Ludii runtime fits the current memory admission plan.
+    /// Whether the one runtime and at least one conservative Trial-slot budget fit.
     pub fn can_admit_ludii_runtime(&self) -> bool {
-        self.maximum_process_count() > 0
+        self.maximum_trial_slot_capacity_by_memory() > 0
     }
 
-    pub fn maximum_process_count(&self) -> usize {
-        self.inner.plan.maximum_process_count
+    pub fn maximum_trial_slot_capacity_by_memory(&self) -> usize {
+        self.inner.plan.maximum_trial_slot_capacity_by_memory
     }
 
-    pub fn active_process_count(&self) -> usize {
-        self.inner.active_process_count.load(Ordering::Acquire)
+    pub fn is_runtime_reserved(&self) -> bool {
+        self.inner.is_runtime_reserved.load(Ordering::Acquire)
     }
 
-    /// Reserves the estimated aggregate memory cost before Java is spawned. The
-    /// compare/exchange is the single Rust-owned admission point for the unified runtime child.
-    pub fn try_reserve(
-        &self,
-        process_kind: &'static str,
-    ) -> Result<ReservationOfJvmProcess, String> {
-        let mut active_process_count = self.active_process_count();
-        loop {
-            if active_process_count >= self.maximum_process_count() {
-                let message = self.rejection_message(active_process_count);
-                tracing::warn!(
-                    process_kind,
-                    active_process_count,
-                    maximum_process_count = self.maximum_process_count(),
-                    reservation_per_jvm_process_bytes =
-                        self.inner.plan.reservation_per_process_bytes,
-                    usable_memory_budget_bytes = self.inner.plan.usable_memory_budget_bytes,
-                    "Rejected JVM process startup because the global memory budget is exhausted"
-                );
-                return Err(message);
-            }
-
-            match self.inner.active_process_count.compare_exchange_weak(
-                active_process_count,
-                active_process_count + 1,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            ) {
-                Ok(_) => break,
-                Err(observed_process_count) => active_process_count = observed_process_count,
-            }
+    /// Reserves the one runtime memory envelope before Java is spawned.
+    pub fn try_reserve_ludii_runtime(&self) -> Result<ReservationOfLudiiRuntime, String> {
+        if !self.can_admit_ludii_runtime() {
+            return Err(self.message_when_ludii_runtime_is_not_admissible());
         }
 
-        let active_process_count = self.active_process_count();
+        self.inner
+            .is_runtime_reserved
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map_err(|_| {
+                "The unified Ludii runtime already owns the machine memory reservation.".to_owned()
+            })?;
+
         tracing::info!(
-            process_kind,
-            active_process_count,
-            maximum_process_count = self.maximum_process_count(),
+            estimated_jvm_memory_bytes = self.inner.plan.estimated_jvm_memory_bytes,
             maximum_heap_bytes = self.inner.plan.maximum_heap_bytes,
-            reservation_per_jvm_process_bytes = self.inner.plan.reservation_per_process_bytes,
-            "Admitted JVM process startup"
+            native_overhead_bytes = self.inner.plan.native_overhead_bytes,
+            "Admitted the unified Ludii runtime JVM"
         );
 
-        Ok(ReservationOfJvmProcess {
-            _inner: Arc::new(InnerOfJvmProcessReservation {
+        Ok(ReservationOfLudiiRuntime {
+            _inner: Arc::new(InnerOfLudiiRuntimeReservation {
                 admission: self.clone(),
             }),
         })
-    }
-
-    pub fn rejection_message(&self, active_process_count: usize) -> String {
-        format!(
-            "The Ludii JVM could not be started because the global memory budget is exhausted. {}",
-            self.inner.plan.describe_capacity(active_process_count)
-        )
     }
 
     pub fn message_when_ludii_runtime_is_not_admissible(&self) -> String {
@@ -347,11 +330,28 @@ impl AdmissionOfJvmProcesses {
                 "The current memory budget cannot admit the unified Ludii runtime. {} ",
                 "Reduce VOLVELLE_JVM_MAX_HEAP_MIB or free system memory, then restart Volvelle.",
             ),
-            self.inner
-                .plan
-                .describe_capacity(self.active_process_count())
+            self.inner.plan.describe_admission()
         )
     }
+}
+
+fn trial_slot_capacity_admitted_by_budget(
+    usable_memory_budget_bytes: u64,
+    estimated_jvm_memory_bytes: u64,
+    per_trial_slot_memory_budget_bytes: u64,
+) -> usize {
+    if estimated_jvm_memory_bytes == 0
+        || usable_memory_budget_bytes < estimated_jvm_memory_bytes
+        || per_trial_slot_memory_budget_bytes == 0
+    {
+        return 0;
+    }
+
+    let additional_slots = (usable_memory_budget_bytes - estimated_jvm_memory_bytes)
+        / per_trial_slot_memory_budget_bytes;
+    usize::try_from(additional_slots)
+        .unwrap_or(usize::MAX)
+        .saturating_add(1)
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -411,14 +411,6 @@ fn parse_maximum_heap_mebibytes(value: &str) -> Result<u64, String> {
 fn reserve_for_system_and_application(memory_limit_bytes: u64) -> u64 {
     let proportional_reserve = memory_limit_bytes / 20;
     MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES.max(proportional_reserve)
-}
-
-fn process_count_admitted_by_budget(
-    usable_memory_budget_bytes: u64,
-    reservation_per_process_bytes: u64,
-) -> usize {
-    usize::try_from(usable_memory_budget_bytes / reservation_per_process_bytes.max(1))
-        .unwrap_or(usize::MAX)
 }
 
 fn detect_available_memory(
@@ -659,19 +651,20 @@ mod tests {
 
     fn plan_for_capacity(
         usable_memory_budget_bytes: u64,
-        maximum_process_count: usize,
-    ) -> PlanOfJvmMemoryAdmission {
-        PlanOfJvmMemoryAdmission {
+        maximum_trial_slot_capacity_by_memory: usize,
+    ) -> PlanOfLudiiRuntimeMemory {
+        PlanOfLudiiRuntimeMemory {
             maximum_heap_bytes: 1_536 * BYTES_PER_MEBIBYTE,
             native_overhead_bytes: 768 * BYTES_PER_MEBIBYTE,
-            reservation_per_process_bytes: 2_304 * BYTES_PER_MEBIBYTE,
+            estimated_jvm_memory_bytes: 2_304 * BYTES_PER_MEBIBYTE,
+            per_trial_slot_memory_budget_bytes: 2_304 * BYTES_PER_MEBIBYTE,
             source_of_heap_configuration: SourceOfJvmHeapConfiguration::Default,
             source_of_memory_limit: SourceOfJvmMemoryLimit::HostAvailableMemory,
             effective_memory_limit_bytes: Some(16 * BYTES_PER_GIBIBYTE),
             available_memory_at_start_bytes: Some(12 * BYTES_PER_GIBIBYTE),
             system_application_reserve_bytes: Some(2 * BYTES_PER_GIBIBYTE),
             usable_memory_budget_bytes,
-            maximum_process_count,
+            maximum_trial_slot_capacity_by_memory,
         }
     }
 
@@ -679,10 +672,10 @@ mod tests {
     fn runtime_memory_sampling_uses_the_startup_memory_source() {
         let mut host_plan = plan_for_capacity(2_304 * BYTES_PER_MEBIBYTE, 1);
         host_plan.source_of_memory_limit = SourceOfJvmMemoryLimit::HostAvailableMemory;
-        let host_admission = AdmissionOfJvmProcesses {
-            inner: Arc::new(InnerOfJvmProcessAdmission {
+        let host_admission = AdmissionOfLudiiRuntime {
+            inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan: host_plan,
-                active_process_count: AtomicUsize::new(0),
+                is_runtime_reserved: AtomicBool::new(false),
             }),
         };
         assert_eq!(
@@ -692,10 +685,10 @@ mod tests {
 
         let mut fallback_plan = plan_for_capacity(2_304 * BYTES_PER_MEBIBYTE, 1);
         fallback_plan.source_of_memory_limit = SourceOfJvmMemoryLimit::ConservativeFallback;
-        let fallback_admission = AdmissionOfJvmProcesses {
-            inner: Arc::new(InnerOfJvmProcessAdmission {
+        let fallback_admission = AdmissionOfLudiiRuntime {
+            inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan: fallback_plan,
-                active_process_count: AtomicUsize::new(0),
+                is_runtime_reserved: AtomicBool::new(false),
             }),
         };
         assert_eq!(
@@ -810,20 +803,40 @@ mod tests {
     }
 
     #[test]
-    fn process_count_is_the_integer_number_of_full_reservations_that_fit() {
-        let process_reservation_bytes = 2_304 * BYTES_PER_MEBIBYTE;
+    fn memory_slot_capacity_includes_the_runtime_envelope_and_each_additional_slot() {
+        let runtime_memory_bytes = 2_304 * BYTES_PER_MEBIBYTE;
+        let per_trial_slot_memory_bytes = runtime_memory_bytes;
 
         assert_eq!(
-            process_count_admitted_by_budget(
-                process_reservation_bytes * 2,
-                process_reservation_bytes,
+            trial_slot_capacity_admitted_by_budget(
+                runtime_memory_bytes * 3,
+                runtime_memory_bytes,
+                per_trial_slot_memory_bytes,
             ),
-            2
+            3
         );
         assert_eq!(
-            process_count_admitted_by_budget(
-                process_reservation_bytes - 1,
-                process_reservation_bytes,
+            trial_slot_capacity_admitted_by_budget(
+                runtime_memory_bytes * 3 - 1,
+                runtime_memory_bytes,
+                per_trial_slot_memory_bytes,
+            ),
+            2,
+            "a partial additional-slot budget must not be rounded up",
+        );
+        assert_eq!(
+            trial_slot_capacity_admitted_by_budget(
+                runtime_memory_bytes - 1,
+                runtime_memory_bytes,
+                per_trial_slot_memory_bytes,
+            ),
+            0
+        );
+        assert_eq!(
+            trial_slot_capacity_admitted_by_budget(
+                runtime_memory_bytes * 2,
+                runtime_memory_bytes,
+                0,
             ),
             0
         );
@@ -915,13 +928,16 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_memory_limit_uses_a_one_process_budget() {
-        let fallback = PlanOfJvmMemoryAdmission {
+    fn an_unknown_memory_limit_uses_a_one_slot_runtime_fallback() {
+        let fallback = PlanOfLudiiRuntimeMemory {
             maximum_heap_bytes: DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE,
             native_overhead_bytes: (DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE
                 / NATIVE_OVERHEAD_DIVISOR)
                 .max(MINIMUM_NATIVE_OVERHEAD_BYTES),
-            reservation_per_process_bytes: DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE
+            estimated_jvm_memory_bytes: DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE
+                + (DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE / NATIVE_OVERHEAD_DIVISOR)
+                    .max(MINIMUM_NATIVE_OVERHEAD_BYTES),
+            per_trial_slot_memory_budget_bytes: DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE
                 + (DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE / NATIVE_OVERHEAD_DIVISOR)
                     .max(MINIMUM_NATIVE_OVERHEAD_BYTES),
             source_of_heap_configuration: SourceOfJvmHeapConfiguration::Default,
@@ -932,17 +948,17 @@ mod tests {
             usable_memory_budget_bytes: DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE
                 + (DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE / NATIVE_OVERHEAD_DIVISOR)
                     .max(MINIMUM_NATIVE_OVERHEAD_BYTES),
-            maximum_process_count: UNKNOWN_MEMORY_LIMIT_PROCESS_CAPACITY,
+            maximum_trial_slot_capacity_by_memory: UNKNOWN_MEMORY_LIMIT_TRIAL_SLOT_CAPACITY,
         };
 
-        let admission = AdmissionOfJvmProcesses {
-            inner: Arc::new(InnerOfJvmProcessAdmission {
+        let admission = AdmissionOfLudiiRuntime {
+            inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan: fallback.clone(),
-                active_process_count: AtomicUsize::new(0),
+                is_runtime_reserved: AtomicBool::new(false),
             }),
         };
 
-        assert_eq!(fallback.maximum_process_count, 1);
+        assert_eq!(fallback.maximum_trial_slot_capacity_by_memory, 1);
         assert!(admission.can_admit_ludii_runtime());
         assert_eq!(
             fallback.source_of_memory_limit.as_str(),
@@ -951,30 +967,30 @@ mod tests {
     }
 
     #[test]
-    fn reservations_never_exceed_the_global_budget_and_are_released_on_drop() {
-        let admission = AdmissionOfJvmProcesses {
-            inner: Arc::new(InnerOfJvmProcessAdmission {
+    fn runtime_reservation_is_exclusive_and_released_on_drop() {
+        let admission = AdmissionOfLudiiRuntime {
+            inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan: plan_for_capacity(2_304 * BYTES_PER_MEBIBYTE, 1),
-                active_process_count: AtomicUsize::new(0),
+                is_runtime_reserved: AtomicBool::new(false),
             }),
         };
 
-        let reservation = admission.try_reserve("test_worker").unwrap();
-        assert_eq!(admission.active_process_count(), 1);
-        assert!(admission.try_reserve("test_runtime").is_err());
+        let reservation = admission.try_reserve_ludii_runtime().unwrap();
+        assert!(admission.is_runtime_reserved());
+        assert!(admission.try_reserve_ludii_runtime().is_err());
         drop(reservation);
-        assert_eq!(admission.active_process_count(), 0);
-        assert!(admission.try_reserve("test_runtime").is_ok());
+        assert!(!admission.is_runtime_reserved());
+        assert!(admission.try_reserve_ludii_runtime().is_ok());
     }
 
     #[test]
-    fn concurrent_reservations_never_exceed_the_global_process_limit() {
+    fn concurrent_startups_cannot_reserve_the_runtime_twice() {
         use std::sync::Barrier;
 
-        let admission = Arc::new(AdmissionOfJvmProcesses {
-            inner: Arc::new(InnerOfJvmProcessAdmission {
+        let admission = Arc::new(AdmissionOfLudiiRuntime {
+            inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan: plan_for_capacity(2_304 * BYTES_PER_MEBIBYTE, 1),
-                active_process_count: AtomicUsize::new(0),
+                is_runtime_reserved: AtomicBool::new(false),
             }),
         });
         let barrier = Arc::new(Barrier::new(8));
@@ -986,7 +1002,7 @@ mod tests {
                 let count_of_admissions = Arc::clone(&count_of_admissions);
                 std::thread::spawn(move || {
                     barrier.wait();
-                    let reservation = admission.try_reserve("test_worker").ok();
+                    let reservation = admission.try_reserve_ludii_runtime().ok();
                     if reservation.is_some() {
                         count_of_admissions.fetch_add(1, Ordering::SeqCst);
                     }
@@ -1001,20 +1017,20 @@ mod tests {
         }
 
         assert_eq!(count_of_admissions.load(Ordering::SeqCst), 1);
-        assert_eq!(admission.active_process_count(), 0);
+        assert!(!admission.is_runtime_reserved());
     }
 
     #[test]
-    fn a_zero_process_budget_rejects_every_jvm_startup() {
-        let admission = AdmissionOfJvmProcesses {
-            inner: Arc::new(InnerOfJvmProcessAdmission {
+    fn a_zero_memory_slot_budget_rejects_runtime_startup() {
+        let admission = AdmissionOfLudiiRuntime {
+            inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan: plan_for_capacity(0, 0),
-                active_process_count: AtomicUsize::new(0),
+                is_runtime_reserved: AtomicBool::new(false),
             }),
         };
 
         assert!(!admission.can_admit_ludii_runtime());
-        assert!(admission.try_reserve("test_worker").is_err());
-        assert_eq!(admission.active_process_count(), 0);
+        assert!(admission.try_reserve_ludii_runtime().is_err());
+        assert!(!admission.is_runtime_reserved());
     }
 }
