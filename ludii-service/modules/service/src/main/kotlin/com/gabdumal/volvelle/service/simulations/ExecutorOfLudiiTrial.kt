@@ -11,8 +11,6 @@ import other.AI
 import other.context.Context
 import other.trial.Trial
 import utils.AIRegistry
-import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 
 /**
@@ -92,7 +90,7 @@ class ExecutorOfLudiiTrial(
         checkpoint()
         val sourceMaterializationStartedAt = System.nanoTime()
         observerForExecution?.phaseStarted(PhaseOfLudiiTrialExecution.SOURCE_MATERIALIZATION)
-        val isEligibleForSameJvmConcurrency = isEligibleForSameJvmConcurrency(request)
+        val profileForConcurrentExecution = ProfilesOfLudiiWorkloads.matching(request)
         return try {
             loader.withMaterializedSource(request.contentOfSource) { file ->
                 checkpoint()
@@ -100,8 +98,11 @@ class ExecutorOfLudiiTrial(
                     loader.prepareConfigured(file, request.selections, observerForExecution)
                 val game = gamePreparation.game
                 checkpoint()
-                if (isEligibleForSameJvmConcurrency) {
-                    validateExperimentalConcurrentGame(game)
+                if (profileForConcurrentExecution != null) {
+                    require(profileForConcurrentExecution.matchesCompiledGame(game)) {
+                        "The compiled Ludii Game does not match the reviewed concurrent workload profile " +
+                            "'${profileForConcurrentExecution.id}'."
+                    }
                 }
                 checkpoint()
                 val countOfPlayers = game.players().count()
@@ -123,7 +124,8 @@ class ExecutorOfLudiiTrial(
                             game,
                             countOfPlayers,
                             checkpoint,
-                            useSeededContextCopies = isEligibleForSameJvmConcurrency,
+                            useSeededContextCopies =
+                                allowExperimentalConcurrentWorkloads && profileForConcurrentExecution != null,
                         )
                     }
                 val outcome =
@@ -207,42 +209,11 @@ class ExecutorOfLudiiTrial(
     }
 
     /**
-     * Returns whether a request may overlap another Trial in this JVM. All other requests
-     * remain valid but must acquire exclusive admission within the shared runtime and execute
-     * without overlapping another Trial.
+     * Returns the exact reviewed workload profile that may overlap another Trial in this JVM.
+     * Requests outside the matrix remain valid but require exclusive runtime admission.
      */
-    internal fun isEligibleForSameJvmConcurrency(request: RequestToExecuteLudiiTrial): Boolean {
-        if (!allowExperimentalConcurrentWorkloads || request.selections.isNotEmpty()) {
-            return false
-        }
-        val sourceFingerprint =
-            MessageDigest
-                .getInstance("SHA-256")
-                .digest(
-                    request.contentOfSource
-                        .replace("\r\n", "\n")
-                        .replace('\r', '\n')
-                        .toByteArray(StandardCharsets.UTF_8),
-                ).joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
-        return sourceFingerprint == EXPERIMENTAL_CONCURRENT_SOURCE_SHA256 &&
-            request.assignments.size == 2 &&
-            request.assignments.all {
-                it.registeredAgentName == EXPERIMENTAL_CONCURRENT_AGENT_NAME &&
-                    it.slotOfAgent == it.numberOfPlayer
-            } &&
-            request.assignments.map { it.numberOfPlayer }.toSet() == setOf(1L, 2L)
-    }
-
-    private fun validateExperimentalConcurrentGame(game: game.Game) {
-        require(
-            game.name() == EXPERIMENTAL_CONCURRENT_GAME_NAME &&
-                game.players().count() == 2 &&
-                !game.isStochasticGame(),
-        ) {
-            "Experimental same-JVM concurrency supports only the reviewed default deterministic " +
-                "two-player game."
-        }
-    }
+    internal fun isEligibleForSameJvmConcurrency(request: RequestToExecuteLudiiTrial): Boolean =
+        allowExperimentalConcurrentWorkloads && ProfilesOfLudiiWorkloads.matching(request) != null
 
     private fun failedResponse(failure: RuntimeException): ResponseOfLudiiTrialExecution =
         ResponseOfLudiiTrialExecution(
@@ -250,11 +221,4 @@ class ExecutorOfLudiiTrial(
                 failure.message ?: failure.javaClass.name,
             ),
         )
-
-    private companion object {
-        const val EXPERIMENTAL_CONCURRENT_GAME_NAME = "Tic-Tac-Toe"
-        const val EXPERIMENTAL_CONCURRENT_AGENT_NAME = "Random"
-        const val EXPERIMENTAL_CONCURRENT_SOURCE_SHA256 =
-            "1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab"
-    }
 }

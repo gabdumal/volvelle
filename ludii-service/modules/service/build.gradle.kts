@@ -23,3 +23,9 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     implementation(files(jarOfLudii))
 }
+
+tasks.processResources {
+    from(rootProject.file("../scripts/backend-validation/final-architecture.json")) {
+        rename { "phase6-workload-matrix.json" }
+    }
+}

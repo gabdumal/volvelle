@@ -83,7 +83,7 @@ class IntegrationTestOfLudiiAgentRegistry :
                     inspector = InspectorOfLudiiAgents(),
                     executor = Executor { command -> command.run() },
                 )
-            val selection = listOf(SelectionOfOption("Modelisation", "2D"))
+            val selection = listOf(SelectionOfOption("Modelisation", "1D"))
             val discovery =
                 service
                     .listLudiiAgentsForGame(RequestToInspectLudiiAgents(source, selection))

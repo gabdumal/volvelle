@@ -4,8 +4,11 @@ use sqlx::SqlitePool;
 use tempfile::{TempDir, tempdir};
 
 use crate::{
+    features::variants::{fingerprint::FingerprintOfConfiguration, inspection::OptionSelection},
     infrastructure::database::connect_database,
-    shared::domain::ids::{IdOfOriginDefinition, IdOfPrototype, IdOfVariant},
+    shared::domain::ids::{
+        IdOfOption, IdOfOptionItem, IdOfOriginDefinition, IdOfPrototype, IdOfVariant,
+    },
 };
 
 /// Creates the minimal project/prototype/default-origin-definition/variant graph
@@ -17,6 +20,14 @@ pub(crate) async fn database_with_variant() -> (TempDir, SqlitePool, IdOfVariant
 /// Creates the minimal simulation fixture with the supplied immutable Prototype source.
 pub(crate) async fn database_with_variant_using_source(
     content_of_source: &str,
+) -> (TempDir, SqlitePool, IdOfVariant) {
+    database_with_variant_using_source_and_selections(content_of_source, &[]).await
+}
+
+/// Creates a minimal Variant fixture with the supplied complete Option–Item selections.
+pub(crate) async fn database_with_variant_using_source_and_selections(
+    content_of_source: &str,
+    selections: &[(&str, &str)],
 ) -> (TempDir, SqlitePool, IdOfVariant) {
     let directory = tempdir().unwrap();
     let database = connect_database(directory.path().join("volvelle.sqlite3"))
@@ -42,18 +53,101 @@ pub(crate) async fn database_with_variant_using_source(
         .await
         .unwrap();
 
+    let mut persisted_selections = Vec::with_capacity(selections.len());
+    for (index, (name_of_option, name_of_item)) in selections.iter().enumerate() {
+        let id_of_option = IdOfOption::new_v4();
+        let id_of_option_item = IdOfOptionItem::new_v4();
+        sqlx::query(
+            "INSERT INTO options_of_prototype \
+             (id, id_of_prototype, name, declaration_order) VALUES (?, ?, ?, ?)",
+        )
+        .bind(id_of_option.to_string())
+        .bind(id_of_prototype.to_string())
+        .bind(name_of_option)
+        .bind(i64::try_from(index).unwrap())
+        .execute(&database)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO items_of_option \
+             (id, id_of_option, id_of_prototype, name, description, declaration_order) \
+             VALUES (?, ?, ?, ?, NULL, 0)",
+        )
+        .bind(id_of_option_item.to_string())
+        .bind(id_of_option.to_string())
+        .bind(id_of_prototype.to_string())
+        .bind(name_of_item)
+        .execute(&database)
+        .await
+        .unwrap();
+        persisted_selections.push((id_of_option, id_of_option_item));
+    }
+
     sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order) VALUES (?, ?, 'defaultGame', 'Default game', 0)")
         .bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
 
-    sqlx::query("INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint) VALUES (?, ?, NULL, NULL, '', 'sha256:479f372864e163c3579b4bdb1e3ce4abd64f89cc78180e12ed5340a989fd271d')")
-        .bind(id_of_variant.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
+    for (id_of_option, id_of_option_item) in &persisted_selections {
+        sqlx::query(
+            "INSERT INTO options_of_origin_definition (id_of_origin_definition, id_of_option, id_of_prototype, selection_mode, id_of_base_item) VALUES (?, ?, ?, 'fixed', ?)",
+        )
+        .bind(id_of_origin_definition.to_string())
+        .bind(id_of_option.to_string())
+        .bind(id_of_prototype.to_string())
+        .bind(id_of_option_item.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO items_allowed_by_origin_option (id_of_origin_definition, id_of_option, id_of_option_item, id_of_prototype) VALUES (?, ?, ?, ?)",
+        )
+        .bind(id_of_origin_definition.to_string())
+        .bind(id_of_option.to_string())
+        .bind(id_of_option_item.to_string())
+        .bind(id_of_prototype.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    }
+
+    let option_selections = persisted_selections
+        .iter()
+        .map(|(id_of_option, id_of_option_item)| OptionSelection {
+            id_of_option: *id_of_option,
+            id_of_option_item: *id_of_option_item,
+        })
+        .collect::<Vec<_>>();
+    let fingerprint = FingerprintOfConfiguration::from_selections(&option_selections).to_string();
+    sqlx::query(
+        "INSERT INTO variants_of_prototype \
+         (id, id_of_prototype, name, key_of_name, notes, fingerprint) \
+         VALUES (?, ?, NULL, NULL, '', ?)",
+    )
+    .bind(id_of_variant.to_string())
+    .bind(id_of_prototype.to_string())
+    .bind(fingerprint)
+    .execute(&database)
+    .await
+    .unwrap();
+
+    for (id_of_option, id_of_option_item) in &persisted_selections {
+        sqlx::query(
+            "INSERT INTO option_selections_of_variant (id_of_variant, id_of_option, id_of_option_item, id_of_prototype) VALUES (?, ?, ?, ?)",
+        )
+        .bind(id_of_variant.to_string())
+        .bind(id_of_option.to_string())
+        .bind(id_of_option_item.to_string())
+        .bind(id_of_prototype.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    }
+    sqlx::query("INSERT INTO origins_of_variant (id_of_variant, id_of_origin_definition, id_of_prototype) VALUES (?, ?, ?)")
+        .bind(id_of_variant.to_string()).bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
     sqlx::query("UPDATE variants_of_prototype SET is_active = 1 WHERE id = ?")
         .bind(id_of_variant.to_string())
         .execute(&database)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO origins_of_variant (id_of_variant, id_of_origin_definition, id_of_prototype) VALUES (?, ?, ?)")
-        .bind(id_of_variant.to_string()).bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
 
     (directory, database, id_of_variant)
 }

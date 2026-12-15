@@ -120,11 +120,15 @@ private class AgentForExecution(
 
     init {
         if (useSeededContextCopies) {
-            // Ludii's ordinary Context copy constructor uses a process-wide static RNG. The
-            // experimental same-JVM path instead asks Ludii to copy the Trial's RNG state into
-            // a private Context RNG for every AI decision.
+            // The registered search agent must receive this flag too: UCT calls its own
+            // copyContext() while expanding/searching its tree, independently of this adapter.
             setWantsCheatRNG(true)
         }
+    }
+
+    override fun setWantsCheatRNG(value: Boolean) {
+        super.setWantsCheatRNG(value)
+        delegate.setWantsCheatRNG(value)
     }
 
     val defaultMaxSecondsPerMove: Double

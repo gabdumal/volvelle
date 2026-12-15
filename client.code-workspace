@@ -1,0 +1,13 @@
+{
+  "folders": [
+	{
+		"path": "../../dev/volvelle/client"
+	},
+	{
+		"path": "../../dev/volvelle/docs"
+	}
+],
+  "settings": {
+    "cSpell.words": ["unlisten"]
+  }
+}

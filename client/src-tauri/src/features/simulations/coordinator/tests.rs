@@ -41,12 +41,32 @@ use super::{
 };
 
 const COUNT_OF_TRIALS_FOR_PAUSE_WITH_PENDING_WORK: u32 = 2;
-const COUNT_OF_TRIAL_SLOTS_TO_OCCUPY: usize = 3;
-const COUNT_OF_TRIALS_TO_FILL_SLOTS_AND_LEAVE_ONE_PENDING: u32 = 4;
+const COUNT_OF_TRIAL_SLOTS_TO_OCCUPY: usize = 2;
+const COUNT_OF_TRIALS_TO_FILL_SLOTS_AND_LEAVE_ONE_PENDING: u32 = 3;
 const SOURCE_OF_REVIEWED_TIC_TAC_TOE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../ludii-service/modules/test-fixtures/src/main/resources/games/Tic-Tac-Toe.lud"
 ));
+const CANONICAL_PHASE_6_CAMPAIGN: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../scripts/backend-validation/final-architecture.json"
+));
+const ID_OF_REVIEWED_TIC_TAC_TOE_RANDOM_RANDOM_PROFILE: &str = "tic-tac-toe-random-random";
+
+fn max_turns_per_player_of_reviewed_tic_tac_toe() -> i32 {
+    let campaign: serde_json::Value =
+        serde_json::from_str(CANONICAL_PHASE_6_CAMPAIGN).expect("canonical Phase 6 campaign");
+    campaign["workloads"]
+        .as_array()
+        .expect("canonical workload profiles")
+        .iter()
+        .find(|profile| {
+            profile["id"].as_str() == Some(ID_OF_REVIEWED_TIC_TAC_TOE_RANDOM_RANDOM_PROFILE)
+        })
+        .and_then(|profile| profile["maxTurnsPerPlayer"].as_i64())
+        .and_then(|limit| i32::try_from(limit).ok())
+        .expect("reviewed Tic-Tac-Toe Random versus Random turn limit")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BehaviorOfTestWorker {
@@ -332,10 +352,46 @@ async fn create_queued_simulation(
     create_queued_simulation_with_trial_count(database, id_of_variant, 3).await
 }
 
+async fn create_queued_shareable_simulation(
+    database: &SqlitePool,
+    id_of_variant: IdOfVariant,
+) -> IdOfSimulation {
+    create_queued_shareable_simulation_with_trial_count(database, id_of_variant, 3).await
+}
+
+async fn create_queued_shareable_simulation_with_trial_count(
+    database: &SqlitePool,
+    id_of_variant: IdOfVariant,
+    count_of_trials_requested: u32,
+) -> IdOfSimulation {
+    create_queued_simulation_with_trial_count_and_turn_limit(
+        database,
+        id_of_variant,
+        count_of_trials_requested,
+        max_turns_per_player_of_reviewed_tic_tac_toe(),
+    )
+    .await
+}
+
 async fn create_queued_simulation_with_trial_count(
     database: &SqlitePool,
     id_of_variant: IdOfVariant,
     count_of_trials_requested: u32,
+) -> IdOfSimulation {
+    create_queued_simulation_with_trial_count_and_turn_limit(
+        database,
+        id_of_variant,
+        count_of_trials_requested,
+        100,
+    )
+    .await
+}
+
+async fn create_queued_simulation_with_trial_count_and_turn_limit(
+    database: &SqlitePool,
+    id_of_variant: IdOfVariant,
+    count_of_trials_requested: u32,
+    max_turns_per_player: i32,
 ) -> IdOfSimulation {
     let assessment = AssessmentOfExecutionEnvironment {
         version_of_ludii: "1.3.14".to_owned(),
@@ -368,7 +424,7 @@ async fn create_queued_simulation_with_trial_count(
             name: "Coordinator test".to_owned(),
             notes: String::new(),
             count_of_trials_requested,
-            max_turns_per_player: Some(100),
+            max_turns_per_player: Some(max_turns_per_player),
             assignments: (1..=2)
                 .map(|number_of_player| AssignmentRequestedByUser {
                     number_of_player,
@@ -826,7 +882,7 @@ async fn scheduler_runs_trials_sequentially_and_persists_each_result_and_summary
 async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
     let (_directory, database, id_of_variant) =
         database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
-    let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+    let id_of_simulation = create_queued_shareable_simulation(&database, id_of_variant).await;
     let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
     let workers_for_factory = Arc::clone(&workers);
     let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
@@ -944,7 +1000,7 @@ async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
 async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_lease() {
     let (_directory, database, id_of_variant) =
         database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
-    let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+    let id_of_simulation = create_queued_shareable_simulation(&database, id_of_variant).await;
     let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
     let workers_for_factory = Arc::clone(&workers);
     let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
@@ -1033,7 +1089,7 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
 async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_results() {
     let (_directory, database, id_of_variant) =
         database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
-    let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+    let id_of_simulation = create_queued_shareable_simulation(&database, id_of_variant).await;
     let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
     let workers_for_factory = Arc::clone(&workers);
     let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
@@ -1110,7 +1166,7 @@ async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_res
 async fn cancelling_a_paused_simulation_does_not_terminate_the_shared_runtime() {
     let (_directory, database, id_of_variant) =
         database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
-    let id_of_simulation = create_queued_simulation_with_trial_count(
+    let id_of_simulation = create_queued_shareable_simulation_with_trial_count(
         &database,
         id_of_variant,
         COUNT_OF_TRIALS_TO_FILL_SLOTS_AND_LEAVE_ONE_PENDING,
@@ -1547,8 +1603,9 @@ async fn pause_takes_effect_between_trials_and_resume_continues_pending_trials()
 async fn application_shutdown_pauses_active_simulation_and_preserves_queue() {
     let (_directory, database, id_of_variant) =
         database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
-    let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
-    let id_of_queued_simulation = create_queued_simulation(&database, id_of_variant).await;
+    let id_of_simulation = create_queued_shareable_simulation(&database, id_of_variant).await;
+    let id_of_queued_simulation =
+        create_queued_shareable_simulation(&database, id_of_variant).await;
     let workers = Arc::new(Mutex::new(Vec::<Arc<WorkerForCoordinatorTest>>::new()));
     let workers_for_factory = Arc::clone(&workers);
     let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
@@ -2019,7 +2076,7 @@ async fn external_database_change_wakes_queue_and_lifecycle_waiters() {
 async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
     let (_directory, database, id_of_variant) =
         database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
-    let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+    let id_of_simulation = create_queued_shareable_simulation(&database, id_of_variant).await;
     let simulation = operations::get_simulation(&database, id_of_simulation)
         .await
         .unwrap();

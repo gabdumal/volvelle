@@ -1,8 +1,8 @@
 # Single-JVM Architecture Consolidation Plan
 
-- **Status:** Architecture decision approved; Phases 0–5 are implemented in source. Phase 5 toolchain and Kotlin acceptance checks remain unverified because this environment has JDK 21 rather than JDK 25, the Ludii JAR is not part of the source archive, and the Gradle distribution is not cached. Phases 6–7 remain pending.
+- **Status:** Architecture decision approved; Phases 0–5 are implemented in source. Phase 6's adaptable two-game Random/UCT workload matrix, production-path overlap tests, Rust admission checks, and campaign metrics are implemented in source. JDK 25 Kotlin acceptance and Rust/frontend toolchain checks remain unverified in this environment; Phase 6 is not certified and Phase 7 remains blocked.
 - **Decision:** Consolidate all Volvelle-owned Ludii operations into one supervised JVM and remove process sharding and alternate worker topologies.
-- **Compatibility:** Keep every application, transport, database, and campaign contract at **v1**. This is pre-release work: breaking compatibility with previous development databases and campaign artifacts is acceptable. Do not introduce v2 APIs, versioned endpoints, or compatibility readers.
+- **Schemas:** Keep application, transport, SQLite, and Phase 6 campaign/result labels at **v1**. `schemaVersion: 1` is descriptive metadata only; readers validate the current fields and invariants directly.
 - **Benchmark policy:** Do not launch another performance or saturation campaign until every refactoring phase and its acceptance tests are complete.
 - **Ludii boundary:** Continue to use the unmodified Ludii 1.3.14 dependency. Do not modify Ludii source, bytecode, or distributed artifacts.
 
@@ -86,7 +86,7 @@ The phases are ordered. Do not start the next phase until the preceding phase's 
 
 ### Phase 0 — Freeze the decision and remove stale assumptions from the plan of work
 
-**Status: Complete.** The approved single-JVM decision is recorded in [Architecture](architecture.md#1-runtime-architecture-and-ownership), and this document is the ordered implementation checklist. The source tree remains transitional; Phase 0 does not change runtime behavior, database schemas, or application/transport contracts. Preserve all schema, API, event, transport, and campaign labels at **v1**. This project is still pre-release, so earlier v1 development database contents and benchmark artifacts may be discarded; do not add a compatibility layer to keep them readable.
+**Status: Complete.** The approved single-JVM decision is recorded in [Architecture](architecture.md#1-runtime-architecture-and-ownership), and this document is the ordered implementation checklist. Phase 0 does not change runtime behavior, database schemas, or application/transport contracts. Keep application database, API, event, and transport labels at **v1**. Campaign artifacts use the same schema v1 label during active development; validators check current required fields and invariants without schema-version compatibility gates.
 
 **Completion record:** the target architecture is authoritative, all process-sharding concepts below are explicitly identified as removal targets rather than target options, and the pre-release v1 compatibility policy is unambiguous.
 
@@ -216,7 +216,7 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 
 ### Phase 4 — Remove sharding from persistence, traces, campaigns, and documentation
 
-**Status: Implemented in source.** The canonical v1 schema and Attempt identity use `runtime_instance_id`; JVM/coordinator traces use `runtimeInstanceId` and `slotIndex`; campaign points use one `runtimeProcessCount` and `trialSlotCount` only. The runner rejects retired process/shard fields and revalidates raw artifacts before analysis. The Python validation suite passes; Rust and Kotlin toolchain gates remain to be run in a configured development environment. Reset pre-release local databases and discard old campaign directories after applying this breaking v1 change.
+**Status: Implemented in source.** The canonical v1 database schema and Attempt identity use `runtime_instance_id`; JVM/coordinator traces use `runtimeInstanceId` and `slotIndex`; campaign points use one `runtimeProcessCount` and `trialSlotCount` only. The runner rejects retired process/shard fields and revalidates raw artifacts before analysis. Phase 6 campaign artifacts, application APIs, and SQLite all use the active-development v1 label. The Python validation suite passes; Rust and Kotlin toolchain gates remain to be run in a configured development environment.
 
 **Primary code areas**
 
@@ -233,21 +233,21 @@ Keep workload safety classification, but reduce its outcome to **concurrent in t
 
 **Changes**
 
-1. Keep all schema and API identifiers at **v1**. Do not add versioned API paths, version-specific DTOs, or legacy compatibility code.
-2. Treat old development databases and old campaign artifacts as disposable. Update the canonical v1 schema and fixtures directly; document that the developer must reset/recreate their local database and discard old in-progress campaigns after the breaking refactor. Do not add a v2 migration solely to preserve pre-release data.
+1. Keep application database and API identifiers at **v1**. Do not add versioned API paths, version-specific DTOs, or legacy compatibility code.
+2. Treat development databases and campaign outputs as disposable during active development. Update their current data structures directly when needed; Phase 6 campaign artifacts use the same v1 label.
 3. Remove `shardId`, `processCapacity`, `slotsPerProcess`, shard file naming, and per-shard artifact aggregation from current event and campaign contracts. Replace with one `runtimeInstanceId`/runtime generation identity and `slotIndex` where provenance is useful.
 4. Preserve per-Trial seed fields and the CSPRNG/unique/immutable contract exactly as already decided. A campaign creates a seed plan once and pairs it across slot-count comparisons within that campaign; a new campaign creates fresh seeds. This is experimental pairing, not a replay guarantee for uncontrolled agents.
-5. Change the benchmark matrix from a topology comparison to one runtime topology with a slot-count dimension (initially 1, 2, 4, 8). There is no shard topology in the configuration or report.
+5. Change the benchmark matrix from a topology comparison to one runtime topology with a slot-count dimension. Phase 6 currently admits only one and two slots; higher capacities require a later runtime design and certification. There is no shard topology in the configuration or report.
 6. Update validators, analyses, synthetic tests, docs, and examples to remove process-shard language and assert the one-runtime invariant.
-7. Keep historical benchmark reports as archived evidence only if desired, but do not add a reader or compatibility path for them. The current v1 analyzer accepts only the new v1 contract.
+7. Keep historical benchmark reports as archived evidence only if desired, but do not add a reader or compatibility path for them. The analyzer validates the current campaign fields and result invariants directly.
 
 **Acceptance tests**
 
 - Campaign generation contains only one JVM runtime per point and a slot-count dimension.
 - Validator rejects any artifact claiming more than one runtime process.
 - Traces correlate the coordinator, runtime process, slot, and runtime generation without shard identifiers.
-- All generated current manifests, validation reports, and analysis reports retain `schemaVersion: 1`.
-- Old artifacts are rejected cleanly; no v2 or legacy parser is introduced.
+- Campaign manifests, per-Trial CSV files, validation reports, and analysis reports emit `schemaVersion: 1`; validators use current required fields and invariants rather than a version gate.
+- Current artifacts are checked against required fields and runtime invariants; no version-specific parser is introduced.
 
 ### Phase 5 — Kotlin and Gradle modernization review (no stylistic rewrite)
 
@@ -285,35 +285,45 @@ The source already uses `val`, nullable types, immutable DTOs, data/sealed types
 - Runtime executor threads are bounded by configured slots; no nested/unbounded Volvelle thread pool is introduced.
 - Gradle wrapper, Kotlin plugin, Detekt, ktlint, and JDK versions are recorded as one tested toolchain set.
 
-### Phase 6 — Prepare and certify Connect Four with UCT before allowing concurrent slots
+### Phase 6 — Generalize and certify the two-game Random/UCT workload matrix
 
-**Implementation status: prepared; acceptance suite and multi-slot certification remain gated.** No Connect Four performance campaign runs in this phase, and the prepared workloads remain `exclusive` at one Trial slot.
+**Implementation status: implemented in source; acceptance pending.** The former Connect Four-only tests and workload profiles have been replaced by one declarative matrix covering Tic-Tac-Toe and Connect Four with every ordered Random/UCT player seating. The campaign artifact contract uses the active-development schema v1 label. Phase 6 is not considered certified until the JDK 25 Kotlin acceptance suite and Rust/frontend gates pass in the configured development environment. No performance campaign is authorized by this phase.
 
-**Fixture and agent evidence**
+**Canonical fixtures and configurations**
 
-- Added `ludii-service/modules/test-fixtures/src/main/resources/games/Connect Four.lud` from the exact member `lud/board/space/line/Connect Four.lud` in the Ludii 1.3.14 distribution. The committed file is byte-identical; SHA-256 is `669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72`. The fixture declares version 1.3.14. Source provenance and the Ludii download/license links are recorded beside the fixture.
-- The default `Modelisation` item is `1D`; the prepared workload explicitly selects `Modelisation/2D` to use the 6×7 board.
-- The existing agent-listing and inspection service methods were exercised against that source and option. Ludii's compatible registry reports `UCT`, `UCT (Uncapped)`, and `Random`. Both UCT names instantiate `search.mcts.MCTS`; the prepared profiles use the exact registered name `UCT`.
-- The inspected defaults for UCT and Random are 1.0 second, unlimited iterations (`-1`), unlimited depth (`-1`), and zero leniency. Both agent paths are `NOT_GUARANTEED` for deterministic replay because their random sources are not controlled by the Context RNG.
+- The canonical Tic-Tac-Toe fixture is `ludii-service/modules/test-fixtures/src/main/resources/games/Tic-Tac-Toe.lud`, SHA-256 `1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab`.
+- The canonical Connect Four fixture is `ludii-service/modules/test-fixtures/src/main/resources/games/Connect Four.lud`, taken from the Ludii 1.3.14 distribution, SHA-256 `669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72`. **Every Connect Four run must select `Modelisation/1D`; `Modelisation/2D` is invalid and rejected by the Kotlin, Rust, and Python gates.** The maximum is 21 turns per player.
+- Tic-Tac-Toe uses its default configuration and a five-turn-per-player cap.
+- Each game is exercised with `Random/Random`, `Random/UCT`, `UCT/Random`, and `UCT/UCT`. The catalogue contains eight exact profiles; player-to-slot mapping is fixed as player 1 → slot 1 and player 2 → slot 2.
+- UCT uses one internal MCTS thread. Tic-Tac-Toe is capped at 64 iterations or 2.0 seconds per move, whichever comes first. Connect Four is capped at 128 iterations or 5.0 seconds per move, whichever comes first. Search depth and leniency remain unset. The catalogue pins UCB1/√2, `RandomPlayout(200)`, `MonteCarloBackprop`, `RobustChild`, and tree reuse.
+- Game Context seeds are persisted and applied, but neither Ludii Random nor UCT's `RandomPlayout` private random source is guaranteed to replay from that seed. Results must retain this limitation and must not be labelled deterministic replays.
 
-**Prepared v1 workload profiles**
+**Shared workload design and acceptance**
 
-The v1 `workloadRegistry` now records `connect-four-uct-vs-random` and `connect-four-uct-self-play`. Each has the pinned source hash, explicit `Modelisation/2D` selection, max 21 turns per player, exact player assignments, inspected defaults, explicit UCT limits, MCTS strategy details, and randomness caveats. Both are `status: prepared` with `concurrencyPolicy: exclusive`; they are not in the executable workload list and the campaign command continues to reject every registry entry that is not `verified`.
+- The canonical JSON workload catalogue is the only declarative source; Kotlin's `ProfilesOfLudiiWorkloads` parses it for one-slot execution, two-Trial same-JVM overlap, source/configuration drift rejection, and agent pairing. The production `ExecutorOfLudiiTrial` is used for every one of the eight profiles; the overlap harness uses real Ludii Random and UCT agents, not fake agents.
+- The two-slot same-JVM test requires both real Trials to reach an execution barrier at once. It verifies separate Game, Context, Trial and Context RNG objects; distinct UCT AI instances and MCTS search roots; one MCTS internal thread per agent; and termination of all MCTS executors after cleanup.
+- The production-path matrix injects a post-decision failure into one Trial for every workload profile while requiring its real-agent sibling to complete. It also cancels one Trial while its sibling completes for every UCT-containing matchup across both games. Both paths verify slot release and MCTS executor cleanup; generic simulation-service tests remain complementary scheduler/lifecycle coverage.
+- Rust independently validates the same eight exact source/configuration fingerprints, the Connect Four `Modelisation/1D` selection, player/slot alignment, registered agent names, and UCT limits before admitting more than one effective slot. The Phase 6 backend-validation driver now persists selected Option–Item pairs into the Variant snapshot rather than assuming every game uses default Options.
+- Campaign validation is data-driven over the eight workload definitions and requires the complete two-game/four-seating matrix. All eight workload profiles remain `status: prepared` until the JDK 25 acceptance passes. The runner refuses to launch prepared profiles.
 
-The UCT assignments use 128 iterations with a 30-second safety deadline. This combination is based on inspected Ludii 1.3.14 MCTS source: its loop continues only while both the iteration count is below the cap and the deadline has not elapsed, so whichever limit is reached first stops search. Depth remains unset because MCTS does not use the AI API's `maxDepth` argument to bound its search loop. The inspected MCTS constructor default is one internal thread; no RPC configuration field exposes `numThreads`, so the registry records the default rather than inventing a parameter. The profile records UCB1 with exploration constant √2, `RandomPlayout(200)`, `MonteCarloBackprop`, `RobustChild`, and tree reuse.
+**Metrics and deliberate artifact break**
 
-**One-slot acceptance and isolation**
+Campaign manifests, per-Trial CSV, validation reports and analysis reports emit `schemaVersion: 1`. The label is not used to gate reads; required fields and current invariants are validated directly. SQLite and Tauri contracts also remain at v1.
 
-- Added existing-service-method tests for exact game-filtered agent discovery and agent inspection.
-- Added production `ExecutorOfLudiiTrial` one-slot tests for UCT versus Random and UCT self-play.
-- The self-play test records distinct UCT AI instances and root search trees, verifies distinct Game/Context/Trial objects between two sequential Trials, checks the applied Context seed, and confirms each MCTS executor terminates after `closeAI()`.
-- Added a guard test proving Connect Four/UCT is not on the current same-JVM concurrent-workload allowlist.
-- Added a campaign-matrix policy: `exclusive` profiles expand only at slot count 1 even when the global slot ladder includes 1, 2, 4, and 8. The exclusive policy rejects a configured ladder that omits slot 1.
-- A direct Ludii 1.3.14 JAR API probe completed UCT-versus-Random and UCT self-play with these limits and found no live MCTS pool threads after close. This is preliminary Ludii API evidence, not a substitute for the Kotlin production-path acceptance suite.
+Every Trial row retains identity/provenance (Trial/Attempt IDs, seed, runtime generation, slot, source/options/agent/JAR fingerprints), execution and playback durations, termination reason, winner, end type, player ranks, setup/playout move counts, per-player turn counts, per-player agent decision counts and thinking time, and totals. Run-level resource artifacts retain JVM heap/non-heap/GC/thread samples, runtime process RSS/CPU, cgroup memory/CPU/throttling, and runtime lifecycle traces. Analysis separates gameplay outcomes/progression/agent decision cost from throughput and resource usage; aggregate thinking time is not treated as wall-clock Trial latency.
 
-The full Kotlin acceptance suite must pass on the project's JDK 25 toolchain before either Connect Four profile can be marked `verified`. Multi-slot overlap, sibling failure/cancellation isolation, and resource tests have **not** been certified. Therefore both profiles remain exclusive at one active Trial in the same JVM; no shard or separate-process fallback is permitted.
+The Phase 6 matrix expands to 160 planned points (8 workloads × 2 modes × 2 supported slot counts × 5 repetitions). Only one and two slots are included because the current Kotlin service and Rust driver cap controlled execution at two. Four/eight-slot points are not included in the current matrix and are rejected by campaign configuration validation until a later capacity design and certification explicitly raise the runtime limit. The application-level production slot cap remains one pending full certification and later Phase 7 resource admission. Do not mark profiles verified or start a performance campaign from source-only evidence.
 
-No Connect Four performance benchmark is run during this phase. All live benchmark campaigns remain deferred to Phase 7.
+**Acceptance still required**
+
+Run on JDK 25 with the supplied Ludii 1.3.14 JAR at `ludii-service/modules/service/libs/Ludii-1.3.14.jar`:
+
+```sh
+cd ludii-service
+./gradlew ktlintCheck detekt test
+```
+
+Also run the prescribed Rust and frontend formatting, lint, test, and build commands from [Development](development.md). Resolve failures before setting any workload profile status to `verified`. The Python backend validation suite is executable without the external toolchains and currently passes 77 tests in this checkout.
 
 ### Phase 7 — Final unprofiled benchmarks on one JVM, then profiling and fault campaigns
 
@@ -331,7 +341,7 @@ This is the **first phase in which the next performance benchmarks may run**. Do
 
 **Only one topology; vary slots**
 
-There is no process topology comparison. Compare one JVM at slot capacities **1, 2, 4, and 8**. Keep the same per-repetition random Trial seed plan across slot counts within a fixed-work campaign. Each new campaign gets fresh CSPRNG-generated per-Trial seeds. Run an initial fixed-work comparison, followed by saturation with the same slot ladder. Start with the existing Tic-Tac-Toe Random control and the reviewed Connect Four UCT workload(s); add further games only after fixture review.
+There is no process topology comparison. Compare one JVM at slot capacities **1, 2, 4, and 8**. Keep the same per-repetition random Trial seed plan across slot counts within a fixed-work campaign. Each new campaign gets fresh CSPRNG-generated per-Trial seeds. Run an initial fixed-work comparison, followed by saturation with the same slot ladder. Use the eight verified workload profiles covering Tic-Tac-Toe and Connect Four `Modelisation/1D` with Random/Random, Random/UCT, UCT/Random, and UCT/UCT seating; add further games only after fixture review.
 
 Use at least five repetitions for initial screening. Increase repetitions when the performance difference is close to the observed run-to-run variability. Keep profiled and unprofiled runs in separate artifact sets.
 
@@ -364,7 +374,7 @@ The following concepts are candidates for deletion once their callers and tests 
 | Separate sidecar and simulation-worker Gradle modules/distributions | One `:runtime` module/distribution |
 | Sidecar process reservation in `jvm_memory.rs` | One runtime-process reservation |
 | Per-shard RPC peers, event files, GC logs, resource aggregation | One runtime identity, one RPC peer, per-slot events |
-| `processCapacity`, `slotsPerProcess`, and `sharded-jvm` benchmark dimensions | Slot counts 1, 2, 4, 8 within one runtime |
+| `processCapacity`, `slotsPerProcess`, and `sharded-jvm` benchmark dimensions | Slot counts 1 and 2 within one runtime; higher counts require later capacity certification |
 | Isolated JVM fallback for uncertified workloads | Exclusive one-slot execution in the same JVM |
 
 Do not remove useful identifiers solely because the runtime is single-process. `slot_index` remains meaningful. A runtime generation/instance ID remains useful to correlate failures after process restart. Per-Trial immutable seeds, event ordering, resource attribution, and persistence-before-release remain mandatory.
@@ -373,13 +383,13 @@ Do not remove useful identifiers solely because the runtime is single-process. `
 
 | Risk | Mitigation / acceptance condition |
 | --- | --- |
-| One JVM crash affects inspection and all in-flight Trials | Fail every in-flight attempt for that runtime generation, persist outcomes, retire the process, and allow a new generation for later work. No automatic Trial retry. Test crash at 1/2/4/8 slots. |
+| One JVM crash affects inspection and all in-flight Trials | Fail every in-flight attempt for that runtime generation, persist outcomes, retire the process, and allow a new generation for later work. No automatic Trial retry. Test crash at each currently supported capacity (1 and 2 slots). |
 | Inspection/compile touches Ludii loader/global state while Trials run | Exclusive runtime lease with starvation prevention; tests prove drain and resume. |
 | A Ludii agent is not thread-safe or uses hidden global randomness | Per-workload concurrency certification; unverified workloads remain exclusive in the same JVM. Never modify Ludii internals. |
 | UCT/MCTS creates nested executor threads | Begin with one MCTS thread per Trial; measure thread count and executor lifecycle; outer Trial slots are the only initial parallelism dimension. |
 | One shared loader/cache becomes a contention point | Measure load/compile critical sections and cache hit/miss costs after correctness; optimize only safe immutable/cache data. |
 | 8 slots exceed heap/native memory or increase tail latency | Resource-based slot clamp and 16 GiB cgroup boundary; compare throughput, P95/P99, GC, RSS, cgroup memory and OOM counters. |
-| Breaking development DB/artifact compatibility | Explicitly reset old development DBs and discard old in-progress campaigns; keep schema/API/artifact labels v1 and do not add compatibility readers. |
+| Breaking development DB/artifact compatibility | Keep application database/API and campaign/result labels at v1; validate current fields without schema-version compatibility branches. |
 
 ## 7. Completion checklist before any new benchmark
 
@@ -389,10 +399,10 @@ Do not remove useful identifiers solely because the runtime is single-process. `
 - [ ] Inspection/compile is exclusive with active Trial execution and cannot starve.
 - [ ] Concurrent Trial admission is bounded before coroutine launch; every Trial has independent mutable Ludii state.
 - [ ] Runtime crash, cancellation, pause, persistence, restart, and shutdown paths pass with multiple in-flight slots.
-- [ ] All current API, DB, event, and campaign contracts remain v1; old dev DBs/artifacts may be discarded.
+- [ ] Application API, database, event, and Phase 6 campaign/result artifacts use the v1 label; schema labels are not compatibility gates.
 - [ ] Trial seeds remain fresh per Trial, persisted, unique within a Simulation, immutable, and exactly applied to the Ludii Context RNG.
 - [ ] `cargo fmt`, `cargo check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-features`, frontend checks/tests/build, and Gradle `ktlintCheck`, `detekt`, and `test` pass.
-- [ ] Connect Four fixture provenance/hash and exact UCT configuration are reviewed; one-slot correctness and multi-slot isolation tests pass.
+- [ ] The two-game Random/UCT matrix passes one-slot correctness, real-agent same-JVM overlap, MCTS isolation/cleanup, sibling failure/cancellation, and all toolchain acceptance tests. Connect Four is pinned to Modelisation/1D.
 - [ ] Runtime distribution packaging and a packaged application lifecycle test prove only one Ludii JVM is launched.
 - [ ] Only after all items above pass may the final Phase 7 benchmark campaign begin.
 

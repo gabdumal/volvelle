@@ -69,7 +69,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
         with mock.patch.object(validation.secrets, "randbits", side_effect=[0, 0, (1 << 64) - 1, 1]):
             self.assertEqual(validation.generate_unique_game_seeds(3), [0, -1, 1])
 
-    def test_campaign_manifest_uses_v1_for_the_per_trial_seed_contract(self) -> None:
+    def test_campaign_manifest_uses_v1_for_the_gameplay_metrics_contract(self) -> None:
         current = {
             "schemaVersion": 1,
             "seedPolicy": {
@@ -81,13 +81,26 @@ class TestBackendValidationStatistics(unittest.TestCase):
         self.assertEqual(validation.SCHEMA_VERSION, 1)
         self.assertEqual(validation.validate_campaign_manifest_schema(current), current)
 
-    def test_campaign_manifest_rejects_previous_v1_master_seed_contract(self) -> None:
-        previous_v1 = {
+    def test_campaign_manifest_requires_per_trial_seed_plan(self) -> None:
+        manifest_without_trial_seeds = {
             "schemaVersion": 1,
             "points": [{"masterSeed": 20261214}],
         }
-        with self.assertRaisesRegex(validation.ValidationError, "current per-Trial seed contract"):
-            validation.validate_campaign_manifest_schema(previous_v1)
+        with self.assertRaisesRegex(validation.ValidationError, "persisted per-Trial and warmup seeds"):
+            validation.validate_campaign_manifest_schema(manifest_without_trial_seeds)
+
+    def test_campaign_manifest_validation_does_not_gate_on_schema_label(self) -> None:
+        manifest = {
+            "schemaVersion": 999,
+            "seedPolicy": {"representation": "signed 64-bit integer persisted on each Trial"},
+            "points": [{
+                "runtimeProcessCount": 1,
+                "trialSlotCount": 1,
+                "trialSeeds": [11],
+                "warmupTrialSeeds": [],
+            }],
+        }
+        self.assertIs(validation.validate_campaign_manifest_schema(manifest), manifest)
 
     def test_campaign_manifest_rejects_multiple_runtime_processes(self) -> None:
         manifest = {
@@ -147,9 +160,14 @@ class TestBackendValidationStatistics(unittest.TestCase):
         with self.assertRaisesRegex(validation.ValidationError, "workerLibraryDirectory"):
             validation.ensure_campaign_config(configuration)
 
-    def test_campaign_manifest_rejects_schema_versions_other_than_v1(self) -> None:
-        with self.assertRaisesRegex(validation.ValidationError, "schema version 2"):
-            validation.validate_campaign_manifest_schema({"schemaVersion": 2})
+    def test_campaign_config_validation_does_not_gate_on_schema_label(self) -> None:
+        configuration = json.loads(
+            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        configuration["schemaVersion"] = 999
+        validation.ensure_campaign_config(configuration)
 
     def test_campaign_config_rejects_non_positive_abort_thresholds(self) -> None:
         configuration = json.loads(
@@ -227,21 +245,52 @@ class TestBackendValidationStatistics(unittest.TestCase):
         with self.assertRaisesRegex(validation.ValidationError, "paired measured seed plan"):
             validation.validate_paired_seed_plans(points)
 
-    def test_trial_csv_validates_persisted_random_seeds_without_derivation(self) -> None:
+    def test_trial_csv_validates_persisted_seeds_and_gameplay_metrics(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "trials.csv"
+            header = (
+                "trialId,trialIndex,gameSeed,agent1Name,agent2Name,status,attemptId,runtimeInstanceId,slotIndex,"
+                "runtimeExecutionDurationNanoseconds,playbackDurationMilliseconds,terminationReason,"
+                "winnerPlayer,endType,player1Rank,player2Rank,countOfSetupMoves,countOfPlayoutMoves,"
+                "player1Turns,player2Turns,agent1DecisionCount,agent1ThinkingTimeMilliseconds,"
+                "agent2DecisionCount,agent2ThinkingTimeMilliseconds,totalAgentDecisionCount,"
+                "totalAgentThinkingTimeMilliseconds,sourceSha256,optionConfigurationSha256,"
+                "agentConfigurationSha256,ludiiJarSha256\n"
+            )
+            metrics = "gameEnded,1,Win,1.0,2.0,0,5,3,2,3,10,2,9,5,19"
+            hashes = ",".join(("a" * 64, "b" * 64, "c" * 64, "d" * 64))
             path.write_text(
-                "trialId,trialIndex,gameSeed,status,attemptId,runtimeInstanceId,slotIndex,runtimeExecutionDurationNanoseconds,playbackDurationMilliseconds,sourceSha256,optionConfigurationSha256,agentConfigurationSha256,ludiiJarSha256\n"
-                "trial-1,1,-17,completed,attempt-1,41,0,1234567,0," + "a" * 64 + "," + "b" * 64 + "," + "c" * 64 + "," + "d" * 64 + "\n"
-                "trial-2,2,9223372036854775807,completed,attempt-2,41,1,2345678,1," + "a" * 64 + "," + "b" * 64 + "," + "c" * 64 + "," + "d" * 64 + "\n",
+                header
+                + f"trial-1,1,-17,Random,UCT,completed,attempt-1,41,0,1234567,0,{metrics},{hashes}\n"
+                + f"trial-2,2,9223372036854775807,Random,UCT,completed,attempt-2,41,1,2345678,1,{metrics},{hashes}\n",
                 encoding="utf-8",
             )
-            run = {"trialSeeds": [-17, (1 << 63) - 1], "configuration": {"trialSeeds": [-17, (1 << 63) - 1]}, "runtimeProcessCount": 1, "trialSlotCount": 2}
-            result = {"requestedTrials": 2, "abortRequested": False,
-                      "sourceSha256": "a" * 64,
-                      "optionConfigurationSha256": "b" * 64,
-                      "agentConfigurationSha256": "c" * 64,
-                      "ludiiJarSha256": "d" * 64, "runtimeInstanceId": "41", "runtimeProcessCount": 1}
+            run = {
+                "trialSeeds": [-17, (1 << 63) - 1],
+                "configuration": {
+                    "trialSeeds": [-17, (1 << 63) - 1],
+                    "workload": {
+                        "maxPossibleMoves": 42,
+                        "maxTurnsPerPlayer": 21,
+                        "assignments": [
+                            {"numberOfPlayer": 1, "registeredAgentName": "Random"},
+                            {"numberOfPlayer": 2, "registeredAgentName": "UCT"},
+                        ],
+                    },
+                },
+                "runtimeProcessCount": 1,
+                "trialSlotCount": 2,
+            }
+            result = {
+                "requestedTrials": 2,
+                "abortRequested": False,
+                "sourceSha256": "a" * 64,
+                "optionConfigurationSha256": "b" * 64,
+                "agentConfigurationSha256": "c" * 64,
+                "ludiiJarSha256": "d" * 64,
+                "runtimeInstanceId": "41",
+                "runtimeProcessCount": 1,
+            }
             errors = []
             report = validation.validate_trial_csv(path, result, run, errors)
         self.assertEqual(report["gameSeeds"], ["-17", str((1 << 63) - 1)])
@@ -250,6 +299,107 @@ class TestBackendValidationStatistics(unittest.TestCase):
             {"trial-1": 1234567, "trial-2": 2345678},
         )
         self.assertEqual(errors, [])
+
+    def test_trial_csv_rejects_agent_seat_drift_and_gameplay_metric_overruns(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "trials.csv"
+            header = (
+                "trialId,trialIndex,gameSeed,agent1Name,agent2Name,status,attemptId,runtimeInstanceId,slotIndex,"
+                "runtimeExecutionDurationNanoseconds,playbackDurationMilliseconds,terminationReason,"
+                "winnerPlayer,endType,player1Rank,player2Rank,countOfSetupMoves,countOfPlayoutMoves,"
+                "player1Turns,player2Turns,agent1DecisionCount,agent1ThinkingTimeMilliseconds,"
+                "agent2DecisionCount,agent2ThinkingTimeMilliseconds,totalAgentDecisionCount,"
+                "totalAgentThinkingTimeMilliseconds,sourceSha256,optionConfigurationSha256,"
+                "agentConfigurationSha256,ludiiJarSha256\n"
+            )
+            metrics = "gameEnded,1,Win,1.0,2.0,0,43,22,21,9,2,5,19,14,21"
+            hashes = ",".join(("a" * 64, "b" * 64, "c" * 64, "d" * 64))
+            path.write_text(
+                header + f"trial-1,1,17,UCT,Random,completed,attempt-1,41,0,1234567,0,{metrics},{hashes}\n",
+                encoding="utf-8",
+            )
+            run = {
+                "trialSeeds": [17],
+                "configuration": {
+                    "trialSeeds": [17],
+                    "workload": {
+                        "maxPossibleMoves": 42,
+                        "maxTurnsPerPlayer": 21,
+                        "assignments": [
+                            {"numberOfPlayer": 1, "registeredAgentName": "Random"},
+                            {"numberOfPlayer": 2, "registeredAgentName": "UCT"},
+                        ],
+                    },
+                },
+                "runtimeProcessCount": 1,
+                "trialSlotCount": 1,
+            }
+            result = {
+                "requestedTrials": 1,
+                "abortRequested": False,
+                "sourceSha256": "a" * 64,
+                "optionConfigurationSha256": "b" * 64,
+                "agentConfigurationSha256": "c" * 64,
+                "ludiiJarSha256": "d" * 64,
+                "runtimeInstanceId": "41",
+                "runtimeProcessCount": 1,
+            }
+            errors = []
+            validation.validate_trial_csv(path, result, run, errors)
+        self.assertTrue(any("agent names differ" in error for error in errors))
+        self.assertTrue(any("maxPossibleMoves bound" in error for error in errors))
+        self.assertTrue(any("maxTurnsPerPlayer bound" in error for error in errors))
+
+    def test_gameplay_summary_attributes_outcomes_and_decision_cost_to_agents(self) -> None:
+        summary = validation.summarize_gameplay_trials([
+            {
+                "status": "completed", "terminationReason": "gameEnded", "winnerPlayer": 1,
+                "agent1Name": "UCT", "agent2Name": "Random", "endType": "Win",
+                "player1Rank": 1.0, "player2Rank": 2.0,
+                "agent1DecisionCount": 8, "agent1ThinkingTimeMilliseconds": 80,
+                "agent2DecisionCount": 4, "agent2ThinkingTimeMilliseconds": 4,
+                "totalAgentDecisionCount": 12, "totalAgentThinkingTimeMilliseconds": 84,
+                "player1Turns": 4, "player2Turns": 3, "countOfPlayoutMoves": 7,
+            },
+            {
+                "status": "truncated", "terminationReason": "maxTurnLimitReached", "winnerPlayer": None,
+                "agent1Name": "Random", "agent2Name": "UCT", "endType": None,
+                "player1Rank": 1.0, "player2Rank": 1.0,
+                "agent1DecisionCount": 5, "agent1ThinkingTimeMilliseconds": 5,
+                "agent2DecisionCount": 5, "agent2ThinkingTimeMilliseconds": 50,
+                "totalAgentDecisionCount": 10, "totalAgentThinkingTimeMilliseconds": 55,
+                "player1Turns": 5, "player2Turns": 5, "countOfPlayoutMoves": 10,
+            },
+            {
+                "status": "completed", "terminationReason": "gameEnded", "winnerPlayer": None,
+                "agent1Name": "Random", "agent2Name": "Random", "endType": "Draw",
+                "player1Rank": 1.0, "player2Rank": 1.0,
+                "agent1DecisionCount": 5, "agent1ThinkingTimeMilliseconds": 5,
+                "agent2DecisionCount": 5, "agent2ThinkingTimeMilliseconds": 5,
+                "totalAgentDecisionCount": 10, "totalAgentThinkingTimeMilliseconds": 10,
+                "player1Turns": 5, "player2Turns": 5, "countOfPlayoutMoves": 9,
+            },
+            {
+                "status": "failed", "terminationReason": "executionFailure", "winnerPlayer": 1,
+                "agent1Name": "UCT", "agent2Name": "Random",
+                "agent1DecisionCount": None, "agent1ThinkingTimeMilliseconds": None,
+                "agent2DecisionCount": None, "agent2ThinkingTimeMilliseconds": None,
+            },
+        ])
+        self.assertEqual(summary["winsByAgent"], {"UCT": 1})
+        self.assertEqual(summary["trialCount"], 4)
+        self.assertEqual(summary["resultTrialCount"], 3)
+        self.assertEqual(summary["naturallyEndedTrialCount"], 2)
+        self.assertEqual(summary["agentAppearances"], {"Random": 3, "UCT": 1})
+        self.assertAlmostEqual(summary["winRateByAgent"]["UCT"], 1.0)
+        self.assertAlmostEqual(summary["winRateByAgent"]["Random"], 0.0)
+        self.assertEqual(summary["rankByPlayer"]["player1"]["count"], 2)
+        self.assertEqual(summary["naturalEndsWithoutWinner"], 1)
+        self.assertEqual(summary["truncatedTrialsWithoutWinner"], 1)
+        self.assertEqual(summary["statusCounts"], {"completed": 2, "failed": 1, "truncated": 1})
+        self.assertEqual(summary["agentDecisionCountByAgent"]["UCT"]["count"], 2)
+        self.assertEqual(summary["agentThinkingTimeMillisecondsByAgent"]["Random"]["count"], 4)
+        self.assertAlmostEqual(summary["agentMeanThinkingTimeMillisecondsPerDecision"]["UCT"], 130 / 13)
 
     def test_process_resource_totals_separate_runtime_gradle_and_other_java_processes(self) -> None:
         processes = [
@@ -798,8 +948,7 @@ class TestCampaignOutputSafety(unittest.TestCase):
                 "warmupTrialCount": 3,
                 "trialSlotCounts": [1, 2, 4, 8],
             },
-            "workloads": [{"id": "workload-a"}],
-            "workloadRegistry": [{"id": "workload-a", "concurrencyPolicy": "bounded-concurrent"}],
+            "workloads": [{"id": "workload-a", "concurrencyPolicy": "bounded-concurrent"}],
         }
         points = validation.expand_matrix(config)
         fixed = [point for point in points if point["mode"] == "fixed-work"]
@@ -824,10 +973,7 @@ class TestCampaignOutputSafety(unittest.TestCase):
                 "warmupTrialCount": 1,
                 "trialSlotCounts": [1, 2, 4, 8],
             },
-            "workloads": [{"id": "connect-four-uct-vs-random"}],
-            "workloadRegistry": [
-                {"id": "connect-four-uct-vs-random", "concurrencyPolicy": "exclusive"},
-            ],
+            "workloads": [{"id": "exclusive-workload", "concurrencyPolicy": "exclusive"}],
         }
 
         points = validation.expand_matrix(config)
@@ -845,101 +991,123 @@ class TestCampaignOutputSafety(unittest.TestCase):
                 "trialsPerSlot": 1,
                 "trialSlotCounts": [2, 4, 8],
             },
-            "workloads": [{"id": "connect-four-uct-self-play"}],
-            "workloadRegistry": [
-                {"id": "connect-four-uct-self-play", "concurrencyPolicy": "exclusive"},
-            ],
+            "workloads": [{"id": "exclusive-workload", "concurrencyPolicy": "exclusive"}],
         }
 
         with self.assertRaisesRegex(validation.ValidationError, "requires trialSlotCounts to include 1"):
             validation.expand_matrix(config)
 
-    def test_connect_four_profiles_are_prepared_exclusive_and_fingerprint_pinned(self) -> None:
+    def test_phase6_workload_matrix_covers_both_games_and_all_random_uct_seatings(self) -> None:
         config = json.loads(
             (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
                 encoding="utf-8",
             ),
         )
         validation.ensure_campaign_config(config)
-        registry = {item["id"]: item for item in config["workloadRegistry"]}
-        fixture = (
-            SCRIPT_DIRECTORY.parent
-            / "ludii-service"
-            / "modules"
-            / "service"
-            / "src"
-            / "test"
-            / "resources"
-            / "games"
-            / "Connect Four.lud"
-        )
-        expected_sha256 = "669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72"
-        self.assertEqual(validation.sha256_file(fixture), expected_sha256)
-        for workload_id in ("connect-four-uct-vs-random", "connect-four-uct-self-play"):
-            entry = registry[workload_id]
-            self.assertEqual(entry["status"], "prepared")
-            self.assertEqual(entry["concurrencyPolicy"], "exclusive")
-            self.assertEqual(entry["sourceSha256"], expected_sha256)
-            self.assertEqual(entry["profile"]["sourceSha256"], expected_sha256)
-            self.assertEqual(entry["profile"]["ludiiVersion"], "1.3.14")
+        workloads = {item["id"]: item for item in config["workloads"]}
+        expected_ids = {
+            f"{game}-{first}-{second}"
+            for game in ("tic-tac-toe", "connect-four-1d")
+            for first in ("random", "uct")
+            for second in ("random", "uct")
+        }
+        self.assertEqual(set(workloads), expected_ids)
+        self.assertNotIn("workloadRegistry", config)
+        self.assertEqual(config["matrix"]["trialSlotCounts"], [1, 2])
+        self.assertEqual(len(validation.expand_matrix(config)), 160)
+
+        fixtures = {
+            "tic-tac-toe": (
+                SCRIPT_DIRECTORY.parent / "ludii-service" / "modules" / "test-fixtures" / "src"
+                / "main" / "resources" / "games" / "Tic-Tac-Toe.lud",
+                "1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab",
+            ),
+            "connect-four-1d": (
+                SCRIPT_DIRECTORY.parent / "ludii-service" / "modules" / "test-fixtures" / "src"
+                / "main" / "resources" / "games" / "Connect Four.lud",
+                "669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72",
+            ),
+        }
+        for workload_id, workload in workloads.items():
+            self.assertEqual(workload["status"], "prepared")
+            self.assertEqual(workload["concurrencyPolicy"], "bounded-concurrent")
+            self.assertTrue(workload["roles"])
+            self.assertTrue(workload["review"])
+            self.assertEqual(workload["ludiiVersion"], "1.3.14")
             self.assertEqual(
-                entry["profile"]["ludiiJarSha256"],
+                workload["ludiiJarSha256"],
                 "248a8bde801f347bc380a4957fdb48012b4bdf234a5591c9bf7479913d73068e",
             )
-            self.assertEqual(entry["profile"]["optionSelections"], [
-                {"nameOfOption": "Modelisation", "nameOfItem": "2D"},
-            ])
-            self.assertEqual(entry["profile"]["maxTurnsPerPlayer"], 21)
-            self.assertEqual(entry["profile"]["concurrencyPolicy"], "exclusive")
-        self.assertNotIn(
-            "connect-four-uct-vs-random",
-            {item["id"] for item in config["workloads"]},
+            fixture_key = "connect-four-1d" if workload["gameName"] == "Connect Four" else "tic-tac-toe"
+            fixture, expected_sha = fixtures[fixture_key]
+            self.assertEqual(validation.sha256_file(fixture), expected_sha)
+            self.assertEqual(workload["sourceSha256"], expected_sha)
+            if fixture_key == "connect-four-1d":
+                self.assertEqual(
+                    workload["optionSelections"],
+                    [{"nameOfOption": "Modelisation", "nameOfItem": "1D"}],
+                )
+                self.assertEqual(workload["maxTurnsPerPlayer"], 21)
+            else:
+                self.assertEqual(workload["optionSelections"], [])
+                self.assertEqual(workload["maxTurnsPerPlayer"], 5)
+                # A full non-winning board can admit one forced Pass before the per-player cap.
+                self.assertEqual(workload["maxPossibleMoves"], 10)
+            self.assertEqual(
+                [assignment["numberOfPlayer"] for assignment in workload["assignments"]],
+                [1, 2],
+            )
+            self.assertEqual(
+                [assignment["registeredAgentName"].lower() for assignment in workload["assignments"]],
+                workload_id.split("-")[-2:],
+            )
+            for assignment in workload["assignments"]:
+                self.assertEqual(assignment["seedability"], "notGuaranteed")
+                if assignment["registeredAgentName"] == "UCT":
+                    self.assertIsNotNone(assignment["configuration"]["maxIterationsPerMove"])
+                    self.assertEqual(workload["uctSearchConfiguration"]["numThreads"], 1)
+                else:
+                    self.assertEqual(assignment["configuration"], {
+                        "maxSecondsPerMove": None,
+                        "maxIterationsPerMove": None,
+                        "maxSearchDepthPerMove": None,
+                        "leniency": None,
+                    })
+
+        self.assertTrue(all(item["status"] == "prepared" for item in workloads.values()))
+
+    def test_phase6_rejects_connect_four_two_dimensional_configuration(self) -> None:
+        config = json.loads(
+            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(encoding="utf-8"),
         )
-        self.assertNotIn(
-            "connect-four-uct-self-play",
-            {item["id"] for item in config["workloads"]},
+        connect_four = next(item for item in config["workloads"] if item["gameName"] == "Connect Four")
+        connect_four["optionSelections"] = [{"nameOfOption": "Modelisation", "nameOfItem": "2D"}]
+        with self.assertRaisesRegex(validation.ValidationError, "Modelisation/1D exactly"):
+            validation.ensure_campaign_config(config)
+
+    def test_phase6_profile_owns_its_single_concurrency_policy(self) -> None:
+        config = json.loads(
+            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(encoding="utf-8"),
         )
-        self.assertEqual(
-            registry["connect-four-uct-vs-random"]["profile"]["assignments"][0]["configuration"],
-            {
-                "maxSecondsPerMove": 30.0,
-                "maxIterationsPerMove": 128,
-                "maxSearchDepthPerMove": None,
-                "leniency": None,
-            },
+        config["workloads"][0]["concurrencyPolicy"] = "exclusive"
+        validation.ensure_campaign_config(config)
+        self.assertEqual(config["workloads"][0]["concurrencyPolicy"], "exclusive")
+
+    def test_phase6_rejects_retired_duplicated_workload_registry(self) -> None:
+        config = json.loads(
+            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(encoding="utf-8"),
         )
-        self.assertEqual(
-            registry["connect-four-uct-vs-random"]["profile"]["assignments"][0]["defaults"],
-            {
-                "maxSecondsPerMove": 1.0,
-                "maxIterationsPerMove": -1,
-                "maxSearchDepthPerMove": -1,
-                "leniency": 0.0,
-            },
+        config["workloadRegistry"] = []
+        with self.assertRaisesRegex(validation.ValidationError, "duplicated workloadRegistry is retired"):
+            validation.ensure_campaign_config(config)
+
+    def test_phase6_requires_every_ordered_agent_pair_once_per_game(self) -> None:
+        config = json.loads(
+            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(encoding="utf-8"),
         )
-        self.assertEqual(
-            registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["selection"],
-            "UCB1",
-        )
-        self.assertEqual(
-            registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["explorationConstant"],
-            2**0.5,
-        )
-        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["numThreads"], 1)
-        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["playout"], "RandomPlayout")
-        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["maximumRandomPlayoutMoves"], 200)
-        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["backpropagation"], "MonteCarloBackprop")
-        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["searchConfiguration"]["moveSelection"], "RobustChild")
-        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["assignments"][0]["registeredAgentName"], "UCT")
-        self.assertEqual(registry["connect-four-uct-vs-random"]["profile"]["assignments"][1]["registeredAgentName"], "Random")
-        self.assertEqual(
-            [assignment["registeredAgentName"] for assignment in registry["connect-four-uct-self-play"]["profile"]["assignments"]],
-            ["UCT", "UCT"],
-        )
-        self.assertEqual(
-            registry["connect-four-uct-self-play"]["profile"]["searchConfiguration"]["numThreads"],
-            1,
-        )
+        config["workloads"].pop()
+        with self.assertRaisesRegex(validation.ValidationError, "every ordered Random/UCT seating"):
+            validation.ensure_campaign_config(config)
 
     def test_invalid_workload_concurrency_policy_is_rejected(self) -> None:
         config = json.loads(
@@ -947,9 +1115,7 @@ class TestCampaignOutputSafety(unittest.TestCase):
                 encoding="utf-8",
             ),
         )
-        next(item for item in config["workloadRegistry"] if item["id"] == "tic-tac-toe-random")[
-            "concurrencyPolicy"
-        ] = "multi-process"
+        config["workloads"][0]["concurrencyPolicy"] = "multi-process"
 
         with self.assertRaisesRegex(validation.ValidationError, "concurrencyPolicy must be exclusive or bounded-concurrent"):
             validation.ensure_campaign_config(config)
@@ -1230,14 +1396,14 @@ class TestBackendValidationTrace(unittest.TestCase):
             with self.assertRaisesRegex(validation.ValidationError, "Campaign manifest not found"):
                 validation.analyze_campaign(campaign_directory)
 
-    def test_analysis_rejects_non_v1_cached_validation_report(self) -> None:
+    def test_analysis_does_not_gate_on_cached_validation_report_schema_label(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             campaign_directory = Path(directory)
             (campaign_directory / "validation.json").write_text(
-                json.dumps({"schemaVersion": 2, "eligibleForAnalysis": True}),
+                json.dumps({"schemaVersion": 999, "eligibleForAnalysis": True}),
                 encoding="utf-8",
             )
-            with self.assertRaisesRegex(validation.ValidationError, "canonical schema 1"):
+            with self.assertRaisesRegex(validation.ValidationError, "Campaign manifest not found"):
                 validation.analyze_campaign(campaign_directory)
 
     def test_incomplete_run_is_not_eligible_for_analysis(self) -> None:

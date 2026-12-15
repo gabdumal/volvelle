@@ -2,9 +2,9 @@
 
 This document is the single reference for validation layers, workload certification, Phase 6 campaign artifacts, machine-resource policy, profiling, and performance acceptance. The selected architecture is one Ludii JVM with bounded Trial slots. The Kotlin runtime composition exposes the former sidecar and worker RPC groups through one application and one admission gate. Rust shares one lazy runtime supervisor, one child-process generation at a time, one RPC peer, and one global Trial-slot allocator across inspection and Trial execution. Phase 4 is implemented: current persistence, traces, and campaign artifacts use `runtimeInstanceId` and `slotIndex`, and every campaign point declares `runtimeProcessCount: 1`. Complete the remaining modernization and certification gates before starting a new performance campaign.
 
-All campaign and internal artifact contracts remain **schema v1**. The pre-release contract may change incompatibly while retaining the v1 label. Old development databases and campaign artifacts may be discarded; do not add v2 labels, compatibility readers, or migrations solely to preserve pre-release work.
+The campaign, per-Trial CSV, validation-report, and analysis-report artifacts use **`schemaVersion: 1`** during active development. The label is descriptive only: readers validate the fields and invariants they consume and do not gate acceptance on the version label. The same v1 label is used by the application SQLite schema and Tauri command contracts.
 
-Phase 4 made the v1 change directly: attempt provenance is `runtime_instance_id`, traces use `runtimeInstanceId` plus `slotIndex` and `runtime-<id>.jsonl`, and campaign points declare `runtimeProcessCount: 1` plus `trialSlotCount`. Before using this build, reset the pre-release development database and discard old in-progress campaign directories. The validator deliberately rejects old shard/worker identity fields; it does not upgrade or reinterpret them.
+The single-runtime provenance contract remains `runtimeInstanceId` plus `slotIndex`, with `runtimeProcessCount: 1` per campaign point. Reset disposable pre-release data when its shape changes. The validator enforces the current single-runtime and per-Trial seed invariants directly; `schemaVersion` is not a compatibility switch.
 
 ## 1. Validation order
 
@@ -33,41 +33,19 @@ A workload is not approved merely because Ludii can load its `.lud` source. Reco
 - known randomness sources and whether the supported public APIs control them;
 - one-slot correctness and multi-slot isolation evidence before assigning more than one slot.
 
-The current registry's verified low-cost control is `tic-tac-toe-random`. Other game/agent combinations remain blocked until their fixtures and execution settings are reviewed. Do not silently substitute an agent, Option, ruleset, limit, source, or search configuration.
+The canonical workload catalogue is a declarative Phase 6 matrix, not a list of independently handwritten game-specific tests. It contains eight profiles: Tic-Tac-Toe and Connect Four, each with the four ordered player assignments Random/Random, Random/UCT, UCT/Random, and UCT/UCT. Each profile pins the source fingerprint, selected Option–Item values, turn limit, exact registered agent names, UCT limits where applicable, Ludii JAR fingerprint, and agent-randomness caveats. All eight remain `status=prepared` until the complete JDK 25 acceptance suite passes; the campaign runner rejects prepared profiles.
 
-### Connect Four with UCT
+### Phase 6 workload matrix: Tic-Tac-Toe and Connect Four
 
-Connect Four is now prepared as an exclusive one-slot workload. It is **not a performance-ready or concurrency-certified benchmark**; no Connect Four slot count above one is admitted by the campaign registry.
+**Connect Four configuration is fixed to `Modelisation/1D`.** Every Connect Four profile explicitly selects `{ "nameOfOption": "Modelisation", "nameOfItem": "1D" }`. Do not substitute the two-dimensional representation. The source fixture is `ludii-service/modules/test-fixtures/src/main/resources/games/Connect Four.lud`, byte-identical to the Ludii 1.3.14 distribution member `lud/board/space/line/Connect Four.lud`, with SHA-256 `669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72`. It allows 21 turns per player. Tic-Tac-Toe uses the pinned source hash `1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab`, a five-turn per-player limit, and a ten-step playout bound. The extra step accounts for Ludii's forced Pass when a full Tic-Tac-Toe board has no winning line; this bounded outcome is recorded as `truncated` rather than incorrectly treated as a completed draw. Both game fixtures are deterministic; the persisted Trial seed is applied to the initial Ludii Context RNG, not to private agent randomness.
 
-**Fixture provenance**
+The catalogue uses the exact Ludii registered names `Random` and `UCT`. Each Random assignment uses inspected defaults (1.0 seconds, unlimited iterations/depth, zero leniency) by leaving optional overrides unset. UCT uses one internal MCTS thread, UCB1 with exploration constant √2, `RandomPlayout(200)`, `MonteCarloBackprop`, `RobustChild`, and tree reuse. Its per-move budgets are 64 iterations / 2.0 seconds for Tic-Tac-Toe and 128 iterations / 5.0 seconds for Connect Four; the first reached stop condition ends search. Both registered agents use randomness outside the persisted Context RNG (`ThreadLocalRandom` for Random and MCTS playout), so agent decision replay is not guaranteed.
 
-- Fixture: `ludii-service/modules/test-fixtures/src/main/resources/games/Connect Four.lud`.
-- Source member: `lud/board/space/line/Connect Four.lud` in the Ludii 1.3.14 distribution JAR.
-- Declared game-file version: `1.3.14`.
-- SHA-256: `669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72`.
-- The committed test fixture is byte-for-byte identical to that distribution member and is not modified.
-- The default `Modelisation` item is `1D`; Volvelle explicitly selects `Modelisation/2D`, which defines the conventional 6×7 board and four-in-a-row condition.
-- Ludii's download page states non-commercial availability under CC BY-NC-ND 4.0. See the fixture README for the upstream download, game entry, and license links.
+**One catalogue drives all acceptance permutations.** The canonical source is `scripts/backend-validation/final-architecture.json`, packaged as a Kotlin service resource and consumed by the Rust admission gate and Python campaign runner. `ProfilesOfLudiiWorkloads` parses that catalogue; it does not maintain another copy of game hashes, Option selections, turn bounds, UCT limits, or agent assignments. Kotlin production-executor tests iterate all eight exact profiles for one-slot correctness and two-Trial same-JVM overlap. They assert valid completed or turn-limit-truncated outcomes, outcome/turn/move/decision metrics, distinct mutable Game/Context/Trial/RNG instances, separate MCTS instances and search roots, one internal thread per MCTS, and executor termination after cleanup. Drift tests reject changed source bytes, a Connect Four `Modelisation/2D` selection, changed turn limits, noncanonical player-slot mapping, and noncanonical UCT limits. Rust independently applies the same source-hash, Option–Item, turn-limit, player/slot mapping, agent-name, and agent-configuration gate before dispatching a Simulation with more than one effective slot.
 
-**Agent discovery and inspected defaults**
+The production-path suite also runs two concurrent copies of every profile with an injected post-decision failure in one Trial and requires the sibling to remain non-failed (naturally completed or validly turn-limit-truncated) without sharing state or leaking MCTS executors. Cancellation isolation is exercised for every UCT-containing matchup across both games: one Trial is cancelled while its sibling must remain non-failed, and all acquired MCTS executors must terminate. Generic simulation-service tests remain as separate scheduler/lifecycle coverage. The Rust backend-validation driver starts the same runtime with the configured experimental capacity (maximum two) so the complete coordinator → SQLite → JSON-RPC → Kotlin → Ludii path can be exercised. The ordinary desktop runtime still defaults to one slot. Phase 6 schedules only one- and two-slot measurements; four/eight slots require a later runtime-capacity design and certification.
 
-The existing `ludii.listAgentsForGame` and `ludii.inspectAgents` service methods are exercised for the exact fixture and `Modelisation/2D` selection. Ludii 1.3.14 returns the registered names `UCT`, `UCT (Uncapped)`, and `Random`. Volvelle selects the exact registered name `UCT` (not a guessed label); both UCT names instantiate `search.mcts.MCTS`. The inspected defaults for UCT and Random are `maxSecondsPerMove=1.0`, `maxIterationsPerMove=-1`, `maxSearchDepthPerMove=-1`, and `leniency=0.0`. Both report `NOT_GUARANTEED` agent seedability.
-
-**Prepared profiles in `scripts/backend-validation/final-architecture.json`**
-
-- `connect-four-uct-vs-random`: Player 1 uses `UCT` with 128 iterations and a 30-second safety deadline; Player 2 uses `Random` with inspected defaults.
-- `connect-four-uct-self-play`: both players receive independent `UCT` instances with the same 128-iteration / 30-second limits.
-- Both profiles select `Modelisation/2D`, set `maxTurnsPerPlayer=21`, use the same pinned source hash, and are marked `status=prepared`, `concurrencyPolicy=exclusive`. They are intentionally not included in the executable `workloads` list and cannot be run by the campaign command until separately reviewed and marked verified.
-
-The 30-second time limit and 128-iteration limit are intentionally combined only because the Ludii 1.3.14 MCTS loop semantics were verified from source: search continues while the iteration count is below 128 **and** the deadline has not elapsed, so whichever limit is reached first stops the search. `maxSearchDepthPerMove` remains unset (the inspected default is `-1`); MCTS accepts the AI API argument but does not use it as a search-loop bound. UCT's `numThreads` is `1` by default in Ludii 1.3.14; the agent-inspection RPC does not expose a setting for it, so the profile records the observed default rather than inventing a configuration parameter. The inspected UCT strategy is UCB1 with exploration constant √2, `RandomPlayout(200)`, `MonteCarloBackprop`, `RobustChild`, and tree reuse enabled.
-
-The Context RNG seed is applied before `game.start`, and Connect Four itself is deterministic. This is **not** a deterministic decision-replay guarantee: Ludii's UCT `RandomPlayout` and built-in `Random` use `ThreadLocalRandom`, which is not controlled by the Context seed. The workload profiles record this as `notGuaranteed` agent seedability.
-
-One-slot production-path tests exercise UCT versus Random and UCT self-play, check complete game outcomes and seed application, assert distinct MCTS instances and search roots, compare Game/Context/Trial identity across separate Trials, and verify each MCTS executor terminates after cleanup. Connect Four remains outside the same-JVM concurrency allowlist, and the campaign matrix has an explicit `exclusive` policy that emits only slot count 1 for this workload even when the global ladder contains 1, 2, 4, and 8. Multi-slot sibling isolation has therefore **not** been claimed or certified; it must be proved before changing this policy.
-
-A direct Ludii 1.3.14 JAR API probe completed both UCT-versus-Random and UCT self-play games under these limits, and observed no live MCTS pool threads after close. That probe is preliminary API evidence, not a substitute for the production Kotlin/RPC acceptance tests. The workload registry remains `prepared` until the JDK 25 Gradle test, ktlint, and Detekt tasks pass in the project environment.
-
-Do not run a Connect Four performance campaign during Phase 6. All live benchmark campaigns remain deferred to Phase 7.
+**Phase 6 implementation is present, but acceptance is not yet demonstrated in this checkout.** The source contains all eight workload permutations and same-JVM production-executor tests. The required Kotlin `ktlintCheck`, `detekt`, and `test` tasks must pass on JDK 25 before workload profiles can become `verified`; this environment only provides JDK 21. Do not start performance campaigns until those checks pass and the Phase 7 campaign gate is intentionally opened.
 
 ## 3. Per-Trial seed contract
 
@@ -83,7 +61,7 @@ For fixed-work comparisons, the harness creates a fresh CSPRNG seed plan and reu
 
 After refactoring, the campaign matrix has **one runtime process per point**. Only the number of logical Trial slots varies. There is no sharded-JVM, per-process slot, process-per-worker, or isolated-process benchmark dimension.
 
-The intended slot ladder is 1, 2, 4, and 8, but a slot count is included only after the runtime, host, workload and memory-admission policy support it. Begin with one slot for correctness; certify two slots; then test four and eight slots with the same safety and isolation gates. An uncertified workload stays exclusive in the same JVM, which means one active Trial, not another process.
+The Phase 6 slot ladder is 1 and 2. Begin with one slot for correctness and use the two-slot same-JVM acceptance matrix. Four and eight slots are not part of this configuration; they require a later runtime design and workload/resource certification. An uncertified workload stays exclusive in the same JVM, which means one active Trial, not another process.
 
 ### Fixed-work
 
@@ -101,11 +79,11 @@ Each slot count receives a fixed amount of work per slot, so total work increase
 
 Use at least five repetitions for screening. Increase repetitions when the observed performance difference is close to run-to-run variation. Keep each workload/configuration separate. Do not combine profiled and unprofiled samples.
 
-## 5. Campaign artifacts and v1 contract
+## 5. Campaign artifacts and v1 label
 
 Campaign output is immutable. Use a new output directory for a new experiment; never overwrite or delete previous attempts. Repository-local output must be covered by `.gitignore`. Manifests and report files are written atomically. A resumed point may be skipped only when the full configuration fingerprint and every required artifact validate.
 
-The canonical internal format remains `schemaVersion: 1`. The per-Trial seed plan is part of the v1 contract. Old manifests that contain only a Simulation-level `masterSeed`, temporary schema-v2 artifacts, and older artifacts with ambiguous timing or resource fields are intentionally incompatible. Start a new campaign rather than upgrading them.
+The canonical campaign and result artifacts emit `schemaVersion: 1`. The required gameplay and agent-cost columns are defined below. The per-Trial seed plan is part of the campaign manifest. During active development, validators check these required fields directly and do not reject files based on the schema label.
 
 The target layout has one runtime trace, not per-process-shard files:
 
@@ -143,6 +121,10 @@ All duration fields include their unit in the name. Do not mix Ludii playback ti
 | Ludii playback | `playbackDurationMilliseconds` | Duration derived from the persisted Ludii Trial/playback result |
 | Resource timeline | `elapsedNanoseconds` | Monotonic offset from the resource-sampling origin |
 | Coordinator occupancy | `activeTrialNanoseconds` / `measurementDurationNanoseconds` | Derived from monotonic dispatch-to-slot-release intervals, clipped to the measurement window |
+| Agent identity | `agent1Name`, `agent2Name` | Exact registered agent assigned to player 1 and player 2; the validator checks these names against the workload profile. |
+| Outcome | `terminationReason`, `winnerPlayer`, `endType`, `player1Rank`, `player2Rank` | Terminal condition, winning player when unique, Ludii end type, and per-player rank. Winner/rank values may be empty for draws, truncated games, or results without a ranking. |
+| Game progression | `countOfSetupMoves`, `countOfPlayoutMoves`, `player1Turns`, `player2Turns` | Separates setup work from actual playout and captures turns per player. The validator checks playout moves and each player's turns against the workload's declared bounds. |
+| Agent decision cost | `agent1DecisionCount`, `agent2DecisionCount`, `agent1ThinkingTimeMilliseconds`, `agent2ThinkingTimeMilliseconds`, plus totals | Per-player agent decisions and cumulative time spent inside the agent selection calls. These are agent-side costs, not end-to-end Trial latency. Analysis attributes wins, ranks, decision counts and thinking time to agent names. Win-rate appearances and ranks include only naturally ended games; truncated executions are excluded from outcome denominators but remain included in decision-cost summaries. Failed attempts are excluded from both game outcomes and completed-execution decision-cost summaries. |
 | GC pauses | `gcPauseDurationNanoseconds` or an explicitly named unit | Parsed from the raw JVM GC log with locale-tolerant decimal handling; cross-check against JVM GC counter deltas |
 
 The JVM runtime trace is authoritative for Trial execution duration and same-JVM overlap. Rust coordinator events are authoritative for global slot/lease occupancy and persistence ordering. Do not infer concurrency from 50 ms resource samples: short Trials can occur entirely between samples. Compute maximum overlap from event intervals and mean occupancy as active-Trial nanoseconds divided by measurement-window nanoseconds.
@@ -210,9 +192,9 @@ No new performance or saturation campaigns should run until the planned architec
 1. One Kotlin runtime process serves inspection, compilation, agent discovery and Trial execution through one JSON-RPC connection.
 2. Rust owns one lazy runtime supervisor, one runtime generation, one memory reservation and one bounded slot allocator. All shard/process-capacity/isolated-process code and contracts are removed.
 3. The exclusive inspection gate, Trial concurrency, persistence-before-release, crash handling, pause/drain, shutdown and recovery tests pass.
-4. The Connect Four 2D fixture and exact UCT agent/configuration are reviewed and fingerprinted; one-slot correctness and multi-slot isolation tests pass.
-5. The complete frontend, Rust, Kotlin and packaged acceptance suites pass with all contracts at v1.
-6. Run unprofiled fixed-work and saturation campaigns for Tic-Tac-Toe control and Connect Four UCT at supported slot counts, first in the 16 GiB / 8-vCPU environment.
+4. The Connect Four `Modelisation/1D` fixture and exact Random/UCT configurations are reviewed and fingerprinted; all eight game/seat permutations pass one-slot correctness and two-slot same-JVM isolation acceptance.
+5. The complete frontend, Rust, Kotlin and packaged acceptance suites pass. Application/database/transport and Phase 6 campaign/result artifacts use the active-development v1 label.
+6. Run unprofiled fixed-work and saturation campaigns for all verified profiles in the two-game Random/UCT matrix at supported slot counts, first in the 16 GiB / 8-vCPU environment.
 7. Run separate JFR/NMT diagnostics, then fault/lifecycle campaigns, and publish the final performance and runtime-certification report. The single-JVM topology decision is frozen in Phase 0; benchmark results qualify supported slot capacities and workload policies rather than reopening process topology.
 
 The historical process-per-worker baseline is superseded. Preserve any existing campaign archives as external historical evidence, but do not keep separate legacy plan or baseline documents in this repository. The generated campaign artifacts and this document are the source for future benchmark conclusions.

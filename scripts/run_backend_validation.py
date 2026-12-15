@@ -3,7 +3,7 @@
 
 This runner intentionally uses only the Python standard library. It drives the ignored Rust
 integration test, which in turn owns the real Rust coordinator, SQLite store, JSON-RPC client,
-and Kotlin/Ludii runtime processes. Historical benchmark report schemas are not supported.
+and Kotlin/Ludii runtime processes. The campaign artifact schema remains v1 during active development.
 """
 
 from __future__ import annotations
@@ -151,12 +151,8 @@ def find_retired_execution_fields(value: Any) -> list[str]:
 
 
 def validate_campaign_manifest_schema(manifest: Any) -> dict[str, Any]:
-    if not isinstance(manifest, dict) or manifest.get("schemaVersion") != SCHEMA_VERSION:
-        found = manifest.get("schemaVersion") if isinstance(manifest, dict) else None
-        raise ValidationError(
-            f"Existing campaign manifest schema version {found!r} is incompatible with "
-            f"the current version {SCHEMA_VERSION}; start a new campaign."
-        )
+    if not isinstance(manifest, dict):
+        raise ValidationError("Campaign manifest must be an object.")
 
     retired_manifest_fields = find_retired_execution_fields(manifest)
     if retired_manifest_fields:
@@ -167,21 +163,19 @@ def validate_campaign_manifest_schema(manifest: Any) -> dict[str, Any]:
 
     points = manifest.get("points")
     if not isinstance(points, list):
-        raise ValidationError("Existing campaign manifest has no current v1 point list; start a new campaign.")
+        raise ValidationError("Campaign manifest must contain the current point list.")
     retired_fields = RETIRED_EXECUTION_FIELDS
     for index, point in enumerate(points):
         if not isinstance(point, dict):
             raise ValidationError(f"Campaign point {index} must be an object.")
         if "masterSeed" in point or "trialSeeds" not in point or "warmupTrialSeeds" not in point:
             raise ValidationError(
-                f"Campaign point {index} does not use the current per-Trial seed contract; "
-                "old campaign artifacts are disposable; start a new campaign."
+                f"Campaign point {index} must declare persisted per-Trial and warmup seeds."
             )
         retired = sorted(retired_fields.intersection(point))
         if retired:
             raise ValidationError(
-                f"Campaign point {index} uses retired sharding fields: {', '.join(retired)}; "
-                "old campaign artifacts are disposable; start a new campaign."
+                f"Campaign point {index} uses retired sharding fields: {', '.join(retired)}."
             )
         slot_count = point.get("trialSlotCount")
         runtime_count = point.get("runtimeProcessCount")
@@ -1236,9 +1230,13 @@ def planned_resource_budget(config: dict[str, Any], trial_slot_count: int, snaps
     }
 
 def ensure_campaign_config(config: dict[str, Any]) -> None:
-    if not isinstance(config, dict) or config.get("schemaVersion") != SCHEMA_VERSION:
-        raise ValidationError(f"Only canonical campaign schema {SCHEMA_VERSION} is supported.")
-    required = ["campaign", "workloads", "workloadRegistry", "matrix", "runtime", "resources"]
+    if not isinstance(config, dict):
+        raise ValidationError("Campaign configuration must be an object.")
+    if "workloadRegistry" in config:
+        raise ValidationError(
+            "The duplicated workloadRegistry is retired; define each workload and its concurrencyPolicy once."
+        )
+    required = ["campaign", "workloads", "matrix", "runtime", "resources"]
     missing = [key for key in required if key not in config]
     if missing:
         raise ValidationError(f"Campaign configuration is missing: {', '.join(missing)}")
@@ -1249,7 +1247,7 @@ def ensure_campaign_config(config: dict[str, Any]) -> None:
     if retired:
         raise ValidationError(
             "Campaign configuration uses retired process/sharding fields: "
-            f"{', '.join(retired)}; the current v1 campaign contract uses one runtime and varies trialSlotCounts."
+            f"{', '.join(retired)}; the current campaign contract uses one runtime and varies trialSlotCounts."
         )
     campaign = config["campaign"]
     matrix = config["matrix"]
@@ -1258,72 +1256,167 @@ def ensure_campaign_config(config: dict[str, Any]) -> None:
     if not isinstance(campaign.get("id"), str) or not campaign["id"].strip():
         raise ValidationError("campaign.id must be a non-empty string.")
     if not isinstance(config["workloads"], list) or not config["workloads"]:
-        raise ValidationError("workloads must contain at least one reviewed workload.")
-    registry = config["workloadRegistry"]
-    if not isinstance(registry, list):
-        raise ValidationError("workloadRegistry must be an array.")
-    registry_ids = [item.get("id") for item in registry if isinstance(item, dict)]
-    if len(registry_ids) != len(registry) or len(registry_ids) != len(set(registry_ids)):
-        raise ValidationError("workloadRegistry must contain unique workload IDs.")
+        raise ValidationError("workloads must contain at least one workload profile.")
     workload_ids = [item.get("id") for item in config["workloads"] if isinstance(item, dict)]
     if len(workload_ids) != len(config["workloads"]) or len(workload_ids) != len(set(workload_ids)):
         raise ValidationError("workloads must contain unique workload IDs.")
-    by_registry = {item["id"]: item for item in registry}
-    for registry_entry in registry:
-        policy = registry_entry.get("concurrencyPolicy", "exclusive")
+
+    expected_agent_pairs = {
+        ("Random", "Random"),
+        ("Random", "UCT"),
+        ("UCT", "Random"),
+        ("UCT", "UCT"),
+    }
+    observed_profiles: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    for workload in config["workloads"]:
+        workload_id = workload["id"]
+        status = workload.get("status")
+        if status not in {"prepared", "verified"}:
+            raise ValidationError(
+                f"Workload {workload_id} status must be prepared or verified; unrecognized states are unsafe."
+            )
+        policy = workload.get("concurrencyPolicy", "exclusive")
         if not isinstance(policy, str) or policy not in {"exclusive", "bounded-concurrent"}:
             raise ValidationError(
-                f"Workload {registry_entry['id']} concurrencyPolicy must be exclusive or bounded-concurrent."
+                f"Workload {workload_id} concurrencyPolicy must be exclusive or bounded-concurrent."
             )
-        prepared_profile = registry_entry.get("profile")
-        if prepared_profile is not None:
-            if not isinstance(prepared_profile, dict):
-                raise ValidationError(f"Workload {registry_entry['id']} profile must be an object.")
-            if prepared_profile.get("concurrencyPolicy") != policy:
-                raise ValidationError(
-                    f"Workload {registry_entry['id']} profile concurrencyPolicy must match its registry entry."
-                )
-            if not isinstance(prepared_profile.get("sourcePath"), str) or not prepared_profile["sourcePath"].strip():
-                raise ValidationError(f"Workload {registry_entry['id']} profile must declare sourcePath.")
-            max_turns = prepared_profile.get("maxTurnsPerPlayer")
-            if not isinstance(max_turns, int) or isinstance(max_turns, bool) or max_turns < 1:
-                raise ValidationError(f"Workload {registry_entry['id']} profile maxTurnsPerPlayer must be positive.")
-            if not isinstance(prepared_profile.get("gameRandomnessDetails"), list):
-                raise ValidationError(
-                    f"Workload {registry_entry['id']} profile must declare gameRandomnessDetails."
-                )
-            if not re.fullmatch(r"[0-9a-f]{64}", str(prepared_profile.get("sourceSha256", ""))):
-                raise ValidationError(
-                    f"Workload {registry_entry['id']} profile must declare a lowercase SHA-256 source fingerprint."
-                )
-            if prepared_profile.get("sourceSha256") != registry_entry.get("sourceSha256"):
-                raise ValidationError(
-                    f"Workload {registry_entry['id']} profile sourceSha256 must match its registry fingerprint."
-                )
-            if prepared_profile.get("ludiiVersion") != runtime.get("ludiiVersion"):
-                raise ValidationError(
-                    f"Workload {registry_entry['id']} profile Ludii version must match runtime.ludiiVersion."
-                )
-            if not re.fullmatch(r"[0-9a-f]{64}", str(prepared_profile.get("ludiiJarSha256", ""))):
-                raise ValidationError(
-                    f"Workload {registry_entry['id']} profile must declare the Ludii JAR SHA-256 fingerprint."
-                )
-            if not isinstance(prepared_profile.get("optionSelections"), list):
-                raise ValidationError(f"Workload {registry_entry['id']} profile must declare optionSelections.")
-            if not isinstance(prepared_profile.get("assignments"), list) or not prepared_profile["assignments"]:
-                raise ValidationError(f"Workload {registry_entry['id']} profile must declare player assignments.")
-        elif "sourceSha256" in registry_entry:
-            if not re.fullmatch(r"[0-9a-f]{64}", str(registry_entry["sourceSha256"])):
-                raise ValidationError(
-                    f"Workload {registry_entry['id']} registry sourceSha256 must be a lowercase SHA-256 fingerprint."
-                )
-    for workload in config["workloads"]:
-        if workload["id"] not in by_registry:
-            raise ValidationError(f"Workload {workload['id']} is missing from workloadRegistry.")
+        roles = workload.get("roles")
+        if not isinstance(roles, list) or not roles or any(
+            not isinstance(role, str) or not role.strip() for role in roles
+        ):
+            raise ValidationError(f"Workload {workload_id} roles must be a non-empty list of names.")
+        review = workload.get("review")
+        if not isinstance(review, str) or not review.strip():
+            raise ValidationError(f"Workload {workload_id} must include a non-empty review note.")
+        if not isinstance(workload.get("gameName"), str) or not workload["gameName"].strip():
+            raise ValidationError(f"Workload {workload_id} must declare gameName.")
+        if workload["gameName"] not in {"Tic-Tac-Toe", "Connect Four"}:
+            raise ValidationError(f"Workload {workload_id} references an unreviewed Phase 6 game.")
+        if not isinstance(workload.get("sourcePath"), str) or not workload["sourcePath"].strip():
+            raise ValidationError(f"Workload {workload_id} must declare sourcePath.")
         if not re.fullmatch(r"[0-9a-f]{64}", str(workload.get("sourceSha256", ""))):
-            raise ValidationError(f"Workload {workload['id']} must declare a lowercase SHA-256 source fingerprint.")
-        if not isinstance(workload.get("assignments"), list) or not workload["assignments"]:
-            raise ValidationError(f"Workload {workload['id']} must declare at least one player assignment.")
+            raise ValidationError(f"Workload {workload_id} must declare a lowercase SHA-256 source fingerprint.")
+        if workload.get("ludiiVersion") != runtime.get("ludiiVersion"):
+            raise ValidationError(f"Workload {workload_id} Ludii version must match runtime.ludiiVersion.")
+        if not re.fullmatch(r"[0-9a-f]{64}", str(workload.get("ludiiJarSha256", ""))):
+            raise ValidationError(f"Workload {workload_id} must declare a Ludii JAR SHA-256 fingerprint.")
+        max_turns = workload.get("maxTurnsPerPlayer")
+        if not isinstance(max_turns, int) or isinstance(max_turns, bool) or max_turns < 1:
+            raise ValidationError(f"Workload {workload_id} maxTurnsPerPlayer must be positive.")
+        maximum_moves = workload.get("maxPossibleMoves")
+        if not isinstance(maximum_moves, int) or isinstance(maximum_moves, bool) or maximum_moves < 1:
+            raise ValidationError(f"Workload {workload_id} maxPossibleMoves must be positive.")
+        if workload.get("gameRandomnessSeedability") not in {"guaranteed", "partial", "notGuaranteed"}:
+            raise ValidationError(f"Workload {workload_id} must declare a recognized game seedability state.")
+        if not isinstance(workload.get("gameRandomnessDetails"), list) or not workload["gameRandomnessDetails"]:
+            raise ValidationError(f"Workload {workload_id} must explain game randomness and seedability.")
+        selections = workload.get("optionSelections")
+        if not isinstance(selections, list) or any(
+            not isinstance(selection, dict)
+            or not isinstance(selection.get("nameOfOption"), str)
+            or not selection["nameOfOption"].strip()
+            or not isinstance(selection.get("nameOfItem"), str)
+            or not selection["nameOfItem"].strip()
+            for selection in selections
+        ):
+            raise ValidationError(f"Workload {workload_id} optionSelections must be valid Option–Item pairs.")
+        if workload["gameName"] == "Connect Four":
+            if selections != [{"nameOfOption": "Modelisation", "nameOfItem": "1D"}]:
+                raise ValidationError(
+                    f"Workload {workload_id} must run Connect Four with Modelisation/1D exactly."
+                )
+            if max_turns != 21 or maximum_moves != 42:
+                raise ValidationError(
+                    f"Workload {workload_id} Connect Four must use 21 turns per player and a 42-move bound."
+                )
+        elif selections or max_turns != 5 or maximum_moves != 10:
+            raise ValidationError(
+                f"Workload {workload_id} Tic-Tac-Toe must use the default configuration, five turns per player, and a ten-step bound including a possible forced Pass."
+            )
+
+        assignments = workload.get("assignments")
+        if not isinstance(assignments, list) or len(assignments) != 2:
+            raise ValidationError(f"Workload {workload_id} must declare exactly two player assignments.")
+        ordered_assignments = sorted(
+            assignments,
+            key=lambda assignment: assignment.get("numberOfPlayer", -1)
+            if isinstance(assignment, dict) else -1,
+        )
+        if [assignment.get("numberOfPlayer") for assignment in ordered_assignments] != [1, 2]:
+            raise ValidationError(f"Workload {workload_id} assignments must cover players one and two exactly once.")
+        pair: list[str] = []
+        for assignment in ordered_assignments:
+            agent_name = assignment.get("registeredAgentName")
+            if agent_name not in {"Random", "UCT"}:
+                raise ValidationError(f"Workload {workload_id} uses an unreviewed agent {agent_name!r}.")
+            pair.append(agent_name)
+            agent_configuration = assignment.get("configuration")
+            defaults = assignment.get("defaults")
+            if not isinstance(agent_configuration, dict) or not isinstance(defaults, dict):
+                raise ValidationError(f"Workload {workload_id} agent configurations and defaults must be objects.")
+            expected_defaults = {
+                "maxSecondsPerMove": 1.0,
+                "maxIterationsPerMove": -1,
+                "maxSearchDepthPerMove": -1,
+                "leniency": 0.0,
+            }
+            if defaults != expected_defaults:
+                raise ValidationError(f"Workload {workload_id} must pin the inspected Ludii Random/UCT defaults.")
+            if assignment.get("seedability") not in {"guaranteed", "partial", "notGuaranteed"}:
+                raise ValidationError(f"Workload {workload_id} agent {agent_name} must declare seedability.")
+            if not isinstance(assignment.get("randomnessDetails"), list) or not assignment["randomnessDetails"]:
+                raise ValidationError(f"Workload {workload_id} agent {agent_name} must explain randomness.")
+            if agent_name == "Random":
+                if any(value is not None for value in agent_configuration.values()):
+                    raise ValidationError(f"Workload {workload_id} Random assignments must use inspected defaults.")
+            else:
+                seconds = agent_configuration.get("maxSecondsPerMove")
+                iterations = agent_configuration.get("maxIterationsPerMove")
+                if (
+                    not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or seconds <= 0
+                    or not isinstance(iterations, int) or isinstance(iterations, bool) or iterations <= 0
+                    or agent_configuration.get("maxSearchDepthPerMove") is not None
+                    or agent_configuration.get("leniency") is not None
+                ):
+                    raise ValidationError(f"Workload {workload_id} UCT limits must be positive and depth/leniency unset.")
+                if assignment["seedability"] != "notGuaranteed":
+                    raise ValidationError(f"Workload {workload_id} UCT agent decisions must be marked notGuaranteed.")
+        profile_pair = (pair[0], pair[1])
+        if profile_pair in observed_profiles[workload["gameName"]]:
+            raise ValidationError(f"Duplicate Phase 6 game/agent matchup for {workload['gameName']}: {profile_pair}.")
+        observed_profiles[workload["gameName"]].add(profile_pair)
+        uct_assignments = [assignment for assignment in ordered_assignments if assignment["registeredAgentName"] == "UCT"]
+        uct_profile = workload.get("uctSearchConfiguration")
+        if uct_assignments:
+            if not isinstance(uct_profile, dict) or uct_profile.get("numThreads") != 1:
+                raise ValidationError(f"Workload {workload_id} UCT profiles must pin the one-thread MCTS configuration.")
+            if (
+                uct_profile.get("implementationClass") != "search.mcts.MCTS"
+                or uct_profile.get("selection") != "UCB1"
+                or not math.isclose(uct_profile.get("explorationConstant", 0), math.sqrt(2), rel_tol=1e-12)
+                or uct_profile.get("playout") != "RandomPlayout"
+                or uct_profile.get("maximumRandomPlayoutMoves") != 200
+                or uct_profile.get("backpropagation") != "MonteCarloBackprop"
+                or uct_profile.get("moveSelection") != "RobustChild"
+                or uct_profile.get("treeReuse") is not True
+            ):
+                raise ValidationError(f"Workload {workload_id} UCT strategy metadata does not match the reviewed MCTS setup.")
+            for assignment in uct_assignments:
+                if (
+                    uct_profile.get("maxIterationsPerMove") != assignment["configuration"]["maxIterationsPerMove"]
+                    or uct_profile.get("maxSecondsPerMove") != assignment["configuration"]["maxSecondsPerMove"]
+                ):
+                    raise ValidationError(f"Workload {workload_id} UCT search metadata must match its agent limits.")
+        elif uct_profile is not None:
+            raise ValidationError(f"Workload {workload_id} must not declare UCT metadata without a UCT agent.")
+
+    expected_games = {"Tic-Tac-Toe", "Connect Four"}
+    if set(observed_profiles) != expected_games or any(
+        observed_profiles[game_name] != expected_agent_pairs for game_name in expected_games
+    ):
+        raise ValidationError(
+            "Phase 6 must include every ordered Random/UCT seating for Tic-Tac-Toe and Connect Four."
+        )
     if not isinstance(matrix.get("repetitions"), int) or matrix["repetitions"] < 1:
         raise ValidationError("matrix.repetitions must be at least one.")
     if not isinstance(matrix.get("modes"), list) or not matrix["modes"] or not set(matrix["modes"]).issubset({"fixed-work", "saturation"}):
@@ -1337,10 +1430,10 @@ def ensure_campaign_config(config: dict[str, Any]) -> None:
     if (
         not isinstance(slot_counts, list)
         or not slot_counts
-        or any(not isinstance(value, int) or isinstance(value, bool) or value < 1 or value > 8 for value in slot_counts)
+        or any(not isinstance(value, int) or isinstance(value, bool) or value < 1 or value > 2 for value in slot_counts)
         or len(slot_counts) != len(set(slot_counts))
     ):
-        raise ValidationError("matrix.trialSlotCounts must contain unique positive integers from one through eight.")
+        raise ValidationError("matrix.trialSlotCounts must contain unique positive integers from one through two until later capacity certification.")
     if runtime.get("profilingMode", "unprofiled") not in {"unprofiled", "jfr", "nmt", "jfr+nmt"}:
         raise ValidationError("runtime.profilingMode must be unprofiled, jfr, nmt, or jfr+nmt.")
     for name in ("applicationReserveBytes", "nativeOverheadPerJvmBytes", "minimumAvailableMemoryBytes"):
@@ -1358,7 +1451,13 @@ def load_and_resolve_config(config_path: Path, root: Path, overrides: argparse.N
     ensure_campaign_config(config)
     resolved = json.loads(json.dumps(config))
     for workload in resolved["workloads"]:
-        workload["sourcePath"] = str((root / workload["sourcePath"]).resolve())
+        source_path = (root / workload["sourcePath"]).resolve()
+        if not source_path.is_file():
+            raise ValidationError(f"Workload {workload['id']} source file does not exist: {source_path}")
+        source_bytes = source_path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+        if sha256_bytes(source_bytes) != workload["sourceSha256"]:
+            raise ValidationError(f"Workload {workload['id']} source file does not match its pinned SHA-256.")
+        workload["sourcePath"] = str(source_path)
     runtime = resolved["runtime"]
     java_value = runtime["javaExecutable"]
     java_path = Path(java_value)
@@ -1453,15 +1552,9 @@ def parse_bytes(value: str) -> int:
 def expand_matrix(config: dict[str, Any]) -> list[dict[str, Any]]:
     points = []
     matrix = config["matrix"]
-    registry = {
-        item["id"]: item
-        for item in config.get("workloadRegistry", [])
-        if isinstance(item, dict) and isinstance(item.get("id"), str)
-    }
     configured_slots = matrix["trialSlotCounts"]
     for workload in config["workloads"]:
-        registry_entry = registry.get(workload["id"], {})
-        concurrency_policy = registry_entry.get("concurrencyPolicy", "exclusive")
+        concurrency_policy = workload.get("concurrencyPolicy", "exclusive")
         if concurrency_policy == "exclusive":
             if 1 not in configured_slots:
                 raise ValidationError(
@@ -1519,6 +1612,7 @@ def build_driver_configuration(
             "sourcePath": workload["sourcePath"],
             "sourceSha256": workload["sourceSha256"],
             "maxTurnsPerPlayer": workload["maxTurnsPerPlayer"],
+            "maxPossibleMoves": workload["maxPossibleMoves"],
             "gameRandomnessSeedability": workload["gameRandomnessSeedability"],
             "optionSelections": workload.get("optionSelections", []),
             "gameRandomnessDetails": workload["gameRandomnessDetails"],
@@ -1657,7 +1751,7 @@ def run_campaign(config: dict[str, Any], config_path: Path, dry_run: bool, no_re
         if unsupported_slot_counts:
             print(
                 "Execution capability: points above "
-                f"{MAXIMUM_RUNTIME_SLOT_COUNT_SUPPORTED_BY_CURRENT_BUILD} slots are retained in the v1 matrix "
+                f"{MAXIMUM_RUNTIME_SLOT_COUNT_SUPPORTED_BY_CURRENT_BUILD} slots are retained in the current matrix "
                 "for later certification and cannot be launched by this build."
             )
         print("Architecture freeze and runtime build artifacts: not required for dry-run; no workload was launched.")
@@ -1667,7 +1761,7 @@ def run_campaign(config: dict[str, Any], config_path: Path, dry_run: bool, no_re
         raise ValidationError(
             "The current runtime build cannot execute the requested slot counts "
             f"{unsupported_slot_counts}; its current supported maximum is "
-            f"{MAXIMUM_RUNTIME_SLOT_COUNT_SUPPORTED_BY_CURRENT_BUILD}. Keep 4/8-slot points for later certification."
+            f"{MAXIMUM_RUNTIME_SLOT_COUNT_SUPPORTED_BY_CURRENT_BUILD}. Higher-slot points require a later runtime capacity release."
         )
 
     if policy_errors:
@@ -2022,7 +2116,7 @@ def validate_runtime_trace(path: Path, configured_slots: int, errors: list[str],
         retired_fields = sorted(RETIRED_EXECUTION_FIELDS.intersection(event))
         if retired_fields:
             errors.append(
-                f"{path.name}: retired execution fields are not allowed in current v1 runtime traces: "
+                f"{path.name}: retired execution fields are not allowed in current runtime traces: "
                 f"{', '.join(retired_fields)}."
             )
         runtime_instance_id = event.get("runtimeInstanceId")
@@ -2222,7 +2316,7 @@ def validate_coordinator_trace(path: Path, errors: list[str], global_slots: int 
         retired_fields = sorted(RETIRED_EXECUTION_FIELDS.intersection(event))
         if retired_fields:
             errors.append(
-                f"{path.name}: retired execution fields are not allowed in current v1 coordinator traces: "
+                f"{path.name}: retired execution fields are not allowed in current coordinator traces: "
                 f"{', '.join(retired_fields)}."
             )
         trial_id = event.get("trialId")
@@ -2357,12 +2451,29 @@ def validate_trial_csv(
             "trialId",
             "trialIndex",
             "gameSeed",
+            "agent1Name",
+            "agent2Name",
             "status",
             "attemptId",
             "runtimeInstanceId",
             "slotIndex",
             "runtimeExecutionDurationNanoseconds",
             "playbackDurationMilliseconds",
+            "terminationReason",
+            "winnerPlayer",
+            "endType",
+            "player1Rank",
+            "player2Rank",
+            "countOfSetupMoves",
+            "countOfPlayoutMoves",
+            "player1Turns",
+            "player2Turns",
+            "agent1DecisionCount",
+            "agent1ThinkingTimeMilliseconds",
+            "agent2DecisionCount",
+            "agent2ThinkingTimeMilliseconds",
+            "totalAgentDecisionCount",
+            "totalAgentThinkingTimeMilliseconds",
         }
         csv_fields = set(reader.fieldnames or [])
         retired_csv_fields = sorted(RETIRED_EXECUTION_FIELDS.intersection(csv_fields))
@@ -2388,6 +2499,16 @@ def validate_trial_csv(
         errors.append(f"{path.name}: expected {expected_count} Trial rows, found {len(rows)}.")
     if not all(ids) or not all(seed_values):
         errors.append(f"{path.name}: every Trial must have an ID and a persisted game seed.")
+    agent_pairs = {
+        (row.get("agent1Name", ""), row.get("agent2Name", ""))
+        for row in rows
+    }
+    if any(not first or not second for first, second in agent_pairs):
+        errors.append(f"{path.name}: every Trial must identify both assigned agents.")
+    if any(first not in {"Random", "UCT"} or second not in {"Random", "UCT"} for first, second in agent_pairs):
+        errors.append(f"{path.name}: Trial artifacts contain an agent outside the Phase 6 Random/UCT matrix.")
+    if len(agent_pairs) > 1:
+        errors.append(f"{path.name}: agent assignments changed within one workload run.")
     if any(not row.get("runtimeInstanceId") for row in rows):
         errors.append(f"{path.name}: every Trial row must have runtimeInstanceId.")
     if len(runtime_instance_ids) > 1:
@@ -2409,6 +2530,28 @@ def validate_trial_csv(
             errors.append(f"{path.name}: Trial {row.get('trialIndex')} has an invalid slotIndex.")
 
     configuration = run.get("configuration", {})
+    workload_configuration = configuration.get("workload", {}) if isinstance(configuration, dict) else {}
+    if not isinstance(workload_configuration, dict):
+        errors.append(f"{path.name}: run configuration must include the canonical workload profile.")
+        workload_configuration = {}
+    maximum_moves = workload_configuration.get("maxPossibleMoves")
+    maximum_turns = workload_configuration.get("maxTurnsPerPlayer")
+    configured_assignments = workload_configuration.get("assignments")
+    expected_agent_pair: tuple[str, str] | None = None
+    if isinstance(configured_assignments, list):
+        agents_by_player = {
+            assignment.get("numberOfPlayer"): assignment.get("registeredAgentName")
+            for assignment in configured_assignments
+            if isinstance(assignment, dict)
+        }
+        if set(agents_by_player) == {1, 2} and all(
+            agents_by_player.get(player) in {"Random", "UCT"} for player in (1, 2)
+        ):
+            expected_agent_pair = (agents_by_player[1], agents_by_player[2])
+    if expected_agent_pair is None:
+        errors.append(f"{path.name}: run workload must declare canonical assignments for players one and two.")
+    elif agent_pairs and agent_pairs != {expected_agent_pair}:
+        errors.append(f"{path.name}: Trial agent names differ from the configured player assignments.")
     expected_seeds = configuration.get(expected_seed_field) if isinstance(configuration, dict) else None
     point_seeds = run.get(expected_seed_field)
     if point_seeds != expected_seeds:
@@ -2439,6 +2582,64 @@ def validate_trial_csv(
             errors.append(
                 f"{path.name}: completed Trial {row.get('trialIndex')} has no positive runtime execution duration in nanoseconds."
             )
+        winner_text = row.get("winnerPlayer", "")
+        if winner_text and (not winner_text.isdigit() or int(winner_text) not in {1, 2}):
+            errors.append(f"{path.name}: Trial {row.get('trialIndex')} has an invalid winnerPlayer.")
+        for rank_field in ("player1Rank", "player2Rank"):
+            rank_text = row.get(rank_field, "")
+            if rank_text:
+                try:
+                    rank_value = float(rank_text)
+                    if not math.isfinite(rank_value) or rank_value <= 0:
+                        raise ValueError("rank must be finite and positive")
+                except ValueError:
+                    errors.append(
+                        f"{path.name}: Trial {row.get('trialIndex')} has an invalid {rank_field}."
+                    )
+        if row.get("status") in {"completed", "truncated"}:
+            numeric_metrics = (
+                "countOfSetupMoves", "countOfPlayoutMoves", "player1Turns", "player2Turns",
+                "agent1DecisionCount", "agent1ThinkingTimeMilliseconds", "agent2DecisionCount",
+                "agent2ThinkingTimeMilliseconds", "totalAgentDecisionCount",
+                "totalAgentThinkingTimeMilliseconds",
+            )
+            parsed_metrics: dict[str, int] = {}
+            for field in numeric_metrics:
+                value = row.get(field, "")
+                if not value.isdigit():
+                    errors.append(
+                        f"{path.name}: completed Trial {row.get('trialIndex')} has missing or invalid {field}."
+                    )
+                else:
+                    parsed_metrics[field] = int(value)
+            if not row.get("terminationReason"):
+                errors.append(
+                    f"{path.name}: completed Trial {row.get('trialIndex')} has no terminationReason."
+                )
+            if len(parsed_metrics) == len(numeric_metrics):
+                if isinstance(maximum_moves, int) and not isinstance(maximum_moves, bool):
+                    if parsed_metrics["countOfPlayoutMoves"] > maximum_moves:
+                        errors.append(
+                            f"{path.name}: Trial {row.get('trialIndex')} exceeds the workload maxPossibleMoves bound."
+                        )
+                if isinstance(maximum_turns, int) and not isinstance(maximum_turns, bool):
+                    if any(parsed_metrics[field] > maximum_turns for field in ("player1Turns", "player2Turns")):
+                        errors.append(
+                            f"{path.name}: Trial {row.get('trialIndex')} exceeds the workload maxTurnsPerPlayer bound."
+                        )
+                expected_decisions = parsed_metrics["agent1DecisionCount"] + parsed_metrics["agent2DecisionCount"]
+                expected_thinking = (
+                    parsed_metrics["agent1ThinkingTimeMilliseconds"]
+                    + parsed_metrics["agent2ThinkingTimeMilliseconds"]
+                )
+                if parsed_metrics["totalAgentDecisionCount"] != expected_decisions:
+                    errors.append(
+                        f"{path.name}: Trial {row.get('trialIndex')} totalAgentDecisionCount is inconsistent."
+                    )
+                if parsed_metrics["totalAgentThinkingTimeMilliseconds"] != expected_thinking:
+                    errors.append(
+                        f"{path.name}: Trial {row.get('trialIndex')} totalAgentThinkingTimeMilliseconds is inconsistent."
+                    )
     if len(parsed_seeds) != len(set(parsed_seeds)):
         errors.append(f"{path.name}: duplicate game seeds were found within one Simulation.")
 
@@ -3064,19 +3265,160 @@ def comparison_summary_for_point(
     }
 
 
-def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
-    validation_path = campaign_directory / "validation.json"
-    if validation_path.is_file():
-        stored_validation = load_json(validation_path)
-        if not isinstance(stored_validation, dict) or stored_validation.get("schemaVersion") != SCHEMA_VERSION:
-            raise ValidationError(
-                f"Stored validation report is not canonical schema {SCHEMA_VERSION}; "
-                "old campaign artifacts are disposable; start a new campaign."
-            )
+def summarize_gameplay_trials(trials: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize outcomes, game progression, and agent decision cost independently of throughput."""
+    result_trials = [
+        trial for trial in trials
+        if trial.get("status") in {"completed", "truncated"}
+    ]
+    naturally_ended_trials = [trial for trial in result_trials if trial.get("status") == "completed"]
+    winners = Counter(
+        str(trial["winnerPlayer"])
+        for trial in naturally_ended_trials
+        if trial.get("winnerPlayer") is not None
+    )
+    wins_by_agent: Counter[str] = Counter()
+    appearances_by_agent: Counter[str] = Counter()
+    ranks_by_agent: dict[str, list[float]] = defaultdict(list)
+    decisions_by_agent: dict[str, list[int]] = defaultdict(list)
+    thinking_by_agent: dict[str, list[int]] = defaultdict(list)
+    total_decisions_by_agent: Counter[str] = Counter()
+    total_thinking_by_agent: Counter[str] = Counter()
+    for trial in naturally_ended_trials:
+        winner = trial.get("winnerPlayer")
+        if winner in {1, 2}:
+            winner_agent = trial.get(f"agent{winner}Name")
+            if winner_agent:
+                wins_by_agent[str(winner_agent)] += 1
+        for player in (1, 2):
+            agent_name = trial.get(f"agent{player}Name")
+            if not agent_name:
+                continue
+            appearances_by_agent[str(agent_name)] += 1
+            rank = trial.get(f"player{player}Rank")
+            if rank is not None:
+                ranks_by_agent[str(agent_name)].append(float(rank))
 
-    # Never trust a cached validation result as authority. Re-read the raw v1 manifest,
-    # configuration, CSVs, and event traces before analysis so stale/legacy artifacts
-    # cannot be admitted by an earlier validation report.
+    # Decision cost describes completed executions, including capped/truncated games;
+    # only naturally ended games participate in win-rate and ranking denominators.
+    for trial in result_trials:
+        for player in (1, 2):
+            agent_name = trial.get(f"agent{player}Name")
+            if not agent_name:
+                continue
+            decisions = trial.get(f"agent{player}DecisionCount")
+            if decisions is not None:
+                decisions_by_agent[str(agent_name)].append(int(decisions))
+                total_decisions_by_agent[str(agent_name)] += int(decisions)
+            thinking_time = trial.get(f"agent{player}ThinkingTimeMilliseconds")
+            if thinking_time is not None:
+                thinking_by_agent[str(agent_name)].append(int(thinking_time))
+                total_thinking_by_agent[str(agent_name)] += int(thinking_time)
+
+    terminations = Counter(
+        str(trial["terminationReason"])
+        for trial in trials
+        if trial.get("terminationReason")
+    )
+    end_types = Counter(
+        str(trial["endType"]) for trial in trials if trial.get("endType")
+    )
+    without_winner = [trial for trial in result_trials if trial.get("winnerPlayer") is None]
+    naturally_ended_without_winner = [
+        trial for trial in naturally_ended_trials if trial.get("winnerPlayer") is None
+    ]
+    truncated_without_winner = [
+        trial for trial in without_winner if trial.get("status") == "truncated"
+    ]
+    return {
+        "trialCount": len(trials),
+        "resultTrialCount": len(result_trials),
+        "naturallyEndedTrialCount": len(naturally_ended_trials),
+        "winsByPlayer": dict(sorted(winners.items())),
+        "winsByAgent": dict(sorted(wins_by_agent.items())),
+        "agentAppearances": dict(sorted(appearances_by_agent.items())),
+        "winRateByAgent": {
+            name: wins_by_agent[name] / count
+            for name, count in sorted(appearances_by_agent.items())
+        },
+        "trialsWithoutUniqueWinner": len(without_winner),
+        "naturalEndsWithoutWinner": len(naturally_ended_without_winner),
+        "truncatedTrialsWithoutWinner": len(truncated_without_winner),
+        "statusCounts": dict(sorted(Counter(str(trial.get("status")) for trial in trials if trial.get("status")).items())),
+        "terminationReasons": dict(sorted(terminations.items())),
+        "endTypes": dict(sorted(end_types.items())),
+        "rankByPlayer": {
+            "player1": repetition_statistics([
+                trial["player1Rank"]
+                for trial in naturally_ended_trials
+                if trial.get("player1Rank") is not None
+            ]),
+            "player2": repetition_statistics([
+                trial["player2Rank"]
+                for trial in naturally_ended_trials
+                if trial.get("player2Rank") is not None
+            ]),
+        },
+        "rankByAgent": {
+            name: repetition_statistics(values)
+            for name, values in sorted(ranks_by_agent.items())
+        },
+        "playoutMoves": repetition_statistics([
+            trial["countOfPlayoutMoves"] for trial in result_trials if trial.get("countOfPlayoutMoves") is not None
+        ]),
+        "turnsByPlayer": {
+            "player1": repetition_statistics([
+                trial["player1Turns"] for trial in result_trials if trial.get("player1Turns") is not None
+            ]),
+            "player2": repetition_statistics([
+                trial["player2Turns"] for trial in result_trials if trial.get("player2Turns") is not None
+            ]),
+        },
+        "agentDecisionCountBySlot": {
+            "slot1": repetition_statistics([
+                trial["agent1DecisionCount"] for trial in result_trials if trial.get("agent1DecisionCount") is not None
+            ]),
+            "slot2": repetition_statistics([
+                trial["agent2DecisionCount"] for trial in result_trials if trial.get("agent2DecisionCount") is not None
+            ]),
+            "total": repetition_statistics([
+                trial["totalAgentDecisionCount"] for trial in result_trials if trial.get("totalAgentDecisionCount") is not None
+            ]),
+        },
+        "agentDecisionCountByAgent": {
+            name: repetition_statistics(values)
+            for name, values in sorted(decisions_by_agent.items())
+        },
+        "agentThinkingTimeMillisecondsBySlot": {
+            "slot1": repetition_statistics([
+                trial["agent1ThinkingTimeMilliseconds"] for trial in result_trials
+                if trial.get("agent1ThinkingTimeMilliseconds") is not None
+            ]),
+            "slot2": repetition_statistics([
+                trial["agent2ThinkingTimeMilliseconds"] for trial in result_trials
+                if trial.get("agent2ThinkingTimeMilliseconds") is not None
+            ]),
+            "total": repetition_statistics([
+                trial["totalAgentThinkingTimeMilliseconds"] for trial in result_trials
+                if trial.get("totalAgentThinkingTimeMilliseconds") is not None
+            ]),
+        },
+        "agentThinkingTimeMillisecondsByAgent": {
+            name: repetition_statistics(values)
+            for name, values in sorted(thinking_by_agent.items())
+        },
+        "agentMeanThinkingTimeMillisecondsPerDecision": {
+            name: (
+                total_thinking_by_agent[name] / total_decisions_by_agent[name]
+                if total_decisions_by_agent[name] > 0 else None
+            )
+            for name in sorted(total_thinking_by_agent)
+        },
+    }
+
+
+def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
+    # Re-read raw inputs before analysis; cached validation reports are never treated as authority.
     validation = validate_campaign(campaign_directory)
     if not validation.get("eligibleForAnalysis"):
         raise ValidationError("Campaign is incomplete or failed validation; it is not eligible for analysis.")
@@ -3108,13 +3450,19 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
         with (run_directory / "trials.csv").open("r", encoding="utf-8", newline="") as stream:
             trial_reader = csv.DictReader(stream)
             required_trial_fields = {
-                "trialId", "trialIndex", "gameSeed", "runtimeInstanceId", "slotIndex",
+                "trialId", "trialIndex", "gameSeed", "agent1Name", "agent2Name", "runtimeInstanceId", "slotIndex",
                 "runtimeExecutionDurationNanoseconds", "playbackDurationMilliseconds",
+                "terminationReason", "winnerPlayer", "endType", "player1Rank", "player2Rank",
+                "countOfSetupMoves", "countOfPlayoutMoves",
+                "player1Turns", "player2Turns", "agent1DecisionCount",
+                "agent1ThinkingTimeMilliseconds", "agent2DecisionCount",
+                "agent2ThinkingTimeMilliseconds", "totalAgentDecisionCount",
+                "totalAgentThinkingTimeMilliseconds",
             }
             missing_trial_fields = required_trial_fields - set(trial_reader.fieldnames or [])
             if missing_trial_fields:
                 raise ValidationError(
-                    f"{point['runDirectory']}/trials.csv is missing current v1 fields: "
+                    f"{point['runDirectory']}/trials.csv is missing required current fields: "
                     f"{', '.join(sorted(missing_trial_fields))}."
                 )
             trials = list(trial_reader)
@@ -3207,14 +3555,34 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
         for trial in trials:
             runtime_duration = trial.get("runtimeExecutionDurationNanoseconds", "")
             playback_duration = trial.get("playbackDurationMilliseconds", "")
+            optional_number = lambda field: int(trial[field]) if trial.get(field, "").isdigit() else None
+            optional_float = lambda field: float(trial[field]) if trial.get(field) else None
             per_trial.append({
                 "workloadId": point["workloadId"],
                 "mode": point["mode"],
                 "trialSlotCount": point["trialSlotCount"],
                 "repetition": point["repetition"],
                 "trialIndex": int(trial["trialIndex"]),
+                "status": trial.get("status") or None,
+                "agent1Name": trial.get("agent1Name") or None,
+                "agent2Name": trial.get("agent2Name") or None,
                 "runtimeExecutionDurationNanoseconds": int(runtime_duration) if runtime_duration.isdigit() else None,
                 "playbackDurationMilliseconds": int(playback_duration) if playback_duration.isdigit() else None,
+                "terminationReason": trial.get("terminationReason") or None,
+                "winnerPlayer": optional_number("winnerPlayer"),
+                "endType": trial.get("endType") or None,
+                "player1Rank": optional_float("player1Rank"),
+                "player2Rank": optional_float("player2Rank"),
+                "countOfSetupMoves": optional_number("countOfSetupMoves"),
+                "countOfPlayoutMoves": optional_number("countOfPlayoutMoves"),
+                "player1Turns": optional_number("player1Turns"),
+                "player2Turns": optional_number("player2Turns"),
+                "agent1DecisionCount": optional_number("agent1DecisionCount"),
+                "agent1ThinkingTimeMilliseconds": optional_number("agent1ThinkingTimeMilliseconds"),
+                "agent2DecisionCount": optional_number("agent2DecisionCount"),
+                "agent2ThinkingTimeMilliseconds": optional_number("agent2ThinkingTimeMilliseconds"),
+                "totalAgentDecisionCount": optional_number("totalAgentDecisionCount"),
+                "totalAgentThinkingTimeMilliseconds": optional_number("totalAgentThinkingTimeMilliseconds"),
             })
 
     profiling_errors = validate_profiling_mode_consistency(
@@ -3235,6 +3603,12 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
             "runtimeProcessCount": 1,
             "trialSlotCount": trial_slot_count,
             "repetitions": len(samples),
+            "gameplay": summarize_gameplay_trials([
+                trial for trial in per_trial
+                if trial["workloadId"] == workload
+                and trial["mode"] == mode
+                and int(trial["trialSlotCount"]) == trial_slot_count
+            ]),
             "measurementElapsedSeconds": repetition_statistics([item["measurementElapsedSeconds"] for item in samples]),
             "throughputTrialsPerSecond": repetition_statistics([item["throughputTrialsPerSecond"] for item in samples if item["throughputTrialsPerSecond"] is not None]),
             "endToEndElapsedSeconds": repetition_statistics([item["endToEndElapsedSeconds"] for item in samples]),
@@ -3311,6 +3685,7 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
         "rawRepetitions": rows,
         "perTrialDistributions": {
             "count": len(per_trial),
+            "gameplay": summarize_gameplay_trials(per_trial),
             "runtimeExecutionDurationNanoseconds": {
                 "p50": percentile([item["runtimeExecutionDurationNanoseconds"] for item in per_trial if item["runtimeExecutionDurationNanoseconds"] is not None], 0.50),
                 "p95": percentile([item["runtimeExecutionDurationNanoseconds"] for item in per_trial if item["runtimeExecutionDurationNanoseconds"] is not None], 0.95),
@@ -3554,9 +3929,7 @@ def write_architecture_decision_report(path: Path, summary: dict[str, Any], mani
 def command_run(args: argparse.Namespace) -> int:
     root = Path(__file__).resolve().parents[1]
     config, _ = load_and_resolve_config(Path(args.config), root, args)
-    selected_workloads = {item["id"] for item in config["workloads"]}
-    registry = {item["id"]: item for item in config["workloadRegistry"]}
-    unreviewed = [item for item in selected_workloads if registry.get(item, {}).get("status") != "verified"]
+    unreviewed = [item["id"] for item in config["workloads"] if item.get("status") != "verified"]
     if unreviewed:
         raise ValidationError(f"Workloads are not executable until their exact configuration is reviewed: {', '.join(sorted(unreviewed))}")
     campaign = run_campaign(config, Path(args.config), args.dry_run, args.no_resume, args.stop_on_error)

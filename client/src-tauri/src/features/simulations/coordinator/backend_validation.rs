@@ -32,7 +32,7 @@ use crate::{
             SnapshotOfVariant, StatusOfSimulation,
         },
         operations, persistence,
-        test_support::database_with_variant_using_source,
+        test_support::database_with_variant_using_source_and_selections,
     },
     infrastructure::{
         backend_validation_trace::{CoordinatorTraceEvent, record_coordinator_event},
@@ -81,6 +81,7 @@ struct WorkloadOfBackendValidation {
     source_path: PathBuf,
     source_sha256: String,
     max_turns_per_player: Option<i32>,
+    max_possible_moves: u64,
     game_randomness_seedability: SeedabilityOfRandomSource,
     game_randomness_details: Vec<String>,
     option_selections: Vec<OptionSelectionOfBackendValidation>,
@@ -90,8 +91,8 @@ struct WorkloadOfBackendValidation {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct OptionSelectionOfBackendValidation {
-    option_name: String,
-    item_name: String,
+    name_of_option: String,
+    name_of_item: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -425,10 +426,31 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         (1..=2).contains(&configuration.trial_slot_count),
         "this runtime currently supports one or two Trial slots; larger points require later certification",
     );
-    assert!(!configuration.workload.assignments.is_empty());
+    assert_eq!(
+        configuration.workload.assignments.len(),
+        2,
+        "the Phase 6 workload matrix requires exactly two player assignments",
+    );
+    assert_eq!(
+        configuration
+            .workload
+            .assignments
+            .iter()
+            .map(|assignment| assignment.number_of_player)
+            .collect::<std::collections::BTreeSet<_>>(),
+        [1_u32, 2_u32].into_iter().collect(),
+        "the Phase 6 workload matrix must assign exactly players one and two",
+    );
     assert!(
-        configuration.workload.option_selections.is_empty(),
-        "the current validation adapter only supports default Option selections"
+        configuration.workload.max_possible_moves > 0,
+        "the Phase 6 workload must declare a positive maximum playout-move count",
+    );
+    assert!(
+        configuration
+            .workload
+            .max_turns_per_player
+            .is_some_and(|count| count > 0),
+        "the Phase 6 workload must declare a positive per-player turn limit",
     );
     assert!(matches!(
         configuration.profiling_mode.as_str(),
@@ -453,8 +475,19 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
 
     let started_at_unix_milliseconds = unix_time_milliseconds();
     let started_at = Instant::now();
+    let selections = configuration
+        .workload
+        .option_selections
+        .iter()
+        .map(|selection| {
+            (
+                selection.name_of_option.as_str(),
+                selection.name_of_item.as_str(),
+            )
+        })
+        .collect::<Vec<_>>();
     let (_database_directory, database, id_of_variant) =
-        database_with_variant_using_source(&source).await;
+        database_with_variant_using_source_and_selections(&source, &selections).await;
     let configuration_for_factory = Arc::new(configuration.clone());
     let runtime_trace_directory_for_factory = runtime_trace_directory.clone();
     let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
@@ -861,9 +894,15 @@ async fn write_trial_artifacts(
     .fetch_all(database)
     .await
     .expect("the validation trial records must be queryable");
-    let mut csv = String::from(
-        "trialId,trialIndex,gameSeed,status,attemptId,runtimeInstanceId,slotIndex,runtimeExecutionDurationNanoseconds,playbackDurationMilliseconds,sourceSha256,optionConfigurationSha256,agentConfigurationSha256,ludiiJarSha256\n",
-    );
+    let mut csv = String::from(concat!(
+        "trialId,trialIndex,gameSeed,agent1Name,agent2Name,status,attemptId,runtimeInstanceId,slotIndex,",
+        "runtimeExecutionDurationNanoseconds,playbackDurationMilliseconds,terminationReason,",
+        "winnerPlayer,endType,player1Rank,player2Rank,countOfSetupMoves,countOfPlayoutMoves,",
+        "player1Turns,player2Turns,agent1DecisionCount,agent1ThinkingTimeMilliseconds,",
+        "agent2DecisionCount,agent2ThinkingTimeMilliseconds,totalAgentDecisionCount,",
+        "totalAgentThinkingTimeMilliseconds,sourceSha256,optionConfigurationSha256,",
+        "agentConfigurationSha256,ludiiJarSha256\n",
+    ));
     let option_configuration_sha256 = hexadecimal_sha256(
         &serde_json::to_vec(&configuration.workload.option_selections)
             .expect("the Option configuration must serialize"),
@@ -900,15 +939,80 @@ async fn write_trial_artifacts(
         if status == "completed" || status == "truncated" {
             completed_trials += 1;
         }
-        let duration = result
+        let result_value = result
             .as_deref()
-            .and_then(|value| serde_json::from_str::<Value>(value).ok())
-            .and_then(|value| value.get("durationInMilliseconds").and_then(Value::as_u64));
+            .and_then(|value| serde_json::from_str::<Value>(value).ok());
+        let playback_duration = result_value
+            .as_ref()
+            .and_then(|value| value.get("durationInMilliseconds"))
+            .and_then(Value::as_u64);
+        let result_field = |name: &str| result_value.as_ref().and_then(|value| value.get(name));
+        let number_field = |name: &str| result_field(name).and_then(Value::as_u64);
+        let string_field = |name: &str| result_field(name).and_then(Value::as_str).unwrap_or("");
+        let player_turns = |player: u64| {
+            metric_from_result_array(
+                result_value.as_ref(),
+                "turnsOfPlayers",
+                "numberOfPlayer",
+                player,
+                "countOfTurns",
+            )
+        };
+        let agent_decisions = |slot: u64| {
+            metric_from_result_array(
+                result_value.as_ref(),
+                "timingsOfAgents",
+                "slotOfAgent",
+                slot,
+                "countOfDecisions",
+            )
+        };
+        let agent_thinking_time = |slot: u64| {
+            metric_from_result_array(
+                result_value.as_ref(),
+                "timingsOfAgents",
+                "slotOfAgent",
+                slot,
+                "totalThinkingTimeInMilliseconds",
+            )
+        };
+        let agent_name = |player: u32| {
+            configuration
+                .workload
+                .assignments
+                .iter()
+                .find(|assignment| assignment.number_of_player == player)
+                .map(|assignment| assignment.registered_agent_name.as_str())
+                .unwrap_or("")
+        };
+        let total_agent_decisions =
+            agent_decisions(1).unwrap_or(0) + agent_decisions(2).unwrap_or(0);
+        let total_agent_thinking_time =
+            agent_thinking_time(1).unwrap_or(0) + agent_thinking_time(2).unwrap_or(0);
+        if let Some(count_of_playout_moves) = number_field("countOfPlayoutMoves") {
+            assert!(
+                count_of_playout_moves <= configuration.workload.max_possible_moves,
+                "Trial {id_of_trial} exceeded the workload maximum of {} playout moves",
+                configuration.workload.max_possible_moves,
+            );
+        }
+        if let Some(max_turns_per_player) = configuration.workload.max_turns_per_player {
+            for number_of_player in [1_u64, 2_u64] {
+                if let Some(count_of_turns) = player_turns(number_of_player) {
+                    assert!(
+                        count_of_turns <= max_turns_per_player as u64,
+                        "Trial {id_of_trial} exceeded the {max_turns_per_player}-turn limit for player {number_of_player}",
+                    );
+                }
+            }
+        }
         csv.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
             csv_field(&id_of_trial),
             number_of_trial,
             seed_of_game,
+            csv_field(agent_name(1)),
+            csv_field(agent_name(2)),
             csv_field(&status),
             csv_field(id_of_attempt.as_deref().unwrap_or("")),
             csv_field(runtime_instance_id.as_deref().unwrap_or("")),
@@ -916,7 +1020,37 @@ async fn write_trial_artifacts(
             execution_durations_nanoseconds
                 .get(&id_of_trial)
                 .map_or_else(String::new, u64::to_string),
-            duration.map_or_else(String::new, |value| value.to_string()),
+            playback_duration.map_or_else(String::new, |value| value.to_string()),
+            csv_field(string_field("terminationReason")),
+            number_field("numberOfWinningPlayer")
+                .map_or_else(String::new, |value| value.to_string()),
+            csv_field(string_field("endType")),
+            metric_from_result_array_f64(
+                result_value.as_ref(),
+                "ranking",
+                "numberOfPlayer",
+                1,
+                "rank",
+            )
+            .map_or_else(String::new, |value| value.to_string()),
+            metric_from_result_array_f64(
+                result_value.as_ref(),
+                "ranking",
+                "numberOfPlayer",
+                2,
+                "rank",
+            )
+            .map_or_else(String::new, |value| value.to_string()),
+            number_field("countOfSetupMoves").map_or_else(String::new, |value| value.to_string()),
+            number_field("countOfPlayoutMoves").map_or_else(String::new, |value| value.to_string()),
+            player_turns(1).map_or_else(String::new, |value| value.to_string()),
+            player_turns(2).map_or_else(String::new, |value| value.to_string()),
+            agent_decisions(1).map_or_else(String::new, |value| value.to_string()),
+            agent_thinking_time(1).map_or_else(String::new, |value| value.to_string()),
+            agent_decisions(2).map_or_else(String::new, |value| value.to_string()),
+            agent_thinking_time(2).map_or_else(String::new, |value| value.to_string()),
+            total_agent_decisions,
+            total_agent_thinking_time,
             configuration.workload.source_sha256,
             option_configuration_sha256,
             agent_configuration_sha256,
@@ -1006,6 +1140,38 @@ fn sibling_executable(java_executable: &Path, executable: &str) -> PathBuf {
         Some(parent) => parent.join(executable_name),
         None => PathBuf::from(executable_name),
     }
+}
+
+fn metric_from_result_array(
+    result: Option<&Value>,
+    array_field: &str,
+    identity_field: &str,
+    identity: u64,
+    metric_field: &str,
+) -> Option<u64> {
+    result?
+        .get(array_field)?
+        .as_array()?
+        .iter()
+        .find(|item| item.get(identity_field).and_then(Value::as_u64) == Some(identity))?
+        .get(metric_field)?
+        .as_u64()
+}
+
+fn metric_from_result_array_f64(
+    result: Option<&Value>,
+    array_field: &str,
+    identity_field: &str,
+    identity: u64,
+    metric_field: &str,
+) -> Option<f64> {
+    result?
+        .get(array_field)?
+        .as_array()?
+        .iter()
+        .find(|item| item.get(identity_field).and_then(Value::as_u64) == Some(identity))?
+        .get(metric_field)?
+        .as_f64()
 }
 
 fn csv_field(value: &str) -> String {

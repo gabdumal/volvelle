@@ -1,13 +1,16 @@
 use sha2::{Digest, Sha256};
 
+use crate::integrations::ludii_simulation::ConfigurationOfAgentForTrial;
+
 use super::*;
 use crate::infrastructure::backend_validation_trace::{
     CoordinatorTraceEvent, record_coordinator_event,
 };
-use crate::integrations::ludii_simulation::ConfigurationOfAgentForTrial;
 
-const FINGERPRINT_OF_CONCURRENT_TIC_TAC_TOE_SOURCE: &str =
-    "1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab";
+const CANONICAL_PHASE_6_CAMPAIGN: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../scripts/backend-validation/final-architecture.json"
+));
 
 impl CoordinatorOfSimulations {
     pub(super) async fn run(
@@ -636,24 +639,27 @@ fn execution_concurrency_limit(
 pub(super) fn is_eligible_for_same_runtime_concurrency(
     configuration: &ConfigurationOfSimulation,
 ) -> bool {
-    if !configuration.variant.selections.is_empty()
-        || configuration.assignments.len() != 2
-        || !configuration.assignments.iter().all(|assignment| {
-            assignment.registered_agent_name == "Random"
-                && assignment.slot_of_agent == assignment.number_of_player
+    if configuration.assignments.len() != 2
+        || configuration.assignments.iter().any(|assignment| {
+            assignment.slot_of_agent != assignment.number_of_player
+                || !matches!(assignment.number_of_player, 1 | 2)
         })
-        || !configuration
+        || configuration
             .assignments
             .iter()
-            .any(|assignment| assignment.number_of_player == 1)
-        || !configuration
-            .assignments
-            .iter()
-            .any(|assignment| assignment.number_of_player == 2)
+            .map(|assignment| assignment.number_of_player)
+            .collect::<std::collections::BTreeSet<_>>()
+            != std::collections::BTreeSet::from([1, 2])
     {
         return false;
     }
 
+    let Ok(campaign) = serde_json::from_str::<serde_json::Value>(CANONICAL_PHASE_6_CAMPAIGN) else {
+        return false;
+    };
+    let Ok(selections) = serde_json::to_value(&configuration.variant.selections) else {
+        return false;
+    };
     let normalized_source = configuration
         .variant
         .content_of_source
@@ -664,69 +670,190 @@ pub(super) fn is_eligible_for_same_runtime_concurrency(
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
-    fingerprint == FINGERPRINT_OF_CONCURRENT_TIC_TAC_TOE_SOURCE
+
+    let Some(workloads) = campaign
+        .get("workloads")
+        .and_then(serde_json::Value::as_array)
+    else {
+        return false;
+    };
+    workloads.iter().any(|profile| {
+        if profile
+            .get("concurrencyPolicy")
+            .and_then(serde_json::Value::as_str)
+            != Some("bounded-concurrent")
+            || profile
+                .get("sourceSha256")
+                .and_then(serde_json::Value::as_str)
+                != Some(fingerprint.as_str())
+            || profile.get("optionSelections") != Some(&selections)
+            || profile
+                .get("maxTurnsPerPlayer")
+                .and_then(serde_json::Value::as_i64)
+                != configuration.max_turns_per_player.map(i64::from)
+            || profile
+                .get("ludiiVersion")
+                .and_then(serde_json::Value::as_str)
+                != Some(configuration.version_of_ludii.as_str())
+        {
+            return false;
+        }
+
+        let Some(expected_assignments) = profile
+            .get("assignments")
+            .and_then(serde_json::Value::as_array)
+        else {
+            return false;
+        };
+        if expected_assignments.len() != configuration.assignments.len() {
+            return false;
+        }
+
+        let mut actual_assignments = configuration.assignments.iter().collect::<Vec<_>>();
+        actual_assignments.sort_by_key(|assignment| assignment.number_of_player);
+        expected_assignments
+            .iter()
+            .zip(actual_assignments)
+            .all(|(expected, actual)| {
+                expected
+                    .get("numberOfPlayer")
+                    .and_then(serde_json::Value::as_u64)
+                    == Some(u64::from(actual.number_of_player))
+                    && expected
+                        .get("registeredAgentName")
+                        .and_then(serde_json::Value::as_str)
+                        == Some(actual.registered_agent_name.as_str())
+                    && expected
+                        .get("configuration")
+                        .is_some_and(|expected_configuration| {
+                            serde_json::to_value(&actual.configuration).is_ok_and(
+                                |actual_configuration| {
+                                    expected_configuration == &actual_configuration
+                                },
+                            )
+                        })
+            })
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use crate::{
         features::simulations::model::{
             AssessmentOfRandomSource, AssignmentOfAgentToPlayer, ConfigurationOfAgent,
-            ConfigurationOfSimulation, SeedabilityOfRandomSource, SnapshotOfVariant, Trial,
+            ConfigurationOfSimulation, DefaultsOfAgent, SeedabilityOfRandomSource,
+            SnapshotOfVariant, Trial,
         },
+        features::variants::materialization::SelectionOfOption,
         shared::domain::ids::{IdOfSimulation, IdOfVariant},
     };
 
     use super::{is_eligible_for_same_runtime_concurrency, request_of_trial};
 
-    const SOURCE_OF_REVIEWED_TIC_TAC_TOE: &str = include_str!(concat!(
+    const CANONICAL_PHASE_6_CAMPAIGN: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../ludii-service/modules/test-fixtures/src/main/resources/games/Tic-Tac-Toe.lud"
+        "/../../scripts/backend-validation/final-architecture.json"
     ));
 
-    fn assignment(number_of_player: u32, slot_of_agent: u32) -> AssignmentOfAgentToPlayer {
-        AssignmentOfAgentToPlayer {
-            number_of_player,
-            slot_of_agent,
-            registered_agent_name: "Random".to_owned(),
-            configuration: ConfigurationOfAgent::default(),
-            defaults_of_agent: crate::features::simulations::model::DefaultsOfAgent {
-                max_seconds_per_move: None,
-                max_iterations_per_move: None,
-                max_search_depth_per_move: None,
-                leniency: None,
-            },
-            assessment_of_randomness: AssessmentOfRandomSource {
-                seedability: SeedabilityOfRandomSource::NotGuaranteed,
-                details: Vec::new(),
-            },
-        }
-    }
-
-    fn configuration(assignments: Vec<AssignmentOfAgentToPlayer>) -> ConfigurationOfSimulation {
-        ConfigurationOfSimulation {
-            variant: SnapshotOfVariant {
-                id: IdOfVariant::new_v4(),
-                content_of_source: SOURCE_OF_REVIEWED_TIC_TAC_TOE.to_owned(),
-                fingerprint_of_source_content: String::new(),
-                fingerprint: String::new(),
-                selections: Vec::new(),
-            },
-            count_of_trials_requested: 2,
-            max_turns_per_player: None,
-            assignments,
-            assessment_of_game_randomness: AssessmentOfRandomSource {
-                seedability: SeedabilityOfRandomSource::Guaranteed,
-                details: Vec::new(),
-            },
-            version_of_ludii: "1.3.14".to_owned(),
-            version_of_java: "25".to_owned(),
-        }
+    fn reviewed_profiles() -> Vec<ConfigurationOfSimulation> {
+        let campaign: serde_json::Value =
+            serde_json::from_str(CANONICAL_PHASE_6_CAMPAIGN).expect("canonical Phase 6 JSON");
+        let repository_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        campaign["workloads"]
+            .as_array()
+            .expect("canonical workload profiles")
+            .iter()
+            .map(|profile| {
+                let source_path = repository_root.join(
+                    profile["sourcePath"]
+                        .as_str()
+                        .expect("workload source path"),
+                );
+                let content_of_source =
+                    std::fs::read_to_string(source_path).expect("reviewed game fixture");
+                let selections: Vec<SelectionOfOption> =
+                    serde_json::from_value(profile["optionSelections"].clone())
+                        .expect("workload Option selections");
+                let assignments = profile["assignments"]
+                    .as_array()
+                    .expect("workload assignments")
+                    .iter()
+                    .map(|assignment| {
+                        let defaults: DefaultsOfAgent =
+                            serde_json::from_value(assignment["defaults"].clone())
+                                .expect("inspected agent defaults");
+                        let configuration: ConfigurationOfAgent =
+                            serde_json::from_value(assignment["configuration"].clone())
+                                .expect("agent configuration");
+                        AssignmentOfAgentToPlayer {
+                            number_of_player: assignment["numberOfPlayer"]
+                                .as_u64()
+                                .expect("player number")
+                                as u32,
+                            slot_of_agent: assignment["numberOfPlayer"]
+                                .as_u64()
+                                .expect("player slot")
+                                as u32,
+                            registered_agent_name: assignment["registeredAgentName"]
+                                .as_str()
+                                .expect("agent name")
+                                .to_owned(),
+                            configuration,
+                            defaults_of_agent: defaults,
+                            assessment_of_randomness: AssessmentOfRandomSource {
+                                seedability: SeedabilityOfRandomSource::NotGuaranteed,
+                                details: assignment["randomnessDetails"]
+                                    .as_array()
+                                    .expect("agent randomness details")
+                                    .iter()
+                                    .map(|detail| detail.as_str().expect("detail").to_owned())
+                                    .collect(),
+                            },
+                        }
+                    })
+                    .collect();
+                let game_seedability = match profile["gameRandomnessSeedability"].as_str() {
+                    Some("guaranteed") => SeedabilityOfRandomSource::Guaranteed,
+                    Some("notGuaranteed") => SeedabilityOfRandomSource::NotGuaranteed,
+                    _ => SeedabilityOfRandomSource::Unverified,
+                };
+                ConfigurationOfSimulation {
+                    variant: SnapshotOfVariant {
+                        id: IdOfVariant::new_v4(),
+                        content_of_source,
+                        fingerprint_of_source_content: String::new(),
+                        fingerprint: String::new(),
+                        selections,
+                    },
+                    count_of_trials_requested: 2,
+                    max_turns_per_player: profile["maxTurnsPerPlayer"]
+                        .as_i64()
+                        .map(|value| value as i32),
+                    assignments,
+                    assessment_of_game_randomness: AssessmentOfRandomSource {
+                        seedability: game_seedability,
+                        details: profile["gameRandomnessDetails"]
+                            .as_array()
+                            .expect("game randomness details")
+                            .iter()
+                            .map(|detail| detail.as_str().expect("detail").to_owned())
+                            .collect(),
+                    },
+                    version_of_ludii: profile["ludiiVersion"]
+                        .as_str()
+                        .expect("Ludii version")
+                        .to_owned(),
+                    version_of_java: "25".to_owned(),
+                }
+            })
+            .collect()
     }
 
     #[test]
     fn trial_request_uses_the_exact_persisted_game_seed() {
-        let configuration = configuration(vec![assignment(1, 1), assignment(2, 2)]);
+        let configuration = reviewed_profiles()[0].clone();
         let id_of_simulation = IdOfSimulation::new_v4();
         let persisted_seed = i64::MIN + 17;
         let trial = Trial::build(id_of_simulation, 1, persisted_seed).unwrap();
@@ -737,20 +864,78 @@ mod tests {
     }
 
     #[test]
-    fn shares_only_the_exact_reviewed_two_player_random_assignment() {
-        let configuration = configuration(vec![assignment(1, 1), assignment(2, 2)]);
-        assert!(is_eligible_for_same_runtime_concurrency(&configuration));
+    fn shares_every_profile_from_the_canonical_random_and_uct_matrix() {
+        let profiles = reviewed_profiles();
+        assert_eq!(profiles.len(), 8);
+        assert!(
+            profiles
+                .iter()
+                .all(is_eligible_for_same_runtime_concurrency)
+        );
     }
 
     #[test]
-    fn rejects_duplicate_or_missing_player_positions_from_the_shared_jvm_allowlist() {
-        let configuration = configuration(vec![assignment(1, 1), assignment(1, 1)]);
-        assert!(!is_eligible_for_same_runtime_concurrency(&configuration));
+    fn rejects_option_source_limit_and_agent_configuration_drift() {
+        let mut profiles = reviewed_profiles();
+        let connect_four = profiles
+            .iter_mut()
+            .find(|profile| !profile.variant.selections.is_empty())
+            .expect("Connect Four profile");
+        connect_four.variant.selections[0].name_of_item = "2D".to_owned();
+        assert!(!is_eligible_for_same_runtime_concurrency(connect_four));
+
+        let mut profiles = reviewed_profiles();
+        let tic_tac_toe = profiles
+            .iter_mut()
+            .find(|profile| {
+                profile.variant.selections.is_empty()
+                    && profile.assignments[0].registered_agent_name == "Random"
+                    && profile.assignments[1].registered_agent_name == "UCT"
+            })
+            .expect("Tic-Tac-Toe Random versus UCT profile");
+        tic_tac_toe.max_turns_per_player = Some(100);
+        assert!(!is_eligible_for_same_runtime_concurrency(tic_tac_toe));
+
+        let mut profiles = reviewed_profiles();
+        let uct = profiles
+            .iter_mut()
+            .find(|profile| {
+                profile
+                    .assignments
+                    .iter()
+                    .any(|assignment| assignment.registered_agent_name == "UCT")
+            })
+            .expect("UCT workload profile");
+        uct.assignments
+            .iter_mut()
+            .find(|assignment| assignment.registered_agent_name == "UCT")
+            .expect("UCT assignment")
+            .configuration
+            .max_iterations_per_move = Some(65);
+        assert!(!is_eligible_for_same_runtime_concurrency(uct));
+
+        let mut profiles = reviewed_profiles();
+        let changed_source = profiles.first_mut().expect("Random/Random profile");
+        changed_source.variant.content_of_source.push('\n');
+        assert!(!is_eligible_for_same_runtime_concurrency(changed_source));
     }
 
     #[test]
-    fn rejects_assignments_that_do_not_match_their_player_slots() {
-        let configuration = configuration(vec![assignment(1, 2), assignment(2, 1)]);
-        assert!(!is_eligible_for_same_runtime_concurrency(&configuration));
+    fn rejects_noncanonical_player_slot_mapping_and_unknown_agents() {
+        let mut profiles = reviewed_profiles();
+        let swapped = profiles.first_mut().expect("Random/Random profile");
+        swapped.assignments[0].slot_of_agent = 2;
+        assert!(!is_eligible_for_same_runtime_concurrency(swapped));
+
+        let mut profiles = reviewed_profiles();
+        let unknown = profiles.first_mut().expect("Random/Random profile");
+        unknown.assignments[0].registered_agent_name = "UCT (Uncapped)".to_owned();
+        assert!(!is_eligible_for_same_runtime_concurrency(unknown));
+
+        let mut profiles = reviewed_profiles();
+        let duplicate = profiles.first_mut().expect("Random/Random profile");
+        duplicate.assignments[1].number_of_player = duplicate.assignments[0].number_of_player;
+        duplicate.assignments[1].slot_of_agent = duplicate.assignments[0].slot_of_agent;
+        assert!(!is_eligible_for_same_runtime_concurrency(duplicate));
     }
 }
