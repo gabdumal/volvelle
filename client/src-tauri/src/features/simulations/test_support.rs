@@ -97,16 +97,8 @@ pub(crate) async fn database_with_variant_using_source_and_selections(
         .execute(&database)
         .await
         .unwrap();
-        sqlx::query(
-            "INSERT INTO items_allowed_by_origin_option (id_of_origin_definition, id_of_option, id_of_option_item, id_of_prototype) VALUES (?, ?, ?, ?)",
-        )
-        .bind(id_of_origin_definition.to_string())
-        .bind(id_of_option.to_string())
-        .bind(id_of_option_item.to_string())
-        .bind(id_of_prototype.to_string())
-        .execute(&database)
-        .await
-        .unwrap();
+        // The insert_base_item_into_allowed_items SQLite trigger inserts the
+        // fixed base item into items_allowed_by_origin_option automatically.
     }
 
     let option_selections = persisted_selections
@@ -150,4 +142,27 @@ pub(crate) async fn database_with_variant_using_source_and_selections(
         .unwrap();
 
     (directory, database, id_of_variant)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::database_with_variant_using_source_and_selections;
+
+    #[tokio::test]
+    async fn selected_origin_option_persists_its_base_item_once() {
+        let (_directory, database, _variant_id) =
+            database_with_variant_using_source_and_selections(
+                "(game \"test\")",
+                &[("Modelisation", "1D")],
+            )
+            .await;
+
+        let allowed_item_count =
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM items_allowed_by_origin_option")
+                .fetch_one(&database)
+                .await
+                .unwrap();
+
+        assert_eq!(allowed_item_count, 1);
+    }
 }

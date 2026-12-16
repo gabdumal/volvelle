@@ -77,7 +77,7 @@ Every slot count executes the same number of Trial IDs with the same per-Trial s
 
 Each slot count receives a fixed amount of work per slot, so total work increases with slot count. Use this mode for sustained throughput, queueing, resource pressure, GC, slot occupancy and scaling efficiency. Report throughput multipliers and scaling efficiency relative to the one-slot baseline. Do not label saturation throughput ratios as fixed-work speedups.
 
-Use at least five repetitions for screening. Increase repetitions when the observed performance difference is close to run-to-run variation. Keep each workload/configuration separate. Do not combine profiled and unprofiled samples.
+Use at least five repetitions for screening. Increase repetitions when the observed performance difference is close to run-to-run variation. Keep each workload/configuration separate. Do not combine profiled and unprofiled samples. The runner validates the complete canonical workload catalogue before applying `--workloads` filters; a campaign may therefore contain a selected subset for screening. Its persisted configuration is fingerprint-checked and validated against that selected scope, and the analysis report must retain the corresponding workload-scope limitation.
 
 ## 5. Campaign artifacts and v1 label
 
