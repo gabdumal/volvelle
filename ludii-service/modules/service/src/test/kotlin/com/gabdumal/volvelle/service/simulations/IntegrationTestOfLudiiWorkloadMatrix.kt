@@ -67,6 +67,9 @@ class IntegrationTestOfLudiiWorkloadMatrix :
 
         test("catalogue covers both games and all ordered Random/UCT seatings") {
             ProfilesOfLudiiWorkloads.all shouldHaveSize 8
+            ProfilesOfLudiiWorkloads.all
+                .map(ProfileOfLudiiWorkload::maximumConcurrentTrials) shouldBe
+                listOf(8, 2, 2, 2, 2, 2, 2, 2)
             val expectedPairs =
                 setOf(
                     listOf("Random", "Random"),

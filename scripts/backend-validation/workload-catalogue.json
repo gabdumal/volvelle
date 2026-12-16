@@ -69,7 +69,8 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Prepared pending successful JDK 25 Kotlin acceptance and full Rust/frontend/packaged checks. The exact game source, selected options, player assignments and agent limits are pinned here. The campaign runner accepts this profile only after its status is explicitly set to verified following review and acceptance."
+      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "maximumConcurrentTrials": 8
     },
     {
       "id": "tic-tac-toe-random-uct",
@@ -148,7 +149,8 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Prepared pending successful JDK 25 Kotlin acceptance and full Rust/frontend/packaged checks. The exact game source, selected options, player assignments and agent limits are pinned here. The campaign runner accepts this profile only after its status is explicitly set to verified following review and acceptance."
+      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "maximumConcurrentTrials": 2
     },
     {
       "id": "tic-tac-toe-uct-random",
@@ -227,7 +229,8 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Prepared pending successful JDK 25 Kotlin acceptance and full Rust/frontend/packaged checks. The exact game source, selected options, player assignments and agent limits are pinned here. The campaign runner accepts this profile only after its status is explicitly set to verified following review and acceptance."
+      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "maximumConcurrentTrials": 2
     },
     {
       "id": "tic-tac-toe-uct-uct",
@@ -306,7 +309,8 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Prepared pending successful JDK 25 Kotlin acceptance and full Rust/frontend/packaged checks. The exact game source, selected options, player assignments and agent limits are pinned here. The campaign runner accepts this profile only after its status is explicitly set to verified following review and acceptance."
+      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "maximumConcurrentTrials": 2
     },
     {
       "id": "connect-four-1d-random-random",
@@ -376,7 +380,8 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Prepared pending successful JDK 25 Kotlin acceptance and full Rust/frontend/packaged checks. The exact game source, selected options, player assignments and agent limits are pinned here. The campaign runner accepts this profile only after its status is explicitly set to verified following review and acceptance."
+      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "maximumConcurrentTrials": 2
     },
     {
       "id": "connect-four-1d-random-uct",
@@ -460,7 +465,8 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Prepared pending successful JDK 25 Kotlin acceptance and full Rust/frontend/packaged checks. The exact game source, selected options, player assignments and agent limits are pinned here. The campaign runner accepts this profile only after its status is explicitly set to verified following review and acceptance."
+      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "maximumConcurrentTrials": 2
     },
     {
       "id": "connect-four-1d-uct-random",
@@ -544,7 +550,8 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Prepared pending successful JDK 25 Kotlin acceptance and full Rust/frontend/packaged checks. The exact game source, selected options, player assignments and agent limits are pinned here. The campaign runner accepts this profile only after its status is explicitly set to verified following review and acceptance."
+      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "maximumConcurrentTrials": 2
     },
     {
       "id": "connect-four-1d-uct-uct",
@@ -628,7 +635,8 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Prepared pending successful JDK 25 Kotlin acceptance and full Rust/frontend/packaged checks. The exact game source, selected options, player assignments and agent limits are pinned here. The campaign runner accepts this profile only after its status is explicitly set to verified following review and acceptance."
+      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "maximumConcurrentTrials": 2
     }
   ],
   "matrix": {

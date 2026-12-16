@@ -23,9 +23,7 @@ use crate::{
             INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS, MonitorOfMachineResources,
         },
         machine_settings::{
-            FILE_NAME_OF_MACHINE_SETTINGS,
-            MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION, StateOfMachineSettings,
-            resolve_trial_slot_capacity,
+            FILE_NAME_OF_MACHINE_SETTINGS, StateOfMachineSettings, resolve_trial_slot_capacity,
         },
     },
     integrations::ludii::RuntimeOfLudii,
@@ -333,26 +331,20 @@ pub fn run() {
                 state_of_machine_settings.preference(),
                 capabilities_of_machine.available_parallelism,
                 maximum_capacity_by_memory,
-                MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION,
             );
             tracing::info!(
                 available_parallelism = capabilities_of_machine.available_parallelism,
                 requested_execution_slot_capacity,
                 execution_slot_capacity,
                 maximum_capacity_by_memory,
-                workload_certification_capacity =
-                    MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION,
                 runtime_memory_admission = admission_of_ludii_runtime.can_admit_ludii_runtime(),
-                "Configured the single Ludii runtime and constrained Trial-slot capacity"
+                "Configured the single Ludii runtime and resource-admitted Trial-slot capacity"
             );
             if execution_slot_capacity < requested_execution_slot_capacity {
                 tracing::warn!(
                     requested_execution_slot_capacity,
                     execution_slot_capacity,
-                    concat!(
-                        "The requested Trial-slot capacity was reduced by CPU, memory, ",
-                        "or workload-safety admission",
-                    )
+                    "The requested Trial-slot capacity was reduced by CPU or memory admission"
                 );
             }
             application.manage(capabilities_of_machine);
@@ -372,6 +364,7 @@ pub fn run() {
             let ludii_runtime = RuntimeOfLudii::start(
                 application.handle(),
                 admission_of_ludii_runtime.clone(),
+                execution_slot_capacity,
             );
             application.manage(ludii_runtime.clone());
 

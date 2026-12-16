@@ -1452,6 +1452,7 @@ class TestCampaignOutputSafety(unittest.TestCase):
             ).read_text(encoding="utf-8"),
         )
         config["workloads"][0]["concurrencyPolicy"] = "exclusive"
+        config["workloads"][0]["maximumConcurrentTrials"] = 1
         validation.ensure_campaign_config(config)
         self.assertEqual(config["workloads"][0]["concurrencyPolicy"], "exclusive")
 
@@ -1571,6 +1572,34 @@ class TestCampaignOutputSafety(unittest.TestCase):
         self.assertTrue(
             any("fingerprint does not match" in error for error in result["errors"])
         )
+
+    def test_invalid_workload_concurrency_capacity_is_rejected(self) -> None:
+        config = json.loads(
+            (
+                SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+            ).read_text(encoding="utf-8"),
+        )
+        config["workloads"][0]["maximumConcurrentTrials"] = 0
+
+        with self.assertRaisesRegex(
+            validation.ValidationError,
+            "maximumConcurrentTrials must be a positive integer",
+        ):
+            validation.ensure_campaign_config(config)
+
+    def test_exclusive_workload_requires_one_concurrent_trial(self) -> None:
+        config = json.loads(
+            (
+                SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+            ).read_text(encoding="utf-8"),
+        )
+        config["workloads"][0]["concurrencyPolicy"] = "exclusive"
+
+        with self.assertRaisesRegex(
+            validation.ValidationError,
+            "must be one for exclusive workloads",
+        ):
+            validation.ensure_campaign_config(config)
 
     def test_invalid_workload_concurrency_policy_is_rejected(self) -> None:
         config = json.loads(

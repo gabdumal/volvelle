@@ -15,28 +15,26 @@ use tauri_plugin_store::Store;
 pub const FILE_NAME_OF_MACHINE_SETTINGS: &str = "machine-settings.json";
 const KEY_OF_TRIAL_SLOT_PREFERENCE: &str = "trialSlots";
 
-/// Uncertified workloads remain exclusive in the one JVM until multi-slot certification
-/// explicitly raises this safety ceiling. This is a workload policy, not a CPU limit.
-pub const MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION: usize = 1;
-
-/// Resolves the next-launch capacity from every independent admission constraint.
+/// Resolves the next-launch runtime allocator capacity from user preference and
+/// independently measured machine constraints. Workload-specific concurrency limits are
+/// applied by the Simulation dispatcher, not by the machine-wide slot allocator.
 pub fn resolve_trial_slot_capacity(
     preference: PreferenceOfTrialSlots,
     available_parallelism: usize,
     maximum_capacity_by_memory: usize,
-    maximum_capacity_by_workload: usize,
 ) -> usize {
     preference
         .effective_capacity(available_parallelism)
         .min(maximum_capacity_by_memory)
-        .min(maximum_capacity_by_workload)
+        // Kotlin's runtime admission and execution dispatcher use signed Int capacities.
+        .min(i32::MAX as usize)
 }
 
 /// User preference for the maximum number of concurrently executing Trials.
 ///
 /// Trial slots are a concurrency ceiling in the single Ludii JVM, not a JVM process
-/// count, CPU-thread, CPU-utilization, or memory-allocation limit. Runtime admission
-/// and workload certification may further reduce the effective slot capacity.
+/// count, CPU-thread, CPU-utilization, or memory-allocation limit. Resource admission
+/// determines the global pool; the Simulation dispatcher applies exact workload limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 #[derive(Default)]
@@ -227,30 +225,21 @@ mod tests {
     }
 
     #[test]
-    fn resolved_capacity_is_the_minimum_of_preference_cpu_memory_and_workload_safety() {
+    fn resolved_capacity_is_the_minimum_of_preference_cpu_and_memory() {
         assert_eq!(
-            resolve_trial_slot_capacity(
-                PreferenceOfTrialSlots::AllAvailable,
-                16,
-                8,
-                MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION,
-            ),
-            1
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::AllAvailable, 16, 8),
+            8
         );
         assert_eq!(
-            resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 4 }, 2, 8, 8,),
-            2
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 8 }, 16, 12),
+            8
         );
         assert_eq!(
-            resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 4 }, 16, 8, 8,),
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 8 }, 4, 12),
             4
         );
         assert_eq!(
-            resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 4 }, 16, 3, 8,),
-            3
-        );
-        assert_eq!(
-            resolve_trial_slot_capacity(PreferenceOfTrialSlots::AllAvailable, 16, 0, 8,),
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::AllAvailable, 16, 0),
             0
         );
     }

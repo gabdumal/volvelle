@@ -2073,6 +2073,85 @@ async fn external_database_change_wakes_queue_and_lifecycle_waiters() {
 }
 
 #[tokio::test]
+async fn dispatcher_uses_the_eight_way_profile_limit_on_one_runtime() {
+    let (_directory, database, id_of_variant) =
+        database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
+    let id_of_simulation =
+        create_queued_shareable_simulation_with_trial_count(&database, id_of_variant, 8).await;
+    let worker = Arc::new(WorkerForCoordinatorTest::new(
+        BehaviorOfTestWorker::GateEveryTrial,
+    ));
+    let worker_for_factory: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
+    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
+    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
+        database.clone(),
+        factory,
+        8,
+        crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
+        None,
+    );
+
+    coordinator.start_scheduler();
+    worker.wait_for_call(8).await;
+    let running_trials = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
+                .await
+                .unwrap();
+            let running_trials = trials
+                .iter()
+                .filter(|trial| trial.status() == StatusOfTrial::Running)
+                .count();
+            if running_trials == 8 {
+                break trials;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the dispatcher did not claim all eight verified Random/Random Trials");
+    assert_eq!(
+        running_trials
+            .iter()
+            .filter(|trial| trial.status() == StatusOfTrial::Running)
+            .count(),
+        8,
+    );
+
+    let id_of_runtime_instance = runtime_instance_id_for_trial(&database, id_of_simulation, 1)
+        .await
+        .expect("the first Attempt should identify the shared runtime generation");
+    let runtime_ids = sqlx::query_scalar::<_, String>(
+        "SELECT DISTINCT runtime_instance_id FROM trial_attempts \
+         WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?)",
+    )
+    .bind(id_of_simulation.to_string())
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(
+        runtime_ids.as_slice(),
+        std::slice::from_ref(&id_of_runtime_instance),
+    );
+    let slot_indices = sqlx::query_scalar::<_, i64>(
+        "SELECT slot_index FROM trial_attempts \
+         WHERE runtime_instance_id = ? AND status = 'running' ORDER BY slot_index",
+    )
+    .bind(&id_of_runtime_instance)
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(slot_indices, (0..8).collect::<Vec<_>>());
+    assert_eq!(coordinator.trial_slot_occupancy(), (8, 8));
+
+    for _ in 0..8 {
+        worker.release();
+    }
+    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
+    assert_eq!(coordinator.trial_slot_occupancy(), (0, 8));
+}
+
+#[tokio::test]
 async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
     let (_directory, database, id_of_variant) =
         database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
@@ -2080,9 +2159,10 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
     let simulation = operations::get_simulation(&database, id_of_simulation)
         .await
         .unwrap();
-    assert!(
-        super::dispatch::is_eligible_for_same_runtime_concurrency(simulation.configuration()),
-        "the coordinator fixture must satisfy the same-JVM sharing allowlist",
+    assert_eq!(
+        super::dispatch::maximum_concurrent_trials_for_workload(simulation.configuration()),
+        8,
+        "the coordinator fixture must resolve the reviewed eight-Trial profile limit",
     );
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::GateEveryTrial,

@@ -1480,6 +1480,19 @@ def ensure_campaign_config(
             raise ValidationError(
                 f"Workload {workload_id} concurrencyPolicy must be exclusive or bounded-concurrent."
             )
+        maximum_concurrent_trials = workload.get("maximumConcurrentTrials")
+        if (
+            not isinstance(maximum_concurrent_trials, int)
+            or isinstance(maximum_concurrent_trials, bool)
+            or maximum_concurrent_trials < 1
+        ):
+            raise ValidationError(
+                f"Workload {workload_id} maximumConcurrentTrials must be a positive integer."
+            )
+        if (policy == "exclusive") != (maximum_concurrent_trials == 1):
+            raise ValidationError(
+                f"Workload {workload_id} maximumConcurrentTrials must be one for exclusive workloads and greater than one for bounded-concurrent workloads."
+            )
         roles = workload.get("roles")
         if (
             not isinstance(roles, list)

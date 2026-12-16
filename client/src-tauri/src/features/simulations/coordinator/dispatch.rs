@@ -32,6 +32,7 @@ impl CoordinatorOfSimulations {
             }
         };
         let configuration = simulation.configuration().clone();
+        let maximum_concurrent_trials = maximum_concurrent_trials_for_workload(&configuration);
         let mut executions = tokio::task::JoinSet::new();
         let mut receiver_of_adaptive_admission = self.adaptive_trial_admission.subscribe();
         let failure_message = (self.runtime_supervisor.execution_slot_capacity() == 0).then(|| {
@@ -50,7 +51,7 @@ impl CoordinatorOfSimulations {
                 && executions.len()
                     < execution_concurrency_limit(
                         *receiver_of_adaptive_admission.borrow(),
-                        is_eligible_for_same_runtime_concurrency(&configuration),
+                        maximum_concurrent_trials,
                     )
             {
                 if !self.is_dispatch_allowed(id, &receiver).await {
@@ -110,7 +111,7 @@ impl CoordinatorOfSimulations {
                 if executions.len()
                     >= execution_concurrency_limit(
                         *receiver_of_adaptive_admission.borrow(),
-                        is_eligible_for_same_runtime_concurrency(&configuration),
+                        maximum_concurrent_trials,
                     )
                 {
                     drop(lease);
@@ -622,23 +623,19 @@ fn request_of_trial(
     }
 }
 
-/// Mirrors the Kotlin adapter's deliberately narrow same-runtime allowlist. This Rust-side
-/// classification limits unverified workloads to one slot; Kotlin independently validates
-/// the request and compiled Ludii Game before allowing overlap.
+/// The machine-wide runtime allocator is resource-driven. A workload can consume only the
+/// concurrency ceiling recorded for its exact source/options/agents profile. Unknown,
+/// unverified, or malformed profiles fail closed to exclusive execution.
 fn execution_concurrency_limit(
     effective_slot_capacity: usize,
-    is_concurrent_workload: bool,
+    maximum_concurrent_trials_for_workload: usize,
 ) -> usize {
-    if is_concurrent_workload {
-        effective_slot_capacity
-    } else {
-        effective_slot_capacity.min(1)
-    }
+    effective_slot_capacity.min(maximum_concurrent_trials_for_workload.max(1))
 }
 
-pub(super) fn is_eligible_for_same_runtime_concurrency(
+pub(super) fn maximum_concurrent_trials_for_workload(
     configuration: &ConfigurationOfSimulation,
-) -> bool {
+) -> usize {
     if configuration.assignments.len() != 2
         || configuration.assignments.iter().any(|assignment| {
             assignment.slot_of_agent != assignment.number_of_player
@@ -651,15 +648,15 @@ pub(super) fn is_eligible_for_same_runtime_concurrency(
             .collect::<std::collections::BTreeSet<_>>()
             != std::collections::BTreeSet::from([1, 2])
     {
-        return false;
+        return 1;
     }
 
     let Ok(campaign) = serde_json::from_str::<serde_json::Value>(CANONICAL_WORKLOAD_CATALOGUE)
     else {
-        return false;
+        return 1;
     };
     let Ok(selections) = serde_json::to_value(&configuration.variant.selections) else {
-        return false;
+        return 1;
     };
     let normalized_source = configuration
         .variant
@@ -676,65 +673,79 @@ pub(super) fn is_eligible_for_same_runtime_concurrency(
         .get("workloads")
         .and_then(serde_json::Value::as_array)
     else {
-        return false;
+        return 1;
     };
-    workloads.iter().any(|profile| {
-        if profile
-            .get("concurrencyPolicy")
-            .and_then(serde_json::Value::as_str)
-            != Some("bounded-concurrent")
-            || profile
-                .get("sourceSha256")
-                .and_then(serde_json::Value::as_str)
-                != Some(fingerprint.as_str())
-            || profile.get("optionSelections") != Some(&selections)
-            || profile
-                .get("maxTurnsPerPlayer")
-                .and_then(serde_json::Value::as_i64)
-                != configuration.max_turns_per_player.map(i64::from)
-            || profile
-                .get("ludiiVersion")
-                .and_then(serde_json::Value::as_str)
-                != Some(configuration.version_of_ludii.as_str())
-        {
-            return false;
-        }
+    workloads
+        .iter()
+        .find_map(|profile| {
+            if profile.get("status").and_then(serde_json::Value::as_str) != Some("verified")
+                || profile
+                    .get("concurrencyPolicy")
+                    .and_then(serde_json::Value::as_str)
+                    != Some("bounded-concurrent")
+                || profile
+                    .get("sourceSha256")
+                    .and_then(serde_json::Value::as_str)
+                    != Some(fingerprint.as_str())
+                || profile.get("optionSelections") != Some(&selections)
+                || profile
+                    .get("maxTurnsPerPlayer")
+                    .and_then(serde_json::Value::as_i64)
+                    != configuration.max_turns_per_player.map(i64::from)
+                || profile
+                    .get("ludiiVersion")
+                    .and_then(serde_json::Value::as_str)
+                    != Some(configuration.version_of_ludii.as_str())
+            {
+                return None;
+            }
 
-        let Some(expected_assignments) = profile
-            .get("assignments")
-            .and_then(serde_json::Value::as_array)
-        else {
-            return false;
-        };
-        if expected_assignments.len() != configuration.assignments.len() {
-            return false;
-        }
+            let expected_assignments = profile
+                .get("assignments")
+                .and_then(serde_json::Value::as_array)?;
+            if expected_assignments.len() != configuration.assignments.len() {
+                return None;
+            }
 
-        let mut actual_assignments = configuration.assignments.iter().collect::<Vec<_>>();
-        actual_assignments.sort_by_key(|assignment| assignment.number_of_player);
-        expected_assignments
-            .iter()
-            .zip(actual_assignments)
-            .all(|(expected, actual)| {
-                expected
-                    .get("numberOfPlayer")
+            let mut actual_assignments = configuration.assignments.iter().collect::<Vec<_>>();
+            actual_assignments.sort_by_key(|assignment| assignment.number_of_player);
+            let assignments_match =
+                expected_assignments
+                    .iter()
+                    .zip(actual_assignments)
+                    .all(|(expected, actual)| {
+                        expected
+                            .get("numberOfPlayer")
+                            .and_then(serde_json::Value::as_u64)
+                            == Some(u64::from(actual.number_of_player))
+                            && expected
+                                .get("registeredAgentName")
+                                .and_then(serde_json::Value::as_str)
+                                == Some(actual.registered_agent_name.as_str())
+                            && expected
+                                .get("configuration")
+                                .is_some_and(|expected_configuration| {
+                                    serde_json::to_value(&actual.configuration).is_ok_and(
+                                        |actual_configuration| {
+                                            expected_configuration == &actual_configuration
+                                        },
+                                    )
+                                })
+                    });
+            if !assignments_match {
+                return None;
+            }
+
+            Some(
+                profile
+                    .get("maximumConcurrentTrials")
                     .and_then(serde_json::Value::as_u64)
-                    == Some(u64::from(actual.number_of_player))
-                    && expected
-                        .get("registeredAgentName")
-                        .and_then(serde_json::Value::as_str)
-                        == Some(actual.registered_agent_name.as_str())
-                    && expected
-                        .get("configuration")
-                        .is_some_and(|expected_configuration| {
-                            serde_json::to_value(&actual.configuration).is_ok_and(
-                                |actual_configuration| {
-                                    expected_configuration == &actual_configuration
-                                },
-                            )
-                        })
-            })
-    })
+                    .and_then(|count| usize::try_from(count).ok())
+                    .filter(|count| *count > 1)
+                    .unwrap_or(1),
+            )
+        })
+        .unwrap_or(1)
 }
 
 #[cfg(test)]
@@ -751,7 +762,9 @@ mod tests {
         shared::domain::ids::{IdOfSimulation, IdOfVariant},
     };
 
-    use super::{is_eligible_for_same_runtime_concurrency, request_of_trial};
+    use super::{
+        execution_concurrency_limit, maximum_concurrent_trials_for_workload, request_of_trial,
+    };
 
     const CANONICAL_WORKLOAD_CATALOGUE: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -865,14 +878,22 @@ mod tests {
     }
 
     #[test]
-    fn shares_every_profile_from_the_canonical_random_and_uct_matrix() {
+    fn effective_concurrency_is_clamped_by_both_resource_and_profile_limits() {
+        assert_eq!(execution_concurrency_limit(8, 8), 8);
+        assert_eq!(execution_concurrency_limit(8, 2), 2);
+        assert_eq!(execution_concurrency_limit(8, 1), 1);
+        assert_eq!(execution_concurrency_limit(0, 8), 0);
+    }
+
+    #[test]
+    fn assigns_the_profile_specific_verified_concurrency_capacity() {
         let profiles = reviewed_profiles();
         assert_eq!(profiles.len(), 8);
-        assert!(
-            profiles
-                .iter()
-                .all(is_eligible_for_same_runtime_concurrency)
-        );
+        let capacities = profiles
+            .iter()
+            .map(maximum_concurrent_trials_for_workload)
+            .collect::<Vec<_>>();
+        assert_eq!(capacities, vec![8, 2, 2, 2, 2, 2, 2, 2]);
     }
 
     #[test]
@@ -883,7 +904,7 @@ mod tests {
             .find(|profile| !profile.variant.selections.is_empty())
             .expect("Connect Four profile");
         connect_four.variant.selections[0].name_of_item = "2D".to_owned();
-        assert!(!is_eligible_for_same_runtime_concurrency(connect_four));
+        assert_eq!(maximum_concurrent_trials_for_workload(connect_four), 1);
 
         let mut profiles = reviewed_profiles();
         let tic_tac_toe = profiles
@@ -895,7 +916,7 @@ mod tests {
             })
             .expect("Tic-Tac-Toe Random versus UCT profile");
         tic_tac_toe.max_turns_per_player = Some(100);
-        assert!(!is_eligible_for_same_runtime_concurrency(tic_tac_toe));
+        assert_eq!(maximum_concurrent_trials_for_workload(tic_tac_toe), 1);
 
         let mut profiles = reviewed_profiles();
         let uct = profiles
@@ -913,12 +934,12 @@ mod tests {
             .expect("UCT assignment")
             .configuration
             .max_iterations_per_move = Some(65);
-        assert!(!is_eligible_for_same_runtime_concurrency(uct));
+        assert_eq!(maximum_concurrent_trials_for_workload(uct), 1);
 
         let mut profiles = reviewed_profiles();
         let changed_source = profiles.first_mut().expect("Random/Random profile");
         changed_source.variant.content_of_source.push('\n');
-        assert!(!is_eligible_for_same_runtime_concurrency(changed_source));
+        assert_eq!(maximum_concurrent_trials_for_workload(changed_source), 1);
     }
 
     #[test]
@@ -926,17 +947,17 @@ mod tests {
         let mut profiles = reviewed_profiles();
         let swapped = profiles.first_mut().expect("Random/Random profile");
         swapped.assignments[0].slot_of_agent = 2;
-        assert!(!is_eligible_for_same_runtime_concurrency(swapped));
+        assert_eq!(maximum_concurrent_trials_for_workload(swapped), 1);
 
         let mut profiles = reviewed_profiles();
         let unknown = profiles.first_mut().expect("Random/Random profile");
         unknown.assignments[0].registered_agent_name = "UCT (Uncapped)".to_owned();
-        assert!(!is_eligible_for_same_runtime_concurrency(unknown));
+        assert_eq!(maximum_concurrent_trials_for_workload(unknown), 1);
 
         let mut profiles = reviewed_profiles();
         let duplicate = profiles.first_mut().expect("Random/Random profile");
         duplicate.assignments[1].number_of_player = duplicate.assignments[0].number_of_player;
         duplicate.assignments[1].slot_of_agent = duplicate.assignments[0].slot_of_agent;
-        assert!(!is_eligible_for_same_runtime_concurrency(duplicate));
+        assert_eq!(maximum_concurrent_trials_for_workload(duplicate), 1);
     }
 }

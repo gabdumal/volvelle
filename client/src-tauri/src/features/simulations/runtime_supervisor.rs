@@ -39,6 +39,9 @@ pub struct LeaseOfLudiiRuntime {
 
 impl SupervisorOfLudiiRuntime {
     pub fn new(factory: Arc<FactoryOfLudiiRuntime>, execution_slot_capacity: usize) -> Self {
+        // The Kotlin runtime receives this capacity as a signed Int, while Attempt
+        // records persist slot indices as u32. Keep the allocator within both contracts.
+        let execution_slot_capacity = execution_slot_capacity.min(i32::MAX as usize);
         Self {
             inner: Arc::new(InnerOfLudiiRuntimeSupervisor {
                 factory,
@@ -347,6 +350,50 @@ mod tests {
         assert_eq!(supervisor.count_of_leased_trial_slots(), 2);
         drop((first, second));
         assert_eq!(supervisor.count_of_leased_trial_slots(), 0);
+    }
+
+    #[tokio::test]
+    async fn eight_slot_allocator_releases_and_reuses_each_lease_exactly_once() {
+        let FixtureOfSupervisorTest { supervisor, .. } = supervisor_with_factory(8);
+        let mut leases = Vec::new();
+        for _ in 0..8 {
+            leases.push(
+                supervisor
+                    .try_acquire()
+                    .await
+                    .unwrap()
+                    .expect("every configured slot should be available"),
+            );
+        }
+
+        let mut slot_indices = leases
+            .iter()
+            .map(|lease| lease.slot_index())
+            .collect::<Vec<_>>();
+        slot_indices.sort_unstable();
+        assert_eq!(slot_indices, (0..8).collect::<Vec<_>>());
+        assert_eq!(supervisor.count_of_leased_trial_slots(), 8);
+        assert!(supervisor.try_acquire().await.unwrap().is_none());
+
+        let released_lease = leases.remove(3);
+        let released_slot_index = released_lease.slot_index();
+        drop(released_lease);
+        assert_eq!(supervisor.count_of_leased_trial_slots(), 7);
+
+        let reused_lease = supervisor
+            .try_acquire()
+            .await
+            .unwrap()
+            .expect("dropping one lease should return exactly one slot");
+        assert_eq!(reused_lease.slot_index(), released_slot_index);
+        leases.push(reused_lease);
+        assert_eq!(supervisor.count_of_leased_trial_slots(), 8);
+
+        drop(leases);
+        assert_eq!(supervisor.count_of_leased_trial_slots(), 0);
+        for _ in 0..8 {
+            assert!(supervisor.try_acquire().await.unwrap().is_some());
+        }
     }
 
     #[tokio::test]

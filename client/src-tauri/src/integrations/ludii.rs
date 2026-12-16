@@ -36,6 +36,7 @@ const MAIN_CLASS_OF_LUDII_RUNTIME: &str = "com.gabdumal.volvelle.runtime.MainKt"
 const NAME_OF_LUDII_JAR: &str = "Ludii-1.3.14.jar";
 const MINIMUM_VERSION_OF_JAVA_MAJOR: u32 = 25;
 const TIMEOUT_OF_LUDII_RUNTIME_REQUEST: Duration = Duration::from_secs(24 * 60 * 60);
+const ENVIRONMENT_VARIABLE_OF_TRIAL_SLOT_CAPACITY: &str = "VOLVELLE_RUNTIME_TRIAL_SLOT_CAPACITY";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,6 +90,7 @@ pub struct RuntimeOfLudii {
 struct InnerOfLudiiRuntime {
     application_handle: AppHandle,
     admission_of_ludii_runtime: AdmissionOfLudiiRuntime,
+    maximum_count_of_trial_slots: usize,
     state: Mutex<Option<StateOfLudiiService>>,
     is_shutdown: AtomicBool,
 }
@@ -99,11 +101,13 @@ impl RuntimeOfLudii {
     pub fn start(
         application_handle: &AppHandle,
         admission_of_ludii_runtime: AdmissionOfLudiiRuntime,
+        maximum_count_of_trial_slots: usize,
     ) -> Self {
         Self {
             inner: Arc::new(InnerOfLudiiRuntime {
                 application_handle: application_handle.clone(),
                 admission_of_ludii_runtime,
+                maximum_count_of_trial_slots: maximum_count_of_trial_slots.max(1),
                 state: Mutex::new(None),
                 is_shutdown: AtomicBool::new(false),
             }),
@@ -140,6 +144,7 @@ impl RuntimeOfLudii {
             &self.inner.application_handle,
             TIMEOUT_OF_LUDII_RUNTIME_REQUEST,
             self.inner.admission_of_ludii_runtime.clone(),
+            self.inner.maximum_count_of_trial_slots,
         )?;
         *state = Some(running_state.clone());
         Ok(running_state)
@@ -350,6 +355,7 @@ impl StateOfLudiiService {
         application_handle: &AppHandle,
         request_timeout: Duration,
         admission_of_ludii_runtime: AdmissionOfLudiiRuntime,
+        maximum_count_of_trial_slots: usize,
     ) -> Result<Self, String> {
         let directory_of_ludii_service_library = resolve_ludii_service_library_directory(
             application_handle,
@@ -381,6 +387,10 @@ impl StateOfLudiiService {
             .arg(jar_classpath_of_ludii_service.as_os_str())
             .arg(MAIN_CLASS_OF_LUDII_RUNTIME)
             .env("VOLVELLE_RUNTIME_INSTANCE_ID", runtime_instance_id.clone())
+            .env(
+                ENVIRONMENT_VARIABLE_OF_TRIAL_SLOT_CAPACITY,
+                maximum_count_of_trial_slots.to_string(),
+            )
             .current_dir(&working_directory_of_ludii_service)
             .set_raw_out(true)
             .set_process_group(true)

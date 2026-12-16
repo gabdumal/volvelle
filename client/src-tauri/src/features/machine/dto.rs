@@ -4,10 +4,7 @@ use specta::Type;
 use crate::infrastructure::{
     jvm_memory::PlanOfLudiiRuntimeMemory,
     machine_resources::CapabilitiesOfMachine,
-    machine_settings::{
-        MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION, PreferenceOfTrialSlots,
-        resolve_trial_slot_capacity,
-    },
+    machine_settings::{PreferenceOfTrialSlots, resolve_trial_slot_capacity},
 };
 
 /// Machine capability values captured when the application starts and projected into
@@ -121,7 +118,6 @@ impl ResponseOfMachineSettings {
             preference,
             capabilities.available_parallelism,
             memory_plan.maximum_trial_slot_capacity_by_memory,
-            MAXIMUM_TRIAL_SLOT_CAPACITY_BEFORE_WORKLOAD_CERTIFICATION,
         );
 
         Self {
@@ -180,7 +176,7 @@ mod tests {
         );
 
         assert_eq!(response.active_trial_slot_capacity, 1);
-        assert_eq!(response.trial_slot_capacity_after_restart, 1);
+        assert_eq!(response.trial_slot_capacity_after_restart, 4);
         assert_eq!(
             response.memory_admission.maximum_heap_bytes,
             u64::MAX.to_string()
@@ -203,7 +199,7 @@ mod tests {
     }
 
     #[test]
-    fn response_clamps_next_session_capacity_to_cpu_preference_memory_and_workload_safety() {
+    fn response_clamps_next_session_capacity_to_cpu_preference_and_memory() {
         let response = ResponseOfMachineSettings::new(
             capabilities(2),
             PreferenceOfTrialSlots::Limited { limit: 4 },
@@ -211,7 +207,7 @@ mod tests {
             &memory_plan(8),
         );
 
-        assert_eq!(response.trial_slot_capacity_after_restart, 1);
+        assert_eq!(response.trial_slot_capacity_after_restart, 2);
     }
 
     #[test]

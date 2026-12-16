@@ -25,7 +25,9 @@ internal data class ProfileOfLudiiWorkload(
     val sourcePath: String,
     val sourceSha256: String,
     val ludiiVersion: String,
+    val status: String,
     val concurrencyPolicy: String,
+    val maximumConcurrentTrials: Int,
     val selections: List<SelectionOfOption>,
     val maxTurnsPerPlayer: Int,
     val maxPossibleMoves: Long,
@@ -47,7 +49,10 @@ internal data class ProfileOfLudiiWorkload(
         return matchesAgentAssignments(request)
     }
 
-    private fun matchesRuntimePolicy(): Boolean = concurrencyPolicy == "bounded-concurrent"
+    private fun matchesRuntimePolicy(): Boolean =
+        status == "verified" &&
+            concurrencyPolicy == "bounded-concurrent" &&
+            maximumConcurrentTrials > 1
 
     private fun matchesRequestMetadata(request: RequestToExecuteLudiiTrial): Boolean =
         matchesSourceAndRuntime(request) &&
@@ -151,7 +156,9 @@ internal object ProfilesOfLudiiWorkloads {
                 sourcePath = workload.get("sourcePath").asString,
                 sourceSha256 = workload.get("sourceSha256").asString,
                 ludiiVersion = workload.get("ludiiVersion").asString,
+                status = workload.get("status").asString,
                 concurrencyPolicy = workload.get("concurrencyPolicy").asString,
+                maximumConcurrentTrials = workload.get("maximumConcurrentTrials").asInt,
                 selections =
                     workload.getAsJsonArray("optionSelections").map { selectionElement ->
                         val selection = selectionElement.asJsonObject

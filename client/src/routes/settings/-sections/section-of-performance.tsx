@@ -172,10 +172,10 @@ const SectionOfPerformance = () => {
         <FieldLegend>Simulation execution</FieldLegend>
         <FieldDescription>
           Choose the maximum number of Trials Volvelle may execute at the same time. All Trials,
-          inspection, and compilation use one supervised JVM. The effective slot capacity is the
-          minimum of this preference, available CPU parallelism, the estimated memory budget, and
-          the workload-safety certification limit. Until multi-slot certification is complete,
-          Trials run one at a time in that JVM.
+          inspection, and compilation use one supervised JVM. The global slot pool is bounded by
+          this preference, available CPU parallelism, and the estimated memory budget. Each exact,
+          verified workload profile can impose a lower concurrency limit; unknown or unverified
+          profiles run one Trial at a time. This preference does not limit CPU utilization.
         </FieldDescription>
 
         <RadioGroup
@@ -190,8 +190,7 @@ const SectionOfPerformance = () => {
                 <FieldTitle>All available slots</FieldTitle>
                 <FieldDescription>
                   Request up to {capabilities.availableParallelism} concurrent trial slots, subject
-                  to memory admission and workload certification. This preference does not limit CPU
-                  utilization.
+                  to memory admission and each workload profile's verified concurrency limit.
                 </FieldDescription>
               </FieldContent>
               <RadioGroupItem id="trial-slots-all-available" value="all_available" />
