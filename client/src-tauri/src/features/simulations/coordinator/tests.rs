@@ -141,6 +141,12 @@ impl WorkerForCoordinatorTest {
         self.condition.notify_all();
     }
 
+    fn release_calls(&self, number_of_calls: usize) {
+        let mut gate = self.gate.lock().unwrap();
+        gate.release_tokens = gate.release_tokens.saturating_add(number_of_calls);
+        self.condition.notify_all();
+    }
+
     fn release_call(&self, call_number: usize) {
         let mut gate = self.gate.lock().unwrap();
         gate.released_calls.insert(call_number);
@@ -2144,9 +2150,7 @@ async fn dispatcher_uses_the_eight_way_profile_limit_on_one_runtime() {
     assert_eq!(slot_indices, (0..8).collect::<Vec<_>>());
     assert_eq!(coordinator.trial_slot_occupancy(), (8, 8));
 
-    for _ in 0..8 {
-        worker.release();
-    }
+    worker.release_calls(8);
     wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
     assert_eq!(coordinator.trial_slot_occupancy(), (0, 8));
 }

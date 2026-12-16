@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "campaign": {
     "id": "random-uct-workload-matrix",
-    "label": "Two-game Random/UCT workload matrix",
+    "label": "Two-game Random/UCT workload matrix across verified Trial-slot widths",
     "outputDirectory": "artifacts/backend-validation"
   },
   "workloads": [
@@ -69,7 +69,7 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "review": "Verified for bounded same-JVM correctness through eight simultaneous Trials. This permits benchmark points up to eight but is not throughput or scaling approval; resource and performance results remain required.",
       "maximumConcurrentTrials": 8
     },
     {
@@ -149,7 +149,7 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
       "maximumConcurrentTrials": 2
     },
     {
@@ -229,7 +229,7 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
       "maximumConcurrentTrials": 2
     },
     {
@@ -309,7 +309,7 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
       "maximumConcurrentTrials": 2
     },
     {
@@ -380,7 +380,7 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
       "maximumConcurrentTrials": 2
     },
     {
@@ -465,7 +465,7 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
       "maximumConcurrentTrials": 2
     },
     {
@@ -550,7 +550,7 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
       "maximumConcurrentTrials": 2
     },
     {
@@ -635,7 +635,7 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness admission by the source-audited production-executor matrix and profile-specific coordinator gate. This is not throughput or scaling approval; the benchmark campaign remains limited to its configured one- and two-slot ladder pending complete platform acceptance and resource/performance review.",
+      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
       "maximumConcurrentTrials": 2
     }
   ],
@@ -645,7 +645,7 @@
     "fixedTrialCount": 20,
     "trialsPerSlot": 10,
     "warmupTrialCount": 3,
-    "trialSlotCounts": [1, 2]
+    "trialSlotCounts": [1, 2, 4, 8]
   },
   "runtime": {
     "javaExecutable": "java",
@@ -658,6 +658,7 @@
     "runtimeLibraryDirectory": "ludii-service/modules/runtime/build/install/ludii-runtime/lib"
   },
   "resources": {
+    "minimumCpuParallelismCores": 8,
     "requireKnownEffectiveMemoryLimit": true,
     "applicationReserveBytes": 1073741824,
     "nativeOverheadPerJvmBytes": 536870912,

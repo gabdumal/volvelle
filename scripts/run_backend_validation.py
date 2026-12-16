@@ -29,7 +29,6 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA_VERSION = 1
-MAXIMUM_RUNTIME_SLOT_COUNT_SUPPORTED_BY_CURRENT_BUILD = 2
 SAMPLE_INTERVAL_SECONDS = 0.05
 TERMINAL_RUNTIME_EVENTS = {
     "execution_completed",
@@ -546,6 +545,33 @@ def read_cgroup_metrics(
     }
 
 
+def estimated_cpu_parallelism_cores(
+    cgroup: dict[str, Any] | None = None,
+) -> float | None:
+    """Estimate CPU capacity from affinity and quota, not host core count alone."""
+    bounds: list[float] = []
+    logical_cores = os.cpu_count()
+    if isinstance(logical_cores, int) and logical_cores > 0:
+        bounds.append(float(logical_cores))
+    if hasattr(os, "sched_getaffinity"):
+        try:
+            affinity_count = len(os.sched_getaffinity(0))
+        except OSError:
+            affinity_count = 0
+        if affinity_count > 0:
+            bounds.append(float(affinity_count))
+    if cgroup is None:
+        cgroup = read_cgroup_metrics()
+    quota_cores = cgroup.get("cpuQuotaCores") if isinstance(cgroup, dict) else None
+    if (
+        isinstance(quota_cores, (int, float))
+        and not isinstance(quota_cores, bool)
+        and quota_cores > 0
+    ):
+        bounds.append(float(quota_cores))
+    return min(bounds) if bounds else None
+
+
 def current_resource_snapshot() -> dict[str, Any]:
     memory = read_meminfo()
     cgroup = read_cgroup_metrics()
@@ -562,6 +588,7 @@ def current_resource_snapshot() -> dict[str, Any]:
         "hostMemoryTotalBytes": memory.get("MemTotal"),
         "hostMemoryAvailableBytes": available,
         "effectiveMemoryAvailableBytes": effective_available,
+        "estimatedCpuParallelismCores": estimated_cpu_parallelism_cores(cgroup),
         "cgroup": cgroup,
         "loadAverage": read_load_average(),
     }
@@ -653,6 +680,9 @@ def detect_environment(
             "affinity": sorted(os.sched_getaffinity(0))
             if hasattr(os, "sched_getaffinity")
             else None,
+            "estimatedParallelismCores": estimated_cpu_parallelism_cores(
+                read_cgroup_metrics()
+            ),
             "loadAverage": read_load_average(),
         },
         "memory": {
@@ -1380,6 +1410,29 @@ def saturation_execution_policy_errors(
     return errors
 
 
+def cpu_parallelism_policy_errors(
+    config: dict[str, Any], snapshot: dict[str, Any]
+) -> list[str]:
+    """Require the declared CPU capacity before comparing benchmark slot widths."""
+    minimum_cores = config.get("resources", {}).get(
+        "minimumCpuParallelismCores"
+    )
+    if minimum_cores is None:
+        return []
+
+    estimated_cores = snapshot.get("estimatedCpuParallelismCores")
+    if estimated_cores is None:
+        return [
+            "process CPU parallelism could not be estimated from affinity and the visible cgroup quota"
+        ]
+    if estimated_cores < minimum_cores:
+        return [
+            (f"benchmark requires at least {minimum_cores} available CPU core(s), "
+            f"but affinity and the visible cgroup quota indicate approximately {estimated_cores:g}")
+        ]
+    return []
+
+
 def planned_resource_budget(
     config: dict[str, Any], trial_slot_count: int, snapshot: dict[str, Any]
 ) -> dict[str, Any]:
@@ -1389,7 +1442,11 @@ def planned_resource_budget(
     overhead = int(memory["nativeOverheadPerJvmBytes"])
     reserve = int(memory["applicationReserveBytes"])
     planned_runtime_bytes = heap + overhead
-    planned_total = planned_runtime_bytes + reserve
+    marginal_trial_slot_bytes = planned_runtime_bytes
+    planned_additional_trial_bytes = marginal_trial_slot_bytes * max(
+        0, trial_slot_count - 1
+    )
+    planned_total = planned_runtime_bytes + planned_additional_trial_bytes + reserve
     available = snapshot.get("effectiveMemoryAvailableBytes")
     if available is None and memory.get("requireKnownEffectiveMemoryLimit", True):
         raise ValidationError(
@@ -1397,15 +1454,21 @@ def planned_resource_budget(
         )
     if available is not None and planned_total > max(0, available):
         raise ValidationError(
-            f"Memory preflight refused the one-runtime point with {trial_slot_count} Trial slot(s): "
-            f"planned heap/native/reserve {planned_total} B exceeds currently available {available} B."
+            
+                f"Memory preflight refused the one-JVM point with {trial_slot_count} Trial slot(s): "
+                f"planned runtime, marginal-slot, and reserve budget {planned_total} B "
+                f"exceeds currently available {available} B."
+            
         )
     if available is not None and available - planned_total < int(
         memory["minimumAvailableMemoryBytes"]
     ):
         raise ValidationError(
-            f"Memory preflight refused the one-runtime point with {trial_slot_count} Trial slot(s): "
-            "the runtime plus application reserve would leave less than the configured minimum available memory."
+            
+                f"Memory preflight refused the one-JVM point with {trial_slot_count} Trial slot(s): "
+                "the runtime, marginal-slot budget, and application reserve would leave "
+                "less than the configured minimum available memory."
+            
         )
     return {
         "runtimeProcessCount": 1,
@@ -1414,6 +1477,8 @@ def planned_resource_budget(
         "heapBytes": heap,
         "nativeOverheadBytes": overhead,
         "plannedRuntimeMemoryBytes": planned_runtime_bytes,
+        "perAdditionalTrialSlotBytes": marginal_trial_slot_bytes,
+        "plannedAdditionalTrialMemoryBytes": planned_additional_trial_bytes,
         "applicationReserveBytes": reserve,
         "plannedTotalBytes": planned_total,
         "remainingAvailableMemoryBytes": None
@@ -1762,13 +1827,16 @@ def ensure_campaign_config(
             not isinstance(value, int)
             or isinstance(value, bool)
             or value < 1
-            or value > 2
             for value in slot_counts
         )
-        or len(slot_counts) != len(set(slot_counts))
+        or slot_counts != sorted(set(slot_counts))
     ):
         raise ValidationError(
-            "matrix.trialSlotCounts must contain unique positive integers from one through two until later capacity certification."
+            "matrix.trialSlotCounts must contain unique positive integers in increasing order."
+        )
+    if any(count > 1 for count in slot_counts) and 1 not in slot_counts:
+        raise ValidationError(
+            "matrix.trialSlotCounts must include the one-slot baseline when it includes multi-slot points."
         )
     if runtime.get("profilingMode", "unprofiled") not in {
         "unprofiled",
@@ -1778,6 +1846,15 @@ def ensure_campaign_config(
     }:
         raise ValidationError(
             "runtime.profilingMode must be unprofiled, jfr, nmt, or jfr+nmt."
+        )
+    minimum_cpu_cores = resources.get("minimumCpuParallelismCores")
+    if (
+        not isinstance(minimum_cpu_cores, int)
+        or isinstance(minimum_cpu_cores, bool)
+        or minimum_cpu_cores < 1
+    ):
+        raise ValidationError(
+            "resources.minimumCpuParallelismCores must be a positive integer."
         )
     for name in (
         "applicationReserveBytes",
@@ -1856,17 +1933,35 @@ def load_and_resolve_config(
         matrix["fixedTrialCount"] = overrides.trials
     if overrides.slots:
         try:
-            selected = {int(value) for value in overrides.slots.split(",")}
+            requested = [int(value) for value in overrides.slots.split(",")]
         except ValueError as error:
             raise ValidationError(
                 "--slots must be a comma-separated list of positive integers."
             ) from error
+        if not requested or any(value < 1 for value in requested):
+            raise ValidationError(
+                "--slots must contain only positive Trial-slot counts."
+            )
+        if len(requested) != len(set(requested)):
+            raise ValidationError(
+                "--slots must not contain duplicate Trial-slot counts."
+            )
+        configured = set(matrix["trialSlotCounts"])
+        unknown = sorted(set(requested) - configured)
+        if unknown:
+            raise ValidationError(
+                f"Requested slot counts {unknown} are not in the configured ladder {matrix['trialSlotCounts']}."
+            )
+        selected = set(requested)
         matrix["trialSlotCounts"] = [
             value for value in matrix["trialSlotCounts"] if value in selected
         ]
-        if not matrix["trialSlotCounts"]:
+        if (
+            any(value > 1 for value in matrix["trialSlotCounts"])
+            and 1 not in matrix["trialSlotCounts"]
+        ):
             raise ValidationError(
-                "The requested slot filter selected no configured Trial-slot count."
+                "--slots must include 1 when selecting multi-slot points so each workload has a paired baseline."
             )
     if overrides.workloads:
         selected = set(overrides.workloads.split(","))
@@ -1981,7 +2076,24 @@ def expand_matrix(config: dict[str, Any]) -> list[dict[str, Any]]:
                 )
             workload_slot_counts = [1]
         elif concurrency_policy == "bounded-concurrent":
-            workload_slot_counts = configured_slots
+            maximum_concurrent_trials = workload.get("maximumConcurrentTrials")
+            if maximum_concurrent_trials is None:
+                maximum_concurrent_trials = max(configured_slots)
+            if (
+                not isinstance(maximum_concurrent_trials, int)
+                or isinstance(maximum_concurrent_trials, bool)
+                or maximum_concurrent_trials < 1
+            ):
+                raise ValidationError(
+                    f"Workload {workload['id']} maximumConcurrentTrials must be a positive integer."
+                )
+            workload_slot_counts = [
+                count
+                for count in configured_slots
+                if count <= maximum_concurrent_trials
+            ]
+            if not workload_slot_counts:
+                continue
         else:
             raise ValidationError(
                 f"Workload {workload['id']} has unsupported concurrencyPolicy {concurrency_policy!r}."
@@ -2046,6 +2158,7 @@ def build_driver_configuration(
         "runDirectory": str(run_directory.resolve()),
         "workload": {
             "id": workload["id"],
+            "maximumConcurrentTrials": workload["maximumConcurrentTrials"],
             "sourcePath": workload["sourcePath"],
             "sourceSha256": workload["sourceSha256"],
             "maxTurnsPerPlayer": workload["maxTurnsPerPlayer"],
@@ -2160,12 +2273,8 @@ def run_campaign(
     ludii_jar = runtime_library_directory / "Ludii-1.3.14.jar"
     resource_snapshot = current_resource_snapshot()
     budgets: dict[int, dict[str, Any]] = {}
-    unsupported_slot_counts = [
-        count
-        for count in config["matrix"]["trialSlotCounts"]
-        if count > MAXIMUM_RUNTIME_SLOT_COUNT_SUPPORTED_BY_CURRENT_BUILD
-    ]
-    for trial_slot_count in config["matrix"]["trialSlotCounts"]:
+    active_slot_counts = sorted({point["trialSlotCount"] for point in points})
+    for trial_slot_count in active_slot_counts:
         try:
             budgets[trial_slot_count] = {
                 "status": "approved",
@@ -2203,7 +2312,31 @@ def run_campaign(
     print(f"Campaign: {config['campaign']['id']}")
     print(f"Output:   {campaign_directory}")
     print(f"Points:   {len(points)}")
+    for workload in config["workloads"]:
+        workload_points = [
+            point["trialSlotCount"]
+            for point in points
+            if point["workloadId"] == workload["id"]
+        ]
+        if workload_points:
+            print(
+                f"  {workload['id']}: eligible slot counts "
+                f"{sorted(set(workload_points))} (profile ceiling "
+                f"{workload.get('maximumConcurrentTrials', 1)})"
+            )
+        else:
+            print(
+                f"  {workload['id']}: no points in the selected ladder "
+                f"(profile ceiling {workload.get('maximumConcurrentTrials', 1)})"
+            )
     print(f"Java:     {java_version}")
+    estimated_cpu_cores = resource_snapshot.get("estimatedCpuParallelismCores")
+    if estimated_cpu_cores is None:
+        print("CPU:      estimated available parallelism unavailable")
+    else:
+        print(
+            f"CPU:      approximately {estimated_cpu_cores:g} available core(s) from affinity and visible cgroup quota"
+        )
     for trial_slot_count, budget in sorted(budgets.items()):
         if budget["status"] == "approved":
             print(
@@ -2211,37 +2344,27 @@ def run_campaign(
             )
         else:
             print(f"  slots-{trial_slot_count}: REFUSED — {budget['reason']}")
-    policy_errors = saturation_execution_policy_errors(config, resource_snapshot)
+    policy_errors = cpu_parallelism_policy_errors(config, resource_snapshot)
+    policy_errors.extend(
+        saturation_execution_policy_errors(config, resource_snapshot)
+    )
     if policy_errors:
-        print("Saturation execution policy: BLOCKED — " + "; ".join(policy_errors))
-    elif "saturation" in config["matrix"]["modes"]:
+        print("Campaign execution policy: BLOCKED — " + "; ".join(policy_errors))
+    else:
         print(
-            "Saturation execution policy: APPROVED — finite cgroup memory limit and RSS/CPU abort thresholds configured"
+            "Campaign execution policy: APPROVED — CPU capacity and requested resource guards are satisfied"
         )
     if dry_run:
         for point in points:
             print("  " + json.dumps(point, sort_keys=True))
-        if unsupported_slot_counts:
-            print(
-                "Execution capability: points above "
-                f"{MAXIMUM_RUNTIME_SLOT_COUNT_SUPPORTED_BY_CURRENT_BUILD} slots are retained in the current matrix "
-                "for later certification and cannot be launched by this build."
-            )
         print(
             "Architecture approval and runtime build artifacts: not required for dry-run; no workload was launched."
         )
         return None
 
-    if unsupported_slot_counts:
-        raise ValidationError(
-            "The current runtime build cannot execute the requested slot counts "
-            f"{unsupported_slot_counts}; its current supported maximum is "
-            f"{MAXIMUM_RUNTIME_SLOT_COUNT_SUPPORTED_BY_CURRENT_BUILD}. Higher-slot points require a later runtime capacity release."
-        )
-
     if policy_errors:
         raise ValidationError(
-            "Saturation execution refused: " + "; ".join(policy_errors) + "."
+            "Campaign execution refused: " + "; ".join(policy_errors) + "."
         )
 
     approval = ensure_architecture_approval(root)

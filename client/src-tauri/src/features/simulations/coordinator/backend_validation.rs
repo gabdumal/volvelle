@@ -78,6 +78,7 @@ struct ConfigurationOfBackendValidationRun {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WorkloadOfBackendValidation {
     id: String,
+    maximum_concurrent_trials: usize,
     source_path: PathBuf,
     source_sha256: String,
     max_turns_per_player: Option<i32>,
@@ -423,8 +424,16 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         "each benchmark campaign point must use exactly one runtime process",
     );
     assert!(
-        (1..=2).contains(&configuration.trial_slot_count),
-        "this runtime currently supports one or two Trial slots; larger points require later certification",
+        configuration.trial_slot_count > 0,
+        "a validation run must request at least one Trial slot",
+    );
+    assert!(
+        configuration.workload.maximum_concurrent_trials > 0,
+        "the workload must declare a positive verified concurrency ceiling",
+    );
+    assert!(
+        configuration.trial_slot_count <= configuration.workload.maximum_concurrent_trials,
+        "the requested Trial-slot count must not exceed the workload's verified concurrency ceiling",
     );
     assert_eq!(
         configuration.workload.assignments.len(),

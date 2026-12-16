@@ -635,6 +635,79 @@ class TestBackendValidationStatistics(unittest.TestCase):
             1.0,
         )
 
+    def test_planned_memory_budget_scales_with_additional_trial_slots(self) -> None:
+        config = {
+            "runtime": {"heapBytes": 1024, "jvmArguments": []},
+            "resources": {
+                "nativeOverheadPerJvmBytes": 512,
+                "applicationReserveBytes": 256,
+                "minimumAvailableMemoryBytes": 128,
+                "requireKnownEffectiveMemoryLimit": True,
+            },
+        }
+        snapshot = {"effectiveMemoryAvailableBytes": 100_000}
+
+        one_slot = validation.planned_resource_budget(config, 1, snapshot)
+        four_slots = validation.planned_resource_budget(config, 4, snapshot)
+
+        self.assertEqual(one_slot["plannedTotalBytes"], 1024 + 512 + 256)
+        self.assertEqual(four_slots["perAdditionalTrialSlotBytes"], 1024 + 512)
+        self.assertEqual(four_slots["plannedAdditionalTrialMemoryBytes"], 3 * 1536)
+        self.assertEqual(four_slots["plannedTotalBytes"], 4 * 1536 + 256)
+
+    def test_planned_memory_budget_refuses_oversubscribed_slot_count(self) -> None:
+        config = {
+            "runtime": {"heapBytes": 1024},
+            "resources": {
+                "nativeOverheadPerJvmBytes": 512,
+                "applicationReserveBytes": 256,
+                "minimumAvailableMemoryBytes": 128,
+                "requireKnownEffectiveMemoryLimit": True,
+            },
+        }
+        with self.assertRaisesRegex(
+            validation.ValidationError, "one-JVM point with 8 Trial slot"
+        ):
+            validation.planned_resource_budget(
+                config, 8, {"effectiveMemoryAvailableBytes": 10_000}
+            )
+
+    @mock.patch.object(validation.os, "sched_getaffinity", return_value=set(range(10)))
+    @mock.patch.object(validation.os, "cpu_count", return_value=16)
+    def test_estimated_cpu_parallelism_uses_affinity_and_visible_cgroup_quota(
+        self, _cpu_count: object, _affinity: object
+    ) -> None:
+        self.assertEqual(
+            validation.estimated_cpu_parallelism_cores({"cpuQuotaCores": 8.0}),
+            8.0,
+        )
+
+    def test_campaign_requires_declared_cpu_parallelism_capacity(self) -> None:
+        config = {"resources": {"minimumCpuParallelismCores": 8}}
+
+        self.assertEqual(
+            validation.cpu_parallelism_policy_errors(
+                config, {"estimatedCpuParallelismCores": 8.0}
+            ),
+            [],
+        )
+        catalogue = json.loads(
+            (
+                SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+            ).read_text(encoding="utf-8")
+        )
+        catalogue["resources"]["minimumCpuParallelismCores"] = 0
+        with self.assertRaisesRegex(
+            validation.ValidationError, "minimumCpuParallelismCores"
+        ):
+            validation.ensure_campaign_config(catalogue)
+        self.assertTrue(
+            validation.cpu_parallelism_policy_errors(
+                config, {"estimatedCpuParallelismCores": 4.0}
+            )
+        )
+        self.assertTrue(validation.cpu_parallelism_policy_errors(config, {}))
+
     def test_saturation_execution_requires_explicit_abort_limits_and_finite_cgroup(
         self,
     ) -> None:
@@ -1273,6 +1346,112 @@ class TestCampaignOutputSafety(unittest.TestCase):
             fixed_repetition[1]["warmupTrialSeeds"],
         )
 
+    def test_slot_filter_retains_paired_single_slot_baseline(self) -> None:
+        config_path = (
+            SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+        )
+        overrides = argparse.Namespace(
+            repetitions=None,
+            trials=None,
+            slots="1,4",
+            workloads=None,
+            output_dir=None,
+            run_label=None,
+            heap=None,
+            profiling_mode=None,
+            jvm_arg=[],
+            application_reserve=None,
+            native_overhead_per_jvm=None,
+            minimum_available_memory=None,
+            max_aggregate_rss=None,
+            max_cpu_throttled_usec_delta=None,
+            modes=None,
+        )
+        config, _ = validation.load_and_resolve_config(
+            config_path, SCRIPT_DIRECTORY.parent, overrides
+        )
+        self.assertEqual(config["matrix"]["trialSlotCounts"], [1, 4])
+
+    def test_slot_filter_rejects_multi_slot_points_without_baseline(self) -> None:
+        config_path = (
+            SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+        )
+        overrides = argparse.Namespace(
+            repetitions=None,
+            trials=None,
+            slots="4,8",
+            workloads=None,
+            output_dir=None,
+            run_label=None,
+            heap=None,
+            profiling_mode=None,
+            jvm_arg=[],
+            application_reserve=None,
+            native_overhead_per_jvm=None,
+            minimum_available_memory=None,
+            max_aggregate_rss=None,
+            max_cpu_throttled_usec_delta=None,
+            modes=None,
+        )
+        with self.assertRaisesRegex(
+            validation.ValidationError, "include 1.*paired baseline"
+        ):
+            validation.load_and_resolve_config(
+                config_path, SCRIPT_DIRECTORY.parent, overrides
+            )
+
+    def test_bounded_workload_points_are_filtered_by_declared_profile_ceiling(
+        self,
+    ) -> None:
+        config = {
+            "matrix": {
+                "modes": ["fixed-work"],
+                "repetitions": 1,
+                "fixedTrialCount": 12,
+                "trialsPerSlot": 3,
+                "trialSlotCounts": [1, 2, 4, 8, 16],
+            },
+            "workloads": [
+                {
+                    "id": "eight-way-profile",
+                    "concurrencyPolicy": "bounded-concurrent",
+                    "maximumConcurrentTrials": 8,
+                },
+                {
+                    "id": "two-way-profile",
+                    "concurrencyPolicy": "bounded-concurrent",
+                    "maximumConcurrentTrials": 2,
+                },
+            ],
+        }
+
+        points = validation.expand_matrix(config)
+        self.assertEqual(
+            {
+                point["trialSlotCount"]
+                for point in points
+                if point["workloadId"] == "eight-way-profile"
+            },
+            {1, 2, 4, 8},
+        )
+        self.assertEqual(
+            {
+                point["trialSlotCount"]
+                for point in points
+                if point["workloadId"] == "two-way-profile"
+            },
+            {1, 2},
+        )
+
+    def test_campaign_slot_ladder_accepts_scalable_positive_counts(self) -> None:
+        config = json.loads(
+            (
+                SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+            ).read_text(encoding="utf-8"),
+        )
+        config["matrix"]["trialSlotCounts"] = [1, 3, 6, 12]
+        validation.ensure_campaign_config(config)
+
     def test_exclusive_workload_matrix_is_pinned_to_one_slot(self) -> None:
         config = {
             "matrix": {
@@ -1332,8 +1511,23 @@ class TestCampaignOutputSafety(unittest.TestCase):
             for second in ("random", "uct")
         }
         self.assertEqual(set(workloads), expected_ids)
-        self.assertEqual(config["matrix"]["trialSlotCounts"], [1, 2])
-        self.assertEqual(len(validation.expand_matrix(config)), 160)
+        self.assertEqual(config["matrix"]["trialSlotCounts"], [1, 2, 4, 8])
+        points = validation.expand_matrix(config)
+        self.assertEqual(len(points), 180)
+        slot_counts_by_workload = {
+            workload_id: {
+                point["trialSlotCount"]
+                for point in points
+                if point["workloadId"] == workload_id
+            }
+            for workload_id in workloads
+        }
+        self.assertEqual(
+            slot_counts_by_workload["tic-tac-toe-random-random"], {1, 2, 4, 8}
+        )
+        for workload_id, slot_counts in slot_counts_by_workload.items():
+            if workload_id != "tic-tac-toe-random-random":
+                self.assertEqual(slot_counts, {1, 2})
 
         fixtures = {
             "tic-tac-toe": (
