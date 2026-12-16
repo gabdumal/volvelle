@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Tracing is disabled unless VOLVELLE_BACKEND_TRACE_DIRECTORY is set. Trace failures are
  * deliberately non-fatal: diagnostics must never change Trial execution semantics.
  */
-internal class TracerOfLudiiRuntime private constructor(
+internal class TracerOfLudiiRuntime(
     directory: Path?,
 ) {
     private val processId = ProcessHandle.current().pid()
@@ -41,8 +41,8 @@ internal class TracerOfLudiiRuntime private constructor(
                     executor.scheduleAtFixedRate(
                         ::recordRuntimeSample,
                         0,
-                        RUNTIME_SAMPLE_INTERVAL_SECONDS,
-                        TimeUnit.SECONDS,
+                        RUNTIME_SAMPLE_INTERVAL_MILLISECONDS,
+                        TimeUnit.MILLISECONDS,
                     )
                 }
         }
@@ -197,7 +197,10 @@ internal class TracerOfLudiiRuntime private constructor(
     companion object {
         const val ENVIRONMENT_VARIABLE_OF_TRACE_DIRECTORY = "VOLVELLE_BACKEND_TRACE_DIRECTORY"
         const val ENVIRONMENT_VARIABLE_OF_RUNTIME_INSTANCE_ID = "VOLVELLE_RUNTIME_INSTANCE_ID"
-        const val RUNTIME_SAMPLE_INTERVAL_SECONDS = 1L
+
+        // Keep JVM telemetry materially denser than short fixed-work measurement windows.
+        // Tracing is opt-in, so this cadence does not add overhead to normal runtime use.
+        const val RUNTIME_SAMPLE_INTERVAL_MILLISECONDS = 100L
 
         val instance: TracerOfLudiiRuntime by lazy {
             val directory =

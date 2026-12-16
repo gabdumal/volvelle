@@ -57,6 +57,7 @@ class ExecutorOfLudiiTrial(
         FactoryOfLudiiTrialAgents(resolveAgent = resolveAgent)
     private val executorOfPlayback = ExecutorOfLudiiTrialPlayback()
     private val mapperOfResult = MapperOfLudiiTrialResult()
+    private var includePreparedWorkloadProfilesForCertification = false
 
     fun execute(
         request: RequestToExecuteLudiiTrial,
@@ -90,7 +91,7 @@ class ExecutorOfLudiiTrial(
         checkpoint()
         val sourceMaterializationStartedAt = System.nanoTime()
         observerForExecution?.phaseStarted(PhaseOfLudiiTrialExecution.SOURCE_MATERIALIZATION)
-        val profileForConcurrentExecution = ProfilesOfLudiiWorkloads.matching(request)
+        val profileForConcurrentExecution = matchingWorkloadProfile(request)
         return try {
             loader.withMaterializedSource(request.contentOfSource) { file ->
                 checkpoint()
@@ -213,7 +214,19 @@ class ExecutorOfLudiiTrial(
      * Requests outside the matrix remain valid but require exclusive runtime admission.
      */
     internal fun isEligibleForSameJvmConcurrency(request: RequestToExecuteLudiiTrial): Boolean =
-        allowExperimentalConcurrentWorkloads && ProfilesOfLudiiWorkloads.matching(request) != null
+        allowExperimentalConcurrentWorkloads && matchingWorkloadProfile(request) != null
+
+    /** Enables prepared catalogue entries only for the workload-certification test suite. */
+    internal fun enablePreparedWorkloadProfilesForCertification() {
+        includePreparedWorkloadProfilesForCertification = true
+    }
+
+    private fun matchingWorkloadProfile(request: RequestToExecuteLudiiTrial): ProfileOfLudiiWorkload? =
+        if (includePreparedWorkloadProfilesForCertification) {
+            ProfilesOfLudiiWorkloads.matchingForCertification(request)
+        } else {
+            ProfilesOfLudiiWorkloads.matching(request)
+        }
 
     private fun failedResponse(failure: RuntimeException): ResponseOfLudiiTrialExecution =
         ResponseOfLudiiTrialExecution(

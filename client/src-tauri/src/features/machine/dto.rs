@@ -135,7 +135,9 @@ impl ResponseOfMachineSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::jvm_memory::{SourceOfJvmHeapConfiguration, SourceOfJvmMemoryLimit};
+    use crate::infrastructure::jvm_memory::{
+        SourceOfJvmHeapConfiguration, SourceOfJvmMemoryLimit, SourceOfTrialSlotMemoryBudget,
+    };
 
     fn capabilities(available_parallelism: usize) -> CapabilitiesOfMachine {
         CapabilitiesOfMachine {
@@ -156,6 +158,8 @@ mod tests {
             native_overhead_bytes: 512,
             estimated_jvm_memory_bytes: u64::MAX,
             per_trial_slot_memory_budget_bytes: u64::MAX,
+            source_of_trial_slot_memory_budget:
+                SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
             source_of_heap_configuration: SourceOfJvmHeapConfiguration::Environment,
             source_of_memory_limit: SourceOfJvmMemoryLimit::CgroupV2,
             effective_memory_limit_bytes: Some(u64::MAX),

@@ -893,7 +893,7 @@ mod tests {
             .iter()
             .map(maximum_concurrent_trials_for_workload)
             .collect::<Vec<_>>();
-        assert_eq!(capacities, vec![8, 2, 2, 2, 2, 2, 2, 2]);
+        assert_eq!(capacities, vec![8; 8]);
     }
 
     #[test]

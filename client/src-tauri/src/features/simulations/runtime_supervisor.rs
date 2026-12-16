@@ -391,9 +391,19 @@ mod tests {
 
         drop(leases);
         assert_eq!(supervisor.count_of_leased_trial_slots(), 0);
+        let mut reacquired_leases = Vec::new();
         for _ in 0..8 {
-            assert!(supervisor.try_acquire().await.unwrap().is_some());
+            reacquired_leases.push(
+                supervisor
+                    .try_acquire()
+                    .await
+                    .unwrap()
+                    .expect("every released slot should be reusable"),
+            );
         }
+        assert_eq!(supervisor.count_of_leased_trial_slots(), 8);
+        drop(reacquired_leases);
+        assert_eq!(supervisor.count_of_leased_trial_slots(), 0);
     }
 
     #[tokio::test]
@@ -439,6 +449,46 @@ mod tests {
         assert_eq!(replacement.id(), "runtime-generation-1");
         assert_eq!(workers.lock().unwrap().len(), 1);
         assert_eq!(second.id(), first_id);
+    }
+
+    #[tokio::test]
+    async fn shutdown_closes_admission_and_retires_one_runtime_with_eight_active_leases() {
+        let FixtureOfSupervisorTest {
+            supervisor,
+            workers,
+            ..
+        } = supervisor_with_factory(8);
+        let mut leases = Vec::new();
+        for _ in 0..8 {
+            leases.push(
+                supervisor
+                    .try_acquire()
+                    .await
+                    .unwrap()
+                    .expect("all eight Trial slots should be admitted"),
+            );
+        }
+        assert_eq!(supervisor.count_of_leased_trial_slots(), 8);
+        assert_eq!(workers.lock().unwrap().len(), 1);
+
+        supervisor.shutdown();
+        assert!(supervisor.try_acquire().await.is_err());
+        assert_eq!(
+            workers.lock().unwrap()[0]
+                .count_of_shutdown_calls
+                .load(Ordering::SeqCst),
+            1
+        );
+
+        drop(leases);
+        assert_eq!(supervisor.count_of_leased_trial_slots(), 0);
+        assert_eq!(
+            workers.lock().unwrap()[0]
+                .count_of_shutdown_calls
+                .load(Ordering::SeqCst),
+            1,
+            "dropping outstanding leases must not shut down the shared runtime twice",
+        );
     }
 
     #[tokio::test]

@@ -28,6 +28,7 @@ internal data class ProfileOfLudiiWorkload(
     val status: String,
     val concurrencyPolicy: String,
     val maximumConcurrentTrials: Int,
+    val memoryCalibrationKinds: List<String>,
     val selections: List<SelectionOfOption>,
     val maxTurnsPerPlayer: Int,
     val maxPossibleMoves: Long,
@@ -42,15 +43,23 @@ internal data class ProfileOfLudiiWorkload(
                 .sortedBy(AssignmentOfLudiiWorkloadProfile::numberOfPlayer)
                 .map(AssignmentOfLudiiWorkloadProfile::registeredAgentName)
 
-    fun matches(request: RequestToExecuteLudiiTrial): Boolean {
-        if (!matchesRuntimePolicy()) return false
+    fun matches(request: RequestToExecuteLudiiTrial): Boolean = matches(request, includePreparedProfiles = false)
+
+    internal fun matchesForCertification(request: RequestToExecuteLudiiTrial): Boolean =
+        matches(request, includePreparedProfiles = true)
+
+    private fun matches(
+        request: RequestToExecuteLudiiTrial,
+        includePreparedProfiles: Boolean,
+    ): Boolean {
+        if (!matchesRuntimePolicy(includePreparedProfiles)) return false
         if (!matchesRequestMetadata(request)) return false
         if (!matchesPlayerMappings(request)) return false
         return matchesAgentAssignments(request)
     }
 
-    private fun matchesRuntimePolicy(): Boolean =
-        status == "verified" &&
+    private fun matchesRuntimePolicy(includePreparedProfiles: Boolean): Boolean =
+        (status == "verified" || (includePreparedProfiles && status == "prepared")) &&
             concurrencyPolicy == "bounded-concurrent" &&
             maximumConcurrentTrials > 1
 
@@ -128,6 +137,9 @@ internal object ProfilesOfLudiiWorkloads {
 
     fun matching(request: RequestToExecuteLudiiTrial): ProfileOfLudiiWorkload? = all.firstOrNull { it.matches(request) }
 
+    internal fun matchingForCertification(request: RequestToExecuteLudiiTrial): ProfileOfLudiiWorkload? =
+        all.firstOrNull { it.matchesForCertification(request) }
+
     private fun loadProfiles(): List<ProfileOfLudiiWorkload> {
         val stream =
             requireNotNull(javaClass.getResourceAsStream(RESOURCE_OF_WORKLOAD_CATALOGUE)) {
@@ -159,6 +171,8 @@ internal object ProfilesOfLudiiWorkloads {
                 status = workload.get("status").asString,
                 concurrencyPolicy = workload.get("concurrencyPolicy").asString,
                 maximumConcurrentTrials = workload.get("maximumConcurrentTrials").asInt,
+                memoryCalibrationKinds =
+                    workload.getAsJsonArray("memoryCalibrationKinds").map { it.asString },
                 selections =
                     workload.getAsJsonArray("optionSelections").map { selectionElement ->
                         val selection = selectionElement.asJsonObject

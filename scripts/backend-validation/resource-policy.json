@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "trialSlotAdmission": {
+    "maximumUncalibratedSlotCapacity": 4,
+    "maximumCalibratedSlotCapacity": 8,
+    "calibratedMemoryBudgetEnvironmentVariable": "VOLVELLE_TRIAL_SLOT_MEMORY_MIB"
+  },
+  "memoryCalibration": {
+    "mode": "fixed-work",
+    "profilingMode": "unprofiled",
+    "slotCounts": [
+      1,
+      2,
+      4
+    ],
+    "requiredSlotCounts": [
+      1,
+      2,
+      4
+    ],
+    "minimumRepetitions": 5,
+    "percentile": 0.95,
+    "percentileMethod": "nearest-rank",
+    "comparisonAggregation": "maximum-per-repetition",
+    "safetyFactor": 1.25,
+    "requiredWorkloadKinds": [
+      "random-only",
+      "uct-containing"
+    ],
+    "agentKindMap": {
+      "Random": "random-only",
+      "UCT": "uct-containing"
+    },
+    "workloadKindPrecedence": [
+      "uct-containing",
+      "random-only"
+    ]
+  },
+  "memoryEnvelope": {
+    "nativeOverheadDivisor": 2,
+    "minimumNativeOverheadMiB": 512,
+    "systemApplicationReserveDivisor": 20,
+    "minimumSystemApplicationReserveMiB": 1536
+  }
+}

@@ -9,10 +9,12 @@
 use std::{
     env,
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
 };
+
+use serde::Deserialize;
 
 #[cfg(target_os = "linux")]
 use std::{fs, path::Path};
@@ -33,6 +35,55 @@ const MINIMUM_NATIVE_OVERHEAD_BYTES: u64 = 512 * BYTES_PER_MEBIBYTE;
 const NATIVE_OVERHEAD_DIVISOR: u64 = 2;
 const MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES: u64 = 1_536 * BYTES_PER_MEBIBYTE;
 const UNKNOWN_MEMORY_LIMIT_TRIAL_SLOT_CAPACITY: usize = 1;
+const RESOURCE_ADMISSION_POLICY_JSON: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../scripts/backend-validation/resource-policy.json"
+));
+static RESOURCE_ADMISSION_POLICY: OnceLock<Option<ResourceAdmissionPolicy>> = OnceLock::new();
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResourceAdmissionPolicy {
+    schema_version: u32,
+    trial_slot_admission: TrialSlotAdmissionPolicy,
+    memory_envelope: MemoryEnvelopePolicy,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TrialSlotAdmissionPolicy {
+    maximum_uncalibrated_slot_capacity: usize,
+    maximum_calibrated_slot_capacity: usize,
+    calibrated_memory_budget_environment_variable: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MemoryEnvelopePolicy {
+    native_overhead_divisor: u64,
+    #[serde(rename = "minimumNativeOverheadMiB")]
+    minimum_native_overhead_mib: u64,
+    system_application_reserve_divisor: u64,
+    #[serde(rename = "minimumSystemApplicationReserveMiB")]
+    minimum_system_application_reserve_mib: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceOfTrialSlotMemoryBudget {
+    ConservativeRuntimeEnvelope,
+    CampaignCalibration,
+    ResourcePolicyUnavailable,
+}
+
+impl SourceOfTrialSlotMemoryBudget {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ConservativeRuntimeEnvelope => "conservative_runtime_envelope",
+            Self::CampaignCalibration => "campaign_calibration",
+            Self::ResourcePolicyUnavailable => "resource_policy_unavailable",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceOfJvmMemoryLimit {
@@ -74,10 +125,10 @@ pub struct PlanOfLudiiRuntimeMemory {
     pub native_overhead_bytes: u64,
     /// Estimated whole-runtime heap plus native/JVM memory envelope.
     pub estimated_jvm_memory_bytes: u64,
-    /// Conservative marginal memory estimate assigned to each additional Trial slot.
-    /// Until workload profiling establishes a smaller per-Trial increment, each slot is
-    /// budgeted one complete runtime memory envelope.
+    /// Marginal memory estimate assigned to each additional Trial slot.
+    /// This is the full runtime envelope until an operator opts into a reviewed calibration.
     pub per_trial_slot_memory_budget_bytes: u64,
+    pub source_of_trial_slot_memory_budget: SourceOfTrialSlotMemoryBudget,
     pub source_of_heap_configuration: SourceOfJvmHeapConfiguration,
     pub source_of_memory_limit: SourceOfJvmMemoryLimit,
     pub effective_memory_limit_bytes: Option<u64>,
@@ -101,13 +152,14 @@ impl PlanOfLudiiRuntimeMemory {
             concat!(
                 "The estimated Ludii runtime memory envelope is {} bytes ({} bytes heap + ",
                 "{} bytes native/JVM overhead). The per-additional-Trial-slot estimate is ",
-                "{} bytes; {} slots fit the {}-byte usable budget after system/application ",
+                "{} bytes ({}); {} slots fit the {}-byte usable budget after system/application ",
                 "headroom.",
             ),
             self.estimated_jvm_memory_bytes,
             self.maximum_heap_bytes,
             self.native_overhead_bytes,
             self.per_trial_slot_memory_budget_bytes,
+            self.source_of_trial_slot_memory_budget.as_str(),
             self.maximum_trial_slot_capacity_by_memory,
             self.usable_memory_budget_bytes,
         )
@@ -154,10 +206,25 @@ impl AdmissionOfLudiiRuntime {
         let (maximum_heap_mebibytes, source_of_heap_configuration) =
             resolve_maximum_heap_configuration(env::var(ENV_OF_JVM_MAX_HEAP_MEBIBYTES).ok());
         let maximum_heap_bytes = maximum_heap_mebibytes.saturating_mul(BYTES_PER_MEBIBYTE);
-        let native_overhead_bytes =
-            (maximum_heap_bytes / NATIVE_OVERHEAD_DIVISOR).max(MINIMUM_NATIVE_OVERHEAD_BYTES);
+        let policy = resource_admission_policy();
+        let memory_envelope = policy.as_ref().map(|policy| &policy.memory_envelope);
+        let native_overhead_bytes = native_overhead_for_heap(maximum_heap_bytes, memory_envelope);
         let estimated_jvm_memory_bytes = maximum_heap_bytes.saturating_add(native_overhead_bytes);
-        let per_trial_slot_memory_budget_bytes = estimated_jvm_memory_bytes;
+        let calibrated_budget_value = policy.as_ref().and_then(|policy| {
+            let environment_variable = &policy
+                .trial_slot_admission
+                .calibrated_memory_budget_environment_variable;
+            env::var(environment_variable).ok()
+        });
+        let (
+            per_trial_slot_memory_budget_bytes,
+            source_of_trial_slot_memory_budget,
+            maximum_slot_capacity_by_policy,
+        ) = resolve_trial_slot_memory_budget(
+            estimated_jvm_memory_bytes,
+            policy.as_ref().map(|policy| &policy.trial_slot_admission),
+            calibrated_budget_value.as_deref(),
+        );
 
         let detected_memory = detect_available_memory(capabilities);
         let (
@@ -169,13 +236,15 @@ impl AdmissionOfLudiiRuntime {
             maximum_trial_slot_capacity_by_memory,
         ) = match detected_memory {
             Some((source, memory_limit_bytes, available_memory_bytes)) => {
-                let reserve_bytes = reserve_for_system_and_application(memory_limit_bytes);
+                let reserve_bytes =
+                    reserve_for_system_and_application(memory_limit_bytes, memory_envelope);
                 let usable_bytes = available_memory_bytes.saturating_sub(reserve_bytes);
                 let trial_slot_capacity = trial_slot_capacity_admitted_by_budget(
                     usable_bytes,
                     estimated_jvm_memory_bytes,
                     per_trial_slot_memory_budget_bytes,
-                );
+                )
+                .min(maximum_slot_capacity_by_policy);
                 (
                     source,
                     Some(memory_limit_bytes),
@@ -204,6 +273,7 @@ impl AdmissionOfLudiiRuntime {
             native_overhead_bytes,
             estimated_jvm_memory_bytes,
             per_trial_slot_memory_budget_bytes,
+            source_of_trial_slot_memory_budget,
             source_of_heap_configuration,
             source_of_memory_limit,
             effective_memory_limit_bytes,
@@ -223,6 +293,8 @@ impl AdmissionOfLudiiRuntime {
             usable_memory_budget_bytes,
             estimated_jvm_memory_bytes,
             per_trial_slot_memory_budget_bytes,
+            trial_slot_memory_budget_source = source_of_trial_slot_memory_budget.as_str(),
+            maximum_slot_capacity_by_policy,
             maximum_trial_slot_capacity_by_memory,
             "Configured the single Ludii runtime memory-admission budget"
         );
@@ -335,6 +407,98 @@ impl AdmissionOfLudiiRuntime {
     }
 }
 
+fn resource_admission_policy() -> Option<&'static ResourceAdmissionPolicy> {
+    RESOURCE_ADMISSION_POLICY
+        .get_or_init(|| {
+            let policy = serde_json::from_str::<ResourceAdmissionPolicy>(
+                RESOURCE_ADMISSION_POLICY_JSON,
+            )
+            .map_err(|error| {
+                tracing::error!(%error, "The shared resource-admission policy is invalid");
+            })
+            .ok()?;
+            let admission = &policy.trial_slot_admission;
+            let memory_envelope = &policy.memory_envelope;
+            if policy.schema_version != 1
+                || admission.maximum_uncalibrated_slot_capacity == 0
+                || admission.maximum_calibrated_slot_capacity
+                    < admission.maximum_uncalibrated_slot_capacity
+                || !is_valid_environment_variable_name(
+                    &admission.calibrated_memory_budget_environment_variable,
+                )
+                || memory_envelope.native_overhead_divisor == 0
+                || memory_envelope.minimum_native_overhead_mib == 0
+                || memory_envelope
+                    .minimum_native_overhead_mib
+                    .checked_mul(BYTES_PER_MEBIBYTE)
+                    .is_none()
+                || memory_envelope.system_application_reserve_divisor == 0
+                || memory_envelope.minimum_system_application_reserve_mib == 0
+                || memory_envelope
+                    .minimum_system_application_reserve_mib
+                    .checked_mul(BYTES_PER_MEBIBYTE)
+                    .is_none()
+            {
+                tracing::error!(
+                    "The shared resource-admission policy has invalid capacity or environment settings"
+                );
+                return None;
+            }
+            Some(policy)
+        })
+        .as_ref()
+}
+
+fn is_valid_environment_variable_name(value: &str) -> bool {
+    let mut characters = value.chars();
+    matches!(characters.next(), Some('A'..='Z' | '_'))
+        && characters.all(|character| matches!(character, 'A'..='Z' | '0'..='9' | '_'))
+}
+
+/// Parses the operator-reviewed marginal budget using the same strict decimal contract as
+/// the Python campaign preflight. Invalid values must never enable calibrated capacity.
+fn parse_calibrated_budget_mebibytes(value: &str) -> Option<u64> {
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|mebibytes| *mebibytes > 0)
+        .and_then(|mebibytes| mebibytes.checked_mul(BYTES_PER_MEBIBYTE))
+}
+
+fn resolve_trial_slot_memory_budget(
+    conservative_runtime_budget_bytes: u64,
+    policy: Option<&TrialSlotAdmissionPolicy>,
+    calibrated_budget_mebibytes: Option<&str>,
+) -> (u64, SourceOfTrialSlotMemoryBudget, usize) {
+    let Some(policy) = policy else {
+        return (
+            conservative_runtime_budget_bytes,
+            SourceOfTrialSlotMemoryBudget::ResourcePolicyUnavailable,
+            UNKNOWN_MEMORY_LIMIT_TRIAL_SLOT_CAPACITY,
+        );
+    };
+
+    let calibrated_budget_bytes =
+        calibrated_budget_mebibytes.and_then(parse_calibrated_budget_mebibytes);
+
+    match calibrated_budget_bytes {
+        Some(budget_bytes) => (
+            budget_bytes,
+            SourceOfTrialSlotMemoryBudget::CampaignCalibration,
+            policy.maximum_calibrated_slot_capacity,
+        ),
+        None => (
+            conservative_runtime_budget_bytes,
+            SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
+            policy.maximum_uncalibrated_slot_capacity,
+        ),
+    }
+}
+
 fn trial_slot_capacity_admitted_by_budget(
     usable_memory_budget_bytes: u64,
     estimated_jvm_memory_bytes: u64,
@@ -408,9 +572,26 @@ fn parse_maximum_heap_mebibytes(value: &str) -> Result<u64, String> {
     Ok(maximum_heap_mebibytes)
 }
 
-fn reserve_for_system_and_application(memory_limit_bytes: u64) -> u64 {
-    let proportional_reserve = memory_limit_bytes / 20;
-    MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES.max(proportional_reserve)
+fn native_overhead_for_heap(maximum_heap_bytes: u64, policy: Option<&MemoryEnvelopePolicy>) -> u64 {
+    let divisor = policy.map_or(NATIVE_OVERHEAD_DIVISOR, |policy| {
+        policy.native_overhead_divisor
+    });
+    let minimum_overhead = policy.map_or(MINIMUM_NATIVE_OVERHEAD_BYTES, |policy| {
+        policy.minimum_native_overhead_mib * BYTES_PER_MEBIBYTE
+    });
+    (maximum_heap_bytes / divisor).max(minimum_overhead)
+}
+
+fn reserve_for_system_and_application(
+    memory_limit_bytes: u64,
+    policy: Option<&MemoryEnvelopePolicy>,
+) -> u64 {
+    let divisor = policy.map_or(20, |policy| policy.system_application_reserve_divisor);
+    let minimum_reserve = policy.map_or(MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES, |policy| {
+        policy.minimum_system_application_reserve_mib * BYTES_PER_MEBIBYTE
+    });
+    let proportional_reserve = memory_limit_bytes / divisor;
+    minimum_reserve.max(proportional_reserve)
 }
 
 fn detect_available_memory(
@@ -658,6 +839,8 @@ mod tests {
             native_overhead_bytes: 768 * BYTES_PER_MEBIBYTE,
             estimated_jvm_memory_bytes: 2_304 * BYTES_PER_MEBIBYTE,
             per_trial_slot_memory_budget_bytes: 2_304 * BYTES_PER_MEBIBYTE,
+            source_of_trial_slot_memory_budget:
+                SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
             source_of_heap_configuration: SourceOfJvmHeapConfiguration::Default,
             source_of_memory_limit: SourceOfJvmMemoryLimit::HostAvailableMemory,
             effective_memory_limit_bytes: Some(16 * BYTES_PER_GIBIBYTE),
@@ -803,6 +986,101 @@ mod tests {
     }
 
     #[test]
+    fn memory_slot_admission_uses_shared_uncalibrated_and_calibrated_limits() {
+        let resource_policy = resource_admission_policy()
+            .expect("The embedded resource-admission policy must be valid.");
+        let policy = &resource_policy.trial_slot_admission;
+        let conservative_budget = 2_304 * BYTES_PER_MEBIBYTE;
+
+        assert_eq!(policy.maximum_uncalibrated_slot_capacity, 4);
+        assert_eq!(policy.maximum_calibrated_slot_capacity, 8);
+        let envelope = &resource_policy.memory_envelope;
+        assert_eq!(envelope.native_overhead_divisor, NATIVE_OVERHEAD_DIVISOR);
+        assert_eq!(envelope.minimum_native_overhead_mib, 512);
+        assert_eq!(envelope.system_application_reserve_divisor, 20);
+        assert_eq!(envelope.minimum_system_application_reserve_mib, 1_536);
+        assert_eq!(
+            native_overhead_for_heap(1_536 * BYTES_PER_MEBIBYTE, Some(envelope)),
+            768 * BYTES_PER_MEBIBYTE,
+        );
+        assert_eq!(
+            reserve_for_system_and_application(16 * BYTES_PER_GIBIBYTE, Some(envelope)),
+            1_536 * BYTES_PER_MEBIBYTE,
+        );
+        assert_eq!(
+            resolve_trial_slot_memory_budget(conservative_budget, Some(policy), None),
+            (
+                conservative_budget,
+                SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
+                policy.maximum_uncalibrated_slot_capacity,
+            )
+        );
+        assert_eq!(
+            resolve_trial_slot_memory_budget(conservative_budget, Some(policy), Some("128")),
+            (
+                128 * BYTES_PER_MEBIBYTE,
+                SourceOfTrialSlotMemoryBudget::CampaignCalibration,
+                policy.maximum_calibrated_slot_capacity,
+            )
+        );
+        assert_eq!(
+            resolve_trial_slot_memory_budget(conservative_budget, Some(policy), Some("0")),
+            (
+                conservative_budget,
+                SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
+                policy.maximum_uncalibrated_slot_capacity,
+            )
+        );
+        for invalid_value in ["", " 128", "128 ", "+128", "128MiB", "-128"] {
+            assert_eq!(
+                resolve_trial_slot_memory_budget(
+                    conservative_budget,
+                    Some(policy),
+                    Some(invalid_value),
+                ),
+                (
+                    conservative_budget,
+                    SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
+                    policy.maximum_uncalibrated_slot_capacity,
+                ),
+                "invalid calibration value {invalid_value:?} must not unlock calibrated capacity",
+            );
+        }
+        assert_eq!(
+            resolve_trial_slot_memory_budget(
+                conservative_budget,
+                Some(policy),
+                Some("18446744073709551615"),
+            ),
+            (
+                conservative_budget,
+                SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
+                policy.maximum_uncalibrated_slot_capacity,
+            )
+        );
+        assert!(is_valid_environment_variable_name(
+            "VOLVELLE_TRIAL_SLOT_MEMORY_MIB"
+        ));
+        assert!(is_valid_environment_variable_name(
+            "_VOLVELLE_TRIAL_SLOT_MEMORY_MIB"
+        ));
+        assert!(!is_valid_environment_variable_name(
+            "volvelle_trial_slot_memory_mib"
+        ));
+        assert!(!is_valid_environment_variable_name(
+            "VOLVELLE-TRIAL-SLOT-MEMORY"
+        ));
+        assert_eq!(
+            resolve_trial_slot_memory_budget(conservative_budget, None, Some("128")),
+            (
+                conservative_budget,
+                SourceOfTrialSlotMemoryBudget::ResourcePolicyUnavailable,
+                UNKNOWN_MEMORY_LIMIT_TRIAL_SLOT_CAPACITY,
+            )
+        );
+    }
+
+    #[test]
     fn memory_slot_capacity_includes_the_runtime_envelope_and_each_additional_slot() {
         let runtime_memory_bytes = 2_304 * BYTES_PER_MEBIBYTE;
         let per_trial_slot_memory_bytes = runtime_memory_bytes;
@@ -860,11 +1138,11 @@ mod tests {
     #[test]
     fn system_reserve_is_the_greater_of_1536_mib_or_five_percent() {
         assert_eq!(
-            reserve_for_system_and_application(16 * BYTES_PER_GIBIBYTE),
+            reserve_for_system_and_application(16 * BYTES_PER_GIBIBYTE, None),
             MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES
         );
         assert_eq!(
-            reserve_for_system_and_application(64 * BYTES_PER_GIBIBYTE),
+            reserve_for_system_and_application(64 * BYTES_PER_GIBIBYTE, None),
             (64 * BYTES_PER_GIBIBYTE) / 20
         );
     }
@@ -940,6 +1218,8 @@ mod tests {
             per_trial_slot_memory_budget_bytes: DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE
                 + (DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE / NATIVE_OVERHEAD_DIVISOR)
                     .max(MINIMUM_NATIVE_OVERHEAD_BYTES),
+            source_of_trial_slot_memory_budget:
+                SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
             source_of_heap_configuration: SourceOfJvmHeapConfiguration::Default,
             source_of_memory_limit: SourceOfJvmMemoryLimit::ConservativeFallback,
             effective_memory_limit_bytes: None,

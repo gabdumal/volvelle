@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "campaign": {
     "id": "random-uct-workload-matrix",
-    "label": "Two-game Random/UCT workload matrix across verified Trial-slot widths",
+    "label": "Two-game Random/UCT workload matrix across 1, 2, 4, and 8 Trial slots",
     "outputDirectory": "artifacts/backend-validation"
   },
   "workloads": [
@@ -69,8 +69,9 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through eight simultaneous Trials. This permits benchmark points up to eight but is not throughput or scaling approval; resource and performance results remain required.",
-      "maximumConcurrentTrials": 8
+      "review": "Verified for bounded same-JVM correctness through eight simultaneous Trials. Eight-way correctness admission permits the full slot ladder for this profile; this is not throughput or scaling approval. Memory calibration and controlled campaign results remain required.",
+      "maximumConcurrentTrials": 8,
+      "memoryCalibrationKinds": ["random-only"]
     },
     {
       "id": "tic-tac-toe-random-uct",
@@ -149,8 +150,9 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
-      "maximumConcurrentTrials": 2
+      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "maximumConcurrentTrials": 8,
+      "memoryCalibrationKinds": ["uct-containing"]
     },
     {
       "id": "tic-tac-toe-uct-random",
@@ -229,8 +231,9 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
-      "maximumConcurrentTrials": 2
+      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "maximumConcurrentTrials": 8,
+      "memoryCalibrationKinds": ["uct-containing"]
     },
     {
       "id": "tic-tac-toe-uct-uct",
@@ -309,8 +312,9 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
-      "maximumConcurrentTrials": 2
+      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "maximumConcurrentTrials": 8,
+      "memoryCalibrationKinds": ["uct-containing"]
     },
     {
       "id": "connect-four-1d-random-random",
@@ -380,8 +384,9 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
-      "maximumConcurrentTrials": 2
+      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "maximumConcurrentTrials": 8,
+      "memoryCalibrationKinds": ["random-only"]
     },
     {
       "id": "connect-four-1d-random-uct",
@@ -465,8 +470,9 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
-      "maximumConcurrentTrials": 2
+      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "maximumConcurrentTrials": 8,
+      "memoryCalibrationKinds": ["uct-containing"]
     },
     {
       "id": "connect-four-1d-uct-random",
@@ -550,8 +556,9 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
-      "maximumConcurrentTrials": 2
+      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "maximumConcurrentTrials": 8,
+      "memoryCalibrationKinds": ["uct-containing"]
     },
     {
       "id": "connect-four-1d-uct-uct",
@@ -635,8 +642,9 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through two simultaneous Trials. The benchmark ladder includes wider points, but this profile is restricted to its verified two-Trial ceiling. This is not throughput or scaling approval.",
-      "maximumConcurrentTrials": 2
+      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "maximumConcurrentTrials": 8,
+      "memoryCalibrationKinds": ["uct-containing"]
     }
   ],
   "matrix": {

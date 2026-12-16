@@ -17,11 +17,13 @@ import os
 import platform
 import re
 import secrets
+import shutil
 import signal
 import statistics
 import subprocess
 import sys
 import time
+import zipfile
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -118,6 +120,90 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def verify_packaged_workload_catalogue(
+    runtime_library_directory: Path, canonical_catalogue_path: Path
+) -> dict[str, Any]:
+    """Require every runtime JAR copy of the allowlist to match the source catalogue.
+
+    Kotlin loads `/workload-catalogue.json` from its classpath at runtime, while Rust and
+    the Python runner read the repository copy. A stale installDist can therefore make
+    Rust dispatch concurrent requests that the JVM still classifies as exclusive.
+    """
+    if not runtime_library_directory.is_dir():
+        raise ValidationError(
+            f"Runtime distribution is missing: {runtime_library_directory}. Build it first with "
+            "`./client/prepare-ludii-service.sh`."
+        )
+    if not canonical_catalogue_path.is_file():
+        raise ValidationError(
+            f"Canonical workload catalogue is missing: {canonical_catalogue_path}."
+        )
+
+    expected_bytes = canonical_catalogue_path.read_bytes()
+    expected_hash = sha256_bytes(expected_bytes)
+    packaged_resources: list[tuple[Path, bytes]] = []
+    packaged_jars: list[Path] = []
+    for jar_path in sorted(runtime_library_directory.glob("*.jar")):
+        try:
+            with zipfile.ZipFile(jar_path) as archive:
+                packaged_jars.append(jar_path)
+                resource_count = archive.namelist().count("workload-catalogue.json")
+                if resource_count > 1:
+                    raise ValidationError(
+                        "The runtime classpath contains an ambiguous workload catalogue: "
+                        f"{jar_path.name} embeds workload-catalogue.json {resource_count} times. "
+                        "Rebuild and stage the runtime with `./client/prepare-ludii-service.sh`."
+                    )
+                if resource_count == 1:
+                    packaged_resources.append(
+                        (jar_path, archive.read("workload-catalogue.json"))
+                    )
+        except ValidationError:
+            raise
+        except (OSError, RuntimeError, zipfile.BadZipFile) as error:
+            raise ValidationError(
+                f"The runtime classpath JAR could not be inspected: {jar_path.name} ({error}). "
+                "Rebuild and stage the runtime with `./client/prepare-ludii-service.sh`."
+            ) from error
+
+    if not packaged_resources:
+        raise ValidationError(
+            "The installed Ludii runtime has no JAR containing "
+            "`workload-catalogue.json`; rebuild and stage it with "
+            "`./client/prepare-ludii-service.sh`."
+        )
+
+    stale_resources = [
+        (jar_path, sha256_bytes(resource_bytes))
+        for jar_path, resource_bytes in packaged_resources
+        if resource_bytes != expected_bytes
+    ]
+    if stale_resources:
+        stale_summary = "; ".join(
+            f"{jar_path.name} embeds {embedded_hash}"
+            for jar_path, embedded_hash in stale_resources
+        )
+        raise ValidationError(
+            "The packaged Ludii runtime workload catalogue is stale or inconsistent. "
+            f"Source {canonical_catalogue_path} has SHA-256 {expected_hash}; "
+            f"{stale_summary}. The JVM would apply a different concurrency allowlist "
+            "than Rust and the campaign runner. Rebuild and stage the runtime with "
+            "`./client/prepare-ludii-service.sh`, then rerun the campaign. No benchmark "
+            "points were launched."
+        )
+
+    return {
+        "sourceSha256": expected_hash,
+        "packagedJars": [jar_path.name for jar_path, _ in packaged_resources],
+        "packagedJarSha256": {
+            jar_path.name: sha256_file(jar_path) for jar_path, _ in packaged_resources
+        },
+        "runtimeClasspathJarCount": len(packaged_jars),
+        "resourceCount": len(packaged_resources),
+        "inSync": True,
+    }
 
 
 def generate_unique_game_seeds(count: int) -> list[int]:
@@ -281,6 +367,399 @@ def validate_paired_seed_plans(points: list[dict[str, Any]]) -> None:
                 )
 
 
+def campaign_point_identity(point: dict[str, Any]) -> tuple[Any, ...]:
+    """Return the stable matrix identity, excluding seeds and mutable run metadata."""
+    return tuple(
+        point.get(field)
+        for field in (
+            "workloadId",
+            "mode",
+            "runtimeProcessCount",
+            "trialSlotCount",
+            "repetition",
+            "measuredTrialCount",
+            "warmupTrialCount",
+        )
+    )
+
+
+def campaign_config_without_slot_ladder(config: dict[str, Any]) -> dict[str, Any]:
+    """Copy a campaign config while removing the only field an extension may change."""
+    copied = json.loads(json.dumps(config))
+    copied.get("matrix", {}).pop("trialSlotCounts", None)
+    return copied
+
+
+def validate_extension_config_compatibility(
+    existing_config: dict[str, Any], candidate_config: dict[str, Any]
+) -> list[int]:
+    """Require an extension config to differ only by adding Trial-slot counts."""
+    try:
+        existing_slots = existing_config["matrix"]["trialSlotCounts"]
+        candidate_slots = candidate_config["matrix"]["trialSlotCounts"]
+    except (KeyError, TypeError) as error:
+        raise ValidationError(
+            "Campaign extension requires slot ladders in both stored and requested configurations."
+        ) from error
+    if (
+        not isinstance(existing_slots, list)
+        or not isinstance(candidate_slots, list)
+        or not set(existing_slots).issubset(set(candidate_slots))
+        or candidate_slots != sorted(set(candidate_slots))
+    ):
+        raise ValidationError(
+            "Campaign extension may only add slot counts; it cannot remove, duplicate, "
+            "or reorder the existing ladder."
+        )
+    if canonical_json_bytes(campaign_config_without_slot_ladder(existing_config)) != (
+        canonical_json_bytes(campaign_config_without_slot_ladder(candidate_config))
+    ):
+        raise ValidationError(
+            "Campaign extension configuration differs from the existing campaign beyond "
+            "matrix.trialSlotCounts. Keep workloads, modes, repetitions, Trial counts, "
+            "runtime, JVM arguments, resources, and campaign identity unchanged."
+        )
+    if candidate_config.get("matrix", {}).get("modes") != ["fixed-work"]:
+        raise ValidationError(
+            "Paired campaign extension currently supports fixed-work only. "
+            "Saturation extension requires a longer persisted measured-seed plan."
+        )
+    return list(existing_slots)
+
+
+def validate_completed_extension_points(
+    campaign_directory: Path,
+    points: list[dict[str, Any]],
+    *,
+    allow_incomplete: bool,
+) -> None:
+    """Verify immutable completed baseline runs before appending or resuming work."""
+    for point in points:
+        status = point.get("status")
+        if status != "completed":
+            if allow_incomplete:
+                continue
+            raise ValidationError(
+                "Campaign extension requires every baseline point to be completed; "
+                f"{campaign_point_identity(point)} is {status!r}."
+            )
+        relative = point.get("runDirectory")
+        if not isinstance(relative, str) or not relative:
+            raise ValidationError(
+                f"Completed point {campaign_point_identity(point)} has no run directory."
+            )
+        run_directory = campaign_directory / relative
+        run_path = run_directory / "run.json"
+        if not run_path.is_file():
+            raise ValidationError(f"Completed campaign point is missing {run_path}.")
+        run = load_json(run_path)
+        if (
+            not isinstance(run, dict)
+            or run.get("status") != "completed"
+            or run.get("configurationFingerprint")
+            != point.get("configurationFingerprint")
+        ):
+            raise ValidationError(
+                f"Completed campaign point has a mismatched run record: {run_path}."
+            )
+        result = validate_run_artifacts(run_directory, run)
+        if not result.get("eligibleForAnalysis"):
+            details = (
+                "; ".join(result.get("errors", [])) or "artifact validation failed"
+            )
+            raise ValidationError(
+                f"Existing campaign point {relative} is not valid for extension: {details}."
+            )
+        if run.get("artifactHashes") != hash_run_artifacts(run_directory):
+            raise ValidationError(
+                f"Existing campaign point artifacts have changed since completion: {relative}."
+            )
+
+
+def preserve_baseline_campaign_reports(
+    campaign_directory: Path, extension_history_entry: dict[str, Any]
+) -> list[str]:
+    """Copy baseline reports before the combined campaign overwrites them.
+
+    Copies are intentional: if the process stops while preparing the extension,
+    the original reports remain available for a safe retry.
+    """
+    relative_directory = extension_history_entry.get("baselineSnapshotDirectory")
+    if not isinstance(relative_directory, str) or not relative_directory:
+        raise ValidationError(
+            "Campaign extension has no baseline report snapshot directory."
+        )
+    snapshot_directory = campaign_directory / relative_directory
+    snapshot_directory.mkdir(parents=True, exist_ok=True)
+    preserved: list[str] = []
+    for filename in (
+        "validation.json",
+        "summary.json",
+        "summary.csv",
+        "architecture-decision.md",
+        "memory-calibration.json",
+    ):
+        source = campaign_directory / filename
+        if source.is_file():
+            shutil.copy2(source, snapshot_directory / filename)
+            preserved.append(filename)
+    extension_history_entry["preservedBaselineReports"] = preserved
+    return preserved
+
+
+def prepare_campaign_extension(
+    config: dict[str, Any],
+    campaign_directory: Path,
+    requested_slot_counts: list[int],
+) -> tuple[list[dict[str, Any]], dict[str, Any], bool]:
+    """Append/resume fixed-work points using the persisted one-slot seed plans.
+
+    Returns points_to_run, the updated manifest, and whether this is the first extension.
+    Existing baseline artifacts and seed plans are kept unchanged.
+    """
+    manifest_path = campaign_directory / "campaign-manifest.json"
+    configuration_path = campaign_directory / "configuration.json"
+    if not manifest_path.is_file() or not configuration_path.is_file():
+        raise ValidationError(
+            "Campaign extension requires an existing campaign-manifest.json and configuration.json."
+        )
+    manifest = validate_campaign_manifest_schema(load_json(manifest_path))
+    existing_config = load_json(configuration_path)
+    ensure_campaign_config(existing_config, require_complete_workload_matrix=False)
+    if manifest.get("campaignId") != config.get("campaign", {}).get("id"):
+        raise ValidationError(
+            "The requested campaign identity does not match the extension target directory."
+        )
+    if manifest.get("configurationFingerprint") != sha256_bytes(
+        canonical_json_bytes(existing_config)
+    ):
+        raise ValidationError(
+            "The existing campaign configuration fingerprint is invalid; refusing to extend it."
+        )
+
+    existing_slots = validate_extension_config_compatibility(existing_config, config)
+    candidate_slots = list(config["matrix"]["trialSlotCounts"])
+    requested = sorted(set(requested_slot_counts))
+    if not requested or any(
+        slot <= 1 or slot not in candidate_slots for slot in requested
+    ):
+        raise ValidationError(
+            "Campaign extension --slots must select configured multi-slot counts (for example, 8)."
+        )
+    newly_configured_slots = set(candidate_slots) - set(existing_slots)
+    if existing_slots != candidate_slots and set(requested) != newly_configured_slots:
+        raise ValidationError(
+            "--slots must select exactly the slot counts newly added to the campaign ladder. "
+            f"Newly configured counts are {sorted(newly_configured_slots)}."
+        )
+    if 1 not in existing_slots:
+        raise ValidationError(
+            "Campaign extension requires an existing one-slot baseline for every "
+            "workload and repetition."
+        )
+
+    stored_points = manifest.get("points", [])
+    expected_stored_points = expand_matrix(existing_config)
+    stored_by_identity = {
+        campaign_point_identity(point): point for point in stored_points
+    }
+    expected_stored_identities = {
+        campaign_point_identity(point) for point in expected_stored_points
+    }
+    if (
+        len(stored_by_identity) != len(stored_points)
+        or set(stored_by_identity) != expected_stored_identities
+        or manifest.get("expectedPointCount") != len(expected_stored_points)
+    ):
+        raise ValidationError(
+            "The existing campaign point matrix does not match its stored configuration; "
+            "refusing to extend it."
+        )
+
+    candidate_points = expand_matrix(config)
+    candidate_by_identity = {
+        campaign_point_identity(point): point for point in candidate_points
+    }
+    if not set(stored_by_identity).issubset(candidate_by_identity):
+        raise ValidationError(
+            "The requested campaign matrix does not contain every existing campaign point."
+        )
+
+    extension_history = manifest.get("extensionHistory", [])
+    if not isinstance(extension_history, list):
+        raise ValidationError("Existing campaign extensionHistory must be a list.")
+    first_extension = existing_slots != candidate_slots
+    if not first_extension and not any(
+        isinstance(item, dict)
+        and set(requested).issubset(set(item.get("slotCounts", [])))
+        for item in extension_history
+    ):
+        raise ValidationError(
+            "The requested slot counts are already configured but have no recorded extension. "
+            "Use the normal campaign resume command instead."
+        )
+
+    if first_extension:
+        baseline_validation = validate_campaign(campaign_directory)
+        if not baseline_validation.get("eligibleForAnalysis"):
+            raise ValidationError(
+                "Cannot extend an invalid or incomplete campaign. Validate and resolve "
+                "all baseline errors first."
+            )
+        validate_completed_extension_points(
+            campaign_directory, stored_points, allow_incomplete=False
+        )
+    else:
+        validate_completed_extension_points(
+            campaign_directory,
+            [
+                point
+                for point in stored_points
+                if point.get("trialSlotCount") not in requested
+            ],
+            allow_incomplete=False,
+        )
+        validate_completed_extension_points(
+            campaign_directory,
+            [
+                point
+                for point in stored_points
+                if point.get("trialSlotCount") in requested
+            ],
+            allow_incomplete=True,
+        )
+
+    validate_paired_seed_plans([dict(point) for point in stored_points])
+    baseline_by_group = {
+        (point["workloadId"], point["mode"], int(point["repetition"])): point
+        for point in stored_points
+        if point.get("trialSlotCount") == 1
+    }
+    if not baseline_by_group:
+        raise ValidationError(
+            "The existing campaign contains no one-slot seed baselines."
+        )
+
+    manifest_points = list(stored_points)
+    points_to_run: list[dict[str, Any]] = []
+    appended_count = 0
+    for candidate in candidate_points:
+        if candidate["trialSlotCount"] not in requested:
+            continue
+        identity = campaign_point_identity(candidate)
+        existing = stored_by_identity.get(identity)
+        if existing is not None:
+            candidate["trialSeeds"] = validate_seed_plan(
+                existing.get("trialSeeds"),
+                int(candidate["measuredTrialCount"]),
+                "Persisted extension measured seed plan",
+            )
+            candidate["warmupTrialSeeds"] = validate_seed_plan(
+                existing.get("warmupTrialSeeds"),
+                int(candidate["warmupTrialCount"]),
+                "Persisted extension warm-up seed plan",
+            )
+            points_to_run.append(candidate)
+            continue
+
+        baseline = baseline_by_group.get(
+            (candidate["workloadId"], candidate["mode"], int(candidate["repetition"]))
+        )
+        if baseline is None:
+            raise ValidationError(
+                f"No one-slot baseline exists for extension point {identity}."
+            )
+        candidate["trialSeeds"] = validate_seed_plan(
+            baseline.get("trialSeeds"),
+            int(candidate["measuredTrialCount"]),
+            "One-slot baseline measured seed plan",
+        )
+        candidate["warmupTrialSeeds"] = validate_seed_plan(
+            baseline.get("warmupTrialSeeds"),
+            int(candidate["warmupTrialCount"]),
+            "One-slot baseline warm-up seed plan",
+        )
+        entry = {
+            **candidate,
+            "status": "pending",
+            "attempts": 0,
+            "runDirectory": None,
+            "configurationFingerprint": None,
+            "artifactHashes": {},
+            "failure": None,
+        }
+        manifest_points.append(entry)
+        stored_by_identity[identity] = entry
+        points_to_run.append(candidate)
+        appended_count += 1
+
+    validate_paired_seed_plans([dict(point) for point in manifest_points])
+    if first_extension:
+        history = list(extension_history)
+        history.append(
+            {
+                "at": utc_now(),
+                "slotCounts": requested,
+                "baseConfigurationFingerprint": manifest["configurationFingerprint"],
+                "basePointCount": len(stored_points),
+                "appendedPointCount": appended_count,
+                "seedSourceSlotCount": 1,
+                "mode": "fixed-work",
+                "baselineSnapshotDirectory": f"baseline-snapshot/extension-{len(history) + 1:02d}",
+            }
+        )
+        manifest["extensionHistory"] = history
+    else:
+        manifest.setdefault("resumeHistory", []).append(
+            {
+                "at": utc_now(),
+                "reason": f"resumed paired campaign extension for slots {requested}",
+            }
+        )
+    manifest["points"] = manifest_points
+    manifest["expectedPointCount"] = len(manifest_points)
+    manifest["configurationFingerprint"] = sha256_bytes(canonical_json_bytes(config))
+    manifest["status"] = "incomplete"
+    manifest["updatedAt"] = utc_now()
+    return points_to_run, manifest, first_extension
+
+
+def extension_memory_admission_signature(
+    budgets: dict[int, dict[str, Any]], slot_counts: list[int]
+) -> dict[str, Any] | None:
+    """Capture the stable memory-admission envelope used by an extension.
+
+    Available-memory observations are intentionally excluded because they are
+    transient.  The calibrated marginal slot budget and the configured runtime
+    envelope must remain identical when an interrupted extension is resumed.
+    """
+    selected = []
+    for slot_count in sorted(set(slot_counts)):
+        budget = budgets.get(slot_count)
+        if not isinstance(budget, dict) or budget.get("status") != "approved":
+            return None
+        selected.append(
+            {
+                "trialSlotCount": slot_count,
+                "effectiveMemoryLimitBytes": budget["effectiveMemoryLimitBytes"],
+                "heapBytes": budget["heapBytes"],
+                "nativeOverheadBytes": budget["nativeOverheadBytes"],
+                "perAdditionalTrialSlotBytes": budget["perAdditionalTrialSlotBytes"],
+                "perAdditionalTrialSlotBudgetSource": budget[
+                    "perAdditionalTrialSlotBudgetSource"
+                ],
+                "applicationReserveBytes": budget["applicationReserveBytes"],
+                "minimumAvailableMemoryBytes": budget["minimumAvailableMemoryBytes"],
+                "requireKnownEffectiveMemoryLimit": budget[
+                    "requireKnownEffectiveMemoryLimit"
+                ],
+            }
+        )
+    if not selected:
+        return None
+    return {"schemaVersion": 1, "slotBudgets": selected}
+
+
 def atomic_write_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
@@ -313,6 +792,177 @@ def load_json(path: Path) -> Any:
         raise ValidationError(
             f"Could not read valid JSON from {path}: {error}"
         ) from error
+
+
+RESOURCE_POLICY_PATH = (
+    Path(__file__).resolve().parent / "backend-validation" / "resource-policy.json"
+)
+BYTES_PER_MEBIBYTE = 1024 * 1024
+
+
+def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
+    policy = load_json(path)
+    if (
+        not isinstance(policy, dict)
+        or isinstance(policy.get("schemaVersion"), bool)
+        or policy.get("schemaVersion") != SCHEMA_VERSION
+    ):
+        raise ValidationError("Resource policy must be a schemaVersion 1 object.")
+    admission = policy.get("trialSlotAdmission")
+    calibration = policy.get("memoryCalibration")
+    memory_envelope = policy.get("memoryEnvelope")
+    if (
+        not isinstance(admission, dict)
+        or not isinstance(calibration, dict)
+        or not isinstance(memory_envelope, dict)
+    ):
+        raise ValidationError(
+            "Resource policy must declare trialSlotAdmission, memoryEnvelope, and memoryCalibration."
+        )
+    for field in (
+        "nativeOverheadDivisor",
+        "minimumNativeOverheadMiB",
+        "systemApplicationReserveDivisor",
+        "minimumSystemApplicationReserveMiB",
+    ):
+        value = memory_envelope.get(field)
+        if (
+            not isinstance(value, int)
+            or isinstance(value, bool)
+            or value < 1
+            or value > (1 << 64) - 1
+        ):
+            raise ValidationError(
+                f"Resource policy memoryEnvelope.{field} must be a positive u64 integer."
+            )
+    for field in ("minimumNativeOverheadMiB", "minimumSystemApplicationReserveMiB"):
+        if memory_envelope[field] > ((1 << 64) - 1) // BYTES_PER_MEBIBYTE:
+            raise ValidationError(
+                f"Resource policy memoryEnvelope.{field} overflows u64 bytes."
+            )
+    for field in ("maximumUncalibratedSlotCapacity", "maximumCalibratedSlotCapacity"):
+        value = admission.get(field)
+        if (
+            not isinstance(value, int)
+            or isinstance(value, bool)
+            or value < 1
+            or value > sys.maxsize
+        ):
+            raise ValidationError(
+                f"Resource policy {field} must be a positive platform-sized integer."
+            )
+    if (
+        admission["maximumCalibratedSlotCapacity"]
+        < admission["maximumUncalibratedSlotCapacity"]
+    ):
+        raise ValidationError(
+            "Calibrated slot capacity cannot be lower than uncalibrated capacity."
+        )
+    environment_name = admission.get("calibratedMemoryBudgetEnvironmentVariable")
+    if not isinstance(environment_name, str) or not re.fullmatch(
+        r"[A-Z_][A-Z0-9_]*", environment_name
+    ):
+        raise ValidationError(
+            "Resource policy must declare a valid calibrated memory-budget environment variable."
+        )
+    slots = calibration.get("slotCounts")
+    if (
+        not isinstance(slots, list)
+        or len(slots) < 2
+        or any(
+            not isinstance(value, int) or isinstance(value, bool) or value < 1
+            for value in slots
+        )
+        or slots != sorted(set(slots))
+        or slots[0] != 1
+    ):
+        raise ValidationError(
+            "Memory calibration slotCounts must be sorted unique positive integers beginning at one."
+        )
+    required_slots = calibration.get("requiredSlotCounts")
+    if (
+        not isinstance(required_slots, list)
+        or not required_slots
+        or any(
+            not isinstance(value, int) or isinstance(value, bool) or value < 1
+            for value in required_slots
+        )
+        or required_slots != sorted(set(required_slots))
+        or required_slots != slots
+    ):
+        raise ValidationError(
+            "Memory calibration requiredSlotCounts must exactly match the configured slotCounts."
+        )
+    repetitions = calibration.get("minimumRepetitions")
+    if (
+        not isinstance(repetitions, int)
+        or isinstance(repetitions, bool)
+        or repetitions < 2
+    ):
+        raise ValidationError(
+            "Memory calibration minimumRepetitions must be at least two."
+        )
+    quantile = calibration.get("percentile")
+    safety_factor = calibration.get("safetyFactor")
+    if (
+        isinstance(quantile, bool)
+        or not isinstance(quantile, (int, float))
+        or not 0 < quantile <= 1
+    ):
+        raise ValidationError("Memory calibration percentile must be in (0, 1].")
+    if (
+        isinstance(safety_factor, bool)
+        or not isinstance(safety_factor, (int, float))
+        or safety_factor < 1
+    ):
+        raise ValidationError("Memory calibration safetyFactor must be at least one.")
+    if calibration.get("percentileMethod") != "nearest-rank":
+        raise ValidationError(
+            "Memory calibration percentileMethod must be 'nearest-rank'."
+        )
+    if calibration.get("comparisonAggregation") != "maximum-per-repetition":
+        raise ValidationError(
+            "Memory calibration comparisonAggregation must be 'maximum-per-repetition'."
+        )
+    required_kinds = calibration.get("requiredWorkloadKinds")
+    supported_kinds = {"random-only", "uct-containing"}
+    if (
+        not isinstance(required_kinds, list)
+        or any(not isinstance(kind, str) for kind in required_kinds)
+        or set(required_kinds) != supported_kinds
+        or len(required_kinds) != len(supported_kinds)
+    ):
+        raise ValidationError(
+            "Memory calibration requiredWorkloadKinds must include Random-only and UCT-containing workloads exactly once."
+        )
+    agent_kind_map = calibration.get("agentKindMap")
+    if (
+        not isinstance(agent_kind_map, dict)
+        or not agent_kind_map
+        or any(
+            not isinstance(agent, str)
+            or not agent.strip()
+            or not isinstance(kind, str)
+            or kind not in supported_kinds
+            for agent, kind in agent_kind_map.items()
+        )
+        or set(agent_kind_map.values()) != supported_kinds
+    ):
+        raise ValidationError(
+            "Memory calibration agentKindMap must map registered agents to every required workload kind."
+        )
+    workload_kind_precedence = calibration.get("workloadKindPrecedence")
+    if (
+        not isinstance(workload_kind_precedence, list)
+        or any(not isinstance(kind, str) for kind in workload_kind_precedence)
+        or len(workload_kind_precedence) != len(supported_kinds)
+        or len(set(workload_kind_precedence)) != len(workload_kind_precedence)
+        or set(workload_kind_precedence) != supported_kinds
+    ):
+        raise ValidationError(
+            "Memory calibration workloadKindPrecedence must order every required workload kind exactly once."
+        )
+    return policy
 
 
 def command_output(
@@ -584,9 +1234,18 @@ def current_resource_snapshot() -> dict[str, Any]:
             if effective_available is None
             else min(effective_available, cgroup_available)
         )
+    host_total = memory.get("MemTotal")
+    cgroup_limit = cgroup.get("memoryLimitBytes") if isinstance(cgroup, dict) else None
+    memory_limits = [
+        value
+        for value in (host_total, cgroup_limit)
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0
+    ]
+    effective_limit = min(memory_limits) if memory_limits else None
     return {
-        "hostMemoryTotalBytes": memory.get("MemTotal"),
+        "hostMemoryTotalBytes": host_total,
         "hostMemoryAvailableBytes": available,
+        "effectiveMemoryLimitBytes": effective_limit,
         "effectiveMemoryAvailableBytes": effective_available,
         "estimatedCpuParallelismCores": estimated_cpu_parallelism_cores(cgroup),
         "cgroup": cgroup,
@@ -1398,12 +2057,28 @@ def saturation_execution_policy_errors(
             "run saturation inside a readable cgroup/container with a finite memory limit"
         )
     elif isinstance(max_rss, int) and max_rss > 0:
-        reserve = resources.get("applicationReserveBytes", 0)
-        if not isinstance(reserve, int) or isinstance(reserve, bool) or reserve < 0:
+        host_limit = snapshot.get("hostMemoryTotalBytes")
+        effective_limit = (
+            min(memory_limit, host_limit)
+            if isinstance(host_limit, int)
+            and not isinstance(host_limit, bool)
+            and host_limit > 0
+            else memory_limit
+        )
+        configured_reserve = resources.get("applicationReserveBytes", 0)
+        if (
+            not isinstance(configured_reserve, int)
+            or isinstance(configured_reserve, bool)
+            or configured_reserve < 0
+        ):
             errors.append(
                 "resources.applicationReserveBytes must be a non-negative integer"
             )
-        elif max_rss + reserve > memory_limit:
+        elif (
+            max_rss
+            + system_application_reserve_bytes(effective_limit, configured_reserve)
+            > effective_limit
+        ):
             errors.append(
                 "the aggregate RSS abort threshold plus application reserve exceeds the finite cgroup memory limit"
             )
@@ -1414,9 +2089,7 @@ def cpu_parallelism_policy_errors(
     config: dict[str, Any], snapshot: dict[str, Any]
 ) -> list[str]:
     """Require the declared CPU capacity before comparing benchmark slot widths."""
-    minimum_cores = config.get("resources", {}).get(
-        "minimumCpuParallelismCores"
-    )
+    minimum_cores = config.get("resources", {}).get("minimumCpuParallelismCores")
     if minimum_cores is None:
         return []
 
@@ -1427,10 +2100,66 @@ def cpu_parallelism_policy_errors(
         ]
     if estimated_cores < minimum_cores:
         return [
-            (f"benchmark requires at least {minimum_cores} available CPU core(s), "
-            f"but affinity and the visible cgroup quota indicate approximately {estimated_cores:g}")
+            (
+                f"benchmark requires at least {minimum_cores} available CPU core(s), "
+                f"but affinity and the visible cgroup quota indicate approximately {estimated_cores:g}"
+            )
         ]
     return []
+
+
+def maximum_concurrent_trials_for(
+    workload: dict[str, Any], matrix: dict[str, Any]
+) -> int | None:
+    """Resolve a profile ceiling, inferring it from the historical slot ladder when absent."""
+    configured = workload.get("maximumConcurrentTrials")
+    if configured is not None:
+        return (
+            configured
+            if isinstance(configured, int) and not isinstance(configured, bool)
+            else None
+        )
+    slot_counts = matrix.get("trialSlotCounts")
+    if (
+        not isinstance(slot_counts, list)
+        or not slot_counts
+        or any(
+            not isinstance(value, int) or isinstance(value, bool)
+            for value in slot_counts
+        )
+    ):
+        return None
+    return max(slot_counts)
+
+
+def native_overhead_budget_bytes(
+    heap_bytes: int,
+    configured_minimum_bytes: int = 0,
+    resource_policy: dict[str, Any] | None = None,
+) -> int:
+    """Match the runtime's heap-proportional native allowance, with an optional stricter campaign floor."""
+    policy = resource_policy or load_resource_policy()
+    memory_envelope = policy["memoryEnvelope"]
+    return max(
+        heap_bytes // memory_envelope["nativeOverheadDivisor"],
+        memory_envelope["minimumNativeOverheadMiB"] * BYTES_PER_MEBIBYTE,
+        configured_minimum_bytes,
+    )
+
+
+def system_application_reserve_bytes(
+    memory_limit_bytes: int,
+    configured_minimum_bytes: int = 0,
+    resource_policy: dict[str, Any] | None = None,
+) -> int:
+    """Use the same proportional/minimum reserve as Rust, never below the campaign override."""
+    policy = resource_policy or load_resource_policy()
+    memory_envelope = policy["memoryEnvelope"]
+    return max(
+        memory_limit_bytes // memory_envelope["systemApplicationReserveDivisor"],
+        memory_envelope["minimumSystemApplicationReserveMiB"] * BYTES_PER_MEBIBYTE,
+        configured_minimum_bytes,
+    )
 
 
 def planned_resource_budget(
@@ -1439,10 +2168,53 @@ def planned_resource_budget(
     memory = config["resources"]
     runtime = config["runtime"]
     heap = int(runtime["heapBytes"])
-    overhead = int(memory["nativeOverheadPerJvmBytes"])
-    reserve = int(memory["applicationReserveBytes"])
+    resource_policy = load_resource_policy()
+    calibrated_budget_name = resource_policy["trialSlotAdmission"][
+        "calibratedMemoryBudgetEnvironmentVariable"
+    ]
+    calibrated_budget_value = os.environ.get(calibrated_budget_name)
+    calibrated_budget_mib = None
+    if calibrated_budget_value is not None and re.fullmatch(
+        r"[0-9]+", calibrated_budget_value
+    ):
+        parsed_budget_mib = int(calibrated_budget_value)
+        if 0 < parsed_budget_mib <= ((1 << 64) - 1) // BYTES_PER_MEBIBYTE:
+            calibrated_budget_mib = parsed_budget_mib
+
+    admission_policy = resource_policy["trialSlotAdmission"]
+    maximum_admitted_slots = (
+        admission_policy["maximumUncalibratedSlotCapacity"]
+        if calibrated_budget_mib is None
+        else admission_policy["maximumCalibratedSlotCapacity"]
+    )
+    if trial_slot_count > maximum_admitted_slots:
+        raise ValidationError(
+            f"Memory preflight refused {trial_slot_count} Trial slot(s): the shared resource policy "
+            f"allows at most {maximum_admitted_slots} without a reviewed calibration budget."
+        )
+
+    effective_memory_limit = snapshot.get("effectiveMemoryLimitBytes")
+    if (
+        not isinstance(effective_memory_limit, int)
+        or isinstance(effective_memory_limit, bool)
+        or effective_memory_limit <= 0
+    ):
+        raise ValidationError("Cannot start: the effective memory limit is unknown.")
+    overhead = native_overhead_budget_bytes(
+        heap, int(memory["nativeOverheadPerJvmBytes"]), resource_policy
+    )
+    reserve = system_application_reserve_bytes(
+        effective_memory_limit, int(memory["applicationReserveBytes"]), resource_policy
+    )
     planned_runtime_bytes = heap + overhead
-    marginal_trial_slot_bytes = planned_runtime_bytes
+    if calibrated_budget_mib is None:
+        # No calibration: budget each additional logical slot as another whole JVM envelope.
+        marginal_trial_slot_bytes = planned_runtime_bytes
+        marginal_budget_source = "conservative_runtime_envelope"
+    else:
+        marginal_trial_slot_bytes = calibrated_budget_mib * BYTES_PER_MEBIBYTE
+        marginal_budget_source = "campaign_calibration"
+
     planned_additional_trial_bytes = marginal_trial_slot_bytes * max(
         0, trial_slot_count - 1
     )
@@ -1454,30 +2226,28 @@ def planned_resource_budget(
         )
     if available is not None and planned_total > max(0, available):
         raise ValidationError(
-            
-                f"Memory preflight refused the one-JVM point with {trial_slot_count} Trial slot(s): "
-                f"planned runtime, marginal-slot, and reserve budget {planned_total} B "
-                f"exceeds currently available {available} B."
-            
+            f"Memory preflight refused the one-JVM point with {trial_slot_count} Trial slot(s): "
+            f"planned runtime, marginal-slot, and reserve budget {planned_total} B "
+            f"exceeds currently available {available} B."
         )
     if available is not None and available - planned_total < int(
         memory["minimumAvailableMemoryBytes"]
     ):
         raise ValidationError(
-            
-                f"Memory preflight refused the one-JVM point with {trial_slot_count} Trial slot(s): "
-                "the runtime, marginal-slot budget, and application reserve would leave "
-                "less than the configured minimum available memory."
-            
+            f"Memory preflight refused the one-JVM point with {trial_slot_count} Trial slot(s): "
+            "the runtime, marginal-slot budget, and application reserve would leave "
+            "less than the configured minimum available memory."
         )
     return {
         "runtimeProcessCount": 1,
         "trialSlotCount": trial_slot_count,
+        "effectiveMemoryLimitBytes": effective_memory_limit,
         "effectiveAvailableMemoryBytes": available,
         "heapBytes": heap,
         "nativeOverheadBytes": overhead,
         "plannedRuntimeMemoryBytes": planned_runtime_bytes,
         "perAdditionalTrialSlotBytes": marginal_trial_slot_bytes,
+        "perAdditionalTrialSlotBudgetSource": marginal_budget_source,
         "plannedAdditionalTrialMemoryBytes": planned_additional_trial_bytes,
         "applicationReserveBytes": reserve,
         "plannedTotalBytes": planned_total,
@@ -1529,6 +2299,10 @@ def ensure_campaign_config(
         ("UCT", "Random"),
         ("UCT", "UCT"),
     }
+    calibration_policy = load_resource_policy()["memoryCalibration"]
+    required_memory_calibration_kinds = set(calibration_policy["requiredWorkloadKinds"])
+    agent_kind_map = calibration_policy["agentKindMap"]
+    workload_kind_precedence = calibration_policy["workloadKindPrecedence"]
     observed_profiles: dict[str, set[tuple[str, str]]] = defaultdict(set)
     for workload in config["workloads"]:
         workload_id = workload["id"]
@@ -1545,7 +2319,7 @@ def ensure_campaign_config(
             raise ValidationError(
                 f"Workload {workload_id} concurrencyPolicy must be exclusive or bounded-concurrent."
             )
-        maximum_concurrent_trials = workload.get("maximumConcurrentTrials")
+        maximum_concurrent_trials = maximum_concurrent_trials_for(workload, matrix)
         if (
             not isinstance(maximum_concurrent_trials, int)
             or isinstance(maximum_concurrent_trials, bool)
@@ -1557,6 +2331,37 @@ def ensure_campaign_config(
         if (policy == "exclusive") != (maximum_concurrent_trials == 1):
             raise ValidationError(
                 f"Workload {workload_id} maximumConcurrentTrials must be one for exclusive workloads and greater than one for bounded-concurrent workloads."
+            )
+        memory_calibration_kinds = workload.get("memoryCalibrationKinds")
+        assignment_records = workload.get("assignments")
+        observed_agent_kinds = {
+            agent_kind_map[assignment["registeredAgentName"]]
+            for assignment in (
+                assignment_records if isinstance(assignment_records, list) else []
+            )
+            if isinstance(assignment, dict)
+            and assignment.get("registeredAgentName") in agent_kind_map
+        }
+        expected_memory_kind = next(
+            (kind for kind in workload_kind_precedence if kind in observed_agent_kinds),
+            None,
+        )
+        expected_memory_calibration_kinds = (
+            [expected_memory_kind] if expected_memory_kind is not None else []
+        )
+        if require_complete_workload_matrix and (
+            not isinstance(memory_calibration_kinds, list)
+            or not memory_calibration_kinds
+            or any(
+                not isinstance(kind, str)
+                or kind not in required_memory_calibration_kinds
+                for kind in memory_calibration_kinds
+            )
+            or len(memory_calibration_kinds) != len(set(memory_calibration_kinds))
+            or sorted(memory_calibration_kinds) != expected_memory_calibration_kinds
+        ):
+            raise ValidationError(
+                f"Workload {workload_id} memoryCalibrationKinds must match the shared policy's registered-agent mapping."
             )
         roles = workload.get("roles")
         if (
@@ -1824,9 +2629,7 @@ def ensure_campaign_config(
         not isinstance(slot_counts, list)
         or not slot_counts
         or any(
-            not isinstance(value, int)
-            or isinstance(value, bool)
-            or value < 1
+            not isinstance(value, int) or isinstance(value, bool) or value < 1
             for value in slot_counts
         )
         or slot_counts != sorted(set(slot_counts))
@@ -1848,7 +2651,12 @@ def ensure_campaign_config(
             "runtime.profilingMode must be unprofiled, jfr, nmt, or jfr+nmt."
         )
     minimum_cpu_cores = resources.get("minimumCpuParallelismCores")
-    if (
+    if minimum_cpu_cores is None and not require_complete_workload_matrix:
+        # Historical campaigns predate the optional benchmark host-capacity guard. Their
+        # immutable measurements can still be validated; this default is never used to
+        # launch a new campaign from the canonical catalogue.
+        pass
+    elif (
         not isinstance(minimum_cpu_cores, int)
         or isinstance(minimum_cpu_cores, bool)
         or minimum_cpu_cores < 1
@@ -1902,6 +2710,43 @@ def load_and_resolve_config(
                 f"Workload {workload['id']} source file does not match its pinned SHA-256."
             )
         workload["sourcePath"] = str(source_path)
+    extension_value = getattr(overrides, "extend_campaign", None)
+    extension_directory = Path(extension_value).resolve() if extension_value else None
+    campaign_id_override = getattr(overrides, "campaign_id", None)
+    if extension_directory is not None and campaign_id_override is not None:
+        raise ValidationError(
+            "--campaign-id cannot be combined with --extend-campaign."
+        )
+    if extension_directory is not None:
+        extension_manifest_path = extension_directory / "campaign-manifest.json"
+        if not extension_manifest_path.is_file():
+            raise ValidationError(
+                f"Campaign extension manifest does not exist: {extension_manifest_path}."
+            )
+        extension_manifest = validate_campaign_manifest_schema(
+            load_json(extension_manifest_path)
+        )
+        extension_campaign_id = extension_manifest.get("campaignId")
+        if (
+            not isinstance(extension_campaign_id, str)
+            or not re.fullmatch(
+                r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", extension_campaign_id
+            )
+            or extension_directory.name != extension_campaign_id
+        ):
+            raise ValidationError(
+                "--extend-campaign must point to a campaign directory whose name matches its safe campaignId."
+            )
+        resolved["campaign"]["id"] = extension_campaign_id
+    if campaign_id_override is not None:
+        if not isinstance(campaign_id_override, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", campaign_id_override
+        ):
+            raise ValidationError(
+                "--campaign-id must be a 1-80 character identifier beginning with a letter or digit and containing only letters, digits, hyphens, or underscores."
+            )
+        resolved["campaign"]["id"] = campaign_id_override
+
     runtime = resolved["runtime"]
     java_value = runtime["javaExecutable"]
     java_path = Path(java_value)
@@ -1926,6 +2771,12 @@ def load_and_resolve_config(
         if output_directory.is_absolute()
         else (root / output_directory).resolve()
     )
+    if extension_directory is not None:
+        if overrides.output_dir:
+            raise ValidationError(
+                "--output-dir cannot be combined with --extend-campaign; the existing campaign directory determines the output path."
+            )
+        resolved["campaign"]["outputDirectory"] = str(extension_directory.parent)
     matrix = resolved["matrix"]
     if overrides.repetitions is not None:
         matrix["repetitions"] = overrides.repetitions
@@ -1952,17 +2803,26 @@ def load_and_resolve_config(
             raise ValidationError(
                 f"Requested slot counts {unknown} are not in the configured ladder {matrix['trialSlotCounts']}."
             )
-        selected = set(requested)
-        matrix["trialSlotCounts"] = [
-            value for value in matrix["trialSlotCounts"] if value in selected
-        ]
-        if (
-            any(value > 1 for value in matrix["trialSlotCounts"])
-            and 1 not in matrix["trialSlotCounts"]
-        ):
-            raise ValidationError(
-                "--slots must include 1 when selecting multi-slot points so each workload has a paired baseline."
-            )
+        if extension_directory is not None:
+            # Keep the full configured ladder in the persisted campaign config. The
+            # extension planner uses this selection only to append the requested points.
+            overrides.extension_slot_counts = requested
+        else:
+            selected = set(requested)
+            matrix["trialSlotCounts"] = [
+                value for value in matrix["trialSlotCounts"] if value in selected
+            ]
+            if (
+                any(value > 1 for value in matrix["trialSlotCounts"])
+                and 1 not in matrix["trialSlotCounts"]
+            ):
+                raise ValidationError(
+                    "--slots must include 1 when selecting multi-slot points so each workload has a paired baseline."
+                )
+    elif extension_directory is not None:
+        raise ValidationError(
+            "--extend-campaign requires --slots to select missing slot counts."
+        )
     if overrides.workloads:
         selected = set(overrides.workloads.split(","))
         resolved["workloads"] = [
@@ -2076,9 +2936,7 @@ def expand_matrix(config: dict[str, Any]) -> list[dict[str, Any]]:
                 )
             workload_slot_counts = [1]
         elif concurrency_policy == "bounded-concurrent":
-            maximum_concurrent_trials = workload.get("maximumConcurrentTrials")
-            if maximum_concurrent_trials is None:
-                maximum_concurrent_trials = max(configured_slots)
+            maximum_concurrent_trials = maximum_concurrent_trials_for(workload, matrix)
             if (
                 not isinstance(maximum_concurrent_trials, int)
                 or isinstance(maximum_concurrent_trials, bool)
@@ -2126,6 +2984,7 @@ def run_fingerprint(
     point: dict[str, Any],
     java_version: str,
     jar_hash: str,
+    workload_catalogue_fingerprint: str | None = None,
 ) -> str:
     relevant = {
         "schemaVersion": SCHEMA_VERSION,
@@ -2137,6 +2996,7 @@ def run_fingerprint(
             "ludiiVersion": config["runtime"]["ludiiVersion"],
             "jvmArguments": config["runtime"]["jvmArguments"],
             "jarSha256": jar_hash,
+            "workloadCatalogueAndRuntimeJarsSha256": workload_catalogue_fingerprint,
         },
         "resources": config["resources"],
     }
@@ -2158,7 +3018,9 @@ def build_driver_configuration(
         "runDirectory": str(run_directory.resolve()),
         "workload": {
             "id": workload["id"],
-            "maximumConcurrentTrials": workload["maximumConcurrentTrials"],
+            "maximumConcurrentTrials": maximum_concurrent_trials_for(
+                workload, config["matrix"]
+            ),
             "sourcePath": workload["sourcePath"],
             "sourceSha256": workload["sourceSha256"],
             "maxTurnsPerPlayer": workload["maxTurnsPerPlayer"],
@@ -2256,17 +3118,85 @@ def find_validated_completed_run(
         return False
 
 
+def flatten_runtime_identity(value: Any, prefix: str = "") -> dict[str, Any]:
+    """Flatten a runtime identity into stable dotted field paths for diagnostics."""
+    if isinstance(value, dict):
+        flattened: dict[str, Any] = {}
+        for key in sorted(value):
+            child_prefix = f"{prefix}.{key}" if prefix else str(key)
+            flattened.update(flatten_runtime_identity(value[key], child_prefix))
+        return flattened
+    return {prefix or "<root>": value}
+
+
+def runtime_identity_differences(
+    expected: dict[str, Any], actual: dict[str, Any]
+) -> list[tuple[str, Any, Any]]:
+    """Describe identity drift without weakening the runtime compatibility gate."""
+    expected_fields = flatten_runtime_identity(expected)
+    actual_fields = flatten_runtime_identity(actual)
+    differences = []
+    for field in sorted(set(expected_fields) | set(actual_fields)):
+        expected_value = expected_fields.get(field, "<missing>")
+        actual_value = actual_fields.get(field, "<missing>")
+        if expected_value != actual_value:
+            differences.append((field, expected_value, actual_value))
+    return differences
+
+
+def format_runtime_identity_differences(
+    differences: list[tuple[str, Any, Any]], *, maximum_fields: int = 12
+) -> str:
+    """Format a concise, actionable list of changed runtime identity fields."""
+
+    def render(value: Any) -> str:
+        serialized = json.dumps(value, sort_keys=True, separators=(",", ":"))
+        return serialized if len(serialized) <= 120 else serialized[:117] + "..."
+
+    rendered = [
+        f"{field}: baseline={render(expected)}, current={render(actual)}"
+        for field, expected, actual in differences[:maximum_fields]
+    ]
+    remaining = len(differences) - len(rendered)
+    if remaining > 0:
+        rendered.append(f"... and {remaining} additional changed field(s)")
+    return "; ".join(rendered) if rendered else "no field-level differences found"
+
+
 def run_campaign(
     config: dict[str, Any],
     config_path: Path,
     dry_run: bool,
     no_resume: bool,
     stop_on_error: bool,
+    extend_campaign_directory: Path | None = None,
+    extension_slot_counts: list[int] | None = None,
 ) -> Path | None:
     root = Path(config["runtime"]["repositoryRoot"])
     output_root = Path(config["campaign"]["outputDirectory"])
-    campaign_directory = output_root / config["campaign"]["id"]
-    points = expand_matrix(config)
+    campaign_directory = (
+        extend_campaign_directory.resolve()
+        if extend_campaign_directory is not None
+        else output_root / config["campaign"]["id"]
+    )
+    extension_manifest: dict[str, Any] | None = None
+    extension_is_first_append = False
+    if extend_campaign_directory is not None:
+        if no_resume:
+            raise ValidationError(
+                "--no-resume cannot be combined with --extend-campaign."
+            )
+        if not extension_slot_counts:
+            raise ValidationError(
+                "Campaign extension requires one or more selected slot counts."
+            )
+        points, extension_manifest, extension_is_first_append = (
+            prepare_campaign_extension(
+                config, campaign_directory, extension_slot_counts
+            )
+        )
+    else:
+        points = expand_matrix(config)
     java_executable = Path(config["runtime"]["javaExecutable"])
     runtime_library_directory = Path(config["runtime"]["runtimeLibraryDirectory"])
     cargo_manifest = Path(config["runtime"]["cargoManifest"])
@@ -2285,6 +3215,34 @@ def run_campaign(
                 raise
             budgets[trial_slot_count] = {"status": "refused", "reason": str(error)}
 
+    is_extension = extend_campaign_directory is not None
+    memory_admission_signature = (
+        extension_memory_admission_signature(
+            budgets, extension_slot_counts or active_slot_counts
+        )
+        if is_extension
+        else None
+    )
+    if is_extension and memory_admission_signature is not None:
+        if extension_manifest is None or not extension_manifest.get("extensionHistory"):
+            raise ValidationError(
+                "Campaign extension has no persisted extension history."
+            )
+        recorded_signature = extension_manifest["extensionHistory"][-1].get(
+            "memoryAdmission"
+        )
+        if extension_is_first_append:
+            if recorded_signature is not None:
+                raise ValidationError(
+                    "New campaign extension unexpectedly contains a prior memory-admission signature."
+                )
+        elif recorded_signature != memory_admission_signature:
+            raise ValidationError(
+                "Memory-admission settings differ from the original extension. Keep the same "
+                "VOLVELLE_TRIAL_SLOT_MEMORY_MIB value, JVM heap, native overhead, application "
+                "reserve, and effective memory limit when resuming this campaign."
+            )
+
     if dry_run:
         try:
             java_version = detect_java_version(java_executable)
@@ -2302,16 +3260,30 @@ def run_campaign(
             raise ValidationError(
                 f"Ludii runtime JAR is missing from the installed runtime distribution: {ludii_jar}"
             )
+        workload_catalogue = verify_packaged_workload_catalogue(
+            runtime_library_directory,
+            root / "scripts" / "backend-validation" / "workload-catalogue.json",
+        )
         if not cargo_manifest.is_file():
             raise ValidationError(
                 f"Rust Cargo manifest does not exist: {cargo_manifest}"
             )
         java_version = detect_java_version(java_executable)
         environment = detect_environment(root, java_executable, ludii_jar, config)
+        environment["runtime"]["workloadCatalogue"] = workload_catalogue
 
     print(f"Campaign: {config['campaign']['id']}")
     print(f"Output:   {campaign_directory}")
     print(f"Points:   {len(points)}")
+    prepared_workloads = [
+        item["id"] for item in config["workloads"] if item.get("status") != "verified"
+    ]
+    if prepared_workloads:
+        print(
+            "Workload verification gate: DRY-RUN ONLY — real execution is blocked until "
+            "these profiles are reviewed and marked verified: "
+            + ", ".join(sorted(prepared_workloads))
+        )
     for workload in config["workloads"]:
         workload_points = [
             point["trialSlotCount"]
@@ -2345,8 +3317,11 @@ def run_campaign(
         else:
             print(f"  slots-{trial_slot_count}: REFUSED — {budget['reason']}")
     policy_errors = cpu_parallelism_policy_errors(config, resource_snapshot)
+    policy_errors.extend(saturation_execution_policy_errors(config, resource_snapshot))
     policy_errors.extend(
-        saturation_execution_policy_errors(config, resource_snapshot)
+        budget["reason"]
+        for budget in budgets.values()
+        if budget.get("status") != "approved"
     )
     if policy_errors:
         print("Campaign execution policy: BLOCKED — " + "; ".join(policy_errors))
@@ -2387,7 +3362,108 @@ def run_campaign(
         source_hashes[workload["id"]] = normalized_hash
 
     config_hash = sha256_bytes(canonical_json_bytes(config))
-    if campaign_directory.exists():
+    runtime_record = {
+        "javaVersion": java_version,
+        "ludiiJarSha256": environment["runtime"]["ludiiJarSha256"],
+        "workloadCatalogue": workload_catalogue,
+        "profilingMode": config["runtime"].get("profilingMode", "unprofiled"),
+        "jvmArguments": config["runtime"]["jvmArguments"],
+    }
+    if is_extension:
+        if extension_manifest is None:
+            raise ValidationError(
+                "Internal error: campaign extension manifest was not prepared."
+            )
+        manifest = extension_manifest
+        if manifest.get("sourceHashes") != source_hashes:
+            raise ValidationError(
+                "Workload source hashes differ from the existing campaign; extension is refused."
+            )
+        recorded_runtime = manifest.get("runtime", {})
+        if recorded_runtime != runtime_record:
+            differences = runtime_identity_differences(
+                recorded_runtime if isinstance(recorded_runtime, dict) else {},
+                runtime_record,
+            )
+            details = format_runtime_identity_differences(differences)
+            raise ValidationError(
+                "Runtime identity differs from the existing campaign. "
+                f"Changed fields: {details}. Rebuild or restore the exact original runtime; "
+                "do not bypass this check because paired performance results require the same runtime."
+            )
+        if manifest.get("architectureApprovalCommit") != approval["architectureCommit"]:
+            raise ValidationError(
+                "Architecture approval commit differs from the existing campaign; extension is refused."
+            )
+        for entry in manifest["points"]:
+            point_workload = workload_by_id.get(entry.get("workloadId"))
+            if point_workload is None:
+                raise ValidationError(
+                    f"Existing campaign references unknown workload {entry.get('workloadId')!r}."
+                )
+            fingerprint_point = {
+                **{
+                    field: entry[field]
+                    for field in (
+                        "workloadId",
+                        "mode",
+                        "runtimeProcessCount",
+                        "trialSlotCount",
+                        "repetition",
+                        "measuredTrialCount",
+                        "warmupTrialCount",
+                    )
+                },
+                "trialSeeds": entry["trialSeeds"],
+                "warmupTrialSeeds": entry["warmupTrialSeeds"],
+            }
+            expected_fingerprint = run_fingerprint(
+                config,
+                point_workload,
+                fingerprint_point,
+                java_version,
+                environment["runtime"]["ludiiJarSha256"],
+                sha256_bytes(canonical_json_bytes(workload_catalogue)),
+            )
+            recorded_fingerprint = entry.get("configurationFingerprint")
+            if (
+                recorded_fingerprint is not None
+                and recorded_fingerprint != expected_fingerprint
+            ):
+                raise ValidationError(
+                    "An existing campaign point fingerprint differs under the current runtime; extension is refused."
+                )
+        extension_history = manifest.get("extensionHistory", [])
+        extension_number = len(extension_history)
+        if extension_number < 1:
+            raise ValidationError("Campaign extension history was not persisted.")
+        if memory_admission_signature is None:
+            raise ValidationError(
+                "The eight-slot extension requires an approved calibrated memory-admission budget."
+            )
+        recorded_signature = extension_history[-1].get("memoryAdmission")
+        if (
+            recorded_signature is not None
+            and recorded_signature != memory_admission_signature
+        ):
+            raise ValidationError(
+                "Memory-admission settings differ from the original extension; refusing to mix runs."
+            )
+        extension_history[-1]["memoryAdmission"] = memory_admission_signature
+        extension_history[-1]["environmentFile"] = (
+            f"extension-environment-{extension_number:02d}.json"
+        )
+        atomic_write_json(
+            campaign_directory / extension_history[-1]["environmentFile"], environment
+        )
+        if extension_is_first_append:
+            preserve_baseline_campaign_reports(
+                campaign_directory, extension_history[-1]
+            )
+        manifest["updatedAt"] = utc_now()
+        atomic_write_json(campaign_directory / "configuration.json", config)
+        atomic_write_json(campaign_directory / "campaign-manifest.json", manifest)
+    elif campaign_directory.exists():
         manifest_path = campaign_directory / "campaign-manifest.json"
         if no_resume:
             raise ValidationError(
@@ -2407,17 +3483,8 @@ def run_campaign(
             raise ValidationError(
                 "Existing campaign manifest does not contain the expected seed-plan points; start a new campaign."
             )
-        identity_fields = (
-            "workloadId",
-            "mode",
-            "runtimeProcessCount",
-            "trialSlotCount",
-            "repetition",
-            "measuredTrialCount",
-            "warmupTrialCount",
-        )
         for point, entry in zip(points, manifest_points, strict=True):
-            if any(entry.get(field) != point.get(field) for field in identity_fields):
+            if campaign_point_identity(entry) != campaign_point_identity(point):
                 raise ValidationError(
                     "Existing campaign point matrix differs; start a new campaign."
                 )
@@ -2432,33 +3499,38 @@ def run_campaign(
                 "Persisted warm-up seed plan",
             )
         validate_paired_seed_plans(points)
-        manifest["resumeHistory"].append(
+        manifest.setdefault("resumeHistory", []).append(
             {
                 "at": utc_now(),
                 "reason": "operator resumed campaign with persisted random seed plan",
             }
         )
         manifest["updatedAt"] = utc_now()
+        manifest["sourceHashes"] = source_hashes
+        manifest["runtime"] = runtime_record
+        manifest["architectureApprovalCommit"] = approval["architectureCommit"]
+        atomic_write_json(campaign_directory / "configuration.json", config)
+        atomic_write_json(campaign_directory / "environment.json", environment)
+        atomic_write_json(campaign_directory / "architecture-approval.json", approval)
+        atomic_write_json(campaign_directory / "campaign-manifest.json", manifest)
     else:
         attach_trial_seed_plans(points)
         campaign_directory.mkdir(parents=True, exist_ok=False)
         manifest = make_campaign_manifest(config, config_hash, points)
-    manifest["sourceHashes"] = source_hashes
-    manifest["runtime"] = {
-        "javaVersion": java_version,
-        "ludiiJarSha256": environment["runtime"]["ludiiJarSha256"],
-        "profilingMode": config["runtime"].get("profilingMode", "unprofiled"),
-        "jvmArguments": config["runtime"]["jvmArguments"],
-    }
-    manifest["architectureApprovalCommit"] = approval["architectureCommit"]
-    atomic_write_json(campaign_directory / "configuration.json", config)
-    atomic_write_json(campaign_directory / "environment.json", environment)
-    atomic_write_json(campaign_directory / "architecture-approval.json", approval)
-    atomic_write_json(campaign_directory / "campaign-manifest.json", manifest)
+        manifest["sourceHashes"] = source_hashes
+        manifest["runtime"] = runtime_record
+        manifest["architectureApprovalCommit"] = approval["architectureCommit"]
+        atomic_write_json(campaign_directory / "configuration.json", config)
+        atomic_write_json(campaign_directory / "environment.json", environment)
+        atomic_write_json(campaign_directory / "architecture-approval.json", approval)
+        atomic_write_json(campaign_directory / "campaign-manifest.json", manifest)
 
     manifest_points = manifest["points"]
-    for point_index, point in enumerate(points):
-        entry = manifest_points[point_index]
+    entries_by_identity = {
+        campaign_point_identity(entry): entry for entry in manifest_points
+    }
+    for point in points:
+        entry = entries_by_identity[campaign_point_identity(point)]
         workload = workload_by_id[point["workloadId"]]
         trial_slot_count = int(point["trialSlotCount"])
         fingerprint = run_fingerprint(
@@ -2467,6 +3539,7 @@ def run_campaign(
             point,
             java_version,
             environment["runtime"]["ludiiJarSha256"],
+            sha256_bytes(canonical_json_bytes(workload_catalogue)),
         )
         entry["configurationFingerprint"] = fingerprint
         run_directory = (
@@ -4232,6 +5305,416 @@ def percentile(values: list[float], quantile: float) -> float | None:
     )
 
 
+def nearest_rank_percentile(values: list[float], quantile: float) -> float | None:
+    """Return the conservative nearest-rank percentile without interpolating below a sample."""
+    if not values:
+        return None
+    if not 0 < quantile <= 1:
+        raise ValueError("quantile must be in the interval (0, 1].")
+    ordered = sorted(values)
+    index = max(0, math.ceil(quantile * len(ordered)) - 1)
+    return float(ordered[index])
+
+
+def collect_memory_measurement(
+    run_directory: Path, run: dict[str, Any]
+) -> dict[str, int]:
+    """Collect peak JVM heap+non-heap and runtime RSS only during the measured interval."""
+    driver_result = run.get("driverResult")
+    if not isinstance(driver_result, dict):
+        raise ValidationError(
+            f"{run_directory}: missing driverResult for memory calibration."
+        )
+    started = driver_result.get("measurementStartedAtUnixMilliseconds")
+    finished = driver_result.get("measurementFinishedAtUnixMilliseconds")
+    if (
+        not isinstance(started, int)
+        or isinstance(started, bool)
+        or not isinstance(finished, int)
+        or isinstance(finished, bool)
+        or finished <= started
+    ):
+        raise ValidationError(
+            f"{run_directory}: invalid measured interval for memory calibration."
+        )
+
+    runtime_samples = []
+    for event_path in sorted((run_directory / "events").glob("runtime-*.jsonl")):
+        for event in read_jsonl(event_path):
+            sample_time = event.get("wallClockUnixMilliseconds")
+            metrics = event.get("runtimeMetrics")
+            if (
+                event.get("eventType") == "runtime_sample"
+                and isinstance(sample_time, int)
+                and started <= sample_time <= finished
+                and isinstance(metrics, dict)
+            ):
+                heap = metrics.get("heap")
+                non_heap = metrics.get("nonHeap")
+                heap_used = heap.get("usedBytes") if isinstance(heap, dict) else None
+                non_heap_used = (
+                    non_heap.get("usedBytes") if isinstance(non_heap, dict) else None
+                )
+                if (
+                    isinstance(heap_used, int)
+                    and not isinstance(heap_used, bool)
+                    and heap_used >= 0
+                    and isinstance(non_heap_used, int)
+                    and not isinstance(non_heap_used, bool)
+                    and non_heap_used >= 0
+                ):
+                    runtime_samples.append((heap_used, non_heap_used))
+    if not runtime_samples:
+        raise ValidationError(
+            f"{run_directory}: no JVM heap/non-heap samples in measured interval."
+        )
+
+    resource_path = run_directory / "resources-50ms.csv"
+    if not resource_path.is_file():
+        raise ValidationError(
+            f"{run_directory}: missing resources-50ms.csv for memory calibration."
+        )
+    with resource_path.open("r", encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    rss_samples = [
+        row
+        for row in unique_resource_samples(rows)
+        if row.get("phase") == "measured"
+        and row.get("processTreeRssSampleComplete", "").lower() == "true"
+        and row.get("simulationRuntimeRssBytes", "").isdigit()
+        and int(row["simulationRuntimeRssBytes"]) > 0
+    ]
+    if not rss_samples:
+        raise ValidationError(
+            f"{run_directory}: no complete runtime RSS samples in measured interval."
+        )
+    return {
+        "peakHeapUsedBytes": max(heap for heap, _ in runtime_samples),
+        "peakNonHeapUsedBytes": max(non_heap for _, non_heap in runtime_samples),
+        "peakHeapPlusNonHeapUsedBytes": max(
+            heap + non_heap for heap, non_heap in runtime_samples
+        ),
+        "peakRuntimeRssBytes": max(
+            int(row["simulationRuntimeRssBytes"]) for row in rss_samples
+        ),
+        "jvmSampleCount": len(runtime_samples),
+        "runtimeRssSampleCount": len(rss_samples),
+    }
+
+
+def derive_marginal_memory_budget(
+    measurements: dict[str, dict[int, dict[int, dict[str, int]]]],
+    policy: dict[str, Any],
+) -> dict[str, Any]:
+    """Derive a conservative per-slot budget from paired workload/repetition measurements."""
+    calibration = policy["memoryCalibration"]
+    slot_counts = calibration["slotCounts"]
+    minimum_repetitions = calibration["minimumRepetitions"]
+    percentile_value = float(calibration["percentile"])
+    percentile_method = calibration["percentileMethod"]
+    comparison_aggregation = calibration["comparisonAggregation"]
+    safety_factor = float(calibration["safetyFactor"])
+    required_kinds = set(calibration["requiredWorkloadKinds"])
+
+    if not measurements:
+        raise ValidationError("No workload memory measurements were supplied.")
+    observed_kinds = {
+        kind
+        for record in measurements.values()
+        for kind in record.get("memoryCalibrationKinds", [])
+    }
+    missing_kinds = sorted(required_kinds - observed_kinds)
+    if missing_kinds:
+        raise ValidationError(
+            "Memory calibration is missing representative workload kinds: "
+            + ", ".join(missing_kinds)
+        )
+
+    workload_reports = []
+    workload_p95_estimates: list[float] = []
+    for workload_id, record in sorted(measurements.items()):
+        runs = record.get("runs", {})
+        repetitions = sorted(runs)
+        if len(repetitions) < minimum_repetitions:
+            raise ValidationError(
+                f"Workload {workload_id} has {len(repetitions)} repetitions; {minimum_repetitions} are required."
+            )
+        workload_candidates: list[float] = []
+        comparisons = []
+        repetition_summaries = []
+        for repetition in repetitions:
+            by_slot = runs[repetition]
+            missing_slots = sorted(set(slot_counts) - set(by_slot))
+            if missing_slots:
+                raise ValidationError(
+                    f"Workload {workload_id} repetition {repetition} is missing calibration slot counts {missing_slots}."
+                )
+            repetition_candidates: list[float] = []
+            for lower_index, lower_slots in enumerate(slot_counts):
+                for upper_slots in slot_counts[lower_index + 1 :]:
+                    lower = by_slot[lower_slots]
+                    upper = by_slot[upper_slots]
+                    divisor = upper_slots - lower_slots
+                    heap_delta = (
+                        upper["peakHeapPlusNonHeapUsedBytes"]
+                        - lower["peakHeapPlusNonHeapUsedBytes"]
+                    )
+                    rss_delta = (
+                        upper["peakRuntimeRssBytes"] - lower["peakRuntimeRssBytes"]
+                    )
+                    heap_slope = max(0.0, heap_delta / divisor)
+                    rss_slope = max(0.0, rss_delta / divisor)
+                    candidate = max(heap_slope, rss_slope)
+                    repetition_candidates.append(candidate)
+                    comparisons.append(
+                        {
+                            "repetition": repetition,
+                            "fromSlots": lower_slots,
+                            "toSlots": upper_slots,
+                            "heapPlusNonHeapDeltaBytes": heap_delta,
+                            "heapPlusNonHeapBytesPerAdditionalSlot": heap_slope,
+                            "runtimeRssDeltaBytes": rss_delta,
+                            "runtimeRssBytesPerAdditionalSlot": rss_slope,
+                            "conservativeBytesPerAdditionalSlot": candidate,
+                        }
+                    )
+            if not repetition_candidates:
+                raise ValidationError(
+                    f"Workload {workload_id} repetition {repetition} produced no slot-pair comparisons."
+                )
+            # The three pairwise slopes in one repetition share the same 1/2/4 runs
+            # and are correlated. Collapse them before treating repetitions as the
+            # statistical sample population.
+            if comparison_aggregation == "maximum-per-repetition":
+                repetition_candidate = max(repetition_candidates)
+            else:
+                raise ValidationError(
+                    f"Unsupported memory comparison aggregation: {comparison_aggregation}."
+                )
+            worst_repetition_candidate = repetition_candidate
+            workload_candidates.append(worst_repetition_candidate)
+            repetition_summaries.append(
+                {
+                    "repetition": repetition,
+                    "pairwiseComparisonCount": len(repetition_candidates),
+                    "worstMarginalBytesPerAdditionalSlot": worst_repetition_candidate,
+                }
+            )
+        if percentile_method == "nearest-rank":
+            p95 = nearest_rank_percentile(workload_candidates, percentile_value)
+        else:
+            raise ValidationError(
+                f"Unsupported memory calibration percentile method: {percentile_method}."
+            )
+        if p95 is None:
+            raise ValidationError(
+                f"Workload {workload_id} produced no marginal memory observations."
+            )
+        workload_p95_estimates.append(p95)
+        measurements_by_repetition = [
+            {
+                "repetition": repetition,
+                "slots": {str(slot): runs[repetition][slot] for slot in slot_counts},
+            }
+            for repetition in repetitions
+        ]
+        workload_reports.append(
+            {
+                "workloadId": workload_id,
+                "memoryCalibrationKinds": sorted(
+                    record.get("memoryCalibrationKinds", [])
+                ),
+                "repetitionCount": len(repetitions),
+                "marginalSampleCount": len(workload_candidates),
+                "pairwiseComparisonCount": len(comparisons),
+                "marginalP95BytesPerSlot": math.ceil(p95),
+                "marginalSamplesByRepetition": repetition_summaries,
+                "measurementsByRepetition": measurements_by_repetition,
+                "comparisons": comparisons,
+            }
+        )
+
+    # Use the highest per-workload percentile, not a pooled percentile that could hide a
+    # memory-heavy UCT profile behind several lower-footprint Random workloads.
+    global_p95 = max(workload_p95_estimates) if workload_p95_estimates else None
+    if global_p95 is None:
+        raise ValidationError(
+            "Memory calibration produced no marginal memory observations."
+        )
+    if global_p95 <= 0:
+        raise ValidationError(
+            "Memory calibration did not observe positive marginal memory growth; "
+            "a non-zero per-slot budget cannot be defensibly derived."
+        )
+    recommended_bytes = math.ceil(global_p95 * safety_factor)
+    recommended_mib = math.ceil(recommended_bytes / BYTES_PER_MEBIBYTE)
+    admission = policy["trialSlotAdmission"]
+    return {
+        "method": "paired fixed-work marginal peak; per slot-pair maximum of JVM heap+non-heap delta and runtime RSS delta; non-positive deltas floored at zero; worst slot-pair slope within each repetition; nearest-rank percentile across independent repetitions; highest per-workload percentile selected",
+        "percentileMethod": percentile_method,
+        "comparisonAggregation": comparison_aggregation,
+        "sampleUnit": "one worst slot-pair slope per independent workload repetition",
+        "slotCounts": list(slot_counts),
+        "minimumRepetitions": minimum_repetitions,
+        "percentile": percentile_value,
+        "safetyFactor": safety_factor,
+        "worstWorkloadMarginalP95BytesPerSlot": math.ceil(global_p95),
+        "recommendedPerTrialSlotBudgetBytes": recommended_bytes,
+        "recommendedPerTrialSlotBudgetMiB": recommended_mib,
+        "environmentVariable": admission["calibratedMemoryBudgetEnvironmentVariable"],
+        "operatorOptIn": f"{admission['calibratedMemoryBudgetEnvironmentVariable']}={recommended_mib}",
+        "workloads": workload_reports,
+        "status": "ready_for_operator_review_not_automatically_approved",
+    }
+
+
+def build_memory_calibration_report(campaign_directory: Path) -> dict[str, Any]:
+    """Validate and summarize a complete one-JVM 1/2/4 fixed-work calibration campaign."""
+    policy = load_resource_policy()
+    validation = validate_campaign(campaign_directory)
+    if not validation.get("eligibleForAnalysis"):
+        raise ValidationError(
+            "Memory calibration requires a fully validated campaign; run validation first and resolve all errors."
+        )
+    manifest = validate_campaign_manifest_schema(
+        load_json(campaign_directory / "campaign-manifest.json")
+    )
+    configuration = load_json(campaign_directory / "configuration.json")
+    calibration = policy["memoryCalibration"]
+    if calibration.get("mode") != "fixed-work":
+        raise ValidationError(
+            "The resource policy memoryCalibration.mode must be fixed-work."
+        )
+    expected_profiling = calibration.get("profilingMode", "unprofiled")
+    if manifest.get("runtime", {}).get("profilingMode") != expected_profiling:
+        raise ValidationError(
+            f"Memory calibration requires profiling mode {expected_profiling!r}."
+        )
+    matrix = configuration.get("matrix", {})
+    if "fixed-work" not in matrix.get("modes", []):
+        raise ValidationError(
+            "Memory calibration campaign configuration does not include fixed-work mode."
+        )
+    configured_repetitions = matrix.get("repetitions")
+    minimum_repetitions = calibration["minimumRepetitions"]
+    if (
+        not isinstance(configured_repetitions, int)
+        or configured_repetitions < minimum_repetitions
+    ):
+        raise ValidationError(
+            f"Memory calibration requires at least {minimum_repetitions} campaign repetitions."
+        )
+
+    slot_counts = calibration["slotCounts"]
+    required_slot_counts = calibration["requiredSlotCounts"]
+    if not set(slot_counts).issubset(set(matrix.get("trialSlotCounts", []))):
+        raise ValidationError(
+            f"Memory calibration requires configured slot counts {slot_counts}."
+        )
+    if not set(required_slot_counts).issubset(slot_counts):
+        raise ValidationError(
+            "Memory calibration requiredSlotCounts must be included in slotCounts."
+        )
+    workloads = {item["id"]: item for item in configuration["workloads"]}
+    points = manifest.get("points", [])
+    if any(point.get("mode") != "fixed-work" for point in points):
+        raise ValidationError(
+            "Memory calibration campaign must contain fixed-work points only."
+        )
+    observed_slot_counts = {point.get("trialSlotCount") for point in points}
+    additional_slot_counts = observed_slot_counts - set(slot_counts)
+    if any(
+        not isinstance(slot, int) or slot <= max(slot_counts)
+        for slot in additional_slot_counts
+    ):
+        raise ValidationError(
+            "Only higher-slot fixed-work extensions may accompany the 1/2/4 memory calibration points."
+        )
+    # A later fixed-work extension may append 8-slot points to the same campaign.
+    # Keep the calibration estimator anchored to the original 1/2/4 sample ladder.
+    selected_points = [
+        point for point in points if point.get("trialSlotCount") in set(slot_counts)
+    ]
+
+    expected_points = {
+        (workload_id, repetition, slot_count)
+        for workload_id in workloads
+        for repetition in range(1, configured_repetitions + 1)
+        for slot_count in slot_counts
+    }
+    observed_points = {
+        (point.get("workloadId"), point.get("repetition"), point.get("trialSlotCount"))
+        for point in selected_points
+    }
+    if observed_points != expected_points:
+        missing_points = sorted(expected_points - observed_points)[:10]
+        unexpected_points = sorted(observed_points - expected_points)[:10]
+        raise ValidationError(
+            "Memory calibration requires complete workload/repetition/slot coverage; "
+            f"missing={missing_points}, unexpected={unexpected_points}."
+        )
+
+    measurements: dict[str, dict[str, Any]] = {}
+    for point in selected_points:
+        workload_id = point["workloadId"]
+        if workload_id not in workloads:
+            raise ValidationError(
+                f"Campaign point references unknown workload {workload_id}."
+            )
+        slot_count = point["trialSlotCount"]
+        if slot_count not in slot_counts:
+            continue
+        run_directory = campaign_directory / point["runDirectory"]
+        run = load_json(run_directory / "run.json")
+        if (
+            run.get("status") != "completed"
+            or run.get("profilingMode") != expected_profiling
+        ):
+            raise ValidationError(
+                f"{run_directory}: memory calibration requires completed, {expected_profiling} runs."
+            )
+        workload = workloads[workload_id]
+        kinds = workload.get("memoryCalibrationKinds")
+        if (
+            not isinstance(kinds, list)
+            or not kinds
+            or any(not isinstance(kind, str) for kind in kinds)
+        ):
+            raise ValidationError(
+                f"Workload {workload_id} does not declare memoryCalibrationKinds."
+            )
+        observed = collect_memory_measurement(run_directory, run)
+        repetition = int(point["repetition"])
+        workload_measurements = measurements.setdefault(
+            workload_id, {"memoryCalibrationKinds": sorted(kinds), "runs": {}}
+        )
+        repetition_measurements = workload_measurements["runs"].setdefault(
+            repetition, {}
+        )
+        if slot_count in repetition_measurements:
+            raise ValidationError(
+                f"Duplicate memory calibration point for {workload_id}, repetition {repetition}, slots {slot_count}."
+            )
+        repetition_measurements[slot_count] = observed
+
+    derived = derive_marginal_memory_budget(measurements, policy)
+    return {
+        "schemaVersion": SCHEMA_VERSION,
+        "campaignId": manifest.get("campaignId"),
+        "generatedAt": utc_now(),
+        "campaignValidation": {
+            "eligibleForAnalysis": True,
+            "validatedPointCount": validation.get("validatedPointCount"),
+            "completedPointCount": validation.get("completedPointCount"),
+        },
+        "resourcePolicySha256": sha256_file(RESOURCE_POLICY_PATH),
+        "runtimeProcessCount": 1,
+        "profilingMode": expected_profiling,
+        "trialSeedPairingValidated": True,
+        "calibration": derived,
+    }
+
+
 def repetition_statistics(values: list[float]) -> dict[str, float | int | None]:
     if not values:
         return {
@@ -5785,8 +7268,18 @@ def command_run(args: argparse.Namespace) -> int:
             "Workloads are not executable until their exact configuration is reviewed: "
             + ", ".join(sorted(unreviewed))
         )
+    extend_campaign_value = getattr(args, "extend_campaign", None)
+    extend_campaign_directory = (
+        Path(extend_campaign_value).resolve() if extend_campaign_value else None
+    )
     campaign = run_campaign(
-        config, Path(args.config), args.dry_run, args.no_resume, args.stop_on_error
+        config,
+        Path(args.config),
+        args.dry_run,
+        args.no_resume,
+        args.stop_on_error,
+        extend_campaign_directory=extend_campaign_directory,
+        extension_slot_counts=getattr(args, "extension_slot_counts", None),
     )
     if campaign:
         print(f"Campaign artifacts: {campaign}")
@@ -5800,6 +7293,20 @@ def command_validate(args: argparse.Namespace) -> int:
     atomic_write_json(campaign / "validation.json", result)
     print(json.dumps(result, indent=2))
     return 0 if result["eligibleForAnalysis"] else 2
+
+
+def command_memory_report(args: argparse.Namespace) -> int:
+    campaign = Path(args.campaign).resolve()
+    report = build_memory_calibration_report(campaign)
+    destination = campaign / "memory-calibration.json"
+    atomic_write_json(destination, report)
+    print(json.dumps(report, indent=2))
+    print(f"Memory calibration report: {destination}")
+    print(
+        "Review this estimate and the raw memory observations before exporting "
+        f"{report['calibration']['operatorOptIn']} to the application environment."
+    )
+    return 0
 
 
 def command_analyze(args: argparse.Namespace) -> int:
@@ -5831,6 +7338,14 @@ def build_parser() -> argparse.ArgumentParser:
         "run", help="expand and execute the configured campaign matrix"
     )
     run.add_argument("--config", required=True)
+    run.add_argument(
+        "--campaign-id",
+        help="use a new campaign identity and output subdirectory instead of the ID in the config; required when intentionally starting a fresh campaign after configuration changes",
+    )
+    run.add_argument(
+        "--extend-campaign",
+        help="append missing fixed-work slot points to an existing validated campaign, reusing its persisted one-slot Trial seeds",
+    )
     run.add_argument("--workloads")
     run.add_argument(
         "--slots",
@@ -5879,6 +7394,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validate.add_argument("--campaign", required=True)
     validate.set_defaults(handler=command_validate)
+
+    memory_report = subparsers.add_parser(
+        "memory-report",
+        help="derive a conservative per-Trial-slot memory budget from validated 1/2/4 fixed-work points (higher-slot extensions are ignored)",
+    )
+    memory_report.add_argument("--campaign", required=True)
+    memory_report.set_defaults(handler=command_memory_report)
 
     analyze = subparsers.add_parser(
         "analyze", help="analyze a fully validated campaign"

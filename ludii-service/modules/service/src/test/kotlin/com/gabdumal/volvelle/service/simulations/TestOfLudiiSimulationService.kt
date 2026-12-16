@@ -323,6 +323,53 @@ class TestOfLudiiSimulationService :
             }
         }
 
+        test("shutdown drains all eight accepted Trial slots before retiring the runtime service") {
+            runTest {
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                val countOfTrialSlots = 8
+                val allTrialsStarted = CompletableDeferred<Unit>()
+                val releaseTrials = CompletableDeferred<Unit>()
+                var startedTrials = 0
+                val service =
+                    service(
+                        parallelism = countOfTrialSlots,
+                        dispatcher = dispatcher,
+                        execute = { _, _ ->
+                            startedTrials += 1
+                            if (startedTrials == countOfTrialSlots) {
+                                allTrialsStarted.complete(Unit)
+                            }
+                            releaseTrials.await()
+                            response("drained")
+                        },
+                    )
+
+                val accepted =
+                    (0 until countOfTrialSlots).map { index ->
+                        service.executeLudiiTrial(request("shutdown-eight-way-$index"))
+                    }
+                runCurrent()
+
+                allTrialsStarted.isCompleted shouldBe true
+                service.snapshot().activeSlotCount shouldBe countOfTrialSlots
+
+                val shutdown = launch { service.shutdown() }
+                runCurrent()
+
+                service.snapshot().acceptingRequests shouldBe false
+                shutdown.isCompleted shouldBe false
+                service.executeLudiiTrial(request("after-eight-way-shutdown")).isCompletedExceptionally shouldBe true
+
+                releaseTrials.complete(Unit)
+                advanceUntilIdle()
+                shutdown.join()
+
+                accepted.all { it.isDone } shouldBe true
+                service.snapshot().activeSlotCount shouldBe 0
+                service.shutdown() shouldBe true
+            }
+        }
+
         test("shutdown cancels remaining cooperative work after its drain deadline") {
             runTest {
                 val dispatcher = StandardTestDispatcher(testScheduler)

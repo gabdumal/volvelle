@@ -217,7 +217,7 @@ impl PolicyOfAdaptiveTrialAdmission {
 mod tests {
     use super::*;
 
-    const MAXIMUM_CAPACITY: usize = 4;
+    const MAXIMUM_CAPACITY: usize = 8;
     const SYSTEM_APPLICATION_RESERVE_BYTES: u64 = 2_000 * BYTES_PER_MEBIBYTE;
     const PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES: u64 = 500 * BYTES_PER_MEBIBYTE;
     const RECOVERY_MARGIN_BYTES: u64 = 500 * BYTES_PER_MEBIBYTE;
@@ -337,11 +337,15 @@ mod tests {
         }
         assert_eq!(policy.current_capacity(), MAXIMUM_CAPACITY - 2);
 
-        let pressure_sample_for_reduced_capacity =
-            SYSTEM_APPLICATION_RESERVE_BYTES + PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES - 1;
-        let hysteresis_band_sample =
-            SYSTEM_APPLICATION_RESERVE_BYTES + PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES + 1;
+        let reduced_capacity = MAXIMUM_CAPACITY - 2;
+        let minimum_headroom_for_reduced_capacity = SYSTEM_APPLICATION_RESERVE_BYTES
+            + (reduced_capacity as u64 - 1) * PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES;
+        let pressure_sample_for_reduced_capacity = minimum_headroom_for_reduced_capacity - 1;
+        let hysteresis_band_sample = minimum_headroom_for_reduced_capacity + 1;
 
+        // One pressure sample is not enough to downshift. A sample above the current
+        // capacity threshold but below the next-slot recovery threshold is neutral and
+        // must break that pressure streak.
         assert_eq!(
             policy.observe_available_memory(Some(pressure_sample_for_reduced_capacity)),
             None
@@ -354,7 +358,28 @@ mod tests {
             policy.observe_available_memory(Some(pressure_sample_for_reduced_capacity)),
             None
         );
-        assert_eq!(policy.current_capacity(), MAXIMUM_CAPACITY - 2);
+        assert_eq!(policy.current_capacity(), reduced_capacity);
+
+        // The same neutral band must also break an in-progress recovery streak.
+        assert_eq!(
+            policy.observe_available_memory(Some(RECOVERY_THRESHOLD_BYTES)),
+            None
+        );
+        assert_eq!(
+            policy.observe_available_memory(Some(hysteresis_band_sample)),
+            None
+        );
+        for _ in 0..REQUIRED_CONSECUTIVE_RECOVERY_SAMPLES - 1 {
+            assert_eq!(
+                policy.observe_available_memory(Some(RECOVERY_THRESHOLD_BYTES)),
+                None
+            );
+        }
+        let recovered = policy
+            .observe_available_memory(Some(RECOVERY_THRESHOLD_BYTES))
+            .expect("the neutral hysteresis sample should restart the recovery streak");
+        assert_eq!(recovered.previous_capacity, reduced_capacity);
+        assert_eq!(recovered.current_capacity, reduced_capacity + 1);
     }
 
     #[test]

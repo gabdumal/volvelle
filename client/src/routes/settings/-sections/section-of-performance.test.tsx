@@ -46,7 +46,7 @@ const SETTINGS_OF_MACHINE: MachineSettings = {
     effectiveMemoryLimitBytes: TOTAL_MEMORY_BYTES,
     estimatedJvmMemoryBytes: "2415919104",
     maximumHeapBytes: "1610612736",
-    maximumTrialSlotCapacityByMemory: 5,
+    maximumTrialSlotCapacityByMemory: 4,
     nativeOverheadBytes: "805306368",
     perTrialSlotMemoryBudgetBytes: "2415919104",
     sourceOfHeapConfiguration: "default",
@@ -92,7 +92,7 @@ describe("SectionOfPerformance", () => {
     expect(screen.getByText("Memory limit source")).toBeInTheDocument();
     expect(screen.getByText("cgroup v2")).toBeInTheDocument();
     expect(screen.getByText("Configured maximum JVM heap")).toBeInTheDocument();
-    expect(screen.getByText("5 trial slots")).toBeInTheDocument();
+    expect(screen.getByText("4 trial slots")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /All available slots/u })).toBeChecked();
   });
 

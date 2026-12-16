@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -169,6 +172,47 @@ class TestBackendValidationStatistics(unittest.TestCase):
         configuration["schemaVersion"] = 999
         validation.ensure_campaign_config(configuration)
 
+    def test_historical_campaigns_infer_profile_ceiling_from_their_slot_ladder(
+        self,
+    ) -> None:
+        configuration = json.loads(
+            (
+                SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+            ).read_text(encoding="utf-8")
+        )
+        configuration["matrix"]["modes"] = ["fixed-work"]
+        configuration["matrix"]["trialSlotCounts"] = [1, 2]
+        for workload in configuration["workloads"]:
+            workload.pop("maximumConcurrentTrials", None)
+
+        validation.ensure_campaign_config(configuration)
+        points = validation.expand_matrix(configuration)
+        self.assertEqual(len(points), 8 * 2 * 5)
+        self.assertEqual({point["trialSlotCount"] for point in points}, {1, 2})
+        self.assertEqual(
+            validation.maximum_concurrent_trials_for(
+                configuration["workloads"][0], configuration["matrix"]
+            ),
+            2,
+        )
+
+    def test_historical_campaigns_can_validate_without_the_new_host_capacity_guard(
+        self,
+    ) -> None:
+        configuration = json.loads(
+            (
+                SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+            ).read_text(encoding="utf-8")
+        )
+        configuration["resources"].pop("minimumCpuParallelismCores")
+        validation.ensure_campaign_config(
+            configuration, require_complete_workload_matrix=False
+        )
+        with self.assertRaisesRegex(
+            validation.ValidationError, "minimumCpuParallelismCores"
+        ):
+            validation.ensure_campaign_config(configuration)
+
     def test_campaign_config_rejects_non_positive_abort_thresholds(self) -> None:
         configuration = json.loads(
             (
@@ -193,6 +237,446 @@ class TestBackendValidationStatistics(unittest.TestCase):
             ).read_text(encoding="utf-8")
         )
         self.assertEqual(configuration["schemaVersion"], 1)
+
+    def test_resource_policy_is_shared_and_defines_uncalibrated_and_calibrated_caps(
+        self,
+    ) -> None:
+        policy = validation.load_resource_policy()
+        admission = policy["trialSlotAdmission"]
+        calibration = policy["memoryCalibration"]
+        self.assertEqual(admission["maximumUncalibratedSlotCapacity"], 4)
+        self.assertEqual(admission["maximumCalibratedSlotCapacity"], 8)
+        self.assertEqual(calibration["slotCounts"], [1, 2, 4])
+        self.assertEqual(calibration["requiredSlotCounts"], [1, 2, 4])
+        self.assertEqual(
+            set(calibration["requiredWorkloadKinds"]),
+            {"random-only", "uct-containing"},
+        )
+        self.assertEqual(
+            calibration["agentKindMap"],
+            {"Random": "random-only", "UCT": "uct-containing"},
+        )
+        self.assertEqual(
+            calibration["workloadKindPrecedence"],
+            ["uct-containing", "random-only"],
+        )
+        self.assertEqual(calibration["minimumRepetitions"], 5)
+        self.assertEqual(calibration["percentileMethod"], "nearest-rank")
+        self.assertEqual(calibration["comparisonAggregation"], "maximum-per-repetition")
+        self.assertEqual(
+            policy["memoryEnvelope"],
+            {
+                "nativeOverheadDivisor": 2,
+                "minimumNativeOverheadMiB": 512,
+                "systemApplicationReserveDivisor": 20,
+                "minimumSystemApplicationReserveMiB": 1536,
+            },
+        )
+        mebibyte = validation.BYTES_PER_MEBIBYTE
+        gibibyte = 1024**3
+        self.assertEqual(
+            validation.native_overhead_budget_bytes(
+                1536 * mebibyte, resource_policy=policy
+            ),
+            768 * mebibyte,
+        )
+        self.assertEqual(
+            validation.system_application_reserve_bytes(
+                64 * gibibyte, resource_policy=policy
+            ),
+            (64 * gibibyte) // 20,
+        )
+
+    def test_resource_policy_rejects_boolean_schema_versions(self) -> None:
+        policy = validation.load_resource_policy()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resource-policy.json"
+            policy["schemaVersion"] = True
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            with self.assertRaisesRegex(validation.ValidationError, "schemaVersion 1"):
+                validation.load_resource_policy(path)
+
+    def test_resource_policy_rejects_slot_capacities_outside_platform_usize(
+        self,
+    ) -> None:
+        policy = validation.load_resource_policy()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resource-policy.json"
+            policy["trialSlotAdmission"]["maximumCalibratedSlotCapacity"] = (
+                validation.sys.maxsize + 1
+            )
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            with self.assertRaisesRegex(
+                validation.ValidationError, "platform-sized integer"
+            ):
+                validation.load_resource_policy(path)
+
+    def test_resource_policy_rejects_memory_envelope_values_that_overflow_rust_u64(
+        self,
+    ) -> None:
+        policy = validation.load_resource_policy()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resource-policy.json"
+            policy["memoryEnvelope"]["minimumNativeOverheadMiB"] = (1 << 64) - 1
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            with self.assertRaisesRegex(validation.ValidationError, "overflows u64"):
+                validation.load_resource_policy(path)
+
+    def test_resource_policy_rejects_calibration_without_both_workload_classes(
+        self,
+    ) -> None:
+        policy = validation.load_resource_policy()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resource-policy.json"
+            policy["memoryCalibration"]["requiredWorkloadKinds"] = ["random-only"]
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            with self.assertRaisesRegex(
+                validation.ValidationError, "Random-only and UCT-containing"
+            ):
+                validation.load_resource_policy(path)
+
+    def test_resource_policy_rejects_non_string_workload_classes_cleanly(self) -> None:
+        policy = validation.load_resource_policy()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resource-policy.json"
+            policy["memoryCalibration"]["requiredWorkloadKinds"] = [
+                "random-only",
+                {"kind": "uct-containing"},
+            ]
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            with self.assertRaisesRegex(
+                validation.ValidationError, "Random-only and UCT-containing"
+            ):
+                validation.load_resource_policy(path)
+
+    def test_resource_policy_rejects_incomplete_agent_kind_mapping(self) -> None:
+        policy = validation.load_resource_policy()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resource-policy.json"
+            policy["memoryCalibration"]["agentKindMap"] = {"Random": "random-only"}
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            with self.assertRaisesRegex(validation.ValidationError, "agentKindMap"):
+                validation.load_resource_policy(path)
+
+    def test_campaign_config_rejects_memory_calibration_kind_drift(self) -> None:
+        configuration = json.loads(
+            (
+                SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+            ).read_text(encoding="utf-8")
+        )
+        configuration["workloads"][0]["memoryCalibrationKinds"] = ["uct-containing"]
+        with self.assertRaisesRegex(
+            validation.ValidationError, "memoryCalibrationKinds must match"
+        ):
+            validation.ensure_campaign_config(configuration)
+
+    def test_resource_policy_rejects_missing_required_calibration_slot_counts(
+        self,
+    ) -> None:
+        policy = validation.load_resource_policy()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resource-policy.json"
+            for required_slots in ([1, 2], [1, 2, 8]):
+                policy["memoryCalibration"]["requiredSlotCounts"] = required_slots
+                path.write_text(json.dumps(policy), encoding="utf-8")
+                with self.assertRaisesRegex(
+                    validation.ValidationError, "requiredSlotCounts"
+                ):
+                    validation.load_resource_policy(path)
+
+    def test_resource_policy_accepts_environment_variable_names_allowed_by_rust(
+        self,
+    ) -> None:
+        policy = validation.load_resource_policy()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resource-policy.json"
+            policy["trialSlotAdmission"][
+                "calibratedMemoryBudgetEnvironmentVariable"
+            ] = "_VOLVELLE_TRIAL_SLOT_MEMORY_MIB"
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            self.assertEqual(
+                validation.load_resource_policy(path)["trialSlotAdmission"][
+                    "calibratedMemoryBudgetEnvironmentVariable"
+                ],
+                "_VOLVELLE_TRIAL_SLOT_MEMORY_MIB",
+            )
+            policy["trialSlotAdmission"][
+                "calibratedMemoryBudgetEnvironmentVariable"
+            ] = "volvelle_trial_slot_memory_mib"
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            with self.assertRaisesRegex(
+                validation.ValidationError, "environment variable"
+            ):
+                validation.load_resource_policy(path)
+
+    def test_memory_measurement_uses_only_measured_interval_runtime_and_rss_samples(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            run_directory = Path(directory)
+            events_directory = run_directory / "events"
+            events_directory.mkdir()
+            events = [
+                {
+                    "eventType": "runtime_sample",
+                    "wallClockUnixMilliseconds": 999,
+                    "runtimeMetrics": {
+                        "heap": {"usedBytes": 9000},
+                        "nonHeap": {"usedBytes": 9000},
+                    },
+                },
+                {
+                    "eventType": "runtime_sample",
+                    "wallClockUnixMilliseconds": 1500,
+                    "runtimeMetrics": {
+                        "heap": {"usedBytes": 1000},
+                        "nonHeap": {"usedBytes": 200},
+                    },
+                },
+                {
+                    "eventType": "runtime_sample",
+                    "wallClockUnixMilliseconds": 2001,
+                    "runtimeMetrics": {
+                        "heap": {"usedBytes": 8000},
+                        "nonHeap": {"usedBytes": 8000},
+                    },
+                },
+            ]
+            (events_directory / "runtime-1.jsonl").write_text(
+                "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+            )
+            with (run_directory / "resources-50ms.csv").open(
+                "w", encoding="utf-8", newline=""
+            ) as stream:
+                writer = csv.DictWriter(
+                    stream,
+                    fieldnames=[
+                        "sampleId",
+                        "phase",
+                        "processTreeRssSampleComplete",
+                        "simulationRuntimeRssBytes",
+                    ],
+                )
+                writer.writeheader()
+                writer.writerows(
+                    [
+                        {
+                            "sampleId": "1",
+                            "phase": "warmup",
+                            "processTreeRssSampleComplete": "True",
+                            "simulationRuntimeRssBytes": "9000",
+                        },
+                        {
+                            "sampleId": "2",
+                            "phase": "measured",
+                            "processTreeRssSampleComplete": "True",
+                            "simulationRuntimeRssBytes": "1800",
+                        },
+                        {
+                            "sampleId": "3",
+                            "phase": "measured",
+                            "processTreeRssSampleComplete": "False",
+                            "simulationRuntimeRssBytes": "9900",
+                        },
+                        {
+                            "sampleId": "4",
+                            "phase": "measured",
+                            "processTreeRssSampleComplete": "True",
+                            "simulationRuntimeRssBytes": "2200",
+                        },
+                    ]
+                )
+            observed = validation.collect_memory_measurement(
+                run_directory,
+                {
+                    "driverResult": {
+                        "measurementStartedAtUnixMilliseconds": 1000,
+                        "measurementFinishedAtUnixMilliseconds": 2000,
+                    }
+                },
+            )
+        self.assertEqual(observed["peakHeapUsedBytes"], 1000)
+        self.assertEqual(observed["peakNonHeapUsedBytes"], 200)
+        self.assertEqual(observed["peakHeapPlusNonHeapUsedBytes"], 1200)
+        self.assertEqual(observed["peakRuntimeRssBytes"], 2200)
+        self.assertEqual(observed["jvmSampleCount"], 1)
+        self.assertEqual(observed["runtimeRssSampleCount"], 2)
+
+    def test_marginal_memory_budget_uses_paired_heap_rss_and_safety_factor(
+        self,
+    ) -> None:
+        policy = validation.load_resource_policy()
+        measurements = {}
+        for workload_id, kinds in (
+            ("random", ["random-only"]),
+            ("uct", ["uct-containing"]),
+        ):
+            runs = {}
+            for repetition in range(1, 6):
+                runs[repetition] = {
+                    1: {
+                        "peakHeapPlusNonHeapUsedBytes": 1_000,
+                        "peakRuntimeRssBytes": 1_500,
+                    },
+                    2: {
+                        "peakHeapPlusNonHeapUsedBytes": 1_120,
+                        "peakRuntimeRssBytes": 1_630,
+                    },
+                    4: {
+                        "peakHeapPlusNonHeapUsedBytes": 1_420,
+                        "peakRuntimeRssBytes": 1_890,
+                    },
+                }
+            measurements[workload_id] = {"memoryCalibrationKinds": kinds, "runs": runs}
+
+        report = validation.derive_marginal_memory_budget(measurements, policy)
+        self.assertEqual(report["worstWorkloadMarginalP95BytesPerSlot"], 150)
+        self.assertEqual(report["recommendedPerTrialSlotBudgetBytes"], 188)
+        self.assertEqual(report["recommendedPerTrialSlotBudgetMiB"], 1)
+        self.assertEqual(
+            report["environmentVariable"], "VOLVELLE_TRIAL_SLOT_MEMORY_MIB"
+        )
+        self.assertEqual(len(report["workloads"]), 2)
+        self.assertEqual(
+            report["status"], "ready_for_operator_review_not_automatically_approved"
+        )
+        self.assertEqual(report["percentileMethod"], "nearest-rank")
+        self.assertEqual(report["comparisonAggregation"], "maximum-per-repetition")
+
+    def test_marginal_memory_budget_uses_repetitions_as_samples_not_correlated_pairwise_slopes(
+        self,
+    ) -> None:
+        policy = validation.load_resource_policy()
+        measurements = {}
+        for workload_id, kind in (
+            ("random", "random-only"),
+            ("uct", "uct-containing"),
+        ):
+            runs = {}
+            for repetition in range(1, 6):
+                runs[repetition] = {
+                    1: {
+                        "peakHeapPlusNonHeapUsedBytes": 1_000,
+                        "peakRuntimeRssBytes": 1_500,
+                    },
+                    2: {
+                        "peakHeapPlusNonHeapUsedBytes": 1_100,
+                        "peakRuntimeRssBytes": 1_600,
+                    },
+                    4: {
+                        "peakHeapPlusNonHeapUsedBytes": 1_300,
+                        "peakRuntimeRssBytes": 1_800,
+                    },
+                }
+            measurements[workload_id] = {"memoryCalibrationKinds": [kind], "runs": runs}
+
+        # A single high marginal slope is one independent repetition, not one
+        # observation among three correlated slot-pair comparisons.
+        measurements["uct"]["runs"][1][4] = {
+            "peakHeapPlusNonHeapUsedBytes": 3_000,
+            "peakRuntimeRssBytes": 1_800,
+        }
+
+        report = validation.derive_marginal_memory_budget(measurements, policy)
+        uct = next(
+            workload
+            for workload in report["workloads"]
+            if workload["workloadId"] == "uct"
+        )
+
+        self.assertEqual(uct["marginalSampleCount"], 5)
+        self.assertEqual(uct["pairwiseComparisonCount"], 15)
+        self.assertEqual(uct["marginalP95BytesPerSlot"], 950)
+        self.assertEqual(
+            uct["marginalSamplesByRepetition"][0][
+                "worstMarginalBytesPerAdditionalSlot"
+            ],
+            950,
+        )
+        self.assertEqual(report["worstWorkloadMarginalP95BytesPerSlot"], 950)
+        self.assertEqual(report["recommendedPerTrialSlotBudgetBytes"], 1_188)
+
+    def test_marginal_memory_budget_requires_random_and_uct_representatives(
+        self,
+    ) -> None:
+        policy = validation.load_resource_policy()
+        measurements = {
+            "random": {
+                "memoryCalibrationKinds": ["random-only"],
+                "runs": {
+                    repetition: {
+                        1: {
+                            "peakHeapPlusNonHeapUsedBytes": 1_000,
+                            "peakRuntimeRssBytes": 1_500,
+                        },
+                        2: {
+                            "peakHeapPlusNonHeapUsedBytes": 1_100,
+                            "peakRuntimeRssBytes": 1_600,
+                        },
+                        4: {
+                            "peakHeapPlusNonHeapUsedBytes": 1_300,
+                            "peakRuntimeRssBytes": 1_800,
+                        },
+                    }
+                    for repetition in range(1, 6)
+                },
+            }
+        }
+        with self.assertRaisesRegex(validation.ValidationError, "uct-containing"):
+            validation.derive_marginal_memory_budget(measurements, policy)
+
+    def test_marginal_memory_budget_rejects_zero_growth(self) -> None:
+        policy = validation.load_resource_policy()
+        measurements = {
+            workload_id: {
+                "memoryCalibrationKinds": [kind],
+                "runs": {
+                    repetition: {
+                        slot_count: {
+                            "peakHeapPlusNonHeapUsedBytes": 1_000,
+                            "peakRuntimeRssBytes": 1_500,
+                        }
+                        for slot_count in policy["memoryCalibration"]["slotCounts"]
+                    }
+                    for repetition in range(1, 6)
+                },
+            }
+            for workload_id, kind in (
+                ("random", "random-only"),
+                ("uct", "uct-containing"),
+            )
+        }
+        with self.assertRaisesRegex(
+            validation.ValidationError,
+            "did not observe positive marginal memory growth",
+        ):
+            validation.derive_marginal_memory_budget(measurements, policy)
+
+    def test_marginal_memory_budget_rejects_missing_slot_measurements(self) -> None:
+        policy = validation.load_resource_policy()
+        measurements = {
+            kind: {
+                "memoryCalibrationKinds": [kind],
+                "runs": {
+                    repetition: {
+                        1: {
+                            "peakHeapPlusNonHeapUsedBytes": 1_000,
+                            "peakRuntimeRssBytes": 1_500,
+                        },
+                        2: {
+                            "peakHeapPlusNonHeapUsedBytes": 1_100,
+                            "peakRuntimeRssBytes": 1_600,
+                        },
+                    }
+                    for repetition in range(1, 6)
+                },
+            }
+            for kind in ("random-only", "uct-containing")
+        }
+        with self.assertRaisesRegex(
+            validation.ValidationError, r"missing calibration slot counts \[4\]"
+        ):
+            validation.derive_marginal_memory_budget(measurements, policy)
 
     def test_seed_plan_rejects_duplicate_or_out_of_range_values(self) -> None:
         with self.assertRaisesRegex(validation.ValidationError, "duplicate seeds"):
@@ -635,6 +1119,52 @@ class TestBackendValidationStatistics(unittest.TestCase):
             1.0,
         )
 
+    def test_memory_envelope_uses_the_shared_rust_divisors_and_minimums(self) -> None:
+        policy = validation.load_resource_policy()
+        minimum_native = policy["memoryEnvelope"]["minimumNativeOverheadMiB"] * 1024**2
+        self.assertEqual(validation.native_overhead_budget_bytes(1024), minimum_native)
+        self.assertEqual(
+            validation.native_overhead_budget_bytes(4 * 1024**3),
+            2 * 1024**3,
+        )
+        minimum_reserve = (
+            policy["memoryEnvelope"]["minimumSystemApplicationReserveMiB"] * 1024**2
+        )
+        self.assertEqual(
+            validation.system_application_reserve_bytes(16 * 1024**3),
+            minimum_reserve,
+        )
+        self.assertEqual(
+            validation.system_application_reserve_bytes(64 * 1024**3),
+            (64 * 1024**3) // 20,
+        )
+
+    def test_memory_snapshot_uses_the_stricter_host_and_cgroup_memory_limit(
+        self,
+    ) -> None:
+        with (
+            mock.patch.object(
+                validation,
+                "read_meminfo",
+                return_value={"MemTotal": 32 * 1024**3, "MemAvailable": 20 * 1024**3},
+            ),
+            mock.patch.object(
+                validation,
+                "read_cgroup_metrics",
+                return_value={
+                    "memoryLimitBytes": 16 * 1024**3,
+                    "memoryAvailableBytes": 12 * 1024**3,
+                },
+            ),
+            mock.patch.object(
+                validation, "estimated_cpu_parallelism_cores", return_value=8.0
+            ),
+            mock.patch.object(validation, "read_load_average", return_value=None),
+        ):
+            snapshot = validation.current_resource_snapshot()
+        self.assertEqual(snapshot["effectiveMemoryLimitBytes"], 16 * 1024**3)
+        self.assertEqual(snapshot["effectiveMemoryAvailableBytes"], 12 * 1024**3)
+
     def test_planned_memory_budget_scales_with_additional_trial_slots(self) -> None:
         config = {
             "runtime": {"heapBytes": 1024, "jvmArguments": []},
@@ -645,17 +1175,60 @@ class TestBackendValidationStatistics(unittest.TestCase):
                 "requireKnownEffectiveMemoryLimit": True,
             },
         }
-        snapshot = {"effectiveMemoryAvailableBytes": 100_000}
+        snapshot = {
+            "effectiveMemoryLimitBytes": 16 * 1024**3,
+            "effectiveMemoryAvailableBytes": 10 * 1024**3,
+        }
 
         one_slot = validation.planned_resource_budget(config, 1, snapshot)
         four_slots = validation.planned_resource_budget(config, 4, snapshot)
 
-        self.assertEqual(one_slot["plannedTotalBytes"], 1024 + 512 + 256)
-        self.assertEqual(four_slots["perAdditionalTrialSlotBytes"], 1024 + 512)
-        self.assertEqual(four_slots["plannedAdditionalTrialMemoryBytes"], 3 * 1536)
-        self.assertEqual(four_slots["plannedTotalBytes"], 4 * 1536 + 256)
+        expected_runtime_envelope = 1024 + 512 * 1024**2
+        expected_reserve = 1536 * 1024**2
+        self.assertEqual(one_slot["nativeOverheadBytes"], 512 * 1024**2)
+        self.assertEqual(one_slot["applicationReserveBytes"], expected_reserve)
+        self.assertEqual(
+            one_slot["plannedTotalBytes"], expected_runtime_envelope + expected_reserve
+        )
+        self.assertEqual(
+            four_slots["perAdditionalTrialSlotBytes"], expected_runtime_envelope
+        )
+        self.assertEqual(
+            four_slots["plannedAdditionalTrialMemoryBytes"],
+            3 * expected_runtime_envelope,
+        )
+        self.assertEqual(
+            four_slots["plannedTotalBytes"],
+            4 * expected_runtime_envelope + expected_reserve,
+        )
 
-    def test_planned_memory_budget_refuses_oversubscribed_slot_count(self) -> None:
+    @mock.patch.dict(validation.os.environ, {"VOLVELLE_TRIAL_SLOT_MEMORY_MIB": "128"})
+    def test_planned_memory_budget_uses_the_operator_calibration_for_additional_slots(
+        self,
+    ) -> None:
+        config = {
+            "runtime": {"heapBytes": 1024},
+            "resources": {
+                "nativeOverheadPerJvmBytes": 512,
+                "applicationReserveBytes": 256,
+                "minimumAvailableMemoryBytes": 128,
+                "requireKnownEffectiveMemoryLimit": True,
+            },
+        }
+        budget = validation.planned_resource_budget(
+            config,
+            4,
+            {
+                "effectiveMemoryLimitBytes": 16 * 1024**3,
+                "effectiveMemoryAvailableBytes": 8 * 1024**3,
+            },
+        )
+        self.assertEqual(budget["perAdditionalTrialSlotBytes"], 128 * 1024 * 1024)
+        self.assertEqual(
+            budget["perAdditionalTrialSlotBudgetSource"], "campaign_calibration"
+        )
+
+    def test_planned_memory_budget_refuses_eight_slots_before_calibration(self) -> None:
         config = {
             "runtime": {"heapBytes": 1024},
             "resources": {
@@ -666,11 +1239,78 @@ class TestBackendValidationStatistics(unittest.TestCase):
             },
         }
         with self.assertRaisesRegex(
-            validation.ValidationError, "one-JVM point with 8 Trial slot"
+            validation.ValidationError, "shared resource policy allows at most 4"
         ):
             validation.planned_resource_budget(
-                config, 8, {"effectiveMemoryAvailableBytes": 10_000}
+                config,
+                8,
+                {
+                    "effectiveMemoryLimitBytes": 16 * 1024**3,
+                    "effectiveMemoryAvailableBytes": 10_000,
+                },
             )
+
+    def test_python_memory_preflight_uses_the_same_strict_calibration_value_contract(
+        self,
+    ) -> None:
+        config = {
+            "runtime": {"heapBytes": 1024},
+            "resources": {
+                "nativeOverheadPerJvmBytes": 512,
+                "applicationReserveBytes": 256,
+                "minimumAvailableMemoryBytes": 128,
+                "requireKnownEffectiveMemoryLimit": True,
+            },
+        }
+        environment_name = validation.load_resource_policy()["trialSlotAdmission"][
+            "calibratedMemoryBudgetEnvironmentVariable"
+        ]
+        for invalid_value in ("", " 128", "128 ", "+128", "0", "18446744073709551615"):
+            with (
+                self.subTest(invalid_value=invalid_value),
+                mock.patch.dict(
+                    validation.os.environ, {environment_name: invalid_value}
+                ),
+                self.assertRaisesRegex(validation.ValidationError, "allows at most 4"),
+            ):
+                validation.planned_resource_budget(
+                    config,
+                    8,
+                    {
+                        "effectiveMemoryLimitBytes": 16 * 1024**3,
+                        "effectiveMemoryAvailableBytes": 10_000_000_000,
+                    },
+                )
+
+    def test_planned_memory_budget_allows_eight_slots_after_calibration_opt_in(
+        self,
+    ) -> None:
+        config = {
+            "runtime": {"heapBytes": 1024},
+            "resources": {
+                "nativeOverheadPerJvmBytes": 512,
+                "applicationReserveBytes": 256,
+                "minimumAvailableMemoryBytes": 128,
+                "requireKnownEffectiveMemoryLimit": True,
+            },
+        }
+        policy = validation.load_resource_policy()
+        environment_name = policy["trialSlotAdmission"][
+            "calibratedMemoryBudgetEnvironmentVariable"
+        ]
+        with mock.patch.dict(validation.os.environ, {environment_name: "128"}):
+            budget = validation.planned_resource_budget(
+                config,
+                8,
+                {
+                    "effectiveMemoryLimitBytes": 16 * 1024**3,
+                    "effectiveMemoryAvailableBytes": 8 * 1024**3,
+                },
+            )
+        self.assertEqual(
+            budget["perAdditionalTrialSlotBudgetSource"], "campaign_calibration"
+        )
+        self.assertEqual(budget["trialSlotCount"], 8)
 
     @mock.patch.object(validation.os, "sched_getaffinity", return_value=set(range(10)))
     @mock.patch.object(validation.os, "cpu_count", return_value=16)
@@ -1283,6 +1923,315 @@ class TestBackendValidationStatistics(unittest.TestCase):
         )
 
 
+class TestRuntimeIdentityDiagnostics(unittest.TestCase):
+    def test_runtime_identity_differences_report_nested_packaged_jar_hash(self) -> None:
+        baseline = {
+            "javaVersion": "25.0.5.1",
+            "workloadCatalogue": {
+                "sourceSha256": "source-hash",
+                "packagedJarSha256": {"service-0.1.0.jar": "baseline-jar-hash"},
+            },
+        }
+        current = {
+            "javaVersion": "25.0.5.1",
+            "workloadCatalogue": {
+                "sourceSha256": "source-hash",
+                "packagedJarSha256": {"service-0.1.0.jar": "current-jar-hash"},
+            },
+        }
+
+        differences = validation.runtime_identity_differences(baseline, current)
+
+        self.assertEqual(
+            differences,
+            [
+                (
+                    "workloadCatalogue.packagedJarSha256.service-0.1.0.jar",
+                    "baseline-jar-hash",
+                    "current-jar-hash",
+                )
+            ],
+        )
+        message = validation.format_runtime_identity_differences(differences)
+        self.assertIn("workloadCatalogue.packagedJarSha256.service-0.1.0.jar", message)
+        self.assertIn("baseline-jar-hash", message)
+        self.assertIn("current-jar-hash", message)
+
+    def test_runtime_identity_diagnostics_report_added_and_removed_fields(self) -> None:
+        differences = validation.runtime_identity_differences(
+            {"profilingMode": "unprofiled", "jvmArguments": ["-Xmx1536m"]},
+            {"profilingMode": "jfr", "newField": True},
+        )
+        self.assertEqual(
+            [item[0] for item in differences],
+            ["jvmArguments", "newField", "profilingMode"],
+        )
+        message = validation.format_runtime_identity_differences(differences)
+        self.assertIn(
+            'jvmArguments: baseline=["-Xmx1536m"], current="<missing>"', message
+        )
+        self.assertIn('newField: baseline="<missing>", current=true', message)
+        self.assertIn('profilingMode: baseline="unprofiled", current="jfr"', message)
+
+
+class TestCampaignExtension(unittest.TestCase):
+    def setUp(self) -> None:
+        self.config_path = (
+            SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+        )
+        self.repository_root = SCRIPT_DIRECTORY.parent
+
+    def parse_extension_config(self, campaign_directory: Path) -> dict[str, object]:
+        campaign_id = campaign_directory.name
+        validation.atomic_write_json(
+            campaign_directory / "campaign-manifest.json",
+            {
+                "campaignId": campaign_id,
+                "seedPolicy": {
+                    "representation": "signed 64-bit integer persisted on each Trial"
+                },
+                "points": [
+                    {
+                        "runtimeProcessCount": 1,
+                        "trialSlotCount": 1,
+                        "trialSeeds": [11],
+                        "warmupTrialSeeds": [],
+                    }
+                ],
+            },
+        )
+        args = validation.build_parser().parse_args(
+            [
+                "run",
+                "--config",
+                str(self.config_path),
+                "--extend-campaign",
+                str(campaign_directory),
+                "--slots",
+                "8",
+                "--modes",
+                "fixed-work",
+            ]
+        )
+        config, _ = validation.load_and_resolve_config(
+            self.config_path, self.repository_root, args
+        )
+        self.assertEqual(args.extension_slot_counts, [8])
+        return config
+
+    def test_extension_retains_full_ladder_and_uses_campaign_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            campaign_directory = Path(temporary) / "existing-calibration"
+            campaign_directory.mkdir()
+            config = self.parse_extension_config(campaign_directory)
+            self.assertEqual(config["campaign"]["id"], "existing-calibration")
+            self.assertEqual(config["campaign"]["outputDirectory"], temporary)
+            self.assertEqual(config["matrix"]["trialSlotCounts"], [1, 2, 4, 8])
+            self.assertEqual(config["matrix"]["modes"], ["fixed-work"])
+
+    def test_extension_appends_only_eight_slot_points_with_baseline_seeds(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            campaign_directory = Path(temporary) / "paired-calibration"
+            campaign_directory.mkdir()
+            extension_config = self.parse_extension_config(campaign_directory)
+            baseline_config = json.loads(json.dumps(extension_config))
+            baseline_config["matrix"]["trialSlotCounts"] = [1, 2, 4]
+            baseline_points = validation.expand_matrix(baseline_config)
+            validation.attach_trial_seed_plans(baseline_points)
+            manifest = validation.make_campaign_manifest(
+                baseline_config,
+                validation.sha256_bytes(
+                    validation.canonical_json_bytes(baseline_config)
+                ),
+                baseline_points,
+            )
+            for entry in manifest["points"]:
+                entry["status"] = "completed"
+                entry["attempts"] = 1
+                entry["runDirectory"] = "runs/already-completed"
+                entry["configurationFingerprint"] = "baseline-fingerprint"
+            manifest["status"] = "completed"
+            validation.atomic_write_json(
+                campaign_directory / "configuration.json", baseline_config
+            )
+            validation.atomic_write_json(
+                campaign_directory / "campaign-manifest.json", manifest
+            )
+
+            with (
+                mock.patch.object(
+                    validation,
+                    "validate_campaign",
+                    return_value={"eligibleForAnalysis": True},
+                ),
+                mock.patch.object(validation, "validate_completed_extension_points"),
+            ):
+                extension_points, extended_manifest, is_first = (
+                    validation.prepare_campaign_extension(
+                        extension_config, campaign_directory, [8]
+                    )
+                )
+
+            self.assertTrue(is_first)
+            self.assertEqual(len(extension_points), 40)
+            self.assertEqual(len(extended_manifest["points"]), 160)
+            self.assertEqual(extended_manifest["expectedPointCount"], 160)
+            self.assertEqual(
+                {point["trialSlotCount"] for point in extension_points}, {8}
+            )
+            self.assertEqual(
+                sum(
+                    point["trialSlotCount"] == 8
+                    for point in extended_manifest["points"]
+                ),
+                40,
+            )
+            baseline_by_group = {
+                (point["workloadId"], point["mode"], point["repetition"]): point
+                for point in extended_manifest["points"]
+                if point["trialSlotCount"] == 1
+            }
+            for point in extension_points:
+                baseline = baseline_by_group[
+                    (point["workloadId"], point["mode"], point["repetition"])
+                ]
+                self.assertEqual(point["trialSeeds"], baseline["trialSeeds"])
+                self.assertEqual(
+                    point["warmupTrialSeeds"], baseline["warmupTrialSeeds"]
+                )
+            validation.validate_paired_seed_plans(extended_manifest["points"])
+            self.assertEqual(
+                extended_manifest["extensionHistory"][0]["seedSourceSlotCount"], 1
+            )
+
+            # Persisting the expanded manifest and rerunning the same command resumes
+            # the original eight-slot points rather than generating a new seed plan.
+            validation.atomic_write_json(
+                campaign_directory / "configuration.json", extension_config
+            )
+            validation.atomic_write_json(
+                campaign_directory / "campaign-manifest.json", extended_manifest
+            )
+            with mock.patch.object(validation, "validate_completed_extension_points"):
+                resumed_points, resumed_manifest, is_first = (
+                    validation.prepare_campaign_extension(
+                        extension_config, campaign_directory, [8]
+                    )
+                )
+            self.assertFalse(is_first)
+            self.assertEqual(len(resumed_points), 40)
+            self.assertEqual(
+                [point["trialSeeds"] for point in resumed_points],
+                [point["trialSeeds"] for point in extension_points],
+            )
+            self.assertEqual(len(resumed_manifest["extensionHistory"]), 1)
+
+    def test_extension_preserves_baseline_reports_with_copy_and_accurate_path(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            campaign_directory = Path(temporary) / "campaign"
+            campaign_directory.mkdir()
+            report_contents = {
+                "validation.json": b"baseline validation",
+                "summary.json": b"baseline summary",
+                "summary.csv": b"baseline,csv\n",
+                "architecture-decision.md": b"baseline decision",
+                "memory-calibration.json": b"baseline memory report",
+            }
+            for filename, content in report_contents.items():
+                (campaign_directory / filename).write_bytes(content)
+            history_entry = {
+                "baselineSnapshotDirectory": "baseline-snapshot/extension-01"
+            }
+
+            preserved = validation.preserve_baseline_campaign_reports(
+                campaign_directory, history_entry
+            )
+
+            snapshot = campaign_directory / "baseline-snapshot" / "extension-01"
+            self.assertEqual(set(preserved), set(report_contents))
+            self.assertEqual(history_entry["preservedBaselineReports"], preserved)
+            self.assertEqual(
+                history_entry["baselineSnapshotDirectory"],
+                "baseline-snapshot/extension-01",
+            )
+            for filename, content in report_contents.items():
+                self.assertEqual((campaign_directory / filename).read_bytes(), content)
+                self.assertEqual((snapshot / filename).read_bytes(), content)
+
+    def test_extension_rejects_non_slot_configuration_drift(self) -> None:
+        existing = {
+            "campaign": {"id": "test"},
+            "matrix": {"trialSlotCounts": [1, 2, 4], "repetitions": 5},
+        }
+        candidate = json.loads(json.dumps(existing))
+        candidate["matrix"]["trialSlotCounts"] = [1, 2, 4, 8]
+        candidate["matrix"]["repetitions"] = 6
+        with self.assertRaisesRegex(
+            validation.ValidationError, "differs from the existing campaign"
+        ):
+            validation.validate_extension_config_compatibility(existing, candidate)
+
+    def test_extension_rejects_saturation_seed_plan_growth(self) -> None:
+        existing = {
+            "campaign": {"id": "test"},
+            "matrix": {"trialSlotCounts": [1, 2, 4], "modes": ["saturation"]},
+        }
+        candidate = json.loads(json.dumps(existing))
+        candidate["matrix"]["trialSlotCounts"] = [1, 2, 4, 8]
+        with self.assertRaisesRegex(validation.ValidationError, "fixed-work only"):
+            validation.validate_extension_config_compatibility(existing, candidate)
+
+    def test_extension_memory_admission_signature_pins_reviewed_slot_budget(
+        self,
+    ) -> None:
+        budget = {
+            "status": "approved",
+            "effectiveMemoryLimitBytes": 24 * 1024**3,
+            "heapBytes": 1536 * 1024**2,
+            "nativeOverheadBytes": 768 * 1024**2,
+            "perAdditionalTrialSlotBytes": 214 * 1024**2,
+            "perAdditionalTrialSlotBudgetSource": "campaign_calibration",
+            "applicationReserveBytes": 2 * 1024**3,
+            "minimumAvailableMemoryBytes": 1024**3,
+            "requireKnownEffectiveMemoryLimit": True,
+            # These are expected to vary between attempts and must not become
+            # part of the immutable campaign admission contract.
+            "effectiveAvailableMemoryBytes": 20 * 1024**3,
+            "plannedTotalBytes": 8 * 1024**3,
+        }
+        signature = validation.extension_memory_admission_signature({8: budget}, [8])
+        self.assertEqual(
+            signature,
+            {
+                "schemaVersion": 1,
+                "slotBudgets": [
+                    {
+                        "trialSlotCount": 8,
+                        "effectiveMemoryLimitBytes": 24 * 1024**3,
+                        "heapBytes": 1536 * 1024**2,
+                        "nativeOverheadBytes": 768 * 1024**2,
+                        "perAdditionalTrialSlotBytes": 214 * 1024**2,
+                        "perAdditionalTrialSlotBudgetSource": "campaign_calibration",
+                        "applicationReserveBytes": 2 * 1024**3,
+                        "minimumAvailableMemoryBytes": 1024**3,
+                        "requireKnownEffectiveMemoryLimit": True,
+                    }
+                ],
+            },
+        )
+
+    def test_extension_memory_admission_signature_is_absent_when_preflight_refuses(
+        self,
+    ) -> None:
+        self.assertIsNone(
+            validation.extension_memory_admission_signature(
+                {8: {"status": "refused", "reason": "not calibrated"}}, [8]
+            )
+        )
+
+
 class TestCampaignOutputSafety(unittest.TestCase):
     def test_repository_output_must_be_git_ignored(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -1371,6 +2320,71 @@ class TestCampaignOutputSafety(unittest.TestCase):
             config_path, SCRIPT_DIRECTORY.parent, overrides
         )
         self.assertEqual(config["matrix"]["trialSlotCounts"], [1, 4])
+
+    def test_campaign_id_override_selects_a_fresh_output_identity(self) -> None:
+        config_path = (
+            SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+        )
+        overrides = argparse.Namespace(
+            campaign_id="random-uct-workload-matrix-memory-calibration-v2",
+            repetitions=None,
+            trials=None,
+            slots="1,2,4",
+            workloads=None,
+            output_dir=None,
+            run_label=None,
+            heap=None,
+            profiling_mode=None,
+            jvm_arg=[],
+            application_reserve=None,
+            native_overhead_per_jvm=None,
+            minimum_available_memory=None,
+            max_aggregate_rss=None,
+            max_cpu_throttled_usec_delta=None,
+            modes="fixed-work",
+        )
+        config, _ = validation.load_and_resolve_config(
+            config_path, SCRIPT_DIRECTORY.parent, overrides
+        )
+        self.assertEqual(
+            config["campaign"]["id"],
+            "random-uct-workload-matrix-memory-calibration-v2",
+        )
+        self.assertTrue(
+            config["campaign"]["outputDirectory"].endswith(
+                "artifacts/backend-validation"
+            )
+        )
+
+    def test_campaign_id_override_rejects_path_components(self) -> None:
+        config_path = (
+            SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+        )
+        overrides = argparse.Namespace(
+            campaign_id="../overwrite-existing",
+            repetitions=None,
+            trials=None,
+            slots="1,2,4",
+            workloads=None,
+            output_dir=None,
+            run_label=None,
+            heap=None,
+            profiling_mode=None,
+            jvm_arg=[],
+            application_reserve=None,
+            native_overhead_per_jvm=None,
+            minimum_available_memory=None,
+            max_aggregate_rss=None,
+            max_cpu_throttled_usec_delta=None,
+            modes="fixed-work",
+        )
+        with self.assertRaisesRegex(
+            validation.ValidationError,
+            "--campaign-id must be a 1-80 character identifier",
+        ):
+            validation.load_and_resolve_config(
+                config_path, SCRIPT_DIRECTORY.parent, overrides
+            )
 
     def test_slot_filter_rejects_multi_slot_points_without_baseline(self) -> None:
         config_path = (
@@ -1513,7 +2527,7 @@ class TestCampaignOutputSafety(unittest.TestCase):
         self.assertEqual(set(workloads), expected_ids)
         self.assertEqual(config["matrix"]["trialSlotCounts"], [1, 2, 4, 8])
         points = validation.expand_matrix(config)
-        self.assertEqual(len(points), 180)
+        self.assertEqual(len(points), 320)
         slot_counts_by_workload = {
             workload_id: {
                 point["trialSlotCount"]
@@ -1522,12 +2536,8 @@ class TestCampaignOutputSafety(unittest.TestCase):
             }
             for workload_id in workloads
         }
-        self.assertEqual(
-            slot_counts_by_workload["tic-tac-toe-random-random"], {1, 2, 4, 8}
-        )
-        for workload_id, slot_counts in slot_counts_by_workload.items():
-            if workload_id != "tic-tac-toe-random-random":
-                self.assertEqual(slot_counts, {1, 2})
+        for slot_counts in slot_counts_by_workload.values():
+            self.assertEqual(slot_counts, {1, 2, 4, 8})
 
         fixtures = {
             "tic-tac-toe": (
@@ -1555,8 +2565,13 @@ class TestCampaignOutputSafety(unittest.TestCase):
                 "669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72",
             ),
         }
+        verified_profiles = expected_ids
         for workload_id, workload in workloads.items():
-            self.assertEqual(workload["status"], "verified")
+            expected_status = (
+                "verified" if workload_id in verified_profiles else "prepared"
+            )
+            self.assertEqual(workload["status"], expected_status)
+            self.assertEqual(workload["maximumConcurrentTrials"], 8)
             self.assertEqual(workload["concurrencyPolicy"], "bounded-concurrent")
             self.assertTrue(workload["roles"])
             self.assertTrue(workload["review"])
@@ -1618,8 +2633,21 @@ class TestCampaignOutputSafety(unittest.TestCase):
                         },
                     )
 
-        self.assertTrue(
-            all(item["status"] == "verified" for item in workloads.values())
+        self.assertEqual(
+            {
+                workload_id
+                for workload_id, item in workloads.items()
+                if item["status"] == "verified"
+            },
+            verified_profiles,
+        )
+        self.assertEqual(
+            {
+                workload_id
+                for workload_id, item in workloads.items()
+                if item["status"] == "prepared"
+            },
+            expected_ids - verified_profiles,
         )
 
     def test_benchmark_rejects_connect_four_two_dimensional_configuration(self) -> None:
@@ -1842,6 +2870,149 @@ class TestCommandRunWorkloadApproval(unittest.TestCase):
         ):
             validation.command_run(arguments)
         run_campaign.assert_not_called()
+
+
+class TestRuntimeFingerprint(unittest.TestCase):
+    def test_packaged_runtime_catalogue_and_jar_hashes_change_run_identity(
+        self,
+    ) -> None:
+        config = {
+            "campaign": {"id": "runtime-fingerprint-test"},
+            "runtime": {"ludiiVersion": "1.3.14", "jvmArguments": ["-Xmx1g"]},
+            "resources": {},
+        }
+        workload = {"id": "workload"}
+        point = {"trialSlotCount": 2, "trialSeeds": [17]}
+
+        before_rebuild = validation.run_fingerprint(
+            config, workload, point, "25.0.5", "ludii-jar-hash", "runtime-artifact-a"
+        )
+        after_rebuild = validation.run_fingerprint(
+            config, workload, point, "25.0.5", "ludii-jar-hash", "runtime-artifact-b"
+        )
+
+        self.assertNotEqual(before_rebuild, after_rebuild)
+
+
+class TestPackagedWorkloadCatalogue(unittest.TestCase):
+    def test_matching_packaged_catalogue_is_accepted_and_fingerprinted(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            library = root / "runtime" / "lib"
+            library.mkdir(parents=True)
+            catalogue = root / "workload-catalogue.json"
+            expected = b'{"schemaVersion":1,"workloads":[]}\n'
+            catalogue.write_bytes(expected)
+            service_jar = library / "service.jar"
+            with zipfile.ZipFile(service_jar, "w") as archive:
+                archive.writestr("workload-catalogue.json", expected)
+
+            result = validation.verify_packaged_workload_catalogue(library, catalogue)
+
+            self.assertEqual(result["sourceSha256"], validation.sha256_bytes(expected))
+            self.assertEqual(result["packagedJars"], ["service.jar"])
+            self.assertEqual(
+                result["packagedJarSha256"],
+                {"service.jar": validation.sha256_file(service_jar)},
+            )
+            self.assertEqual(result["runtimeClasspathJarCount"], 1)
+            self.assertEqual(result["resourceCount"], 1)
+            self.assertTrue(result["inSync"])
+
+    def test_stale_packaged_catalogue_fails_before_campaign_launch(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            library = root / "runtime" / "lib"
+            library.mkdir(parents=True)
+            catalogue = root / "workload-catalogue.json"
+            catalogue.write_text(
+                '{"workloads":[{"status":"verified"}]}\n', encoding="utf-8"
+            )
+            service_jar = library / "service.jar"
+            with zipfile.ZipFile(service_jar, "w") as archive:
+                archive.writestr(
+                    "workload-catalogue.json",
+                    '{"workloads":[{"status":"prepared"}]}\n',
+                )
+
+            with self.assertRaisesRegex(
+                validation.ValidationError,
+                "packaged Ludii runtime workload catalogue is stale.*prepare-ludii-service.sh",
+            ):
+                validation.verify_packaged_workload_catalogue(library, catalogue)
+
+    def test_runtime_without_catalogue_resource_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            library = root / "runtime" / "lib"
+            library.mkdir(parents=True)
+            catalogue = root / "workload-catalogue.json"
+            catalogue.write_text('{"workloads":[]}\n', encoding="utf-8")
+            with zipfile.ZipFile(library / "runtime.jar", "w") as archive:
+                archive.writestr("com/example/Main.class", b"class")
+
+            with self.assertRaisesRegex(
+                validation.ValidationError,
+                "no JAR containing `workload-catalogue.json`",
+            ):
+                validation.verify_packaged_workload_catalogue(library, catalogue)
+
+    def test_unreadable_runtime_classpath_jar_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            library = root / "runtime" / "lib"
+            library.mkdir(parents=True)
+            catalogue = root / "workload-catalogue.json"
+            expected = b'{"workloads":[]}\n'
+            catalogue.write_bytes(expected)
+            with zipfile.ZipFile(library / "service.jar", "w") as archive:
+                archive.writestr("workload-catalogue.json", expected)
+            (library / "broken-dependency.jar").write_bytes(b"not a jar")
+
+            with self.assertRaisesRegex(
+                validation.ValidationError,
+                "runtime classpath JAR could not be inspected",
+            ):
+                validation.verify_packaged_workload_catalogue(library, catalogue)
+
+    def test_duplicate_catalogue_entries_in_one_jar_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            library = root / "runtime" / "lib"
+            library.mkdir(parents=True)
+            catalogue = root / "workload-catalogue.json"
+            expected = b'{"workloads":[]}\n'
+            catalogue.write_bytes(expected)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with zipfile.ZipFile(library / "service.jar", "w") as archive:
+                    archive.writestr("workload-catalogue.json", expected)
+                    archive.writestr("workload-catalogue.json", b'{"workloads":[]}\n ')
+
+            with self.assertRaisesRegex(
+                validation.ValidationError, "ambiguous workload catalogue"
+            ):
+                validation.verify_packaged_workload_catalogue(library, catalogue)
+
+    def test_every_catalogue_copy_on_runtime_classpath_must_match(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            library = root / "runtime" / "lib"
+            library.mkdir(parents=True)
+            catalogue = root / "workload-catalogue.json"
+            expected = b'{"workloads":[]}\n'
+            catalogue.write_bytes(expected)
+            for name, contents in (
+                ("service.jar", expected),
+                ("stale-service-copy.jar", b'{"workloads":[{"status":"prepared"}]}\n'),
+            ):
+                with zipfile.ZipFile(library / name, "w") as archive:
+                    archive.writestr("workload-catalogue.json", contents)
+
+            with self.assertRaisesRegex(
+                validation.ValidationError, "stale or inconsistent"
+            ):
+                validation.verify_packaged_workload_catalogue(library, catalogue)
 
 
 class TestArchitectureApprovalGate(unittest.TestCase):
