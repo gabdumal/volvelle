@@ -131,7 +131,8 @@ class ImplementationOfLudiiSimulationService private constructor(
         CoroutineScope(
             job + orchestrationDispatcher + CoroutineName("volvelle-ludii-trials"),
         )
-    private val availableSlotIndices = TreeSet<Int>().apply { addAll(0 until parallelism) }
+    private val availableSlotIndices = TreeSet<Int>()
+    private var nextUnusedSlotIndex = 0
     private val admissionLock = Any()
     private val tracer = tracerOfLudiiRuntime()
     private val inFlight = linkedMapOf<String, Deferred<ResponseOfLudiiTrialExecution>>()
@@ -141,8 +142,8 @@ class ImplementationOfLudiiSimulationService private constructor(
     private var shutdownCompleted = false
 
     init {
-        require(parallelism in PRODUCTION_EXECUTION_PARALLELISM..MAX_EXPERIMENTAL_EXECUTION_PARALLELISM) {
-            "Ludii execution parallelism must be between one and two until later slot-capacity certification."
+        require(parallelism >= PRODUCTION_EXECUTION_PARALLELISM) {
+            "Ludii execution parallelism must be a positive integer."
         }
     }
 
@@ -174,11 +175,13 @@ class ImplementationOfLudiiSimulationService private constructor(
             val rejection = admissionRejectionReason(request, mayShareJvm)
             when {
                 rejection != null -> RequestAdmission.Rejected(rejection)
-                availableSlotIndices.isEmpty() ->
+                availableSlotIndices.isEmpty() && nextUnusedSlotIndex >= parallelism ->
                     RequestAdmission.Rejected("Ludii execution capacity is unavailable.")
                 else -> {
-                    val slotIndex = availableSlotIndices.first()
-                    availableSlotIndices.remove(slotIndex)
+                    val slotIndex =
+                        availableSlotIndices.pollFirst()
+                            ?: nextUnusedSlotIndex.also { nextUnusedSlotIndex += 1 }
+                    check(slotIndex < parallelism) { "The Trial-slot allocator exceeded its configured capacity." }
                     val accepted = createAcceptedRequest(request, slotIndex, mayShareJvm)
                     registerAcceptedRequest(request, accepted, mayShareJvm)
                     tracer.record(request, "admission_accepted", slotIndex = slotIndex)
@@ -453,7 +456,6 @@ class ImplementationOfLudiiSimulationService private constructor(
 
     private companion object {
         const val PRODUCTION_EXECUTION_PARALLELISM = 1
-        const val MAX_EXPERIMENTAL_EXECUTION_PARALLELISM = 2
         val DEFAULT_DRAIN_TIMEOUT: Duration = 30.seconds
         val DEFAULT_CANCELLATION_GRACE: Duration = 5.seconds
 
@@ -461,11 +463,11 @@ class ImplementationOfLudiiSimulationService private constructor(
             parallelism: Int,
             allowExperimentalConcurrentWorkloads: Boolean,
         ): ExecutorCoroutineDispatcher {
-            require(parallelism in PRODUCTION_EXECUTION_PARALLELISM..MAX_EXPERIMENTAL_EXECUTION_PARALLELISM) {
-                "Ludii execution parallelism must be between one and two until later slot-capacity certification."
+            require(parallelism >= PRODUCTION_EXECUTION_PARALLELISM) {
+                "Ludii execution parallelism must be a positive integer."
             }
             require(parallelism == PRODUCTION_EXECUTION_PARALLELISM || allowExperimentalConcurrentWorkloads) {
-                "Two-slot execution requires the source-audited experimental workload allowlist."
+                "Concurrent Trial execution requires the source-audited workload allowlist."
             }
             val nextThreadNumber = AtomicInteger(0)
             return Executors

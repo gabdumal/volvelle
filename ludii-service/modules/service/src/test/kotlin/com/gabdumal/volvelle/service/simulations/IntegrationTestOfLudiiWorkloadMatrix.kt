@@ -195,6 +195,102 @@ class IntegrationTestOfLudiiWorkloadMatrix :
             }
         }
 
+        test("overlaps eight independent real Trials in one JVM without sharing mutable Ludii state") {
+            val profile =
+                ProfilesOfLudiiWorkloads.all.single {
+                    it.gameName == "Tic-Tac-Toe" && it.agentNamesByPlayer == listOf("Random", "Random")
+                }
+            val countOfConcurrentTrials = 8
+            val observedGames = Collections.newSetFromMap(IdentityHashMap<game.Game, Boolean>())
+            val observations = ConcurrentLinkedQueue<ObservationOfWorkloadTrial>()
+            val mctsObservations = ConcurrentLinkedQueue<ObservationOfMctsAgent>()
+            val pools = ConcurrentLinkedQueue<ExecutorService>()
+            val createdAgents = ConcurrentLinkedQueue<WorkloadProbeAgent>()
+            val allTrialsEnteredAgents = CountDownLatch(countOfConcurrentTrials)
+            val releaseTrials = CountDownLatch(1)
+            val executor =
+                ExecutorOfLudiiTrial(
+                    loader = LoaderOfLudiiGame(),
+                    allowExperimentalConcurrentWorkloads = true,
+                    resolveAgent = { registeredName ->
+                        WorkloadProbeAgent(
+                            registeredName = registeredName,
+                            delegate = requireNotNull(AIRegistry.fromRegistry(registeredName)),
+                            observedGames = observedGames,
+                            observations = observations,
+                            mctsObservations = mctsObservations,
+                            pools = pools,
+                            bothTrialsEnteredAgents = allTrialsEnteredAgents,
+                            releaseTrials = releaseTrials,
+                        ).also(createdAgents::add)
+                    },
+                )
+            val service =
+                ImplementationOfLudiiSimulationService(
+                    executorOfTrial = executor,
+                    experimentalParallelism = countOfConcurrentTrials,
+                )
+            val responses =
+                (0 until countOfConcurrentTrials).map { index ->
+                    service.executeLudiiTrial(
+                        request(
+                            profile,
+                            "${profile.id}-eight-way-$index",
+                            6_202_613_00L + index,
+                        ),
+                    )
+                }
+
+            try {
+                check(allTrialsEnteredAgents.await(30, TimeUnit.SECONDS)) {
+                    "All eight real Trial executions did not overlap in the same JVM."
+                }
+                service.snapshot().activeSlotCount shouldBe countOfConcurrentTrials
+                service.snapshot().capacity shouldBe countOfConcurrentTrials
+                service
+                    .executeLudiiTrial(
+                        request(profile, "${profile.id}-eight-way-over-capacity", 6_202_613_99L),
+                    ).isCompletedExceptionally shouldBe true
+                releaseTrials.countDown()
+
+                responses.forEachIndexed { index, response ->
+                    response
+                        .get(60, TimeUnit.SECONDS)
+                        .outcome
+                        .requireUsableResult(profile.id, "eight-way Trial $index")
+                }
+                service.snapshot().activeSlotCount shouldBe 0
+
+                val observedTrials = observations.toList()
+                observedTrials shouldHaveSize countOfConcurrentTrials
+                identityCount(observedTrials.map(ObservationOfWorkloadTrial::game)) shouldBe countOfConcurrentTrials
+                identityCount(observedTrials.map(ObservationOfWorkloadTrial::context)) shouldBe countOfConcurrentTrials
+                identityCount(observedTrials.map(ObservationOfWorkloadTrial::trial)) shouldBe countOfConcurrentTrials
+                identityCount(observedTrials.map(ObservationOfWorkloadTrial::contextRandom)) shouldBe
+                    countOfConcurrentTrials
+                observedTrials.map(ObservationOfWorkloadTrial::firstValueFromSeededGameRng).toSet().size shouldBe
+                    countOfConcurrentTrials
+                identityCount(observedTrials.map(ObservationOfWorkloadTrial::executionThread)) shouldBe
+                    countOfConcurrentTrials
+                createdAgents shouldHaveSize countOfConcurrentTrials * 2
+                identityCount(createdAgents.toList()) shouldBe countOfConcurrentTrials * 2
+                identityCount(createdAgents.map(WorkloadProbeAgent::delegate)) shouldBe countOfConcurrentTrials * 2
+                mctsObservations shouldHaveSize 0
+                pools shouldHaveSize 0
+
+                service
+                    .executeLudiiTrial(
+                        request(profile, "${profile.id}-eight-way-slot-reuse", 6_202_613_10L),
+                    ).get(60, TimeUnit.SECONDS)
+                    .outcome
+                    .requireUsableResult(profile.id, "reused Trial slot")
+                service.snapshot().activeSlotCount shouldBe 0
+            } finally {
+                releaseTrials.countDown()
+                service.shutdown() shouldBe true
+            }
+        }
+
         test("isolates a real-agent failure from its concurrent sibling for every workload") {
             ProfilesOfLudiiWorkloads.all.forEachIndexed { index, profile ->
                 val observedGames = Collections.newSetFromMap(IdentityHashMap<game.Game, Boolean>())

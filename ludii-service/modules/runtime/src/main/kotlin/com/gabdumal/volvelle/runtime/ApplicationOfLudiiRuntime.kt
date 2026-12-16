@@ -25,14 +25,7 @@ class ApplicationOfLudiiRuntime {
     fun run(protocolOutput: PrintStream) {
         System.err.println("Starting Volvelle Ludii runtime")
 
-        val trialSlotCapacity =
-            System
-                .getenv(ENVIRONMENT_VARIABLE_OF_TRIAL_SLOT_CAPACITY)
-                ?.toIntOrNull()
-                ?: DEFAULT_TRIAL_SLOT_CAPACITY
-        require(trialSlotCapacity in DEFAULT_TRIAL_SLOT_CAPACITY..MAXIMUM_EXPERIMENTAL_TRIAL_SLOT_CAPACITY) {
-            "The runtime currently supports between one and two Trial slots; requested $trialSlotCapacity."
-        }
+        val trialSlotCapacity = ConfigurationOfLudiiRuntime.trialSlotCapacity(System.getenv())
         val admission = AdmissionOfLudiiRuntime(trialSlotCapacity)
         val executorForRuntimeOperations =
             Executors.newSingleThreadExecutor(
@@ -58,7 +51,8 @@ class ApplicationOfLudiiRuntime {
                 executorOfTrial =
                     ExecutorOfLudiiTrial(
                         loader,
-                        allowExperimentalConcurrentWorkloads = trialSlotCapacity > DEFAULT_TRIAL_SLOT_CAPACITY,
+                        allowExperimentalConcurrentWorkloads =
+                            trialSlotCapacity > ConfigurationOfLudiiRuntime.DEFAULT_TRIAL_SLOT_CAPACITY,
                     ),
                 runtimeAdmission = admission,
             )
@@ -100,9 +94,22 @@ class ApplicationOfLudiiRuntime {
     }
 
     private companion object {
-        const val ENVIRONMENT_VARIABLE_OF_TRIAL_SLOT_CAPACITY = "VOLVELLE_RUNTIME_TRIAL_SLOT_CAPACITY"
-        const val DEFAULT_TRIAL_SLOT_CAPACITY = 1
-        const val MAXIMUM_EXPERIMENTAL_TRIAL_SLOT_CAPACITY = 2
         const val REQUEST_EXECUTOR_SHUTDOWN_SECONDS = 5L
+    }
+}
+
+/** Resolves the JVM's logical Trial-slot ceiling from runtime configuration. */
+internal object ConfigurationOfLudiiRuntime {
+    const val ENVIRONMENT_VARIABLE_OF_TRIAL_SLOT_CAPACITY = "VOLVELLE_RUNTIME_TRIAL_SLOT_CAPACITY"
+    const val DEFAULT_TRIAL_SLOT_CAPACITY = 1
+
+    fun trialSlotCapacity(environment: Map<String, String>): Int {
+        val configuredCapacity =
+            environment[ENVIRONMENT_VARIABLE_OF_TRIAL_SLOT_CAPACITY] ?: return DEFAULT_TRIAL_SLOT_CAPACITY
+        val parsedCapacity = configuredCapacity.toIntOrNull()
+        require(parsedCapacity != null && parsedCapacity > 0) {
+            "$ENVIRONMENT_VARIABLE_OF_TRIAL_SLOT_CAPACITY must be a positive integer; received '$configuredCapacity'."
+        }
+        return parsedCapacity
     }
 }
