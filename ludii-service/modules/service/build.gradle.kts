@@ -25,7 +25,7 @@ dependencies {
 }
 
 tasks.processResources {
-    from(rootProject.file("../scripts/backend-validation/final-architecture.json")) {
-        rename { "phase6-workload-matrix.json" }
+    from(rootProject.file("../scripts/backend-validation/workload-catalogue.json")) {
+        rename { "workload-catalogue.json" }
     }
 }

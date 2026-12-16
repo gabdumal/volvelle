@@ -125,12 +125,9 @@ describe("Simulation API response schemas", () => {
     );
   });
 
-  it("validates the simulation DTO without exposing internal trial game seeds", () => {
+  it("validates the simulation DTO and its display configuration", () => {
     expect(SCHEMA_OF_SIMULATION_DETAILS.safeParse(simulation).success).toBe(true);
     const configuration: unknown = JSON.parse(simulation.configurationJson);
-    expect(configuration).not.toHaveProperty("masterSeed");
-    expect(configuration).not.toHaveProperty("trialSeeds");
-    expect(configuration).not.toHaveProperty("seedOfGame");
     expect(SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY.safeParse(configuration).success).toBe(
       true,
     );

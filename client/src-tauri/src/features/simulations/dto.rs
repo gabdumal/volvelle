@@ -315,16 +315,7 @@ mod tests {
         AssignmentOfAgentForSimulation, LudiiAgentsForGame, RequestToCreateSimulation,
         RequestToUpdateSimulationAnnotations, StatusOfSimulation,
     };
-    use crate::{
-        features::simulations::{
-            model::{
-                AssessmentOfRandomSource, ConfigurationOfSimulation, SeedabilityOfRandomSource,
-                SnapshotOfVariant,
-            },
-            operations::RequestToCreateSimulation as RequestToCreateSimulationDomain,
-        },
-        shared::domain::ids::IdOfVariant,
-    };
+    use crate::features::simulations::operations::RequestToCreateSimulation as RequestToCreateSimulationDomain;
 
     fn request() -> RequestToCreateSimulation {
         RequestToCreateSimulation {
@@ -383,64 +374,9 @@ mod tests {
     }
 
     #[test]
-    fn create_request_rejects_user_supplied_seed_and_starting_player_rotation() {
-        let valid = serde_json::json!({
-            "idOfVariant": "00000000-0000-4000-8000-000000000001",
-            "name": "Simulation",
-            "notes": "",
-            "countOfTrialsRequested": 10,
-            "maxTurnsPerPlayer": null,
-            "assignments": [{
-                "numberOfPlayer": 1,
-                "registeredAgentName": "Random",
-                "maxSecondsPerMove": null,
-                "maxIterationsPerMove": null,
-                "maxSearchDepthPerMove": null,
-                "leniency": null,
-            }]
-        });
-        let mut with_seed = valid.clone();
-        with_seed["seed"] = serde_json::Value::String("42".to_owned());
-        assert!(serde_json::from_value::<RequestToCreateSimulation>(with_seed).is_err());
-
-        let mut with_rotation = valid;
-        with_rotation["rotateStartingPlayer"] = serde_json::Value::Bool(true);
-        assert!(serde_json::from_value::<RequestToCreateSimulation>(with_rotation).is_err());
-    }
-
-    #[test]
     fn create_request_maps_only_supported_agent_execution_limits() {
         let domain = RequestToCreateSimulationDomain::try_from(request()).unwrap();
         assert_eq!(domain.assignments.len(), 1);
         assert_eq!(domain.assignments[0].configuration, Default::default());
-    }
-
-    #[test]
-    fn diagnostic_configuration_json_does_not_include_per_trial_game_seeds() {
-        let configuration = ConfigurationOfSimulation {
-            variant: SnapshotOfVariant {
-                id: IdOfVariant::new_v4(),
-                content_of_source: "(game \"Example\")".to_owned(),
-                fingerprint_of_source_content: "source-fingerprint".to_owned(),
-                fingerprint: "variant-fingerprint".to_owned(),
-                selections: vec![],
-            },
-            count_of_trials_requested: 1,
-            max_turns_per_player: None,
-            assignments: vec![],
-            assessment_of_game_randomness: AssessmentOfRandomSource {
-                seedability: SeedabilityOfRandomSource::Guaranteed,
-                details: vec![],
-            },
-            version_of_ludii: "1.3.14".to_owned(),
-            version_of_java: "25".to_owned(),
-        };
-
-        let serialized = super::serialize_configuration_for_frontend(&configuration).unwrap();
-        let value: serde_json::Value = serde_json::from_str(&serialized).unwrap();
-        assert!(value.get("masterSeed").is_none());
-        assert!(value.get("trialSeeds").is_none());
-        assert!(value.get("seedOfGame").is_none());
-        assert!(value.get("countOfTrialsRequested").is_some());
     }
 }

@@ -7,9 +7,9 @@ use crate::infrastructure::backend_validation_trace::{
     CoordinatorTraceEvent, record_coordinator_event,
 };
 
-const CANONICAL_PHASE_6_CAMPAIGN: &str = include_str!(concat!(
+const CANONICAL_WORKLOAD_CATALOGUE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../scripts/backend-validation/final-architecture.json"
+    "/../../scripts/backend-validation/workload-catalogue.json"
 ));
 
 impl CoordinatorOfSimulations {
@@ -654,7 +654,8 @@ pub(super) fn is_eligible_for_same_runtime_concurrency(
         return false;
     }
 
-    let Ok(campaign) = serde_json::from_str::<serde_json::Value>(CANONICAL_PHASE_6_CAMPAIGN) else {
+    let Ok(campaign) = serde_json::from_str::<serde_json::Value>(CANONICAL_WORKLOAD_CATALOGUE)
+    else {
         return false;
     };
     let Ok(selections) = serde_json::to_value(&configuration.variant.selections) else {
@@ -752,14 +753,14 @@ mod tests {
 
     use super::{is_eligible_for_same_runtime_concurrency, request_of_trial};
 
-    const CANONICAL_PHASE_6_CAMPAIGN: &str = include_str!(concat!(
+    const CANONICAL_WORKLOAD_CATALOGUE: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../scripts/backend-validation/final-architecture.json"
+        "/../../scripts/backend-validation/workload-catalogue.json"
     ));
 
     fn reviewed_profiles() -> Vec<ConfigurationOfSimulation> {
         let campaign: serde_json::Value =
-            serde_json::from_str(CANONICAL_PHASE_6_CAMPAIGN).expect("canonical Phase 6 JSON");
+            serde_json::from_str(CANONICAL_WORKLOAD_CATALOGUE).expect("canonical benchmark JSON");
         let repository_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         campaign["workloads"]
             .as_array()

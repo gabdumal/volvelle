@@ -22,7 +22,7 @@ class ProbeOfLudiiSimulation(
                 ?.takeIf(String::isNotBlank)
                 ?: throw IllegalArgumentException("contentOfSource is required and must contain a .lud description.")
         val seed =
-            request.seed ?: throw IllegalArgumentException("seed is required for the Phase 0 reproducibility probe.")
+            request.seed ?: throw IllegalArgumentException("seed is required for the reproducibility probe.")
         val maxActions = request.maxActions ?: DEFAULT_MAX_ACTIONS
         require(maxActions in 1..MAX_MAX_ACTIONS) {
             "maxActions must be between 1 and $MAX_MAX_ACTIONS."
@@ -74,7 +74,7 @@ class ProbeOfLudiiSimulation(
             notes =
                 listOf(
                     "Each run creates a new Context, restores its SplitMix64 state from the supplied seed, and calls game.start(context).",
-                    "The primary trace uses one Phase 0 probe AI per player; each AI owns a java.util.Random stream derived from the experiment seed and player ID.",
+                    "The primary trace uses one seeded probe AI per player; each AI owns a java.util.Random stream derived from the experiment seed and player ID.",
                     "The fallback trace supplies a seeded java.util.Random as the final game.playout argument; passing null would use ThreadLocalRandom.current().",
                     "The setup-move count is recorded after game.start; the playout-move count includes only actions added by game.playout.",
                     "For simultaneous games, Game.playout asks each active player agent for a move and applies the collected decisions as one combined move.",

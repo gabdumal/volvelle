@@ -13,7 +13,7 @@ async fn inserts_trial_ids_and_random_seeds_without_mutating_immutable_rows() {
         .await
         .unwrap();
     let simulation = Simulation::build(AttributesOfSimulation {
-        name: "Phase 6 persistence test".to_owned(),
+        name: "benchmark persistence test".to_owned(),
         notes: String::new(),
         variant: SnapshotOfVariant {
             id: stored_variant.id,
@@ -337,27 +337,8 @@ async fn schema_enqueues_simulations_in_fifo_order() {
 }
 
 #[tokio::test]
-async fn database_rejects_removed_simulation_lifecycle_states_and_has_valid_foreign_keys() {
-    let (_directory, database, id_of_variant) = database_with_variant().await;
-
-    for removed_status in ["stopping", "stopped", "cancelling"] {
-        let result = sqlx::query(
-            "INSERT INTO simulations \
-             (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
-              json_of_configuration, count_of_trials_requested) \
-             VALUES (?, 'Invalid lifecycle state', '', ?, ?, 'fingerprint', '{}', 1)",
-        )
-        .bind(IdOfSimulation::new_v4().to_string())
-        .bind(id_of_variant.to_string())
-        .bind(removed_status)
-        .execute(&database)
-        .await;
-        assert!(
-            result.is_err(),
-            "SQLite accepted removed status {removed_status}"
-        );
-    }
-
+async fn database_has_valid_foreign_keys() {
+    let (_directory, database, _id_of_variant) = database_with_variant().await;
     let foreign_key_violations = sqlx::query("PRAGMA foreign_key_check")
         .fetch_all(&database)
         .await

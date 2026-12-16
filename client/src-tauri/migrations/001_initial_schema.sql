@@ -1,5 +1,4 @@
 -- Canonical baseline for the initial Volvelle SQLite data model.
--- This migration creates the initial schema directly; it does not upgrade legacy databases.
 
 -- Tables.
 

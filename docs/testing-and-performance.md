@@ -1,12 +1,12 @@
 # Testing and performance
 
-This document is the single reference for validation layers, workload certification, Phase 6 campaign artifacts, machine-resource policy, profiling, and performance acceptance. The selected architecture is one Ludii JVM with bounded Trial slots. The Kotlin runtime composition exposes the former sidecar and worker RPC groups through one application and one admission gate. Rust shares one lazy runtime supervisor, one child-process generation at a time, one RPC peer, and one global Trial-slot allocator across inspection and Trial execution. Phase 4 is implemented: current persistence, traces, and campaign artifacts use `runtimeInstanceId` and `slotIndex`, and every campaign point declares `runtimeProcessCount: 1`. Complete the remaining modernization and certification gates before starting a new performance campaign.
+This document is the single reference for validation requirements, workload certification, benchmark artifacts, machine-resource policy, profiling, and performance acceptance. Volvelle uses one Ludii JVM with bounded Trial slots. The Kotlin runtime serves inspection, compilation, agent discovery, and Trial execution through one application and one admission gate. Rust owns one lazy runtime supervisor, one child-process generation at a time, one RPC peer, and one global Trial-slot allocator. Persistence, traces, and campaign artifacts use `runtimeInstanceId` and `slotIndex`; every campaign point declares `runtimeProcessCount: 1`. The implementation is present, but the complete acceptance checks and a suitable benchmark environment are still required before a performance campaign can run.
 
 The campaign, per-Trial CSV, validation-report, and analysis-report artifacts use **`schemaVersion: 1`** during active development. The label is descriptive only: readers validate the fields and invariants they consume and do not gate acceptance on the version label. The same v1 label is used by the application SQLite schema and Tauri command contracts.
 
 The single-runtime provenance contract remains `runtimeInstanceId` plus `slotIndex`, with `runtimeProcessCount: 1` per campaign point. Reset disposable pre-release data when its shape changes. The validator enforces the current single-runtime and per-Trial seed invariants directly; `schemaVersion` is not a compatibility switch.
 
-## 1. Validation order
+## 1. Validation requirements
 
 Use the commands and tool prerequisites in [Development](development.md#checks-and-tests). Validate cheap and deterministic behavior before starting Ludii or running resource campaigns.
 
@@ -33,19 +33,19 @@ A workload is not approved merely because Ludii can load its `.lud` source. Reco
 - known randomness sources and whether the supported public APIs control them;
 - one-slot correctness and multi-slot isolation evidence before assigning more than one slot.
 
-The canonical workload catalogue is a declarative Phase 6 matrix, not a list of independently handwritten game-specific tests. It contains eight profiles: Tic-Tac-Toe and Connect Four, each with the four ordered player assignments Random/Random, Random/UCT, UCT/Random, and UCT/UCT. Each profile pins the source fingerprint, selected Option–Item values, turn limit, exact registered agent names, UCT limits where applicable, Ludii JAR fingerprint, and agent-randomness caveats. All eight remain `status=prepared` until the complete JDK 25 acceptance suite passes; the campaign runner rejects prepared profiles.
+The canonical workload catalogue is a declarative benchmark matrix, not a list of independently handwritten game-specific tests. It contains eight profiles: Tic-Tac-Toe and Connect Four, each with the four ordered player assignments Random/Random, Random/UCT, UCT/Random, and UCT/UCT. Each profile pins the source fingerprint, selected Option–Item values, turn limit, exact registered agent names, UCT limits where applicable, Ludii JAR fingerprint, and agent-randomness caveats. All eight remain `status=prepared` until the complete JDK 25 acceptance suite passes; the campaign runner rejects prepared profiles.
 
-### Phase 6 workload matrix: Tic-Tac-Toe and Connect Four
+### Two-game workload matrix: Tic-Tac-Toe and Connect Four
 
 **Connect Four configuration is fixed to `Modelisation/1D`.** Every Connect Four profile explicitly selects `{ "nameOfOption": "Modelisation", "nameOfItem": "1D" }`. Do not substitute the two-dimensional representation. The source fixture is `ludii-service/modules/test-fixtures/src/main/resources/games/Connect Four.lud`, byte-identical to the Ludii 1.3.14 distribution member `lud/board/space/line/Connect Four.lud`, with SHA-256 `669e3f30ad650e5e60b8d7008f73c5f4f9200f77f176de9ab67d281104af2d72`. It allows 21 turns per player. Tic-Tac-Toe uses the pinned source hash `1f830055ae5e7b15205c10a8224202046c2b7c9c7a69023cf7bfc18e2cac30ab`, a five-turn per-player limit, and a ten-step playout bound. The extra step accounts for Ludii's forced Pass when a full Tic-Tac-Toe board has no winning line; this bounded outcome is recorded as `truncated` rather than incorrectly treated as a completed draw. Both game fixtures are deterministic; the persisted Trial seed is applied to the initial Ludii Context RNG, not to private agent randomness.
 
 The catalogue uses the exact Ludii registered names `Random` and `UCT`. Each Random assignment uses inspected defaults (1.0 seconds, unlimited iterations/depth, zero leniency) by leaving optional overrides unset. UCT uses one internal MCTS thread, UCB1 with exploration constant √2, `RandomPlayout(200)`, `MonteCarloBackprop`, `RobustChild`, and tree reuse. Its per-move budgets are 64 iterations / 2.0 seconds for Tic-Tac-Toe and 128 iterations / 5.0 seconds for Connect Four; the first reached stop condition ends search. Both registered agents use randomness outside the persisted Context RNG (`ThreadLocalRandom` for Random and MCTS playout), so agent decision replay is not guaranteed.
 
-**One catalogue drives all acceptance permutations.** The canonical source is `scripts/backend-validation/final-architecture.json`, packaged as a Kotlin service resource and consumed by the Rust admission gate and Python campaign runner. `ProfilesOfLudiiWorkloads` parses that catalogue; it does not maintain another copy of game hashes, Option selections, turn bounds, UCT limits, or agent assignments. Kotlin production-executor tests iterate all eight exact profiles for one-slot correctness and two-Trial same-JVM overlap. They assert valid completed or turn-limit-truncated outcomes, outcome/turn/move/decision metrics, distinct mutable Game/Context/Trial/RNG instances, separate MCTS instances and search roots, one internal thread per MCTS, and executor termination after cleanup. Drift tests reject changed source bytes, a Connect Four `Modelisation/2D` selection, changed turn limits, noncanonical player-slot mapping, and noncanonical UCT limits. Rust independently applies the same source-hash, Option–Item, turn-limit, player/slot mapping, agent-name, and agent-configuration gate before dispatching a Simulation with more than one effective slot.
+**One catalogue drives all acceptance permutations.** The canonical source is `scripts/backend-validation/workload-catalogue.json`, packaged as a Kotlin service resource and consumed by the Rust admission gate and Python campaign runner. `ProfilesOfLudiiWorkloads` parses that catalogue; it does not maintain another copy of game hashes, Option selections, turn bounds, UCT limits, or agent assignments. Kotlin production-executor tests iterate all eight exact profiles for one-slot correctness and two-Trial same-JVM overlap. They assert valid completed or turn-limit-truncated outcomes, outcome/turn/move/decision metrics, distinct mutable Game/Context/Trial/RNG instances, separate MCTS instances and search roots, one internal thread per MCTS, and executor termination after cleanup. Drift tests reject changed source bytes, a Connect Four `Modelisation/2D` selection, changed turn limits, noncanonical player-slot mapping, and noncanonical UCT limits. Rust independently applies the same source-hash, Option–Item, turn-limit, player/slot mapping, agent-name, and agent-configuration gate before dispatching a Simulation with more than one effective slot.
 
-The production-path suite also runs two concurrent copies of every profile with an injected post-decision failure in one Trial and requires the sibling to remain non-failed (naturally completed or validly turn-limit-truncated) without sharing state or leaking MCTS executors. Cancellation isolation is exercised for every UCT-containing matchup across both games: one Trial is cancelled while its sibling must remain non-failed, and all acquired MCTS executors must terminate. Generic simulation-service tests remain as separate scheduler/lifecycle coverage. The Rust backend-validation driver starts the same runtime with the configured experimental capacity (maximum two) so the complete coordinator → SQLite → JSON-RPC → Kotlin → Ludii path can be exercised. The ordinary desktop runtime still defaults to one slot. Phase 6 schedules only one- and two-slot measurements; four/eight slots require a later runtime-capacity design and certification.
+The production-path suite also runs two concurrent copies of every profile with an injected post-decision failure in one Trial and requires the sibling to remain non-failed (naturally completed or validly turn-limit-truncated) without sharing state or leaking MCTS executors. Cancellation isolation is exercised for every UCT-containing matchup across both games: one Trial is cancelled while its sibling must remain non-failed, and all acquired MCTS executors must terminate. Generic simulation-service tests remain as separate scheduler/lifecycle coverage. The Rust backend-validation driver starts the same runtime with the configured experimental capacity (maximum two) so the complete coordinator → SQLite → JSON-RPC → Kotlin → Ludii path can be exercised. The ordinary desktop runtime still defaults to one slot. The benchmark driver supports one- and two-slot measurements only; higher slot counts are not supported by this build.
 
-**Phase 6 implementation is present, but acceptance is not yet demonstrated in this checkout.** The source contains all eight workload permutations and same-JVM production-executor tests. The required Kotlin `ktlintCheck`, `detekt`, and `test` tasks must pass on JDK 25 before workload profiles can become `verified`; this environment only provides JDK 21. Do not start performance campaigns until those checks pass and the Phase 7 campaign gate is intentionally opened.
+**Benchmark readiness: not yet approved.** The source contains all eight workload permutations and same-JVM production-executor tests, but all eight profiles remain `status=prepared`. They must remain prepared until the full Kotlin `ktlintCheck`, `detekt`, and `test` suite passes on JDK 25, the Rust and frontend checks pass, and runtime-integration and packaged-acceptance checks pass. The campaign runner rejects prepared profiles. Do not change a profile to `verified` until the corresponding evidence has been reviewed.
 
 ## 3. Per-Trial seed contract
 
@@ -59,9 +59,9 @@ For fixed-work comparisons, the harness creates a fresh CSPRNG seed plan and reu
 
 ## 4. Single-JVM campaign design
 
-After refactoring, the campaign matrix has **one runtime process per point**. Only the number of logical Trial slots varies. There is no sharded-JVM, per-process slot, process-per-worker, or isolated-process benchmark dimension.
+The campaign matrix uses **one runtime process per point** and varies the number of logical Trial slots.
 
-The Phase 6 slot ladder is 1 and 2. Begin with one slot for correctness and use the two-slot same-JVM acceptance matrix. Four and eight slots are not part of this configuration; they require a later runtime design and workload/resource certification. An uncertified workload stays exclusive in the same JVM, which means one active Trial, not another process.
+The benchmark slot ladder is 1 and 2. Begin with one slot for correctness and use the two-slot same-JVM acceptance matrix. Four and eight slots are not part of this configuration; they require a later runtime design and workload/resource certification. An uncertified workload stays exclusive in the same JVM, which means one active Trial, not another process.
 
 ### Fixed-work
 
@@ -85,7 +85,7 @@ Campaign output is immutable. Use a new output directory for a new experiment; n
 
 The canonical campaign and result artifacts emit `schemaVersion: 1`. The required gameplay and agent-cost columns are defined below. The per-Trial seed plan is part of the campaign manifest. During active development, validators check these required fields directly and do not reject files based on the schema label.
 
-The target layout has one runtime trace, not per-process-shard files:
+Each campaign point records runtime events in one trace file:
 
 ```text
 backend-validation/<campaign-id>/
@@ -105,7 +105,7 @@ backend-validation/<campaign-id>/
     logs/runtime.stdout.log
     logs/runtime.stderr.log
     logs/gc-runtime.log
-    snapshots/<runtime-generation>-<phase>.json
+    snapshots/<runtime-generation>-<sample>.json
     profiles/                       # separate diagnostic campaigns only
 ```
 
@@ -139,17 +139,17 @@ The existing machine-settings feature exposes one persisted global Trial-slot pr
 
 The current Tauri machine API exposes `get_machine_settings` and `update_trial_slot_preference`. Runtime `CapabilitiesOfMachine` is not exported directly: `CapabilitiesOfMachineForSettings` projects counts as `u32` and memory byte totals as decimal strings, preserving exact values across the frontend boundary. `MemoryAdmissionForMachineSettings` likewise serializes every byte count as a decimal string and includes the memory source, heap source, heap/native envelope, per-additional-slot estimate, system/application reserve, usable budget, and memory-supported slot capacity. The frontend validates the complete command response with its Zod schema. The Tauri Store persists the `trialSlots` preference in `machine-settings.json`; SQLite remains the source of durable Simulation/Trial data. The current Performance section lives at `client/src/routes/settings/-sections/section-of-performance.tsx`, and live Usage at `client/src/routes/simulations/-sections/section-of-usage.tsx`. The machine commands and projections live under `client/src-tauri/src/features/machine/`; the resource detector and JVM admission code live under `client/src-tauri/src/infrastructure/`.
 
-The single-runtime memory plan includes one configured JVM heap plus a native/JVM allowance and OS/application headroom. It computes a memory-supported Trial-slot ceiling as one runtime envelope plus the marginal budget for each additional slot. The current marginal estimate is deliberately one full runtime envelope per additional slot until workload profiling establishes a smaller safe value. The final startup capacity is clamped by the saved preference, process-available CPU parallelism, memory-supported capacity, and workload certification; certification currently limits execution to one Trial slot. Unknown memory sources use the conservative one-slot fallback. Adaptive admission preserves the OS/application reserve in live samples and applies the per-slot budget only to additional Trials because the running JVM's baseline use is already reflected in free memory. It reduces new dispatch after confirmed pressure and restores one slot only after a healthy hysteresis window. It does not preempt in-flight Trials. The Settings Performance section makes the estimate and its source visible. This is an application admission policy, not an OS-enforced RSS limit; cgroups remain the kernel containment boundary. Do not set `-Xmx` equal to `memory.max`.
+The single-runtime memory plan includes one configured JVM heap plus a native/JVM allowance and OS/application headroom. It computes a memory-supported Trial-slot ceiling as one runtime envelope plus the marginal budget for each additional slot. The current marginal estimate is deliberately one full runtime envelope per additional slot until workload profiling establishes a smaller safe value. The final startup capacity is clamped by the saved preference, process-available CPU parallelism, memory-supported capacity, and workload certification. The ordinary desktop runtime defaults to one Trial slot; controlled benchmark-driver runs can exercise one or two slots, but neither capacity is certified for performance claims until the acceptance checks pass. Unknown memory sources use the conservative one-slot fallback. Adaptive admission preserves the OS/application reserve in live samples and applies the per-slot budget only to additional Trials because the running JVM's baseline use is already reflected in free memory. It reduces new dispatch after confirmed pressure and restores one slot only after a healthy hysteresis window. It does not preempt in-flight Trials. The Settings Performance section makes the estimate and its source visible. This is an application admission policy, not an OS-enforced RSS limit; cgroups remain the kernel containment boundary. Do not set `-Xmx` equal to `memory.max`.
 
-### Planned larger benchmark environment
+### Benchmark environment
 
-The next final benchmark environment should target:
+The recommended environment for the initial benchmark campaigns is:
 
 - cgroup hard memory limit: **16 GiB**;
 - `memory.high`: **14 GiB**;
 - **8 logical CPU cores** available to the campaign;
 - CPU quota no greater than **800%** when a quota is used;
-- slot ladder: 1, 2, 4, and 8 within the single JVM.
+- supported slot counts in this build: **1 and 2**. The benchmark runner rejects higher values.
 
 A CPU quota of 800% caps aggregate CPU time but does not pin the process to eight distinct cores. Record and verify the effective cpuset/available parallelism as well as `cpu.max`; use a cpuset when exact core selection is required. Record `memory.max`, `memory.high`, `memory.current`, `memory.peak`, `memory.events`, `cpu.max`, `cpu.stat`, effective CPUs, kernel/systemd/JDK versions, Ludii JAR hash, JVM arguments, and cgroup path.
 
@@ -185,16 +185,17 @@ Automate controlled tests for:
 
 Use deterministic fault injection or a bounded test scope. Do not use uncontrolled host-wide OOM as a test technique.
 
-## 9. Final acceptance order
+## 9. Benchmark go/no-go
 
-No new performance or saturation campaigns should run until the planned architecture refactor is complete. The order is:
+Do not launch a fixed-work or saturation campaign until every condition below is satisfied:
 
-1. One Kotlin runtime process serves inspection, compilation, agent discovery and Trial execution through one JSON-RPC connection.
-2. Rust owns one lazy runtime supervisor, one runtime generation, one memory reservation and one bounded slot allocator. All shard/process-capacity/isolated-process code and contracts are removed.
-3. The exclusive inspection gate, Trial concurrency, persistence-before-release, crash handling, pause/drain, shutdown and recovery tests pass.
-4. The Connect Four `Modelisation/1D` fixture and exact Random/UCT configurations are reviewed and fingerprinted; all eight game/seat permutations pass one-slot correctness and two-slot same-JVM isolation acceptance.
-5. The complete frontend, Rust, Kotlin and packaged acceptance suites pass. Application/database/transport and Phase 6 campaign/result artifacts use the active-development v1 label.
-6. Run unprofiled fixed-work and saturation campaigns for all verified profiles in the two-game Random/UCT matrix at supported slot counts, first in the 16 GiB / 8-vCPU environment.
-7. Run separate JFR/NMT diagnostics, then fault/lifecycle campaigns, and publish the final performance and runtime-certification report. The single-JVM topology decision is frozen in Phase 0; benchmark results qualify supported slot capacities and workload policies rather than reopening process topology.
+- The frontend checks (`pnpm check`, `pnpm test`, `pnpm build`) pass.
+- The Rust checks (`cargo fmt --check`, `cargo check`, Clippy with `-D warnings`, and `cargo test --all-features`) pass.
+- The Kotlin `ktlintCheck`, `detekt`, and `test` tasks pass with JDK 25 or newer.
+- The production coordinator-to-runtime integration and packaged lifecycle checks pass, including one-slot correctness, two-slot same-JVM isolation, failure/cancellation isolation, graceful shutdown, and restart behavior.
+- Each of the eight catalogue profiles has a reviewed source/configuration fingerprint and is explicitly marked `verified` only after the checks above pass.
+- The runtime benchmark driver uses one JVM per campaign point and only the supported one- or two-slot values.
+- The environment has sufficient memory and CPU headroom, a finite cgroup memory limit, and explicit non-zero RSS and CPU-throttling abort thresholds for saturation.
+- The Ludii JAR hash matches the catalogue, and the run manifest captures the JDK, OS/kernel, cgroup settings, JVM arguments, source/configuration hashes, and per-Trial seed plan.
 
-The historical process-per-worker baseline is superseded. Preserve any existing campaign archives as external historical evidence, but do not keep separate legacy plan or baseline documents in this repository. The generated campaign artifacts and this document are the source for future benchmark conclusions.
+Start with unprofiled fixed-work and saturation runs for all verified profiles. Keep JFR/Native Memory Tracking diagnostics in separate campaigns. Review trace invariants, resource samples, memory admission, fault behavior, and per-workload regressions before describing a slot capacity as supported. Publish the campaign manifest, validation report, summary, and analysis with every benchmark conclusion.

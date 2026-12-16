@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Optional append-only execution and JVM telemetry trace for Phase 6 campaigns.
+ * Optional append-only execution and JVM telemetry trace for benchmark campaigns.
  *
  * Tracing is disabled unless VOLVELLE_BACKEND_TRACE_DIRECTORY is set. Trace failures are
  * deliberately non-fatal: diagnostics must never change Trial execution semantics.

@@ -47,15 +47,15 @@ const SOURCE_OF_REVIEWED_TIC_TAC_TOE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../ludii-service/modules/test-fixtures/src/main/resources/games/Tic-Tac-Toe.lud"
 ));
-const CANONICAL_PHASE_6_CAMPAIGN: &str = include_str!(concat!(
+const CANONICAL_WORKLOAD_CATALOGUE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../scripts/backend-validation/final-architecture.json"
+    "/../../scripts/backend-validation/workload-catalogue.json"
 ));
 const ID_OF_REVIEWED_TIC_TAC_TOE_RANDOM_RANDOM_PROFILE: &str = "tic-tac-toe-random-random";
 
 fn max_turns_per_player_of_reviewed_tic_tac_toe() -> i32 {
     let campaign: serde_json::Value =
-        serde_json::from_str(CANONICAL_PHASE_6_CAMPAIGN).expect("canonical Phase 6 campaign");
+        serde_json::from_str(CANONICAL_WORKLOAD_CATALOGUE).expect("canonical benchmark campaign");
     campaign["workloads"]
         .as_array()
         .expect("canonical workload profiles")

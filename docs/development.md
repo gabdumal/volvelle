@@ -92,7 +92,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm check` verifies formatting, lint, types, and filenames; `pnpm test` covers the focused frontend contract and behavior tests that remain in the repository; `pnpm build` verifies the production frontend build and its development-only module isolation assertion. When a change adds or renames a route, also verify the regenerated `src/routeTree.gen.ts` diff. Do not weaken checks or add suppressions to make a contract migration pass.
+`pnpm check` verifies formatting, lint, types, and filenames; `pnpm test` covers the focused frontend contract and behavior tests that remain in the repository; `pnpm build` verifies the production frontend build and its development-only module isolation assertion. When a change adds or renames a route, also verify the regenerated `src/routeTree.gen.ts` diff. Do not weaken checks or add suppressions to accommodate an API contract change.
 
 ## Database schema and persistence contracts
 
@@ -102,7 +102,7 @@ The current v1 schema stores logical Trial state in `trials_of_simulation` and p
 
 SQLite is configured for WAL mode, an eight-connection pool, and a five-second busy timeout. WAL allows readers to proceed alongside a writer, but SQLite still serializes writers. Keep write transactions short: claim a Trial and insert its Attempt atomically, then release the transaction before any runtime RPC or Ludii execution; persist the result and finish the Attempt in another short transaction. Never persist individual moves, AI decisions, coroutine state, slot heartbeats, or high-frequency machine telemetry. Those belong in Kotlin/Rust memory or file-backed diagnostics when explicitly needed.
 
-The storage boundaries and schema decisions are defined in [Architecture](architecture.md#4-persistence-and-database-invariants). Update Rust persistence queries, domain row mappings, and schema integration tests together whenever the schema changes. Focused tests must cover fresh initialization, concurrent claims, single-runtime multi-slot Attempts, Attempt completion/interruption, deletion cascades, foreign-key integrity, and WAL/busy-timeout configuration. The production-path validation harness is documented in [Testing and performance](testing-and-performance.md); new performance campaigns remain deferred until the single-runtime refactor is complete.
+The storage boundaries and schema decisions are defined in [Architecture](architecture.md#4-persistence-and-database-invariants). Update Rust persistence queries, domain row mappings, and schema integration tests together whenever the schema changes. Focused tests must cover fresh initialization, concurrent claims, single-runtime multi-slot Attempts, Attempt completion/interruption, deletion cascades, foreign-key integrity, and WAL/busy-timeout configuration. The production-path validation harness is documented in [Testing and performance](testing-and-performance.md); performance campaigns remain blocked until the complete acceptance checks and workload review are complete.
 
 Use `snake_case` SQL identifiers and keep names consistent with domain ownership. Rust persistence row types should describe mapped records rather than mirror table names mechanically. Preserve composite foreign keys where they establish that an Option, Item, Origin, or Variant belongs to the same Prototype. Prototype source and inspection remain atomic; do not store duplicate JSON copies of normalized inspection data or Ludii-native setting strings.
 
@@ -112,7 +112,7 @@ Persistence modules deliberately use SQLx runtime query APIs (`query`, `query_as
 
 Treat the Kotlin JSON-RPC DTOs, Rust RPC transport types, Rust application/domain types, and Specta-generated TypeScript contracts as distinct layers. Convert transport values into application-owned types at the Rust boundary; do not persist or expose Kotlin transport DTOs as domain models. For finite protocol values such as origin definition kind, selection mode, and trial termination reason, use typed enums on both sides with explicit serialized spellings. LSP4J's default Gson adapter serializes enums as integer ordinals, so register explicit string adapters in the shared `ServerOfRpc` launcher for every enum crossing the JSON-RPC boundary. Contract tests must use `MessageJsonHandler.defaultGsonBuilder()` plus the production adapter configuration; testing with standalone `Gson()` does not exercise LSP4J's production enum behavior. Required JSON fields should be required in both Kotlin and Rust; nullable fields should represent a real domain option rather than tolerate missing required data.
 Game inspection JSON uses `options`, each with `name` and `items`; an Item exposes only its `name` and nullable `description`. Origin definitions expose one Option definition per Option, with `nameOfOption`, `selectionMode`, `nameOfBaseItem`, and `namesOfAllowedItems`. Compilation, game-filtered agent discovery, and trial-execution requests carry structured `SelectionOfOption` pairs (`nameOfOption`, `nameOfItem`). Kotlin resolves those names to Ludii-native setting strings only inside its Ludii adapter. Native setting strings must not cross JSON-RPC, and compilation responses contain only success and diagnostics; they do not return a second representation of the selected configuration.
-The current implementation uses the structured Option–Item JSON-RPC contract between Kotlin and Rust; SQLite persists normalized Options, Items, Origin definitions, and selections; the frontend consumes Specta-generated contracts and renders complete Variant–Origin associations. For API changes, regenerate the TypeScript contracts with the exporter above from the authoritative Rust declarations, then update frontend consumers. Do not preserve obsolete fields or aliases.
+The current implementation uses the structured Option–Item JSON-RPC contract between Kotlin and Rust; SQLite persists normalized Options, Items, Origin definitions, and selections; the frontend consumes Specta-generated contracts and renders complete Variant–Origin associations. For API changes, regenerate the TypeScript contracts with the exporter above from the authoritative Rust declarations, then update frontend consumers. Keep each operation contract aligned with its current wire shape.
 
 For numeric fields, document the shared range explicitly. Kotlin `Long` is used where it must represent the full range of Rust `u32` identities and counts. Ludii execution limits use signed 32-bit integers end-to-end; Rust validates positive values when creating and reconstructing a Simulation, and Kotlin consumes the same `Int` values without narrowing conversions. The domain must never accept an execution configuration that Ludii cannot execute.
 
@@ -124,7 +124,7 @@ Tauri command inventories must be defined once per feature and reused by runtime
 
 ## Dependency-upgrade diagnostics
 
-Dependency upgrades can change API signatures and lint expectations even when application behavior is unchanged. Apply the migration at the call site and preserve the existing contract; do not weaken checks or add compatibility wrappers unless multiple call sites genuinely need one.
+Dependency upgrades can change API signatures and lint expectations even when application behavior is unchanged. Apply the corresponding API update at the affected call site and preserve the existing contract; do not weaken checks or add compatibility wrappers unless multiple call sites genuinely need one.
 
 | Diagnostic | Cause after the dependency update | Preferred resolution |
 | --- | --- | --- |
@@ -148,7 +148,7 @@ Review package names and install scripts with `pnpm approve`; do not blindly app
 
 ## Checks and tests
 
-The full test layers, benchmark artifact contract, resource policy, and post-refactor acceptance order are described in [Testing and performance](testing-and-performance.md).
+The full test layers, benchmark artifact contract, resource policy, and acceptance order are described in [Testing and performance](testing-and-performance.md).
 
 ### Frontend
 
@@ -180,7 +180,7 @@ Expected domain rejections (for example, invalid field values, duplicate names, 
 
 #### Fixing common Oxlint and TypeScript errors
 
-Fix the code that causes a diagnostic. **Do not add lint/type suppression directives or weaken lint rules, check scripts, or ignore patterns unless the user directly approves that specific change.** This includes `oxlint-disable`, `eslint-disable`, TypeScript directives such as `@ts-ignore` or `@ts-nocheck`, rule changes to `off`/`warn`, and exclusions from lint/type-check scripts. Existing suppressions in the repository are historical exceptions, not examples to copy. If a rule appears incompatible with the intended implementation, explain the conflict and request approval rather than bypassing the check.
+Fix the code that causes a diagnostic. **Do not add lint/type suppression directives or weaken lint rules, check scripts, or ignore patterns unless the user directly approves that specific change.** This includes `oxlint-disable`, `eslint-disable`, TypeScript directives such as `@ts-ignore` or `@ts-nocheck`, rule changes to `off`/`warn`, and exclusions from lint/type-check scripts. Existing suppressions in the repository are documented exceptions, not examples to copy. If a rule appears incompatible with the intended implementation, explain the conflict and request approval rather than bypassing the check.
 
 Vite Plus runs Oxlint and TypeScript diagnostics together. Oxlint rule names may be prefixed with `eslint/` or `typescript/`; fix the source pattern shown by the rule instead of suppressing it. A run with zero errors but one or more warnings is not clean and should be resolved before treating the check as passing.
 
@@ -287,7 +287,7 @@ Edit `activeScenario` in the local copy. For example, set it to `"variant-detail
 
 Scenario initialization, local configuration loading, and devtools are dynamically imported only when `import.meta.env.DEV` is true. The route, query, and mutation adapters, as well as the machine-resource event adapter, put their scenario implementation behind that compile-time flag: production route loaders call the normal resource loaders, production query/mutation functions execute their real functions directly, and the Usage section listens to the real Tauri event. Scenario registry/runtime modules and feature fixtures are therefore not reachable from the production application entry point. Production does not register extra testing URLs; the route scenario registry only names ordinary application route IDs.
 
-The Vite production build includes an assertion plugin that inspects emitted chunk modules and fails the build if scenario composition/runtime modules, feature development fixtures, development route/query/mutation/event adapters, the dev-invoke API, or TanStack devtools appear in the bundle. The Rust Tauri setup likewise registers the dev-invoke plugin only with `cfg(debug_assertions)`. This is the regression guard for the production isolation requirement; do not remove it when refactoring the development scenario system.
+The Vite production build includes an assertion plugin that inspects emitted chunk modules and fails the build if scenario composition/runtime modules, feature development fixtures, development route/query/mutation/event adapters, the dev-invoke API, or TanStack devtools appear in the bundle. The Rust Tauri setup likewise registers the dev-invoke plugin only with `cfg(debug_assertions)`. This assertion protects production isolation and should remain part of the production build checks.
 
 #### Page-oriented scenarios
 
@@ -368,18 +368,18 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-features
 ```
 
-The Rust toolchain is selected by `rust-toolchain.toml`. Rust owns application rules, Tauri commands, SQLite persistence and migrations, the global Simulation scheduler, lifecycle coordination, and one lazy runtime supervisor with a bounded global Trial-slot allocator. Inspection, compilation, agent discovery, and Trial requests share one Kotlin `:runtime` child and one JSON-RPC peer; a Trial lease is pinned to the runtime generation whose ID is persisted with its Attempt. The approved target has no sharded or isolated-process execution. See [Architecture](architecture.md#1-runtime-architecture-and-ownership) for the target and remaining transitional campaign-artifact boundary. The campaign runner and artifact contract are described in [Testing and performance](testing-and-performance.md).
+The Rust toolchain is selected by `rust-toolchain.toml`. Rust owns application rules, Tauri commands, SQLite persistence and fresh-schema management, the global Simulation scheduler, lifecycle coordination, and one lazy runtime supervisor with a bounded global Trial-slot allocator. Inspection, compilation, agent discovery, and Trial requests share one Kotlin `:runtime` child and one JSON-RPC peer; a Trial lease is pinned to the runtime generation whose ID is persisted with its Attempt. See [Architecture](architecture.md#1-runtime-architecture-and-ownership) for runtime ownership and [Testing and performance](testing-and-performance.md) for workload and campaign requirements.
 
-The Phase 6 harness's synthetic tests require only Python's standard library. Run them from the repository root:
+The benchmark harness's synthetic tests require only Python's standard library. Run them from the repository root:
 
 ```sh
 python3 -m py_compile scripts/run_backend_validation.py scripts/tests/test_backend_validation.py
 python3 -m unittest discover -s scripts/tests -v
 python3 scripts/run_backend_validation.py --help
-python3 scripts/run_backend_validation.py run --config scripts/backend-validation/final-architecture.json --dry-run
+python3 scripts/run_backend_validation.py run --config scripts/backend-validation/workload-catalogue.json --dry-run
 ```
 
-The dry-run prints the configured matrix and marks points that fail the current memory preflight as `REFUSED`; it never launches the runtime JVM. A real campaign also requires the JDK 25+ runtime, the current Kotlin distributions, the Ludii 1.3.14 JAR, the Rust toolchain, a reviewed workload, and the Phase 5 freeze marker with `status: frozen` and all five focused validation gates marked `passed`. The architecture commit field is informational provenance; campaign eligibility does not depend on Git ancestry or worktree cleanliness. Regardless of the runner's freeze gate, project policy defers new performance campaigns until the single-runtime refactor and the complete two-game Random/UCT Phase 6 certification are complete.
+The dry-run prints the configured matrix and marks points that fail the current memory preflight as `REFUSED`; it never launches the runtime JVM. A real campaign requires JDK 25 or newer, the Kotlin distributions, the Ludii 1.3.14 JAR, the Rust toolchain, an approved runtime architecture, and workload profiles explicitly reviewed and marked `verified`. Every profile in the supplied catalogue is currently `prepared`, so the runner rejects real campaigns. Before changing a profile to `verified`, run the frontend, Rust, Kotlin, runtime-integration, and packaged-acceptance checks described in [Testing and performance](testing-and-performance.md). The architecture commit is recorded as provenance; workload verification remains an independent acceptance requirement.
 
 ### Kotlin and Ludii
 
@@ -423,9 +423,7 @@ The Gradle build has five modules:
 
 The `:test-fixtures` module is the single source of truth for Ludii game files under `modules/test-fixtures/src/main/resources/games/`. The `:service` and `:diagnostics` test classpaths consume that resource-only module; do not keep copies under either module's `src/test/resources/`. Runtime tests that pass a fixture path to a child process use the same canonical directory.
 
-Historical process-per-worker reports are not a current architecture baseline. The Kotlin simulation-worker application module has been removed, and the Python Phase 6 validation runner now builds and launches the unified `:runtime` distribution. Phase 4 removed the legacy campaign topology matrix: every current campaign point declares exactly one runtime process and varies only `trialSlotCount`. The current runtime build and Phase 6 campaign support only slot counts one and two; four- and eight-slot points are not part of the current configuration and are rejected until a later runtime design and workload certification support them. The diagnostics module contains focused probes for Ludii capabilities and behavior. The Phase 6 production-path runner, campaign artifact contract, workload matrix, resource metrics, and certification order are documented in [Testing and performance](testing-and-performance.md).
-
-Historical 2026-12-13 campaigns used one Trial per JVM and do not certify the current or target same-JVM execution path. Preserve their external archives only as historical evidence; use [Testing and performance](testing-and-performance.md) for current artifact and acceptance rules.
+The Python benchmark validation runner builds and launches the unified `:runtime` distribution through the production Rust coordinator. Each campaign point uses exactly one runtime process and varies only `trialSlotCount`. The benchmark driver supports one- and two-slot points; higher counts are rejected by the current build. The diagnostics module contains focused probes for Ludii capabilities and behavior. The production-path runner, workload catalogue, campaign artifacts, resource metrics, and acceptance requirements are documented in [Testing and performance](testing-and-performance.md).
 
 Build the unified production distribution with:
 
@@ -433,7 +431,7 @@ Build the unified production distribution with:
 ./gradlew :runtime:installDist
 ```
 
-The `:runtime` application has one entry point and one JSON-RPC service exposing `game.inspect`, `game.compile`, `ludii.listAgentsForGame`, `ludii.inspectAgents`, and `simulation.executeTrial`. Its composition shares one `LoaderOfLudiiGame` and its immutable metadata cache. A runtime-wide FIFO admission gate bounds shared Trial leases and grants inspection/compile/agent operations exclusive access; later Trials cannot bypass a waiting exclusive operation. Rust routes all five methods through one lazy supervisor, one child process generation, and one JSON-RPC peer. The initial effective Trial-slot capacity remains conservatively fixed at one pending workload concurrency certification.
+The `:runtime` application has one entry point and one JSON-RPC service exposing `game.inspect`, `game.compile`, `ludii.listAgentsForGame`, `ludii.inspectAgents`, and `simulation.executeTrial`. Its composition shares one `LoaderOfLudiiGame` and its immutable metadata cache. A runtime-wide FIFO admission gate bounds shared Trial leases and grants inspection/compile/agent operations exclusive access; later Trials cannot bypass a waiting exclusive operation. Rust routes all five methods through one lazy supervisor, one child process generation, and one JSON-RPC peer. The ordinary desktop runtime defaults to one Trial slot; the benchmark driver can exercise one or two slots.
 
 The runtime entry point captures stdout for the JSON-RPC protocol and redirects `System.out` to stderr before constructing any Ludii-backed service. Keep diagnostics off stdout so they cannot corrupt Content-Length framed responses.
 
@@ -494,9 +492,9 @@ SQLx applies the canonical fresh schema in `client/src-tauri/migrations/001_init
 
 The current schema separates logical Trial state from physical `trial_attempts`; runtime-generation and slot attribution are stored only on Attempts for failure provenance within the single runtime. See [Architecture](architecture.md#4-persistence-and-database-invariants).
 
-Volvelle is pre-release and has no user data to preserve. `001_initial_schema.sql` is the canonical schema, not a compatibility baseline. During active development, change that file directly whenever the domain model changes; remove obsolete schema paths and reset disposable local databases when necessary. Do not add forward migrations, data-copy code, aliases, or fallback readers solely to preserve development data. Keep fresh-database schema tests comprehensive. Introduce upgrade migrations and a data-preservation policy only when a public release creates real user data that must survive upgrades.
+Volvelle is pre-release and has no user data to preserve. `001_initial_schema.sql` is the canonical schema. During active development, update that file directly whenever the domain model changes and reset disposable local databases when necessary. Keep fresh-database schema tests comprehensive. After a public release creates user data that must survive upgrades, establish a versioned upgrade path and an explicit data-preservation policy.
 
-The Rust backend, Kotlin service, and frontend share the structured Option–Item contract. The checked-in Specta bindings reflect authoritative Rust declarations. Database migration changes do not, by themselves, authorize changes to the JSON-RPC or Tauri command contracts.
+The Rust backend, Kotlin service, and frontend share the structured Option–Item contract. The checked-in Specta bindings reflect authoritative Rust declarations. Database schema changes do not, by themselves, authorize changes to the JSON-RPC or Tauri command contracts.
 The database uses SQLite foreign keys and WAL mode. The connection pool configures a busy timeout and disables `trusted_schema` for every connection. Keep write transactions short, especially for queue/lease changes, trial claims, and deletion. Never hold a SQLite transaction while the Kotlin runtime executes a Trial.
 
 Project deletion has an additional lifecycle requirement. The Rust command asks the simulation coordinator to cancel all simulations nested under the project and waits for runtime-control release before persistence deletes anything. Persistence then obtains an immediate write transaction and rechecks that no descendant simulation is non-terminal. Terminal simulation rows are deleted first because their variant foreign key is `ON DELETE RESTRICT`; each row's trial history cascades. The project is deleted only after that check, allowing existing foreign keys to cascade through prototypes, option definitions, origin definitions, and variants. The command retries this sequence a bounded number of times if a new simulation races with deletion. Do not replace this coordination with a direct project-row delete or a blanket cascade that bypasses runtime shutdown.
@@ -563,7 +561,7 @@ The Kotlin build set is Kotlin Gradle Plugin/compiler 2.5.0, JDK 25, Gradle wrap
 
 ### Modernization policy
 
-Modernize touched Kotlin code when it improves ownership, null-safety, clarity, or resource lifetime. Do not perform mechanical repository-wide rewrites of loops, `var`, or imports merely to reduce counts. Avoid experimental language/library features, preview flags, and opt-ins unless a concrete requirement justifies them. No Kotlin feature choice authorizes a versioned application API: Volvelle APIs and persisted database contracts remain v1. Phase 6 campaign/result artifacts also use the active-development `schemaVersion: 1` label; the label is informational, not a compatibility gate.
+Modernize touched Kotlin code when it improves ownership, null-safety, clarity, or resource lifetime. Do not perform mechanical repository-wide rewrites of loops, `var`, or imports merely to reduce counts. Avoid experimental language/library features, preview flags, and opt-ins unless a concrete requirement justifies them. No Kotlin feature choice authorizes a versioned application API: Volvelle APIs and persisted database contracts remain v1. benchmark campaign/result artifacts also use the active-development `schemaVersion: 1` label; the label is informational, not a compatibility gate.
 
 ## Create an archive of the committed source revision
 

@@ -18,7 +18,7 @@ internal data class AssignmentOfLudiiWorkloadProfile(
     val configuration: ConfigurationOfAgentForTrial,
 )
 
-/** A reviewed workload definition from scripts/backend-validation/final-architecture.json. */
+/** A reviewed workload definition from scripts/backend-validation/workload-catalogue.json. */
 internal data class ProfileOfLudiiWorkload(
     val id: String,
     val gameName: String,
@@ -117,7 +117,7 @@ internal data class ProfileOfLudiiWorkload(
  * by the Rust admission gate and Python campaign runner.
  */
 internal object ProfilesOfLudiiWorkloads {
-    private const val RESOURCE_OF_CANONICAL_CAMPAIGN = "/phase6-workload-matrix.json"
+    private const val RESOURCE_OF_WORKLOAD_CATALOGUE = "/workload-catalogue.json"
 
     val all: List<ProfileOfLudiiWorkload> by lazy(::loadProfiles)
 
@@ -125,8 +125,8 @@ internal object ProfilesOfLudiiWorkloads {
 
     private fun loadProfiles(): List<ProfileOfLudiiWorkload> {
         val stream =
-            requireNotNull(javaClass.getResourceAsStream(RESOURCE_OF_CANONICAL_CAMPAIGN)) {
-                "The canonical Phase 6 workload catalogue is missing: $RESOURCE_OF_CANONICAL_CAMPAIGN"
+            requireNotNull(javaClass.getResourceAsStream(RESOURCE_OF_WORKLOAD_CATALOGUE)) {
+                "The canonical benchmark workload catalogue is missing: $RESOURCE_OF_WORKLOAD_CATALOGUE"
             }
         val root =
             InputStreamReader(stream, StandardCharsets.UTF_8).use { reader ->

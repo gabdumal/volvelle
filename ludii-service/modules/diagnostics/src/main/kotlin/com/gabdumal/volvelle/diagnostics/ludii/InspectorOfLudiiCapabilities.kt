@@ -100,7 +100,7 @@ class InspectorOfLudiiCapabilities(
                     "The discoveredAgents class scan is a runtime inventory; use ludii.listAgentsForGame for the user-selectable names returned by utils.AIRegistry.generateValidAgentNames(game).",
                     "supportsGame is reported only when a game was supplied to inspect(game).",
                     "A seed must be propagated independently to Context.rng(), Game.playout's java.util.Random, and every selected agent/strategy random source.",
-                    "This is a Phase 0 diagnostic inventory, not a promise that every third-party or dynamically loaded AI has been discovered.",
+                    "This diagnostic inventory is baseline information, not a promise that every third-party or dynamically loaded AI has been discovered.",
                 ),
         )
     }

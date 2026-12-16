@@ -12,10 +12,9 @@ The workspace includes project, prototype, and variant workflows; Simulation cre
 
 ## Documentation
 
-- [Architecture](docs/architecture.md) — domain model, application ownership, persistence and frontend boundaries, approved single-JVM runtime design, Ludii constraints, seeds, and the current consolidation boundary.
+- [Architecture](docs/architecture.md) — domain model, application ownership, persistence and frontend boundaries, the single-JVM runtime design, Ludii constraints, and seed handling.
 - [Development](docs/development.md) — prerequisites, setup, application/build commands, generated bindings, database policy, checks, Kotlin conventions, and packaged acceptance.
-- [Testing and performance](docs/testing-and-performance.md) — test layers, workload certification, Connect Four/UCT fixture requirements, per-Trial seed rules, campaign schema v1, timing/resource metrics, cgroup policy, profiling, and final acceptance order.
-- [Single-JVM consolidation plan](docs/single-jvm-architecture-consolidation-plan.md) — approved runtime decision, ordered refactoring phases, and acceptance gates.
+- [Testing and performance](docs/testing-and-performance.md) — test requirements, workload certification, Connect Four/UCT configurations, per-Trial seed rules, benchmark artifacts, timing/resource metrics, cgroup policy, and benchmark go/no-go criteria.
 
 ## Repository layout
 
@@ -23,7 +22,7 @@ The workspace includes project, prototype, and variant workflows; Simulation cre
 client/src/          React/TypeScript application, routes, features, and shared UI/infrastructure
 client/src-tauri/    Tauri shell, Rust domain/application code, SQLite schema, and Rust tests
 ludii-service/       Kotlin/JVM transport, Ludii adapters, and the unified runtime application
-scripts/             Developer scripts, Phase 6 validation runner, campaign configuration, and synthetic tests
+scripts/             Developer scripts, benchmark validation runner, campaign configuration, and synthetic tests
 docs/                Architecture, development, and testing/performance references
 AGENTS.md             Repository-specific coding-agent workflow and validation rules
 ```

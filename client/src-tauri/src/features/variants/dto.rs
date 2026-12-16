@@ -180,8 +180,6 @@ mod tests {
         let value = serde_json::to_value(VariantInPrototypeList::from(&variant)).unwrap();
         assert_eq!(value["optionSelections"].as_array().unwrap().len(), 1);
         assert_eq!(value["origins"], serde_json::json!([]));
-        assert!(value.get("optionsInEffect").is_none());
-        assert!(value.get("primaryOrigin").is_none());
         let updated = serde_json::to_value(ResponseOfVariantUpdate::from(&variant)).unwrap();
         assert_eq!(updated, value);
     }
@@ -205,6 +203,5 @@ mod tests {
         let value = serde_json::to_value(response).unwrap();
         assert!(value.get("defaultOriginDefinition").is_some());
         assert!(value.get("options").is_some());
-        assert!(value.get("categoriesOfOptions").is_none());
     }
 }

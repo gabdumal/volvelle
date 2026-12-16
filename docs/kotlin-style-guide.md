@@ -33,7 +33,7 @@ Prefer Kotlin language features and the standard library when they express the b
 ### Serialization and reporting functions
 
 - Keep serialized schemas explicit and stable. Put CSV headers or equivalent field definitions in one named constant rather than interleaving schema text with row-building logic.
-- Keep a report writer responsible for iteration and output, a row mapper responsible for one record, and focused helpers responsible for repeated field groups (for example, Trial phase-duration columns).
+- Keep a report writer responsible for iteration and output, a row mapper responsible for one record, and focused helpers responsible for repeated field groups (for example, Trial execution-stage duration columns).
 - Build rows in the same order as the declared schema. Preserve empty-cell behavior for nullable values and default values for absent optional metrics.
 - When splitting a high-complexity serializer, preserve the existing column order and verify both header and row widths. Do not reduce complexity by hiding decisions in generic reflection or opaque serialization frameworks.
 
@@ -62,7 +62,7 @@ The `:runtime` composition uses Kotlin coroutines for runtime admission, Trial r
 - Give each long-lived runtime service one owned `CoroutineScope` with a `SupervisorJob` and a descriptive `CoroutineName`. Never use `GlobalScope`.
 - Use a dedicated, fixed-size CPU dispatcher owned by the Trial service for synchronous Ludii execution. Production starts with one thread; the runtime admission gate is the authoritative bound for all Trial execution slots. The underlying executor is a JVM resource at the interop boundary; do not create a thread per Trial. Close the dispatcher only after the runtime has stopped admission and drained active Trials.
 - Compare the dedicated dispatcher against `Dispatchers.Default.limitedParallelism(N)` in benchmark runs. `limitedParallelism` limits simultaneous execution through a dispatcher view; it is not a dedicated thread pool, does not pin work to a thread, and does not bound the number of waiting coroutines.
-- Bound Trial admission before executing Ludii work. The Kotlin FIFO runtime gate enforces its local Trial-slot capacity and exclusive-operation fairness; Rust continues to own the global Simulation scheduler and will own the single runtime supervisor after Phase 2.
+- Bound Trial admission before executing Ludii work. The Kotlin FIFO runtime gate enforces its local Trial-slot capacity and exclusive-operation fairness; Rust continues to own the global Simulation scheduler and owns the single runtime supervisor.
 - Use `SupervisorJob` because individual Trial failures must not cancel unrelated Trial requests. Convert expected Trial outcomes into response values and preserve unexpected failures on only the corresponding future.
 - Keep `CompletableFuture` at the LSP4J contract boundary. Bridge to/from coroutines there; do not spread Java futures through coroutine-owned service internals.
 - Runtime RPC cancellation has two lifecycle cases: a request cancelled while queued must never start its Ludii operation; once a synchronous Ludii operation has started, keep its exclusive lease until the underlying future actually completes. Shutdown closes admission and joins those owned jobs before cancelling the service scope.
@@ -71,7 +71,7 @@ The `:runtime` composition uses Kotlin coroutines for runtime admission, Trial r
 - Keep all Trial identity, seed, Context, Game, Trial, agent, and search state in explicit request/Trial-owned values. Never use thread-local state or dispatcher thread identity as Trial identity or random seed state.
 - Shut down in order: stop admission, drain or retire active requests according to the Rust lifecycle contract, cancel the service job if needed, then close the owned dispatcher. A forced JVM process termination is the final containment mechanism for an unresponsive synchronous Ludii call.
 
-The runtime is configured for `kotlinx.coroutines` 1.11.0 with the Kotlin 2.5.0 and JDK 25 toolchain; its focused build/runtime validation remains gated on running the tests with that toolchain. Later performance and packaged-acceptance evidence remains gated by the consolidation plan. Keep coroutine usage out of `transport`, which remains coroutine-free and continues to expose `CompletableFuture`. The `service` module owns the coroutine admission and execution implementation, while `runtime` declares the core dependency directly because its application composition root uses `runBlocking` to bridge the suspend shutdown lifecycle at process exit. The ordered phases and validation gates are specified in [the single-JVM consolidation plan](single-jvm-architecture-consolidation-plan.md).
+The runtime is configured for `kotlinx.coroutines` 1.11.0 with the Kotlin 2.5.0 and JDK 25 toolchain. Run the focused build/runtime checks with that toolchain before treating runtime behavior as accepted. Keep coroutine usage out of `transport`, which remains coroutine-free and continues to expose `CompletableFuture`. The `service` module owns coroutine admission and execution, while `runtime` declares the core dependency directly because its application composition root uses `runBlocking` to bridge the suspend shutdown lifecycle at process exit. The required checks and benchmark prerequisites are documented in [Testing and performance](testing-and-performance.md).
 
 ### Java patterns to avoid in Volvelle-owned Kotlin
 
@@ -196,18 +196,8 @@ When modifying a Kotlin file, modernize the touched code rather than copying nea
 
 Do not perform a mechanical, repository-wide rewrite just to reduce counts of `var`, loops, or Java imports. Each change must improve clarity and retain semantics. Do not modify Ludii source, bytecode, or its distributed JAR: Kotlin style improvements apply only to Volvelle-owned adapter, transport, service, runtime, and diagnostics code.
 
-## Audit snapshot
+## Applying the style guide
 
-After Phase 1 consolidation, the repository contains 53 production Kotlin files and 24 Kotlin test files. The production audit found:
+Apply these conventions when adding or changing Volvelle-owned Kotlin code. Prefer Kotlin collection and nullability idioms where they clarify intent, retain primitive-range `for` loops where they are clearer or avoid unnecessary overhead, and keep `while` loops for protocol framing, execution state, polling, and process/thread coordination. Keep any broad exception catch confined to a documented foreign-library normalization boundary and never use it as a substitute for explicit lifecycle cleanup.
 
-- no Java `Optional` usage;
-- no Java Stream pipelines;
-- no Java `Collections` utility usage;
-- no non-null assertion (`!!`) or `lateinit`;
-- no Java `new` constructor syntax (Kotlin constructor calls use normal function-call syntax);
-- no explicit JavaBean getter/setter declarations in Volvelle-owned code; the `setWantsInterrupt` occurrence overrides a Ludii Java API method;
-- the one broad `Exception` catch is confined to the documented Ludii exception-normalization boundary, not worker orchestration;
-- collection traversals use Kotlin collection operations where they clarify intent, while simple primitive-range iteration retains `for` loops to avoid the overhead flagged by Detekt `ForEachOnRange`;
-- remaining `while` loops are used for protocol framing, execution/playback state, polling, and process/thread coordination.
-
-The codebase is therefore already substantially Kotlin-oriented. The benchmark coordinator had the most concentrated Java-like imperative code and has been refactored into smaller Kotlin functions using `buildMap`, `buildList`, `repeat`, collection operators, and `try/finally` cleanup. Continue the modernization incrementally as modules are touched; do not trade correctness or clarity for stylistic churn.
+Continue improving touched code incrementally. Do not trade correctness or clarity for stylistic churn, and do not perform mechanical repository-wide rewrites solely to reduce counts of `var`, loops, or imports.

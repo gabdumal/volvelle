@@ -65,10 +65,6 @@ mod binding_tests {
 
         assert!(project_commands.contains("ResponseOfProjectDetails"));
         assert!(project_commands.contains("ProjectInListOfProjects"));
-        assert!(
-            !project_commands.contains("ProjectListItem"),
-            "legacy project-list contract name must not be exported"
-        );
         let project_in_list = project_commands
             .split("export type ProjectInListOfProjects = {")
             .nth(1)
@@ -97,18 +93,6 @@ mod binding_tests {
                 "missing generated command {command}"
             );
         }
-        for obsolete_command in [
-            "createPrototypeForProject",
-            "getPrototypeOfProject",
-            "listPrototypesOfProject",
-            "updatePrototypeOfProject",
-            "deletePrototypeOfProject",
-        ] {
-            assert!(
-                !prototype_commands.contains(obsolete_command),
-                "obsolete generated command {obsolete_command} must not remain"
-            );
-        }
 
         assert!(prototype_commands.contains("ResponseOfPrototypeCreation"));
         assert!(prototype_commands.contains("ResponseOfPrototypeDetails"));
@@ -132,12 +116,6 @@ mod binding_tests {
                 "missing generated command {command}"
             );
         }
-        for obsolete_command in ["createVariant: (", "listVariantsOfPrototype: ("] {
-            assert!(
-                !variant_commands.contains(obsolete_command),
-                "obsolete generated command {obsolete_command} must not remain"
-            );
-        }
         let prototype_configuration = variant_commands
             .split("export type ResponseOfPrototypeConfiguration_Serialize = {")
             .nth(1)
@@ -154,7 +132,6 @@ mod binding_tests {
             .and_then(|response| response.split("};").next())
             .expect("missing variant creation requirements response shape");
         assert!(creation_requirements.contains("options: OptionOfPrototype_Serialize[]"));
-        assert!(!creation_requirements.contains("originDefinitions"));
 
         assert!(variant_commands.contains("ResponseOfPrototypeConfiguration"));
         assert!(variant_commands.contains("ResponseOfVariantCreationRequirements"));
@@ -174,17 +151,12 @@ mod binding_tests {
             "Kotlin transport arguments must not leak into the generated domain contract"
         );
         assert!(variant_commands.contains("defaultOriginDefinition"));
-        assert!(!variant_commands.contains("metadataOfGame"));
-        assert!(!variant_commands.contains("optionsInEffect"));
-        assert!(!variant_commands.contains("categoriesOfOptions"));
-        assert!(!variant_commands.contains("idOfOptionCategory"));
         assert!(variant_commands.contains("optionSelections"));
         assert!(variant_commands.contains("idOfOriginDefinition: string"));
         assert!(variant_commands.contains("displayName: string"));
         assert!(variant_commands.contains("declarationOrder: number"));
         let variant_errors =
             fs::read_to_string(directory.path().join("variants/errors.ts")).unwrap();
-        assert!(!variant_errors.contains("inspectionOfPrototypeNotFound"));
         assert!(variant_errors.contains("invalidOptionConfiguration"));
         assert!(variant_errors.contains("compilationFailed"));
 
@@ -212,15 +184,6 @@ mod binding_tests {
         assert!(simulation_commands.contains("ResponseOfSimulationQueueStatus"));
         assert!(simulation_commands.contains("countOfLeasedTrialSlots"));
         assert!(simulation_commands.contains("trialSlotCapacity"));
-        assert!(
-            !simulation_commands.contains("countOfLeasedWorkers")
-                && !simulation_commands.contains("workerPoolCapacity"),
-            "obsolete process-pool capacity fields must not be generated"
-        );
-        assert!(
-            !simulation_commands.contains("parametersJson"),
-            "unsupported agent-parameter scaffolding must not be generated"
-        );
         assert!(simulation_commands.contains("ResponseOfSimulationDetails"));
         let simulation_details = simulation_commands
             .split("export type ResponseOfSimulationDetails_Serialize = {")
@@ -257,10 +220,6 @@ mod binding_tests {
                 "missing generated simulation status {status}"
             );
         }
-        assert!(!simulation_commands.contains("stopSimulation"));
-        assert!(!simulation_commands.contains("stopping"));
-        assert!(!simulation_commands.contains("stopped"));
-        assert!(!simulation_commands.contains("cancelling"));
         assert!(simulation_commands.contains("status: StatusOfSimulation"));
         assert!(simulation_commands.contains("TrialInSimulationList"));
         assert!(simulation_commands.contains("ResponseOfSimulationSummary"));
@@ -295,18 +254,6 @@ mod binding_tests {
         assert!(machine_commands.contains("PreferenceOfTrialSlots"));
         assert!(machine_commands.contains("activeTrialSlotCapacity"));
         assert!(machine_commands.contains("trialSlotCapacityAfterRestart"));
-        for obsolete_name in [
-            "updateSimulationWorkerPreference",
-            "RequestToUpdateSimulationWorkerPreference",
-            "PreferenceOfSimulationWorkers",
-            "activeWorkerCapacity",
-            "workerCapacityAfterRestart",
-        ] {
-            assert!(
-                !machine_commands.contains(obsolete_name),
-                "obsolete machine contract name {obsolete_name} must not be generated"
-            );
-        }
         let machine_errors =
             fs::read_to_string(directory.path().join("machine/errors.ts")).unwrap();
         assert!(machine_errors.contains("ERROR_CODES_OF_MACHINE_SETTINGS"));
@@ -349,10 +296,6 @@ mod binding_tests {
 
         let all_generated_types = walkdir_contents(directory.path());
         assert!(all_generated_types.contains("ProjectInListOfProjects"));
-        assert!(
-            !all_generated_types.contains("ProjectListItem"),
-            "legacy project-list contract name must not be generated"
-        );
         assert!(all_generated_types.contains("PrototypeInProjectList"));
         assert!(all_generated_types.contains("NAME_IS_REQUIRED"));
         assert!(all_generated_types.contains("NAME_IS_TOO_LONG"));

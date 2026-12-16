@@ -177,6 +177,6 @@ class IntegrationTestOfLudiiSimulationProbe :
                 }.exceptionOrNull()
 
             failure shouldNotBe null
-            failure?.message shouldBe "seed is required for the Phase 0 reproducibility probe."
+            failure?.message shouldBe "seed is required for the reproducibility probe."
         }
     })

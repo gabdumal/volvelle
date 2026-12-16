@@ -8,7 +8,7 @@ import {
   resetMockVariants,
 } from "@/features/variants/development/mock-of-variant";
 
-const ID_OF_PROTOTYPE = "mock-prototype-phase-4";
+const ID_OF_PROTOTYPE = "mock-prototype-fixture";
 const COUNT_OF_MATCHING_ORIGINS = 2;
 const INDEX_OF_FIRST_VARIANT = 0;
 

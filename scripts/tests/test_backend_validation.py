@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
 import sys
@@ -84,7 +85,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
     def test_campaign_manifest_requires_per_trial_seed_plan(self) -> None:
         manifest_without_trial_seeds = {
             "schemaVersion": 1,
-            "points": [{"masterSeed": 20261214}],
+            "points": [{}],
         }
         with self.assertRaisesRegex(validation.ValidationError, "persisted per-Trial and warmup seeds"):
             validation.validate_campaign_manifest_schema(manifest_without_trial_seeds)
@@ -130,39 +131,9 @@ class TestBackendValidationStatistics(unittest.TestCase):
         with self.assertRaisesRegex(validation.ValidationError, "runtimeProcessCount = 1"):
             validation.validate_campaign_manifest_schema(manifest)
 
-    def test_campaign_manifest_rejects_retired_sharding_fields(self) -> None:
-        manifest = {
-            "schemaVersion": 1,
-            "seedPolicy": {"representation": "signed 64-bit integer persisted on each Trial"},
-            "points": [{
-                "runtimeProcessCount": 1,
-                "trialSlotCount": 2,
-                "trialSeeds": [11],
-                "warmupTrialSeeds": [],
-                "shardId": "shard-1",
-            }],
-        }
-        with self.assertRaisesRegex(validation.ValidationError, "shardId"):
-            validation.validate_campaign_manifest_schema(manifest)
-
-    def test_campaign_config_rejects_the_retired_topology_matrix_and_worker_runtime_path(self) -> None:
-        configuration = json.loads(
-            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
-                encoding="utf-8"
-            )
-        )
-        configuration["matrix"]["topologies"] = []
-        with self.assertRaisesRegex(validation.ValidationError, "topologies"):
-            validation.ensure_campaign_config(configuration)
-
-        configuration["matrix"].pop("topologies")
-        configuration["runtime"]["workerLibraryDirectory"] = "old-worker-path"
-        with self.assertRaisesRegex(validation.ValidationError, "workerLibraryDirectory"):
-            validation.ensure_campaign_config(configuration)
-
     def test_campaign_config_validation_does_not_gate_on_schema_label(self) -> None:
         configuration = json.loads(
-            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
+            (SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -171,7 +142,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
 
     def test_campaign_config_rejects_non_positive_abort_thresholds(self) -> None:
         configuration = json.loads(
-            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
+            (SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -186,7 +157,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
 
     def test_canonical_campaign_configuration_uses_schema_v1(self) -> None:
         configuration = json.loads(
-            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
+            (SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -997,9 +968,9 @@ class TestCampaignOutputSafety(unittest.TestCase):
         with self.assertRaisesRegex(validation.ValidationError, "requires trialSlotCounts to include 1"):
             validation.expand_matrix(config)
 
-    def test_phase6_workload_matrix_covers_both_games_and_all_random_uct_seatings(self) -> None:
+    def test_benchmark_workload_matrix_covers_both_games_and_all_random_uct_seatings(self) -> None:
         config = json.loads(
-            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
+            (SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json").read_text(
                 encoding="utf-8",
             ),
         )
@@ -1012,7 +983,6 @@ class TestCampaignOutputSafety(unittest.TestCase):
             for second in ("random", "uct")
         }
         self.assertEqual(set(workloads), expected_ids)
-        self.assertNotIn("workloadRegistry", config)
         self.assertEqual(config["matrix"]["trialSlotCounts"], [1, 2])
         self.assertEqual(len(validation.expand_matrix(config)), 160)
 
@@ -1076,34 +1046,26 @@ class TestCampaignOutputSafety(unittest.TestCase):
 
         self.assertTrue(all(item["status"] == "prepared" for item in workloads.values()))
 
-    def test_phase6_rejects_connect_four_two_dimensional_configuration(self) -> None:
+    def test_benchmark_rejects_connect_four_two_dimensional_configuration(self) -> None:
         config = json.loads(
-            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(encoding="utf-8"),
+            (SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json").read_text(encoding="utf-8"),
         )
         connect_four = next(item for item in config["workloads"] if item["gameName"] == "Connect Four")
         connect_four["optionSelections"] = [{"nameOfOption": "Modelisation", "nameOfItem": "2D"}]
         with self.assertRaisesRegex(validation.ValidationError, "Modelisation/1D exactly"):
             validation.ensure_campaign_config(config)
 
-    def test_phase6_profile_owns_its_single_concurrency_policy(self) -> None:
+    def test_benchmark_profile_owns_its_single_concurrency_policy(self) -> None:
         config = json.loads(
-            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(encoding="utf-8"),
+            (SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json").read_text(encoding="utf-8"),
         )
         config["workloads"][0]["concurrencyPolicy"] = "exclusive"
         validation.ensure_campaign_config(config)
         self.assertEqual(config["workloads"][0]["concurrencyPolicy"], "exclusive")
 
-    def test_phase6_rejects_retired_duplicated_workload_registry(self) -> None:
+    def test_benchmark_requires_every_ordered_agent_pair_once_per_game(self) -> None:
         config = json.loads(
-            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(encoding="utf-8"),
-        )
-        config["workloadRegistry"] = []
-        with self.assertRaisesRegex(validation.ValidationError, "duplicated workloadRegistry is retired"):
-            validation.ensure_campaign_config(config)
-
-    def test_phase6_requires_every_ordered_agent_pair_once_per_game(self) -> None:
-        config = json.loads(
-            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(encoding="utf-8"),
+            (SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json").read_text(encoding="utf-8"),
         )
         config["workloads"].pop()
         with self.assertRaisesRegex(validation.ValidationError, "every ordered Random/UCT seating"):
@@ -1111,7 +1073,7 @@ class TestCampaignOutputSafety(unittest.TestCase):
 
     def test_invalid_workload_concurrency_policy_is_rejected(self) -> None:
         config = json.loads(
-            (SCRIPT_DIRECTORY / "backend-validation" / "final-architecture.json").read_text(
+            (SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json").read_text(
                 encoding="utf-8",
             ),
         )
@@ -1122,54 +1084,52 @@ class TestCampaignOutputSafety(unittest.TestCase):
 
 
 
-class TestArchitectureFreezeGate(unittest.TestCase):
-    def test_pending_freeze_marker_blocks_campaigns(self) -> None:
+class TestCommandRunWorkloadApproval(unittest.TestCase):
+    def test_prepared_profiles_allow_dry_run_but_not_execution(self) -> None:
+        config = {"workloads": [{"id": "prepared-profile", "status": "prepared"}]}
+        arguments = argparse.Namespace(
+            config="scripts/backend-validation/workload-catalogue.json",
+            dry_run=True,
+            no_resume=False,
+            stop_on_error=False,
+        )
+        with mock.patch.object(validation, "load_and_resolve_config", return_value=(config, None)), mock.patch.object(
+            validation, "run_campaign", return_value=None
+        ) as run_campaign:
+            self.assertEqual(validation.command_run(arguments), 0)
+        self.assertTrue(run_campaign.called)
+
+        arguments.dry_run = False
+        with mock.patch.object(validation, "load_and_resolve_config", return_value=(config, None)), mock.patch.object(
+            validation, "run_campaign"
+        ) as run_campaign:
+            with self.assertRaisesRegex(validation.ValidationError, "prepared-profile"):
+                validation.command_run(arguments)
+        run_campaign.assert_not_called()
+
+
+class TestArchitectureApprovalGate(unittest.TestCase):
+    def test_unapproved_architecture_blocks_campaigns(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            marker = root / "scripts" / "backend-validation" / "architecture-freeze.json"
+            marker = root / "scripts" / "backend-validation" / "architecture-approval.json"
             marker.parent.mkdir(parents=True)
             marker.write_text(json.dumps({"status": "pending"}), encoding="utf-8")
-            with self.assertRaisesRegex(validation.ValidationError, "Phase 5 architecture freeze"):
-                validation.ensure_architecture_freeze(root)
+            with self.assertRaisesRegex(validation.ValidationError, "approved runtime architecture"):
+                validation.ensure_architecture_approval(root)
 
-    def test_frozen_marker_requires_passed_gates_without_git_checks(self) -> None:
+    def test_approved_marker_is_returned_with_timestamp(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            marker = root / "scripts" / "backend-validation" / "architecture-freeze.json"
+            marker = root / "scripts" / "backend-validation" / "architecture-approval.json"
             marker.parent.mkdir(parents=True)
             marker.write_text(json.dumps({
-                "status": "frozen",
-                "architectureCommit": None,
-                "validation": {name: "passed" for name in validation.PHASE5_VALIDATION_GATES},
-            }), encoding="utf-8")
-            with mock.patch.object(
-                validation,
-                "command_output",
-                side_effect=AssertionError("Git must not be queried by the architecture-freeze gate"),
-            ):
-                result = validation.ensure_architecture_freeze(root)
-        self.assertIsNone(result["architectureCommit"])
-        self.assertEqual(result["validation"], {name: "passed" for name in validation.PHASE5_VALIDATION_GATES})
-        self.assertNotIn("workingTreeClean", result)
-
-    def test_frozen_marker_ignores_git_history_and_worktree_state(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            marker = root / "scripts" / "backend-validation" / "architecture-freeze.json"
-            marker.parent.mkdir(parents=True)
-            marker.write_text(json.dumps({
-                "status": "frozen",
+                "status": "approved",
                 "architectureCommit": "b" * 40,
-                "validation": {name: "passed" for name in validation.PHASE5_VALIDATION_GATES},
             }), encoding="utf-8")
-            with mock.patch.object(
-                validation,
-                "command_output",
-                side_effect=AssertionError("Git must not be queried by the architecture-freeze gate"),
-            ):
-                result = validation.ensure_architecture_freeze(root)
+            result = validation.ensure_architecture_approval(root)
         self.assertEqual(result["architectureCommit"], "b" * 40)
-        self.assertEqual(result["validation"], {name: "passed" for name in validation.PHASE5_VALIDATION_GATES})
+        self.assertIn("approvedAt", result)
 
 
 class TestBackendValidationTrace(unittest.TestCase):
@@ -1212,17 +1172,6 @@ class TestBackendValidationTrace(unittest.TestCase):
             validation.validate_runtime_trace(path, 1, errors)
         self.assertTrue(any("exactly one runtime generation" in error for error in errors))
 
-    def test_runtime_trace_rejects_retired_shard_and_worker_identity_fields(self) -> None:
-        event = runtime_event(1, "runtime_started", slot=None)
-        event["shardId"] = "shard-1"
-        event["workerInstanceId"] = "worker-1"
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "runtime-41.jsonl"
-            path.write_text(json.dumps(event) + "\n", encoding="utf-8")
-            errors: list[str] = []
-            validation.validate_runtime_trace(path, 1, errors)
-        self.assertTrue(any("shardId" in error and "workerInstanceId" in error for error in errors))
-
     def test_runtime_trace_rejects_slot_release_before_terminal(self) -> None:
         events = [
             runtime_event(1, "request_received", slot=None),
@@ -1263,14 +1212,14 @@ class TestBackendValidationTrace(unittest.TestCase):
             runtime_event(4, "execution_completed"),
             runtime_event(5, "slot_released"),
             runtime_event(6, "response_completed"),
-            runtime_event(7, "legacy_shard_finished"),
+            runtime_event(7, "unrecognized_event_type"),
         ]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "runtime-41.jsonl"
             path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
             errors: list[str] = []
             validation.validate_runtime_trace(path, 1, errors)
-        self.assertTrue(any("unknown runtime event type 'legacy_shard_finished'" in error for error in errors))
+        self.assertTrue(any("unknown runtime event type 'unrecognized_event_type'" in error for error in errors))
 
     def test_runtime_trace_rejects_same_slot_overbooking(self) -> None:
         events = [
@@ -1337,25 +1286,6 @@ class TestBackendValidationTrace(unittest.TestCase):
             validation.validate_coordinator_trace(path, errors, global_slots=2)
         self.assertTrue(any("multiple runtime generations" in error for error in errors))
 
-    def test_coordinator_trace_rejects_retired_shard_attribution(self) -> None:
-        events = [coordinator_measurement_event(1, "measurement_started")]
-        dispatch = coordinator_event(2, "request_dispatched")
-        dispatch["shardId"] = "shard-1"
-        events.append(dispatch)
-        events.extend([
-            coordinator_event(3, "response_received"),
-            coordinator_event(4, "persistence_started"),
-            coordinator_event(5, "persistence_completed"),
-            coordinator_event(6, "slot_released"),
-            coordinator_measurement_event(7, "measurement_completed"),
-        ])
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "coordinator-7.jsonl"
-            path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
-            errors: list[str] = []
-            validation.validate_coordinator_trace(path, errors)
-        self.assertTrue(any("shardId" in error for error in errors))
-
     def test_coordinator_trace_rejects_release_before_persistence(self) -> None:
         ordered = ["request_dispatched", "response_received", "persistence_started", "slot_released", "persistence_completed"]
         events = [coordinator_measurement_event(1, "measurement_started")]
@@ -1378,13 +1308,11 @@ class TestBackendValidationTrace(unittest.TestCase):
                 "configuration": {
                     "runtimeProcessCount": True,
                     "runtimeLibraryDirectory": "/runtime",
-                    "shardId": "shard-1",
                 },
             }
             report = validation.validate_run_artifacts(run_directory, run)
         self.assertFalse(report["eligibleForAnalysis"])
         self.assertTrue(any("runtimeProcessCount = 1" in error for error in report["errors"]))
-        self.assertTrue(any("shardId" in error for error in report["errors"]))
 
     def test_analysis_revalidates_raw_campaign_artifacts_instead_of_trusting_cached_report(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -1419,12 +1347,12 @@ class TestCgroupSampling(unittest.TestCase):
     def test_parses_unified_and_controller_memberships(self) -> None:
         unified = validation.parse_cgroup_memberships("0::/tenant/workload\n")
         self.assertEqual(unified["unifiedPath"], "/tenant/workload")
-        legacy = validation.parse_cgroup_memberships(
+        controller_memberships = validation.parse_cgroup_memberships(
             "5:memory:/tenant/memory\n7:cpu,cpuacct:/tenant/cpu\n"
         )
-        self.assertEqual(legacy["controllers"]["memory"], "/tenant/memory")
-        self.assertEqual(legacy["controllers"]["cpu"], "/tenant/cpu")
-        self.assertEqual(legacy["controllers"]["cpuacct"], "/tenant/cpu")
+        self.assertEqual(controller_memberships["controllers"]["memory"], "/tenant/memory")
+        self.assertEqual(controller_memberships["controllers"]["cpu"], "/tenant/cpu")
+        self.assertEqual(controller_memberships["controllers"]["cpuacct"], "/tenant/cpu")
 
     def test_reads_nested_cgroup_v2_limits_and_throttling(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

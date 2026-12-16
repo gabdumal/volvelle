@@ -5,5 +5,5 @@
 __pycache__/
 *.py[cod]
 
-# Immutable Phase 6 campaign output; configuration and freeze marker remain tracked.
+# Benchmark campaign output; configuration and architecture-approval record remain tracked.
 /artifacts/backend-validation/

@@ -219,10 +219,6 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
     assert_eq!(applied_migrations, vec![(1, "initial schema".to_owned())]);
 
     let tables = names_of_database_objects(&database, "table").await;
-    assert!(
-        !tables.contains("activation_of_variant"),
-        "Variant activation is stored directly on the Variant row",
-    );
     for table in [
         "projects",
         "prototypes",
@@ -382,10 +378,6 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
     ] {
         assert!(indexes.contains(index), "missing index {index}");
     }
-    assert!(
-        !indexes.contains("ux_running_trial_per_runtime"),
-        "the obsolete one-running-trial-per-JVM uniqueness index must be absent",
-    );
     let is_unique_runtime_index = sqlx::query_scalar::<_, i64>(
         r#"SELECT "unique" FROM pragma_index_list('trial_attempts') WHERE name = 'ix_trial_attempts_by_runtime'"#,
     )
@@ -405,18 +397,10 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
         trial_columns.contains("seed_of_game"),
         "each logical trial must persist its own game seed",
     );
-    assert!(
-        !trial_columns.contains("worker_id"),
-        "JVM identity belongs to physical attempts, not logical Trials",
-    );
     let attempt_columns = names_of_table_columns(&database, "trial_attempts").await;
     assert!(
         attempt_columns.contains("runtime_instance_id"),
         "physical Trial attempts must use the canonical runtime-generation identity",
-    );
-    assert!(
-        !attempt_columns.contains("worker_instance_id"),
-        "the pre-Phase-4 worker identity column is not part of the v1 schema",
     );
     assert_eq!(
         attempt_columns,

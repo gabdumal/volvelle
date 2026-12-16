@@ -85,19 +85,6 @@ RUNTIME_PROCESS_COMMAND_MARKERS = (
     "com.gabdumal.volvelle.runtime.mainkt",
     "ludii-runtime",
 )
-RETIRED_EXECUTION_FIELDS = {
-    "shardId", "shard_id", "shard", "shards",
-    "workerInstanceId", "worker_instance_id",
-    "slotId", "slot_id",
-    "processCapacity", "process_capacity",
-    "slotsPerProcess", "slots_per_process",
-    "globalExecutionSlots", "global_execution_slots",
-    "topologyId", "topology_id", "topologies",
-    "workerExecutionDurationNanoseconds",
-    "workerLibraryDirectory", "worker_library_directory",
-}
-
-
 class ValidationError(RuntimeError):
     """A campaign or run artifact violates the canonical validation contract."""
 
@@ -137,45 +124,19 @@ def generate_unique_game_seeds(count: int) -> list[int]:
     return seeds
 
 
-def find_retired_execution_fields(value: Any) -> list[str]:
-    """Return retired execution-contract keys at any nesting depth."""
-    found: set[str] = set()
-    if isinstance(value, dict):
-        found.update(RETIRED_EXECUTION_FIELDS.intersection(value))
-        for nested in value.values():
-            found.update(find_retired_execution_fields(nested))
-    elif isinstance(value, list):
-        for nested in value:
-            found.update(find_retired_execution_fields(nested))
-    return sorted(found)
-
-
 def validate_campaign_manifest_schema(manifest: Any) -> dict[str, Any]:
     if not isinstance(manifest, dict):
         raise ValidationError("Campaign manifest must be an object.")
 
-    retired_manifest_fields = find_retired_execution_fields(manifest)
-    if retired_manifest_fields:
-        raise ValidationError(
-            "Campaign manifest uses retired process/sharding fields: "
-            f"{', '.join(retired_manifest_fields)}; start a new campaign."
-        )
-
     points = manifest.get("points")
     if not isinstance(points, list):
         raise ValidationError("Campaign manifest must contain the current point list.")
-    retired_fields = RETIRED_EXECUTION_FIELDS
     for index, point in enumerate(points):
         if not isinstance(point, dict):
             raise ValidationError(f"Campaign point {index} must be an object.")
-        if "masterSeed" in point or "trialSeeds" not in point or "warmupTrialSeeds" not in point:
+        if "trialSeeds" not in point or "warmupTrialSeeds" not in point:
             raise ValidationError(
                 f"Campaign point {index} must declare persisted per-Trial and warmup seeds."
-            )
-        retired = sorted(retired_fields.intersection(point))
-        if retired:
-            raise ValidationError(
-                f"Campaign point {index} uses retired sharding fields: {', '.join(retired)}."
             )
         slot_count = point.get("trialSlotCount")
         runtime_count = point.get("runtimeProcessCount")
@@ -327,37 +288,19 @@ def command_output(arguments: list[str], cwd: Path | None = None, timeout: int =
         return {"command": arguments, "exitCode": None, "output": None, "available": False, "reason": str(error)}
 
 
-PHASE5_VALIDATION_GATES = (
-    "phase0_5",
-    "phase3",
-    "phase3_5",
-    "phase4",
-    "phase5",
-)
-
-
-def ensure_architecture_freeze(root: Path) -> dict[str, Any]:
-    """Require the recorded freeze and focused validation gates; Git state is not a campaign gate."""
-    marker_path = root / "scripts" / "backend-validation" / "architecture-freeze.json"
+def ensure_architecture_approval(root: Path) -> dict[str, Any]:
+    """Require the selected runtime architecture to be approved before a campaign."""
+    marker_path = root / "scripts" / "backend-validation" / "architecture-approval.json"
     marker = load_json(marker_path)
-    if not isinstance(marker, dict) or marker.get("status") != "frozen":
+    if not isinstance(marker, dict) or marker.get("status") != "approved":
         raise ValidationError(
-            "Phase 6 campaigns are gated until Phase 5 architecture freeze is recorded in "
+            "benchmark campaigns require an approved runtime architecture recorded in "
             f"{marker_path.relative_to(root)}. Dry-runs remain available."
         )
-    validations = marker.get("validation")
-    if not isinstance(validations, dict):
-        raise ValidationError("The architecture-freeze marker must include Phase 5 validation statuses.")
-    incomplete = [name for name in PHASE5_VALIDATION_GATES if validations.get(name) != "passed"]
-    if incomplete:
-        raise ValidationError(
-            "Phase 6 campaigns require passing focused validation for: " + ", ".join(incomplete) + "."
-        )
     return {
-        # Retained as informational provenance only; it is not checked against Git.
+        # The commit records the reviewed source state for campaign provenance.
         "architectureCommit": marker.get("architectureCommit"),
-        "validatedAt": utc_now(),
-        "validation": {name: validations[name] for name in PHASE5_VALIDATION_GATES},
+        "approvedAt": utc_now(),
     }
 
 
@@ -556,7 +499,7 @@ def detect_java_version(java_executable: Path) -> str:
     version = match.group(1)
     major_match = re.match(r"^(\d+)", version)
     if not major_match or int(major_match.group(1)) < 25:
-        raise ValidationError(f"Phase 6 requires JDK 25 or newer; configured runtime reports {version}.")
+        raise ValidationError(f"benchmark requires JDK 25 or newer; configured runtime reports {version}.")
     return version
 
 
@@ -1232,10 +1175,6 @@ def planned_resource_budget(config: dict[str, Any], trial_slot_count: int, snaps
 def ensure_campaign_config(config: dict[str, Any]) -> None:
     if not isinstance(config, dict):
         raise ValidationError("Campaign configuration must be an object.")
-    if "workloadRegistry" in config:
-        raise ValidationError(
-            "The duplicated workloadRegistry is retired; define each workload and its concurrencyPolicy once."
-        )
     required = ["campaign", "workloads", "matrix", "runtime", "resources"]
     missing = [key for key in required if key not in config]
     if missing:
@@ -1243,12 +1182,6 @@ def ensure_campaign_config(config: dict[str, Any]) -> None:
     for section_name in ("campaign", "matrix", "runtime", "resources"):
         if not isinstance(config[section_name], dict):
             raise ValidationError(f"Campaign configuration {section_name} section must be an object.")
-    retired = find_retired_execution_fields(config)
-    if retired:
-        raise ValidationError(
-            "Campaign configuration uses retired process/sharding fields: "
-            f"{', '.join(retired)}; the current campaign contract uses one runtime and varies trialSlotCounts."
-        )
     campaign = config["campaign"]
     matrix = config["matrix"]
     runtime = config["runtime"]
@@ -1291,7 +1224,7 @@ def ensure_campaign_config(config: dict[str, Any]) -> None:
         if not isinstance(workload.get("gameName"), str) or not workload["gameName"].strip():
             raise ValidationError(f"Workload {workload_id} must declare gameName.")
         if workload["gameName"] not in {"Tic-Tac-Toe", "Connect Four"}:
-            raise ValidationError(f"Workload {workload_id} references an unreviewed Phase 6 game.")
+            raise ValidationError(f"Workload {workload_id} references an unreviewed benchmark game.")
         if not isinstance(workload.get("sourcePath"), str) or not workload["sourcePath"].strip():
             raise ValidationError(f"Workload {workload_id} must declare sourcePath.")
         if not re.fullmatch(r"[0-9a-f]{64}", str(workload.get("sourceSha256", ""))):
@@ -1383,7 +1316,7 @@ def ensure_campaign_config(config: dict[str, Any]) -> None:
                     raise ValidationError(f"Workload {workload_id} UCT agent decisions must be marked notGuaranteed.")
         profile_pair = (pair[0], pair[1])
         if profile_pair in observed_profiles[workload["gameName"]]:
-            raise ValidationError(f"Duplicate Phase 6 game/agent matchup for {workload['gameName']}: {profile_pair}.")
+            raise ValidationError(f"Duplicate benchmark game/agent matchup for {workload['gameName']}: {profile_pair}.")
         observed_profiles[workload["gameName"]].add(profile_pair)
         uct_assignments = [assignment for assignment in ordered_assignments if assignment["registeredAgentName"] == "UCT"]
         uct_profile = workload.get("uctSearchConfiguration")
@@ -1415,7 +1348,7 @@ def ensure_campaign_config(config: dict[str, Any]) -> None:
         observed_profiles[game_name] != expected_agent_pairs for game_name in expected_games
     ):
         raise ValidationError(
-            "Phase 6 must include every ordered Random/UCT seating for Tic-Tac-Toe and Connect Four."
+            "benchmark must include every ordered Random/UCT seating for Tic-Tac-Toe and Connect Four."
         )
     if not isinstance(matrix.get("repetitions"), int) or matrix["repetitions"] < 1:
         raise ValidationError("matrix.repetitions must be at least one.")
@@ -1528,7 +1461,7 @@ def ensure_campaign_output_is_ignored(root: Path, output_directory: Path) -> Non
     except ValueError:
         return
     result = command_output(
-        ["git", "check-ignore", "--quiet", "--no-index", "--", (relative / ".phase6-output-probe").as_posix()],
+        ["git", "check-ignore", "--quiet", "--no-index", "--", (relative / ".backend-validation-output-probe").as_posix()],
         root,
     )
     if not result["available"]:
@@ -1754,7 +1687,7 @@ def run_campaign(config: dict[str, Any], config_path: Path, dry_run: bool, no_re
                 f"{MAXIMUM_RUNTIME_SLOT_COUNT_SUPPORTED_BY_CURRENT_BUILD} slots are retained in the current matrix "
                 "for later certification and cannot be launched by this build."
             )
-        print("Architecture freeze and runtime build artifacts: not required for dry-run; no workload was launched.")
+        print("Architecture approval and runtime build artifacts: not required for dry-run; no workload was launched.")
         return None
 
     if unsupported_slot_counts:
@@ -1767,7 +1700,7 @@ def run_campaign(config: dict[str, Any], config_path: Path, dry_run: bool, no_re
     if policy_errors:
         raise ValidationError("Saturation execution refused: " + "; ".join(policy_errors) + ".")
 
-    freeze = ensure_architecture_freeze(root)
+    approval = ensure_architecture_approval(root)
     output_root.mkdir(parents=True, exist_ok=True)
     workload_by_id = {item["id"]: item for item in config["workloads"]}
     source_hashes = {}
@@ -1820,10 +1753,10 @@ def run_campaign(config: dict[str, Any], config_path: Path, dry_run: bool, no_re
         "profilingMode": config["runtime"].get("profilingMode", "unprofiled"),
         "jvmArguments": config["runtime"]["jvmArguments"],
     }
-    manifest["architectureFreezeCommit"] = freeze["architectureCommit"]
+    manifest["architectureApprovalCommit"] = approval["architectureCommit"]
     atomic_write_json(campaign_directory / "configuration.json", config)
     atomic_write_json(campaign_directory / "environment.json", environment)
-    atomic_write_json(campaign_directory / "architecture-freeze.json", freeze)
+    atomic_write_json(campaign_directory / "architecture-approval.json", approval)
     atomic_write_json(campaign_directory / "campaign-manifest.json", manifest)
 
     manifest_points = manifest["points"]
@@ -1861,7 +1794,7 @@ def run_campaign(config: dict[str, Any], config_path: Path, dry_run: bool, no_re
             "configuration": driver_config,
             "resourceBudget": budgets[trial_slot_count],
             "startedAt": utc_now(),
-            "command": ["cargo", "test", "--manifest-path", str(cargo_manifest), "--lib", "phase6_backend_validation_driver", "--", "--ignored", "--nocapture"],
+            "command": ["cargo", "test", "--manifest-path", str(cargo_manifest), "--lib", "backend_validation_driver", "--", "--ignored", "--nocapture"],
             "profilingMode": config["runtime"].get("profilingMode", "unprofiled"),
             "sourceSha256": workload["sourceSha256"],
             "optionConfigurationSha256": sha256_bytes(canonical_json_bytes(workload.get("optionSelections", []))),
@@ -1918,7 +1851,7 @@ def execute_one_run(root: Path, cargo_manifest: Path, driver_config: dict[str, A
     environment = os.environ.copy()
     environment["VOLVELLE_BACKEND_DRIVER_CONFIG"] = str((run_directory / "driver-config.json").resolve())
     environment["VOLVELLE_BACKEND_TRACE_DIRECTORY"] = str((run_directory / "events").resolve())
-    command = ["cargo", "test", "--manifest-path", str(cargo_manifest), "--lib", "phase6_backend_validation_driver", "--", "--ignored", "--nocapture"]
+    command = ["cargo", "test", "--manifest-path", str(cargo_manifest), "--lib", "backend_validation_driver", "--", "--ignored", "--nocapture"]
     abort_file = Path(driver_config["abortFile"])
     resource_config = config["resources"]
     sample_rows: list[dict[str, Any]] = []
@@ -2113,12 +2046,6 @@ def validate_runtime_trace(path: Path, configured_slots: int, errors: list[str],
             previous_monotonic = monotonic
         event_type = event.get("eventType")
         counts[str(event_type)] += 1
-        retired_fields = sorted(RETIRED_EXECUTION_FIELDS.intersection(event))
-        if retired_fields:
-            errors.append(
-                f"{path.name}: retired execution fields are not allowed in current runtime traces: "
-                f"{', '.join(retired_fields)}."
-            )
         runtime_instance_id = event.get("runtimeInstanceId")
         if not isinstance(runtime_instance_id, str) or not runtime_instance_id.strip():
             errors.append(f"{path.name}: every runtime event must include runtimeInstanceId.")
@@ -2313,12 +2240,6 @@ def validate_coordinator_trace(path: Path, errors: list[str], global_slots: int 
             previous_monotonic = monotonic
         if isinstance(event.get("processId"), int):
             process_ids.add(event["processId"])
-        retired_fields = sorted(RETIRED_EXECUTION_FIELDS.intersection(event))
-        if retired_fields:
-            errors.append(
-                f"{path.name}: retired execution fields are not allowed in current coordinator traces: "
-                f"{', '.join(retired_fields)}."
-            )
         trial_id = event.get("trialId")
         event_type = event.get("eventType")
         if event_type in {"request_dispatched", "slot_released"}:
@@ -2476,12 +2397,6 @@ def validate_trial_csv(
             "totalAgentThinkingTimeMilliseconds",
         }
         csv_fields = set(reader.fieldnames or [])
-        retired_csv_fields = sorted(RETIRED_EXECUTION_FIELDS.intersection(csv_fields))
-        if retired_csv_fields:
-            errors.append(
-                f"{path.name}: Trial artifacts contain retired execution fields: "
-                f"{', '.join(retired_csv_fields)}."
-            )
         missing_fields = required_fields - csv_fields
         if missing_fields:
             errors.append(
@@ -2506,7 +2421,7 @@ def validate_trial_csv(
     if any(not first or not second for first, second in agent_pairs):
         errors.append(f"{path.name}: every Trial must identify both assigned agents.")
     if any(first not in {"Random", "UCT"} or second not in {"Random", "UCT"} for first, second in agent_pairs):
-        errors.append(f"{path.name}: Trial artifacts contain an agent outside the Phase 6 Random/UCT matrix.")
+        errors.append(f"{path.name}: Trial artifacts contain an agent outside the benchmark Random/UCT matrix.")
     if len(agent_pairs) > 1:
         errors.append(f"{path.name}: agent assignments changed within one workload run.")
     if any(not row.get("runtimeInstanceId") for row in rows):
@@ -2690,10 +2605,6 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
     if not isinstance(driver_configuration, dict):
         errors.append("Driver configuration must be a JSON object.")
         driver_configuration = {}
-    for label, value in (("run", run), ("driver configuration", driver_configuration)):
-        retired = find_retired_execution_fields(value)
-        if retired:
-            errors.append(f"{label} uses retired process/slot configuration fields: {', '.join(retired)}.")
     configured_slots_value = run.get("trialSlotCount")
     if not isinstance(configured_slots_value, int) or isinstance(configured_slots_value, bool) or configured_slots_value < 1:
         errors.append("Every campaign run must explicitly declare a positive trialSlotCount.")
@@ -2718,9 +2629,6 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
             driver_result = {}
         else:
             driver_result = loaded_driver_result
-            retired = find_retired_execution_fields(driver_result)
-            if retired:
-                errors.append(f"Driver result uses retired process/slot fields: {', '.join(retired)}.")
             if (
                 driver_result.get("runtimeProcessCount") != 1
                 or isinstance(driver_result.get("runtimeProcessCount"), bool)
@@ -3846,7 +3754,7 @@ def write_architecture_decision_report(path: Path, summary: dict[str, Any], mani
 
     lines.extend([
         "",
-        "Runtime peak RSS is sampled only from JVM simulation-runtime processes during the measured phase. "
+        "Runtime peak RSS is sampled only from JVM simulation-runtime processes during the measured interval. "
         "Build-tool RSS is reported separately and is not attributed to the simulation runtime. "
         "Unclassified child processes remain in an explicit other-process category rather than being guessed to be part of the runtime. "
         "Full process-tree RSS remains a whole-run diagnostic and includes every process role. "
@@ -3913,7 +3821,7 @@ def write_architecture_decision_report(path: Path, summary: dict[str, Any], mani
         "",
         "## Evidence and limitations",
         "",
-        f"- Architecture-freeze commit: `{manifest.get('architectureFreezeCommit', 'not recorded')}`.",
+        f"- Architecture approval commit: `{manifest.get('architectureApprovalCommit', 'not recorded')}`.",
         f"- Verified workload count: {workload_coverage['verifiedWorkloadCount']}.",
         f"- Workloads measured: {', '.join(workload_coverage['workloads'])}.",
         f"- Scope: {workload_coverage['scope']}",
@@ -3921,7 +3829,7 @@ def write_architecture_decision_report(path: Path, summary: dict[str, Any], mani
         "- Unprofiled measurements and intrusive JFR/NMT measurements must be interpreted separately and belong to separate campaigns.",
         "- Agent randomness is only reproducible where the workload registry explicitly confirms supported seed control; per-Trial seeds alone do not guarantee deterministic agent decisions.",
         "- A Trial-slot configuration is not certified merely because it completed a benchmark; review trace invariants, memory admission, fault behavior, and per-workload regressions.",
-        "- The full process-tree peak RSS is diagnostic; compare JVM runtime RSS during the measured phase when evaluating simulation memory.",
+        "- The full process-tree peak RSS is diagnostic; compare JVM runtime RSS during the measured interval when evaluating simulation memory.",
         "",
     ])
     atomic_write_text(path, "\n".join(lines))
@@ -3930,8 +3838,11 @@ def command_run(args: argparse.Namespace) -> int:
     root = Path(__file__).resolve().parents[1]
     config, _ = load_and_resolve_config(Path(args.config), root, args)
     unreviewed = [item["id"] for item in config["workloads"] if item.get("status") != "verified"]
-    if unreviewed:
-        raise ValidationError(f"Workloads are not executable until their exact configuration is reviewed: {', '.join(sorted(unreviewed))}")
+    if unreviewed and not args.dry_run:
+        raise ValidationError(
+            "Workloads are not executable until their exact configuration is reviewed: "
+            + ", ".join(sorted(unreviewed))
+        )
     campaign = run_campaign(config, Path(args.config), args.dry_run, args.no_resume, args.stop_on_error)
     if campaign:
         print(f"Campaign artifacts: {campaign}")

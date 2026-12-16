@@ -25,7 +25,7 @@ class ProbeOfLudiiAgentControls(
                 ?.takeIf(String::isNotBlank)
                 ?: throw IllegalArgumentException("contentOfSource is required and must contain a .lud description.")
         val seed =
-            request.seed ?: throw IllegalArgumentException("seed is required for the Phase 0 agent-controls probe.")
+            request.seed ?: throw IllegalArgumentException("seed is required for the agent-controls probe.")
 
         val gameInfo = inspectLimitForwarding(source, seed)
         val limitsOfPlayersDuringPlayout = inspectPlayoutLimitForwarding(source, seed)

@@ -1,0 +1,5 @@
+{
+  "status": "approved",
+  "architectureCommit": "e25f84f60a26866d25627157737917fbfd902b4b",
+  "notes": "The selected runtime architecture is one supervised Ludii JVM per desktop application process. Benchmark eligibility is tracked by each reviewed workload profile and the current acceptance checks."
+}

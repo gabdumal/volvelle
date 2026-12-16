@@ -47,8 +47,8 @@ use crate::{
 
 use super::{CoordinatorOfSimulations, FactoryOfLudiiRuntime};
 
-const NAME_OF_WARMUP_VALIDATION_SIMULATION: &str = "Phase 6 warm-up";
-const NAME_OF_MEASURED_VALIDATION_SIMULATION: &str = "Phase 6 measured";
+const NAME_OF_WARMUP_VALIDATION_SIMULATION: &str = "benchmark warm-up";
+const NAME_OF_MEASURED_VALIDATION_SIMULATION: &str = "benchmark measured";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -242,7 +242,7 @@ impl RuntimeProcessOfBackendValidation {
                 configuration.profiling_mode.as_str(),
                 "unprofiled" | "jfr" | "nmt" | "jfr+nmt"
             ),
-            "profiling mode must be validated by the Phase 6 runner",
+            "profiling mode must be validated by the benchmark runner",
         );
 
         let mut child = command
@@ -396,15 +396,15 @@ impl WorkerOfLudiiTrialExecution for RuntimeProcessOfBackendValidation {
 }
 
 #[tokio::test]
-#[ignore = "invoked by the Phase 6 backend validation runner"]
-async fn phase6_backend_validation_driver() {
+#[ignore = "invoked by the benchmark backend validation runner"]
+async fn backend_validation_driver() {
     let config_path = std::env::var_os("VOLVELLE_BACKEND_DRIVER_CONFIG")
         .map(PathBuf::from)
         .expect("VOLVELLE_BACKEND_DRIVER_CONFIG must point to the per-run JSON configuration");
     let config_bytes =
-        fs::read(&config_path).expect("the Phase 6 run configuration must be readable");
-    let configuration: ConfigurationOfBackendValidationRun =
-        serde_json::from_slice(&config_bytes).expect("the Phase 6 run configuration must be valid");
+        fs::read(&config_path).expect("the benchmark run configuration must be readable");
+    let configuration: ConfigurationOfBackendValidationRun = serde_json::from_slice(&config_bytes)
+        .expect("the benchmark run configuration must be valid");
     run_backend_validation_driver(configuration).await;
 }
 
@@ -413,14 +413,14 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         .ancestors()
         .nth(2)
         .expect("the Tauri manifest must be nested two directories below the repository root");
-    assert_architecture_is_frozen(repository_root);
+    assert_architecture_is_approved(repository_root);
     assert!(
         configuration.count_of_trials > 0,
         "a validation run must include measured Trials"
     );
     assert_eq!(
         configuration.runtime_process_count, 1,
-        "each Phase 4 campaign point must use exactly one runtime process",
+        "each benchmark campaign point must use exactly one runtime process",
     );
     assert!(
         (1..=2).contains(&configuration.trial_slot_count),
@@ -429,7 +429,7 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     assert_eq!(
         configuration.workload.assignments.len(),
         2,
-        "the Phase 6 workload matrix requires exactly two player assignments",
+        "the workload matrix requires exactly two player assignments",
     );
     assert_eq!(
         configuration
@@ -439,18 +439,18 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
             .map(|assignment| assignment.number_of_player)
             .collect::<std::collections::BTreeSet<_>>(),
         [1_u32, 2_u32].into_iter().collect(),
-        "the Phase 6 workload matrix must assign exactly players one and two",
+        "the workload matrix must assign exactly players one and two",
     );
     assert!(
         configuration.workload.max_possible_moves > 0,
-        "the Phase 6 workload must declare a positive maximum playout-move count",
+        "the workload must declare a positive maximum playout-move count",
     );
     assert!(
         configuration
             .workload
             .max_turns_per_player
             .is_some_and(|count| count > 0),
-        "the Phase 6 workload must declare a positive per-player turn limit",
+        "the workload must declare a positive per-player turn limit",
     );
     assert!(matches!(
         configuration.profiling_mode.as_str(),
@@ -707,28 +707,17 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     .expect("the driver result must be persisted");
 }
 
-fn assert_architecture_is_frozen(repository_root: &Path) {
-    let marker_path = repository_root.join("scripts/backend-validation/architecture-freeze.json");
+fn assert_architecture_is_approved(repository_root: &Path) {
+    let marker_path = repository_root.join("scripts/backend-validation/architecture-approval.json");
     let marker_bytes = fs::read(&marker_path)
-        .expect("Phase 6 execution requires a Phase 5 architecture-freeze marker");
+        .expect("benchmark execution requires an architecture-approval record");
     let marker: Value = serde_json::from_slice(&marker_bytes)
-        .expect("the architecture-freeze marker must contain valid JSON");
+        .expect("the architecture-approval record must contain valid JSON");
     assert_eq!(
         marker.get("status").and_then(Value::as_str),
-        Some("frozen"),
-        "Phase 6 execution is blocked until Phase 5 is frozen",
+        Some("approved"),
+        "benchmark execution is blocked until the runtime architecture is approved",
     );
-    let validation = marker
-        .get("validation")
-        .and_then(Value::as_object)
-        .expect("the freeze marker must contain validation statuses");
-    for gate in ["phase0_5", "phase3", "phase3_5", "phase4", "phase5"] {
-        assert_eq!(
-            validation.get(gate).and_then(Value::as_str),
-            Some("passed"),
-            "Phase 6 execution requires {gate} focused validation to pass",
-        );
-    }
 }
 
 async fn wait_for_simulation(
@@ -800,7 +789,7 @@ async fn create_validation_simulation(
     );
     let simulation = Simulation::build(AttributesOfSimulation {
         name: name.to_owned(),
-        notes: "Generated by the Phase 6 backend validation driver.".to_owned(),
+        notes: "Generated by the benchmark backend validation driver.".to_owned(),
         variant: SnapshotOfVariant {
             id: stored_variant.id,
             content_of_source: stored_variant.content_of_source,

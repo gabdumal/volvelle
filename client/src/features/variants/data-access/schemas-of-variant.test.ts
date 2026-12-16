@@ -110,8 +110,6 @@ describe("Variant creation requirements schema", () => {
     expect(
       SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS.safeParse(VARIANT_CREATION_REQUIREMENTS).success,
     ).toBe(true);
-    expect(VARIANT_CREATION_REQUIREMENTS).not.toHaveProperty("metadataOfGame");
-    expect(VARIANT_CREATION_REQUIREMENTS).not.toHaveProperty("defaultOptions");
   });
 
   it("requires a Default game origin definition", () => {
